@@ -7,22 +7,6 @@ use pyo3::pyclass;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_project::native_host::models::ModelLookup;
 
-/// What building one execution plan reads; `on_progress` and the configs are Python `None` when not given.
-pub struct ExecutionPlanRequest<'py> {
-    pub project: Bound<'py, PyAny>,
-    pub dialect: Bound<'py, Dialect>,
-    pub reads: Bound<'py, PlannerReads>,
-    pub selection: Bound<'py, PyAny>,
-    pub overrides: Bound<'py, PyAny>,
-    pub deferral: Bound<'py, PyAny>,
-    pub policies: Bound<'py, PyAny>,
-    pub on_progress: Bound<'py, PyAny>,
-    pub project_config: Bound<'py, PyAny>,
-    pub local_config: Bound<'py, PyAny>,
-    pub node_results_locations: Option<Vec<(Option<String>, Option<String>)>>,
-    pub own_tables_location: Option<(Option<String>, Option<String>)>,
-}
-
 /// What resolving relation locations and source metadata for one scope reads.
 #[derive(Debug)]
 pub struct RelationsRequest<'py> {

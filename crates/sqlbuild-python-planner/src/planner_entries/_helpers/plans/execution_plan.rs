@@ -19,7 +19,6 @@ use crate::planner_changes::main::detect_changes::detect_changes;
 use crate::planner_changes::main::resolve_model_actions::resolve_model_actions;
 use crate::planner_entries::_helpers::entries::values::{native, replaced};
 use crate::planner_entries::_helpers::plans::test_planning::SqlTestPlanning;
-use crate::planner_entries::models::ExecutionPlanRequest;
 use crate::planner_phases::main::inputs::class_field::class_field;
 use crate::planner_phases::main::inputs::gather_planner_warehouse_state::gather_planner_warehouse_state;
 use crate::planner_phases::main::inputs::warehouse_field::warehouse_field;
@@ -43,8 +42,10 @@ use crate::planner_phases::models::{
 };
 use crate::planner_resolution::main::cursor::type_cursor_overrides::type_cursor_overrides;
 use crate::planner_warehouse::main::sources::build_planner_source_freshness_result::build_planner_source_freshness_result;
+use crate::planner_warehouse::models::PlannerReads;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::PyDict;
+use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_project::planner_scope::main::resolve_planner_scopes::resolve_planner_scopes;
@@ -54,11 +55,11 @@ use std::time::Instant;
 
 /// Selected scopes, and the overrides with cursor overrides typed for the selected models.
 pub(crate) fn scopes_and_cursor_overrides<'py>(
-    args: &ExecutionPlanRequest<'py>,
+    project: &Bound<'py, PyAny>,
+    (selection, overrides, policies): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
-    let project = args.project.clone();
     let py = project.py();
-    let scopes = resolve_planner_scopes(&project, &args.selection, &args.policies)?;
+    let scopes = resolve_planner_scopes(project, selection, policies)?;
     let selected = class_field(&scopes, |s: &PlannerScopeResolution| &s.selected_scope)?;
     let selected = scope_data(&selected)?;
     let mut models: Vec<Bound<'py, PyAny>> = Vec::new();
@@ -69,12 +70,8 @@ pub(crate) fn scopes_and_cursor_overrides<'py>(
             models.push(model);
         }
     }
-    let overrides = args.overrides.clone();
-    let typed = type_cursor_overrides(&native_field(&overrides, "cursor_overrides")?, &models)?;
-    Ok((
-        scopes,
-        replaced(&overrides, &[("cursor_overrides", typed)])?,
-    ))
+    let typed = type_cursor_overrides(&native_field(overrides, "cursor_overrides")?, &models)?;
+    Ok((scopes, replaced(overrides, &[("cursor_overrides", typed)])?))
 }
 
 /// Execution and stale-warning change results for the inspected scopes.
@@ -118,7 +115,11 @@ fn change_results<'py>(
 
 /// Redirect unselected upstreams to their `migrate_from` relation in the deferred target.
 fn deferred_migration_origins<'py>(
-    args: &ExecutionPlanRequest<'py>,
+    core: (
+        &Bound<'py, PyAny>,
+        &Bound<'py, Dialect>,
+        &Bound<'py, PlannerReads>,
+    ),
     scopes: &Bound<'py, PyAny>,
     deferral: &Bound<'py, PyAny>,
 ) -> PyResult<Vec<(String, String)>> {
@@ -128,7 +129,7 @@ fn deferred_migration_origins<'py>(
         return Ok(Vec::new());
     }
     defer_to_migration_origins(
-        (&args.project, &args.dialect, &args.reads),
+        core,
         (locations.cast::<PyDict>()?, relations.cast::<PyDict>()?),
         &unselected_upstream_models(scopes)?,
     )
@@ -136,16 +137,21 @@ fn deferred_migration_origins<'py>(
 
 /// The plan phases after warehouse inspection, run inside the inspection catalog.
 pub(crate) fn planned_output<'py>(
-    args: &ExecutionPlanRequest<'py>,
-    runtime: &Bound<'py, PyAny>,
-    (scopes, overrides): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (project, dialect, reads): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, Dialect>,
+        &Bound<'py, PlannerReads>,
+    ),
+    (policies, deferral, on_progress): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (runtime, scopes, overrides): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
     test_planning: &SqlTestPlanning,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let project = args.project.clone();
+    let project = project.clone();
     let py = project.py();
-    let deferral = args.deferral.clone();
-    let policies = args.policies.clone();
-    let origin_failures = deferred_migration_origins(args, scopes, &deferral)?;
+    let deferral = deferral.clone();
+    let policies = policies.clone();
+    let origin_failures =
+        deferred_migration_origins((&project, dialect, reads), scopes, &deferral)?;
     let warehouse = timed(READING_WAREHOUSE, || {
         gather_planner_warehouse_state(runtime, scopes, overrides, &deferral)
     })?;
@@ -171,7 +177,7 @@ pub(crate) fn planned_output<'py>(
     let source_freshness = timed(SOURCE_FRESHNESS, || {
         build_planner_source_freshness_result(
             (&project, &inspection_scope),
-            (&args.dialect, &args.reads),
+            (dialect, reads),
             &warehouse_field(&warehouse, |warehouse| &warehouse.inspection_relations)?,
             &native_field(&snapshot, "source_freshness_state_schemas")?,
         )
@@ -237,7 +243,6 @@ pub(crate) fn planned_output<'py>(
         detail: Some(format!("source freshness {freshness_seconds:.2} s")),
         ..HeldPhase::from(phase_since(PLANNED_PHASE, started))
     });
-    let on_progress = args.on_progress.clone();
     if !on_progress.is_none() {
         on_progress.call1((format!(
             "Generated plan. ({:.2}s)",

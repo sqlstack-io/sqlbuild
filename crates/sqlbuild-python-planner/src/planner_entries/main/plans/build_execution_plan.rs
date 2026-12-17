@@ -3,7 +3,6 @@
 use crate::planner_entries::_helpers::plans::execution_plan::planned_output;
 use crate::planner_entries::_helpers::plans::execution_plan::scopes_and_cursor_overrides;
 use crate::planner_entries::_helpers::plans::test_planning::start_scope_planning;
-use crate::planner_entries::models::ExecutionPlanRequest;
 use crate::planner_phases::main::inputs::class_field::class_field;
 use crate::planner_phases::models::PlannerRuntime;
 use crate::planner_warehouse::models::PlannerReads;
@@ -46,52 +45,78 @@ pub fn build_execution_plan_keywords<'py>(
             ],
         ),
     )?;
-    build_execution_plan(&ExecutionPlanRequest {
-        project: args.value("project")?,
-        dialect: Dialect::passed(args.value("dialect")?)?,
-        reads: PlannerReads::passed(args.value("reads")?)?,
-        selection: args.value("selection")?,
-        overrides: args.value("overrides")?,
-        deferral: args.value("deferral")?,
-        policies: args.value("policies")?,
-        on_progress: args.value("on_progress")?,
-        project_config: args.value("project_config")?,
-        local_config: args.value("local_config")?,
-        node_results_locations: args.value("node_results_locations")?.extract()?,
-        own_tables_location: args.value("own_tables_location")?.extract()?,
-    })
+    build_execution_plan(
+        (
+            &args.value("project")?,
+            &Dialect::passed(args.value("dialect")?)?,
+            &PlannerReads::passed(args.value("reads")?)?,
+        ),
+        (
+            &args.value("selection")?,
+            &args.value("overrides")?,
+            &args.value("policies")?,
+        ),
+        (
+            &args.value("deferral")?,
+            &args.value("on_progress")?,
+            (&args.value("project_config")?, &args.value("local_config")?),
+        ),
+        (
+            args.value("node_results_locations")?.extract()?,
+            args.value("own_tables_location")?.extract()?,
+        ),
+    )
 }
 
-/// Build the execution plan for one selection through the plan's warehouse reads.
-pub fn build_execution_plan<'py>(args: &ExecutionPlanRequest<'py>) -> PyResult<Bound<'py, PyAny>> {
-    let py: Python<'py> = args.project.py();
-    let project = args.project.clone();
-    let dialect = args.dialect.clone();
-    let reads = args.reads.clone();
+/// Build the execution plan for one selection through the plan's warehouse reads; `on_progress` and the configs are Python `None` when not given.
+pub fn build_execution_plan<'py>(
+    (project, dialect, reads): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, Dialect>,
+        &Bound<'py, PlannerReads>,
+    ),
+    (selection, overrides, policies): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (deferral, on_progress, (project_config, local_config)): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    ),
+    (node_results_locations, own_tables_location): (
+        Option<Vec<(Option<String>, Option<String>)>>,
+        Option<(Option<String>, Option<String>)>,
+    ),
+) -> PyResult<Bound<'py, PyAny>> {
+    let py: Python<'py> = project.py();
     let runtime = Bound::new(
         py,
         PlannerRuntime {
             project: project.clone().unbind(),
             dialect: dialect.clone().unbind(),
             reads: reads.clone().unbind(),
-            project_config: args.project_config.clone().unbind(),
-            local_config: args.local_config.clone().unbind(),
-            on_progress: args.on_progress.clone().unbind(),
+            project_config: project_config.clone().unbind(),
+            local_config: local_config.clone().unbind(),
+            on_progress: on_progress.clone().unbind(),
             invocation_time: utc_now(py)?.unbind(),
-            node_results_locations: args.node_results_locations.clone(),
-            own_tables_location: args.own_tables_location.clone(),
+            node_results_locations,
+            own_tables_location,
         },
     )?
     .into_any();
-    let (scopes, overrides) = scopes_and_cursor_overrides(args)?;
+    let (scopes, overrides) =
+        scopes_and_cursor_overrides(project, (selection, overrides, policies))?;
     let inspection = class_field(&scopes, |s: &PlannerScopeResolution| &s.inspection_scope)?;
     let test_planning = start_scope_planning(
-        (&project, dialect),
-        (&inspection, &reads),
-        native_field(&args.policies, "plan_sql_tests")?.is_truthy()?,
+        (project, dialect.clone()),
+        (&inspection, reads),
+        native_field(policies, "plan_sql_tests")?.is_truthy()?,
     )?;
     let planned = reads.get().reads().within_inspection(py, &mut || {
-        planned_output(args, &runtime, (&scopes, &overrides), test_planning.get())
+        planned_output(
+            (project, dialect, reads),
+            (policies, deferral, on_progress),
+            (&runtime, &scopes, &overrides),
+            test_planning.get(),
+        )
     });
     let joined = test_planning.get().result(py);
     let planned = planned?;

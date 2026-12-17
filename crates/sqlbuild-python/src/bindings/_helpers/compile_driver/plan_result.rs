@@ -25,7 +25,6 @@ use sqlbuild_python_compile::compile_driver::main::stages::resolve_deferred_targ
 use sqlbuild_python_compile::compile_driver::models::{PlannedJobSettings, UnbuiltFunctions};
 use sqlbuild_python_compile::compile_driver::types::NamedWarehouse;
 use sqlbuild_python_planner::planner_entries::main::plans::build_execution_plan::build_execution_plan;
-use sqlbuild_python_planner::planner_entries::models::ExecutionPlanRequest;
 use sqlbuild_python_project::graph::main::nodes::native_key::native_key;
 use sqlbuild_python_project::graph::models::KeyCache;
 use sqlbuild_python_project::job_settings::main::given_settings::given_settings;
@@ -229,20 +228,22 @@ pub(crate) fn pipeline_result<'py>(
             ],
         )?,
     )?;
-    let plan_output: Bound<'py, PyAny> = build_execution_plan(&ExecutionPlanRequest {
-        project: project.clone(),
-        dialect: Dialect::of(inputs.adapter)?,
-        reads: inputs.reads.clone(),
-        selection,
-        overrides,
-        deferral,
-        policies,
-        on_progress: on_progress.clone(),
-        project_config: native_field(discovered, "project_config")?,
-        local_config: native_field(discovered, "local_config")?,
-        node_results_locations: Some(inputs.node_results_locations.clone()),
-        own_tables_location: inputs.own_tables_location.clone(),
-    })?;
+    let plan_output: Bound<'py, PyAny> = build_execution_plan(
+        (project, &Dialect::of(inputs.adapter)?, inputs.reads),
+        (&selection, &overrides, &policies),
+        (
+            &deferral,
+            on_progress,
+            (
+                &native_field(discovered, "project_config")?,
+                &native_field(discovered, "local_config")?,
+            ),
+        ),
+        (
+            Some(inputs.node_results_locations.clone()),
+            inputs.own_tables_location.clone(),
+        ),
+    )?;
     let (plan_output, job_fields) = job_plan_fields(
         (job_settings.as_ref(), &models),
         with_unbuilt_functions(plan_output, &unbuilt)?,
