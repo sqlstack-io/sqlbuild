@@ -2548,3 +2548,5 @@ class DecimalWideningE2ETestCase:
     expected_rows: tuple[tuple[object, ...], ...]
     columns_config: str = ""
     expected_fragment: str = ""
+    # The declared columns of the second build, when it edits them.
+    second_columns_config: str | None = None

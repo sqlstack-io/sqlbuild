@@ -1445,6 +1445,7 @@ def _prepare_microbatch_batch(
         return _MicrobatchBatchPreparation(state, schema_checked, type_failure)
     schema_outcome: MicrobatchSchemaPhaseOutcome = _apply_microbatch_schema_change(
         context=context,
+        declared_columns=declared_columns,
         is_full_refresh=is_full_refresh,
         schema_checked=schema_checked,
         window_text=window_text,
@@ -3012,6 +3013,7 @@ def _stage_microbatch_delta(
 def _apply_microbatch_schema_change(
     *,
     context: ModelMaterializationContext,
+    declared_columns: tuple[ColumnInfo, ...],
     is_full_refresh: bool,
     schema_checked: bool,
     window_text: str,
@@ -3059,6 +3061,7 @@ def _apply_microbatch_schema_change(
                 delta_columns=delta_columns,
                 on_schema_change=context.entry.on_schema_change or _DEFAULT_ON_SCHEMA_CHANGE,
                 statement_recorder=state.statement_recorder,
+                declared_columns=declared_columns,
                 bound_views=context.bound_views,
             )
     except Exception as exc:

@@ -35,7 +35,9 @@ _TYPE_SQL: str = (
 )
 
 
-def _arrivals_model(test_case: DecimalWideningE2ETestCase, *, value: str) -> str:
+def _arrivals_model(
+    test_case: DecimalWideningE2ETestCase, *, value: str, columns_config: str | None = None
+) -> str:
     """The DuckShop fixture model with the case's policy, declared columns and value."""
 
     for fixture_text in ("  on_schema_change append_new_columns,\n", "SELECT 1.5 AS amount"):
@@ -44,7 +46,8 @@ def _arrivals_model(test_case: DecimalWideningE2ETestCase, *, value: str) -> str
         )
     return _MODEL.replace(
         "  on_schema_change append_new_columns,\n",
-        f"  on_schema_change {test_case.on_schema_change},\n{test_case.columns_config}",
+        f"  on_schema_change {test_case.on_schema_change},\n"
+        f"{test_case.columns_config if columns_config is None else columns_config}",
     ).replace("SELECT 1.5 AS amount", f"SELECT {value} AS amount")
 
 
@@ -126,6 +129,17 @@ def _arrivals_model(test_case: DecimalWideningE2ETestCase, *, value: str) -> str
             expected_rows=((Decimal("1.5"),), (Decimal("12.3"),)),
             columns_config="  columns (amount (type DECIMAL(4,1))),\n",
         ),
+        DecimalWideningE2ETestCase(
+            description="an edited declared decimal becomes the type it now declares",
+            on_schema_change="sync_all_columns",
+            first_value="1.5",
+            second_value="12.25",
+            expected_exit_code=0,
+            expected_type="DECIMAL(4,2)",
+            expected_rows=((Decimal("1.50"),), (Decimal("12.25"),)),
+            columns_config="  columns (amount (type DECIMAL(4,1))),\n",
+            second_columns_config="  columns (amount (type DECIMAL(4,2))),\n",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -144,7 +158,12 @@ def test_given_incremental_decimal_when_new_values_need_more_room_then_it_widens
         command=("--no-color", "build"), project_dir=project_dir
     )
     assert first.returncode == 0, first.stdout + first.stderr
-    _ = model.write_text(_arrivals_model(test_case, value=test_case.second_value), encoding="utf-8")
+    _ = model.write_text(
+        _arrivals_model(
+            test_case, value=test_case.second_value, columns_config=test_case.second_columns_config
+        ),
+        encoding="utf-8",
+    )
 
     second: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "build"), project_dir=project_dir
@@ -174,6 +193,19 @@ def test_given_incremental_decimal_when_new_values_need_more_room_then_it_widens
             expected_type="DECIMAL(4,2)",
             expected_rows=((1, Decimal("1.50")), (2, Decimal("12.25"))),
         ),
+        DecimalWideningE2ETestCase(
+            description="a declared microbatch decimal keeps its type when its source widens",
+            on_schema_change="append_new_columns",
+            first_value="1.5",
+            second_value="12.25",
+            expected_exit_code=0,
+            expected_type="DECIMAL(4,1)",
+            expected_rows=((1, Decimal("1.5")), (2, Decimal("12.3"))),
+            columns_config=(
+                "columns (id (type INTEGER), event_time (type TIMESTAMP), "
+                "value (type DECIMAL(4,1))),"
+            ),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -192,7 +224,9 @@ def test_given_microbatch_decimal_when_source_widens_then_target_widens(
                 value_expression="payload",
                 batch_concurrency=1,
                 replay_policy="forward",
-                extra_config=f"on_schema_change {test_case.on_schema_change},",
+                extra_config=(
+                    f"on_schema_change {test_case.on_schema_change}, {test_case.columns_config}"
+                ),
             ),
         },
     )

@@ -566,3 +566,12 @@ class SnowflakeColumnCommentsTestCase:
     listed_columns: tuple[str, ...]
     comments_changed: bool
     expected_statements: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class WidenedRebuildFailureTestCase:
+    """Whether a failed promotion of a widened copy dropped the live table, and what remains."""
+
+    description: str
+    promotion_drops_live: bool
+    expected_tables: tuple[str, ...]

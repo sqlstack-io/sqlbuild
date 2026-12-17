@@ -478,6 +478,7 @@ def applied_untyped_schema_change(test_case: UntypedSchemaChangeTestCase) -> tup
         delta_columns=(ColumnInfo(name="order_day", type=test_case.delta_type),),
         on_schema_change=OnSchemaChange.APPEND_NEW_COLUMNS,
         statement_recorder=StatementRecorder(),
+        declared_columns=(),
     )
     adapter.add_columns.assert_not_called()
     return statements

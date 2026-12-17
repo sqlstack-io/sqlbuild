@@ -29,6 +29,8 @@ from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.main.column_name_key import column_name_key
 from sqlbuild.adapter.contract.models import ColumnInfo, ReplacementKey
+from sqlbuild.adapter.relations.main.cached_relation_exists import cached_relation_exists
+from sqlbuild.adapter.relations.main.invalidate_cached_relations import invalidate_cached_relations
 from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
 )
@@ -296,6 +298,7 @@ def execute_incremental_entry(
                     delta_columns=delta_columns,
                     on_schema_change=entry.on_schema_change or _DEFAULT_ON_SCHEMA_CHANGE,
                     statement_recorder=statement_recorder,
+                    declared_columns=declared_columns,
                     bound_views=context.bound_views,
                 )
             )
@@ -781,9 +784,11 @@ def _apply_schema_change(
     delta_columns: tuple[ColumnInfo, ...],
     on_schema_change: OnSchemaChange,
     statement_recorder: StatementRecorder,
+    declared_columns: tuple[ColumnInfo, ...],
     bound_views: BoundViewGuard | None = None,
 ) -> tuple[str, ...]:
-    """Inspect runtime schema diff, apply on_schema_change policy, return new warnings."""
+    """Inspect runtime schema diff, apply on_schema_change policy, return new warnings. A column
+    whose type the model declares and enforces is never widened to another type."""
 
     guard: BoundViewGuard = bound_views or BoundViewGuard()
 
@@ -814,7 +819,13 @@ def _apply_schema_change(
     widened: list[ColumnInfo] = []
     if on_schema_change != OnSchemaChange.FAIL:
         type_changed, widened = _split_decimal_widenings(
-            adapter=adapter, target_map=target_map, type_changed=type_changed
+            adapter=adapter,
+            target_map=target_map,
+            type_changed=type_changed,
+            declared_names=frozenset(
+                column_name_key(column.name)
+                for column in (declared_columns if context.entry.type_enforcement else ())
+            ),
         )
 
     has_diff: bool = bool(added or removed or type_changed or widened)
@@ -832,6 +843,12 @@ def _apply_schema_change(
             diff_parts.append(f"type changes: {', '.join(c.name for c in type_changed)}")
         raise ExecutorInputError(
             f"schema change detected and on_schema_change is set to fail: {'; '.join(diff_parts)}"
+        )
+
+    if on_schema_change == OnSchemaChange.APPEND_NEW_COLUMNS and type_changed:
+        raise ExecutorInputError(
+            f"append_new_columns does not support type changes: "
+            f"{', '.join(c.name for c in type_changed)}"
         )
 
     _widen_columns(
@@ -863,11 +880,6 @@ def _apply_schema_change(
         return tuple(ignored_warnings)
 
     if on_schema_change == OnSchemaChange.APPEND_NEW_COLUMNS:
-        if type_changed:
-            raise ExecutorInputError(
-                f"append_new_columns does not support type changes: "
-                f"{', '.join(c.name for c in type_changed)}"
-            )
         if not added:
             return ()
         with OperationLifecycle(
@@ -968,7 +980,11 @@ def _decimal_widening(
 
 
 def _split_decimal_widenings(
-    *, adapter: BaseAdapter, target_map: dict[str, str], type_changed: list[ColumnInfo]
+    *,
+    adapter: BaseAdapter,
+    target_map: dict[str, str],
+    type_changed: list[ColumnInfo],
+    declared_names: frozenset[str],
 ) -> tuple[list[ColumnInfo], list[ColumnInfo]]:
     """Type changes that are not decimal widenings, then the target columns to widen. A target
     decimal that already holds the incoming values is neither, so it is never narrowed."""
@@ -977,6 +993,9 @@ def _split_decimal_widenings(
     widened: list[ColumnInfo] = []
     column: ColumnInfo
     for column in type_changed:
+        if column_name_key(column.name) in declared_names:
+            remaining.append(column)
+            continue
         stored: ColumnInfo = ColumnInfo(
             name=column.name, type=target_map[column_name_key(column.name)]
         )
@@ -1053,7 +1072,8 @@ def _rebuild_widened(
     guard: BoundViewGuard,
 ) -> None:
     """Copy the table into staging with `columns` cast wider, then promote it like a table build,
-    which keeps the live table's grants and owner, and write its comments again."""
+    which keeps the live table's grants and owner, and write its comments again. A failed promotion
+    drops the copy while the live table remains."""
 
     adapter: BaseAdapter = context.adapter
     targets: TableTargets = resolve_table_targets(
@@ -1069,24 +1089,41 @@ def _rebuild_widened(
         else adapter.render_identifier(c.name)
         for c in target_columns
     )
-    adapter.create_table_as(
+    create_intermediate_table(
+        adapter=adapter,
         connection=context.connection,
         destination=targets.staging_qualified,
         sql=f"SELECT {selected} FROM {targets.target_qualified}",
         config=model_table_config(context.entry),
         statement_recorder=statement_recorder,
     )
-    promote_relation_to_destination(
-        adapter=adapter,
-        connection=context.connection,
-        origin_relation=targets.staging_qualified,
-        destination_relation=targets.target_qualified,
-        destination_database=targets.target_database,
-        destination_schema=targets.target_schema,
-        destination_name=targets.target_table,
-        statement_recorder=statement_recorder,
-        bound_views=guard,
-    )
+    try:
+        promote_relation_to_destination(
+            adapter=adapter,
+            connection=context.connection,
+            origin_relation=targets.staging_qualified,
+            destination_relation=targets.target_qualified,
+            destination_database=targets.target_database,
+            destination_schema=targets.target_schema,
+            destination_name=targets.target_table,
+            statement_recorder=statement_recorder,
+            bound_views=guard,
+        )
+    except Exception:
+        invalidate_cached_relations(adapter=adapter, qualified_names=(targets.target_qualified,))
+        if cached_relation_exists(
+            adapter=adapter,
+            connection=context.connection,
+            database=targets.target_database,
+            schema=targets.target_schema,
+            name=targets.target_table,
+        ):
+            adapter.drop_table(
+                connection=context.connection,
+                destination=targets.staging_qualified,
+                statement_recorder=statement_recorder,
+            )
+        raise
     write_model_comments(
         context=context,
         name=targets.target_table,
