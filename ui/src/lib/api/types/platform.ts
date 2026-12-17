@@ -586,7 +586,7 @@ export type AuditQuery = {
 	limit?: number;
 };
 
-// ---- access checker ----
+// ---- access (the mock's authorizer) ----
 
 export type AccessQuery = {
 	principal: string;
@@ -609,51 +609,6 @@ export type AccessGrantPath = {
 	baseRole: BuiltInRole | null;
 	/** The grant's selector; null when it covers every node. */
 	selector: string | null;
-};
-
-export type AccessNearMissReason = 'other_nodes' | 'other_location' | 'stale' | 'disabled' | 'admin_only';
-/** The closest thing they have that doesn't cover this request. */
-export type AccessNearMiss = {
-	reason: AccessNearMissReason;
-	role: string | null;
-	assignmentId: string | null;
-	/** Plain sentence, e.g. "Has Run jobs on group:reporting, not on daily_revenue". */
-	detail: string;
-};
-
-export type AccessExplanation = {
-	query: AccessQuery;
-	allowed: boolean;
-	/** Every chain that allows the action (grants add up across roles). */
-	grantedBy: AccessGrantPath[];
-	nearMisses: AccessNearMiss[];
-	/** Roles that would allow it if assigned here. */
-	wouldBeGrantedBy: string[];
-	summary: string;
-};
-
-/** A denied request, looked up by the decision ID from its error message. */
-export type AccessDecision = {
-	decisionId: string;
-	at: Iso;
-	query: AccessQuery;
-	summary: string;
-};
-
-/** One action at one location in someone's effective access. */
-export type EffectiveAccessCell = {
-	action: Capability;
-	locationId: string;
-	/** `all`: every node; `some`: only the listed selectors. */
-	coverage: 'all' | 'some' | 'none';
-	selectors: string[];
-	roles: string[];
-};
-
-export type EffectiveAccess = {
-	principal: string;
-	locationIds: string[];
-	cells: EffectiveAccessCell[];
 };
 
 // ---- settings ----

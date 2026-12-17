@@ -1,7 +1,4 @@
 import type {
-	AccessDecision,
-	AccessExplanation,
-	AccessQuery,
 	Account,
 	BuiltInRole,
 	AuditEntry,
@@ -25,7 +22,6 @@ import type {
 	RoleAssignmentRequest,
 	RoleDefinition,
 	RoleDetail,
-	EffectiveAccess,
 	Scope,
 	ServerSettings,
 	WarehouseConnection
@@ -102,12 +98,6 @@ export interface PlatformApi {
 	// ---- audit and access ----
 	/** `audit.view` */
 	listAuditEntries(query?: AuditQuery): Promise<AuditEntry[]>;
-	/** Explaining another account requires `role.assign` or `audit.view`. */
-	explainAccess(query: AccessQuery): Promise<AccessExplanation>;
-	/** Looks up a denial by the decision ID in its error message. Your own, or anyone's with `audit.view`. */
-	lookupDecision(decisionId: string): Promise<AccessDecision>;
-	/** Every action × location for one account. Another account requires `role.assign` or `audit.view`. */
-	effectiveAccess(principal: string): Promise<EffectiveAccess>;
 
 	// ---- settings ----
 	serverSettings(): Promise<ServerSettings>;
