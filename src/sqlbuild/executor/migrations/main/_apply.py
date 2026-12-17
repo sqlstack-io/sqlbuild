@@ -93,7 +93,6 @@ def _apply_one(
             old_name_entries=old_name_entries,
         )
     except Exception as error:
-        # A refused grant carry keeps its own code and advice; re-running would fail the same way.
         code: str = "M106"
         advice: str | None = (
             "Re-run the build; migration decisions are re-evaluated from recorded events. "
