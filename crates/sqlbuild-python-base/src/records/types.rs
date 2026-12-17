@@ -666,7 +666,6 @@ pub enum NativeAttr {
     BuildDagJson,
     BuildDbtCombinedGraph,
     BuildDbtInitProject,
-    BuildDbtInitProjectToml,
     BuildDeclarationScope,
     BuildDeferredLocations,
     BuildDirectSemanticUses,

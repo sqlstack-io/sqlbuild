@@ -319,38 +319,42 @@ pub(crate) fn plan_dbt_interop_from_project<'py>(
 
 /// Run dbt debug using SQLBuild's resolved dbt configuration.
 #[pyfunction]
-#[pyo3(signature = (**options))]
-pub(crate) fn debug_dbt_from_project(
+#[pyo3(name = "debug_dbt_from_project", signature = (**options))]
+pub(crate) fn debug_dbt_from_project_keywords(
     py: Python<'_>,
     options: Option<Bound<'_, PyDict>>,
 ) -> PyResult<i64> {
     let args = KeywordArguments::read(py, "debug_dbt_from_project", options, DEBUG_OPTIONS)?;
-    let discovered =
-        discover_project_inputs(py, &DiscoveryRequest::of(&args.value("project_dir")?))?;
-    let dbt_args: Vec<String> = args
-        .value("args")?
+    debug_dbt_from_project(
+        &args.value("project_dir")?,
+        (&args.value("dbt_runner")?, &args.value("dbt_executable")?),
+        &args.value("args")?,
+        (&args.value("stdout_stream")?, &args.value("stderr_stream")?),
+    )
+}
+
+/// Run dbt debug using SQLBuild's resolved dbt configuration.
+pub(crate) fn debug_dbt_from_project(
+    project_dir: &Bound<'_, PyAny>,
+    (dbt_runner, dbt_executable): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
+    dbt_argv: &Bound<'_, PyAny>,
+    (stdout, stderr): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
+) -> PyResult<i64> {
+    let py: Python<'_> = project_dir.py();
+    let discovered = discover_project_inputs(py, &DiscoveryRequest::of(project_dir))?;
+    let dbt_args: Vec<String> = dbt_argv
         .try_iter()?
         .map(|arg| arg?.extract())
         .collect::<PyResult<_>>()?;
     let overrides = config_overrides(py, &dbt_args)?;
     let resolved = resolve_dbt_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("project_root", args.value("project_dir")?),
-                (
-                    "config",
-                    native_field(&discovered, "project_config")?.getattr("dbt")?,
-                ),
-                (
-                    "local_config",
-                    native_field(&discovered, "local_config")?.getattr("dbt")?,
-                ),
-                ("overrides", overrides),
-                ("require_project_dir", boolean(py, true)),
-            ],
-        )?),
+        &project_dir,
+        (
+            &native_field(&discovered, "project_config")?.getattr("dbt")?,
+            &native_field(&discovered, "local_config")?.getattr("dbt")?,
+            &overrides,
+        ),
+        true,
     )?;
     let dbt_options = new_record_with(
         py,
@@ -361,18 +365,15 @@ pub(crate) fn debug_dbt_from_project(
             ("target", native_field(&resolved, "target")?),
         ],
     )?;
-    let mut runner = args.value("dbt_runner")?;
+    let mut runner = dbt_runner.clone();
     if !runner.is_truthy()? {
         runner = pyo3::Bound::new(
             py,
-            DbtRunner::new(
-                args.value("dbt_executable")?.extract::<Option<String>>()?,
-                None,
-            ),
+            DbtRunner::new(dbt_executable.extract::<Option<String>>()?, None),
         )
         .map(pyo3::Bound::into_any)?;
     }
-    let argv: Vec<String> = args.value("args")?.extract()?;
+    let argv: Vec<String> = dbt_argv.extract()?;
     let result = call_with(
         &native_field(&runner, "debug")?,
         &[
@@ -380,8 +381,6 @@ pub(crate) fn debug_dbt_from_project(
             ("args", PyTuple::new(py, dbt_debug_args(&argv))?.into_any()),
         ],
     )?;
-    let stdout = args.value("stdout_stream")?;
-    let stderr = args.value("stderr_stream")?;
     stdout.call_method1("write", (native_field(&result, "stdout")?,))?;
     stderr.call_method1("write", (native_field(&result, "stderr")?,))?;
     stdout.call_method0("flush")?;
@@ -392,5 +391,5 @@ pub(crate) fn debug_dbt_from_project(
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(execute_dbt_interop_from_project, module)?)?;
     module.add_function(wrap_pyfunction!(plan_dbt_interop_from_project, module)?)?;
-    module.add_function(wrap_pyfunction!(debug_dbt_from_project, module)?)
+    module.add_function(wrap_pyfunction!(debug_dbt_from_project_keywords, module)?)
 }

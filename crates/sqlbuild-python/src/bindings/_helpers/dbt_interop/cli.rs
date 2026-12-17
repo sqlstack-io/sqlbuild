@@ -355,24 +355,36 @@ fn config_sources(
     })
 }
 
-/// Resolve dbt config from CLI overrides, local config and project config.
+/// Python entry for `resolve_dbt_config`.
 #[pyfunction]
-#[pyo3(signature = (**options))]
-pub(crate) fn resolve_dbt_config<'py>(
+#[pyo3(name = "resolve_dbt_config", signature = (**options))]
+pub(crate) fn resolve_dbt_config_keywords<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let arguments: KeywordArguments<'py> =
         KeywordArguments::read(py, "resolve_dbt_config", options, CONFIG_OPTIONS)?;
-    let project_root: Bound<'py, PyAny> = arguments.value("project_root")?;
-    let sources: DbtConfigSources = config_sources(
-        &arguments.value("config")?,
-        &arguments.value("overrides")?,
-        &arguments.value("local_config")?,
-    )?;
-    let choice: DbtConfigChoice =
-        choose_dbt_config(sources, arguments.flag("require_project_dir")?)
-            .map_err(|error| raised(py, ErrorId::DbtInteropConfig, error))?;
+    resolve_dbt_config(
+        &arguments.value("project_root")?,
+        (
+            &arguments.value("config")?,
+            &arguments.value("local_config")?,
+            &arguments.value("overrides")?,
+        ),
+        arguments.flag("require_project_dir")?,
+    )
+}
+
+/// Resolve dbt config from CLI overrides, local config and project config.
+pub(crate) fn resolve_dbt_config<'py>(
+    project_root: &Bound<'py, PyAny>,
+    (config, local_config, overrides): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    require_project_dir: bool,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py: Python<'py> = project_root.py();
+    let sources: DbtConfigSources = config_sources(config, overrides, local_config)?;
+    let choice: DbtConfigChoice = choose_dbt_config(sources, require_project_dir)
+        .map_err(|error| raised(py, ErrorId::DbtInteropConfig, error))?;
     let target: Bound<'py, PyAny> = choice.target.map_or_else(
         || py.None().into_bound(py),
         |target| PyString::new(py, &target).into_any(),
@@ -383,16 +395,16 @@ pub(crate) fn resolve_dbt_config<'py>(
         &[
             (
                 "project_dir",
-                resolved_path(&project_root, choice.project_dir)?,
+                resolved_path(project_root, choice.project_dir)?,
             ),
             (
                 "profiles_dir",
-                resolved_path(&project_root, choice.profiles_dir)?,
+                resolved_path(project_root, choice.profiles_dir)?,
             ),
             ("target", target),
             (
                 "target_path",
-                resolved_path(&project_root, choice.target_path)?,
+                resolved_path(project_root, choice.target_path)?,
             ),
         ],
     )
@@ -407,5 +419,5 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(build_dbt_ls_argv, module)?)?;
     module.add_function(wrap_pyfunction!(parse_dbt_ls_json_lines, module)?)?;
     module.add_function(wrap_pyfunction!(route_dbt_interop_args, module)?)?;
-    module.add_function(wrap_pyfunction!(resolve_dbt_config, module)?)
+    module.add_function(wrap_pyfunction!(resolve_dbt_config_keywords, module)?)
 }

@@ -16,7 +16,6 @@ use sqlbuild_host::entries::models::AdapterHost;
 use crate::bindings::_helpers::dbt_interop::cli::resolve_dbt_config;
 use crate::bindings::_helpers::dbt_interop::cli::{raised, resolved_path};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -282,17 +281,9 @@ pub(crate) fn plan_options<'py>(
     let local_config: Bound<'py, PyAny> =
         native_field(discovered_inputs, "local_config")?.getattr("dbt")?;
     let resolved: Bound<'py, PyAny> = resolve_dbt_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("project_root", project_dir.clone()),
-                ("config", project_config.clone()),
-                ("local_config", local_config.clone()),
-                ("overrides", config_overrides(py, args)?),
-                ("require_project_dir", flag(py, true)),
-            ],
-        )?),
+        project_dir,
+        (&project_config, &local_config, &config_overrides(py, args)?),
+        true,
     )?;
     let values: Bound<'py, PyDict> = vars_mapping(&project_config, &local_config, args)?;
     let vars: Bound<'py, PyAny> = if values.is_empty() {

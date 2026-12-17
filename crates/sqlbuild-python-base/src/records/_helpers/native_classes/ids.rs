@@ -673,7 +673,6 @@ native_id_names! {
         NativeAttr::BuildDagJson => "build_dag_json",
         NativeAttr::BuildDbtCombinedGraph => "build_dbt_combined_graph",
         NativeAttr::BuildDbtInitProject => "build_dbt_init_project",
-        NativeAttr::BuildDbtInitProjectToml => "build_dbt_init_project_toml",
         NativeAttr::BuildDeclarationScope => "build_declaration_scope",
         NativeAttr::BuildDeferredLocations => "build_deferred_locations",
         NativeAttr::BuildDirectSemanticUses => "build_direct_semantic_uses",

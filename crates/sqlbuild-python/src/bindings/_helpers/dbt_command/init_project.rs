@@ -15,15 +15,15 @@ use sqlbuild_core::text::main::python_strip::python_strip;
 
 use sqlbuild_host::entries::models::ThirdPartyHost;
 
-use crate::bindings::_helpers::dbt_interop::profile::build_dbt_init_project_toml;
 use crate::bindings::_helpers::dbt_interop::profile::normalize_dbt_profile_connection;
 use crate::bindings::_helpers::dbt_interop::profile_load::load_dbt_project_metadata;
 use crate::bindings::_helpers::dbt_interop::profile_load::load_selected_dbt_profile_output;
 use crate::bindings::_helpers::dbt_interop::runner::launch_os_error;
+use sqlbuild_config::dbt_profile::main::dbt_init_project_toml::dbt_init_project_toml;
+use sqlbuild_config::dbt_profile::models::DbtInitConfig;
 use sqlbuild_config::dbt_profile::models::DbtProjectMetadata;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::types::CompilerDetach;
 
@@ -103,33 +103,21 @@ pub(crate) fn build_dbt_init_project<'py>(
     )?;
     let project_name: String = metadata.project_name.replace('-', "_");
     let target_name: Bound<'py, PyAny> = native_field(&selected, "target_name")?;
-    let toml: Bound<'py, PyAny> = build_dbt_init_project_toml(
+    let toml: Bound<'py, PyAny> = PyString::new(
         py,
-        Some(keywords(
-            py,
-            &[
-                ("project_name", project_name.clone().into_bound_py_any(py)?),
-                ("adapter", native_field(&normalized, "adapter")?),
-                ("target_name", target_name.clone()),
-                ("profile_name", profile_name.clone()),
-                (
-                    "dbt_project_dir",
-                    display_path(&paths.dbt_project_dir, &output_dir)?,
-                ),
-                (
-                    "profiles_dir",
-                    display_path(&paths.profiles_dir, &output_dir)?,
-                ),
-                ("target_path", display_path(&target_path, &output_dir)?),
-                ("target_schema", native_field(&normalized, "target_schema")?),
-                (
-                    "target_database",
-                    native_field(&normalized, "target_database")?,
-                ),
-            ],
-        )?),
+        &dbt_init_project_toml(&DbtInitConfig {
+            project_name: project_name.clone(),
+            adapter: native_field(&normalized, "adapter")?.extract()?,
+            target_name: target_name.extract()?,
+            profile_name: profile_name.extract()?,
+            dbt_project_dir: display_path(&paths.dbt_project_dir, &output_dir)?.extract()?,
+            profiles_dir: display_path(&paths.profiles_dir, &output_dir)?.extract()?,
+            target_path: display_path(&target_path, &output_dir)?.extract()?,
+            target_schema: native_field(&normalized, "target_schema")?.extract()?,
+            target_database: native_field(&normalized, "target_database")?.extract()?,
+        }),
     )
-    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
+    .into_any();
     progress(&callbacks, "complete", "Rendered dbt profile connection.")?;
     let mut warnings: Vec<Bound<'py, PyAny>> = native_field(&normalized, "warnings")?
         .try_iter()?

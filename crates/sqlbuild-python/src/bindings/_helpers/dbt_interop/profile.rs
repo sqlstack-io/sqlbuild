@@ -6,33 +6,16 @@ use pyo3::prelude::{
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyString, PyTuple};
 use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_config::dbt_profile::errors::DbtProfileError;
-use sqlbuild_config::dbt_profile::main::dbt_init_project_toml::dbt_init_project_toml;
 use sqlbuild_config::dbt_profile::main::normalize_dbt_profile::normalize_dbt_profile;
 use sqlbuild_config::dbt_profile::models::{
-    ConnectionKey, ConnectionSource, DbtInitConfig, NormalizedProfile, ProfileEntry, ProfileValue,
+    ConnectionKey, ConnectionSource, NormalizedProfile, ProfileEntry, ProfileValue,
 };
 use sqlbuild_host::entries::models::ThirdPartyHost;
 use sqlbuild_python_base::native_host::main::host_error::host_error;
 
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
-
-const INIT_TOML_OPTIONS: (&[&str], &[&str]) = (
-    &[
-        "project_name",
-        "adapter",
-        "target_name",
-        "profile_name",
-        "dbt_project_dir",
-        "profiles_dir",
-        "target_path",
-        "target_schema",
-        "target_database",
-    ],
-    &[],
-);
 
 pub(crate) fn raised(py: Python<'_>, error: DbtProfileError) -> PyErr {
     host_error(py, ThirdPartyHost::DbtProfileError, &error.0)
@@ -121,37 +104,6 @@ pub(crate) fn normalize_dbt_profile_connection<'py>(
     normalized_connection(&output, &profile)
 }
 
-fn text_argument(arguments: &KeywordArguments<'_>, name: &str) -> PyResult<String> {
-    arguments.value(name)?.extract()
-}
-
-/// The `sqlbuild_project.toml` text `sqb dbt init` writes.
-#[pyfunction]
-#[pyo3(signature = (**options))]
-pub(crate) fn build_dbt_init_project_toml(
-    py: Python<'_>,
-    options: Option<Bound<'_, PyDict>>,
-) -> PyResult<String> {
-    let arguments: KeywordArguments<'_> = KeywordArguments::read(
-        py,
-        "build_dbt_init_project_toml",
-        options,
-        INIT_TOML_OPTIONS,
-    )?;
-    Ok(dbt_init_project_toml(&DbtInitConfig {
-        project_name: text_argument(&arguments, "project_name")?,
-        adapter: text_argument(&arguments, "adapter")?,
-        target_name: text_argument(&arguments, "target_name")?,
-        profile_name: text_argument(&arguments, "profile_name")?,
-        dbt_project_dir: text_argument(&arguments, "dbt_project_dir")?,
-        profiles_dir: text_argument(&arguments, "profiles_dir")?,
-        target_path: text_argument(&arguments, "target_path")?,
-        target_schema: arguments.value("target_schema")?.extract()?,
-        target_database: arguments.value("target_database")?.extract()?,
-    }))
-}
-
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(normalize_dbt_profile_connection, module)?)?;
-    module.add_function(wrap_pyfunction!(build_dbt_init_project_toml, module)?)
+    module.add_function(wrap_pyfunction!(normalize_dbt_profile_connection, module)?)
 }

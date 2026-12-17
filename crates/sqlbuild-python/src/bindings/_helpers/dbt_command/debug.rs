@@ -9,7 +9,6 @@ use crate::bindings::_helpers::dbt_command::support::status;
 use crate::bindings::_helpers::dbt_command::support::stream;
 use crate::bindings::_helpers::dbt_interop::pipeline::debug_dbt_from_project;
 use crate::bindings::_helpers::debug_command::run_debug::{DebugFlags, debug_command};
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 
 /// Run `body` under a stderr status line that is always closed; returns its exit code.
 fn with_status(
@@ -36,19 +35,11 @@ pub(crate) fn run_dbt_debug(
     let use_color: bool = !no_color && color_enabled(py)?;
     let dbt_code: i64 = with_status(py, ("Running dbt debug...", use_color), || {
         debug_dbt_from_project(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("project_dir", project_dir.clone()),
-                    ("args", args_tuple(py, args)?),
-                    ("stdout_stream", stream(py, "stdout")?),
-                    ("stderr_stream", stream(py, "stderr")?),
-                ],
-            )?),
+            project_dir,
+            (&py.None().into_bound(py), &py.None().into_bound(py)),
+            &args_tuple(py, args)?,
+            (&stream(py, "stdout")?, &stream(py, "stderr")?),
         )
-        .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?
-        .extract()
     })?;
     stream(py, "stdout")?.call_method1("write", ("\n",))?;
     let sqlbuild_code: i64 =
