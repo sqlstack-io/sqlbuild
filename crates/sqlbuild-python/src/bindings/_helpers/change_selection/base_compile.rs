@@ -13,7 +13,6 @@ use sqlbuild_analysis::definition_changes::models::DefinitionSnapshot;
 use crate::bindings::_helpers::change_selection::definition_snapshot::definition_snapshot;
 use crate::bindings::_helpers::command_runtime::invocation::resolve_adapter_connection_context;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -129,16 +128,9 @@ fn write_base_definition_snapshot(
         ],
     )?;
     let pipeline: Bound<'_, PyAny> = run_compile_only_pipeline(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("adapter", native_field(&context, "adapter")?),
-                ("options", options),
-                ("on_progress", none()),
-            ],
-        )?),
+        (&discovered, &native_field(&context, "adapter")?),
+        &options,
+        &none(),
     )?;
     let snapshot: DefinitionSnapshot = definition_snapshot(
         &native_field(&pipeline, "project")?,

@@ -503,17 +503,9 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
         )?),
     )
     .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
-    let project_relations: Bound<'py, PyAny> = build_project_relation_targets(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("adapter", adapter.clone()),
-                ("plan_output", plan_output.clone()),
-            ],
-        )?),
-    )
-    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
+    let project_relations: Bound<'py, PyAny> =
+        build_project_relation_targets(&adapter, &plan_output)
+            .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
     let target_config: TargetSettingsValues =
         project_target_settings(&discovered, &project, (&connection_config, &adapter))?;
     let defaults = target_config.node_locations(&adapter)?;

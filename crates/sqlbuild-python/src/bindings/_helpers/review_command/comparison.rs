@@ -24,7 +24,6 @@ use crate::bindings::_helpers::diff_report::support::{error_text, matches_class}
 use crate::bindings::_helpers::review_command::planning::ReviewSettings;
 use crate::bindings::_helpers::review_command::support::review_error;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::build_command::main::boolean::boolean;
 use sqlbuild_python_base::build_command::main::text::text;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
@@ -498,21 +497,16 @@ pub(crate) fn prepare_sides<'py>(
     }
     let py: Python<'py> = context.adapter.py();
     let pipeline: Bound<'py, PyTuple> = run_diff_pipeline(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", context.discovered.clone()),
-                ("adapter", context.adapter.clone()),
-                ("from_target", text(py, &settings.against)),
-                ("to_target", text(py, context.review_target)),
-                ("resolved_connection", context.connection_config.clone()),
-                ("no_sql_validation", boolean(py, true)),
-                ("select", texts(py, models)?),
-                ("exclude", PyTuple::empty(py).into_any()),
-                ("cli_vars", native_field(context.request, "cli_vars")?),
-            ],
-        )?),
+        (&context.discovered, &context.adapter),
+        (
+            &text(py, &settings.against),
+            &text(py, context.review_target),
+        ),
+        &context.connection_config,
+        true,
+        (&texts(py, models)?, &PyTuple::empty(py).into_any()),
+        Some(&native_field(context.request, "cli_vars")?),
+        None,
     )?;
     let left: Bound<'py, PyAny> = pipeline.get_item(0)?;
     let mut against_has: BTreeSet<String> = BTreeSet::new();

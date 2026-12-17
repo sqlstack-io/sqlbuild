@@ -307,16 +307,9 @@ pub(crate) fn compile<'py>(
     )?;
     within(&lifecycle, |_| {
         run_compile_only_pipeline(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("discovered_inputs", project.discovered.clone()),
-                    ("adapter", adapter.clone()),
-                    ("options", options.clone()),
-                    ("on_progress", native_field(planning, "on_progress")?),
-                ],
-            )?),
+            (&project.discovered, &adapter),
+            &options,
+            &native_field(planning, "on_progress")?,
         )
     })
 }

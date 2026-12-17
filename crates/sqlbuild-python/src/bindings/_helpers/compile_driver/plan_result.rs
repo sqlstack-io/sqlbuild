@@ -336,18 +336,9 @@ fn deferral<'py>(
     }
     let adapter: &Bound<'py, PyAny> = inputs.adapter;
     let target_config: Bound<'py, PyAny> = resolve_deferred_target_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", inputs.discovered_inputs.clone()),
-                ("defer_to", defer_to.clone()),
-                (
-                    "current_target_name",
-                    native_field(project, "effective_target_name")?,
-                ),
-            ],
-        )?),
+        &inputs.discovered_inputs,
+        &defer_to,
+        &native_field(project, "effective_target_name")?,
     )?;
     let locations: Bound<'py, PyAny> = object(
         py,

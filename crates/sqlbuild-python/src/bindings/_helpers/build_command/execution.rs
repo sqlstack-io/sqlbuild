@@ -468,14 +468,8 @@ pub(crate) fn execute_build_plan<'py>(
                 ),
                 (
                     "project_relations",
-                    build_project_relation_targets(
-                        py,
-                        Some(keywords(
-                            py,
-                            &[("adapter", adapter.clone()), ("plan_output", plan.clone())],
-                        )?),
-                    )
-                    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?,
+                    build_project_relation_targets(&adapter, &plan)
+                        .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?,
                 ),
             ],
         ]
@@ -744,17 +738,8 @@ fn check_runtime<'py>(
             ),
             (
                 "project_relations",
-                build_project_relation_targets(
-                    py,
-                    Some(keywords(
-                        py,
-                        &[
-                            ("adapter", adapter),
-                            ("plan_output", native_field(pipeline, "plan_output")?),
-                        ],
-                    )?),
-                )
-                .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?,
+                build_project_relation_targets(&adapter, &native_field(pipeline, "plan_output")?)
+                    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?,
             ),
             ("providers", providers.clone()),
             (

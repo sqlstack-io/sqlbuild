@@ -384,25 +384,16 @@ fn run_model_diff(
     let resolver: Bound<'_, PyAny> =
         resolve_external_sql_reference_resolver(project_dir.clone(), discovered.clone())?;
     let pipeline: Bound<'_, PyTuple> = run_diff_pipeline(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("adapter", adapter.clone()),
-                ("from_target", from_target.clone()),
-                ("to_target", to_target.clone()),
-                ("resolved_connection", connection_config.clone()),
-                (
-                    "no_sql_validation",
-                    native_field(request, "no_sql_validation")?,
-                ),
-                ("select", native_field(request, "select")?),
-                ("exclude", native_field(request, "exclude")?),
-                ("cli_vars", cli_vars.clone()),
-                ("external_sql_reference_resolver", resolver.clone()),
-            ],
-        )?),
+        (&discovered, &adapter),
+        (&from_target, &to_target),
+        &connection_config,
+        native_field(request, "no_sql_validation")?.is_truthy()?,
+        (
+            &native_field(request, "select")?,
+            &native_field(request, "exclude")?,
+        ),
+        Some(&cli_vars),
+        Some(&resolver),
     )
     .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?
     .cast_into()?;

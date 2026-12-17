@@ -19,7 +19,6 @@ pub mod publish_plan_summary;
 pub mod python_node_count;
 pub mod python_read_source_names_for;
 pub mod register_inputs;
-pub mod register_pipeline;
 pub mod register_pipeline_entries;
 pub mod register_project;
 pub mod register_python_plan_entries;

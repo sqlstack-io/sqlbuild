@@ -541,13 +541,7 @@ fn compile_tests<'py>(
         ));
     }
     Ok((
-        build_static_pipeline_result(
-            py,
-            Some(keywords(
-                py,
-                &[("context", context), ("plan_output", plan_output)],
-            )?),
-        )?,
+        build_static_pipeline_result(&context, &plan_output)?,
         local_entries,
     ))
 }

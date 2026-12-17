@@ -13,7 +13,6 @@ use sqlbuild_python_compile::compile_driver::main::stages::register_deferral::re
 use sqlbuild_python_compile::compile_driver::main::stages::register_diff::register_diff;
 use sqlbuild_python_compile::compile_driver::main::stages::register_discovery::register_discovery;
 use sqlbuild_python_compile::compile_driver::main::setup::register_inputs::register_inputs;
-use sqlbuild_python_compile::compile_driver::main::setup::register_pipeline::register_pipeline;
 use sqlbuild_python_compile::compile_driver::main::setup::register_pipeline_entries::register_pipeline_entries;
 use sqlbuild_python_compile::compile_driver::main::setup::register_project::register_project;
 use sqlbuild_python_compile::compile_driver::main::setup::register_python_plan_entries::register_python_plan_entries;
@@ -31,7 +30,6 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     register_inputs(module)?;
     register_input_reads(module)?;
     register_discovery(module)?;
-    register_pipeline(module)?;
     plan_pipeline::register(module)?;
     register_pipeline_entries(module)?;
     plan_result::register(module)?;

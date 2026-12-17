@@ -31,18 +31,9 @@ fn deferred_locations<'py>(
         return Ok(py.None().into_bound(py));
     }
     let deferred_target: Bound<'py, PyAny> = resolve_deferred_target_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("defer_to", defer_to),
-                (
-                    "current_target_name",
-                    native_field(project, "effective_target_name")?,
-                ),
-            ],
-        )?),
+        &discovered,
+        &defer_to,
+        &native_field(project, "effective_target_name")?,
     )?;
     Ok(build_deferred_locations(
         py,
@@ -90,19 +81,9 @@ pub(crate) fn compile_static_command_context<'py>(
         selected_keys = PyFrozenSet::empty(py)?.into_any();
     }
     let compiled: Bound<'py, PyAny> = compile_project_phase(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("adapter", adapter.clone()),
-                ("options", options.clone()),
-                (
-                    "on_progress",
-                    request.optional("on_progress")?.unwrap_or_else(none),
-                ),
-            ],
-        )?),
+        (&discovered, &adapter),
+        &options,
+        &request.optional("on_progress")?.unwrap_or_else(none),
     )?;
     let project: Bound<'py, PyAny> = native_field(&compiled, "project")?;
     let selective: bool = native_field(&options, "select")?.is_truthy()?

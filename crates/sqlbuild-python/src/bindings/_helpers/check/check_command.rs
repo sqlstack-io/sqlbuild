@@ -352,13 +352,7 @@ fn compile_pipeline<'py>(
         &native_field(&context, "scope")?,
         &native_field(&context, "relations")?,
     )?;
-    build_static_pipeline_result(
-        py,
-        Some(keywords(
-            py,
-            &[("context", context), ("plan_output", plan_output)],
-        )?),
-    )
+    build_static_pipeline_result(&context, &plan_output)
 }
 
 /// The discovered Python graph, after refusing unit-test selectors, and the selected checks.
@@ -442,16 +436,7 @@ fn prepare<'py>(
             (database.extract()?, schema.extract()?)
         },
         target_config,
-        project_relations: object(
-            py,
-            build_project_relation_targets(
-                py,
-                Some(keywords(
-                    py,
-                    &[("adapter", adapter), ("plan_output", plan_output)],
-                )?),
-            )?,
-        )?,
+        project_relations: object(py, build_project_relation_targets(&adapter, &plan_output)?)?,
         python_graph,
         pipeline,
     })

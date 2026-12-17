@@ -296,13 +296,7 @@ fn compile_seeds<'py>(
         &native_field(&context, "relations")?,
         (Some(fingerprints), dialect),
     )?;
-    build_static_pipeline_result(
-        py,
-        Some(keywords(
-            py,
-            &[("context", context), ("plan_output", plan_output)],
-        )?),
-    )
+    build_static_pipeline_result(&context, &plan_output)
 }
 
 fn seed_names(pipeline: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {

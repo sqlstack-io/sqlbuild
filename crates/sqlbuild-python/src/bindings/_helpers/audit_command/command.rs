@@ -193,13 +193,7 @@ fn compile_audits<'py>(
         &native_field(&context, "scope")?,
         &native_field(&context, "relations")?,
     )?;
-    build_static_pipeline_result(
-        py,
-        Some(keywords(
-            py,
-            &[("context", context), ("plan_output", plan_output)],
-        )?),
-    )
+    build_static_pipeline_result(&context, &plan_output)
 }
 
 /// The audits run with their progress and connection reporters.
