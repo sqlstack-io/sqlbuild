@@ -45,7 +45,8 @@ test('the index lists the sections in order, opens on the first, and the address
 		['unchanged', '1,507'],
 		['held_back', '40'],
 		['skipped', '300'],
-		['warnings', '74']
+		['warnings', '74'],
+		['notes', '4']
 	]);
 	await expect(page.locator('.index .entry[aria-current="true"]')).toHaveAttribute('data-section', 'changed');
 	await select(page, 'first_run');

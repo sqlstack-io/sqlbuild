@@ -96,6 +96,10 @@ pub(crate) const ELIDED_NAME: &str = "…";
 pub(crate) const QUOTE_CHARACTERS: [char; 3] = ['\'', '`', '"'];
 /// The summary field listing warning templates with their counts.
 pub(crate) const WARNING_GROUPS_FIELD: &str = "warning_groups";
+/// The summary field listing note templates with their counts.
+pub(crate) const NOTE_GROUPS_FIELD: &str = "note_groups";
+/// The severity of a plan warning that informs rather than warns, listed as a note.
+pub(crate) const INFO_SEVERITY: &str = "info";
 /// The most warning groups a summary lists, the largest first; warnings past them page as the rest.
 pub(crate) const MAX_WARNING_GROUPS: usize = 50;
 

@@ -9,8 +9,8 @@ use crate::plan_display::models::{DiffStats, PlanPageSection};
 use crate::plan_display::tests::helpers::{first_build, full_plan, labels, owned};
 use crate::plan_display::tests::test_types::{
     ConfigChangeTestCase, DetachTestCase, DiffStatsTestCase, ModelPageTestCase, NoteTestCase,
-    PageTestCase, RunNodesTestCase, SectionTestCase, SummaryFieldTestCase, SummarySizeTestCase,
-    WarningSummaryTestCase,
+    PageTestCase, RunNodesTestCase, SectionTestCase, SeverityTestCase, SummaryFieldTestCase,
+    SummarySizeTestCase, WarningSummaryTestCase,
 };
 
 #[test]
@@ -972,6 +972,61 @@ fn given_a_plan_when_listing_what_it_runs_then_each_running_node_is_in_exactly_o
                 nodes.downstream,
             ],
             test_case.expected_lists.map(owned),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_an_info_warning_when_summarising_then_it_is_a_note_and_not_counted_as_a_warning() {
+    let test_cases = [SeverityTestCase {
+        description: "an info row sharing a warning group's template stays out of that group",
+        info_message: "model stg__events_4 has no tests.",
+        expected_totals: (6, 1),
+        expected_groups: (2, "model … has no tests."),
+    }];
+    for test_case in test_cases {
+        let mut document = full_plan();
+        document["warnings"]
+            .as_array_mut()
+            .expect("the plan lists warnings")
+            .push(json!({"severity": "info", "message": test_case.info_message}));
+
+        let summary = plan_summary(&document);
+        let total = |section: &str| {
+            summary["sections"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|entry| entry["section"] == section)
+                .and_then(|entry| entry["total"].as_u64())
+                .unwrap_or_default() as usize
+        };
+        let notes = plan_section_page(&document, PlanPageSection::Notes, ((0, 50), None));
+
+        assert_eq!(
+            (
+                (total("warnings"), total("notes")),
+                (
+                    summary["warning_groups"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .find(|group| group["template"] == test_case.expected_groups.1)
+                        .and_then(|group| group["count"].as_u64())
+                        .unwrap_or_default() as usize,
+                    summary["note_groups"][0]["template"]
+                        .as_str()
+                        .unwrap_or_default(),
+                ),
+                labels(&notes.rows),
+            ),
+            (
+                test_case.expected_totals,
+                test_case.expected_groups,
+                owned(&[test_case.info_message]),
+            ),
             "{}",
             test_case.description
         );
