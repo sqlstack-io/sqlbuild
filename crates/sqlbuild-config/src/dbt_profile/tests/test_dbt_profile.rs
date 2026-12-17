@@ -62,6 +62,17 @@ fn given_rendered_profile_outputs_when_normalizing_then_matches_python_rules() {
             }),
         },
         NormalizeTestCase {
+            description: "bigquery keeps the impersonated identity",
+            entries: vec![text("type", "bigquery"), text("impersonate_service_account", "reports@example.com")],
+            expected_result: Ok(NormalizedProfile {
+                adapter: "bigquery",
+                connection: vec![(ConnectionKey::Name("impersonate_service_account"), ConnectionSource::Entry(1))],
+                target_schema: None,
+                target_database: None,
+                warnings: Vec::new(),
+            }),
+        },
+        NormalizeTestCase {
             description: "databricks defaults the catalog",
             entries: vec![text("type", "databricks"), text("host", "h"), text("schema", "s")],
             expected_result: Ok(NormalizedProfile {
