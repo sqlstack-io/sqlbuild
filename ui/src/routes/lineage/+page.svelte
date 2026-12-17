@@ -187,6 +187,8 @@
 			// A new listing that adds or removes a node, or moves lineage, is drawn again where the view is, keeping the selection.
 			// State changes and selections keep the same listing and are drawn by their own effects.
 			if (catalog.listing !== drawnListing && shapeOf(graph) !== drawnShape) return regroup({});
+			// A new listing of the same shape, such as an edit to a model's SQL, is the one drawn from now on.
+			drawnListing = catalog.listing;
 			if (tooMany) return;
 			const fresh = new Map(graph.nodes.map((n) => [n.id, n.data]));
 			flow.nodes = flow.nodes.map((n) => {
