@@ -242,7 +242,7 @@ export function changedBuildLabel({ changed, neverBuilt, downstream, failing }: 
 }
 
 /** An RFC 3339 timestamp with a zone, the form the server reads a job run's window in. */
-const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/i;
 
 /** The cursor-window flags of each cursor type, as `sqb build` names them. */
 export const WINDOW_FLAGS = {
@@ -372,6 +372,56 @@ export function jobRunProblem(parts: CommandParts, cursorType: CursorWindow['typ
 	const valid = (v: string | null) => (window?.type === 'integer' ? /^-?\d+$/.test(v ?? '') && Number.isSafeInteger(Number(v)) : TIMESTAMP.test(v ?? ''));
 	if (window && ![window.start, window.end].every(valid)) {
 		return window.type === 'integer' ? 'Range bounds are whole numbers.' : 'Range bounds are full timestamps, such as 2026-11-03T00:00:00Z.';
+	}
+	return null;
+}
+
+const DAY = 86_400_000;
+const WHOLE = /^-?\d+$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The instant a date or a time means, or NaN for a value `sqb` won't read, such as 30 Feb, or reads finer than a
+ * millisecond, which `Date.parse` can't tell apart: those are left to `sqb`.
+ */
+function instant(value: string): number {
+	const at = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}):(\d{2}):(\d{2})(\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2}))?$/i.exec(value);
+	const day = at ? Date.parse(at[1]) : NaN;
+	if (!at || Number.isNaN(day) || new Date(day).toISOString().slice(0, 10) !== at[1] || Number(at[2] ?? 0) > 23 || Number(at[3] ?? 0) > 59 || Number(at[4] ?? 0) > 59) return NaN;
+	return Date.parse(value.toUpperCase());
+}
+
+/** `sqb`'s P001 refusal of a range that builds nothing, word for word as the page shows `sqb`'s refusals: values as typed. */
+const P001 = {
+	equal: (end: string) => `The end cursor ${end} equals the start, so nothing would build`,
+	wholeDay: (day: string) => `For the whole day, use \`--end-cursor ${day}\` (or \`--end-cursor-ts ${day}\`)`,
+	before: (start: string, end: string) => `The end cursor ${end} comes before the start cursor ${start}, so nothing would build. Pass an end cursor at or after the start cursor`
+};
+
+/**
+ * Why a range written in the right form builds nothing, as `sqb` refuses it (P001) and nothing more. A time end is
+ * the cutoff and isn't included; a date end includes its whole day, and an integer end its value. The `-ts` pair is
+ * judged as days and times only, the `-int` pair as whole numbers only, and the plain pair as either. `flag` is the
+ * end it is about, to underline.
+ */
+export function rangeProblem(parts: CommandParts): { text: string; flag: string } | null {
+	const pairs = [
+		[WINDOW_FLAGS.timestamp, true, false],
+		[WINDOW_FLAGS.integer, false, true],
+		[PLAIN_WINDOW_FLAGS, true, true]
+	] as const;
+	for (const [[startFlag, endFlag], times, numbers] of pairs) {
+		const [start, end] = [parts.flags[startFlag], parts.flags[endFlag]];
+		if (typeof start !== 'string' || typeof end !== 'string') continue;
+		const [from, to] = times ? [instant(start), instant(end)] : [NaN, NaN];
+		if (!Number.isNaN(from) && !Number.isNaN(to)) {
+			const stop = DATE.test(end) ? to + DAY : to;
+			// A time end at the start: the start's day as a date includes it whole, as P001's hint says.
+			if (stop === from && stop === to) return { text: `${P001.equal(end)}. ${P001.wholeDay(start.slice(0, 10))}`, flag: endFlag };
+			if (stop <= from) return { text: P001.before(start, end), flag: endFlag };
+		} else if (numbers && WHOLE.test(start) && WHOLE.test(end) && BigInt(end) < BigInt(start)) {
+			return { text: P001.before(BigInt(start).toString(), BigInt(end).toString()), flag: endFlag };
+		}
 	}
 	return null;
 }
