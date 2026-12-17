@@ -32,8 +32,11 @@ const SENT: Partial<Record<RunEvent['type'], RegExp>> = {
 	invocation_failed: /^(\d+ ms|\d+\.\d s|[A-Za-z]+)$/
 };
 
+/** Why a run whose worker was lost or never started ended, as the server words it; the recording keeps only that it was. */
+const LOST = /^the worker (<ended>|exited with code \d+|stopped) without reporting a result$/;
+
 /** Why a job's run failed or was blocked, as the server words it. */
-const REASONS = [/^\S+ failed( in \w+)?( \(\w+\))?$/, /^\S+ was blocked by \S+, which failed$/, /^the command exited with code \d+$/];
+const REASONS = [/^\S+ failed( in \w+)?( \(\w+\))?$/, /^\S+ was blocked by \S+, which failed$/, /^the command exited with code \d+$/, LOST];
 /** Why a group skipped a member, as the server words it. */
 const SKIPPED = /^skipped because \S+ (did not succeed|was cancelled( \(forced\))? by .+: .+)$/;
 
@@ -87,6 +90,8 @@ describe("the mock's runs", () => {
 		const types = [...RECALL_EVENT_TYPES, ...SCHEDULER_FACTS];
 		let checked = 0;
 		let skipped = 0;
+		let lost = 0;
+		let workerLost = 0;
 		for (const run of listed) {
 			const { events: { events } } = await client.followRun(scope, run.id, { eventsAfter: null, eventLimit: 5000, eventTypes: types, statementsAfter: null, output: false, outputAfter: null });
 			for (const e of events) {
@@ -96,11 +101,16 @@ describe("the mock's runs", () => {
 				if (sent) (expect(e.message, `${run.id} ${e.type}`).toMatch(sent), checked++);
 			}
 			if (run.status === 'skipped' && run.statusReason) (expect(run.statusReason, run.id).toMatch(SKIPPED), skipped++);
+			if (run.failure?.phase === 'worker_start') (expect(run.failure.message, run.id).toMatch(LOST), lost++);
+			// A run whose worker was lost has no failure of its own, as a failed node explains it; its reason is the server's.
+			if (run.status === 'failed' && !run.failure && !run.parentRunId && LOST.test(run.statusReason ?? '')) workerLost++;
 			if (!run.parentRunId || run.kind === 'job_group' || !['failed', 'blocked'].includes(run.status) || run.failure || !run.statusReason) continue;
 			expect(REASONS.some((re) => re.test(run.statusReason!)), `${run.id}: ${run.statusReason}`).toBe(true);
 		}
 		expect(checked).toBeGreaterThan(20);
 		expect(skipped).toBeGreaterThan(0);
+		expect(lost).toBeGreaterThan(0);
+		expect(workerLost).toBeGreaterThan(0);
 	});
 
 	it("refuse a viewer's launches as the server does", async () => {

@@ -1,6 +1,6 @@
 //! Resolve the review's settings, compile the project, and plan what it builds.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap};
 use std::path::PathBuf;
 
 use pyo3::IntoPyObject;
@@ -18,6 +18,7 @@ use sqlbuild_analysis::review_command::models::{
     ChangedNode, DownstreamPolicy, ReviewGraph, ReviewNode, SelectedToken,
 };
 use sqlbuild_config::project::models::ReviewConfig;
+use sqlbuild_core::graph_walk::main::kahn_order::kahn_order;
 
 use crate::bindings::_helpers::change_selection::base_snapshot::{base_comparison, base_variant};
 use crate::bindings::_helpers::change_selection::definition_snapshot::project_wide_keys;
@@ -250,32 +251,27 @@ fn topological(
     nodes: &BTreeSet<String>,
     downstream: &BTreeMap<String, Vec<String>>,
 ) -> Vec<String> {
-    let mut incoming: BTreeMap<&str, usize> = nodes.iter().map(|name| (name.as_str(), 0)).collect();
-    for children in downstream.values() {
-        for child in children {
-            if let Some(count) = incoming.get_mut(child.as_str()) {
-                *count += 1;
-            }
+    let mut incoming: HashMap<&str, usize> = nodes.iter().map(|name| (name.as_str(), 0)).collect();
+    for child in downstream.values().flatten() {
+        if let Some(count) = incoming.get_mut(child.as_str()) {
+            *count += 1;
         }
     }
-    let mut ready: BTreeSet<&str> = incoming
-        .iter()
-        .filter(|(_, count)| **count == 0)
-        .map(|(name, _)| *name)
-        .collect();
-    let mut order: Vec<String> = Vec::new();
-    while let Some(name) = ready.pop_first() {
-        order.push(name.to_owned());
-        for child in downstream.get(name).map_or(&[][..], Vec::as_slice) {
-            if let Some(count) = incoming.get_mut(child.as_str()) {
-                *count -= 1;
-                if *count == 0 {
-                    ready.insert(child.as_str());
-                }
-            }
-        }
-    }
-    order
+    let successors = |name: &&str| {
+        downstream
+            .get(*name)
+            .map_or(&[][..], Vec::as_slice)
+            .iter()
+            .map(String::as_str)
+    };
+    kahn_order(
+        (nodes.iter().map(String::as_str), incoming),
+        BinaryHeap::new(),
+        successors,
+    )
+    .into_iter()
+    .map(str::to_owned)
+    .collect()
 }
 
 /// The review graph with each node's definition key and direct reads of sources and functions.

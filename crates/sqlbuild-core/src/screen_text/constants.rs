@@ -8,10 +8,6 @@ pub(crate) const PROMPT_GLYPH: &str = "\u{25cc}";
 pub(crate) const CHANGED_GLYPH: &str = "~";
 pub(crate) const RESTARTED_GLYPH: &str = "\u{21bb}";
 pub(crate) const STARTED_GLYPH: &str = "\u{25b8}";
-pub(crate) const SPINNER_FRAMES: [&str; 10] = [
-    "\u{280b}", "\u{2819}", "\u{2839}", "\u{2838}", "\u{283c}", "\u{2834}", "\u{2826}", "\u{2827}",
-    "\u{2807}", "\u{280f}",
-];
 /// What replaces the cut tail of a live row.
 pub(crate) const CUT_MARK: &str = "\u{2026}";
 pub(crate) const SEPARATOR: &str = " \u{b7} ";

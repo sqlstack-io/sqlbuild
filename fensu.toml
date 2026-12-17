@@ -4296,7 +4296,7 @@ paths = ["crates/sqlbuild-python-compile/src/compile_command/_helpers/invocation
 reason = "Each records its own artifact event for the compile reuse recorder; only the skip-when-not-recording shape is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-base/src/diagnostics/_helpers/log_records.rs", "crates/sqlbuild-python-compile/src/compile_driver/main/setup/register_pipeline_entries.rs", "crates/sqlbuild-python-compile/src/rules/main/lint/register_lint_text.rs", "crates/sqlbuild-python/src/bindings/_helpers/workspace_commands/commands.rs"]
+paths = ["crates/sqlbuild-python-base/src/diagnostics/_helpers/log_records.rs", "crates/sqlbuild-python-compile/src/compile_driver/main/setup/register_pipeline_entries.rs", "crates/sqlbuild-python-compile/src/rules/main/lint/register_lint_text.rs", "crates/sqlbuild-python/src/bindings/_helpers/workspace_commands/commands.rs", "crates/sqlbuild-python-load/src/bindings/main/register_loads.rs"]
 reason = "Each registers its own module's Python functions; only the add-function calls are alike."
 
 [[dupes.allowlist]]
