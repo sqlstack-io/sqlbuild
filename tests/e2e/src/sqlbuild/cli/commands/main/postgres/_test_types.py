@@ -198,6 +198,7 @@ class PostgresOldNameGrantsE2ETestCase:
     expected_grants: tuple[str, ...]
     expected_new_table_error: str
     expected_plan_fragment: str
+    schema_prefix: str = "sqlbuild_old_name_grants"
 
 
 @dataclass(frozen=True)
@@ -354,3 +355,16 @@ class PostgresKeptGrantsE2ETestCase:
     expected_grants: tuple[str, ...]
     rebuilt_columns: str = "order_id, order_date, amount_cents"
     extra_config: str = ""
+
+
+@dataclass(frozen=True)
+class PostgresMixedCaseSchemaE2ETestCase:
+    """A model built twice in a target schema whose configured name has capitals."""
+
+    description: str
+    materialized: str
+    rebuilt_columns: str
+    expected_rows: tuple[tuple[object, ...], ...]
+    schema_prefix: str = "SqlbuildMixedCase"
+    # Objects created first in a quoted schema of the configured name, which SQLBuild never uses.
+    quoted_schema_objects: str = ""

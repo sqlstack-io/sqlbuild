@@ -6594,7 +6594,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-cli"
-version = "0.373.0"
+version = "0.375.0"
 dependencies = [
  "axum",
  "blake3",
@@ -6783,7 +6783,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-python"
-version = "0.373.0"
+version = "0.375.0"
 dependencies = [
  "chrono",
  "fensu-policy",
@@ -7169,9 +7169,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload"
-version = "0.98.0"
+version = "0.100.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fa982f565037f2ed9e85cddf4e58be03b28ebffb02e3d8f466f65ec4670806b9"
+checksum = "b097bee699b71947565abc29e0b98ebc43ef2f264f59d2eb046c12ff64e0e987"
 dependencies = [
  "aes 0.8.4",
  "arrow-array",
@@ -7242,9 +7242,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-auth"
-version = "0.98.0"
+version = "0.100.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8fdacd4e6c86bf112bb308edde5fbcced19f016730ea63d46db6d753c8e22ce6"
+checksum = "e54b6a33f22b3449f28049693e193de2f9fc3ec209b18fb4d8869b9ebe173451"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -7269,9 +7269,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-python-host"
-version = "0.98.0"
+version = "0.100.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ea6297f09fef265aa64b462a416084f7b98d9d3e2e5748295139f271b9d907fa"
+checksum = "9a608b12e59e03082dc2a0a94dad3df218eafb21e3f68b0e11b10194dd7bde55"
 dependencies = [
  "arrow-array",
  "arrow-data",

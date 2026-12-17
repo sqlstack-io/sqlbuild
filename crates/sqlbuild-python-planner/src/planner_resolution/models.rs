@@ -43,6 +43,8 @@ pub(crate) struct CursorFiltering<'py> {
     pub filter_inputs: Bound<'py, PyAny>,
     pub cursor_type: Bound<'py, PyAny>,
     pub lower_bound_inclusive: bool,
+    /// Whether rows with a NULL cursor load: the build creates the table, as `--full-refresh` does.
+    pub keep_null_cursor: bool,
 }
 
 /// One model's SQL resolution decisions.
@@ -131,6 +133,7 @@ impl<'py> Resolution<'py> {
                 filter_inputs: PyDict::new(py).into_any(),
                 cursor_type: py.None().into_bound(py),
                 lower_bound_inclusive: true,
+                keep_null_cursor: false,
             },
         )?;
         self.assert_resolved(&resolved, label)?;

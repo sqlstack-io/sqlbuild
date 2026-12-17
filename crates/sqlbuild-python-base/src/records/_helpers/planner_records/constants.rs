@@ -711,6 +711,7 @@ const R_LOAD_PLAN_ENTRY: RecordSpec = RecordSpec {
         FieldSpec::required("fingerprint"),
         FieldSpec::new("is_reload", FieldDefault::False),
         FieldSpec::new("plan_lines", FieldDefault::EmptyTuple),
+        FieldSpec::new("plan_ready", FieldDefault::True),
         FieldSpec::new("python_deps", FieldDefault::EmptyTuple),
         FieldSpec::new("privilege_refusal", FieldDefault::None),
     ],
@@ -957,6 +958,7 @@ const R_PLAN_OUTPUT: RecordSpec = RecordSpec {
         FieldSpec::new("ignore_audit_failures", FieldDefault::False),
         FieldSpec::new("selected_audit_names", FieldDefault::EmptyTuple),
         FieldSpec::new("audits_not_run", FieldDefault::EmptyDict),
+        FieldSpec::new("audit_gates", FieldDefault::EmptyDict),
         FieldSpec::new("connection_functions", FieldDefault::EmptyTuple),
     ],
 };

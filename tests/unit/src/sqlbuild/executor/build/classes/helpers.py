@@ -59,6 +59,7 @@ def verdicts_for(
         test_entries=(),
         source_load_entries=(),
         load_entries=(),
+        audit_gates={},
     )
     return BuildVerdicts.for_plan(cast(Any, plan))
 

@@ -4,17 +4,26 @@ from __future__ import annotations
 
 
 def information_schema_columns_sql(
-    *, database: str | None, schema: str | None, name: str, guard: str = ""
+    *,
+    database: str | None,
+    schema: str | None,
+    name: str,
+    guard: str = "",
+    uppercase_catalog: bool = False,
 ) -> str:
-    """Select ``name``'s column names and types in order, filtered further by ``guard``."""
+    """Select ``name``'s columns in order; ``uppercase_catalog`` suits case-sensitive catalogs."""
+
+    def word(text: str) -> str:
+        return text.upper() if uppercase_catalog else text
 
     return (
-        "SELECT column_name, data_type FROM information_schema.columns "
-        f"WHERE table_name = {_string_literal(name)}"
-        + (f" AND table_schema = {_string_literal(schema)}" if schema else "")
-        + (f" AND table_catalog = {_string_literal(database)}" if database else "")
+        f"SELECT {word('column_name')}, {word('data_type')} "
+        f"FROM {word('information_schema.columns')} "
+        f"WHERE {word('table_name')} = {_string_literal(name)}"
+        + (f" AND {word('table_schema')} = {_string_literal(schema)}" if schema else "")
+        + (f" AND {word('table_catalog')} = {_string_literal(database)}" if database else "")
         + guard
-        + " ORDER BY ordinal_position"
+        + f" ORDER BY {word('ordinal_position')}"
     )
 
 

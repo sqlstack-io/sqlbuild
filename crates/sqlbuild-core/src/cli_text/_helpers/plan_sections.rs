@@ -765,6 +765,19 @@ pub(crate) fn not_run_audit_lines(report: &PlanTextReport) -> Vec<String> {
     )
 }
 
+/// `Audit gates (N)`: end-of-build audits that run as soon as what they read is built, each naming the models it holds back until it passes.
+pub(crate) fn audit_gate_lines(report: &PlanTextReport) -> Vec<String> {
+    if report.audit_gates.is_empty() {
+        return Vec::new();
+    }
+    section_lines(
+        "Audit gates",
+        &report.audit_gates,
+        &report.display,
+        |(audit, gated)| vec![format!("  {audit}  gates {}", gated.join(", "))],
+    )
+}
+
 /// `Registered for this connection (N)`: Python functions the adapter keeps per connection, which the build registers on each without creating or claiming them.
 pub(crate) fn connection_function_lines(report: &PlanTextReport) -> Vec<String> {
     name_section_lines(

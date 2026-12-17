@@ -754,6 +754,7 @@ def create_unwritable_column_migration_table(
 
 _OLD_NAME_HEADERS: dict[str, str] = {
     "table": "  materialized table,\n",
+    "view": "  materialized view,\n",
     "incremental": (
         "  materialized incremental,\n"
         "  incremental_strategy delete_insert,\n"

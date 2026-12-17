@@ -10,8 +10,8 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods, PyString};
 
 use crate::plan_output::_helpers::cursor_details::{CursorDetails, cursor_details, owner};
-use crate::plan_output::_helpers::plan_text::audits_not_run;
 use crate::plan_output::_helpers::plan_text::entry_wait_changes;
+use crate::plan_output::_helpers::plan_text::{audit_gates, audits_not_run};
 use crate::plan_output::_helpers::plan_text::{model_config_diff, model_query_diff};
 use crate::plan_output::_helpers::python_identity::{
     changed_modules, definition_source_text, dependency_source_text,
@@ -842,6 +842,18 @@ pub(crate) fn audits_not_run_json<'py>(
     Ok(items.into_any())
 }
 
+/// `{audit: [model, …]}`: each gating end-of-build audit and the models it holds back until it passes.
+pub(crate) fn audit_gates_json<'py>(
+    py: Python<'py>,
+    plan: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let gates = PyDict::new(py);
+    for (audit, gated) in audit_gates(plan)? {
+        gates.set_item(audit, gated)?;
+    }
+    Ok(gates.into_any())
+}
+
 /// The plan's warnings, then the refusal of each load its identity can't write.
 pub(crate) fn plan_findings<'py>(plan: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     let findings: Bound<'py, PyList> = PyList::empty(plan.py());
@@ -857,14 +869,4 @@ pub(crate) fn plan_findings<'py>(plan: &Bound<'py, PyAny>) -> PyResult<Bound<'py
         }
     }
     Ok(findings.into_any())
-}
-
-/// Whether any plan warning has error severity, which `sqb build` refuses (a refused load isn't).
-pub(crate) fn plan_has_errors(plan: &Bound<'_, PyAny>) -> PyResult<bool> {
-    for warning in native_field(plan, "warnings")?.try_iter()? {
-        if native_field(&native_field(&warning?, "severity")?, "value")?.eq("error")? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
 }

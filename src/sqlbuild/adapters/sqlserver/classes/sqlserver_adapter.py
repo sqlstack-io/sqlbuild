@@ -144,6 +144,7 @@ from sqlbuild.adapters.sqlserver.constants import (
     PROGRAM_NAME_CHARACTERS,
     RUN_SESSION_PREFIX,
     RUN_SESSIONS_SQL,
+    SCHEMA_AND_NAME_PARTS,
     SEES_ALL_SESSIONS_SQL,
     SEES_ALL_SESSIONS_VALUE,
     TABLE_FUNCTION_RETURN_TYPE,
@@ -852,7 +853,14 @@ class SqlServerAdapter(
         )
 
     def render_create_view_as(self, *, destination: str, sql: str) -> tuple[str, ...]:
-        return (f"DROP VIEW IF EXISTS {destination}", f"CREATE VIEW {destination} AS {sql}")
+        return (
+            self._in_database(
+                relation=destination, statement=lambda name: f"DROP VIEW IF EXISTS {name}"
+            ),
+            self._in_database(
+                relation=destination, statement=lambda name: f"CREATE VIEW {name} AS {sql}"
+            ),
+        )
 
     def render_create_function(
         self,
@@ -879,10 +887,15 @@ class SqlServerAdapter(
             body_query = re.sub(rf"\b{re.escape(str(arg.name))}\b", f"@{arg.name}", body_query)
         if returns.upper() == TABLE_FUNCTION_RETURN_TYPE:
             return (
-                f"CREATE OR ALTER FUNCTION {destination}({arg_sql})\n"
-                "RETURNS TABLE\n"
-                "AS\n"
-                f"RETURN (\n{body_query}\n)",
+                self._in_database(
+                    relation=destination,
+                    statement=lambda name: (
+                        f"CREATE OR ALTER FUNCTION {name}({arg_sql})\n"
+                        "RETURNS TABLE\n"
+                        "AS\n"
+                        f"RETURN (\n{body_query}\n)"
+                    ),
+                ),
             )
         body_expression: str = body_query.removeprefix("SELECT").strip()
         if returns.upper() == BOOLEAN_RETURN_TYPE and not body_expression.upper().startswith(
@@ -890,11 +903,16 @@ class SqlServerAdapter(
         ):
             body_expression = f"CASE WHEN {body_expression} THEN 1 ELSE 0 END"
         return (
-            f"CREATE OR ALTER FUNCTION {destination}({arg_sql})\n"
-            f"RETURNS {returns}\n"
-            "AS\nBEGIN\n"
-            f"    RETURN ({body_expression})\n"
-            "END",
+            self._in_database(
+                relation=destination,
+                statement=lambda name: (
+                    f"CREATE OR ALTER FUNCTION {name}({arg_sql})\n"
+                    f"RETURNS {returns}\n"
+                    "AS\nBEGIN\n"
+                    f"    RETURN ({body_expression})\n"
+                    "END"
+                ),
+            ),
         )
 
     def render_drop(self, *, destination: str, if_exists: bool = True) -> tuple[str, ...]:
@@ -903,7 +921,11 @@ class SqlServerAdapter(
 
     def render_drop_view(self, *, destination: str, if_exists: bool = True) -> tuple[str, ...]:
         exists_clause: str = " IF EXISTS" if if_exists else ""
-        return (f"DROP VIEW{exists_clause} {destination}",)
+        return (
+            self._in_database(
+                relation=destination, statement=lambda name: f"DROP VIEW{exists_clause} {name}"
+            ),
+        )
 
     def render_rename(self, *, origin: str, destination: str) -> tuple[str, ...]:
         origin_name: str = self._sp_rename_relation_name(origin)
@@ -939,12 +961,12 @@ class SqlServerAdapter(
         escaped_schema: str = schema.replace("'", "''")
         escaped_table: str = table_name.replace("'", "''")
         exists_sql: str = (
-            "SELECT 1 FROM information_schema.tables "
-            f"WHERE table_schema = '{escaped_schema}' AND table_name = '{escaped_table}'"
+            "SELECT 1 FROM INFORMATION_SCHEMA.TABLES "
+            f"WHERE TABLE_SCHEMA = '{escaped_schema}' AND TABLE_NAME = '{escaped_table}'"
         )
         if database is not None:
             escaped_database: str = database.replace("'", "''")
-            exists_sql += f" AND table_catalog = '{escaped_database}'"
+            exists_sql += f" AND TABLE_CATALOG = '{escaped_database}'"
         return f"IF NOT EXISTS ({exists_sql}) {create_sql}"
 
     def render_add_columns(
@@ -1106,13 +1128,7 @@ class SqlServerAdapter(
         name: str = parts[-1]
         schema_and_relation_part_count: int = 2
         schema: str | None = parts[-2] if len(parts) >= schema_and_relation_part_count else None
-        cursor: Any = connection.execute(
-            "SELECT column_name, data_type FROM information_schema.columns "
-            f"WHERE table_name = {_quote_sql_string(name)}"
-            + (f" AND table_schema = {_quote_sql_string(schema)}" if schema else "")
-            + " ORDER BY ordinal_position"
-        )
-        return tuple(ColumnInfo(name=row[0], type=row[1]) for row in cursor.fetchall())
+        return self.get_columns(connection=connection, database=None, schema=schema, name=name)
 
     def _describe_relation_for_diff(
         self, *, connection: Any, relation: str
@@ -1124,12 +1140,12 @@ class SqlServerAdapter(
         cursor: Any = self.execute(
             connection=connection,
             sql=(
-                "SELECT column_name, data_type, character_maximum_length, "
-                "numeric_precision, numeric_scale, datetime_precision, is_nullable "
-                "FROM information_schema.columns "
-                f"WHERE table_name = {_quote_sql_string(name)}"
-                + (f" AND table_schema = {_quote_sql_string(schema)}" if schema else "")
-                + " ORDER BY ordinal_position"
+                "SELECT COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, "
+                "NUMERIC_PRECISION, NUMERIC_SCALE, DATETIME_PRECISION, IS_NULLABLE "
+                "FROM INFORMATION_SCHEMA.COLUMNS "
+                f"WHERE TABLE_NAME = {_quote_sql_string(name)}"
+                + (f" AND TABLE_SCHEMA = {_quote_sql_string(schema)}" if schema else "")
+                + " ORDER BY ORDINAL_POSITION"
             ),
         )
         return tuple(
@@ -1766,12 +1782,12 @@ class SqlServerAdapter(
         names: tuple[str, ...] | None = None,
     ) -> dict[str, tuple[ColumnInfo, ...]]:
         query: str = (
-            "SELECT table_name, column_name, data_type "
-            "FROM information_schema.columns WHERE 1=1"
-            + _build_schemas_filter(schemas=schemas)
-            + _build_names_filter(names=names)
-            + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
-            + " ORDER BY table_name, ordinal_position"
+            "SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE "
+            "FROM INFORMATION_SCHEMA.COLUMNS WHERE 1=1"
+            + _build_schemas_filter(schemas=schemas, column_name="TABLE_SCHEMA")
+            + _build_names_filter(names=names, column_name="TABLE_NAME")
+            + (f" AND TABLE_CATALOG = {_quote_sql_string(database)}" if database else "")
+            + " ORDER BY TABLE_NAME, ORDINAL_POSITION"
         )
         cursor: Any = connection.execute(query)
         result: dict[str, list[ColumnInfo]] = {}
@@ -1791,8 +1807,11 @@ class SqlServerAdapter(
         schema: str | None,
         name: str,
     ) -> tuple[ColumnInfo, ...]:
-        query: str = information_schema_columns_sql(database=database, schema=schema, name=name)
-        cursor: Any = connection.execute(query)
+        cursor: Any = connection.execute(
+            information_schema_columns_sql(
+                database=database, schema=schema, name=name, uppercase_catalog=True
+            )
+        )
         return tuple(ColumnInfo(name=row[0], type=row[1]) for row in cursor.fetchall())
 
     def existing_relation_columns(
@@ -1821,11 +1840,11 @@ class SqlServerAdapter(
         names: tuple[str, ...] | None = None,
     ) -> tuple[FunctionInfo, ...]:
         query: str = (
-            "SELECT routine_name, routine_schema, routine_type "
-            "FROM information_schema.routines WHERE 1=1"
-            + _build_schemas_filter(schemas=schemas, column_name="routine_schema")
-            + _build_names_filter(names=names, column_name="routine_name")
-            + (f" AND routine_catalog = {_quote_sql_string(database)}" if database else "")
+            "SELECT ROUTINE_NAME, ROUTINE_SCHEMA, ROUTINE_TYPE "
+            "FROM INFORMATION_SCHEMA.ROUTINES WHERE 1=1"
+            + _build_schemas_filter(schemas=schemas, column_name="ROUTINE_SCHEMA")
+            + _build_names_filter(names=names, column_name="ROUTINE_NAME")
+            + (f" AND ROUTINE_CATALOG = {_quote_sql_string(database)}" if database else "")
         )
         cursor: Any = connection.execute(query)
         return tuple(
@@ -1847,11 +1866,11 @@ class SqlServerAdapter(
         names: tuple[str, ...] | None = None,
     ) -> tuple[RelationInfo, ...]:
         query: str = (
-            "SELECT table_name, table_schema, table_type "
-            "FROM information_schema.tables WHERE 1=1"
-            + _build_schemas_filter(schemas=schemas)
-            + _build_names_filter(names=names)
-            + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
+            "SELECT TABLE_NAME, TABLE_SCHEMA, TABLE_TYPE "
+            "FROM INFORMATION_SCHEMA.TABLES WHERE 1=1"
+            + _build_schemas_filter(schemas=schemas, column_name="TABLE_SCHEMA")
+            + _build_names_filter(names=names, column_name="TABLE_NAME")
+            + (f" AND TABLE_CATALOG = {_quote_sql_string(database)}" if database else "")
         )
         cursor: Any = connection.execute(query)
         return tuple(
@@ -1913,10 +1932,10 @@ class SqlServerAdapter(
             if answered and same_spelling_or_absent:
                 return listed is not None
         cursor: Any = connection.execute(
-            "SELECT 1 FROM information_schema.tables "
-            f"WHERE table_name = {_quote_sql_string(name)}"
-            + (f" AND table_schema = {_quote_sql_string(schema)}" if schema else "")
-            + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
+            "SELECT 1 FROM INFORMATION_SCHEMA.TABLES "
+            f"WHERE TABLE_NAME = {_quote_sql_string(name)}"
+            + (f" AND TABLE_SCHEMA = {_quote_sql_string(schema)}" if schema else "")
+            + (f" AND TABLE_CATALOG = {_quote_sql_string(database)}" if database else "")
         )
         return cursor.fetchone() is not None
 
@@ -2194,7 +2213,11 @@ class SqlServerAdapter(
     def render_replace_view_keeping_grants(
         self, *, destination: str, sql: str
     ) -> tuple[str, ...] | None:
-        return (f"ALTER VIEW {destination} AS {sql}",)
+        return (
+            self._in_database(
+                relation=destination, statement=lambda name: f"ALTER VIEW {name} AS {sql}"
+            ),
+        )
 
     def read_view_definition(
         self, *, connection: Any, database: str | None, schema: str, name: str
@@ -2737,6 +2760,15 @@ class SqlServerAdapter(
             return ".".join(parts[-2:])
         return relation
 
+    def _in_database(self, *, relation: str, statement: Callable[[str], str]) -> str:
+        """Run DDL that refuses a database prefix inside the relation's own database."""
+
+        parts: list[str] = relation.split(".")
+        if len(parts) <= SCHEMA_AND_NAME_PARTS:
+            return statement(relation)
+        local: str = statement(".".join(parts[-SCHEMA_AND_NAME_PARTS:])).replace("'", "''")
+        return f"EXEC {parts[0]}.sys.sp_executesql N'{local}'"
+
     def _unquote_relation_part(self, part: str) -> str:
         return part.strip().strip('"').strip("`").removeprefix("[").removesuffix("]")
 
@@ -3047,11 +3079,11 @@ class SqlServerAdapter(
         """Return whether the named schema exists in the warehouse."""
 
         query: str = (
-            "SELECT 1 FROM information_schema.schemata "
-            f"WHERE schema_name = {_quote_sql_string(schema)}"
+            "SELECT 1 FROM INFORMATION_SCHEMA.SCHEMATA "
+            f"WHERE SCHEMA_NAME = {_quote_sql_string(schema)}"
         )
         if database is not None:
-            query += f" AND catalog_name = {_quote_sql_string(database)}"
+            query += f" AND CATALOG_NAME = {_quote_sql_string(database)}"
         cursor: Any = self.execute(connection=connection, sql=query)
         return cursor.fetchone() is not None
 

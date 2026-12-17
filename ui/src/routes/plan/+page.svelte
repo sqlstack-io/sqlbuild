@@ -31,15 +31,16 @@
 	import { shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import { VERBS } from '$lib/run/command-table';
-	import { commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, PLAIN_WINDOW_FLAGS, settledJobCommand, shellQuote, windowOf, withFullRefresh, withVerb, withWindow } from '$lib/run/command';
-	import { applyItem, assist, refusedRange, type Item } from '$lib/run/assist';
+	import { commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, PLAIN_WINDOW_FLAGS, rangeProblem, settledJobCommand, shellQuote, windowOf, withVerb } from '$lib/run/command';
+	import { applyItem, assist, refusedRange, spans, type Item } from '$lib/run/assist';
 	import { refusalOf, type Refusal } from '$lib/run/refusal';
 	import AssistList from '$lib/run/assist/list.svelte';
 	import AssistDetail from '$lib/run/assist/detail.svelte';
+	import AssistDates from '$lib/run/assist/dates.svelte';
+	import { dayOf, numberText, windowText, type CursorKind } from '$lib/run/dates';
 	import Said from '$lib/run/assist/said.svelte';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import CommandText from '$lib/run/command-text.svelte';
-	import DataRange from '$lib/run/data-range.svelte';
 	import PlanBrowser from '$lib/run/plan-browser.svelte';
 	import WorkPlanView from '$lib/run/work-plan.svelte';
 	import { cantRunKeys, cantRunReason, sinkBlocks, withoutNodes } from '$lib/run/cant-run';
@@ -108,8 +109,21 @@
 	/** The project's variables on the target, for `--vars`. */
 	const variables = createResource((client, scope) => (client.supports('selectionVariables') ? client.selectionVariables(scope) : Promise.resolve(null)), ['snapshot']);
 	const warehouses = $derived(location.data ? { names: location.data.warehouseNames, effective: location.data.warehouses } : undefined);
+	/**
+	 * The cursors of what the last checked command selects, which say what the plain `--start-cursor` takes. Read from
+	 * the plan on screen alone: the suggestions decide what the plan leaves out, so this can't in turn depend on it.
+	 */
+	const cursorKind = $derived.by((): CursorKind => {
+		const byKey = new Map((snapshotNodes.data ?? []).map((n) => [n.key, n.cursor]));
+		const kinds = new Set((shown?.selection ?? []).flatMap((key) => byKey.get(key) ?? []));
+		return kinds.size > 1 ? 'mixed' : ([...kinds][0] ?? null);
+	});
+	/** Today's UTC day, which changes at midnight; the clock itself ticks every second and would rebuild every list. */
+	const today = $derived(dayOf(app.now));
 	const assisted = $derived(
-		acOpen ? assist(cmd, caret, { nodes: snapshotNodes.data ?? [], vocabulary: vocabulary.data ?? null, warehouses, variables: variables.data ?? null, target: app.target?.name ?? '', can: (action) => app.can(action), commands: !DEMO }) : null
+		acOpen
+			? assist(cmd, caret, { nodes: snapshotNodes.data ?? [], vocabulary: vocabulary.data ?? null, warehouses, variables: variables.data ?? null, target: app.target?.name ?? '', can: (action) => app.can(action), commands: !DEMO, now: Date.parse(today), cursors: cursorKind })
+			: null
 	);
 	/** The option still being typed, which the plan leaves out while the list can still finish it, or a variable still waits for its value, or the command's own word: until a value is picked or the suggestions close. */
 	const held = $derived(assisted && acTyping && assisted.kind !== 'other' && !assisted.finished && (assisted.items.length || assisted.kind === 'var-value' || assisted.kind === 'verb') ? { from: assisted.from, end: assisted.end } : null);
@@ -175,7 +189,9 @@
 	const cursorType = $derived(namedDetail?.cursorType ?? null);
 	/** Checked once the job's detail is in, so a plain pair isn't refused for want of its cursor type; if the detail fails, a plain pair can't be typed, so that failure holds Run. */
 	const plainWindow = $derived(PLAIN_WINDOW_FLAGS.some((f) => f in parts.flags));
-	const jobProblem = $derived(jobRun ? (namedDetail ? jobRunProblem(parts, cursorType) : jobDetail.error ? (plainWindow ? jobDetail.error : jobRunProblem(parts)) : null) : null);
+	/** A range that builds nothing, as `sqb` refuses it: refused here, on its end flag, before anything is checked or planned. */
+	const rangeRefused = $derived(rangeProblem(parts));
+	const jobProblem = $derived((jobRun ? (namedDetail ? jobRunProblem(parts, cursorType) : jobDetail.error ? (plainWindow ? jobDetail.error : jobRunProblem(parts)) : null) : null) ?? rangeRefused?.text ?? null);
 	/** The server refuses to narrow a job group, so Run stays off and says why; picking one of its jobs offers that job's own command. */
 	const request = $derived<AdhocRunRequest>({ command: jobRun ? jobBuildTokens(jobRun.job, jobRun.narrowing, jobRun.jobGroup) : commandTokens(planText), priority: 0 });
 	const requestKey = $derived(JSON.stringify(request));
@@ -242,6 +258,8 @@
 		const scope = app.scope;
 		if (!scope || jobWork || kindPending || blank) return;
 		const mine = ++seq;
+		// The page already says why this range builds nothing, and the server would only say it again; with no check, no plan is asked for.
+		if (rangeRefused) return void (checking = false);
 		checking = true;
 		const timer = setTimeout(async () => {
 			try {
@@ -595,7 +613,17 @@
 		acIndex = i;
 		acMoved = true;
 	}
+	/** The focus left the date list's calendar for somewhere other than the command box, as a blur of the box would. */
+	function calendarLeft(to: EventTarget | null) {
+		// Leaving the window keeps the list, as leaving it from the command box does.
+		if (to === cmdEl || !document.hasFocus()) return;
+		cmdFocused = false;
+		overWord = false;
+		settle();
+		acOpen = false;
+	}
 
+	let datesList = $state<ReturnType<typeof AssistDates>>();
 	function onKeydown(e: KeyboardEvent) {
 		const items = assisted?.items ?? [];
 		const open = acOpen && items.length > 0;
@@ -603,10 +631,17 @@
 		if (e.key === 'Enter') e.preventDefault();
 		// Esc also closes a list that only says nothing matches.
 		if (e.key === 'Escape') acOpen = false;
+		// Enter keeps a list open that says nothing matches, or that waits for a row to be chosen.
 		if (e.key === 'Enter' && !open) {
-			acOpen = false;
 			settle();
 			if (wholeAsk) wholeOk = true;
+		}
+		// Beside a calendar, Down from the last row, or with no row to move to, goes into it: on the day already typed
+		// for that end, or yesterday when none is.
+		if (e.key === 'ArrowDown' && acOpen && assisted?.dates && (!items.length || assistIndex === items.length - 1) && datesList) {
+			e.preventDefault();
+			void datesList.enterCalendar();
+			return;
 		}
 		if (!open) return;
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -621,8 +656,8 @@
 			e.preventDefault();
 			pick(items[0]);
 		} else if (e.key === 'Enter') {
-			acOpen = false;
 			settle();
+			if (assisted?.done) acOpen = false;
 		}
 	}
 
@@ -706,7 +741,21 @@
 		return { start: range.start + shift, end: range.end + shift };
 	});
 	/** A refused command, said quietly: on its word and beside Run, in place of a bar that moves the page. */
-	const refusal = $derived(problem ? refusalOf(shownError(problem) ?? problem, refusedWord) : null);
+	/** The command's own word when it names no command, such as `xyz` in `sqb xyz`: said and underlined here, not in the server's words. */
+	const strayVerb = $derived.by(() => {
+		const words = spans(cmd);
+		const word = words[words[0]?.value === 'sqb' ? 1 : 0];
+		return word && !word.value.startsWith('-') && !VERBS.some((v) => v.name === word.value) ? word : null;
+	});
+	const refusal = $derived.by((): Refusal | null => {
+		if (!problem) return null;
+		if (strayVerb && !jobRun) return { text: `No command \`sqb ${strayVerb.value}\` here`, code: null, word: { start: strayVerb.start, end: strayVerb.end }, full: null };
+		if (rangeRefused && problem === rangeRefused.text) {
+			const flag = spans(cmd).findLast((s) => s.value === rangeRefused.flag);
+			return { text: rangeRefused.text, code: null, word: flag ? { start: flag.start, end: flag.end } : null, full: null };
+		}
+		return refusalOf(shownError(problem) ?? problem, refusedWord, refusedWord ? cmd.slice(refusedWord.start, refusedWord.end) : undefined);
+	});
 	/** When a refusal shows. Nothing is judged at once; the word still being typed is judged last. */
 	let judging = $state<'none' | 'others' | 'all'>('all');
 	/** The last change to the command was typed, and the caret hasn't moved since. */
@@ -776,12 +825,19 @@
 		void refusalShown;
 		if (cmdEl) textBox = { left: cmdEl.offsetLeft, top: cmdEl.offsetTop, width: cmdEl.clientWidth };
 	});
-	/** The options the plan was made with, then a chip per variable, by name alone where its value is withheld; all but the first four are counted. */
+	/**
+	 * The options the plan was made with, then a chip per variable, by name alone where its value is withheld; all but
+	 * the first four are counted. A date or cursor range is one chip in words, first; hovering it gives the options as typed.
+	 */
 	const optionChips = $derived.by(() => {
-		const options = Object.entries(shown?.settings ?? {}).map(([name, value]) => ({ text: value === true ? name : `${name}=${typeof value === 'string' ? value : JSON.stringify(value)}` }));
+		const settings: Record<string, unknown> = shown?.settings ?? {};
+		const pair = [['start_cursor_ts', 'end_cursor_ts'], ['start_cursor_int', 'end_cursor_int'], ['start_cursor', 'end_cursor']].find(([start, end]) => start in settings || end in settings);
+		const said = pair ? (windowText(settings[pair[0]], settings[pair[1]], today) ?? numberText(settings[pair[0]], settings[pair[1]])) : null;
+		const range = pair && said ? { text: said[0].toUpperCase() + said.slice(1), title: pair.filter((name) => name in settings).map((name) => `--${name.replaceAll('_', '-')} ${settings[name]}`).join(' ') } : null;
+		const options = Object.entries(settings).filter(([name]) => !range || !pair!.includes(name)).map(([name, value]) => ({ text: value === true ? name : `${name}=${typeof value === 'string' ? value : JSON.stringify(value)}` }));
 		const variables = (shown?.variables ?? []).map((v) => ({ lead: 'vars', text: 'value' in v ? `${v.name}=${typeof v.value === 'string' ? v.value : JSON.stringify(v.value)}` : v.name, withheld: !('value' in v) }));
 		const all: { lead?: string; text: string; withheld?: boolean }[] = [...options, ...variables];
-		return { shown: all.slice(0, 4), more: all.slice(4) };
+		return { range, shown: all.slice(0, range ? 3 : 4), more: all.slice(range ? 3 : 4) };
 	});
 	/** One loading state over the whole result, from the first check until the plan arrives, so the page doesn't rebuild itself in steps. */
 	const waiting = $derived<'check' | 'plan' | null>(
@@ -897,7 +953,9 @@
 				onkeyup={(e) => ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) && ((typingHere = false), track())}
 				onkeydown={onKeydown}
 				onfocus={() => (cmdFocused = true)}
-				onblur={() => {
+				onblur={(e) => {
+					// In the date list's calendar the focus still stands for the command; `calendarLeft` ends that.
+					if (e.relatedTarget instanceof HTMLElement && e.relatedTarget.closest('[data-testid=assist-dates]')) return;
 					cmdFocused = false;
 					overWord = false;
 					settle();
@@ -920,6 +978,8 @@
 			{#if assisted && listShowing}
 				{#if assisted.kind === 'var-name' || assisted.kind === 'var-value'}
 					<AssistDetail result={assisted} index={assistIndex} target={app.target?.name ?? ''} room={lineWidth} onpick={pick} onhover={hover} />
+				{:else if assisted.kind === 'date' && assisted.dates}
+					<AssistDates bind:this={datesList} result={assisted} index={assistIndex} target={app.target?.name ?? ''} room={lineWidth} moved={acMoved} onpick={pick} onhover={hover} onreturn={() => document.activeElement !== cmdEl && cmdEl?.focus()} onleave={calendarLeft} />
 				{:else}
 					<AssistList result={assisted} index={assistIndex} target={app.target?.name ?? ''} room={lineWidth} onpick={pick} onhover={hover} />
 				{/if}
@@ -938,10 +998,6 @@
 			Run {shortRunId(run.run)} is still running: failed so far ({run.failed}) and what they block ({run.skipped}). What fails after you start this isn't included.
 		</p>
 	{/each}
-
-	{#if job && jobDetail.data && !jobWork}
-		<div class="data"><span class="faint">Data</span><DataRange cursorType={jobDetail.data.cursorType} window={runWindow} {fullRefresh} onchange={(c) => (cmd = withFullRefresh(withWindow(cmd, c.window), c.fullRefresh))} /></div>
-	{/if}
 
 	{#if notInDemo}
 		<div class="not-in-demo" data-testid="plan-not-in-demo">
@@ -987,6 +1043,7 @@
 						<b>{picked.length}</b> {noun(picked.length, 'node')}{#if shown.writeSet.length}<span>·</span> updates <b>{shown.writeSet.length}</b>{/if}
 					{/if}
 					<!-- The options after the tabs, each cut short and all but four counted, so a long value can't move the tabs. -->
+					{#if optionChips.range}<span class="sb-tag chip range" title={optionChips.range.title} data-testid="plan-range-chip">{optionChips.range.text}</span>{/if}
 					{#each optionChips.shown as chip (chip.text)}<span class="sb-tag code chip" title="{chip.lead ? (chip.withheld ? 'Variable, its value needs view.sql' : 'Variable') : 'Option'}: {chip.text}">{#if chip.lead}<span>{chip.lead}</span>{/if}{chip.text}</span>{/each}
 					{#if optionChips.more.length}<span class="sb-tag chip" data-testid="plan-more-options" title={optionChips.more.map((chip) => chip.text).join('\n')}>+{optionChips.more.length}</span>{/if}
 					{#if shown.verb === 'build' && planParts.some((p) => p.plan.ignore_audit_failures)}<span class="audits-note" data-testid="plan-ignores-audit-failures" title="An error-severity audit that fails is recorded, and the build goes on">Audit failures won't stop this build</span>{/if}
@@ -1161,7 +1218,8 @@
 							view = 'plan';
 						}}>{name}</button>{/each}{failedMembers.rest} couldn't be planned. {failedMembers.fix}</span>
 			{:else if refusalShown}
-				<span class="run-why" role="alert" data-testid="adhoc-error"><TriangleAlertIcon size={12} /><span><Said text={refusalShown.text} />{#if refusalShown.code}<span class="code faint" data-testid="adhoc-error-code">{refusalShown.code}</span>{/if}</span></span>
+				<!-- The refusal's code, for looking it up, is on hover; the line says only what is wrong. -->
+				<span class="run-why" role="alert" data-testid="adhoc-error" title={refusalShown.code ?? undefined}><TriangleAlertIcon size={12} /><span><Said text={refusalShown.text} /></span></span>
 			{:else if !canLaunch && blockedReason && blockedReason !== problem}<span class="faint">{shownError(blockedReason)}</span>{/if}
 		</div>
 		{#if blockedNodes.length && !sinkBlocks(cantRun)}
@@ -1322,9 +1380,9 @@
 		color: color-mix(in srgb, var(--sb-error) 82%, var(--foreground));
 		font-size: 12px;
 	}
-	/* The refusal's code, for looking it up, after its words. */
-	.run-why .code {
-		margin-left: 8px;
+	/* The icon keeps its width beside a message of any length. */
+	.run-why :global(svg) {
+		flex: none;
 	}
 	.no-plan {
 		display: flex;
@@ -1464,6 +1522,11 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
+	/* A range in words is short and never cut. */
+	.summary .chip.range {
+		max-width: none;
+		font-variant-numeric: tabular-nums;
+	}
 	.summary .chip span {
 		margin-right: 6px;
 	}
@@ -1475,16 +1538,6 @@
 	}
 	.within code {
 		font-family: var(--font-mono);
-	}
-	.data {
-		display: flex;
-		align-items: flex-start;
-		gap: 14px;
-		padding: 8px 24px;
-		border-bottom: 1px solid var(--border);
-	}
-	.data > .faint {
-		padding-top: 3px;
 	}
 	.tabs {
 		margin-left: 12px;

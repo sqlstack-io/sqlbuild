@@ -92,6 +92,24 @@ def execute_sqlserver_sql(*, sql: str, config: dict[str, object]) -> None:
         adapter.close(connection)
 
 
+def create_sqlserver_database(*, collation: str, config: dict[str, object]) -> dict[str, object]:
+    """Create an empty database with `collation`, and return `config` pointing at it."""
+
+    database: str = build_unique_schema_name(prefix="sqb_collation")
+    execute_sqlserver_sql(sql=f"CREATE DATABASE [{database}] COLLATE {collation}", config=config)
+    return {**config, "database": database}
+
+
+def drop_sqlserver_database(*, database: str, config: dict[str, object]) -> None:
+    execute_sqlserver_sql(
+        sql=(
+            f"ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; "
+            f"DROP DATABASE [{database}]"
+        ),
+        config=config,
+    )
+
+
 def cleanup_sqlserver_schema(*, schema_name: str, config: dict[str, object]) -> None:
     adapter: SqlServerAdapter = SqlServerAdapter()
     connection: Any = adapter.connect(config)

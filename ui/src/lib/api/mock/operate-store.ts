@@ -122,6 +122,9 @@ const RECORDED_VALUES: Partial<Record<keyof typeof ADHOC_REFUSALS, string[]>> = 
 	badVars: ['notjson']
 };
 
+/** A refused launch as a real server words it (launch-refusals.json), with the ID of the decision it audited. */
+const launchRefused = (reason: string) => new ApiError(`${reason}; decision ${newRequestId()}`, 403);
+
 /** A refusal as a real server words it (adhoc-refusals.json, which e2e/real/adhoc-refusals.spec.ts records and checks), naming `values`. */
 function serverRefusal(name: keyof typeof ADHOC_REFUSALS, ...values: string[]): string {
 	let error = ADHOC_REFUSALS[name].error!;
@@ -846,7 +849,7 @@ export class MockOperate {
 	}
 
 	launchJob(scope: Scope, key: string, options: JobLaunchOptions & { fullRefresh?: boolean } = {}): Promise<Run> {
-		this.#need('job.run');
+		if (!this.#ctx.can('job.run')) throw launchRefused('missing job.run permission for this target');
 		const job = jobDef(key);
 		if (!job) throw new ApiError(`Unknown job ${key}`, 404);
 		if (job.targets && !job.targets.includes(this.#ctx.target(scope))) throw new ApiError(`${key} is limited to targets ${job.targets.join(', ')}`, 422);
@@ -910,7 +913,7 @@ export class MockOperate {
 		const check = this.#check(scope, request);
 		if (check.error) throw new ApiError(check.error, 400);
 		const denied = check.permissions.find((p) => !p.allowed);
-		if (denied) throw new ApiError(denied.reason ?? `missing ${denied.action} permission for this target`, 403);
+		if (denied) throw launchRefused(denied.reason ?? `missing ${denied.action} permission for this target`);
 		const parts = parseCommand(request.command.map(shellQuote).join(' '));
 		const fit = this.#rerunFit(parts, check.selection.filter((n) => !n.startsWith('audit:')));
 		// A build naming only jobs runs as a group of them, each member that job's run, as the server runs it.
@@ -960,6 +963,7 @@ export class MockOperate {
 		const modelKinds = new Set(['view', 'table', 'incremental']);
 		const models = check.selection.filter((key) => modelKinds.has(snapshotNode(key)?.kind ?? '')).map((key) => {
 			const incremental = snapshotNode(key)?.kind === 'incremental';
+			const integer = snapshotNode(key)?.cursor === 'integer';
 			return {
 				name: key,
 				materialization_type: incremental ? 'incremental' : 'table',
@@ -967,14 +971,14 @@ export class MockOperate {
 				reason: changed?.get(key) === 'definition changed' && reason === 'no_change' ? 'query_changed' : incremental && reason === 'no_change' ? 'normal_incremental' : reason,
 				backfill: { action: reason === 'full_refresh' ? 'full' : 'forward', duration: null },
 				qualified_name: `main.${key}`,
-				...(incremental ? { incremental_strategy: 'append', cursor_column: 'updated_at', cursor_type: 'timestamp' } : {})
+				...(incremental ? { incremental_strategy: 'append', cursor_column: integer ? 'movement_id' : 'updated_at', cursor_type: integer ? 'integer' : 'timestamp' } : {})
 			};
 		});
 		// Locations plan from the server's synced copy: incremental windows start at the synced cursor.
 		const windowStart = new Date(Date.now() - 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
 		const synced_copy = {
 			synced_at: partlySynced() ? null : new Date(Date.now() - 300_000).toISOString(),
-			cursor_window_starts: Object.fromEntries(models.filter((m) => m.materialization_type === 'incremental' && reason !== 'full_refresh').map((m) => [m.name, windowStart])),
+			cursor_window_starts: Object.fromEntries(models.filter((m) => m.materialization_type === 'incremental' && reason !== 'full_refresh').map((m) => [m.name, m.cursor_type === 'integer' ? '48211' : windowStart])),
 			unknown_until_run: ['source freshness', 'retention', 'column rename support', 'sources outside mirrored schemas', 'recorded migrations']
 		};
 		return this.#ctx.reply({

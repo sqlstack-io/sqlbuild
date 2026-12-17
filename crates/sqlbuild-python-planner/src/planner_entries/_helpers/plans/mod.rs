@@ -1,3 +1,4 @@
+pub(crate) mod audit_gates;
 pub(crate) mod clone_plans;
 pub(crate) mod command_plans;
 pub(crate) mod connection_functions;

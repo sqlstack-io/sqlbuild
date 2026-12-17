@@ -1,0 +1,8 @@
+# A job setting two variables: a build naming it with --vars for one keeps the job's value of the
+# other, so `--vars reporting_currency=GBP` builds in pounds for customer C000002.
+name = "edge_job_variables_job"
+description = "Refresh the job variables model in euros for the second lookup customer."
+select = "int_edge_job_variables"
+
+[settings]
+vars = { reporting_currency = "EUR", lookup_customer_id = "C000002" }

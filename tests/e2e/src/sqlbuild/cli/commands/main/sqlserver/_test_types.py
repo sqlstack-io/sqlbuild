@@ -48,6 +48,7 @@ class SqlServerSnapshotE2ETestCase:
 @dataclass(frozen=True)
 class SqlServerSnapshotApplyE2ETestCase:
     description: str
+    database_collation: str
     expected_current_check_rows: tuple[tuple[object, ...], ...]
     expected_current_delete_rows: tuple[tuple[object, ...], ...]
     expected_historical_timestamp_rows: tuple[tuple[object, ...], ...]
@@ -71,3 +72,11 @@ class SqlServerKeptGrantsE2ETestCase:
     expected_grants: tuple[str, ...]
     rebuilt_columns: str = "order_id, amount_cents, status"
     extra_config: str = ""
+
+
+@dataclass(frozen=True)
+class SqlServerTargetDatabaseE2ETestCase:
+    description: str
+    builds: tuple[tuple[int, str, str, str, str], ...]
+    expected_old_name_rows: tuple[tuple[object, ...], ...]
+    expected_views: tuple[tuple[object, ...], ...]
