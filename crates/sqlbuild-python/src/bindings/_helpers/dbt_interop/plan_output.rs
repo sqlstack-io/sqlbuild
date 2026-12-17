@@ -170,20 +170,11 @@ pub(crate) fn build_sqlbuild_plan_output<'py>(
     let planned = (|| {
         let args = native_field(&request, "sqlbuild_args")?;
         let deferral = resolve_model_deferral_inputs(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("project", native_field(&environment, "project")?),
-                    (
-                        "discovered_inputs",
-                        native_field(&environment, "discovered_inputs")?,
-                    ),
-                    ("adapter", native_field(&environment, "adapter")?),
-                    ("connection", connection.clone()),
-                    ("defer_to", flag_value(&args, "--defer-to")?),
-                ],
-            )?),
+            &native_field(&environment, "project")?,
+            &native_field(&environment, "discovered_inputs")?,
+            &native_field(&environment, "adapter")?,
+            &connection,
+            &flag_value(&args, "--defer-to")?,
         )?;
         let cursor = new_record_with(
             py,

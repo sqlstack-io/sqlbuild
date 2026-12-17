@@ -160,16 +160,8 @@ pub(crate) fn pipeline_result<'py>(
         if inputs.plan_use == PlanUse::Run {
             refuse_publish_only_placeholders(discovered, &selected_python_node_names, project)?;
         }
-        python_read_source_names = python_read_source_names_for(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("discovered_inputs", discovered.clone()),
-                    ("python_node_names", selected_python_node_names.clone()),
-                ],
-            )?),
-        )?;
+        python_read_source_names =
+            python_read_source_names_for(&discovered, &selected_python_node_names)?;
     }
     let cli_warehouse: bool = command_scope(py)?.cli_warehouse.is_some();
     let job_settings: Option<PlannedJobSettings> =
