@@ -5,6 +5,7 @@
 	import { groupedCount } from '$lib/format/plural';
 	import { revealRow, withinWindow } from '$lib/browser/menu';
 	import { marked } from '$lib/selection/suggest';
+	import FittingItems from '$lib/components/list/fitting-items.svelte';
 	import SelectorLabel from '$lib/components/selection/selector-label.svelte';
 	import type { Assist, Item } from '../assist';
 	import Chip from './chip.svelte';
@@ -25,6 +26,8 @@
 	const fragment = $derived(result.typed.toLowerCase());
 </script>
 
+{#snippet tagChip(tag: Item['tags'][number])}<Chip fact={tag} />{/snippet}
+
 <div class="ac" class:right={room < 600} role="listbox" aria-label={result.title} tabindex="-1" data-testid="assist-list" onmousedown={(e) => e.preventDefault()} {@attach withinWindow}>
 	{#if result.items.length}
 		<Head {result} />
@@ -40,7 +43,11 @@
 						<code class="name">{a}{#if m}<mark>{m}</mark>{/if}{b}</code>
 					{/if}
 					<span class="facts">{#each item.facts as fact, f (f)}{#if f}<i>·</i>{/if}<Fact {...fact} />{/each}</span>
-					{#if item.tags.length || item.now}<span class="tags">{#each item.tags as tag (tag.text)}<Chip fact={tag} />{/each}{#if item.now}<Chip now />{/if}</span>{/if}
+					<!-- As many tags as fit, then +N; every one is in the badge's title, since a popup can't open inside an option. -->
+					{#if item.tags.length}
+						<FittingItems items={item.tags} item={tagChip} label="tags" title={item.tags.map((tag) => tag.text).join('\n')} />
+					{/if}
+					{#if item.now}<Chip now />{/if}
 					{#if item.count !== undefined}<small title="Nodes it selects">{groupedCount(item.count)}</small>{/if}
 				</button>
 			{/each}
@@ -129,10 +136,15 @@
 		margin: 0 5px;
 		font-style: normal;
 	}
-	.tags {
-		display: inline-flex;
-		flex: none;
-		gap: 4px;
+	/* Tags take at most 60% of the row, so a warehouse's name stays beside the jobs that use it. */
+	button > :global(.fit) {
+		max-width: 60%;
+		align-self: center;
+	}
+	button > :global(.fit .fit-more-badge) {
+		padding: 0 5px;
+		font-size: 10.5px;
+		line-height: inherit;
 	}
 	small {
 		flex: none;
