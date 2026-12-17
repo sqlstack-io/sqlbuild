@@ -12,6 +12,5 @@ pub fn register_sql_references(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<SqlReferenceScanner>()?;
     module.add_function(wrap_pyfunction!(render_run_status, module)?)?;
     module.add_function(wrap_pyfunction!(scan_sql_reference_calls, module)?)?;
-    module.add_function(wrap_pyfunction!(extract_references, module)?)?;
-    Ok(())
+    module.add_function(wrap_pyfunction!(extract_references, module)?)
 }

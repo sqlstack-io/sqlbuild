@@ -248,6 +248,7 @@ pub const PROJECTED_ATTRIBUTES: [(&str, &[&str]); 15] = [
             "loads",
             "loader_functions",
             "hook_functions",
+            "run_hooks",
             "enforce_explicit_references",
             "sql_hook_files",
             "materialization_files",

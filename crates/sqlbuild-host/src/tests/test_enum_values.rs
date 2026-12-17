@@ -46,7 +46,7 @@ fn given_result_enums_when_read_by_value_then_they_match_the_python_members() {
             description: "HookPhase round-trips its Python values",
             values: values::<HookPhase>(),
             parsed: parsed::<HookPhase>(),
-            expected_values: vec!["pre_hooks", "post_hooks"],
+            expected_values: vec!["pre_run", "post_run", "pre_hooks", "post_hooks"],
         },
         EnumValueTestCase {
             description: "SkipMode round-trips its Python values",

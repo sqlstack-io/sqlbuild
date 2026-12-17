@@ -302,7 +302,9 @@ fn project_fields<'py>(
         fields.set_item(name, native_field(&discovered, name)?)?;
     }
     let owner = native_field(inputs, "native_project")?;
-    if let Some(hooks) = &owner.cast::<NativeCompiledProject>()?.borrow().run_hooks {
+    if !owner.is_none()
+        && let Some(hooks) = &owner.cast::<NativeCompiledProject>()?.borrow().run_hooks
+    {
         fields.set_item("run_hooks", hooks.entries.bind(py))?;
     }
     let python_inputs: Bound<'py, PyDict> = PyDict::new(py);
