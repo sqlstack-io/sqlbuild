@@ -128,7 +128,10 @@ from sqlbuild.executor.run._helpers.validation.declared_nullability import (
     refuse_declared_nulls,
     store_declared_nullability,
 )
-from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
+from sqlbuild.executor.run._helpers.validation.type_enforcement import (
+    enforce_types_staged,
+    stored_declared_columns,
+)
 from sqlbuild.executor.run.exceptions import EmptyCursorInputsError, FingerprintWriteError
 from sqlbuild.executor.run.models import (
     BatchWindow,
@@ -1435,6 +1438,17 @@ def _prepare_microbatch_batch(
     )
     if stage_failure is not None:
         return _MicrobatchBatchPreparation(state, schema_checked, stage_failure)
+    type_failure: ModelExecutionResult | None = _enforce_microbatch_types(
+        context=context,
+        declared_columns=declared_columns,
+        is_full_refresh=is_full_refresh,
+        batch=batch,
+        window_text=window_text,
+        targets=targets,
+        state=state,
+    )
+    if type_failure is not None:
+        return _MicrobatchBatchPreparation(state, schema_checked, type_failure)
     schema_outcome: MicrobatchSchemaPhaseOutcome = _apply_microbatch_schema_change(
         context=context,
         is_full_refresh=is_full_refresh,
@@ -1448,20 +1462,6 @@ def _prepare_microbatch_batch(
             schema_outcome.state,
             schema_outcome.schema_checked,
             schema_outcome.failure,
-        )
-    type_failure: ModelExecutionResult | None = _enforce_microbatch_types(
-        context=context,
-        declared_columns=declared_columns,
-        batch=batch,
-        window_text=window_text,
-        targets=targets,
-        state=schema_outcome.state,
-    )
-    if type_failure is not None:
-        return _MicrobatchBatchPreparation(
-            schema_outcome.state,
-            schema_outcome.schema_checked,
-            type_failure,
         )
     audit_outcome: MicrobatchPhaseOutcome = _run_microbatch_delta_audits(
         context=context,
@@ -3103,11 +3103,14 @@ def _enforce_microbatch_types(
     *,
     context: ModelMaterializationContext,
     declared_columns: tuple[ColumnInfo, ...],
+    is_full_refresh: bool,
     batch: BatchWindow,
     window_text: str,
     targets: MicrobatchTargets,
     state: MicrobatchLifecycleState,
 ) -> ModelExecutionResult | None:
+    """Cast the delta to declared types, keeping a kept target's stored types, and refuse NULLs."""
+
     try:
         with diagnostics_context(
             sqlbuild_phase="type_enforcement",
@@ -3115,6 +3118,17 @@ def _enforce_microbatch_types(
             sqlbuild_window=window_text,
         ):
             if context.entry.type_enforcement and declared_columns:
+                target_columns: tuple[ColumnInfo, ...] = (
+                    ()
+                    if is_full_refresh
+                    else inspect_runtime_relation_schema(
+                        adapter=context.adapter,
+                        connection=context.connection,
+                        database=targets.target_database,
+                        schema=targets.target_schema,
+                        name=targets.target_table,
+                    )
+                )
                 enforce_types_staged(
                     adapter=context.adapter,
                     connection=context.connection,
@@ -3122,7 +3136,11 @@ def _enforce_microbatch_types(
                     staging_database=targets.target_database,
                     staging_schema=targets.target_schema,
                     staging_table=targets.delta_table,
-                    declared_columns=declared_columns,
+                    declared_columns=stored_declared_columns(
+                        adapter=context.adapter,
+                        declared_columns=declared_columns,
+                        stored_columns=target_columns,
+                    ),
                     table_config={"table_type": TableType.TRANSIENT, "physical_storage": {}},
                     statement_recorder=state.statement_recorder,
                 )

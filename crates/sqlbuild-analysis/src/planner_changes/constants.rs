@@ -16,5 +16,11 @@ pub const BOUNDED_POLICY_PREFIX: &str = "bounded-";
 pub const CASE_FOLDING_DIALECT: &str = "snowflake";
 /// The dialect whose listed `Nullable(T)` column is the `T` a model infers or declares.
 pub const NULLABLE_WRAPPER_DIALECT: &str = "clickhouse";
+/// The dialect that stores a bare text declaration as [`STORED_BARE_TEXT_TYPE`], as its Python adapter does.
+pub const STORED_BARE_TEXT_DIALECT: &str = "tsql";
+/// The listed base type [`STORED_BARE_TEXT_DIALECT`] gives a bare text declaration.
+pub const STORED_BARE_TEXT_TYPE: &str = "nvarchar";
+/// Declared types without a length that the Python adapters call bare text.
+pub const BARE_TEXT_DECLARATIONS: [&str; 3] = ["VARCHAR", "STRING", "TEXT"];
 /// At most this many rename mappings are tried for one query.
 pub const MAX_CANDIDATE_MAPPINGS: usize = 64;

@@ -75,7 +75,10 @@ from sqlbuild.executor.run._helpers.validation.declared_nullability import (
     not_null_names,
     refuse_declared_nulls,
 )
-from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
+from sqlbuild.executor.run._helpers.validation.type_enforcement import (
+    enforce_types_staged,
+    stored_declared_columns,
+)
 from sqlbuild.executor.run.constants import (
     RUN_NULL_MERGE_KEY_CODE,
     RUN_ROWS_OUTSIDE_WINDOW_CODE,
@@ -325,6 +328,7 @@ def execute_incremental_entry(
                 entry=entry,
                 actual_columns=delta_columns,
                 dialect=adapter.sql_analysis_dialect_name,
+                bare_text_type=adapter.stored_bare_text_type,
             )
     except Exception as exc:
         return build_failed_result(
@@ -684,7 +688,13 @@ def _prepare_incremental_delta_types(
     """Apply declared types and preserve undeclared target types before schema comparison."""
 
     authoritative_columns: tuple[ColumnInfo, ...] = (
-        inputs.declared_columns if entry.type_enforcement else ()
+        stored_declared_columns(
+            adapter=adapter,
+            declared_columns=inputs.declared_columns,
+            stored_columns=inputs.target_columns,
+        )
+        if entry.type_enforcement
+        else ()
     )
     authoritative_names: frozenset[str] = frozenset(
         column_name_key(column.name) for column in authoritative_columns

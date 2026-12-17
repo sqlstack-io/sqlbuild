@@ -1,4 +1,29 @@
 {
+	"after_crash_job": {
+		"status": "blocked",
+		"status_reason": "asset:crash_report was blocked by asset:crash_after, which failed",
+		"cancelled_by": null,
+		"canceller_name": null,
+		"cancel_reason": null,
+		"events": [
+			{
+				"event_type": "invocation_failed",
+				"severity": "error",
+				"duration_ms": 1500
+			},
+			{
+				"event_type": "resource_attempt_skipped",
+				"severity": "info",
+				"resource_kind": "asset",
+				"resource_name": "crash_report",
+				"duration_ms": 1500
+			},
+			{
+				"event_type": "run_terminated",
+				"severity": "debug"
+			}
+		]
+	},
 	"after_gate_job": {
 		"status": "skipped",
 		"status_reason": "skipped because gate_job did not succeed",
@@ -40,6 +65,32 @@
 				"error_type": "ExecutionFailed",
 				"duration_ms": 1500
 			},
+			{
+				"event_type": "run_terminated",
+				"severity": "debug"
+			}
+		]
+	},
+	"crash_job": {
+		"status": "failed",
+		"status_reason": "the worker <ended> without reporting a result",
+		"cancelled_by": null,
+		"canceller_name": null,
+		"cancel_reason": null,
+		"events": [
+			{
+				"event_type": "run_terminated",
+				"severity": "debug"
+			}
+		]
+	},
+	"crash_job_group": {
+		"status": "failed",
+		"status_reason": "crash_job failed; after_crash_job was blocked",
+		"cancelled_by": null,
+		"canceller_name": null,
+		"cancel_reason": null,
+		"events": [
 			{
 				"event_type": "run_terminated",
 				"severity": "debug"

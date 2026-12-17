@@ -13,6 +13,7 @@ from sqlbuild.adapter.contract.models import ColumnInfo
 from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
 )
+from sqlbuild.adapter.type_system.main.stored_declared_type import stored_declared_type
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.executor.run._helpers.execution.schema import inspect_runtime_relation_schema
 
@@ -122,4 +123,28 @@ def type_enforcement_relation_name(*, adapter: BaseAdapter, staging_table: str) 
         base_name=staging_table,
         suffix=TYPE_ENFORCEMENT_RELATION_SUFFIX,
         identifier_limit=adapter.maximum_identifier_length(),
+    )
+
+
+def stored_declared_columns(
+    *,
+    adapter: BaseAdapter,
+    declared_columns: tuple[ColumnInfo, ...],
+    stored_columns: tuple[ColumnInfo, ...] = (),
+) -> tuple[ColumnInfo, ...]:
+    """Declared columns typed as `adapter` stores them; a stored column of another type keeps it."""
+
+    stored: dict[str, str] = {
+        column_name_key(column.name): column.type for column in stored_columns
+    }
+    return tuple(
+        ColumnInfo(
+            name=column.name,
+            type=stored_declared_type(
+                declared=column.type,
+                bare_text_type=adapter.stored_bare_text_type,
+                stored=stored.get(column_name_key(column.name)),
+            ),
+        )
+        for column in declared_columns
     )

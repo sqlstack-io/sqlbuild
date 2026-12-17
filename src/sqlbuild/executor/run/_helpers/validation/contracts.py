@@ -16,6 +16,7 @@ from sqlbuild.adapter.contract.main.column_name_key import column_name_key
 from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
 from sqlbuild.adapter.contract.models import ColumnInfo
 from sqlbuild.adapter.contract.types import TypeDialect
+from sqlbuild.adapter.type_system.main.stored_declared_type import stored_declared_type
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.run.constants import (
@@ -148,6 +149,7 @@ def validate_runtime_contract(
     dialect: TypeDialect | str | None = None,
     declared_dialect: str | None = None,
     check_types: bool = True,
+    bare_text_type: str | None = None,
 ) -> None:
     """Validate actual columns against an enforced contract; types match in either dialect."""
 
@@ -218,6 +220,8 @@ def validate_runtime_contract(
             declared=declared_column.type,
             listed=actual_column.type,
             dialects=dialects,
+        ) or declared_column.type != stored_declared_type(
+            declared=declared_column.type, bare_text_type=bare_text_type, stored=actual_column.type
         ):
             continue
         mismatches.append(

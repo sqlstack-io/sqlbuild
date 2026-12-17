@@ -6,6 +6,14 @@
 
 Online: https://sqlbuild.com/docs/concepts/adapters/sqlserver/
 
+## Contents
+
+- Connection config
+- Typed constants
+- Declaring text columns
+- Shared connections across targets
+- Functions in unit tests
+
 The SQL Server adapter is in beta: builds, tests and plans work, but it has had less production use so far. Please [report issues](https://github.com/sqlstack-io/sqlbuild/issues).
 
 SQL Server requires the optional `pymssql` dependency:
@@ -62,6 +70,24 @@ JSON_QUERY(N'{"GB":"Great Britain"}')
 SQL Server has no supported first-class native array expression. Any list or set that resolves to `render_as array`, whether through its declaration or `[constants].collection_rendering`, fails at compile time. SQLBuild does not silently substitute a value list or quoted JSON string.
 
 See [Collections and Rendering](../constants/collections-and-rendering.md#native-array-rendering) for declarations, rendering precedence, and the cross-adapter matrix.
+
+## Declaring text columns
+
+A seed or model column declared as a bare `VARCHAR`, `STRING` or `TEXT` is stored as
+`NVARCHAR(MAX)`, so values of any length load. Declare a width to keep it.
+
+```yaml
+columns:
+  - {name: tier, type: VARCHAR}     # stored as nvarchar(max)
+  - {name: code, type: VARCHAR(8)}  # stored as varchar(8)
+```
+
+Details:
+
+- An existing incremental table whose column has another text type, such as `varchar`, keeps that
+  type until a `--full-refresh` rebuilds the table.
+- With `contract enforced`, the stored `nvarchar(max)` satisfies the bare declaration.
+- A source column's declared type is still cast as written.
 
 ## Shared connections across targets
 
