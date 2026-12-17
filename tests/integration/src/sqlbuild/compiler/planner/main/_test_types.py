@@ -100,6 +100,9 @@ class FutureCursorWarnAfterTestCase:
     """The cap's severity, or a fragment of the model's planning error."""
     model_values: dict[str, str] = field(default_factory=dict)
     action: str = "cap"
+    start_max_ahead: str | None = None
+    """The project's automatic-start cap, capping; `None` leaves it off."""
+    start_warn_after: str | None = None
 
 
 @dataclass(frozen=True)

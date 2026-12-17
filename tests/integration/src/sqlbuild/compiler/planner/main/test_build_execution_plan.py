@@ -21,6 +21,7 @@ from sqlbuild._native import (
     PlanWarning,
     ProjectConfig,
     ResolvedTableType,
+    StartCursorsConfig,
     TableType,
     TableTypeSource,
     TargetConfig,
@@ -1060,6 +1061,14 @@ def test_given_warn_after_when_building_real_plan_then_only_caps_past_it_warn(
             expected_outcome="future cursor safety limit exceeded",
             action="error",
         ),
+        FutureCursorWarnAfterTestCase(
+            description="a start warn_after below its cap fails only the model",
+            days_ahead=3,
+            project_warn_after="7d",
+            expected_outcome="cursor_start_warn_after '12h' must be at least",
+            start_max_ahead="1d",
+            start_warn_after="12h",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -1088,7 +1097,10 @@ def test_given_warn_after_when_plan_cannot_cap_then_the_model_fails(
             cursors=CursorsConfig(
                 future=FutureCursorsConfig(
                     "1d", FutureCursorAction(test_case.action), test_case.project_warn_after
-                )
+                ),
+                start=StartCursorsConfig(
+                    test_case.start_max_ahead, FutureCursorAction.CAP, test_case.start_warn_after
+                ),
             ),
         ),
     )

@@ -430,6 +430,32 @@ fn cursor_limit(
     Ok((limit, member("FutureCursorAction", action)))
 }
 
+/// Refuses a capping policy whose `warn_after` is shorter than its cap distance, which would note no cap.
+fn refuse_short_warn_after(
+    mapping: &Entries,
+    (label, distance_key): (&str, &str),
+    distance: &Option<String>,
+    warn_after: &Option<String>,
+) -> Loaded<()> {
+    let (Some(distance), Some(warn_after)) = (distance, warn_after) else {
+        return Ok(());
+    };
+    if optional_str(mapping, "action")?.as_deref() != Some("cap") {
+        return Ok(());
+    }
+    let shorter = match (parse_duration(warn_after)?, parse_duration(distance)?) {
+        (Some(warn), Some(cap)) => warn.is_shorter_than(&cap),
+        (None, cap) => cap.is_some(),
+        (Some(_), None) => false,
+    };
+    if shorter {
+        return Err(ConfigFailure::plain(format!(
+            "{label}.{WARN_AFTER_KEY} '{warn_after}' must be at least {label}.{distance_key} '{distance}'"
+        )));
+    }
+    Ok(())
+}
+
 /// `_load_cursors`.
 pub(crate) fn load_cursors(payload: Option<&ConfigValue>, file: ConfigFile) -> Loaded<Built> {
     let mapping = coerce_mapping(payload, place(file, "cursors"))?;
@@ -451,6 +477,24 @@ pub(crate) fn load_cursors(payload: Option<&ConfigValue>, file: ConfigFile) -> L
     )?;
     let (max_ahead, start_action) = cursor_limit(start, ("max_ahead", "action"), "cursors.start")?;
     let start_warn_after = cursor_duration(start, WARN_AFTER_KEY, "cursors.start")?;
+    for (mapping, label, distance_key, distance, warn_after) in [
+        (
+            future,
+            "cursors.future",
+            "max_distance",
+            &max_distance,
+            &future_warn_after,
+        ),
+        (
+            start,
+            "cursors.start",
+            "max_ahead",
+            &max_ahead,
+            &start_warn_after,
+        ),
+    ] {
+        refuse_short_warn_after(mapping, (label, distance_key), distance, warn_after)?;
+    }
     Ok(object(
         "CursorsConfig",
         vec![

@@ -79,23 +79,6 @@ fn resolve_policy<'py>(
     if distance.is_none() {
         return Ok(py.None().into_bound(py));
     }
-    if action.eq("cap")? && !warn_after.is_none() && below(&warn_after, &distance, fields.future)? {
-        return Err(safety_error(
-            py,
-            if fields.future {
-                ErrorId::FutureCursorSafety
-            } else {
-                ErrorId::MaximumAutomaticStart
-            },
-            &format!(
-                "{} '{}' must be at least {} '{}'",
-                fields.warn_key,
-                warn_after.str()?,
-                fields.distance_key,
-                distance.str()?
-            ),
-        ));
-    }
     call_with(
         &class,
         &[
@@ -104,6 +87,44 @@ fn resolve_policy<'py>(
             (WARN_AFTER, warn_after),
         ],
     )
+}
+
+/// Refuses a model's capping policies whose `warn_after` is shorter than their cap distance, which would note no cap.
+pub(crate) fn refuse_short_warn_after(
+    future_config: &Bound<'_, PyAny>,
+    start_config: &Bound<'_, PyAny>,
+) -> PyResult<()> {
+    for (policy, fields) in [
+        (future_config, &FUTURE_POLICY),
+        (start_config, &START_POLICY),
+    ] {
+        if policy.is_none() {
+            continue;
+        }
+        let distance = native_field(policy, fields.distance)?;
+        let warn_after = native_field(policy, WARN_AFTER)?;
+        if native_field(policy, "action")?.eq("cap")?
+            && !warn_after.is_none()
+            && below(&warn_after, &distance, fields.future)?
+        {
+            return Err(safety_error(
+                policy.py(),
+                if fields.future {
+                    ErrorId::FutureCursorSafety
+                } else {
+                    ErrorId::MaximumAutomaticStart
+                },
+                &format!(
+                    "{} '{}' must be at least {} '{}'",
+                    fields.warn_key,
+                    warn_after.str()?,
+                    fields.distance_key,
+                    distance.str()?
+                ),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Whether `warn_after` is a shorter span than the cap `distance`, a month counted as 30 days.

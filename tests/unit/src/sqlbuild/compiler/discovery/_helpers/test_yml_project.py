@@ -177,6 +177,20 @@ def test_given_no_cost_config_when_loading_project_then_default_rate_is_flagged(
             expected_action="cap",
             expected_warn_after="7d",
         ),
+        FutureCursorConfigTestCase(
+            description="warn_after may equal the cap in other units",
+            future_toml='max_distance = "1d"\naction = "cap"\nwarn_after = "24h"',
+            expected_max_distance="1d",
+            expected_action="cap",
+            expected_warn_after="24h",
+        ),
+        FutureCursorConfigTestCase(
+            description="a short warn_after is accepted when the action refuses instead of capping",
+            future_toml='max_distance = "1d"\naction = "error"\nwarn_after = "12h"',
+            expected_max_distance="1d",
+            expected_action="error",
+            expected_warn_after="12h",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -333,6 +347,18 @@ def test_given_invalid_microbatch_limit_when_loading_project_then_error_is_raise
             description="invalid warn_after",
             future_toml='max_distance = "1d"\naction = "cap"\nwarn_after = "soon"',
             expected_error_fragment="cursors.future.warn_after must be a duration",
+        ),
+        FutureCursorConfigErrorTestCase(
+            description="warn_after shorter than the cap",
+            future_toml='max_distance = "1d"\naction = "cap"\nwarn_after = "12h"',
+            expected_error_fragment=re.escape(
+                "cursors.future.warn_after '12h' must be at least cursors.future.max_distance '1d'"
+            ),
+        ),
+        FutureCursorConfigErrorTestCase(
+            description="warn_after shorter than a month cap, a month counted as 30 days",
+            future_toml='max_distance = "1mo"\naction = "cap"\nwarn_after = "29d"',
+            expected_error_fragment="cursors.future.warn_after '29d' must be at least",
         ),
     ],
     ids=lambda case: case.description,

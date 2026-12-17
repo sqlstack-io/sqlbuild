@@ -37,6 +37,7 @@ use sqlbuild_python_front::cursor::models::CursorSession;
 use sqlbuild_python_project::planner_phases::main::object::object;
 use std::cmp::Ordering;
 
+/// Caps a start past the horizon, or refuses it; only an applied cap within `warn_after` is a note, every refusal warns.
 #[pyfunction]
 #[pyo3(signature = (**kwargs))]
 pub(crate) fn apply_maximum_start_policy<'py>(
@@ -152,17 +153,6 @@ pub(crate) fn apply_maximum_start_policy<'py>(
         native_field(&bounds, "start")?
     };
     let warn_after = native_field(&config, "warn_after")?;
-    let warns = if warn_after.is_none() {
-        true
-    } else {
-        let warn_horizon = crate::planner_resolution::_helpers::cursor::cursor_safety::horizon(
-            &session,
-            &physical,
-            (&clock, &grain),
-            &safety_duration(&warn_after, false)?,
-        )?;
-        session.checked(compare(&bucket, &warn_horizon, &session))? == Ordering::Greater
-    };
     let relation = native_field(&snapshot, "target_relation")?;
     let column = native_field(&snapshot, "destination_cursor_column")?;
     let evidence = new_record_with(
@@ -178,7 +168,7 @@ pub(crate) fn apply_maximum_start_policy<'py>(
                     &[("value", utc_clock(&clock)?)],
                 )?,
             ),
-            ("physical_target_max", physical),
+            ("physical_target_max", physical.clone()),
             (
                 "highest_eligible_target_max",
                 native_field(&snapshot, "target_eligible_max")?,
@@ -201,8 +191,8 @@ pub(crate) fn apply_maximum_start_policy<'py>(
                     string(py, "")
                 },
             ),
-            ("warn_after", warn_after),
-            ("warns", warns.into_pyobject(py)?.to_owned().into_any()),
+            ("warn_after", warn_after.clone()),
+            ("warns", true.into_pyobject(py)?.to_owned().into_any()),
         ],
     )?;
     let error = |non_idempotent: bool| -> PyResult<Bound<'py, PyAny>> {
@@ -228,6 +218,23 @@ pub(crate) fn apply_maximum_start_policy<'py>(
     if !strategy.eq("delete_insert")? && !strategy.eq("merge")? {
         return error(true);
     }
+    let within_warn_after = !warn_after.is_none() && {
+        let warn_horizon = crate::planner_resolution::_helpers::cursor::cursor_safety::horizon(
+            &session,
+            &physical,
+            (&clock, &grain),
+            &safety_duration(&warn_after, false)?,
+        )?;
+        session.checked(compare(&bucket, &warn_horizon, &session))? != Ordering::Greater
+    };
+    let evidence = if within_warn_after {
+        replace(
+            &evidence,
+            &[("warns", false.into_pyobject(py)?.to_owned().into_any())],
+        )?
+    } else {
+        evidence
+    };
     replace(
         &bounds,
         &[("start", effective), ("maximum_start_safety", evidence)],

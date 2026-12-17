@@ -203,7 +203,9 @@ def test_given_target_cursor_when_computing_automatic_start_then_applies_eligibi
 def test_given_unsafe_automatic_start_when_policy_cannot_recover_then_fails_closed(
     test_case: MaximumStartErrorTestCase,
 ) -> None:
-    with pytest.raises(MaximumAutomaticStartError, match=test_case.expected_error_fragment):
+    with pytest.raises(
+        MaximumAutomaticStartError, match=test_case.expected_error_fragment
+    ) as refused:
         compute_cursor_bounds(
             cursor_snapshot=ModelCursorSnapshot(
                 target_max="2026-09-03",
@@ -223,13 +225,16 @@ def test_given_unsafe_automatic_start_when_policy_cannot_recover_then_fails_clos
             cursor_grain="day",
             maximum_start_policy=MaximumStartPolicyInputs(
                 config=StartCursorsConfig(
-                    max_ahead="0d", action=FutureCursorAction(test_case.action)
+                    max_ahead="0d", action=FutureCursorAction(test_case.action), warn_after="30d"
                 ),
                 invocation_time=datetime(2026, 9, 1, 12, tzinfo=UTC),
                 incremental_strategy=test_case.incremental_strategy,
                 incremental_mode=test_case.incremental_mode,
             ),
         )
+
+    # A refusal caps nothing, so it warns even when its start is within warn_after.
+    assert refused.value.evidence.warns is True
 
 
 @pytest.mark.parametrize(
