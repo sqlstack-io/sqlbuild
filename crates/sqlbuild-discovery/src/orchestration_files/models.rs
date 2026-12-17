@@ -113,6 +113,8 @@ pub struct ScheduleFile {
     /// RFC 3339 as written; compile checks it and publication parses it.
     pub starts_at: Option<Positioned<String>>,
     pub default_status: InitialStatus,
+    /// The 1-based first and last lines it is written on: its `schedule = { ... }` entry or `[schedule]` table.
+    pub lines: (usize, usize),
 }
 
 /// The fields jobs and groups share.

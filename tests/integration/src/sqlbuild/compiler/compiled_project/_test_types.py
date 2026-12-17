@@ -340,6 +340,13 @@ class SnapshotScheduleTestCase:
 
 
 @dataclass(frozen=True)
+class SnapshotDeclarationSourceTestCase:
+    description: str
+    job: str
+    expected_schedule: dict[str, object]
+
+
+@dataclass(frozen=True)
 class SnapshotDeclarationRejectionTestCase:
     description: str
     expected_message: str

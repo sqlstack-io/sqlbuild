@@ -88,6 +88,8 @@ mod test_contract;
 mod test_cost_selection;
 #[path = "test_custom_roles.rs"]
 mod test_custom_roles;
+#[path = "test_declaration_sources.rs"]
+mod test_declaration_sources;
 #[path = "test_denials.rs"]
 mod test_denials;
 #[path = "test_development.rs"]

@@ -553,6 +553,13 @@ pub(crate) struct PlanTimingsReadTestCase {
     pub(crate) expected_read: bool,
 }
 
+pub(crate) struct DeclarationSourcesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_job: serde_json::Value,
+    pub(crate) expected_trigger: serde_json::Value,
+}
+
 pub(crate) struct UpcomingTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
