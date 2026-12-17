@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkInsOf, connectionDetailsOf, connectionTestOf, firstSyncPending, instancesOf, missingSecretsEventOf, missingSecretsOf, poolCapWarningsOf, toLocationDetail, toWarehouseConnection, warehouseSyncOf } from './http-locations';
+import { checkInsOf, connectionDetailsOf, connectionTestOf, firstSyncPending, instancesOf, missingSecretsEventOf, missingSecretsOf, poolCapWarningsOf, toLocationDetail, toLocationSummary, toWarehouseConnection, warehouseSyncOf } from './http-locations';
 
 const now = Date.parse('2026-11-08T12:00:00Z');
 const at = (secondsAgo: number) => new Date(now - secondsAgo * 1000).toISOString();
@@ -241,6 +241,13 @@ describe('warehouseSyncOf', () => {
 		});
 		expect(connectionDetailsOf({ ...published, connection: null })).toBeNull();
 		expect(toWarehouseConnection(location, []).details).toBeNull();
+		// The listing and the location page name the database and where it lives: the account, else the host.
+		const summaryOf = (connection: NonNullable<Parameters<typeof connectionDetailsOf>[0]>['connection']) => toLocationSummary(location, null, { ...published, connection }, 0, Date.now()).target.connectionSummary;
+		expect(summaryOf(published.connection)).toBe('ORDERS on orders-account');
+		expect(summaryOf({ adapter: 'postgres', host: 'db.internal', database: 'analytics', names: {}, warehouses: [] })).toBe('analytics on db.internal');
+		expect(summaryOf({ adapter: 'duckdb', database: 'warehouse.duckdb', names: {}, warehouses: [] })).toBe('warehouse.duckdb');
+		expect(summaryOf(null)).toBeNull();
+		expect(toLocationDetail(location, { verdict: { fact: 'healthy', tier: null }, warehouse_sync: { failing: false }, state: 'healthy', observations: [] }, published, Date.now()).target.connectionSummary).toBe('ORDERS on orders-account');
 	});
 
 	it('shows a slow read retrying a smaller page as no failure and not as a clean sync', () => {
