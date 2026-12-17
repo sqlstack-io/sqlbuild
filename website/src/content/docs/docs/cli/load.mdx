@@ -25,7 +25,7 @@ sqb --project-dir <path> load [flags]
 | `--reload` | Reload managed sources from scratch: each table is rebuilt from what its loader returns, with `ctx.is_reload` `True` and `ctx.cursor_value` `None` |
 | `--concurrency` | Number of worker connections (default: from settings or 1) |
 | `--start-cursor` | Where loaders' cursor windows start, included, as `ctx.cursor_value`: a date, an ISO timestamp or an integer, in the [cursor column's type](/docs/concepts/python-nodes/loaders#loading-a-chosen-window). Every selected loader needs a `cursor_column`; otherwise the run fails before loading, naming the loader |
-| `--end-cursor` | Where they end, given the same way as `--start-cursor`. A date includes that whole day, so `ctx.cursor_end` is the next day; a timestamp or integer is `ctx.cursor_end` itself and is not included |
+| `--end-cursor` | Where they end, given the same way as `--start-cursor`. A date includes that whole day, so `ctx.cursor_end` is the next day; an integer is included, so `ctx.cursor_end` is one more; a timestamp is `ctx.cursor_end` itself and is not included |
 | `--start-cursor-ts`, `--end-cursor-ts` | The window's bounds as ISO timestamps |
 | `--start-cursor-int`, `--end-cursor-int` | The window's bounds as integers |
 | `--json` | Output results as JSON |

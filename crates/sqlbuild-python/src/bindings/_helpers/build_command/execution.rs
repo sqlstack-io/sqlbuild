@@ -56,6 +56,7 @@ use sqlbuild_python_compile::compile_driver::main::setup::build_project_relation
 use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
 use sqlbuild_python_compile::compile_driver::models::TargetSettingsValues;
 use sqlbuild_python_front::cost_context::models::CostContext;
+use sqlbuild_python_front::cursor::main::overrides::cursor_end_integer::cursor_end_integer;
 use sqlbuild_python_front::cursor::main::overrides::cursor_end_timestamp::cursor_end_timestamp;
 use sqlbuild_python_front::cursor::main::overrides::cursor_integer::cursor_integer;
 use sqlbuild_python_front::cursor::main::overrides::cursor_timestamp::cursor_timestamp;
@@ -234,7 +235,7 @@ fn cursors<'py>(
         cursor_timestamp(&native_field(&overrides, "start_ts")?)?,
         cursor_end_timestamp(&native_field(&overrides, "end_ts")?)?,
         cursor_integer(&native_field(&overrides, "start_int")?)?,
-        cursor_integer(&native_field(&overrides, "end_int")?)?,
+        cursor_end_integer(&native_field(&overrides, "end_int")?)?,
     ])
 }
 

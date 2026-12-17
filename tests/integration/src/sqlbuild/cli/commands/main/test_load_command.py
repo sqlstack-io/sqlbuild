@@ -2956,10 +2956,10 @@ def test_given_reload_flag_when_running_load_then_passes_reload_context_to_loade
             expected_rows=((None, None),),
         ),
         LoadCommandCursorOverrideContextTestCase(
-            description="passes the integer cursor window the flags give",
+            description="passes the integer cursor window the flags give, one past the end",
             project_files=CURSOR_OVERRIDE_CONTEXT_PROJECT_FILES,
             cursor_overrides=CursorOverrides(start_int="10", end_int="20"),
-            expected_rows=(("10", "20"),),
+            expected_rows=(("10", "21"),),
         ),
         LoadCommandCursorOverrideContextTestCase(
             description="passes the timestamp cursor window the flags give",

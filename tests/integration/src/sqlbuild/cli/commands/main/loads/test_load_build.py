@@ -193,9 +193,11 @@ def test_given_a_load_when_planning_then_the_plan_shows_sqlloads_plan_of_it(
     [
         InPlaceRouteTestCase(
             description="no load_method: no stage covers the bucket, so the plan prints "
-            "SQLLoad's refusal and its fix",
+            "SQLLoad's refusal and its fix, and exits 1",
             connection_config={},
             expected_line_fragment="no external stage covers it",
+            expected_exit_code=1,
+            expected_completion="Plan failed with errors",
         ),
         InPlaceRouteTestCase(
             description="an existing stage over the bucket: the plan prints the in-place route "
@@ -210,6 +212,8 @@ def test_given_a_load_when_planning_then_the_plan_shows_sqlloads_plan_of_it(
                 }
             },
             expected_line_fragment="Snowflake COPYs directly from s3://lake-bucket/src/",
+            expected_exit_code=0,
+            expected_completion="Plan complete",
         ),
     ],
     ids=lambda case: case.description,
@@ -252,10 +256,16 @@ def test_given_files_snowflake_reads_in_place_when_planning_then_the_plan_shows_
         run: CliRun = run_sqb(
             project_dir=project_dir, args=("plan", "--json", "load:lake"), capsys=capsys
         )
+        text: CliRun = run_sqb(project_dir=project_dir, args=("plan", "load:lake"), capsys=capsys)
 
     lines: list[str] = json.loads(run.stdout)["loads"][0]["plan"]
+    completion: str = text.stdout.rstrip().splitlines()[-1]
     sent: str = re.sub(r"(?m)^.*/sqlload/probe/.*$", "", "\n".join(snowflake.sent))
-    assert run.exit_code == 0, run.output
+    assert run.exit_code == test_case.expected_exit_code, run.output
+    assert (text.exit_code, test_case.expected_completion in completion) == (
+        test_case.expected_exit_code,
+        True,
+    ), text.output
     assert any(test_case.expected_line_fragment in line for line in lines), lines
     assert ("COPY INTO" in sent, "PUT 'file://" in sent) == (False, False), sent
 

@@ -131,13 +131,14 @@ project and does not change it:
   the model's own, `edge_functions_excluded_job`, which selects a model and excludes the Python
   functions it calls, which DuckDB still registers on each connection,
   `edge_functions_not_built_job`, which turns `build_functions` off so it neither creates nor claims
-  the functions its model calls, and the snapshot jobs one folder deeper, in `orchestration/jobs/edge_cases/snapshots/`,
+  the functions its model calls, `edge_job_variables_job`, which sets two variables so a build
+  naming it with `--vars` for one keeps the job's other, and the snapshot jobs one folder deeper, in `orchestration/jobs/edge_cases/snapshots/`,
   so `jobpath:edge_cases` reaches a subfolder;
 - a declared variable, `edge_delivery_batch`, in the project file's edge-case block, with a default
   and allowed values that the edge snapshot job's `vars` and the runbook's `--vars` stay inside.
 
-It has 193 models (18 staging, 151 intermediate, 24 marts), 6 Python functions, a SQL table
-function, a hook-created JavaScript function, 224 unit tests and 9 scenarios, in nine groups:
+It has 194 models (18 staging, 152 intermediate, 24 marts), 6 Python functions, a SQL table
+function, a hook-created JavaScript function, 225 unit tests and 9 scenarios, in nine groups:
 
 | Group | Covers |
 |-------|--------|

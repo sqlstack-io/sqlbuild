@@ -371,6 +371,7 @@ fn load_text(entry: &Bound<'_, PyAny>) -> PyResult<LoadPlanText> {
         sources: texts(&native_field(entry, "sources")?)?,
         is_reload: native_field(entry, "is_reload")?.is_truthy()?,
         lines: texts(&native_field(entry, "plan_lines")?)?,
+        ready: native_field(entry, "plan_ready")?.is_truthy()?,
     })
 }
 
