@@ -6,6 +6,7 @@ import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
     RuntimeGroupCompileTestCase,
+    RuntimeGroupFreshnessTestCase,
     RuntimeGroupStopTestCase,
     RuntimePlanStepsTestCase,
     RuntimePlanStopTestCase,
@@ -292,3 +293,57 @@ def test_given_a_plan_on_a_version_the_runtime_never_compiled_and_without_its_se
     assert (reply.get("members"), reply.get("failed", {}).get("message")) == (
         test_case.expected_reply
     ), stderr
+
+
+_FRESHNESS_FILES: dict[str, str] = {
+    **_PROJECT_FILES,
+    "sql/sources/raw.yml": (
+        "sources:\n"
+        + "".join(
+            f"  - name: raw_{name}\n    description: Synthetic {name}.\n    schema: raw\n"
+            f"    table: {name}\n    freshness:\n      strategy: column\n"
+            "      column: load_id\n      type: integer\n"
+            for name in ("orders", "refunds")
+        )
+    ),
+    "sql/models/staged_orders.sql": (
+        "MODEL (description 'Staged orders.', materialized table);\n"
+        'SELECT load_id FROM __source("raw_orders")\n'
+    ),
+    "sql/models/staged_refunds.sql": (
+        "MODEL (description 'Staged refunds.', materialized table);\n"
+        'SELECT load_id FROM __source("raw_refunds")\n'
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RuntimeGroupFreshnessTestCase(
+            description="three members, each checking both sources",
+            jobs=["orders_job", "refunds_job", "returns_job"],
+            expected_lines=["Source freshness  6 checks of 2 sources across the group, 6 unknown"],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_group_whose_members_check_source_freshness_when_the_runtime_plans_it_then_it_logs_one_line_for_the_group(
+    test_case: RuntimeGroupFreshnessTestCase, tmp_path: Path
+) -> None:
+    project: Path = runtime_plan_project(tmp_path, _FRESHNESS_FILES, _EMPTY_COPY)
+    build: list[str] = ["plan", "--target", "development", "--json", "--no-color"]
+    group: dict[str, object] = {
+        "group_plan": {
+            **runtime_plan_shared(project),
+            "generation": 1,
+            "discovered": {},
+            "members": [
+                {"job": job, **runtime_plan_member(project, build)} for job in test_case.jobs
+            ],
+        }
+    }
+    _, reply, stderr = runtime_plan_replies(project, group)
+    lines: list[str] = [line for line in stderr.splitlines() if "reshness" in line]
+
+    assert (len(reply["members"]), lines) == (len(test_case.jobs), test_case.expected_lines), stderr
