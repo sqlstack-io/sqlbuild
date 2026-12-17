@@ -3141,7 +3141,7 @@ def _enforce_microbatch_types(
                         declared_columns=declared_columns,
                         stored_columns=target_columns,
                     ),
-                    table_config={"table_type": TableType.TRANSIENT, "physical_storage": {}},
+                    table_config={"table_type": TableType.TRANSIENT},
                     statement_recorder=state.statement_recorder,
                 )
             refuse_declared_nulls(

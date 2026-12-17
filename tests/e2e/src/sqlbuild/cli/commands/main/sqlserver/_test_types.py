@@ -62,6 +62,34 @@ class SqlServerLoaderRefusalE2ETestCase:
 
 
 @dataclass(frozen=True)
+class SqlServerTableIndexE2ETestCase:
+    description: str
+    rerun_sql: str
+    expected_indexes: tuple[tuple[str, str], ...]
+    expected_rows_after_rerun: tuple[tuple[str, int, str], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerColumnstoreRefusalE2ETestCase:
+    description: str
+    expected_failure_fragments: tuple[str, ...]
+    expected_index_after_heap: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerMigratedIndexE2ETestCase:
+    description: str
+    expected_indexes: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class SqlServerSnapshotIndexChangeE2ETestCase:
+    description: str
+    expected_plan_codes: tuple[str, ...]
+    expected_full_refresh_codes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class SqlServerKeptGrantsE2ETestCase:
     """Access set up on a built table, the rebuild, and the access the rebuilt table has."""
 

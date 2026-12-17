@@ -12,6 +12,7 @@ from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from sqlbuild.adapters.motherduck.classes.motherduck_adapter import MotherDuckAdapter
 from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
 from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter
+from sqlbuild.adapters.sqlserver._helpers.table_index import copied_index_sql
 from sqlbuild.adapters.sqlserver.classes.sqlserver_adapter import SqlServerAdapter
 from tests.unit.src.sqlbuild.adapters._test_types import (
     AdapterMigrationStageTestCase,
@@ -99,12 +100,15 @@ _STAGE: str = "dev._sqb_archive__20260102t030405z__migration_stage__stg_customer
             expected_statements=(f"CREATE TABLE {_STAGE} AS SELECT * FROM dev.stg_orders",),
         ),
         AdapterMigrationStageTestCase(
-            description="sqlserver copies with select into",
+            description="sqlserver copies with select into, then copies the origin's index",
             adapter=SqlServerAdapter(),
             origin_is_transient=False,
             stage_is_transient=None,
             expected_transfer=MigrationTransfer.COPY,
-            expected_statements=(f"SELECT * INTO {_STAGE} FROM dev.stg_orders",),
+            expected_statements=(
+                f"SELECT * INTO {_STAGE} FROM dev.stg_orders",
+                copied_index_sql(origin="dev.stg_orders", destination=_STAGE),
+            ),
         ),
         AdapterMigrationStageTestCase(
             description="duckdb copies into a new table without replacing anything",

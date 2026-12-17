@@ -15,9 +15,8 @@ use sqlbuild_analysis::planner_identity::constants::{
     MODEL_PRE_HOOKS_CONFIG_KEY, SQL_HOOK_IDENTITY_FIELDS, VERSION_IDENTITY_CONFIG_KEYS,
 };
 use sqlbuild_core::fingerprint_identity::main::stable_identity_hash::stable_identity_hash;
-use sqlbuild_model_config::model_validation::constants::{
-    CLICKHOUSE_LAYOUT_BLOCK, LAYOUT_BLOCK_KEYS,
-};
+use sqlbuild_model_config::model_validation::constants::CLICKHOUSE_LAYOUT_BLOCK;
+use sqlbuild_model_config::model_validation::main::layout_block_for_dialect::layout_block_for_dialect;
 
 use crate::microbatches::main::timestamp::timestamp;
 use sqlbuild_python_base::boundary::main::imported::imported;
@@ -68,7 +67,7 @@ fn version_identity_config<'py>(
             identity.set_item(key, config_values.get_item(key)?)?;
         }
     }
-    let applied_block = dialect.filter(|dialect| LAYOUT_BLOCK_KEYS.contains(dialect));
+    let applied_block = dialect.and_then(layout_block_for_dialect);
     if let Some(block) = applied_block
         && config_values.contains(block)?
     {

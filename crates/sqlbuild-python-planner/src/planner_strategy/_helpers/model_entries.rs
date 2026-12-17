@@ -14,12 +14,13 @@ use sqlbuild_analysis::planner_strategy::main::materialization_type::materializa
 use sqlbuild_analysis::planner_strategy::main::microbatch_lookback::microbatch_lookback;
 use sqlbuild_analysis::planner_strategy::main::table_layout::table_layout_rows;
 use sqlbuild_analysis::planner_strategy::main::table_type_ddl::table_type_ddl;
-use sqlbuild_analysis::planner_strategy::models::{CursorTypeCheck, LookbackConfig};
+use sqlbuild_analysis::planner_strategy::models::{CursorTypeCheck, LookbackConfig, PlanReason};
 use sqlbuild_host::entries::models::{AdapterHost, ExecutorHost};
 use sqlbuild_model_config::execution_limits::constants::MODEL_MAX_DURATION_KEY;
 use sqlbuild_model_config::execution_limits::main::parse_execution_limit::parse_execution_limit;
 use sqlbuild_model_config::execution_limits::models::ExecutionLimit;
 use sqlbuild_model_config::model_validation::constants::LAYOUT_BLOCK_KEYS;
+use sqlbuild_model_config::model_validation::main::layout_block_for_dialect::layout_block_for_dialect;
 
 use crate::planner_strategy::_helpers::cursor_types::cursor_type_warning_record;
 use crate::planner_strategy::_helpers::cursor_types::warehouse_column_types;
@@ -27,6 +28,7 @@ use crate::planner_strategy::_helpers::microbatch_limits::replay_grain;
 use crate::planner_strategy::_helpers::microbatch_limits::unknown_grain;
 use crate::planner_strategy::_helpers::microbatches::microbatch_limit_config;
 use crate::planner_strategy::_helpers::strategy::model_warning_records;
+use crate::planner_strategy::_helpers::strategy::reason_value;
 use crate::planner_strategy::_helpers::strategy::resolve_schema_actions;
 use crate::planner_strategy::_helpers::strategy::warning_inputs;
 use crate::planner_strategy::_helpers::values::optional_string;
@@ -351,7 +353,7 @@ fn expected_output_columns<'py>(model: &Bound<'py, PyAny>) -> PyResult<Bound<'py
     Ok(PyTuple::new(py, names)?.into_any())
 }
 
-/// The model's physical table layout: the fields of the layout block named after the adapter's dialect.
+/// The model's physical table layout: the fields of the layout block its adapter applies.
 fn storage_fields<'py>(
     request: &ModelEntryDecisions<'py>,
     values: &ConfigValues<'py>,
@@ -363,9 +365,8 @@ fn storage_fields<'py>(
         .dialect
         .syntax("sql_analysis_dialect_name")?
         .extract()?;
-    if let Some(block) = dialect
-        .as_deref()
-        .filter(|dialect| LAYOUT_BLOCK_KEYS.contains(dialect))
+    let block: Option<&str> = dialect.as_deref().and_then(layout_block_for_dialect);
+    if let Some(block) = block
         && let Ok(fields) = config_value(py, values, block)?.cast_into::<PyDict>()
     {
         for (field, value) in fields.iter() {
@@ -446,6 +447,8 @@ fn layout_rows<'py>(
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
     let py: Python<'py> = name.py();
     let action: String = text(&native_field(&request.action, "value")?)?;
+    let full_refresh: bool =
+        text(&native_field(&request.reason, "value")?)? == reason_value(PlanReason::FullRefresh);
     let metadata = |field: &str| -> PyResult<Option<String>> {
         optional_string(&native_field(&request.change_result, field)?)
     };
@@ -460,17 +463,18 @@ fn layout_rows<'py>(
             present.push(block);
         }
     }
-    let applied_block: Option<String> = request
+    let dialect: Option<String> = request
         .dialect
         .syntax("sql_analysis_dialect_name")?
         .extract()?;
+    let applied_block: Option<&str> = dialect.as_deref().and_then(layout_block_for_dialect);
     table_layout_rows(
         &text(name)?,
         (
             materialization_type(Some(&text(&request.materialization_type)?)),
-            TABLE_RECREATING_ACTIONS.contains(&action.as_str()),
+            full_refresh || TABLE_RECREATING_ACTIONS.contains(&action.as_str()),
         ),
-        (applied_block.as_deref(), &present),
+        (applied_block, &present),
         (previous.as_deref(), current.as_deref()),
     )
     .into_iter()

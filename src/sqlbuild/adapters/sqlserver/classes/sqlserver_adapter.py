@@ -52,6 +52,7 @@ from sqlbuild.adapter.contract.constants import (
     DIFF_LEFT_SIDE,
     DIFF_RIGHT_SIDE,
     OWNER_PRIVILEGE,
+    PHYSICAL_STORAGE_CONFIG_KEY,
 )
 from sqlbuild.adapter.contract.exceptions import (
     AdapterUserError,
@@ -67,6 +68,7 @@ from sqlbuild.adapter.contract.main.information_schema_columns_sql import (
     information_schema_columns_sql,
 )
 from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_seed_csv_value
+from sqlbuild.adapter.contract.main.physical_layout import physical_layout
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
 from sqlbuild.adapter.contract.main.unsupported_relation_usage import unsupported_relation_usage
@@ -127,6 +129,12 @@ from sqlbuild.adapters.sqlserver._helpers.grants import (
     sqlserver_relation_grants,
 )
 from sqlbuild.adapters.sqlserver._helpers.relation_comments import render_relation_comments
+from sqlbuild.adapters.sqlserver._helpers.table_index import (
+    columnstore_refusal,
+    copied_index_sql,
+    table_index,
+    table_index_sql,
+)
 from sqlbuild.adapters.sqlserver.classes.sqlserver_connection import _SqlServerConnection
 from sqlbuild.adapters.sqlserver.constants import (
     BOOLEAN_RETURN_TYPE,
@@ -138,6 +146,7 @@ from sqlbuild.adapters.sqlserver.constants import (
     DIFF_UNSUPPORTED_COMPARISON_TYPES,
     ENDED_SESSION_ERROR,
     HIDDEN_SESSIONS_MESSAGE,
+    INDEX_FIELD,
     INFORMATION_SCHEMA_NULLABLE_VALUE,
     INTEGER_TYPE_TOKEN,
     ISO8601_CONVERT_STYLE,
@@ -273,6 +282,7 @@ class SqlServerAdapter(
                 code="A401",
             ) from error
 
+        default_index: str = table_index(config)
         raw_connection: Any = pymssql.connect(
             server=str(config.get("host", config.get("server", "localhost"))),
             port=str(config.get("port", 1433)),
@@ -283,13 +293,19 @@ class SqlServerAdapter(
             login_timeout=_login_timeout(config.get(LOGIN_TIMEOUT_KEY)),
             autocommit=True,
         )
-        return _SqlServerConnection(raw_connection)
+        return _SqlServerConnection(raw_connection, table_index=default_index)
 
     def _execute(self, *, connection: _SqlServerConnection, sql: str) -> Any:
         log_sql(logger=_LOGGER, sql=sql)
-        return self._rerun_lost_create(
-            run=lambda: connection.execute(sql), sql=sql, conflicts=CREATE_RACE_CONFLICTS
-        )
+        try:
+            return self._rerun_lost_create(
+                run=lambda: connection.execute(sql), sql=sql, conflicts=CREATE_RACE_CONFLICTS
+            )
+        except Exception as error:
+            refusal: AdapterUserError | None = columnstore_refusal(error=error, sql=sql)
+            if refusal is None:
+                raise
+            raise refusal from error
 
     def close(self, connection: _SqlServerConnection) -> None:
         connection.close()
@@ -1420,6 +1436,30 @@ class SqlServerAdapter(
             statements=self.render_create_table_as(destination=destination, sql=sql),
             statement_recorder=statement_recorder,
         )
+        if PHYSICAL_STORAGE_CONFIG_KEY in (config or {}):
+            self.create_table_index(
+                connection=connection,
+                destination=destination,
+                layout=physical_layout(config),
+                statement_recorder=statement_recorder,
+            )
+
+    def create_table_index(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        layout: dict[str, Any],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        statements: tuple[str, ...] = table_index_sql(
+            destination=destination,
+            index=layout.get(INDEX_FIELD, connection.table_index),
+            render_identifier=self.render_identifier,
+        )
+        statement_recorder.record_many(statements)
+        for statement in statements:
+            self.execute(connection=connection, sql=statement)
 
     def create_view_as(
         self,
@@ -2144,7 +2184,10 @@ class SqlServerAdapter(
         del origin_is_transient, stage_is_transient
         return MigrationStagePlan(
             transfer=MigrationTransfer.COPY,
-            statements=(f"SELECT * INTO {stage} FROM {origin}",),
+            statements=(
+                f"SELECT * INTO {stage} FROM {origin}",
+                copied_index_sql(origin=origin, destination=stage),
+            ),
         )
 
     def capture_dependent_view_rebinds(
