@@ -143,6 +143,7 @@ from sqlbuild.adapters.sqlserver.constants import (
     PROGRAM_NAME_CHARACTERS,
     RUN_SESSION_PREFIX,
     RUN_SESSIONS_SQL,
+    SCHEMA_AND_NAME_PARTS,
     SEES_ALL_SESSIONS_SQL,
     SEES_ALL_SESSIONS_VALUE,
     TABLE_FUNCTION_RETURN_TYPE,
@@ -851,7 +852,10 @@ class SqlServerAdapter(
         )
 
     def render_create_view_as(self, *, destination: str, sql: str) -> tuple[str, ...]:
-        return (f"DROP VIEW IF EXISTS {destination}", f"CREATE VIEW {destination} AS {sql}")
+        return (
+            self._in_database(destination, lambda name: f"DROP VIEW IF EXISTS {name}"),
+            self._in_database(destination, lambda name: f"CREATE VIEW {name} AS {sql}"),
+        )
 
     def render_create_function(
         self,
@@ -878,10 +882,15 @@ class SqlServerAdapter(
             body_query = re.sub(rf"\b{re.escape(str(arg.name))}\b", f"@{arg.name}", body_query)
         if returns.upper() == TABLE_FUNCTION_RETURN_TYPE:
             return (
-                f"CREATE OR ALTER FUNCTION {destination}({arg_sql})\n"
-                "RETURNS TABLE\n"
-                "AS\n"
-                f"RETURN (\n{body_query}\n)",
+                self._in_database(
+                    destination,
+                    lambda name: (
+                        f"CREATE OR ALTER FUNCTION {name}({arg_sql})\n"
+                        "RETURNS TABLE\n"
+                        "AS\n"
+                        f"RETURN (\n{body_query}\n)"
+                    ),
+                ),
             )
         body_expression: str = body_query.removeprefix("SELECT").strip()
         if returns.upper() == BOOLEAN_RETURN_TYPE and not body_expression.upper().startswith(
@@ -889,11 +898,16 @@ class SqlServerAdapter(
         ):
             body_expression = f"CASE WHEN {body_expression} THEN 1 ELSE 0 END"
         return (
-            f"CREATE OR ALTER FUNCTION {destination}({arg_sql})\n"
-            f"RETURNS {returns}\n"
-            "AS\nBEGIN\n"
-            f"    RETURN ({body_expression})\n"
-            "END",
+            self._in_database(
+                destination,
+                lambda name: (
+                    f"CREATE OR ALTER FUNCTION {name}({arg_sql})\n"
+                    f"RETURNS {returns}\n"
+                    "AS\nBEGIN\n"
+                    f"    RETURN ({body_expression})\n"
+                    "END"
+                ),
+            ),
         )
 
     def render_drop(self, *, destination: str, if_exists: bool = True) -> tuple[str, ...]:
@@ -902,7 +916,7 @@ class SqlServerAdapter(
 
     def render_drop_view(self, *, destination: str, if_exists: bool = True) -> tuple[str, ...]:
         exists_clause: str = " IF EXISTS" if if_exists else ""
-        return (f"DROP VIEW{exists_clause} {destination}",)
+        return (self._in_database(destination, lambda name: f"DROP VIEW{exists_clause} {name}"),)
 
     def render_rename(self, *, origin: str, destination: str) -> tuple[str, ...]:
         origin_name: str = self._sp_rename_relation_name(origin)
@@ -2674,6 +2688,15 @@ class SqlServerAdapter(
         if len(parts) >= schema_and_relation_part_count:
             return ".".join(parts[-2:])
         return relation
+
+    def _in_database(self, relation: str, statement: Callable[[str], str]) -> str:
+        """Run DDL that refuses a database prefix inside the relation's own database."""
+
+        parts: list[str] = relation.split(".")
+        if len(parts) <= SCHEMA_AND_NAME_PARTS:
+            return statement(relation)
+        local: str = statement(".".join(parts[-SCHEMA_AND_NAME_PARTS:])).replace("'", "''")
+        return f"EXEC {parts[0]}.sys.sp_executesql N'{local}'"
 
     def _unquote_relation_part(self, part: str) -> str:
         return part.strip().strip('"').strip("`").removeprefix("[").removesuffix("]")
