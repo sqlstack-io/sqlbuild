@@ -307,7 +307,6 @@ fn prepare<'py>(
                     ("cli_vars", native_field(request, "cli_vars")?),
                 ],
             )?;
-            start_phase(py, PLANNED_PHASE)?;
             let prepared: (Bound<'py, PyAny>, PhaseTimings) = timed_clone_pipeline(
                 &ClonePipeline {
                     discovered: invocation.discovered.clone(),
@@ -344,6 +343,7 @@ fn clone<'py>(
     invocation: &Invocation<'py>,
     (config, connection): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>, PhaseTimings)> {
+    start_phase(request.py(), PLANNED_PHASE)?;
     let (pipeline, mut timings) = prepare(request, invocation, (config, connection))?;
     let planned: usize = destination_entry_count(&pipeline)?;
     publish_invocation_phase(
