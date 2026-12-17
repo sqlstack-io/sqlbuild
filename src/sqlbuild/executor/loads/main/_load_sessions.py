@@ -6,13 +6,12 @@ import json
 from contextvars import Context, copy_context
 from typing import Any
 
-from sqlbuild._native import sqlload_session_option_keys
+from sqlbuild._native import sqlload_session_calls, sqlload_session_option_keys
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.executor.load_sessions.classes.load_session import LoadSession
 from sqlbuild.executor.load_sessions.constants import (
     DATABRICKS_ADAPTER,
     DATABRICKS_VOLUME_KEY,
-    SESSION_CALLS,
 )
 from sqlbuild.executor.load_sessions.exceptions import LoadSessionError
 from sqlbuild.executor.load_sessions.main.open_load_session import open_load_session
@@ -57,7 +56,7 @@ def load_sessions(
             "database": database,
             "opener": opener,
             "description": f"the project's {adapter.adapter_name} warehouse",
-            "supports": list(SESSION_CALLS.get(adapter.adapter_name, ())),
+            "supports": sqlload_session_calls(adapter=adapter.adapter_name),
             "options": json.dumps(
                 _options(
                     keys=sqlload_session_option_keys(adapter=adapter.adapter_name, loads=loads),
