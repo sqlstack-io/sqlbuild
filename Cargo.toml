@@ -37,8 +37,9 @@ members = [
 resolver = "2"
 
 # Native crates from the bottom up: each crate may depend only on crates listed before it.
-# `make check-ci` enforces this, keeps PyO3 in the Python boundary crate and keeps polyglot
-# out of every crate below the polyglot floor. See crates/README.md.
+# `make check-ci` enforces this, keeps PyO3 in the Python boundary crate, keeps polyglot
+# out of every crate below the polyglot floor, and keeps every core-prefix (Dagnet) crate free
+# of product-prefix (SQLBuild) crates and features. See crates/README.md.
 [workspace.metadata.native-layers]
 order = [
     "sqlbuild-build-features",
@@ -77,6 +78,8 @@ order = [
 ]
 python-boundary = ["sqlbuild-python-base", "sqlbuild-python-front", "sqlbuild-python-project", "sqlbuild-python-planner", "sqlbuild-python-compile", "sqlbuild-python-output", "sqlbuild-python-load", "sqlbuild-python"]
 polyglot-floor = "sqlbuild-analysis"
+core-prefix = "dagnet-"
+product-prefix = "sqlbuild-"
 
 [workspace.package]
 # Fixed on purpose: a crate's version is part of its Cargo build identity, so a shared release

@@ -9,6 +9,8 @@ class NativeLayeringTestCase:
     order: tuple[str, ...]
     expected_errors: tuple[str, ...]
     workspace_aliases: dict[str, str] = field(default_factory=dict)
+    manifest_extras: dict[str, str] = field(default_factory=dict)
+    sources: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

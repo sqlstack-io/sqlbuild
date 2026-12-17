@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import re
 import tomllib
 from pathlib import Path
 from typing import Any
 
 from scripts.native_layering.constants import (
     DEPENDENCY_TABLES,
+    FEATURE_FLAG_PATTERN,
     LAYERS_METADATA_KEY,
     POLYGLOT_PACKAGE,
     PYO3_PACKAGE,
@@ -21,7 +23,12 @@ def get_native_layering_errors(root: Path) -> tuple[str, ...]:
     layers: NativeLayers | None = _declared_layers(workspace)
     if layers is None:
         return (f"Cargo.toml must declare [workspace.metadata.{LAYERS_METADATA_KEY}].",)
-    members: dict[str, set[str]] = _member_dependencies(root=root, workspace=workspace)
+    manifests: dict[str, Path] = _member_manifests(root=root, workspace=workspace)
+    shared: dict[str, Any] = workspace.get("workspace", {}).get("dependencies", {})
+    members: dict[str, set[str]] = {
+        name: _direct_dependencies(manifest=_read_toml(path), shared=shared)
+        for name, path in manifests.items()
+    }
     errors: list[str] = _order_errors(layers=layers, members=members)
     if errors:
         return tuple(errors)
@@ -46,7 +53,48 @@ def get_native_layering_errors(root: Path) -> tuple[str, ...]:
             errors.append(
                 f"{name} depends on {POLYGLOT_PACKAGE}, which starts at {layers.polyglot_floor}."
             )
+        if layers.core_prefix and name.startswith(layers.core_prefix):
+            errors.extend(_core_errors(name=name, reachable=reachable, layers=layers))
+            errors.extend(_feature_errors(name=name, manifest=manifests[name], layers=layers))
     return tuple(errors)
+
+
+def _core_errors(*, name: str, reachable: set[str], layers: NativeLayers) -> list[str]:
+    """A core crate reaching a product crate, directly or through another package."""
+    return [
+        f"{name} depends on {package}; {layers.core_prefix}* crates must not depend on "
+        f"{layers.product_prefix}* crates."
+        for package in sorted(reachable)
+        if package.startswith(layers.product_prefix)
+    ]
+
+
+def _feature_errors(*, name: str, manifest: Path, layers: NativeLayers) -> list[str]:
+    """A core crate naming a product feature in its manifest or a `cfg(feature = ...)`."""
+    product: str = layers.product_prefix.rstrip("-")
+    document: dict[str, Any] = _read_toml(manifest)
+    features: list[str] = [
+        flag for key, enabled in document.get("features", {}).items() for flag in (key, *enabled)
+    ]
+    for table in DEPENDENCY_TABLES:
+        for spec in document.get(table, {}).values():
+            if isinstance(spec, dict):
+                features.extend(spec.get("features", ()))
+    errors: list[str] = [
+        f"{name} declares feature {flag!r}; {layers.core_prefix}* crates must not use "
+        f"{product} features."
+        for flag in sorted(set(features))
+        if product in flag
+    ]
+    flag_pattern: re.Pattern[str] = re.compile(FEATURE_FLAG_PATTERN.format(product=product))
+    for source in sorted(manifest.parent.rglob("*.rs")):
+        for number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
+            if flag_pattern.search(line):
+                errors.append(
+                    f"{name} tests a {product} feature at "
+                    f"{source.relative_to(manifest.parent).as_posix()}:{number}."
+                )
+    return errors
 
 
 def _declared_layers(workspace: dict[str, Any]) -> NativeLayers | None:
@@ -57,6 +105,8 @@ def _declared_layers(workspace: dict[str, Any]) -> NativeLayers | None:
         order=tuple(metadata.get("order", ())),
         python_boundary=tuple(metadata.get("python-boundary", ())),
         polyglot_floor=str(metadata.get("polyglot-floor", "")),
+        core_prefix=str(metadata.get("core-prefix", "")),
+        product_prefix=str(metadata.get("product-prefix", "")),
     )
 
 
@@ -68,6 +118,8 @@ def _order_errors(*, layers: NativeLayers, members: dict[str, set[str]]) -> list
         errors.append(f"Workspace crate {name} is missing from the native layer order.")
     for name in sorted(set(layers.order) - members.keys()):
         errors.append(f"Native layer order lists {name}, which is not a workspace crate.")
+    if bool(layers.core_prefix) != bool(layers.product_prefix):
+        errors.append("The native layers must set core-prefix and product-prefix together.")
     if not layers.python_boundary:
         errors.append("The native layers must list at least one python-boundary crate.")
     for role, name in (
@@ -79,16 +131,13 @@ def _order_errors(*, layers: NativeLayers, members: dict[str, set[str]]) -> list
     return errors
 
 
-def _member_dependencies(*, root: Path, workspace: dict[str, Any]) -> dict[str, set[str]]:
-    members: dict[str, set[str]] = {}
-    shared: dict[str, Any] = workspace.get("workspace", {}).get("dependencies", {})
+def _member_manifests(*, root: Path, workspace: dict[str, Any]) -> dict[str, Path]:
+    manifests: dict[str, Path] = {}
     for pattern in workspace.get("workspace", {}).get("members", ()):
         for directory in sorted(root.glob(pattern)):
-            manifest: dict[str, Any] = _read_toml(directory / "Cargo.toml")
-            members[manifest["package"]["name"]] = _direct_dependencies(
-                manifest=manifest, shared=shared
-            )
-    return members
+            path: Path = directory / "Cargo.toml"
+            manifests[_read_toml(path)["package"]["name"]] = path
+    return manifests
 
 
 def _direct_dependencies(*, manifest: dict[str, Any], shared: dict[str, Any]) -> set[str]:
