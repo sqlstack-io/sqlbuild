@@ -249,7 +249,12 @@ describe('run detail', () => {
 		const built = wire('built', { snapshot_generation: 7, git_revision: 'c31f0b9', git_dirty: true, sqb_version: '0.216.0', image_id: null });
 		const [run, bare] = toRuns([built, wire('bare')], LOCATION);
 		const orders = toRunNode({ node_key: 'model.orders', status: 'success' } as components['schemas']['RunNodeRecord'], run);
-		expect(runDetailOf(run, built, [run], [orders]).provenance).toMatchObject({ snapshotGeneration: 7, gitRevision: 'c31f0b9', gitDirty: true, sqbVersion: '0.216.0', imageId: null, command: null, selection: ['model.orders'] });
+		expect(runDetailOf(run, built, [run], [orders]).provenance).toMatchObject({ snapshotGeneration: 7, gitRevision: 'c31f0b9', gitDirty: true, sqbVersion: '0.216.0', imageId: null, command: null, exclude: [], selection: ['model.orders'] });
+		const adhoc = wire('adhoc', { snapshot_generation: 7, command: ['build', '--select', 'tag:finance', '--vars', 'note=two words'] });
+		const narrowed = wire('narrowed', { snapshot_generation: 7, narrowing: { select: ['tag:finance'], exclude: ['orders_audit'] } });
+		const [typed, filtered] = toRuns([adhoc, narrowed], LOCATION);
+		expect(runDetailOf(typed, adhoc, [typed], []).provenance?.command).toBe("sqb build --select tag:finance --vars 'note=two words'");
+		expect(runDetailOf(filtered, narrowed, [filtered], []).provenance).toMatchObject({ command: null, exclude: ['orders_audit'] });
 		expect(run.gitRevision).toBe('c31f0b9');
 		expect(runDetailOf(bare, wire('bare'), [bare], []).provenance).toBeNull();
 	});

@@ -1,5 +1,6 @@
 import type { components } from '$control/schema.d.ts';
 import { isActiveRun, isUnfinishedNode, UNFINISHED_NODE_STATUSES } from '$lib/status';
+import { shellQuote } from '$lib/run/command';
 import type { Capability, Principal } from './types';
 import type { AdhocRunCheck, GroupPlanMember, GroupPlanWaits, GroupRootFailure, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlannedNode, PlanResult, PlanWarning, WorkPlan, QueueEntry, QueueWait, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRow, RunRowPage, RunRowQuery, RunTabCounts, UnreadableRun, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
 import { RECALL_EVENT_TYPES, SCHEDULER_FACTS, variablesOf } from './types/operate';
@@ -513,8 +514,8 @@ export function runDetailOf(run: Run, wire: Wire['RunRecord'], listed: Run[], no
 						imageId: wire.image_id ?? null,
 						sqbVersion: wire.sqb_version ?? '',
 						selection,
-						exclude: [],
-						command: null
+						exclude: wire.narrowing?.exclude ?? [],
+						command: run.command ? `sqb ${run.command.map(shellQuote).join(' ')}` : null
 					}
 				: null,
 		selection,

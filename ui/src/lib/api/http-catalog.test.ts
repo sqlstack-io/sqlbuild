@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { components } from '$control/schema.d.ts';
 import { findNode, nodeDetailOf, nodeJobsOf, toCatalogNodes, toColumnLineage, toMicrobatchCoverage, toNodeRuns, toNodeStates } from './http-catalog';
 import { toCheck } from './http-checks';
+import type { NodeBuildCost } from './types/operate';
 
 type W = components['schemas'];
 
@@ -243,8 +244,17 @@ describe('catalog node detail', () => {
 			],
 			syncedAt: '2026-11-07T06:00:00Z'
 		});
-		expect(d.lastRows).toBe(12);
+		expect([d.lastRows, d.rowsDelta]).toEqual([12, 2]);
+		expect(nodeDetailOf([stored], stored, null, null, [], { statistics: statistics.slice(-1) }).rowsDelta).toBeNull();
+		// A newest sample that counted no rows shows no count, so no change beside it either.
+		expect(nodeDetailOf([stored], stored, null, null, [], { statistics: [...statistics, sample('2026-11-07T04:00:00Z', null, 8192)] }).rowsDelta).toBeNull();
 		expect([d.microbatch?.knownGaps, d.microbatch?.batches.map((b) => b.runId)]).toEqual([2, ['r1', null, null]]);
+		// Listed out of order: the newest costed build sets the per-build cost, a pending one counts for nothing, a build over a day old only for that.
+		const cost = (startedAt: string, credits: number, status: NodeBuildCost['status'] = 'complete'): NodeBuildCost => ({ buildRunId: startedAt, runId: null, startedAt, status, credits, usd: null, priceSource: null, seconds: 1, queryCount: 1 });
+		const costs = [cost('2026-11-06T12:00:00Z', 1), cost('2026-11-07T20:00:00Z', 0.4), cost('2026-11-07T22:00:00Z', 9, 'pending'), cost('2026-11-07T10:00:00Z', 0.25, 'partial')];
+		const now = Date.parse('2026-11-08T00:00:00Z');
+		expect(nodeDetailOf([stored], stored, null, null, [], { costs, now }).cost).toEqual({ perBuild: 0.4, last24h: 0.65, unit: 'credits' });
+		expect(nodeDetailOf([stored], stored, null, null, [], { costs: [cost('2026-11-07T22:00:00Z', 9, 'pending')], now }).cost).toBeNull();
 		const unsynced = nodeDetailOf([stored], stored, status({ status: 'matched', local_hash: 'a' }, { status: 'unavailable', reason: 'no catalog' }), null, [], { statistics });
 		expect([unsynced.warehouse, unsynced.microbatch]).toEqual([null, null]);
 	});

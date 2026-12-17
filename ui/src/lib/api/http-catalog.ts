@@ -2,8 +2,8 @@ import type { components } from '$control/schema.d.ts';
 import { shortName } from '$lib/build-area/labels';
 import { cardStatus } from '$lib/lineage/catalog-graph';
 import { withBehind } from './node-states';
-import type { CatalogNode, CatalogNodeDetail, Check, CheckCounts, ColumnLens, ColumnLineage, ListedAudit, MicrobatchCoverage, NodeJob, NodeOutcome, NodeRunEntry, NodeState, NodeStates, NodeStatusDelta, WarehouseObject } from './types/build';
-import type { NodeKind } from './types/operate';
+import type { CatalogNode, CatalogNodeDetail, Check, CheckCounts, ColumnLens, ColumnLineage, ListedAudit, MicrobatchCoverage, NodeCost, NodeJob, NodeOutcome, NodeRunEntry, NodeState, NodeStates, NodeStatusDelta, WarehouseObject } from './types/build';
+import type { NodeBuildCost, NodeKind } from './types/operate';
 
 type Wire = components['schemas'];
 
@@ -224,9 +224,8 @@ export function toMicrobatchCoverage(wire: Wire['MicrobatchCoverage']): Microbat
 }
 
 /**
- * A listed node with its status, SQL, run history, jobs, checks and synced warehouse object. The
- * server keeps no cost or migrations per node, so those stay empty or null and the pages hide
- * them. `sql` is null when the person may not see SQL; `runs` and `jobs` are null when their
+ * A listed node with its status, SQL, run history, jobs, checks, build costs and synced warehouse
+ * object. The server keeps no migrations per node, so those stay empty and the pages hide them. `sql` is null when the person may not see SQL; `runs` and `jobs` are null when their
  * reads failed.
  */
 export function nodeDetailOf(
@@ -235,7 +234,7 @@ export function nodeDetailOf(
 	status: Wire['NodeStatus'] | null,
 	sql: Wire['NodeSql'] | null,
 	checks: Check[] | null,
-	{ runs = null, jobs = null, statistics = [], microbatch = null }: { runs?: NodeRunEntry[] | null; jobs?: NodeJob[] | null; statistics?: Wire['WarehouseStatisticsRecord'][]; microbatch?: MicrobatchCoverage | null } = {}
+	{ runs = null, jobs = null, statistics = [], microbatch = null, costs = null, now = Date.now() }: { runs?: NodeRunEntry[] | null; jobs?: NodeJob[] | null; statistics?: Wire['WarehouseStatisticsRecord'][]; microbatch?: MicrobatchCoverage | null; costs?: NodeBuildCost[] | null; now?: number } = {}
 ): CatalogNodeDetail {
 	// Checks name their node without its kind, so the attachment tells a source from a model of the same name. A
 	// singular audit's result may name no node, or only one of those it reads, so the listing's audits match it by key.
@@ -254,9 +253,9 @@ export function nodeDetailOf(
 		downstream: nodes.filter((n) => n.upstream.includes(node.key)).map((n) => n.key),
 		recentOutcomes: (runs ?? []).slice(0, 40).map((r) => r.outcome).reverse(),
 		lastRows: statistics.at(-1)?.row_count ?? null,
-		rowsDelta: null,
+		rowsDelta: rowsDeltaOf(statistics),
 		lastDurationMs: runs?.find((r) => r.durationMs !== null)?.durationMs ?? null,
-		cost: null,
+		cost: nodeCostOf(costs ?? [], now),
 		columns: (physical?.columns ?? []).map((c) => ({ name: c.name, type: c.data_type, description: '', audits: [] })),
 		sql: sql?.raw_sql ? { raw: sql.raw_sql, compiled: sql.compiled_sql ?? sql.raw_sql } : null,
 		code: null,
@@ -269,6 +268,21 @@ export function nodeDetailOf(
 		microbatch,
 		history: null
 	};
+}
+
+/** The newest costed build's credits, and the sum over builds started in the 24 hours before `now`; null before any build is costed. */
+function nodeCostOf(costs: NodeBuildCost[], now: number): NodeCost | null {
+	const costed = costs.filter((c) => c.status === 'complete' || c.status === 'partial').sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+	if (!costed.length) return null;
+	const last24h = costed.filter((c) => now - Date.parse(c.startedAt) <= 86_400_000).reduce((sum, c) => sum + c.credits, 0);
+	return { perBuild: costed[0].credits, last24h, unit: 'credits' };
+}
+
+/** How the row count moved between the warehouse's two newest samples that counted rows; null until there are two, or when the newest counted none. */
+function rowsDeltaOf(statistics: Wire['WarehouseStatisticsRecord'][]): number | null {
+	if (statistics.at(-1)?.row_count == null) return null;
+	const counted = statistics.flatMap((s) => (s.row_count == null ? [] : [s.row_count]));
+	return counted.length >= 2 ? counted[counted.length - 1] - counted[counted.length - 2] : null;
 }
 
 /** A kept name through `direct` or `star` is a passthrough, a new name a rename; every other transform changes the value. */

@@ -1183,7 +1183,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			if (!node) return null;
 			const { locationId, target } = parseLocationKey(scope.locationId);
 			const path = { location_id: locationId, target };
-			const [status, sql, checks, runs, jobs, statistics, coverage] = await Promise.all([
+			const [status, sql, checks, runs, jobs, statistics, coverage, costs] = await Promise.all([
 				http.GET('/api/control/locations/{location_id}/targets/{target}/node-status', { params: { path, query: { node_key: node.key } } }),
 				sqlLocations.has(scope.locationId) && !sqlRefused.has(`${scope.locationId}|${node.key}`)
 					? http.GET('/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/sql', { params: { path: { ...path, node_key: node.key } } })
@@ -1199,7 +1199,12 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				node.relation ? relationStatistics(scope, node.relation) : [],
 				node.materialization?.includes('microbatch')
 					? http.GET('/api/control/locations/{location_id}/targets/{target}/microbatches/{model}', { params: { path: { ...path, model: shortName(node.key) } } })
-					: null
+					: null,
+				// A month finds the newest costed build of a node built less often than daily.
+				http
+					.GET('/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/cost', { params: { path: { ...path, node_key: node.key }, query: { days: 30, limit: 1000 } } })
+					.then(({ data }) => (data ? toNodeBuildCosts(data) : null))
+					.catch((): null => null)
 			]);
 			if (status.response.status === 401 || sql?.response.status === 401 || runs?.response.status === 401) onUnauthorized();
 			if (sql?.response.status === 403) sqlRefused.add(`${scope.locationId}|${node.key}`);
@@ -1208,7 +1213,8 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				runs: runs?.data ? toNodeRuns(runs.data) : null,
 				jobs,
 				statistics,
-				microbatch: coverage?.data ? toMicrobatchCoverage(coverage.data) : null
+				microbatch: coverage?.data ? toMicrobatchCoverage(coverage.data) : null,
+				costs
 			});
 		},
 		async overview(scope: Scope, listing?: CatalogNode[], notBefore?: number): Promise<Overview | null> {
