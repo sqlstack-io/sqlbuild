@@ -212,6 +212,7 @@ E2E_DUCKDB_BUILD_INCREMENTAL_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_cursor_window_floors.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_cursor_observations.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_cursor_runtime_failures.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_decimal_widening.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_dropped_relation_rebuild.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_empty_cursor_inputs.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_loader_watermark_build.py \
