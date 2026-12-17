@@ -9,6 +9,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python, pyfunction};
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
 use sqlbuild_analysis::planner_scenario::main::{hash_prefix, parse_artifact_name};
 use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -64,6 +65,12 @@ fn compute_prefix(
     ))
 }
 
+const BUILD_SCENARIO_HASH_INDEX_OPTIONS: (&[&str], &[&str]) = (
+    &["project_name", "scenarios"],
+    &["run_namespace", "prefix_length"],
+);
+
+#[python_entry("build_scenario_hash_index", keywords = BUILD_SCENARIO_HASH_INDEX_OPTIONS)]
 pub(crate) fn build_scenario_hash_index<'py>(
     project_name: &Bound<'py, PyAny>,
     scenarios: &Bound<'py, PyAny>,
@@ -168,6 +175,12 @@ pub(crate) fn parse_scenario_artifact_physical_name<'py>(
     )
 }
 
+const BUILD_SCENARIO_RELATION_MAP_OPTIONS: (&[&str], &[&str]) = (
+    &["scenario_name", "hash_prefix", "artifacts"],
+    &["identifier_limit", "normalize_identifier"],
+);
+
+#[python_entry("build_scenario_relation_map", keywords = BUILD_SCENARIO_RELATION_MAP_OPTIONS)]
 pub(crate) fn build_scenario_relation_map<'py>(
     (scenario_name, hash_prefix): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     artifacts: &Bound<'py, PyAny>,

@@ -8,7 +8,6 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyInt, PyString, PyTuple};
 use sqlbuild_core::dbt_events::models::DbtRowPosition;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::build_progress::models::TransientStatusReporter;
 use sqlbuild_python_base::presentation_text::models::PythonCliStyle;
 use sqlbuild_python_base::python_entry;
@@ -103,32 +102,6 @@ fn progress(callback: &Bound<'_, PyAny>, message: &str) -> PyResult<()> {
 
 /// Execute selected dbt work and backfill results absent from its JSON event stream.
 #[python_entry("execute_dbt_commands", keywords = OPTIONS)]
-pub(crate) fn execute_dbt_commands_keywords<'py>(
-    arguments: KeywordArguments<'py>,
-) -> PyResult<Bound<'py, PyAny>> {
-    execute_dbt_commands(
-        (
-            arguments.value("runner")?,
-            arguments.value("options")?,
-            arguments.value("merged_argv")?,
-        ),
-        (
-            arguments.value("progress_stream")?,
-            arguments.value("stdout_stream")?,
-            arguments.value("use_color")?,
-        ),
-        (
-            arguments.value("skip_message")?,
-            arguments.value("expected_nodes")?,
-        ),
-        (
-            arguments.value("on_node_result")?,
-            arguments.value("on_progress")?,
-        ),
-    )
-}
-
-/// Execute selected dbt work and backfill results absent from its JSON event stream.
 pub(crate) fn execute_dbt_commands<'py>(
     (runner, options, merged_argv): (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),
     (progress_stream, stdout_stream, use_color): (

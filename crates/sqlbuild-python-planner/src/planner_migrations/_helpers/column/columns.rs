@@ -1,5 +1,6 @@
 //! Convert projection facts and construct the existing Python hint models.
 
+use sqlbuild_python_base::python_entry;
 use std::collections::BTreeSet;
 
 use pyo3::IntoPyObject;
@@ -29,7 +30,19 @@ fn projections(shape: &Bound<'_, PyAny>) -> PyResult<Vec<Projection>> {
     Ok(result)
 }
 
+const IDENTICAL_RENAMES_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "previous",
+        "current",
+        "excluded",
+        "declared",
+        "input_columns",
+    ],
+    &[],
+);
+
 /// Unique automatic column renames whose full query change is explained.
+#[python_entry("identical_renames", keywords = IDENTICAL_RENAMES_OPTIONS)]
 pub(crate) fn identical_renames<'py>(
     (previous, current): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     (excluded, declared): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
@@ -67,7 +80,19 @@ pub(crate) fn identical_renames<'py>(
     )
 }
 
+const RENAME_HINTS_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "model_name",
+        "previous",
+        "current",
+        "excluded",
+        "live_columns",
+    ],
+    &[],
+);
+
 /// Explicit migration hints for newly added columns resembling removed live columns.
+#[python_entry("rename_hints", keywords = RENAME_HINTS_OPTIONS)]
 pub(crate) fn rename_hints<'py>(
     model_name: &Bound<'py, PyAny>,
     (previous, current): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),

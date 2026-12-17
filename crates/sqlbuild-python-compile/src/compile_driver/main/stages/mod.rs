@@ -10,7 +10,6 @@ pub mod record_analysis_cache_metrics;
 pub mod register_analysis_cache;
 pub mod register_assembly;
 pub mod register_command;
-pub mod register_deferral;
 pub mod register_diff;
 pub mod register_discovery;
 pub mod register_selection_phases;

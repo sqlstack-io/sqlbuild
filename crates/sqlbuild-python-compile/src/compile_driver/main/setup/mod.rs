@@ -22,7 +22,6 @@ pub mod register_inputs;
 pub mod register_pipeline_entries;
 pub mod register_project;
 pub mod register_python_plan_entries;
-pub mod register_relation_targets;
 pub mod register_targets;
 pub mod run_compile_only_pipeline;
 pub mod selected_target_settings;

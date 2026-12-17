@@ -8,9 +8,11 @@ use pyo3::types::PyString;
 use sqlbuild_cache::macro_store_keys::main::macro_store_token::macro_store_token as macro_key;
 use sqlbuild_core::json::models::JsonValue;
 use sqlbuild_python_base::frontier::main::emit_error::emit_error;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 /// Name a macro by its name, file, identity and exact source, or None when it has no key.
+#[python_entry("macro_store_token", keywords = (&["loaded", "identity"], &[]))]
 pub fn macro_store_token<'py>(
     loaded: &Bound<'py, PyAny>,
     identity: &Bound<'py, PyAny>,

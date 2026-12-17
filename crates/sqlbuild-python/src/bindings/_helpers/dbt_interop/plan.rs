@@ -8,7 +8,6 @@ use sqlbuild_core::cli_text::main::format_dbt_interop_plan_json::format_dbt_inte
 use sqlbuild_core::cli_text::models::{DbtInteropPlanText, DbtLsNodeText, DisplayLimit};
 use sqlbuild_python_base::python_entry;
 
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
@@ -129,32 +128,8 @@ fn skip_reason<'py>(py: Python<'py>, has_work: bool, member: &str) -> PyResult<B
     enum_member(py, RecordId::DbtInteropSkipReason, member)
 }
 
-/// Python entry for `build_dbt_interop_plan`.
-#[python_entry("build_dbt_interop_plan", keywords = BUILD_OPTIONS)]
-pub(crate) fn build_dbt_interop_plan_keywords<'py>(
-    arguments: KeywordArguments<'py>,
-) -> PyResult<Bound<'py, PyAny>> {
-    build_dbt_interop_plan(
-        (arguments.value("command")?, arguments.value("selection")?),
-        (
-            (
-                arguments.value("dbt_command_argv")?,
-                arguments.value("dbt_ls_nodes")?,
-            ),
-            (
-                arguments.value("dbt_required_selector_terms")?,
-                arguments.value("supplemental_dbt_command_argvs")?,
-            ),
-        ),
-        (
-            arguments.value("sqlbuild_command_argvs")?,
-            arguments.value("sqlbuild_plan_output")?,
-        ),
-        arguments.value("warnings")?,
-    )
-}
-
 /// Build a display-ready selection plan without dbt model state.
+#[python_entry("build_dbt_interop_plan", keywords = BUILD_OPTIONS)]
 pub(crate) fn build_dbt_interop_plan<'py>(
     (command, selection): (Bound<'py, PyAny>, Bound<'py, PyAny>),
     (
@@ -228,19 +203,8 @@ fn display_limit(options: &Bound<'_, PyAny>) -> PyResult<DisplayLimit> {
     })
 }
 
-/// Python entry for `render_dbt_interop_plan`.
-#[python_entry("render_dbt_interop_plan", keywords = RENDER_OPTIONS)]
-pub(crate) fn render_dbt_interop_plan_keywords(
-    arguments: KeywordArguments<'_>,
-) -> PyResult<String> {
-    render_dbt_interop_plan(
-        &arguments.value("plan")?,
-        (arguments.flag("json_output")?, arguments.flag("use_color")?),
-        arguments.value("display_options")?,
-    )
-}
-
 /// Render a dbt interop plan in the requested CLI output format.
+#[python_entry("render_dbt_interop_plan", keywords = RENDER_OPTIONS)]
 pub(crate) fn render_dbt_interop_plan(
     plan: &Bound<'_, PyAny>,
     (json_output, use_color): (bool, bool),

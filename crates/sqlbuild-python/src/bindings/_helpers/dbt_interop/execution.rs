@@ -1,6 +1,5 @@
 //! dbt execution decisions: merged argv, the counting `dbt ls`, failed models and the footer.
 
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::python_entry;
 use std::collections::HashMap;
 
@@ -26,18 +25,6 @@ const MERGED_OPTIONS: (&[&str], &[&str]) = (&["command", "options", "routed_args
 
 /// Merge the original dbt selection with dbt models SQLBuild work requires; `None` without dbt work.
 #[python_entry("build_merged_dbt_execution_argv", keywords = MERGED_OPTIONS)]
-fn build_merged_dbt_execution_argv_keywords<'py>(
-    arguments: KeywordArguments<'py>,
-) -> pyo3::PyResult<Option<pyo3::Bound<'py, pyo3::types::PyTuple>>> {
-    build_merged_dbt_execution_argv(
-        &arguments.value("plan")?,
-        &arguments.value("routed_args")?,
-        &arguments.value("command")?,
-        &arguments.value("options")?,
-    )
-}
-
-/// Merge the original dbt selection with dbt models SQLBuild work requires; `None` without dbt work.
 pub(crate) fn build_merged_dbt_execution_argv<'py>(
     plan: &Bound<'py, PyAny>,
     routed_args: &Bound<'py, PyAny>,

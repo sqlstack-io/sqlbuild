@@ -19,7 +19,6 @@ use crate::bindings::_helpers::dbt_interop::manifest::resolve_sqlbuild_model_dbt
 use crate::bindings::_helpers::dbt_interop::plan::build_dbt_interop_plan;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -133,29 +132,8 @@ fn argv_tuples<'py>(py: Python<'py>, argvs: Vec<Vec<String>>) -> PyResult<Bound<
     Ok(PyTuple::new(py, tuples)?.into_any())
 }
 
-/// Python entry for `plan_dbt_interop_command`.
-#[python_entry("plan_dbt_interop_command", keywords = PLAN_OPTIONS)]
-pub(crate) fn plan_dbt_interop_command_keywords<'py>(
-    arguments: KeywordArguments<'py>,
-) -> PyResult<Bound<'py, PyAny>> {
-    plan_dbt_interop_command(
-        (
-            arguments.value("command")?,
-            arguments.value("command_args")?,
-        ),
-        (
-            arguments.value("project")?,
-            arguments.value("manifest")?,
-            arguments.value("graph")?,
-        ),
-        (
-            arguments.value("dbt_runner")?,
-            arguments.value("dbt_options")?,
-        ),
-    )
-}
-
 /// Plan dbt and SQLBuild work from already-compiled interop inputs.
+#[python_entry("plan_dbt_interop_command", keywords = PLAN_OPTIONS)]
 pub(crate) fn plan_dbt_interop_command<'py>(
     (command, command_args): (Bound<'py, PyAny>, Bound<'py, PyAny>),
     (project, manifest, graph): (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),

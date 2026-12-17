@@ -311,25 +311,15 @@ pub(crate) fn plan_dbt_interop_from_project<'py>(
 
 /// Run dbt debug using SQLBuild's resolved dbt configuration.
 #[python_entry("debug_dbt_from_project", keywords = DEBUG_OPTIONS)]
-pub(crate) fn debug_dbt_from_project_keywords(args: KeywordArguments<'_>) -> PyResult<i64> {
-    debug_dbt_from_project(
-        &args.value("project_dir")?,
-        (&args.value("dbt_runner")?, &args.value("dbt_executable")?),
-        &args.value("args")?,
-        (&args.value("stdout_stream")?, &args.value("stderr_stream")?),
-    )
-}
-
-/// Run dbt debug using SQLBuild's resolved dbt configuration.
 pub(crate) fn debug_dbt_from_project(
     project_dir: &Bound<'_, PyAny>,
     (dbt_runner, dbt_executable): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
-    dbt_argv: &Bound<'_, PyAny>,
-    (stdout, stderr): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
+    args: &Bound<'_, PyAny>,
+    (stdout_stream, stderr_stream): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
 ) -> PyResult<i64> {
     let py: Python<'_> = project_dir.py();
     let discovered = discover_project_inputs(py, &DiscoveryRequest::of(project_dir)?)?;
-    let dbt_args: Vec<String> = dbt_argv
+    let dbt_args: Vec<String> = args
         .try_iter()?
         .map(|arg| arg?.extract())
         .collect::<PyResult<_>>()?;
@@ -360,7 +350,7 @@ pub(crate) fn debug_dbt_from_project(
         )
         .map(pyo3::Bound::into_any)?;
     }
-    let argv: Vec<String> = dbt_argv.extract()?;
+    let argv: Vec<String> = args.extract()?;
     let result = call_with(
         &native_field(&runner, "debug")?,
         &[
@@ -368,10 +358,10 @@ pub(crate) fn debug_dbt_from_project(
             ("args", PyTuple::new(py, dbt_debug_args(&argv))?.into_any()),
         ],
     )?;
-    stdout.call_method1("write", (native_field(&result, "stdout")?,))?;
-    stderr.call_method1("write", (native_field(&result, "stderr")?,))?;
-    stdout.call_method0("flush")?;
-    stderr.call_method0("flush")?;
+    stdout_stream.call_method1("write", (native_field(&result, "stdout")?,))?;
+    stderr_stream.call_method1("write", (native_field(&result, "stderr")?,))?;
+    stdout_stream.call_method0("flush")?;
+    stderr_stream.call_method0("flush")?;
     native_field(&result, "returncode")?.extract()
 }
 

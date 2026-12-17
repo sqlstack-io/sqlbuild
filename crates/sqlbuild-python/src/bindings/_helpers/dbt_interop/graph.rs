@@ -22,7 +22,6 @@ use sqlbuild_core::dbt_graph::models::{
 use sqlbuild_core::dbt_graph::types::DbtSelectorResolver;
 
 use crate::bindings::_helpers::dbt_interop::manifest::resolve_sqlbuild_model_dbt_refs;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
@@ -279,24 +278,12 @@ fn selection_result<'py>(py: Python<'py>, selection: DbtSelection) -> PyResult<B
     )
 }
 
-/// Python entry for `resolve_dbt_interop_sqlbuild_selection`.
-#[python_entry("resolve_dbt_interop_sqlbuild_selection", keywords = SELECTION_OPTIONS)]
-pub(crate) fn resolve_dbt_interop_sqlbuild_selection_keywords<'py>(
-    arguments: KeywordArguments<'py>,
-) -> PyResult<Bound<'py, PyAny>> {
-    resolve_dbt_interop_sqlbuild_selection(
-        (arguments.value("project")?, &arguments.value("manifest")?),
-        &arguments.value("graph")?,
-        (&arguments.value("select")?, &arguments.value("exclude")?),
-        &arguments.value("dbt_anchor_unique_ids_by_term")?,
-    )
-}
-
 /// Resolve selected SQLBuild models and required dbt nodes from `sqb dbt` selectors.
+#[python_entry("resolve_dbt_interop_sqlbuild_selection", keywords = SELECTION_OPTIONS)]
 pub(crate) fn resolve_dbt_interop_sqlbuild_selection<'py>(
     (project, manifest): (Bound<'py, PyAny>, &Bound<'py, PyAny>),
     graph: &Bound<'py, PyAny>,
-    (select, exclude_terms): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (select, exclude): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     dbt_anchor_unique_ids_by_term: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = graph.py();
@@ -304,10 +291,10 @@ pub(crate) fn resolve_dbt_interop_sqlbuild_selection<'py>(
     let anchor_unique_ids_by_term: HashMap<String, Vec<String>> =
         anchors(dbt_anchor_unique_ids_by_term)?;
     let select: Vec<String> = texts(select)?;
-    let exclude: Vec<String> = if exclude_terms.is_none() {
+    let exclude: Vec<String> = if exclude.is_none() {
         Vec::new()
     } else {
-        texts(exclude_terms)?
+        texts(exclude)?
     };
     let request: DbtSelectionRequest<'_> = DbtSelectionRequest {
         select: &select,

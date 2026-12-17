@@ -6,9 +6,25 @@ use crate::planner_entries::_helpers::entries::model_entries::ModelPlanRequest;
 use crate::planner_entries::_helpers::entries::model_entries::plan_model_from_change;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use sqlbuild_python_base::native_host::models::Dialect;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
+const PLAN_MODEL_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "model",
+        "snapshot",
+        "dialect",
+        "context",
+        "sql_analysis_enabled",
+        "query_change_tracking",
+        "full_refresh",
+        "cursor_overrides",
+    ],
+    &["external_sql_reference_resolver"],
+);
+
 /// Detect changes and build a plan entry and warnings for a single model.
+#[python_entry("plan_model", keywords = PLAN_MODEL_OPTIONS)]
 pub fn plan_model<'py>(
     (model, snapshot): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     (dialect, context): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),

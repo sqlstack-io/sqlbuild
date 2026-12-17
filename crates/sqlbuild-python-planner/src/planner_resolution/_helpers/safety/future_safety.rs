@@ -18,6 +18,7 @@ use sqlbuild_cursor::algebra::main::next_boundary::next_boundary;
 use sqlbuild_cursor::algebra::main::render::render;
 use sqlbuild_cursor::algebra::models::{Grain, Scalar};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -26,6 +27,19 @@ use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::cursor::models::CursorSession;
 use std::cmp::Ordering;
 
+const RESOLVE_FUTURE_CURSOR_SAFETY_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "bounds",
+        "cursor_type",
+        "cursor_grain",
+        "config",
+        "invocation_time",
+        "has_complete_override",
+    ],
+    &["input_evidence"],
+);
+
+#[python_entry("resolve_future_cursor_safety", keywords = RESOLVE_FUTURE_CURSOR_SAFETY_OPTIONS)]
 pub(crate) fn resolve_future_cursor_safety<'py>(
     bounds: &Bound<'py, PyAny>,
     (cursor_type, cursor_grain): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),

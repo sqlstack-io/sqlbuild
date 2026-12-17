@@ -356,23 +356,8 @@ fn config_sources(
     })
 }
 
-/// Python entry for `resolve_dbt_config`.
-#[python_entry("resolve_dbt_config", keywords = CONFIG_OPTIONS)]
-pub(crate) fn resolve_dbt_config_keywords<'py>(
-    arguments: KeywordArguments<'py>,
-) -> PyResult<Bound<'py, PyAny>> {
-    resolve_dbt_config(
-        &arguments.value("project_root")?,
-        (
-            &arguments.value("config")?,
-            &arguments.value("local_config")?,
-            &arguments.value("overrides")?,
-        ),
-        arguments.flag("require_project_dir")?,
-    )
-}
-
 /// Resolve dbt config from CLI overrides, local config and project config.
+#[python_entry("resolve_dbt_config", keywords = CONFIG_OPTIONS)]
 pub(crate) fn resolve_dbt_config<'py>(
     project_root: &Bound<'py, PyAny>,
     (config, local_config, overrides): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),

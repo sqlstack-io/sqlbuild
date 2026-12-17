@@ -9,9 +9,11 @@ use sqlbuild_cache::macro_store_keys::main::context_store_token::context_store_t
 use sqlbuild_core::json::models::JsonValue;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::frontier::main::emit_error::emit_error;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 /// Digest the whole context a macro may read, or None when a value has no stable text.
+#[python_entry("context_store_token", keywords = (&["macro_context", "declarations"], &[]))]
 pub fn context_store_token<'py>(
     macro_context: &Bound<'py, PyAny>,
     declarations: &Bound<'py, PyAny>,

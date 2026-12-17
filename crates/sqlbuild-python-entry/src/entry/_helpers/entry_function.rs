@@ -44,8 +44,26 @@ pub(crate) fn entry_function(
             })
         }
         EntryKind::Keywords { name, spec } => {
-            let (keywords, arguments, _) = keyword_arguments(function, "KeywordArguments")?;
             let lifetime: Lifetime = entry_lifetime(generics);
+            let (keywords, arguments) = if takes_parameter(function, "KeywordArguments") {
+                let (keywords, arguments, _) = keyword_arguments(function, "KeywordArguments")?;
+                (keywords, quote!(#(#arguments),*))
+            } else {
+                let keywords: Ident = Ident::new("options", proc_macro2::Span::call_site());
+                let arguments: Vec<TokenStream> = function
+                    .sig
+                    .inputs
+                    .iter()
+                    .map(|input| match input {
+                        FnArg::Typed(typed) => named_value(&typed.pat, &typed.ty, &keywords),
+                        FnArg::Receiver(receiver) => Err(syn::Error::new(
+                            receiver.span(),
+                            "a Python entry takes plain named parameters",
+                        )),
+                    })
+                    .collect::<syn::Result<_>>()?;
+                (keywords, quote!(#(#arguments),*))
+            };
             Ok(quote! {
                 #header
                 #[pyo3(name = #name, signature = (**#keywords))]
@@ -56,7 +74,7 @@ pub(crate) fn entry_function(
                     let #keywords = ::sqlbuild_python_base::boundary::models::KeywordArguments::read(
                         py, #name, #keywords, #spec,
                     )?;
-                    #target(#(#arguments),*)
+                    #target(#arguments)
                 }
             })
         }
@@ -80,6 +98,46 @@ pub(crate) fn entry_function(
                 }
             })
         }
+    }
+}
+
+/// Whether `function` takes a parameter of the type named `type_name`.
+fn takes_parameter(function: &ItemFn, wanted: &str) -> bool {
+    function.sig.inputs.iter().any(|input| {
+        matches!(input, FnArg::Typed(typed) if type_name(&typed.ty).as_deref() == Some(wanted))
+    })
+}
+
+/// The argument for the parameter `pattern: ty`, read from the keyword of the same name; a tuple
+/// pattern reads each of its names.
+fn named_value(pattern: &Pat, ty: &Type, keywords: &Ident) -> syn::Result<TokenStream> {
+    match (pattern, ty) {
+        (Pat::Tuple(patterns), Type::Tuple(types)) if patterns.elems.len() == types.elems.len() => {
+            let values: Vec<TokenStream> = patterns
+                .elems
+                .iter()
+                .zip(&types.elems)
+                .map(|(pattern, ty)| named_value(pattern, ty, keywords))
+                .collect::<syn::Result<_>>()?;
+            Ok(quote!((#(#values,)*)))
+        }
+        (Pat::Ident(name), _) => {
+            let key: String = name.ident.to_string().trim_start_matches('_').to_owned();
+            match (ty, type_name(ty).as_deref()) {
+                (Type::Reference(_), Some("Bound")) => Ok(quote!(&#keywords.value(#key)?)),
+                (Type::Path(_), Some("Bound")) => Ok(quote!(#keywords.value(#key)?)),
+                (Type::Path(_), Some("bool")) => Ok(quote!(#keywords.flag(#key)?)),
+                (Type::Path(_), Some("Python")) => Ok(quote!(py)),
+                _ => Err(syn::Error::new(
+                    ty.span(),
+                    "a keyword entry passes `Python` and reads `Bound`, `&Bound` and `bool` parameters by name",
+                )),
+            }
+        }
+        _ => Err(syn::Error::new(
+            pattern.span(),
+            "a keyword entry reads named parameters and tuples of them",
+        )),
     }
 }
 

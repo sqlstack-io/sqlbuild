@@ -32,6 +32,7 @@ use sqlbuild_analysis::compiler::main::scenario_reader_sql::scenario_reader_sql;
 use sqlbuild_discovery::constants::{SCENARIO_EXPECTED_COLUMNS_ALL, SCENARIO_EXPECTED_COLUMNS_KEY};
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::native_host::types::Syntax;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
@@ -57,6 +58,23 @@ use sqlbuild_python_project::sql_test_glue::constants::DEFAULT_INTEGER_END;
 use sqlbuild_python_project::sql_test_glue::constants::DEFAULT_INTEGER_START;
 use sqlbuild_python_project::sql_test_glue::constants::DEFAULT_TIMESTAMP_START;
 
+const BUILD_SCENARIO_EXECUTION_PLAN_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "scenario",
+        "project",
+        "dialect",
+        "graph_plan",
+        "relation_plan",
+        "source_lexical_syntax",
+    ],
+    &[
+        "snapshot",
+        "source_warehouse_columns",
+        "sql_analysis_enabled",
+    ],
+);
+
+#[python_entry("build_scenario_execution_plan", keywords = BUILD_SCENARIO_EXECUTION_PLAN_OPTIONS)]
 pub(crate) fn build_scenario_execution_plan<'py>(
     (scenario, project, dialect): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
     (graph_plan, relation_plan): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),

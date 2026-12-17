@@ -1,10 +1,7 @@
 pub mod build_cli_scenario_plan_function;
 pub mod build_local_scenario_relations_function;
 pub mod build_scenario_artifact_name_function;
-pub mod build_scenario_execution_plan_function;
 pub mod build_scenario_fixture_plans_function;
-pub mod build_scenario_hash_index_function;
-pub mod build_scenario_relation_map_function;
 pub mod build_scenario_relation_plan_of_function;
 pub mod compute_scenario_hash_prefix_function;
 pub mod is_scenario_artifact_physical_name;

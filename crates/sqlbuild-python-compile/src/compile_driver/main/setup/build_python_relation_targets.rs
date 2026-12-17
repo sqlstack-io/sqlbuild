@@ -5,8 +5,10 @@ use crate::compile_driver::_helpers::setup::relation_targets::planned_relation_r
 use crate::compile_driver::_helpers::setup::relation_targets::resolved_relation;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods};
+use sqlbuild_python_base::python_entry;
 
 /// Return adapter-qualified runtime relations required by selected Python nodes.
+#[python_entry("build_python_relation_targets", keywords = (&["adapter", "project", "plan_output"], &["required_refs"]))]
 pub fn build_python_relation_targets<'py>(
     adapter: &Bound<'py, PyAny>,
     project: &Bound<'py, PyAny>,

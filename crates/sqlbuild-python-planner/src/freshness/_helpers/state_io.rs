@@ -6,6 +6,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyTuple};
 use sqlbuild_core::constants::SOURCE_FRESHNESS_TABLE_NAME;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_state::freshness::constants::{
     REQUIRED_STATE_COLUMNS, SOURCE_FRESHNESS_COLUMN_TYPES, SOURCE_FRESHNESS_EVENT_ID,
     STRING_STATE_VALUE_TYPE,
@@ -225,7 +226,20 @@ fn execute_sql(
     Ok(())
 }
 
+const WRITE_SOURCE_FRESHNESS_RECORDS_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "connection",
+        "execute",
+        "database",
+        "schema",
+        "records",
+        "renderers",
+    ],
+    &[],
+);
+
 /// Append source freshness rows, creating the table once if needed.
+#[python_entry("write_source_freshness_records", keywords = WRITE_SOURCE_FRESHNESS_RECORDS_OPTIONS)]
 pub(crate) fn write_source_freshness_records<'py>(
     (connection, execute): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     (database, schema): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),

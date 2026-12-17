@@ -3,8 +3,26 @@
 use crate::planner_changes::_helpers::detect::model_change;
 use crate::planner_changes::models::ModelPass;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
+use sqlbuild_python_base::python_entry;
+
+const DETECT_MODEL_CHANGES_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "model",
+        "snapshot",
+        "sql_analysis_enabled",
+        "query_change_tracking",
+        "full_refresh",
+    ],
+    &[
+        "function_local_hashes",
+        "hook_version_hashes",
+        "expected_version_hash",
+        "expected_metadata_json",
+    ],
+);
 
 /// One model's change and backfill.
+#[python_entry("detect_model_changes", keywords = DETECT_MODEL_CHANGES_OPTIONS)]
 pub fn detect_model_changes<'py>(
     (model, snapshot): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     (_sql_analysis_enabled, query_change_tracking, full_refresh): (

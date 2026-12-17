@@ -7,6 +7,7 @@ use pyo3::types::{PyFrozenSet, PyTuple};
 use pyo3::{IntoPyObject, pyfunction};
 use sqlbuild_analysis::planner_migrations::main::{query_shape, renames_explain_change as proof};
 use sqlbuild_analysis::planner_migrations::models::{QueryProjection, QueryShape};
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
@@ -126,6 +127,7 @@ pub(crate) fn explain(
 }
 
 /// Whether output renaming explains the whole query change.
+#[python_entry("renames_explain_change", keywords = (&["previous", "current", "renames", "input_columns"], &[]))]
 pub(crate) fn renames_explain_change<'py>(
     previous: &Bound<'py, PyAny>,
     current: &Bound<'py, PyAny>,
