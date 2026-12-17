@@ -1134,7 +1134,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		// The last member never starts: the group stops it after core_build failed.
 		const last = records.find((r) => r.run.id === 'run-pg40-rep')!;
 		const parentEnd = Date.parse(records.find((r) => r.run.id === 'run-pg40-act')!.run.endedAt!);
-		Object.assign(last.run, { status: 'skipped', startedAt: null, launchedAt: null, endedAt: new Date(parentEnd).toISOString(), statusReason: 'Not started: core_build failed earlier in this group run' });
+		Object.assign(last.run, { status: 'skipped', startedAt: null, launchedAt: null, endedAt: new Date(parentEnd).toISOString(), statusReason: 'skipped because core_build did not succeed' });
 		last.script.end = 'never_started';
 	}
 
