@@ -12,6 +12,20 @@ from tests.unit.src.sqlbuild.adapters.databricks.helpers import FakeDatabricksMe
 
 
 @dataclass(frozen=True)
+class DatabricksOAuthTestCase:
+    description: str
+    config: dict[str, str]
+    expected_host: str
+
+
+@dataclass(frozen=True)
+class DatabricksSignInTestCase:
+    description: str
+    config: dict[str, str]
+    expected_error: str
+
+
+@dataclass(frozen=True)
 class DatabricksRetentionTestCase:
     description: str
     desired_days: int

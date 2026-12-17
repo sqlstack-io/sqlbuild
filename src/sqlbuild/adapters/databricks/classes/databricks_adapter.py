@@ -133,6 +133,7 @@ from sqlbuild.adapters.databricks._helpers.grants import (
 )
 from sqlbuild.adapters.databricks._helpers.rebuilt_rows import rebuilt_rows
 from sqlbuild.adapters.databricks._helpers.relation_usage import read_relation_usage
+from sqlbuild.adapters.databricks._helpers.sign_in import databricks_sign_in
 from sqlbuild.adapters.databricks._helpers.table_layout import render_table_layout
 from sqlbuild.adapters.databricks.classes.databricks_connection import _DatabricksConnection
 from sqlbuild.adapters.databricks.constants import (
@@ -151,6 +152,7 @@ from sqlbuild.adapters.databricks.constants import (
     NON_ROW_RESULT_COLUMN_NAMES,
     REBUILT_TABLE_HISTORY_LIMIT,
     RELATION_NOT_FOUND_ERROR_CLASSES,
+    RENAMED_CONNECTION_KEYS,
     SERVER_OPERATION_ERROR_CLASS_NAME,
     STAGING_LOCAL_PATH_KEY,
     STRING_LITERAL_ESCAPES,
@@ -1245,11 +1247,16 @@ class DatabricksAdapter(
     def connect(self, config: dict[str, Any]) -> _DatabricksConnection:
         """Open a Databricks SQL connection from the resolved config."""
 
+        for old, new in RENAMED_CONNECTION_KEYS.items():
+            if old in config:
+                raise AdapterUserError(
+                    message=f"Replace Databricks '{old}' with '{new}'.", code="A203"
+                )
         server_hostname: object | None = config.get("server_hostname")
         http_path: object | None = config.get("http_path")
-        token: object | None = config.get("token")
         catalog: object | None = config.get("catalog")
-        if not isinstance(server_hostname, str) or not server_hostname.strip():
+        hostname: str = str(server_hostname or "").strip().removeprefix("https://").rstrip("/")
+        if not isinstance(server_hostname, str) or not hostname:
             raise AdapterUserError(
                 message="Databricks connection requires non-empty 'server_hostname'",
                 code="A201",
@@ -1259,10 +1266,6 @@ class DatabricksAdapter(
                 message="Databricks connection requires non-empty 'http_path'",
                 code="A202",
             )
-        if not isinstance(token, str) or not token.strip():
-            raise AdapterUserError(
-                message="Databricks connection requires non-empty 'token'", code="A203"
-            )
         if not isinstance(catalog, str) or not catalog.strip():
             raise AdapterUserError(
                 message="Databricks connection requires non-empty 'catalog'",
@@ -1271,23 +1274,27 @@ class DatabricksAdapter(
 
         try:
             from databricks import sql
+
+            access_token, authenticate = databricks_sign_in(config=config, hostname=hostname)
         except ImportError as error:
             raise AdapterUserError(
-                message="Databricks adapter requires optional dependency databricks-sql-connector. "
+                message="Databricks requires databricks-sql-connector and databricks-sdk. "
                 "Install with: sqlbuild[databricks]",
                 code="A205",
             ) from error
 
         raw_connection: Any = sql.connect(
-            server_hostname=server_hostname.strip(),
+            server_hostname=hostname,
             http_path=http_path.strip(),
-            access_token=token.strip(),
+            access_token=access_token,
+            credentials_provider=(lambda: authenticate) if authenticate else None,
             staging_allowed_local_path=config.get(STAGING_LOCAL_PATH_KEY),
         )
         connection: _DatabricksConnection = _DatabricksConnection(
             raw_connection,
-            server_hostname=server_hostname.strip(),
-            token=token.strip(),
+            server_hostname=hostname,
+            token=access_token,
+            authenticate=authenticate,
             http_path=http_path.strip(),
         )
         self._initialize_session(
