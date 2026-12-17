@@ -323,8 +323,7 @@ or `MODEL()`. Unknown keys fail compilation (`D001`):
 - **Incremental:** `incremental_strategy`, `incremental_mode`, `merge_exclude_columns`,
   `append_cursor_inclusive`, `lookback`, `unaccounted_partition_policy`
 - **Cursors:** `cursor_start`, `cursor_end`, `cursor_watermark_mode`, `cursor_future_action`,
-  `cursor_future_max_distance`, `cursor_future_warn_after`, `cursor_start_max_action`,
-  `cursor_start_max_ahead`, `cursor_start_warn_after`
+  `cursor_future_max_distance`, `cursor_future_warn_after`, `cursor_start_max_action`, `cursor_start_max_ahead`, `cursor_start_warn_after`
 - **Microbatch:** `microbatch_strategy`, `batch_size`, `batch_concurrency`, `max_microbatches`
 - **Row diff:** `row_diff_exclude_columns`, `row_diff_tolerances`, `row_diff_sample_rows`,
   `row_diff_sample_seed`

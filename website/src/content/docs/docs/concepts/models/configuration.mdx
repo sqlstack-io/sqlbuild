@@ -364,23 +364,6 @@ Details:
 | `migrate_force` | `true` replaces a destination that already has its own build history during a migration. Incremental and snapshot models only |
 | `old_name_view` | How long a [compatibility view](/docs/concepts/models/migrations#old-names) keeps the old name working after a migration, such as `7d`, or `false` for none. Overrides `[migrations] old_name_views`; valid on every model |
 
-A source that stamps rows a few days ahead caps the watermark on every run. To keep that out of the
-warnings, cap it at one day and only warn when it is more than a week ahead:
-
-```sql
-MODEL (
-  materialized incremental,
-  cursor event_at,
-  cursor_type timestamp,
-  cursor_future_max_distance 1d,
-  cursor_future_action cap,
-  cursor_future_warn_after 7d,
-);
-```
-
-A watermark three days ahead is still capped to one day, and `sqb plan` lists it under Cursor caps
-as a note. One nine days ahead is capped and warns.
-
 See [Incremental](/docs/concepts/incremental) for full semantics.
 
 Unknown `on_schema_change` or `replay_on_change` values fail compilation, in `MODEL()` headers, `[defaults]` and `[path_defaults]`. The error names the value and lists the valid ones. `bounded-<duration>` needs a positive duration such as `bounded-14d`.
