@@ -908,27 +908,63 @@ _NULLABLE_DEFAULTS: tuple[tuple[str, bool], ...] = (
 DECLARED_NULLABILITY_CASES: tuple[DeclaredNullabilityE2ETestCase, ...] = (
     DeclaredNullabilityE2ETestCase(
         description="declared columns are nullable unless nullable false, without a contract",
+        materialized="table",
         contract="",
-        select_sql=_ORDER_VALUES.replace("{amount}", "5"),
+        selects=(_ORDER_VALUES.replace("{amount}", "5"),),
         expected_exit_code=0,
         expected_fragments=(),
         expected_nullable=_NULLABLE_DEFAULTS,
     ),
     DeclaredNullabilityE2ETestCase(
         description="declared columns are nullable unless nullable false, under a contract",
+        materialized="table",
         contract=", contract enforced",
-        select_sql=_ORDER_VALUES.replace("{amount}", "5"),
+        selects=(_ORDER_VALUES.replace("{amount}", "5"),),
         expected_exit_code=0,
         expected_fragments=(),
         expected_nullable=_NULLABLE_DEFAULTS,
     ),
     DeclaredNullabilityE2ETestCase(
         description="a NULL in a nullable false column fails the build and writes no table",
+        materialized="table",
         contract=", contract none",
-        select_sql=_ORDER_VALUES.replace("{amount}", "CAST(NULL AS {big})"),
+        selects=(_ORDER_VALUES.replace("{amount}", "CAST(NULL AS {big})"),),
+        expected_exit_code=1,
+        expected_fragments=(
+            "R017",
+            "produced NULL in columns declared nullable false (amount in 1 rows)",
+        ),
+        expected_nullable=(),
+    ),
+    DeclaredNullabilityE2ETestCase(
+        description="an incremental model's first build stores the declared nullability",
+        materialized="incremental, incremental_strategy append",
+        contract="",
+        selects=(_ORDER_VALUES.replace("{amount}", "5"),),
+        expected_exit_code=0,
+        expected_fragments=(),
+        expected_nullable=_NULLABLE_DEFAULTS,
+    ),
+    DeclaredNullabilityE2ETestCase(
+        description="a later incremental run keeps the declared nullability",
+        materialized="incremental, incremental_strategy append",
+        contract="",
+        selects=(_ORDER_VALUES.replace("{amount}", "5"), _ORDER_VALUES.replace("{amount}", "6")),
+        expected_exit_code=0,
+        expected_fragments=(),
+        expected_nullable=_NULLABLE_DEFAULTS,
+    ),
+    DeclaredNullabilityE2ETestCase(
+        description="a later incremental run with a NULL in a nullable false column fails",
+        materialized="incremental, incremental_strategy append",
+        contract=", contract none",
+        selects=(
+            _ORDER_VALUES.replace("{amount}", "5"),
+            _ORDER_VALUES.replace("{amount}", "CAST(NULL AS {big})"),
+        ),
         expected_exit_code=1,
         expected_fragments=("amount",),
-        expected_nullable=(),
+        expected_nullable=_NULLABLE_DEFAULTS,
     ),
 )
 
@@ -936,23 +972,29 @@ DECLARED_NULLABILITY_CASES: tuple[DeclaredNullabilityE2ETestCase, ...] = (
 def run_declared_nullability_case(
     *, test_case: DeclaredNullabilityE2ETestCase, warehouse: NullabilityWarehouse, tmp_path: Path
 ) -> None:
-    """Build one table model with declared columns and check the nullability it stores."""
+    """Build a model with declared columns once per select, then check the stored nullability."""
 
-    project_dir: Path = prepare_inline_project(
-        tmp_path=tmp_path,
-        project_name="declared_nullability",
-        repo_files={
-            "sqlbuild_project.toml": warehouse.project_toml,
-            "sql/models/orders.sql": 'MODEL (description "One order.", materialized table'
-            f"{test_case.contract}, columns ({_DECLARED_ORDER_COLUMNS}));\n\n"
-            f"SELECT {test_case.select_sql}\n".format(**warehouse.types),
-        },
-    )
-    build: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "build"), project_dir=project_dir
-    )
-    output: str = build.stdout + build.stderr
-    assert build.returncode == test_case.expected_exit_code, output
+    builds: list[subprocess.CompletedProcess[str]] = []
+    select_sql: str
+    for select_sql in test_case.selects:
+        project_dir: Path = prepare_inline_project(
+            tmp_path=tmp_path,
+            project_name="declared_nullability",
+            repo_files={
+                "sqlbuild_project.toml": warehouse.project_toml,
+                "sql/models/orders.sql": 'MODEL (description "One order.", materialized '
+                f"{test_case.materialized}{test_case.contract}, "
+                f"columns ({_DECLARED_ORDER_COLUMNS}));\n\n"
+                f"SELECT {select_sql}\n".format(**warehouse.types),
+            },
+        )
+        builds.append(run_sqb(command=("--no-color", "build"), project_dir=project_dir))
+    *earlier, last = builds
+    build: subprocess.CompletedProcess[str]
+    for build in earlier:
+        assert build.returncode == 0, build.stdout + build.stderr
+    output: str = last.stdout + last.stderr
+    assert last.returncode == test_case.expected_exit_code, output
     fragment: str
     for fragment in test_case.expected_fragments:
         assert fragment in output, output

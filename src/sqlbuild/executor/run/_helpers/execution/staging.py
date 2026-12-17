@@ -123,7 +123,9 @@ def finish_staging(
                     statement_recorder=state.statement_recorder,
                 )
         apply_declared_nullability(
-            context=context,
+            adapter=context.adapter,
+            connection=context.connection,
+            entry=entry,
             database=targets.target_database,
             schema=targets.target_schema,
             name=targets.staging_table,

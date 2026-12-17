@@ -70,6 +70,10 @@ from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     resolve_runtime_cursor_bounds,
     substitute_cursor_sentinels,
 )
+from sqlbuild.executor.run._helpers.validation.declared_nullability import (
+    apply_declared_nullability,
+    not_null_names,
+)
 from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
 from sqlbuild.executor.run.constants import (
     RUN_NULL_MERGE_KEY_CODE,
@@ -238,7 +242,11 @@ def execute_incremental_entry(
                 ),
                 incoming_columns=_widenable_columns(
                     on_schema_change=entry.on_schema_change or _DEFAULT_ON_SCHEMA_CHANGE,
-                    incoming_columns=initial_delta_columns,
+                    incoming_columns=tuple(
+                        column
+                        for column in initial_delta_columns
+                        if column_name_key(column.name) not in not_null_names(entry)
+                    ),
                 ),
                 statement_recorder=statement_recorder,
             )
@@ -715,6 +723,16 @@ def _prepare_incremental_delta_types(
             statement_recorder=statement_recorder,
         )
 
+    apply_declared_nullability(
+        adapter=adapter,
+        connection=connection,
+        entry=entry,
+        database=inputs.target_database,
+        schema=inputs.target_schema,
+        name=inputs.delta_table,
+        qualified=inputs.delta_qualified,
+        statement_recorder=statement_recorder,
+    )
     prepared_columns: tuple[ColumnInfo, ...] = inspect_runtime_relation_schema(
         adapter=adapter,
         connection=connection,

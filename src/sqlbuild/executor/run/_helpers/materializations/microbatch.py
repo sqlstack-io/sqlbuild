@@ -122,6 +122,10 @@ from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     resolve_runtime_cursor_bounds,
     substitute_cursor_sentinels,
 )
+from sqlbuild.executor.run._helpers.validation.declared_nullability import (
+    apply_declared_nullability,
+    not_null_names,
+)
 from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
 from sqlbuild.executor.run.exceptions import EmptyCursorInputsError, FingerprintWriteError
 from sqlbuild.executor.run.models import (
@@ -3046,7 +3050,11 @@ def _apply_microbatch_schema_change(
                 target_columns=target_columns,
                 incoming_columns=_widenable_columns(
                     on_schema_change=context.entry.on_schema_change or _DEFAULT_ON_SCHEMA_CHANGE,
-                    incoming_columns=delta_columns,
+                    incoming_columns=tuple(
+                        column
+                        for column in delta_columns
+                        if column_name_key(column.name) not in not_null_names(context.entry)
+                    ),
                 ),
                 statement_recorder=state.statement_recorder,
             )
@@ -3089,23 +3097,32 @@ def _enforce_microbatch_types(
     targets: MicrobatchTargets,
     state: MicrobatchLifecycleState,
 ) -> ModelExecutionResult | None:
-    if not context.entry.type_enforcement or not declared_columns:
-        return None
     try:
         with diagnostics_context(
             sqlbuild_phase="type_enforcement",
             sqlbuild_action_name="rebuild_delta",
             sqlbuild_window=window_text,
         ):
-            enforce_types_staged(
+            if context.entry.type_enforcement and declared_columns:
+                enforce_types_staged(
+                    adapter=context.adapter,
+                    connection=context.connection,
+                    staging_qualified=targets.delta_qualified,
+                    staging_database=targets.target_database,
+                    staging_schema=targets.target_schema,
+                    staging_table=targets.delta_table,
+                    declared_columns=declared_columns,
+                    table_config={"table_type": TableType.TRANSIENT, "physical_storage": {}},
+                    statement_recorder=state.statement_recorder,
+                )
+            apply_declared_nullability(
                 adapter=context.adapter,
                 connection=context.connection,
-                staging_qualified=targets.delta_qualified,
-                staging_database=targets.target_database,
-                staging_schema=targets.target_schema,
-                staging_table=targets.delta_table,
-                declared_columns=declared_columns,
-                table_config={"table_type": TableType.TRANSIENT, "physical_storage": {}},
+                entry=context.entry,
+                database=targets.target_database,
+                schema=targets.target_schema,
+                name=targets.delta_table,
+                qualified=targets.delta_qualified,
                 statement_recorder=state.statement_recorder,
             )
     except Exception as exc:

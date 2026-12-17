@@ -27,11 +27,12 @@ class FinishedCommandTestCase:
 
 @dataclass(frozen=True)
 class DeclaredNullabilityE2ETestCase:
-    """A table model's declared columns and the nullability the warehouse must store for them."""
+    """Builds of a model with declared columns, and the nullability the warehouse stores."""
 
     description: str
+    materialized: str
     contract: str
-    select_sql: str
+    selects: tuple[str, ...]
     expected_exit_code: int
     expected_fragments: tuple[str, ...]
     expected_nullable: tuple[tuple[str, bool], ...]
