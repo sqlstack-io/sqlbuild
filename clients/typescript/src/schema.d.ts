@@ -6417,7 +6417,7 @@ export interface components {
             project_default?: unknown;
             /** @description SQL nodes that read `@@name`. */
             read_by: number;
-            /** @description Its value on this target, which overrides the project's. */
+            /** @description Its value on this target, which overrides the project's; the location's `sqlbuild_local.toml` vars included. */
             target_value?: unknown;
         };
         /** @description The project's variables on a target, as the Plan page offers them after `--vars`. */

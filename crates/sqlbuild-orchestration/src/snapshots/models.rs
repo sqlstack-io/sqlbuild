@@ -152,7 +152,7 @@ pub struct PublishedVariables {
     /// What each `[vars.<name>]` table declares besides its default.
     #[serde(default)]
     pub declarations: BTreeMap<String, VariableDeclaration>,
-    /// The target's `[targets.<name>.vars]` values.
+    /// The target's `[targets.<name>.vars]` values, with the location's `sqlbuild_local.toml` vars over them.
     #[serde(default)]
     pub target_values: BTreeMap<String, Value>,
     /// The nodes whose SQL reads each name as `@@name`.
@@ -395,7 +395,7 @@ pub struct SelectionVariable {
     /// The only values it takes, when its declaration lists them; withheld like a value.
     pub allowed: Option<Vec<Value>>,
     pub project_default: Option<Value>,
-    /// Its value on this target, which overrides the project's.
+    /// Its value on this target, which overrides the project's; the location's `sqlbuild_local.toml` vars included.
     pub target_value: Option<Value>,
     /// The jobs whose settings set it.
     pub jobs: Vec<JobVariableValue>,

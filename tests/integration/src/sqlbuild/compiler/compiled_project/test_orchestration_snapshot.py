@@ -764,6 +764,29 @@ def test_given_project_providers_when_publishing_then_they_are_a_snapshot_docume
             },
         ),
         SnapshotVariablesTestCase(
+            description="the location's local vars override its target's, as its runs apply them",
+            files={
+                "sqlbuild_project.toml": (
+                    'name = "orders"\nadapter = "duckdb"\ndefault_target = "development"\n\n'
+                    '[targets.development]\nschema = "main"\n\n'
+                    '[targets.development.vars]\nregion = "us"\n\n[vars]\nregion = "eu"\n'
+                ),
+                "sqlbuild_local.toml": (
+                    '[targets.development.vars]\ntier = "gold"\n\n[vars]\nregion = "uk"\n'
+                ),
+                "sql/models/customers.sql": (
+                    "MODEL (description 'Customers.');\n\nSELECT 1 AS customer_id\n"
+                ),
+            },
+            expected_variables={
+                "values": {"region": "eu"},
+                "declarations": {},
+                "target_values": {"region": "uk", "tier": "gold"},
+                "readers": {},
+                "python_readers": [],
+            },
+        ),
+        SnapshotVariablesTestCase(
             description="a value JSON cannot hold is published as its text",
             files={
                 "sqlbuild_project.toml": (

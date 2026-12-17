@@ -177,7 +177,10 @@ pub(crate) fn orchestration_snapshot<'py>(
     input.nodes = identity_nodes(project.as_any(), input.nodes)?;
     input.nodes = load_nodes(project.as_any(), input.nodes)?;
     if let Some(variables) = variables_document(
-        &field(&discovered_inputs, "project_config")?,
+        (
+            &field(&discovered_inputs, "project_config")?,
+            &field(&discovered_inputs, "local_config")?,
+        ),
         &input.target,
         &input.nodes,
     )? {
