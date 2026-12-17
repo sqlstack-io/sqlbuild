@@ -2,6 +2,8 @@
 
 /// The lifecycle event of one finished phase.
 pub const INVOCATION_PHASE_EVENT: &str = "invocation_phase";
+/// The lifecycle event of a phase starting, named as it will finish, such as `inspected`.
+pub const INVOCATION_PHASE_STARTED_EVENT: &str = "invocation_phase_started";
 
 /// The project's declarations and Python were read.
 pub const DISCOVERED_PHASE: &str = "discovered";

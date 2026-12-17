@@ -91,6 +91,8 @@ const NODE_EVENTS: &str = "'run_node_started','run_node_finished','run_check_sta
 
 /// A finished phase of a worker's command, such as `compiled` or `planned`.
 const INVOCATION_PHASE_EVENT: &str = "invocation_phase";
+/// A phase of a worker's command starting, named as it will finish.
+const INVOCATION_PHASE_STARTED_EVENT: &str = "invocation_phase_started";
 
 /// An `invocation_started` event's command, target, selection size and version columns.
 const START_FIELDS: [(&str, &str); 4] = [
@@ -356,7 +358,7 @@ pub(crate) async fn run_events_in(
                  THEN CAST(payload->>'evidence_count' AS BIGINT) END AS check_evidence_rows, \
                  CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' THEN CAST(payload->>'ignored' AS TEXT) END AS check_ignored, \
                  CASE WHEN event_type='{AUDIT_COMPLETED_EVENT}' THEN payload->>'not_run_reason' END AS not_run_reason, \
-                 CASE WHEN event_type='{INVOCATION_PHASE_EVENT}' THEN payload->>'phase' END AS phase, \
+                 CASE WHEN event_type IN ('{INVOCATION_PHASE_EVENT}','{INVOCATION_PHASE_STARTED_EVENT}') THEN payload->>'phase' END AS phase, \
                  CASE WHEN event_type='{INVOCATION_PHASE_EVENT}' THEN CAST(payload->>'count' AS BIGINT) END AS phase_count, \
                  CASE WHEN event_type='{INVOCATION_PHASE_EVENT}' THEN payload->>'name' END AS phase_name, \
                  CASE WHEN event_type='{INVOCATION_PHASE_EVENT}' THEN payload->>'detail' END AS phase_detail, \

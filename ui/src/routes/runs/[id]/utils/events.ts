@@ -102,6 +102,9 @@ export function eventSummary(e: RunEvent, loadMs?: number): string {
 			return loadMs === undefined ? 'Worker ready' : `Worker ready · ${phaseSeconds(loadMs)}`;
 		case 'invocation_phase':
 			return e.phase ? phaseSummary(e.phase) : 'Prepared';
+		// Its step is named on the Preparing line while it runs, not in the log.
+		case 'invocation_phase_started':
+			return 'Preparing';
 		// The server sends how long the command took, and the error's type when it stopped on one.
 		case 'invocation_completed':
 			return ['sqb finished', e.message].filter(Boolean).join(' · ');
@@ -332,6 +335,7 @@ export function logEntries(events: readonly RunEvent[], output: readonly (RunOut
 
 	const fromEvents = events.flatMap((e): LogEntry[] => {
 		if (e.type.startsWith('statement_')) return e.type === 'statement_failed' ? [entryOf(e)] : [];
+		if (e.type === 'invocation_phase_started') return [];
 		if (e.type === 'resource_attempt_started' && ended.has(nodeOf(e))) return [];
 		const entry = entryOf(e, loads.get(e.id));
 		if (!NODE_ENDS.has(e.type)) return [entry];
@@ -765,7 +769,8 @@ function update(part: LogPart, log: RunLog | undefined, changed: Iterable<number
 		// The worker's first launch by time; it is stored before the worker starts, so before its ready event.
 		if (e.type === 'launched') part.launched = Math.min(part.launched ?? Infinity, Date.parse(e.occurredAt));
 		// Run-level events, and a node's `ctx.log` lines, which keep their own rows.
-		if ((e.type === 'node_log' || p === undefined) && !e.type.startsWith('statement_')) {
+		// A step's start only names it on the Preparing line while it runs; its finished event is its line.
+		if ((e.type === 'node_log' || p === undefined) && !e.type.startsWith('statement_') && e.type !== 'invocation_phase_started') {
 			const loadMs = e.type === 'invocation_started' && part.launched !== undefined ? Math.max(0, Date.parse(e.occurredAt) - part.launched) : undefined;
 			const entry = entryOf(e, loadMs, log?.failure);
 			add.push([{ at: e.occurredAt, source: RUN_LINE, index }, entry]);

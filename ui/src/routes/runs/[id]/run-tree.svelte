@@ -259,7 +259,7 @@
 		return [...tree].sort((a, b) => (at.get(a.id) ?? Infinity) - (at.get(b.id) ?? Infinity));
 	});
 	/** Which jobs have a Preparing line and how many steps it opens to: the lines change with these, not with each event the jobs' preparations are read from. */
-	const prepShape = $derived(mode === 'timeline' && prepared ? [...prepared].map(([id, p]) => `${id}:${p.parts.length}`).join(' ') : '');
+	const prepShape = $derived(mode === 'timeline' && prepared ? [...prepared].map(([id, p]) => `${id}:${p.parts.length}${p.under ? '+' : ''}`).join(' ') : '');
 	const lines = $derived.by(() => {
 		const shaped = prepShape ? untrack(() => prepared) : null;
 		return visibleRows(ordered, { open: ui.open, closed: ui.closed, state: stateFilter, search: ui.search.trim().toLowerCase(), tagsOf, selected: ticking ? null : selectedKeys, queued, picked, prepared: shaped });
@@ -352,9 +352,9 @@
 	/** The Preparing line's ID among the lines opened; it opens to a line per step it reported. */
 	const PREP = 'preparing';
 	const prepOpen = $derived(!!prep?.parts.length && ui.open.has(PREP));
-	/** Closed, a Preparing line names the last step done while it prepares, and how many steps it took once done. */
+	/** Closed, a Preparing line names the step under way, or the last step done, while it prepares, and how many steps it took once done. */
 	const prepLabel = (p: PreparingSpan, open: boolean) =>
-		open ? 'Preparing' : p.live ? `Preparing · ${p.parts.at(-1)?.done ?? 'starting'}…` : p.parts.length ? `Preparing · ${plural(p.parts.length, 'step')}` : 'Preparing';
+		open ? 'Preparing' : p.live ? `Preparing · ${p.under ?? p.parts.at(-1)?.done ?? 'starting'}…` : p.parts.length ? `Preparing · ${plural(p.parts.length, 'step')}` : 'Preparing';
 	/**
 	 * A group run's job's preparation as it stands now, for its lines in view: only those read the clock. `lines` has a
 	 * job's Preparing line only while `prepShape` names it, so `prepared` has it whenever one is drawn.

@@ -270,7 +270,7 @@ describe('visibleRows', () => {
 
 	it("opens a job of a group run on its worker's Preparing line, whose steps open apart, and leaves it out of a narrowed tree", () => {
 		const part = { start: 0, end: 1, name: 'compile', done: 'compiled', label: 'Compiled project' };
-		const prepared = new Map<string, Preparation>([['big', { start: 0, firstStart: null, ended: false, last: 1, steps: ['Compiled project', 'Connected'], timed: [], parts: [part, { ...part, name: 'connect' }] }]]);
+		const prepared = new Map<string, Preparation>([['big', { start: 0, firstStart: null, ended: false, last: 1, steps: ['Compiled project', 'Connected'], timed: [], parts: [part, { ...part, name: 'connect' }], under: null }]]);
 		const open = new Set(['j:big', 'j:small']);
 		// Only the job that launched has the line; the queued one opens straight on its nodes.
 		expect(labels(visibleRows(tree, view({ open, prepared }))).slice(0, 4)).toEqual(['big_job', '  Preparing', '  core/staging', '  core/marts']);

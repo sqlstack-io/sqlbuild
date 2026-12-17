@@ -22,6 +22,7 @@ use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
 use sqlbuild_python_base::invocation_phases::constants::INSPECTED_PHASE;
 use sqlbuild_python_base::invocation_phases::main::phase_since::phase_since;
+use sqlbuild_python_base::invocation_phases::main::start_phase::start_phase;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
@@ -29,7 +30,6 @@ use sqlbuild_python_project::graph::main::project::compiled_graph_keys::compiled
 use sqlbuild_python_project::planner_phases::main::native::native;
 use sqlbuild_python_project::planner_scope::main::scope_data::scope_data;
 use sqlbuild_python_project::planner_scope::models::PlannerScopeResolution;
-use std::time::Instant;
 
 fn progress(runtime: &Bound<'_, PyAny>, message: &str) -> PyResult<()> {
     let on_progress = runtime_field(runtime, |runtime| &runtime.on_progress)?;
@@ -46,7 +46,7 @@ pub(crate) fn gather_planner_warehouse_state<'py>(
     deferral: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = runtime.py();
-    let started = Instant::now();
+    let started = start_phase(py, INSPECTED_PHASE)?;
     let project = runtime_field(runtime, |runtime| &runtime.project)?;
     let fingerprints = Py::new(
         py,
