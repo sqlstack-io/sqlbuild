@@ -10,6 +10,7 @@ import pytest
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     ConcurrentMicrobatchBehaviorE2ETestCase,
     MicrobatchCommentsE2ETestCase,
+    MicrobatchDeclaredTypeE2ETestCase,
     MicrobatchRebuildGenerationE2ETestCase,
     StatelessSerialMicrobatchE2ETestCase,
 )
@@ -136,6 +137,77 @@ def test_given_serial_microbatch_when_building_then_state_table_is_not_used(
         )[0][0]
     )
     assert state_table_count == test_case.expected_state_table_count
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        MicrobatchDeclaredTypeE2ETestCase(
+            description="default policy", on_schema_change="append_new_columns"
+        ),
+        MicrobatchDeclaredTypeE2ETestCase(description="fail policy", on_schema_change="fail"),
+        MicrobatchDeclaredTypeE2ETestCase(
+            description="sync policy keeps the declared type", on_schema_change="sync_all_columns"
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_declared_type_unlike_source_when_building_microbatch_twice_then_second_build_appends(
+    test_case: MicrobatchDeclaredTypeE2ETestCase, tmp_path: Path
+) -> None:
+    project_name: str = "declared_type_microbatch"
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name=project_name,
+        repo_files={
+            "sqlbuild_project.toml": direct_microbatch_project_toml(
+                project_name=project_name, database_name="typed.duckdb", settings_toml=""
+            ),
+            "sql/sources/raw.yml": raw_events_source_yml(),
+            "sql/models/orders.sql": timestamp_microbatch_model_sql(
+                value_expression="payload",
+                batch_concurrency=1,
+                replay_policy="forward",
+                extra_config=(
+                    f"on_schema_change {test_case.on_schema_change},\n"
+                    "columns (id (type BIGINT), event_time (type TIMESTAMP), "
+                    "value (type VARCHAR)),"
+                ),
+            ),
+        },
+    )
+    db_path: Path = project_dir / "typed.duckdb"
+    execute_duckdb(
+        db_path=db_path,
+        sql=(
+            "CREATE TABLE raw_events (id INTEGER, event_time TIMESTAMP, payload VARCHAR); "
+            "INSERT INTO raw_events VALUES (1, '2026-01-01 00:15:00', 'a')"
+        ),
+    )
+    first: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    assert first.returncode == 0, first.stdout + first.stderr
+    execute_duckdb(
+        db_path=db_path, sql="INSERT INTO raw_events VALUES (2, '2026-01-01 02:15:00', 'b')"
+    )
+
+    second: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+
+    assert second.returncode == 0, second.stdout + second.stderr
+    assert (
+        tuple(query_duckdb(db_path=db_path, sql="SELECT id, value FROM main.orders ORDER BY id"))
+        == test_case.expected_rows
+    )
+    assert query_duckdb(
+        db_path=db_path,
+        sql=(
+            "SELECT data_type FROM information_schema.columns "
+            "WHERE table_name = 'orders' AND column_name = 'id'"
+        ),
+    ) == [(test_case.expected_id_type,)]
 
 
 @pytest.mark.parametrize(

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import runpy
 import uuid
@@ -423,3 +424,15 @@ def sqlserver_rows_as_user(
     """Run one query as a database user that holds only the permissions granted to it."""
 
     return fetch_sqlserver_rows(sql=f"EXECUTE AS USER = N'{user}'; {sql}; REVERT;", config=config)
+
+
+def plan_schema_findings(*, plan_stdout: str) -> tuple[str, ...]:
+    """The kinds of the schema findings `sqb plan --json` reports across its models."""
+
+    kinds: list[str] = []
+    model: dict[str, Any]
+    for model in json.loads(plan_stdout)["models"]:
+        finding: dict[str, Any]
+        for finding in model.get("schema_findings") or ():
+            kinds.append(finding["kind"])
+    return tuple(kinds)

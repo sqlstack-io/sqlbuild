@@ -418,7 +418,7 @@ export function invocations(record: RunRecord): RunInvocation[] {
 		: run.status === 'cancelled'
 			? 143
 			: record.script.end === 'worker_lost'
-				? 137
+				? LOST_EXIT_CODE
 				: run.status === 'success' || run.status === 'warn'
 					? 0
 					: 1;
@@ -577,7 +577,7 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number, wai
 	}
 
 	if (record.script.end === 'worker_lost' && record.script.lastHeartbeatAt != null) fact('unresponsive', record.script.lastHeartbeatAt + 45_000, '');
-	if (record.script.end === 'worker_lost' && run.endedAt) fact('worker_lost', Date.parse(run.endedAt) - 100, `Worker ${workerOf(run)} exited with code 137`);
+	if (record.script.end === 'worker_lost' && run.endedAt) fact('worker_lost', Date.parse(run.endedAt) - 100, `Worker ${workerOf(run)} exited with code ${LOST_EXIT_CODE}`);
 	if (run.endedAt) fact('terminated', run.endedAt, `Terminated: ${run.status}${run.statusReason ? ` (${run.statusReason})` : ''}`);
 
 	const events = drafts
@@ -852,10 +852,19 @@ export function lastHeartbeatAt(record: RunRecord, now: number): string | null {
 
 const workerOf = (run: Run) => `3bfa${run.id.replace(/\W/g, '').slice(-4).padStart(4, '0')}-66d0-5030-8df4-c901f5e2bda3`;
 
+/** How a lost worker ended, as the mock has it: killed for running out of memory. */
+const LOST_EXIT_CODE = 137;
+
+/** Why a run whose worker was lost ended, as the server words it. */
+export const WORKER_LOST_REASON = `the worker exited with code ${LOST_EXIT_CODE} without reporting a result`;
+
+/** Why a run whose worker never started ended, as the server words it when the worker left no exit code. */
+export const NEVER_STARTED_REASON = 'the worker stopped without reporting a result';
+
 /** The server's R013 message for the node a lost worker was building. */
 function workerLostMessage(run: Run, lastHeartbeat: number | null | undefined): string {
 	const heard = lastHeartbeat == null ? 'no heartbeat from it reached the server' : `its last heartbeat reached the server at ${new Date(lastHeartbeat).toISOString().slice(0, 19).replace('T', ' ')} UTC`;
-	return `Worker lost while building this node: worker ${workerOf(run)} exited with code 137 before finishing it; ${heard}`;
+	return `Worker lost while building this node: worker ${workerOf(run)} exited with code ${LOST_EXIT_CODE} before finishing it; ${heard}`;
 }
 
 /** The check an `audit_completed` message of this mock describes, as the server reports it. */
