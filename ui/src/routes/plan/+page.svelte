@@ -8,6 +8,7 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import { appPath, to } from '$lib/paths';
 	import PlanEmpty from '$lib/run/plan-empty.svelte';
+	import { VALUES_OF } from '$lib/selection/suggest';
 	import { untrack } from 'svelte';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import HelpTip from '$lib/components/help-tip.svelte';
@@ -142,8 +143,16 @@
 	$effect(() => {
 		if (!bareVerb) wholeOk = false;
 	});
+	/**
+	 * A selector type still waiting for its value, as the job starting point leaves `job:`, while the vocabulary that
+	 * lists the values loads: the list holds it out of the plan once it arrives, and until then nothing would.
+	 */
+	const valuePending = $derived.by(() => {
+		const word = (planWords.at(-1) ?? '').replace(/^\+/, '');
+		return acOpen && vocabulary.data === undefined && !vocabulary.error && word.endsWith(':') && word.slice(0, -1) in VALUES_OF;
+	});
 	/** No command yet, so nothing is checked or planned. */
-	const blank = $derived(!DEMO && (!planWords.length || (!!bareVerb && !wholeOk)));
+	const blank = $derived(!DEMO && (!planWords.length || (!!bareVerb && !wholeOk) || valuePending));
 	/** The command as typed is only its verb, so the page offers the whole project; an option still being typed isn't that. */
 	const wholeAsk = $derived(bareVerb && commandTokens(cmd).length === 1 ? bareVerb : null);
 	// The Plan entry in the sidebar opens the page empty, also from a plan.
