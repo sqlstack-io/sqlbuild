@@ -17,8 +17,9 @@ use sqlbuild_cli::diff_report::types::QueryDiffPhase;
 use sqlbuild_core::json::main::dumps::dumps;
 use sqlbuild_core::json::models::{JsonDialect, StdlibJsonOptions};
 use sqlbuild_host::entries::models::{AdapterHost, ExecutorHost};
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 
-use crate::bindings::_helpers::command_runtime::connection::resolve_target_connection_config;
+use crate::bindings::_helpers::command_runtime::connection::project_connection_config;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
 use crate::bindings::_helpers::diff_report::facts::diff_facts;
 use crate::bindings::_helpers::diff_report::output::publish_diff_output;
@@ -30,7 +31,6 @@ use crate::bindings::_helpers::diff_report::support::{
     request_facts, user_error_parts,
 };
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::frontier::main::emit_error::emit_error;
 use sqlbuild_python_base::native_host::main::connection_failure::connection_failure;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
@@ -369,17 +369,11 @@ fn run_model_diff(
     let from_target: Bound<'_, PyAny> = object(py, from_name)?;
     let (_, adapter) = project_adapter(discovered, project_dir)?;
     let cli_vars: Bound<'_, PyAny> = native_field(request, "cli_vars")?;
-    let connection_config: Bound<'_, PyAny> = resolve_target_connection_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("project_dir", project_dir.clone()),
-                ("target_name", to_target.clone()),
-                ("cli_vars", cli_vars.clone()),
-            ],
-        )?),
+    let connection_config: Bound<'_, PyAny> = project_connection_config(
+        &discovered,
+        (&project_dir, &to_target),
+        (&cli_vars, true),
+        ConnectionRole::Writer,
     )?;
     let resolver: Bound<'_, PyAny> =
         resolve_external_sql_reference_resolver(project_dir.clone(), discovered.clone())?;

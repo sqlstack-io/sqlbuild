@@ -24,9 +24,8 @@ use sqlbuild_host::entries::models::ThirdPartyHost;
 use crate::bindings::_helpers::command_runtime::warehouses::{
     WarehouseInputs, apply_warehouse, selected_target_name,
 };
-use crate::bindings::_helpers::dbt_interop::profile_connection::resolve_raw_dbt_profile_connection;
+use crate::bindings::_helpers::dbt_interop::profile_connection::raw_dbt_profile_connection;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::command_runtime::main::local_database_path_key::local_database_path_key as resolved_local_database_path_key;
 use sqlbuild_python_base::planner_identity::main::sorted_dumps::sorted_dumps;
@@ -94,21 +93,13 @@ pub(crate) fn with_dbt_profile<'py>(
     (discovered_inputs, cli_vars): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyDict>> {
     let py: Python<'py> = raw_config.py();
-    let profile: Bound<'py, PyAny> = resolve_raw_dbt_profile_connection(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("raw_config", config.clone().into_any()),
-                ("project_dir", project_dir.clone()),
-                ("adapter_name", adapter_name.clone()),
-                (
-                    "project_config",
-                    native_field(discovered_inputs, "project_config")?,
-                ),
-                ("cli_vars", cli_vars.clone()),
-            ],
-        )?),
+    let profile: Bound<'py, PyAny> = raw_dbt_profile_connection(
+        config.clone(),
+        (project_dir.clone(), adapter_name.clone()),
+        (
+            native_field(discovered_inputs, "project_config")?,
+            cli_vars.clone(),
+        ),
     )?;
     if profile.is_none() {
         return Ok(config);

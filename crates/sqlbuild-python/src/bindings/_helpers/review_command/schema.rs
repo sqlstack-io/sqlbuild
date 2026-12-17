@@ -6,13 +6,13 @@ use sqlbuild_analysis::janitor_planning::models::ArchiveTimestamp;
 use sqlbuild_analysis::review_command::constants::UNKNOWN_REVIEW_DATABASE_CODE;
 use sqlbuild_analysis::review_command::main::review_schema_name::review_schema_name;
 use sqlbuild_host::entries::models::ExecutorHost;
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 
-use crate::bindings::_helpers::command_runtime::connection::resolve_target_connection_config;
+use crate::bindings::_helpers::command_runtime::connection::project_connection_config;
 use crate::bindings::_helpers::janitor::janitor_keys::utc_datetime;
 use crate::bindings::_helpers::review_command::planning::{ReviewProject, ReviewSettings};
 use crate::bindings::_helpers::review_command::support::review_error;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::build_command::main::boolean::boolean;
 use sqlbuild_python_base::build_command::main::none::none;
 use sqlbuild_python_base::build_command::main::text::text;
@@ -151,17 +151,11 @@ pub(crate) fn connection_config<'py>(
     settings: &ReviewSettings,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = request.py();
-    resolve_target_connection_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("project_dir", project_dir.clone()),
-                ("target_name", text(py, &settings.target)),
-                ("cli_vars", native_field(request, "cli_vars")?),
-            ],
-        )?),
+    project_connection_config(
+        &discovered,
+        (&project_dir, &text(py, &settings.target)),
+        (&native_field(request, "cli_vars")?, true),
+        ConnectionRole::Writer,
     )
 }
 

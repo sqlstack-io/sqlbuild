@@ -17,8 +17,9 @@ use sqlbuild_core::scenario_command::models::{
     NamespaceCandidates, ScenarioFile, ScenarioNamespace, ScenarioSelection,
 };
 use sqlbuild_host::entries::models::ExecutorHost;
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 
-use crate::bindings::_helpers::command_runtime::connection::resolve_project_connection_config;
+use crate::bindings::_helpers::command_runtime::connection;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -214,16 +215,11 @@ fn connection_config<'py>(
     require_connection: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = project.discovered.py();
-    resolve_project_connection_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", project.discovered.clone()),
-                ("project_dir", project.project_dir.clone()),
-                ("require_connection", boolean(py, require_connection)),
-            ],
-        )?),
+    connection::project_connection_config(
+        &project.discovered,
+        (&project.project_dir, &py.None().into_bound(py)),
+        (&py.None().into_bound(py), require_connection),
+        ConnectionRole::Writer,
     )
 }
 

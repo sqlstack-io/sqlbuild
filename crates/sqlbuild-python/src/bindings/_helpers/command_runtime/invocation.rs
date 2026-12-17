@@ -2,8 +2,9 @@
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyBool;
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 
-use crate::bindings::_helpers::command_runtime::connection::resolve_project_connection_config;
+use crate::bindings::_helpers::command_runtime::connection::project_connection_config;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -45,18 +46,11 @@ pub(crate) fn resolve_adapter_connection_context<'py>(
         &native_field(discovered, "local_config")?,
     )?;
     let adapter: Bound<'py, PyAny> = resolve_cli_adapter(&adapter_name, project_dir)?;
-    let connection_config: Bound<'py, PyAny> = resolve_project_connection_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("project_dir", project_dir.clone()),
-                ("selected_target", selected_target),
-                ("cli_vars", cli_vars),
-                ("require_connection", boolean(py, require_connection)),
-            ],
-        )?),
+    let connection_config: Bound<'py, PyAny> = project_connection_config(
+        &discovered,
+        (&project_dir, &selected_target),
+        (&cli_vars, require_connection),
+        ConnectionRole::Writer,
     )?;
     new_record_with(
         py,

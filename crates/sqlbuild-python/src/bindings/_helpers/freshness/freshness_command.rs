@@ -13,11 +13,12 @@ use sqlbuild_core::freshness_text::main::freshness_exit_code::freshness_exit_cod
 use sqlbuild_core::freshness_text::main::freshness_json::freshness_json;
 use sqlbuild_core::freshness_text::main::render_freshness_text::render_freshness_text;
 use sqlbuild_core::freshness_text::models::{FreshnessSourceResult, FreshnessStatus};
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 
 use sqlbuild_host::entries::models::AdapterHost;
 use sqlbuild_orchestration::runs::models::NodeOutcome;
 
-use crate::bindings::_helpers::command_runtime::connection::resolve_project_connection_config;
+use crate::bindings::_helpers::command_runtime::connection::project_connection_config;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
 use sqlbuild_python_base::native_host::main::connection_failure::connection_failure;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
@@ -212,20 +213,11 @@ fn observe(
     names: &[String],
 ) -> PyResult<Vec<FreshnessSourceResult>> {
     let py: Python<'_> = adapter.py();
-    let connection_config: Bound<'_, PyAny> = resolve_project_connection_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered),
-                ("project_dir", project_dir),
-                (
-                    "selected_target",
-                    &native_field(request, "selected_target")?,
-                ),
-                ("cli_vars", &native_field(request, "cli_vars")?),
-            ],
-        )?),
+    let connection_config: Bound<'_, PyAny> = project_connection_config(
+        &discovered,
+        (&project_dir, &native_field(request, "selected_target")?),
+        (&native_field(request, "cli_vars")?, true),
+        ConnectionRole::Writer,
     )?;
     let connection: Bound<'_, PyAny> = adapter
         .call_method1("connect", (connection_config,))

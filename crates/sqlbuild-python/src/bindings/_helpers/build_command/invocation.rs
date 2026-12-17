@@ -8,10 +8,11 @@ use sqlbuild_config::effective::models::EffectiveConcurrency;
 use sqlbuild_core::build_command::errors::BuildCommandError;
 use sqlbuild_core::build_command::main::duration_limit_error::duration_limit_error;
 use sqlbuild_core::build_command::models::DurationLimit;
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 
 use crate::bindings::_helpers::build_command::policies::build_command_error;
 use crate::bindings::_helpers::command_runtime::connection::{
-    loader_connection_config, resolve_project_connection_config,
+    loader_connection_config, project_connection_config,
 };
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -174,17 +175,11 @@ pub(crate) fn resolve_build_context<'py>(
     let adapter: Bound<'py, PyAny> = resolve_cli_adapter(&text(py, &adapter_name), &project_dir)?;
     let limits: Bound<'py, PyAny> =
         execution_limits(&discovered, &target_name, (&adapter_name, &adapter))?;
-    let connection_config: Bound<'py, PyAny> = resolve_project_connection_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("project_dir", project_dir.clone()),
-                ("selected_target", selected_target),
-                ("cli_vars", native_field(request, "cli_vars")?),
-            ],
-        )?),
+    let connection_config: Bound<'py, PyAny> = project_connection_config(
+        &discovered,
+        (&project_dir, &selected_target),
+        (&native_field(request, "cli_vars")?, true),
+        ConnectionRole::Writer,
     )?;
     let loader_connection_config: Bound<'py, PyAny> = loader_connection_config(
         &discovered,

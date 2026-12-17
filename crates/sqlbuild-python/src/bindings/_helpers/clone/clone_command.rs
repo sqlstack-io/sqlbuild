@@ -22,17 +22,17 @@ use sqlbuild_core::clone_text::main::validate_clone_policy::validate_clone_polic
 use sqlbuild_core::clone_text::main::validate_clone_target_names::validate_clone_target_names;
 use sqlbuild_core::clone_text::models::CloneItemText;
 use sqlbuild_host::entries::models::ExecutorHost;
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 
 use crate::bindings::_helpers::clone::clone_execution::{
     clone_plan_nodes, destination_entry_count, execute_clone_plan, resource_types_by_name,
 };
 use crate::bindings::_helpers::clone::clone_pipeline::{ClonePipeline, timed_clone_pipeline};
 use crate::bindings::_helpers::clone::clone_progress::{clone_item_text, write_line};
-use crate::bindings::_helpers::command_runtime::connection::resolve_target_connection_config;
+use crate::bindings::_helpers::command_runtime::connection::project_connection_config;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
 use sqlbuild_python_base::invocation_phases::constants::{CONNECTED_PHASE, PLANNED_PHASE};
@@ -225,17 +225,11 @@ fn connect<'py>(
     invocation: &Invocation<'py>,
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
     let py: Python<'py> = request.py();
-    let config: Bound<'py, PyAny> = resolve_target_connection_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", invocation.discovered.clone()),
-                ("project_dir", invocation.project_dir.clone()),
-                ("target_name", text(py, &invocation.destination)),
-                ("cli_vars", native_field(request, "cli_vars")?),
-            ],
-        )?),
+    let config: Bound<'py, PyAny> = project_connection_config(
+        &invocation.discovered,
+        (&invocation.project_dir, &text(py, &invocation.destination)),
+        (&native_field(request, "cli_vars")?, true),
+        ConnectionRole::Writer,
     )?;
     let progress: Bound<'py, PlanningProgressReporter> =
         progress_reporter(&invocation.stream, invocation.style)?;

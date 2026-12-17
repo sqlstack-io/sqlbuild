@@ -14,8 +14,9 @@ use sqlbuild_core::progress::main::connection_start_message::connection_start_me
 use sqlbuild_core::query_command::main::render_query_json::render_query_json;
 use sqlbuild_core::query_command::models::QueryDisplay;
 use sqlbuild_host::entries::models::AdapterHost;
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 
-use crate::bindings::_helpers::command_runtime::connection::resolve_project_connection_config;
+use crate::bindings::_helpers::command_runtime::connection::project_connection_config;
 use crate::bindings::_helpers::query_command::project::{
     ProjectAdapter, ProjectInputs, project_adapter,
 };
@@ -24,7 +25,6 @@ use crate::bindings::_helpers::query_command::query_values::{
 };
 use crate::bindings::_helpers::query_command::text_output::{LONG_FORMAT, render_text};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::build_progress::main::transient_status::delayed_status::delayed_status;
 use sqlbuild_python_base::native_host::main::connection_failure::connection_failure;
@@ -142,19 +142,14 @@ fn run_sql<'py>(
     limit: Option<i64>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = sql.py();
-    let connection_config: Bound<'py, PyAny> = resolve_project_connection_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", project.discovered.clone()),
-                ("project_dir", project.project_dir.clone()),
-                (
-                    "selected_target",
-                    selected_target.unwrap_or_else(|| py.None().into_bound(py)),
-                ),
-            ],
-        )?),
+    let connection_config: Bound<'py, PyAny> = project_connection_config(
+        &project.discovered,
+        (
+            &project.project_dir,
+            &selected_target.unwrap_or_else(|| py.None().into_bound(py)),
+        ),
+        (&py.None().into_bound(py), true),
+        ConnectionRole::Writer,
     )?;
     let adapter_name: String = native_field(&project.adapter, "adapter_name")?.extract()?;
     let connection: Bound<'py, PyAny> = delayed_status(

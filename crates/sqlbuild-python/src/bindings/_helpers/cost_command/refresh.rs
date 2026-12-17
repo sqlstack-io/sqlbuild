@@ -9,14 +9,14 @@ use sqlbuild_core::cost_command::constants::{
 use sqlbuild_core::cost_command::main::accepts_cost_refresh::accepts_cost_refresh;
 use sqlbuild_core::cost_command::models::CostCoverage;
 use sqlbuild_host::entries::models::ExecutorHost;
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 
-use crate::bindings::_helpers::command_runtime::connection::resolve_project_connection_config;
+use crate::bindings::_helpers::command_runtime::connection::project_connection_config;
 use crate::bindings::_helpers::cost_report::functions::read_cost_run;
 use crate::bindings::_helpers::cost_report::functions::resolve_cost_run;
 use crate::bindings::_helpers::cost_report::functions::write_cost_run;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -139,16 +139,11 @@ fn refresh(py: Python<'_>, request: &Bound<'_, PyAny>) -> PyResult<()> {
     {
         return Ok(());
     }
-    let connection_config: Bound<'_, PyAny> = resolve_project_connection_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered),
-                ("project_dir", project_dir.clone()),
-                ("selected_target", target_name),
-            ],
-        )?),
+    let connection_config: Bound<'_, PyAny> = project_connection_config(
+        &discovered,
+        (&project_dir, &target_name),
+        (&py.None().into_bound(py), true),
+        ConnectionRole::Writer,
     )?;
     let run_id: Bound<'_, PyAny> = native_field(&record, "run_id")?;
     let ledger: Bound<'_, PyAny> = project_dir

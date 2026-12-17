@@ -111,11 +111,26 @@ pub(crate) fn resolve_raw_dbt_profile_connection<'py>(
         options,
         PROFILE_CONNECTION_OPTIONS,
     )?;
-    let raw_config: Bound<'py, PyDict> = arguments.value("raw_config")?.cast_into()?;
-    let project_dir: Bound<'py, PyAny> = arguments.value("project_dir")?;
-    let adapter_name: Bound<'py, PyAny> = arguments.value("adapter_name")?;
-    let project_config: Bound<'py, PyAny> = arguments.value("project_config")?;
-    let cli_vars: Bound<'py, PyAny> = arguments.value("cli_vars")?;
+    raw_dbt_profile_connection(
+        arguments.value("raw_config")?.cast_into()?,
+        (
+            arguments.value("project_dir")?,
+            arguments.value("adapter_name")?,
+        ),
+        (
+            arguments.value("project_config")?,
+            arguments.value("cli_vars")?,
+        ),
+    )
+}
+
+/// The resolved dbt profile connection, or `None` when the config references no dbt profile.
+pub(crate) fn raw_dbt_profile_connection<'py>(
+    raw_config: Bound<'py, PyDict>,
+    (project_dir, adapter_name): (Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (project_config, cli_vars): (Bound<'py, PyAny>, Bound<'py, PyAny>),
+) -> PyResult<Bound<'py, PyAny>> {
+    let py: Python<'py> = raw_config.py();
     let is_profile: bool = match raw_config.get_item("source")? {
         Some(source) => source.eq(DBT_PROFILE_SOURCE)?,
         None => false,
