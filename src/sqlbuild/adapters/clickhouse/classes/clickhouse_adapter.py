@@ -2210,11 +2210,7 @@ class ClickHouseAdapter(
         not_null: frozenset[str],
         statement_recorder: StatementRecorder,
     ) -> None:
-        """Retype declared columns to ``T`` when nullable false, else ``Nullable(T)``.
-
-        Retyping ``Nullable(T)`` to ``T`` must name a DEFAULT. Its NULLs were already refused, so
-        the default fills nothing, and it is removed straight after.
-        """
+        """Retype declared columns to ``T`` when nullable false, else ``Nullable(T)``."""
 
         declared: frozenset[str] = frozenset(column_name_key(name) for name in columns)
         statements: list[str] = []

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 
 
@@ -32,17 +31,7 @@ class DeclaredNullabilityE2ETestCase:
     description: str
     materialized: str
     contract: str
-    selects: tuple[str, ...]
+    builds: tuple[tuple[str, str], ...]
     expected_exit_code: int
     expected_fragments: tuple[str, ...]
     expected_nullable: tuple[tuple[str, bool], ...]
-    earlier_columns: str = ""
-
-
-@dataclass(frozen=True)
-class NullabilityWarehouse:
-    """A warehouse to build on: its project, declared type names and column catalog read."""
-
-    project_toml: str
-    types: dict[str, str]
-    nullable_columns: Callable[[], tuple[tuple[str, bool], ...]]

@@ -460,3 +460,14 @@ class ClickHouseMicrobatchNullabilityE2ETestCase:
     description: str
     first_amount: str
     expected_types: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class DeclaredNullabilityTestCase:
+    description: str
+    materialized: str
+    contract: str
+    builds: tuple[tuple[str, str], ...]
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_nullable: tuple[tuple[str, bool], ...]

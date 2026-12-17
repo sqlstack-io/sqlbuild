@@ -69,7 +69,6 @@ from sqlbuild.adapter.contract.main.estimates_one_at_a_time import estimates_one
 from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
-from sqlbuild.adapter.contract.main.set_declared_not_null import set_declared_not_null
 from sqlbuild.adapter.contract.main.unsupported_relation_usage import unsupported_relation_usage
 from sqlbuild.adapter.contract.models import (
     ColumnInfo,
@@ -2358,8 +2357,7 @@ class DuckDbBackedAdapter(UnkeyedDiffMixin, BaseAdapter):
     ) -> None:
         """Store a new table's declared ``columns`` NOT NULL when in ``not_null``, else nullable."""
 
-        set_declared_not_null(
-            adapter=self,
+        self._set_declared_not_null(
             connection=connection,
             destination=destination,
             columns=columns,

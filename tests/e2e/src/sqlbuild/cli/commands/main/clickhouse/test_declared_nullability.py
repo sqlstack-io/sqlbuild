@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import subprocess
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse._test_types import (
     ClickHouseMicrobatchNullabilityE2ETestCase,
+    DeclaredNullabilityTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse.helpers import (
     build_clickhouse_project_toml,
@@ -18,14 +20,10 @@ from tests.e2e.src.sqlbuild.cli.commands.main.clickhouse.helpers import (
     execute_clickhouse_sql,
     fetch_clickhouse_rows,
 )
-from tests.e2e.src.sqlbuild.cli.commands.shared._test_types import (
-    DeclaredNullabilityE2ETestCase,
-    NullabilityWarehouse,
-)
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     DECLARED_NULLABILITY_CASES,
     prepare_inline_project,
-    run_declared_nullability_case,
+    run_declared_nullability_builds,
     run_sqb,
 )
 
@@ -48,31 +46,43 @@ _MICROBATCH_MODEL: str = (
 )
 
 
-@pytest.mark.parametrize("test_case", DECLARED_NULLABILITY_CASES, ids=lambda case: case.description)
+@pytest.mark.parametrize(
+    "test_case",
+    [DeclaredNullabilityTestCase(**asdict(case)) for case in DECLARED_NULLABILITY_CASES],
+    ids=lambda case: case.description,
+)
 def test_given_declared_columns_when_building_on_clickhouse_then_nullability_follows_them(
-    test_case: DeclaredNullabilityE2ETestCase,
+    test_case: DeclaredNullabilityTestCase,
     tmp_path: Path,
     clickhouse_e2e_config: dict[str, object],
 ) -> None:
     schema: str = build_unique_schema_name(prefix="declared_nullability")
     create_clickhouse_schema(config=clickhouse_e2e_config, schema_name=schema)
-    warehouse: NullabilityWarehouse = NullabilityWarehouse(
-        project_toml=build_clickhouse_project_toml(
-            project_name="declared_nullability", schema_name=schema, config=clickhouse_e2e_config
-        ),
-        types={"int": "Int32", "big": "UInt64", "text": "String"},
-        nullable_columns=lambda: tuple(
+    project_toml: str = build_clickhouse_project_toml(
+        project_name="declared_nullability", schema_name=schema, config=clickhouse_e2e_config
+    )
+    try:
+        result: subprocess.CompletedProcess[str] = run_declared_nullability_builds(
+            materialized=test_case.materialized,
+            contract=test_case.contract,
+            builds=test_case.builds,
+            project_toml=project_toml,
+            types={"int": "Int32", "big": "UInt64", "text": "String"},
+            tmp_path=tmp_path,
+        )
+        stored: tuple[tuple[str, bool], ...] = tuple(
             (str(row[0]), bool(row[1]))
             for row in fetch_clickhouse_rows(
                 config=clickhouse_e2e_config,
                 sql="SELECT name, startsWith(type, 'Nullable(') FROM system.columns "
                 f"WHERE database = '{schema}' AND table = 'orders' ORDER BY name",
             )
-        ),
-    )
+        )
 
-    try:
-        run_declared_nullability_case(test_case=test_case, warehouse=warehouse, tmp_path=tmp_path)
+        output: str = result.stdout + result.stderr
+        assert result.returncode == test_case.expected_exit_code, output
+        assert all(fragment in output for fragment in test_case.expected_fragments), output
+        assert stored == test_case.expected_nullable, output
     finally:
         cleanup_clickhouse_schema(config=clickhouse_e2e_config, schema_name=schema)
 

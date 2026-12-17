@@ -67,12 +67,7 @@ def match_target_nullability(
     target_columns: tuple[ColumnInfo, ...],
     statement_recorder: StatementRecorder,
 ) -> tuple[ColumnInfo, ...]:
-    """Give a delta's declared columns the target's stored nullability where their types differ.
-
-    An existing table keeps its nullability until it is rebuilt. A differing column is made
-    nullable first; one that still differs is made non-nullable only if declared nullable false,
-    after its NULLs are refused. Returns the delta's columns.
-    """
+    """Give a delta's declared columns the target's stored nullability where their types differ."""
 
     if not entry.contract_columns:
         return delta_columns

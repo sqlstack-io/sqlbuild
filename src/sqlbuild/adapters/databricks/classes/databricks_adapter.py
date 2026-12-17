@@ -59,7 +59,6 @@ from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_se
 from sqlbuild.adapter.contract.main.physical_layout import physical_layout
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
-from sqlbuild.adapter.contract.main.set_declared_not_null import set_declared_not_null
 from sqlbuild.adapter.contract.main.temporary_function_copy import temporary_function_copy
 from sqlbuild.adapter.contract.models import (
     ColumnInfo,
@@ -2722,8 +2721,7 @@ class DatabricksAdapter(
     ) -> None:
         """Store a new table's declared ``columns`` NOT NULL when in ``not_null``, else nullable."""
 
-        set_declared_not_null(
-            adapter=self,
+        self._set_declared_not_null(
             connection=connection,
             destination=destination,
             columns=columns,
