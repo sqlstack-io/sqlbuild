@@ -1,6 +1,8 @@
 //! Boundary calls shared by reference and source resolution.
 
 use crate::planner_resolution::models::CursorFiltering;
+use chrono::{DateTime, NaiveDate, NaiveDateTime};
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyString;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
@@ -9,6 +11,9 @@ use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::native_host::types::Syntax;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
+use sqlbuild_python_front::attachments::constants::{
+    MICROBATCH_END_SENTINEL, MICROBATCH_START_SENTINEL,
+};
 use sqlbuild_python_front::cursor::main::scalars::sentinel_to_token::sentinel_to_token;
 use sqlbuild_sqltext::resolution::main::cursor_subquery::cursor_subquery;
 use sqlbuild_sqltext::resolution::models::CursorFilter;
@@ -23,6 +28,24 @@ pub(crate) fn method<'py>(
     values: &[(&str, Bound<'py, PyAny>)],
 ) -> PyResult<Bound<'py, PyAny>> {
     call_with(&native_field(object, name)?, values)
+}
+
+/// A validated calendar format emits only digits and fixed separators. Runtime windows keep their tokens.
+pub(crate) fn text_literal(token: &str, format: &str) -> PyResult<String> {
+    if matches!(token, MICROBATCH_START_SENTINEL | MICROBATCH_END_SENTINEL) {
+        return Ok(format!("'{token}'"));
+    }
+    let iso = token.replace(' ', "T");
+    let value = iso
+        .parse::<NaiveDateTime>()
+        .or_else(|_| DateTime::parse_from_rfc3339(&iso).map(|stamp| stamp.naive_utc()))
+        .or_else(|_| iso.parse::<NaiveDate>().map(|day| day.into()))
+        .map_err(|_| {
+            PyValueError::new_err(format!(
+                "invalid timestamp bound '{token}' for cursor_format '{format}'"
+            ))
+        })?;
+    Ok(format!("'{}'", value.format(format)))
 }
 
 pub(crate) fn cursor_wrap(
@@ -43,6 +66,9 @@ pub(crate) fn cursor_wrap(
     let cursor_type = &filtering.cursor_type;
     let literal = |bound: &str| -> PyResult<String> {
         let token = sentinel_to_token(&native_field(bounds, bound)?)?;
+        if let Some(format) = &filtering.cursor_format {
+            return text_literal(&token, format);
+        }
         method(
             dialect,
             "render_cursor_bound_literal",
@@ -55,7 +81,11 @@ pub(crate) fn cursor_wrap(
     };
     let start = literal("start")?;
     let end = literal("end")?;
-    let operand = cursor_operand(dialect, &column, cursor_type)?;
+    let operand = if filtering.cursor_format.is_some() {
+        column
+    } else {
+        cursor_operand(dialect, &column, cursor_type)?
+    };
     let alias = inject_alias
         && dialect
             .syntax("requires_derived_table_aliases")?
@@ -104,6 +134,7 @@ pub(crate) fn filtering_of<'py>(
         bounds: arguments.value("cursor_bounds")?,
         filter_inputs: arguments.value("cursor_filter_inputs")?,
         cursor_type: arguments.value("cursor_type")?,
+        cursor_format: None,
         lower_bound_inclusive: arguments.value("lower_bound_inclusive")?.is_truthy()?,
         keep_null_cursor: false,
     })

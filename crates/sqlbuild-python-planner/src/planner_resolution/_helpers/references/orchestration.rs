@@ -5,6 +5,7 @@ use crate::planner_resolution::_helpers::cursor::cursor_model::{
     compute_model_cursor_bounds, unbounded,
 };
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::model_cursor_snapshot;
+use crate::planner_resolution::_helpers::references::values::text_literal;
 use crate::planner_resolution::constants::{BOUNDED_BACKFILL, CURSOR_START};
 use crate::planner_resolution::main::references::model_hook_entries::model_hook_entries;
 use crate::planner_resolution::models::Resolution;
@@ -106,6 +107,9 @@ pub(crate) fn resolve_model_sql<'py>(
         bounds: bounds.clone(),
         filter_inputs: native_field(&roles, "filter_inputs")?,
         cursor_type: cursor_type.clone(),
+        cursor_format: config_text_object(py, &model_values(model)?, "cursor_format")?
+            .map(|value| value.extract())
+            .transpose()?,
         lower_bound_inclusive: append_cursor_inclusive(model)?
             || !starts_at_target_watermark(request)?,
         keep_null_cursor: creates_table(request)?,
@@ -128,13 +132,13 @@ pub(crate) fn resolve_model_sql<'py>(
                 unbounded(py)?
             }
             _ if cause.is_some() => {
-                sql = full_build_bounds(&sql, model, &cursor_type, &resolution.dialect)?;
+                sql = full_build_bounds(&sql, model, &filtering, &resolution.dialect)?;
                 resolution.assert_resolved(&sql, &format!("Model '{name}'"))?;
                 return Ok(sql);
             }
             _ => return Err(unresolved_bounds_error(py, &name)?),
         };
-        sql = intrinsic_bounds(&sql, &bounds, &cursor_type, &resolution.dialect)?;
+        sql = intrinsic_bounds(&sql, &bounds, &filtering, &resolution.dialect)?;
     }
     resolution.assert_resolved(&sql, &format!("Model '{name}'"))?;
     Ok(sql)
@@ -194,20 +198,20 @@ fn has_key<H>(node: &ConfigNode<H>) -> bool {
 fn intrinsic_bounds<'py>(
     sql: &str,
     bounds: &Bound<'py, PyAny>,
-    cursor_type: &Bound<'py, PyAny>,
+    filtering: &CursorFiltering<'py>,
     dialect: &Bound<'py, Dialect>,
 ) -> PyResult<String> {
     let py = dialect.py();
     let literal = |field: &str| -> PyResult<String> {
+        let token = sentinel_to_token(&native_field(bounds, field)?)?;
+        if let Some(format) = &filtering.cursor_format {
+            return text_literal(&token, format);
+        }
         call_with(
             &dialect.syntax("render_cursor_bound_literal")?,
             &[
-                (
-                    "value",
-                    PyString::new(py, &sentinel_to_token(&native_field(bounds, field)?)?)
-                        .into_any(),
-                ),
-                ("cursor_type", cursor_type.clone()),
+                ("value", PyString::new(py, &token).into_any()),
+                ("cursor_type", filtering.cursor_type.clone()),
             ],
         )?
         .extract()
@@ -228,16 +232,20 @@ fn unresolved_bounds_error(py: Python<'_>, name: &str) -> PyResult<PyErr> {
 fn full_build_bounds<'py>(
     sql: &str,
     model: &Bound<'py, PyAny>,
-    cursor_type: &Bound<'py, PyAny>,
+    filtering: &CursorFiltering<'py>,
     dialect: &Bound<'py, Dialect>,
 ) -> PyResult<String> {
     let py = model.py();
+    let cursor_type = &filtering.cursor_type;
     let (lowest, highest): (String, String) = call_with(
         &dialect.syntax("cursor_type_range")?,
         &[("cursor_type", cursor_type.clone())],
     )?
     .extract()?;
     let literal = |value: &str| -> PyResult<String> {
+        if let Some(format) = &filtering.cursor_format {
+            return text_literal(value, format);
+        }
         call_with(
             &dialect.syntax("render_cursor_bound_literal")?,
             &[

@@ -214,17 +214,27 @@ fn cursor_error(
         _ => return Ok(None),
     };
     let family: TypeFamily = families.family(actual)?;
-    if family == TypeFamily::Other || allowed.contains(&family) {
+    if family == TypeFamily::Other {
         return Ok(None);
     }
-    if family == TypeFamily::String
-        && allowed == TEMPORAL_CURSOR_FAMILIES
-        && dialect == Some(TEXT_TIMESTAMP_DIALECT)
-    {
+    let message = if model.cursor_format.is_some() {
+        if family == TypeFamily::String {
+            return Ok(None);
+        }
+        format!("cursor_format requires a text column, but '{cursor}' has type {actual}")
+    } else if allowed.contains(&family) {
         return Ok(None);
-    }
-    let message =
-        format!("cursor_type {cursor_type} does not match column '{cursor}' type {actual}");
+    } else {
+        let mut message =
+            format!("cursor_type {cursor_type} does not match column '{cursor}' type {actual}");
+        if family == TypeFamily::String && allowed == TEMPORAL_CURSOR_FAMILIES {
+            if dialect == Some(TEXT_TIMESTAMP_DIALECT) {
+                return Ok(None);
+            }
+            message.push_str("; set cursor_format for a text date or timestamp");
+        }
+        message
+    };
     Ok(Some(model_error(
         model,
         TYPE_MISMATCH_CODE,

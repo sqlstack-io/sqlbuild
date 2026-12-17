@@ -18,7 +18,9 @@ use crate::planner_warehouse::models::Read;
 use crate::planner_warehouse::models::SnapshotRequest;
 use crate::planner_warehouse::types::CursorProgress;
 use crate::planner_warehouse::types::WarehouseReads;
+use chrono::{NaiveDate, NaiveDateTime};
 use pyo3::IntoPyObject;
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyCFunction, PyDict, PyDictMethods, PyTuple};
 use sqlbuild_analysis::planner_changes::constants::FORWARD_ONLY_POLICY;
@@ -104,6 +106,7 @@ struct CursorModel<'py> {
     origin_cursor_column: Option<String>,
     upstreams: Vec<UpstreamCursor<'py>>,
     cursor_type: Option<String>,
+    cursor_format: Option<String>,
     effective_grain: Bound<'py, PyAny>,
     start_cursor_config: Bound<'py, PyAny>,
     has_start_override: bool,
@@ -150,8 +153,26 @@ fn grain<'py>(py: Python<'py>, value: &str) -> PyResult<Bound<'py, PyAny>> {
     native_member(py, RecordId::CursorGrain, value)
 }
 
-fn parse_warehouse_cursor<'py>(value: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+fn parse_warehouse_cursor<'py>(
+    value: &Bound<'py, PyAny>,
+    format: Option<&str>,
+) -> PyResult<Bound<'py, PyAny>> {
     let py = value.py();
+    if let Some(format) = format {
+        let raw: String = value.extract()?;
+        let invalid = || {
+            PyValueError::new_err(format!(
+                "cursor value '{raw}' does not match cursor_format '{format}'"
+            ))
+        };
+        let parsed = NaiveDateTime::parse_from_str(&raw, format)
+            .or_else(|_| NaiveDate::parse_from_str(&raw, format).map(Into::into))
+            .map_err(|_| invalid())?;
+        if parsed.format(format).to_string() != raw {
+            return Err(invalid());
+        }
+        return parse(py, &text(py, &parsed.to_string()), CURSOR_TYPE_TIMESTAMP);
+    }
     match parse(py, value, CURSOR_TYPE_INTEGER) {
         Ok(parsed) => Ok(parsed),
         Err(error)
@@ -543,6 +564,7 @@ fn collect_models<'py>(
             watermark_mode,
             watermark_strategy: strategy.as_deref() == Some("watermark"),
             cursor_type,
+            cursor_format: config_str(&model, "cursor_format")?,
             model_name,
         });
     }
@@ -567,6 +589,7 @@ fn physical_queries(models: &[CursorModel<'_>]) -> Vec<PhysicalCursorQuery> {
                 relation: relation.clone(),
                 cursor_column: info.physical_cursor_column().to_owned(),
                 cursor_type: info.cursor_type.clone(),
+                cursor_format: info.cursor_format.clone(),
                 min_tag: None,
                 max_tag: tag.clone(),
             });
@@ -576,6 +599,7 @@ fn physical_queries(models: &[CursorModel<'_>]) -> Vec<PhysicalCursorQuery> {
                 relation: upstream.relation.clone(),
                 cursor_column: upstream.cursor_column.clone(),
                 cursor_type: info.cursor_type.clone(),
+                cursor_format: info.cursor_format.clone(),
                 min_tag: Some(upstream.tag_min.clone()),
                 max_tag: upstream.tag_max.clone(),
             });
@@ -718,7 +742,10 @@ fn fan_out<'py>(query: &PhysicalCursorQuery, row: &Bound<'py, PyAny>) -> PyResul
         let value = row.get_item(index)?;
         if !value.is_none() {
             for tag in &query.min_tags {
-                values.insert(tag.clone(), parse_warehouse_cursor(&value)?);
+                values.insert(
+                    tag.clone(),
+                    parse_warehouse_cursor(&value, query.cursor_format.as_deref())?,
+                );
             }
         }
         index += 1;
@@ -727,7 +754,10 @@ fn fan_out<'py>(query: &PhysicalCursorQuery, row: &Bound<'py, PyAny>) -> PyResul
         let value = row.get_item(index)?;
         if !value.is_none() {
             for tag in &query.max_tags {
-                values.insert(tag.clone(), parse_warehouse_cursor(&value)?);
+                values.insert(
+                    tag.clone(),
+                    parse_warehouse_cursor(&value, query.cursor_format.as_deref())?,
+                );
             }
         }
     }
@@ -1084,7 +1114,10 @@ fn synced_values<'py>(
         };
         match (&info.target_tag, observed.as_deref()) {
             (Some(tag), Some(observed)) => {
-                let value = parse_warehouse_cursor(&text(info.effective_grain.py(), observed))?;
+                let value = parse_warehouse_cursor(
+                    &text(info.effective_grain.py(), observed),
+                    info.cursor_format.as_deref(),
+                )?;
                 let lifted = floor_lifts(info, &value)?;
                 values.insert(tag.clone(), value);
                 if reads_inputs && (info.replays || lifted) {
@@ -1193,6 +1226,9 @@ fn adapter_bound_text(
         ],
     )?
     .extract()?;
+    if query.cursor_format.is_some() {
+        return Ok(aggregate);
+    }
     call_with(
         as_text,
         &[

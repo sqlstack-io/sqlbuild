@@ -2970,6 +2970,7 @@ def _stage_microbatch_delta(
         sqlbuild_window=window_text,
     )
     batch_sql: str = _substitute_sentinels(
+        cursor_format=context.entry.cursor_format,
         sql=context.entry.resolved_sql,
         batch_start=batch.start,
         batch_end=batch.end,
@@ -3762,11 +3763,13 @@ def _substitute_sentinels(
     *,
     sql: str,
     batch_start: CursorScalar,
+    cursor_format: str | None,
     batch_end: CursorScalar,
 ) -> str:
     """Replace microbatch cursor sentinels with concrete batch bounds."""
 
     return substitute_cursor_sentinels(
+        cursor_format=cursor_format,
         sql=sql,
         bounds=CursorBounds(start=batch_start, end=batch_end),
     )

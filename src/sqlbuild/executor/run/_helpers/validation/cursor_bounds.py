@@ -86,6 +86,7 @@ def build_runtime_cursor_spec(
     return RuntimeCursorSpec(
         cursor_column=entry.cursor_column,
         cursor_type=entry.cursor_type,
+        cursor_format=entry.cursor_format,
         cursor_grain=entry.cursor_grain,
         cursor_start=entry.cursor_start,
         cursor_end=entry.cursor_end,
@@ -178,6 +179,7 @@ def resolve_runtime_cursor_bounds(
             target_name=target_name,
             cursor_column=spec.cursor_column,
             cursor_type=cursor_type,
+            cursor_format=spec.cursor_format,
         )
     target_eligible_max: CursorScalar | None = _query_eligible_target_max(
         adapter=adapter,
@@ -214,7 +216,7 @@ def resolve_runtime_cursor_bounds(
             total=len(physical_inputs),
             on_progress=on_progress,
             watermark_resolver=watermark_resolver,
-            cursor_type=cursor_type,
+            spec=spec,
         )
         terminal_maximum: CursorScalar | None = _terminal_inclusive_maximum(
             value=terminal_end, cursor_type=cursor_type, cursor_grain=input_grain
@@ -524,26 +526,57 @@ def _query_watermark_raw(
     )
 
 
+def parse_text_cursor(*, value: object, cursor_format: str) -> datetime:
+    """Refuse malformed or unpadded dates that would sort into the wrong window."""
+
+    raw: str = str(value)
+    try:
+        parsed: datetime = datetime.strptime(raw, cursor_format)
+    except ValueError as exc:
+        raise ExecutorInputError(
+            f"cursor value {raw!r} does not match cursor_format {cursor_format!r}"
+        ) from exc
+    if parsed.strftime(cursor_format) != raw:
+        raise ExecutorInputError(
+            f"cursor value {raw!r} does not match cursor_format {cursor_format!r}"
+        )
+    return parsed
+
+
+def cursor_text(*, value: str, cursor_format: str | None) -> str:
+    """Format a resolved bound for comparison with the physical column."""
+
+    if cursor_format is None:
+        return value
+    stamp: datetime = datetime.fromisoformat(value)
+    if stamp.tzinfo is not None:
+        stamp = stamp.astimezone(UTC)
+    return stamp.strftime(cursor_format)
+
+
 def _query_watermark_values(
     *,
     adapter: BaseAdapter,
     connection: Any,
     relation: str,
     cursor_column: str,
-    cursor_type: CursorType | None,
+    spec: RuntimeCursorSpec,
     read_minimum: bool,
     query_index: int,
     total: int,
     on_progress: Callable[[str], None] | None,
     watermark_resolver: WatermarkResolver | None,
 ) -> tuple[CursorScalar | None, CursorScalar | None]:
+    cursor_type, cursor_format = spec.cursor_type, spec.cursor_format
+    minimum_raw: object
+    maximum_raw: object
     minimum_raw, maximum_raw = _query_watermark_raw(
         adapter=adapter,
         connection=connection,
         relation=relation,
-        cursor_column=adapter.render_cursor_operand(
-            expression=cursor_column, cursor_type=cursor_type
-        ),
+        cursor_column=cursor_column
+        if cursor_format
+        else adapter.render_cursor_operand(expression=cursor_column, cursor_type=cursor_type),
         read_minimum=read_minimum,
         query_index=query_index,
         total=total,
@@ -551,6 +584,11 @@ def _query_watermark_values(
         watermark_resolver=watermark_resolver,
     )
     effective_type: CursorType = cursor_type or CursorType.TIMESTAMP
+    if cursor_format:
+        if minimum_raw is not None:
+            minimum_raw = parse_text_cursor(value=minimum_raw, cursor_format=cursor_format)
+        if maximum_raw is not None:
+            maximum_raw = parse_text_cursor(value=maximum_raw, cursor_format=cursor_format)
     return (
         parse(raw=minimum_raw, cursor_type=effective_type) if minimum_raw is not None else None,
         parse(raw=maximum_raw, cursor_type=effective_type) if maximum_raw is not None else None,
@@ -677,15 +715,21 @@ def resolve_effective_timestamp_grain(
     return effective
 
 
-def substitute_cursor_sentinels(*, sql: str, bounds: CursorBounds) -> str:
+def substitute_cursor_sentinels(
+    *, sql: str, bounds: CursorBounds, cursor_format: str | None = None
+) -> str:
     """Substitute runtime cursor sentinels with concrete bounds."""
 
     if sentinel_from_token(token=MICROBATCH_START_SENTINEL) is None:
         raise ExecutorInputError("invalid start cursor marker")
     result: str = replace_cursor_markers(
         sql=sql,
-        start_sql=sentinel_to_token(sentinel=bounds.start),
-        end_sql=sentinel_to_token(sentinel=bounds.end),
+        start_sql=cursor_text(
+            value=sentinel_to_token(sentinel=bounds.start), cursor_format=cursor_format
+        ),
+        end_sql=cursor_text(
+            value=sentinel_to_token(sentinel=bounds.end), cursor_format=cursor_format
+        ),
     )
     _, has_intrinsics = resolve_cursor_intrinsics(sql=result)
     if has_intrinsics or MICROBATCH_START_SENTINEL in result or MICROBATCH_END_SENTINEL in result:
@@ -703,6 +747,7 @@ def _query_target_max(
     target_name: str,
     cursor_column: str,
     cursor_type: CursorType | None,
+    cursor_format: str | None,
 ) -> CursorScalar | None:
     """Read the target cursor high-water mark or None when the target does not exist."""
 
@@ -714,14 +759,21 @@ def _query_target_max(
         name=target_name,
     ):
         return None
-    operand: str = adapter.render_cursor_operand(expression=cursor_column, cursor_type=cursor_type)
+    operand: str = (
+        cursor_column
+        if cursor_format
+        else adapter.render_cursor_operand(expression=cursor_column, cursor_type=cursor_type)
+    )
     maximum: str = adapter.render_cursor_bound(function="MAX", operand=operand)
     sql: str = f"SELECT {maximum} FROM {target_relation}"
     cursor: Any = adapter.execute(connection=connection, sql=sql)
     row: Any = cursor.fetchone()
     if row is None or row[0] is None:
         return None
-    return parse(raw=row[0], cursor_type=cursor_type or CursorType.TIMESTAMP)
+    raw: object = (
+        parse_text_cursor(value=row[0], cursor_format=cursor_format) if cursor_format else row[0]
+    )
+    return parse(raw=raw, cursor_type=cursor_type or CursorType.TIMESTAMP)
 
 
 def _query_eligible_target_max(
