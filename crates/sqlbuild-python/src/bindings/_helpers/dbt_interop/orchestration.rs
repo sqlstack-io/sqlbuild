@@ -1,10 +1,7 @@
 //! Plan one `sqb dbt` command from compiled inputs: dbt listings, anchors, selection and argvs.
 
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple};
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_core::dbt_cli::errors::DbtCliError;
 use sqlbuild_core::dbt_cli::models::{DbtCliOptionValues, DbtInteropCommandKind};
 use sqlbuild_core::dbt_plan::main::dbt_anchor_term_check::dbt_anchor_term_check;
@@ -12,6 +9,7 @@ use sqlbuild_core::dbt_plan::main::dbt_failure_detail::dbt_failure_detail;
 use sqlbuild_core::dbt_plan::main::dbt_plan_argvs::dbt_plan_argvs;
 use sqlbuild_core::dbt_plan::main::dbt_required_selector_terms::dbt_required_selector_terms;
 use sqlbuild_core::dbt_plan::models::{DbtPlanArgvRequest, DbtPlanArgvs, DbtReferencedModel};
+use sqlbuild_python_base::python_entry;
 
 use crate::bindings::_helpers::dbt_interop::cli::{option_values, raised};
 use crate::bindings::_helpers::dbt_interop::graph::{
@@ -136,14 +134,10 @@ fn argv_tuples<'py>(py: Python<'py>, argvs: Vec<Vec<String>>) -> PyResult<Bound<
 }
 
 /// Python entry for `plan_dbt_interop_command`.
-#[pyfunction]
-#[pyo3(name = "plan_dbt_interop_command", signature = (**options))]
+#[python_entry("plan_dbt_interop_command", keywords = PLAN_OPTIONS)]
 pub(crate) fn plan_dbt_interop_command_keywords<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    arguments: KeywordArguments<'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let arguments: KeywordArguments<'py> =
-        KeywordArguments::read(py, "plan_dbt_interop_command", options, PLAN_OPTIONS)?;
     plan_dbt_interop_command(
         (
             arguments.value("command")?,
@@ -233,8 +227,4 @@ pub(crate) fn plan_dbt_interop_command<'py>(
         ),
         py.None().into_bound(py),
     )
-}
-
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(plan_dbt_interop_command_keywords, module)?)
 }

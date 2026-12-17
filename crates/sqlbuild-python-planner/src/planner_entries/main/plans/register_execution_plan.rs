@@ -2,48 +2,33 @@
 
 use crate::planner_entries::main::plans::build_execution_plan::build_execution_plan;
 use crate::planner_warehouse::models::PlannerReads;
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
-use pyo3::pyfunction;
-use pyo3::types::PyDict;
-use pyo3::wrap_pyfunction;
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::models::Dialect;
+use sqlbuild_python_base::python_entry;
 
-/// Add the execution plan entry point.
-pub fn register_execution_plan(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(build_execution_plan_keywords, module)?)
-}
+const BUILD_EXECUTION_PLAN_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "project",
+        "dialect",
+        "reads",
+        "selection",
+        "overrides",
+        "deferral",
+        "policies",
+    ],
+    &[
+        "on_progress",
+        "project_config",
+        "local_config",
+        "node_results_locations",
+        "own_tables_location",
+    ],
+);
 
 /// Python entry for `build_execution_plan`.
-#[pyfunction]
-#[pyo3(name = "build_execution_plan", signature = (**kwargs))]
-fn build_execution_plan_keywords<'py>(
-    py: Python<'py>,
-    kwargs: Option<Bound<'py, PyDict>>,
-) -> PyResult<Bound<'py, PyAny>> {
-    let args = KeywordArguments::read(
-        py,
-        "build_execution_plan",
-        kwargs,
-        (
-            &[
-                "project",
-                "dialect",
-                "reads",
-                "selection",
-                "overrides",
-                "deferral",
-                "policies",
-            ],
-            &[
-                "on_progress",
-                "project_config",
-                "local_config",
-                "node_results_locations",
-                "own_tables_location",
-            ],
-        ),
-    )?;
+#[python_entry("build_execution_plan", keywords = BUILD_EXECUTION_PLAN_OPTIONS)]
+fn build_execution_plan_keywords<'py>(args: KeywordArguments<'py>) -> PyResult<Bound<'py, PyAny>> {
     build_execution_plan(
         (
             &args.value("project")?,

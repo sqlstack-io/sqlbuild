@@ -17,6 +17,7 @@ use sqlbuild_core::dbt_cli::models::{
 };
 use sqlbuild_core::text::main::python_splitlines::python_splitlines;
 use sqlbuild_core::text::main::python_strip::python_strip;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 
 use sqlbuild_python_base::boundary::main::call_with::call_with;
@@ -356,14 +357,10 @@ fn config_sources(
 }
 
 /// Python entry for `resolve_dbt_config`.
-#[pyfunction]
-#[pyo3(name = "resolve_dbt_config", signature = (**options))]
+#[python_entry("resolve_dbt_config", keywords = CONFIG_OPTIONS)]
 pub(crate) fn resolve_dbt_config_keywords<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    arguments: KeywordArguments<'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let arguments: KeywordArguments<'py> =
-        KeywordArguments::read(py, "resolve_dbt_config", options, CONFIG_OPTIONS)?;
     resolve_dbt_config(
         &arguments.value("project_root")?,
         (
@@ -419,5 +416,5 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(build_dbt_ls_argv, module)?)?;
     module.add_function(wrap_pyfunction!(parse_dbt_ls_json_lines, module)?)?;
     module.add_function(wrap_pyfunction!(route_dbt_interop_args, module)?)?;
-    module.add_function(wrap_pyfunction!(resolve_dbt_config_keywords, module)?)
+    Ok(())
 }

@@ -2,11 +2,11 @@
 
 use crate::semantic_shapes::main::declared_types::declared_types;
 use crate::semantic_shapes::main::function_names::function_names;
+use sqlbuild_python_base::python_entry;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::pyfunction;
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyString, PyTuple};
 
 use crate::analysis::constants::CASE_SENSITIVE_BINDING_DIALECTS;
@@ -70,12 +70,10 @@ struct HeldOrder {
 }
 
 /// `source_binding_diagnostics(*, project, columns, profile, selected_keys)`.
-#[pyfunction]
-#[pyo3(name = "source_binding_diagnostics", signature = (**request))]
+#[python_entry("source_binding_diagnostics", request)]
 pub(crate) fn source_binding_diagnostics_keywords<'py>(
-    request: Option<&Bound<'py, PyDict>>,
+    request: Request<'_, 'py>,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let request = Request::new("source_binding_diagnostics", request)?;
     source_binding_diagnostics(
         &request.get("project")?,
         &request.get("columns")?,

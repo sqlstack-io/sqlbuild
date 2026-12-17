@@ -1,5 +1,6 @@
 //! Fixture-column inference: columns plus explicitly untyped NULL projections.
 
+use sqlbuild_python_base::python_entry;
 use std::collections::HashMap;
 
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
@@ -29,12 +30,10 @@ const LEGACY_MODE: &str = "legacy";
 static INFERENCES: PyOnceLock<Py<FixtureInferenceCount>> = PyOnceLock::new();
 
 /// `infer_fixture_column_facts(*, query_sql, inference_profile)`: a `FixtureColumnInference`.
-#[pyfunction]
-#[pyo3(name = "infer_fixture_column_facts", signature = (**request))]
+#[python_entry("infer_fixture_column_facts", request)]
 pub(crate) fn infer_fixture_column_facts_keywords<'py>(
-    request: Option<&Bound<'py, PyDict>>,
+    request: Request<'_, 'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let request = Request::new("infer_fixture_column_facts", request)?;
     infer_fixture_column_facts(
         &request.get("query_sql")?,
         &request.get("inference_profile")?,

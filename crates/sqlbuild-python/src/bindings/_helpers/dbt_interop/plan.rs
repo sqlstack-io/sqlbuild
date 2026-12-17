@@ -1,12 +1,12 @@
 //! Build and render the `sqb dbt` selection plan.
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
-use pyo3::types::{PyDict, PyTuple};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
+use pyo3::types::PyTuple;
 use sqlbuild_core::cli_text::main::dbt_interop_plan_warnings::dbt_interop_plan_warnings;
 use sqlbuild_core::cli_text::main::format_dbt_interop_plan::format_dbt_interop_plan;
 use sqlbuild_core::cli_text::main::format_dbt_interop_plan_json::format_dbt_interop_plan_json;
 use sqlbuild_core::cli_text::models::{DbtInteropPlanText, DbtLsNodeText, DisplayLimit};
+use sqlbuild_python_base::python_entry;
 
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;
@@ -130,14 +130,10 @@ fn skip_reason<'py>(py: Python<'py>, has_work: bool, member: &str) -> PyResult<B
 }
 
 /// Python entry for `build_dbt_interop_plan`.
-#[pyfunction]
-#[pyo3(name = "build_dbt_interop_plan", signature = (**options))]
+#[python_entry("build_dbt_interop_plan", keywords = BUILD_OPTIONS)]
 pub(crate) fn build_dbt_interop_plan_keywords<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    arguments: KeywordArguments<'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let arguments: KeywordArguments<'py> =
-        KeywordArguments::read(py, "build_dbt_interop_plan", options, BUILD_OPTIONS)?;
     build_dbt_interop_plan(
         (arguments.value("command")?, arguments.value("selection")?),
         (
@@ -233,14 +229,10 @@ fn display_limit(options: &Bound<'_, PyAny>) -> PyResult<DisplayLimit> {
 }
 
 /// Python entry for `render_dbt_interop_plan`.
-#[pyfunction]
-#[pyo3(name = "render_dbt_interop_plan", signature = (**options))]
+#[python_entry("render_dbt_interop_plan", keywords = RENDER_OPTIONS)]
 pub(crate) fn render_dbt_interop_plan_keywords(
-    py: Python<'_>,
-    options: Option<Bound<'_, PyDict>>,
+    arguments: KeywordArguments<'_>,
 ) -> PyResult<String> {
-    let arguments: KeywordArguments<'_> =
-        KeywordArguments::read(py, "render_dbt_interop_plan", options, RENDER_OPTIONS)?;
     render_dbt_interop_plan(
         &arguments.value("plan")?,
         (arguments.flag("json_output")?, arguments.flag("use_color")?),
@@ -289,9 +281,4 @@ pub(crate) fn render_dbt_interop_plan(
             (&display_limit(&display)?, use_color)
         )
     ))
-}
-
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(build_dbt_interop_plan_keywords, module)?)?;
-    module.add_function(wrap_pyfunction!(render_dbt_interop_plan_keywords, module)?)
 }

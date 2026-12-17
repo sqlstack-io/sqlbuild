@@ -1,12 +1,11 @@
 //! Snapshot conversion and cursor window policy boundary.
 
 use sqlbuild_host::entries::models::ExecutorHost;
+use sqlbuild_python_base::python_entry;
 
 use crate::planner_resolution::_helpers::references::values::string;
 use crate::planner_resolution::_helpers::safety::maximum_safety::apply_maximum_start_policy;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::pyfunction;
-use pyo3::types::PyDict;
 use sqlbuild_cursor::algebra::models::{DurationSpan, Scalar};
 use sqlbuild_cursor::planner::main::exclusive_end_override::exclusive_end_override;
 use sqlbuild_cursor::planner::main::raw_bounds::raw_bounds;
@@ -152,29 +151,23 @@ impl ReplayInputs {
     }
 }
 
-#[pyfunction]
-#[pyo3(name = "apply_typed_cursor_replay_policy", signature = (**kwargs))]
+const APPLY_TYPED_CURSOR_REPLAY_POLICY_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "start",
+        "end",
+        "cursor_start",
+        "cursor_type",
+        "lookback",
+        "backfill_duration",
+        "has_start_override",
+    ],
+    &[],
+);
+
+#[python_entry("apply_typed_cursor_replay_policy", keywords = APPLY_TYPED_CURSOR_REPLAY_POLICY_OPTIONS)]
 pub(crate) fn apply_typed_cursor_replay_policy_keywords<'py>(
-    py: Python<'py>,
-    kwargs: Option<Bound<'py, PyDict>>,
+    args: KeywordArguments<'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let args = KeywordArguments::read(
-        py,
-        "apply_typed_cursor_replay_policy",
-        kwargs,
-        (
-            &[
-                "start",
-                "end",
-                "cursor_start",
-                "cursor_type",
-                "lookback",
-                "backfill_duration",
-                "has_start_override",
-            ],
-            &[],
-        ),
-    )?;
     let start = args.value("start")?;
     let end = args.value("end")?;
     apply_typed_cursor_replay_policy(
@@ -221,30 +214,24 @@ pub(crate) fn required_scalar<'py>(
     session.scalar(&value)
 }
 
-#[pyfunction]
-#[pyo3(name = "compute_cursor_bounds", signature = (**kwargs))]
+const COMPUTE_CURSOR_BOUNDS_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "cursor_snapshot",
+        "cursor_type",
+        "cursor_start",
+        "lookback",
+        "backfill_duration",
+        "start_cursor_override",
+        "end_cursor_override",
+        "is_microbatch",
+    ],
+    &["cursor_grain", "maximum_start_policy"],
+);
+
+#[python_entry("compute_cursor_bounds", keywords = COMPUTE_CURSOR_BOUNDS_OPTIONS)]
 pub(crate) fn compute_cursor_bounds_keywords<'py>(
-    py: Python<'py>,
-    kwargs: Option<Bound<'py, PyDict>>,
+    args: KeywordArguments<'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let args = KeywordArguments::read(
-        py,
-        "compute_cursor_bounds",
-        kwargs,
-        (
-            &[
-                "cursor_snapshot",
-                "cursor_type",
-                "cursor_start",
-                "lookback",
-                "backfill_duration",
-                "start_cursor_override",
-                "end_cursor_override",
-                "is_microbatch",
-            ],
-            &["cursor_grain", "maximum_start_policy"],
-        ),
-    )?;
     compute_cursor_bounds(
         (
             args.value("cursor_snapshot")?,

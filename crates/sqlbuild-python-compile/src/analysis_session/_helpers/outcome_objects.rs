@@ -2,9 +2,9 @@
 
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
 use sqlbuild_python_base::positional_record;
+use sqlbuild_python_base::python_entry;
 
 use sqlbuild_python_base::boundary::models::Request;
 use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;
@@ -58,12 +58,10 @@ positional_record! {
 }
 
 /// The outcome at `position` of a finished session as `ModelSqlAnalysis`, for hand-built inputs.
-#[pyfunction]
-#[pyo3(name = "session_outcome_analysis", signature = (**request))]
+#[python_entry("session_outcome_analysis", request)]
 pub(crate) fn session_outcome_analysis_keywords<'py>(
-    request: Option<&Bound<'py, PyDict>>,
+    request: Request<'_, 'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let request = Request::new("session_outcome_analysis", request)?;
     session_outcome_analysis(
         &request.get("session")?,
         &request.get("position")?,

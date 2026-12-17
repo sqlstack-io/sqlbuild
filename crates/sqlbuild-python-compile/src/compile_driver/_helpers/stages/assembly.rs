@@ -1,5 +1,6 @@
 //! Planner-ready project assembly: diagnostics collection, the macro bridge and explicit references.
 
+use sqlbuild_python_base::python_entry;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
@@ -91,14 +92,11 @@ fn assembly_request(
 }
 
 /// Convert compile inputs into the planner-ready project view.
-#[pyfunction]
-#[pyo3(name = "assemble_project", signature = (**options))]
+#[python_entry("assemble_project", keywords = (&["inputs"], &OPTIONAL))]
 pub(crate) fn assemble_project_keywords<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    py: pyo3::Python<'py>,
+    arguments: KeywordArguments<'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let arguments: KeywordArguments<'py> =
-        KeywordArguments::read(py, "assemble_project", options, (&["inputs"], &OPTIONAL))?;
     assemble_project(py, assembly_request(&arguments, None)?)
 }
 

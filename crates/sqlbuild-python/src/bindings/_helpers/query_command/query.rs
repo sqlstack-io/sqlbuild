@@ -1,5 +1,6 @@
 //! `sqb query`: run ad hoc SQL on the project connection and print the rows.
 
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use std::time::Duration;
 
@@ -326,6 +327,7 @@ fn render(
 }
 
 /// Execute ad hoc SQL against the active project connection.
+#[python_entry("run_query_command", signature = (**options))]
 pub(crate) fn run_query_command(
     py: Python<'_>,
     options: Option<Bound<'_, PyDict>>,
@@ -357,12 +359,6 @@ pub(crate) fn run_query_command(
     )
 }
 
-/// Python entry for `run_query_command`.
-#[pyfunction]
-#[pyo3(name = "run_query_command", signature = (**options))]
-fn run_query_command_keywords(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> PyResult<i32> {
-    run_query_command(py, options)
-}
 /// Run `sql`, or the SQL in `query_file`, and print the rendered result.
 pub(crate) fn execute_query(
     project_dir: &Bound<'_, PyAny>,
@@ -402,7 +398,5 @@ fn render_query_result(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_query_command_keywords, module)?)?;
-    module.add_function(wrap_pyfunction!(render_query_result, module)?)?;
-    Ok(())
+    module.add_function(wrap_pyfunction!(render_query_result, module)?)
 }

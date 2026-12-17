@@ -12,23 +12,18 @@ use pyo3::types::PyDict;
 use pyo3::wrap_pyfunction;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::models::Dialect;
+use sqlbuild_python_base::python_entry;
+
+const BUILD_TEST_COMMAND_PLAN_OPTIONS: (&[&str], &[&str]) = (
+    &["project", "dialect", "scope", "relations"],
+    &["case_name"],
+);
 
 /// Project selected SQL tests from canonical static state.
-#[pyo3::pyfunction]
-#[pyo3(name = "build_test_command_plan", signature = (**kwargs))]
+#[python_entry("build_test_command_plan", keywords = BUILD_TEST_COMMAND_PLAN_OPTIONS)]
 fn build_test_command_plan_keywords<'py>(
-    py: pyo3::Python<'py>,
-    kwargs: Option<pyo3::Bound<'py, pyo3::types::PyDict>>,
+    args: KeywordArguments<'py>,
 ) -> pyo3::PyResult<pyo3::Bound<'py, pyo3::PyAny>> {
-    let args = sqlbuild_python_base::boundary::models::KeywordArguments::read(
-        py,
-        "build_test_command_plan",
-        kwargs,
-        (
-            &["project", "dialect", "scope", "relations"],
-            &["case_name"],
-        ),
-    )?;
     build_test_command_plan(
         (&args.value("project")?, &args.value("dialect")?),
         (&args.value("scope")?, &args.value("relations")?),
@@ -41,7 +36,6 @@ pub fn register_command_plans(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(resolve_static_command_scope, module)?)?;
     module.add_function(wrap_pyfunction!(resolve_static_relation_context, module)?)?;
     module.add_function(wrap_pyfunction!(build_audit_command_plan, module)?)?;
-    module.add_function(wrap_pyfunction!(build_test_command_plan_keywords, module)?)?;
     module.add_function(wrap_pyfunction!(build_seed_command_plan_binding, module)?)?;
     module.add_function(wrap_pyfunction!(read_selected_seed_fingerprints, module)?)
 }

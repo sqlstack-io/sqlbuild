@@ -1,5 +1,6 @@
 //! The combined dbt and SQLBuild graph, `sqb dbt` selector resolution and dbt selector terms.
 
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use std::collections::{HashMap, HashSet};
 
@@ -279,18 +280,10 @@ fn selection_result<'py>(py: Python<'py>, selection: DbtSelection) -> PyResult<B
 }
 
 /// Python entry for `resolve_dbt_interop_sqlbuild_selection`.
-#[pyfunction]
-#[pyo3(name = "resolve_dbt_interop_sqlbuild_selection", signature = (**options))]
+#[python_entry("resolve_dbt_interop_sqlbuild_selection", keywords = SELECTION_OPTIONS)]
 pub(crate) fn resolve_dbt_interop_sqlbuild_selection_keywords<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    arguments: KeywordArguments<'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let arguments: KeywordArguments<'py> = KeywordArguments::read(
-        py,
-        "resolve_dbt_interop_sqlbuild_selection",
-        options,
-        SELECTION_OPTIONS,
-    )?;
     resolve_dbt_interop_sqlbuild_selection(
         (arguments.value("project")?, &arguments.value("manifest")?),
         &arguments.value("graph")?,
@@ -339,9 +332,5 @@ fn dbt_fqn_selector_term(fqn: &Bound<'_, PyAny>, fallback: &str) -> PyResult<Str
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<DbtCombinedGraph>()?;
     module.add_function(wrap_pyfunction!(build_dbt_combined_graph, module)?)?;
-    module.add_function(wrap_pyfunction!(
-        resolve_dbt_interop_sqlbuild_selection_keywords,
-        module
-    )?)?;
     module.add_function(wrap_pyfunction!(dbt_fqn_selector_term, module)?)
 }

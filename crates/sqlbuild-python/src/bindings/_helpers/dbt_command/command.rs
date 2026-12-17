@@ -1,10 +1,10 @@
 //! `sqb dbt plan|run|build|debug`: dbt interop through the SQLBuild twin project.
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyInt};
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_core::dbt_command::main::dbt_output_options::dbt_output_options;
 use sqlbuild_core::dbt_command::models::DbtOutputOptions;
+use sqlbuild_python_base::python_entry;
 
 use crate::bindings::_helpers::dbt_command::auto_init::{args_tuple, ensure_twin_project};
 use crate::bindings::_helpers::dbt_command::debug::run_dbt_debug;
@@ -137,6 +137,7 @@ fn run_execution(
 }
 
 /// Execute one `sqb dbt` interop command.
+#[python_entry("run_dbt_command", signature = (**options))]
 pub(crate) fn run_dbt_command(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> PyResult<i32> {
     let arguments: KeywordArguments<'_> = KeywordArguments::read(
         py,
@@ -163,15 +164,4 @@ pub(crate) fn run_dbt_command(py: Python<'_>, options: Option<Bound<'_, PyDict>>
         DEBUG_COMMAND => run_dbt_debug(&project_dir, &args, no_color),
         _ => run_execution(&command, &project_dir, &args, no_color),
     }
-}
-
-/// Python entry for `run_dbt_command`.
-#[pyfunction]
-#[pyo3(name = "run_dbt_command", signature = (**options))]
-fn run_dbt_command_keywords(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> PyResult<i32> {
-    run_dbt_command(py, options)
-}
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_dbt_command_keywords, module)?)?;
-    Ok(())
 }

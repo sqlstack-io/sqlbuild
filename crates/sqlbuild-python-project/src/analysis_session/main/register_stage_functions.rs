@@ -10,14 +10,11 @@ use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyTuple};
 use pyo3::wrap_pyfunction;
 use sqlbuild_python_base::boundary::models::Request;
+use sqlbuild_python_base::python_entry;
 
 /// Register the stage functions functions and classes.
 pub fn register_stage_functions(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(infer_native_query_column_rows, module)?)?;
-    module.add_function(wrap_pyfunction!(
-        infer_native_query_columns_keywords,
-        module
-    )?)?;
     module.add_function(wrap_pyfunction!(
         infer_native_expression_source_shapes,
         module
@@ -27,12 +24,11 @@ pub fn register_stage_functions(module: &Bound<'_, PyModule>) -> PyResult<()> {
 }
 
 /// Each query's columns as `NativeQueryColumns`; a native internal failure raises.
-#[pyfunction]
-#[pyo3(name = "infer_native_query_columns", signature = (**request))]
+#[python_entry("infer_native_query_columns", request)]
 fn infer_native_query_columns_keywords<'py>(
-    request: Option<&Bound<'py, PyDict>>,
+    _py: pyo3::Python<'py>,
+    request: Request<'_, 'py>,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let request = Request::new("infer_native_query_columns", request)?;
     let empty: Bound<'py, PyAny> = PyDict::new(request.py()).into_any();
     let types: Bound<'py, PyAny> = or_empty(request.optional("column_types_by_table")?, &empty)?;
     let nullability: Bound<'py, PyAny> =

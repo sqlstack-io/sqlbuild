@@ -5,10 +5,10 @@ use crate::planner_warehouse::_helpers::inspection::snapshot::list_relations;
 use crate::planner_warehouse::models::PlannerReads;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
-use pyo3::types::PyDict as KeywordDict;
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
 use sqlbuild_model_config::config_values::models::ConfigNode;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_front::model_config::main::config::config_node_of::config_node_of;
@@ -142,28 +142,22 @@ pub(crate) fn list_source_candidates<'py>(
     tuple(reads.py(), source_candidates(reads, database, &entries)?)
 }
 
+const GET_SEMANTIC_SOURCE_COLUMNS_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "project",
+        "reads",
+        "source_read_map",
+        "columns",
+        "selected_keys",
+    ],
+    &[],
+);
+
 /// Reuse collected columns and inspect only selected, unresolved table sources.
-#[pyfunction]
-#[pyo3(name = "get_semantic_source_columns", signature = (**options))]
+#[python_entry("get_semantic_source_columns", keywords = GET_SEMANTIC_SOURCE_COLUMNS_OPTIONS)]
 pub(crate) fn semantic_source_columns_keywords<'py>(
-    py: pyo3::Python<'py>,
-    options: Option<Bound<'py, KeywordDict>>,
+    args: KeywordArguments<'py>,
 ) -> PyResult<Bound<'py, PyDict>> {
-    let args = KeywordArguments::read(
-        py,
-        "get_semantic_source_columns",
-        options,
-        (
-            &[
-                "project",
-                "reads",
-                "source_read_map",
-                "columns",
-                "selected_keys",
-            ],
-            &[],
-        ),
-    )?;
     semantic_source_columns(
         &args.value("project")?,
         args.value("reads")?,

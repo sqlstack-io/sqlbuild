@@ -1,5 +1,6 @@
 //! Run dbt with JSON logs and render SQLBuild-styled node rows and progress while it runs.
 
+use sqlbuild_python_base::python_entry;
 use std::io::{self, BufReader, PipeReader};
 use std::path::PathBuf;
 use std::process::Child;
@@ -8,13 +9,11 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::PyRuntimeError;
-use pyo3::prelude::{
-    Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::sync::MutexExt;
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
-use pyo3::{IntoPyObjectExt, pyfunction, wrap_pyfunction};
 use sqlbuild_core::dbt_events::main::format_dbt_active_nodes::format_dbt_active_nodes;
 use sqlbuild_core::dbt_process::main::dbt_process_returncode::dbt_process_returncode;
 use sqlbuild_core::dbt_process::main::read_dbt_output_line::read_dbt_output_line;
@@ -76,14 +75,10 @@ struct Output<'py> {
 }
 
 /// Run dbt and render SQLBuild-styled rows from JSON events; returns the exit code and results.
-#[pyfunction]
-#[pyo3(name = "execute_dbt_json_event_stream", signature = (**options))]
+#[python_entry("execute_dbt_json_event_stream", keywords = STREAM_OPTIONS)]
 pub(crate) fn execute_dbt_json_event_stream_keywords<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    arguments: KeywordArguments<'py>,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let arguments: KeywordArguments<'py> =
-        KeywordArguments::read(py, "execute_dbt_json_event_stream", options, STREAM_OPTIONS)?;
     execute_dbt_json_event_stream(
         (
             arguments.value("argv")?,
@@ -459,11 +454,4 @@ fn terminate(process_id: u32) {
         imported(py, "os", "kill")?.call1((process_id, signal))?;
         Ok(())
     });
-}
-
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(
-        execute_dbt_json_event_stream_keywords,
-        module
-    )?)
 }

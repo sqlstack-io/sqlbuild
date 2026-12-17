@@ -12,6 +12,7 @@ use sqlbuild_core::cli_text::models::{
     CliStyle, CompileTextReport, DiagnosticText, LineageNote, LocationText, ModelLine, RelatedText,
 };
 use sqlbuild_host::entries::models::UserCodeHost;
+use sqlbuild_python_base::python_entry;
 
 use crate::compile_command::_helpers::artifacts::surrogates::SurrogateText;
 use crate::compile_command::models::CompileTextOptions;
@@ -390,14 +391,10 @@ fn error_models<'py>(inputs: &ReportInputs<'py>) -> PyResult<Bound<'py, PySet>> 
 }
 
 /// `format_compile_text` for Python callers.
-#[pyfunction]
-#[pyo3(name = "format_compile_text", signature = (**options))]
+#[python_entry("format_compile_text", keywords = REPORT_OPTIONS)]
 pub(crate) fn format_compile_text_keywords<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    arguments: KeywordArguments<'py>,
 ) -> PyResult<Bound<'py, PyString>> {
-    let arguments: KeywordArguments<'py> =
-        KeywordArguments::read(py, "format_compile_text", options, REPORT_OPTIONS)?;
     text_report(
         &ReportInputs::read(&arguments)?,
         &CompileTextOptions {

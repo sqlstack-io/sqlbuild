@@ -1,5 +1,7 @@
 //! dbt execution decisions: merged argv, the counting `dbt ls`, failed models and the footer.
 
+use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::python_entry;
 use std::collections::HashMap;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
@@ -23,19 +25,10 @@ use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
 const MERGED_OPTIONS: (&[&str], &[&str]) = (&["command", "options", "routed_args", "plan"], &[]);
 
 /// Merge the original dbt selection with dbt models SQLBuild work requires; `None` without dbt work.
-#[pyo3::pyfunction]
-#[pyo3(name = "build_merged_dbt_execution_argv", signature = (**options))]
+#[python_entry("build_merged_dbt_execution_argv", keywords = MERGED_OPTIONS)]
 fn build_merged_dbt_execution_argv_keywords<'py>(
-    py: pyo3::Python<'py>,
-    options: Option<pyo3::Bound<'py, pyo3::types::PyDict>>,
+    arguments: KeywordArguments<'py>,
 ) -> pyo3::PyResult<Option<pyo3::Bound<'py, pyo3::types::PyTuple>>> {
-    let arguments: sqlbuild_python_base::boundary::models::KeywordArguments<'py> =
-        sqlbuild_python_base::boundary::models::KeywordArguments::read(
-            py,
-            "build_merged_dbt_execution_argv",
-            options,
-            MERGED_OPTIONS,
-        )?;
     build_merged_dbt_execution_argv(
         &arguments.value("plan")?,
         &arguments.value("routed_args")?,
@@ -129,10 +122,6 @@ pub(crate) fn render_dbt_execution_summary_footer(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(
-        build_merged_dbt_execution_argv_keywords,
-        module
-    )?)?;
     module.add_function(wrap_pyfunction!(dbt_execution_ls_argv, module)?)?;
     module.add_function(wrap_pyfunction!(build_failed_sqlbuild_model_names, module)?)?;
     module.add_function(wrap_pyfunction!(

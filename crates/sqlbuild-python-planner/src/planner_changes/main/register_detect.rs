@@ -5,35 +5,30 @@ use crate::planner_changes::_helpers::detect::schema_changes;
 use crate::planner_changes::main::detect_model_changes::detect_model_changes;
 use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult};
 use pyo3::wrap_pyfunction;
+use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::python_entry;
+
+const DETECT_MODEL_CHANGES_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "model",
+        "snapshot",
+        "sql_analysis_enabled",
+        "query_change_tracking",
+        "full_refresh",
+    ],
+    &[
+        "function_local_hashes",
+        "hook_version_hashes",
+        "expected_version_hash",
+        "expected_metadata_json",
+    ],
+);
 
 /// One model's change and backfill.
-#[pyo3::pyfunction]
-#[pyo3(name = "detect_model_changes", signature = (**options))]
+#[python_entry("detect_model_changes", keywords = DETECT_MODEL_CHANGES_OPTIONS)]
 fn detect_model_changes_keywords<'py>(
-    py: pyo3::Python<'py>,
-    options: Option<pyo3::Bound<'py, pyo3::types::PyDict>>,
+    arguments: KeywordArguments<'py>,
 ) -> pyo3::PyResult<pyo3::Bound<'py, pyo3::PyAny>> {
-    let arguments: sqlbuild_python_base::boundary::models::KeywordArguments<'py> =
-        sqlbuild_python_base::boundary::models::KeywordArguments::read(
-            py,
-            "detect_model_changes",
-            options,
-            (
-                &[
-                    "model",
-                    "snapshot",
-                    "sql_analysis_enabled",
-                    "query_change_tracking",
-                    "full_refresh",
-                ],
-                &[
-                    "function_local_hashes",
-                    "hook_version_hashes",
-                    "expected_version_hash",
-                    "expected_metadata_json",
-                ],
-            ),
-        )?;
     detect_model_changes(
         (&arguments.value("model")?, &arguments.value("snapshot")?),
         (
@@ -55,6 +50,5 @@ fn detect_model_changes_keywords<'py>(
 /// Register the detect functions and classes.
 pub fn register_detect(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(detect_changes_of, module)?)?;
-    module.add_function(wrap_pyfunction!(detect_model_changes_keywords, module)?)?;
     module.add_function(wrap_pyfunction!(schema_changes, module)?)
 }

@@ -90,15 +90,3 @@ pub(crate) fn build_source_load_map<'py>(
         upstream_deps.map(edges).transpose()?.as_deref(),
     )
 }
-
-/// `build_source_load_entries` for Python callers.
-#[pyfunction]
-#[pyo3(name = "build_source_load_entries", signature = (*, execution_order, selected_keys, source_map, is_reload))]
-pub(crate) fn build_source_load_entries_keywords<'py>(
-    execution_order: &Bound<'py, PyAny>,
-    selected_keys: &Bound<'py, PyAny>,
-    source_map: &Bound<'py, PyDict>,
-    is_reload: bool,
-) -> PyResult<Bound<'py, PyTuple>> {
-    build_source_load_entries(execution_order, selected_keys, source_map, is_reload)
-}

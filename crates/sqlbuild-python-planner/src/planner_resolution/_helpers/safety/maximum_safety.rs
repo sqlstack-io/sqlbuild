@@ -20,13 +20,12 @@ use pyo3::prelude::PyAnyMethods;
 use pyo3::prelude::PyErr;
 use pyo3::prelude::PyResult;
 use pyo3::prelude::Python;
-use pyo3::pyfunction;
-use pyo3::types::PyDict;
 use sqlbuild_cursor::algebra::main::compare::compare;
 use sqlbuild_cursor::algebra::main::floor_to_grain::floor_to_grain;
 use sqlbuild_cursor::planner::main::eligible_start::eligible_start;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
@@ -38,31 +37,25 @@ use sqlbuild_python_front::cursor::models::CursorSession;
 use sqlbuild_python_project::planner_phases::main::object::object;
 use std::cmp::Ordering;
 
-#[pyfunction]
-#[pyo3(name = "apply_maximum_start_policy", signature = (**kwargs))]
+const APPLY_MAXIMUM_START_POLICY_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "bounds",
+        "snapshot",
+        "cursor_type",
+        "cursor_grain",
+        "cursor_start",
+        "lookback",
+        "backfill_duration",
+        "policy",
+        "has_start_override",
+    ],
+    &[],
+);
+
+#[python_entry("apply_maximum_start_policy", keywords = APPLY_MAXIMUM_START_POLICY_OPTIONS)]
 pub(crate) fn apply_maximum_start_policy_keywords<'py>(
-    py: Python<'py>,
-    kwargs: Option<Bound<'py, PyDict>>,
+    args: KeywordArguments<'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let args = KeywordArguments::read(
-        py,
-        "apply_maximum_start_policy",
-        kwargs,
-        (
-            &[
-                "bounds",
-                "snapshot",
-                "cursor_type",
-                "cursor_grain",
-                "cursor_start",
-                "lookback",
-                "backfill_duration",
-                "policy",
-                "has_start_override",
-            ],
-            &[],
-        ),
-    )?;
     apply_maximum_start_policy(
         (args.value("bounds")?, args.value("snapshot")?),
         args.value("policy")?,

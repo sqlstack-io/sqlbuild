@@ -9,6 +9,7 @@ use sqlbuild_analysis::fingerprint_storage::main::create_table_sql::create_table
 use sqlbuild_analysis::fingerprint_storage::main::read_latest_sql::read_latest_sql;
 use sqlbuild_analysis::fingerprint_storage::main::relevant_read_sql::relevant_read_sql;
 use sqlbuild_analysis::fingerprint_storage::models::RelevantRead;
+use sqlbuild_python_base::python_entry;
 
 use sqlbuild_host::entries::models::AdapterHost;
 
@@ -376,12 +377,10 @@ fn unreadable_table(py: Python<'_>, qualified_name: &str, error: PyErr) -> PyErr
 }
 
 /// The latest fingerprint per node identity, read with the adapter-rendered latest-row SQL.
-#[pyfunction]
-#[pyo3(name = "read_latest_fingerprints", signature = (**request))]
-pub(crate) fn read_latest_fingerprints_keywords<'py>(
-    request: Option<&Bound<'py, PyDict>>,
+#[python_entry("read_latest_fingerprints", request)]
+fn read_latest_fingerprints_keywords<'py>(
+    request: Request<'_, 'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let request = Request::new(READ_LATEST, request)?;
     let database: Bound<'py, PyAny> = request.get("database")?;
     let schema: Bound<'py, PyAny> = request.get("schema")?;
     let present = |name: &str| -> PyResult<Option<Bound<'py, PyAny>>> {

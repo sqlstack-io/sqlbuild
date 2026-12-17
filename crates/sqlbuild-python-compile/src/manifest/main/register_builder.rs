@@ -3,24 +3,22 @@
 use crate::manifest::main::build_manifest::build_manifest;
 use crate::manifest::models::NativeManifest;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
-use pyo3::pyfunction;
-use pyo3::types::PyDict;
-use pyo3::wrap_pyfunction;
 use sqlbuild_python_base::boundary::models::Request;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_project::graph::main::project::native_graph_from_edges::native_graph_from_edges;
 use sqlbuild_python_project::graph::models::NativeProjectGraph;
 
 /// Register the builder functions and classes.
 pub fn register_builder(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(build_manifest_keywords, module)?)?;
     module.add_class::<NativeManifest>()
 }
 
 /// The manifest of `project` and the optional plan, over `graph` or `upstream_deps`/`downstream_deps`.
-#[pyfunction]
-#[pyo3(name = "build_manifest", signature = (**options))]
-fn build_manifest_keywords(options: Option<&Bound<'_, PyDict>>) -> PyResult<Py<NativeManifest>> {
-    let request = Request::new("build_manifest", options)?;
+#[python_entry("build_manifest", request)]
+fn build_manifest_keywords(
+    _py: pyo3::Python<'_>,
+    request: Request<'_, '_>,
+) -> PyResult<Py<NativeManifest>> {
     let py: Python<'_> = request.py();
     let project: Bound<'_, PyAny> = request.get("project")?;
     let plan_output: Bound<'_, PyAny> = request

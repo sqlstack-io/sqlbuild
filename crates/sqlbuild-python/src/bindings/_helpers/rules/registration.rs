@@ -30,9 +30,7 @@ use sqlbuild_python_compile::rules::main::rule::register_rule_api::register_rule
 use sqlbuild_python_compile::rules::main::rule::register_rule_cache::register_rule_cache;
 use sqlbuild_python_compile::rules::main::rule::register_rule_dispatch::register_rule_dispatch;
 use sqlbuild_python_compile::rules::main::rule::register_rule_run::register_rule_run;
-use sqlbuild_python_compile::rules::main::sql::register_fixture_formatting::register_fixture_formatting;
 use sqlbuild_python_compile::rules::main::sql::register_sql_document::register_sql_document;
-use sqlbuild_python_compile::rules::main::sql::register_sql_rules::register_sql_rules;
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     register_rule_api(module)?;
@@ -45,14 +43,12 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     register_evaluation(module)?;
     register_lint(module)?;
     register_lint_text(module)?;
-    register_fixture_formatting(module)?;
     register_lint_expansion(module)?;
     register_lint_sql_bodies(module)?;
     register_dsl_headers(module)?;
     register_custom_rule_evidence(module)?;
     register_rule_cache(module)?;
     register_rule_run(module)?;
-    register_sql_rules(module)?;
     register_early_sql_lint(module)?;
     register_custom_rule_cache(module)?;
     register_catalogue(module)?;

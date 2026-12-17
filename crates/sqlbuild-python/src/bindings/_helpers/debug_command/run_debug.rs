@@ -1,5 +1,6 @@
 //! `sqb debug`: report the runtime, resolved configuration and connection health.
 
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_front::contracts::models::ConnectionRole;
 use std::path::PathBuf;
 
@@ -8,7 +9,6 @@ use pyo3::prelude::{
     Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyString, PyTuple};
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::debug_report::main::debug_config_files::debug_config_files;
 use sqlbuild_core::debug_report::main::debug_configuration_lines::debug_configuration_lines;
@@ -465,6 +465,7 @@ fn build_report(
 }
 
 /// `sqb debug`: validate project config and the active connection; `1` when a check failed.
+#[python_entry("run_debug_command", signature = (**options))]
 pub(crate) fn run_debug_command(
     py: Python<'_>,
     options: Option<Bound<'_, PyDict>>,
@@ -483,12 +484,6 @@ pub(crate) fn run_debug_command(
     )
 }
 
-/// Python entry for `run_debug_command`.
-#[pyfunction]
-#[pyo3(name = "run_debug_command", signature = (**options))]
-fn run_debug_command_keywords(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> PyResult<i32> {
-    run_debug_command(py, options)
-}
 /// The switches of one `sqb debug` run.
 pub(crate) struct DebugFlags {
     pub(crate) no_color: bool,
@@ -547,8 +542,4 @@ pub(crate) fn debug_command(
         });
     }
     Ok(if report.success() { 0 } else { 1 })
-}
-
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_debug_command_keywords, module)?)
 }

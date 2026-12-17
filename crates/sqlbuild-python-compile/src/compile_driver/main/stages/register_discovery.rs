@@ -3,32 +3,27 @@
 use crate::compile_driver::_helpers::stages::discovery::build_discovered_project_inputs;
 use crate::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
 use crate::compile_driver::models::DiscoveryRequest;
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
-use pyo3::types::PyDict;
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult};
+use pyo3::wrap_pyfunction;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_front::discovery::models::SecretPolicy;
 
+const DISCOVER_PROJECT_INPUTS_OPTIONS: (&[&str], &[&str]) = (
+    &["project_dir"],
+    &[
+        "sql_analysis_enabled_override",
+        "extract_output_column_locations",
+        "secret_policy",
+    ],
+);
+
 /// Load all raw project inputs from disk before semantic resolution.
-#[pyfunction]
-#[pyo3(name = "discover_project_inputs", signature = (**options))]
+#[python_entry("discover_project_inputs", keywords = DISCOVER_PROJECT_INPUTS_OPTIONS)]
 fn discover_project_inputs_keywords<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    py: pyo3::Python<'py>,
+    arguments: KeywordArguments<'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let arguments: KeywordArguments<'py> = KeywordArguments::read(
-        py,
-        "discover_project_inputs",
-        options,
-        (
-            &["project_dir"],
-            &[
-                "sql_analysis_enabled_override",
-                "extract_output_column_locations",
-                "secret_policy",
-            ],
-        ),
-    )?;
     let request: DiscoveryRequest = DiscoveryRequest {
         project_dir: arguments.value("project_dir")?.extract()?,
         sql_analysis_enabled_override: {
@@ -52,6 +47,5 @@ fn discover_project_inputs_keywords<'py>(
 
 /// Register the discovery functions and classes.
 pub fn register_discovery(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(discover_project_inputs_keywords, module)?)?;
     module.add_function(wrap_pyfunction!(build_discovered_project_inputs, module)?)
 }

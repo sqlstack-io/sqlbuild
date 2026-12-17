@@ -1,5 +1,6 @@
 //! Build and evaluate the built-in rules request natively from compiled-project rows.
 
+use sqlbuild_python_base::python_entry;
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -9,7 +10,7 @@ use pyo3::exceptions::{PyOSError, PyTypeError, PyValueError};
 use pyo3::prelude::{
     Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
-use pyo3::types::{PyDict, PyStringMethods, PyTuple};
+use pyo3::types::{PyStringMethods, PyTuple};
 use pyo3::{
     FromPyObject, IntoPyObject, IntoPyObjectExt, pyclass, pyfunction, pymethods, wrap_pyfunction,
 };
@@ -121,12 +122,11 @@ impl NativeRulesRequest {
 }
 
 /// Build the built-in rules request natively from the compiled project's rows.
-#[pyfunction]
-#[pyo3(name = "build_rules_request", signature = (**options))]
+#[python_entry("build_rules_request", request)]
 pub(crate) fn build_rules_request_keywords(
-    options: Option<&Bound<'_, PyDict>>,
+    _py: pyo3::Python<'_>,
+    options: Request<'_, '_>,
 ) -> PyResult<NativeRulesRequest> {
-    let options = Request::new("build_rules_request", options)?;
     let read = || -> PyResult<_> {
         Ok((
             (
@@ -647,7 +647,6 @@ fn fault_identity(fault: &Fault) -> FaultIdentity {
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<NativeRulesRequest>()?;
-    module.add_function(wrap_pyfunction!(build_rules_request_keywords, module)?)?;
     module.add_function(wrap_pyfunction!(evaluate_rules_request, module)?)?;
     module.add_function(wrap_pyfunction!(finalize_rule_findings_rows, module)?)?;
     Ok(())

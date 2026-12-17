@@ -6,6 +6,7 @@ use pyo3::prelude::{
 use pyo3::types::{PyDict, PyTuple};
 use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_core::dbt_cli::main::dbt_debug_args::dbt_debug_args;
+use sqlbuild_python_base::python_entry;
 use std::time::Instant;
 
 use crate::bindings::_helpers::dbt_interop::cli::resolve_dbt_config;
@@ -309,13 +310,8 @@ pub(crate) fn plan_dbt_interop_from_project<'py>(
 }
 
 /// Run dbt debug using SQLBuild's resolved dbt configuration.
-#[pyfunction]
-#[pyo3(name = "debug_dbt_from_project", signature = (**options))]
-pub(crate) fn debug_dbt_from_project_keywords(
-    py: Python<'_>,
-    options: Option<Bound<'_, PyDict>>,
-) -> PyResult<i64> {
-    let args = KeywordArguments::read(py, "debug_dbt_from_project", options, DEBUG_OPTIONS)?;
+#[python_entry("debug_dbt_from_project", keywords = DEBUG_OPTIONS)]
+pub(crate) fn debug_dbt_from_project_keywords(args: KeywordArguments<'_>) -> PyResult<i64> {
     debug_dbt_from_project(
         &args.value("project_dir")?,
         (&args.value("dbt_runner")?, &args.value("dbt_executable")?),
@@ -382,5 +378,5 @@ pub(crate) fn debug_dbt_from_project(
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(execute_dbt_interop_from_project, module)?)?;
     module.add_function(wrap_pyfunction!(plan_dbt_interop_from_project, module)?)?;
-    module.add_function(wrap_pyfunction!(debug_dbt_from_project_keywords, module)?)
+    Ok(())
 }

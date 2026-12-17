@@ -1,10 +1,10 @@
 //! `sqb dag`: build the project graph and print its JSON or a one-line summary.
 
 use pyo3::exceptions::PyValueError;
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyDict;
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_core::query_command::main::render_dag_summary::render_dag_summary;
+use sqlbuild_python_base::python_entry;
 
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
 use crate::bindings::_helpers::query_command::project::{
@@ -26,6 +26,7 @@ fn array_length(document: &serde_json::Value, key: &str) -> PyResult<usize> {
 }
 
 /// Run one `sqb dag` invocation.
+#[python_entry("run_dag_command", signature = (**options))]
 pub(crate) fn run_dag_command<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
@@ -81,15 +82,4 @@ pub(crate) fn run_dag_command<'py>(
         .getattr("stdout")?
         .call_method1("write", (rendered,))?;
     Ok(0)
-}
-
-/// Python entry for `run_dag_command`.
-#[pyfunction]
-#[pyo3(name = "run_dag_command", signature = (**options))]
-fn run_dag_command_keywords(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> PyResult<i32> {
-    run_dag_command(py, options)
-}
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_dag_command_keywords, module)?)?;
-    Ok(())
 }

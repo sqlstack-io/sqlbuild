@@ -4,14 +4,14 @@ use crate::bindings::_helpers::dbt_interop::cli::parse_dbt_ls_json_lines;
 use crate::bindings::_helpers::dbt_interop::event_stream::execute_dbt_json_event_stream;
 use crate::bindings::_helpers::dbt_interop::execution::dbt_execution_ls_argv;
 use crate::bindings::_helpers::dbt_interop::runtime_results::{append_missing, result_ids};
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
-use pyo3::types::{PyDict, PyInt, PyString, PyTuple};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
+use pyo3::types::{PyInt, PyString, PyTuple};
 use sqlbuild_core::dbt_events::models::DbtRowPosition;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::build_progress::models::TransientStatusReporter;
 use sqlbuild_python_base::presentation_text::models::PythonCliStyle;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
@@ -102,13 +102,10 @@ fn progress(callback: &Bound<'_, PyAny>, message: &str) -> PyResult<()> {
 }
 
 /// Execute selected dbt work and backfill results absent from its JSON event stream.
-#[pyfunction]
-#[pyo3(name = "execute_dbt_commands", signature = (**options))]
+#[python_entry("execute_dbt_commands", keywords = OPTIONS)]
 pub(crate) fn execute_dbt_commands_keywords<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    arguments: KeywordArguments<'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let arguments = KeywordArguments::read(py, "execute_dbt_commands", options, OPTIONS)?;
     execute_dbt_commands(
         (
             arguments.value("runner")?,
@@ -265,8 +262,4 @@ pub(crate) fn execute_dbt_commands<'py>(
         RecordId::DbtCommandExecutionResult,
         &[("returncode", returncode), ("node_results", results)],
     )
-}
-
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(execute_dbt_commands_keywords, module)?)
 }

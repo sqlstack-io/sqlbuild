@@ -2,34 +2,19 @@
 
 use crate::plan_output::constants::CHANGED_KEY;
 use crate::plan_output::main::format_plan_json::format_plan_json;
-use pyo3::prelude::{Bound, PyAny, PyModule, PyModuleMethods, PyResult, Python};
-use pyo3::pyfunction;
-use pyo3::types::PyDict;
-use pyo3::wrap_pyfunction;
+use pyo3::prelude::{Bound, PyAny, PyResult};
 use sqlbuild_core::plan_display::constants::SYNCED_COPY_KEY;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::python_entry;
 
-/// Register the plan json functions and classes.
-pub fn register_plan_json(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(format_plan_json_keywords, module)?)
-}
+const FORMAT_PLAN_JSON_OPTIONS: (&[&str], &[&str]) = (
+    &["plan"],
+    &["python_plan_entries", SYNCED_COPY_KEY, CHANGED_KEY],
+);
 
 /// Python entry for `format_plan_json`; options not passed take their defaults.
-#[pyfunction]
-#[pyo3(name = "format_plan_json", signature = (**options))]
-fn format_plan_json_keywords(
-    py: Python<'_>,
-    options: Option<Bound<'_, PyDict>>,
-) -> PyResult<String> {
-    let arguments: KeywordArguments<'_> = KeywordArguments::read(
-        py,
-        "format_plan_json",
-        options,
-        (
-            &["plan"],
-            &["python_plan_entries", SYNCED_COPY_KEY, CHANGED_KEY],
-        ),
-    )?;
+#[python_entry("format_plan_json", keywords = FORMAT_PLAN_JSON_OPTIONS)]
+fn format_plan_json_keywords(arguments: KeywordArguments<'_>) -> PyResult<String> {
     let passed = |name: &str| -> PyResult<Option<Bound<'_, PyAny>>> {
         if arguments.passed(name)? {
             arguments.value(name).map(Some)

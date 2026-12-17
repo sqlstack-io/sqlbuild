@@ -1,32 +1,26 @@
 //! Register the future safety functions and classes.
 
 use crate::planner_resolution::_helpers::safety::future_safety::resolve_future_cursor_safety;
-use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult};
-use pyo3::wrap_pyfunction;
+use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::python_entry;
+
+const RESOLVE_FUTURE_CURSOR_SAFETY_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "bounds",
+        "cursor_type",
+        "cursor_grain",
+        "config",
+        "invocation_time",
+        "has_complete_override",
+    ],
+    &["input_evidence"],
+);
 
 /// `resolve_future_cursor_safety` for Python callers.
-#[pyo3::pyfunction]
-#[pyo3(name = "resolve_future_cursor_safety", signature = (**kwargs))]
+#[python_entry("resolve_future_cursor_safety", keywords = RESOLVE_FUTURE_CURSOR_SAFETY_OPTIONS)]
 fn resolve_future_cursor_safety_keywords<'py>(
-    py: pyo3::Python<'py>,
-    kwargs: Option<pyo3::Bound<'py, pyo3::types::PyDict>>,
+    args: KeywordArguments<'py>,
 ) -> pyo3::PyResult<pyo3::Bound<'py, pyo3::PyAny>> {
-    let args = sqlbuild_python_base::boundary::models::KeywordArguments::read(
-        py,
-        "resolve_future_cursor_safety",
-        kwargs,
-        (
-            &[
-                "bounds",
-                "cursor_type",
-                "cursor_grain",
-                "config",
-                "invocation_time",
-                "has_complete_override",
-            ],
-            &["input_evidence"],
-        ),
-    )?;
     resolve_future_cursor_safety(
         &args.value("bounds")?,
         (&args.value("cursor_type")?, &args.value("cursor_grain")?),
@@ -36,12 +30,4 @@ fn resolve_future_cursor_safety_keywords<'py>(
             &args.value("input_evidence")?,
         ),
     )
-}
-
-/// Register the future safety functions and classes.
-pub fn register_future_safety(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(
-        resolve_future_cursor_safety_keywords,
-        module
-    )?)
 }
