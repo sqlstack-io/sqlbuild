@@ -137,3 +137,25 @@ test('a plan that arrives while Run asks keeps the question open, as Run of the 
 		['source:raw_orders', 'success']
 	]);
 });
+
+test('the empty Plan page draws its starting points with its heading, and the job count fills in without moving them', async ({ page }) => {
+	// The job list is held back, so the page has only what it draws without reading.
+	let release!: () => void;
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route(/\/targets\/[^/]+\/jobs(\?.*)?$/, async (route) => {
+		await held;
+		await route.continue();
+	});
+	await page.goto(`${server.uiUrl}/plan`);
+	const heading = page.getByRole('heading', { name: 'Enter a command to plan' });
+	await expect(heading).toBeVisible({ timeout: 30_000 });
+	const starters = page.getByTestId('plan-starter');
+	await expect(starters).toHaveText([/Build what changed/, /Run a job\s*A job, whole or narrowed/, /Build a selection/, /Test a selection/]);
+	// Measured from the heading: a banner above the page, such as history syncing, moves both.
+	const below = async () => (await starters.nth(3).boundingBox())!.y - (await heading.boundingBox())!.y;
+	const before = await below();
+
+	release();
+	await expect(starters.nth(1)).toContainText(/One of \d+ jobs?, whole or narrowed/, { timeout: 30_000 });
+	expect(await below(), 'the rows stay where they were drawn').toBe(before);
+});

@@ -156,8 +156,6 @@
 		});
 	});
 	const jobList = createResource((client, scope) => client.listJobs(scope), ['jobs']);
-	/** The jobs and nodes the starting points are written from have arrived, so they are drawn together, all at once. */
-	const startersReady = $derived((jobList.data !== undefined || !!jobList.error) && (snapshotNodes.data !== undefined || !!snapshotNodes.error));
 	/** A job with a timestamp cursor, for the date range starting point: the first whose nodes have one. */
 	const datesJob = $derived.by(() => {
 		const timestamps = new Set((snapshotNodes.data ?? []).filter((n) => n.cursor === 'timestamp').map((n) => n.key));
@@ -1024,7 +1022,7 @@
 		<div class="stage">
 		<PageBody class={!!shown && (!!problem || !fresh || (planning && !!plan)) ? 'plan-main stale' : 'plan-main'} padding="14px 24px 40px" inner="flex min-h-full flex-col">
 			{#if blank}
-				<PlanEmpty ready={startersReady} jobCount={jobList.data?.length ?? 0} whole={wholeAsk} {datesJob} onstart={startFrom} onwhole={() => (wholeOk = true)} />
+				<PlanEmpty jobCount={jobList.data?.length ?? 0} whole={wholeAsk} {datesJob} onstart={startFrom} onwhole={() => (wholeOk = true)} />
 			{:else if refusalShown?.full}
 				<!-- `sqb` said more than a line: what it said, in place of the last plan. -->
 				<div class="no-plan" data-testid="plan-refused-body">
