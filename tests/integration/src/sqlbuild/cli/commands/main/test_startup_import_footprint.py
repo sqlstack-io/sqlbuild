@@ -26,6 +26,7 @@ WAREHOUSE_AND_INTEGRATION_MODULES: tuple[str, ...] = (
     "duckdb",
     "google.cloud.bigquery",
     "jinja2",
+    "mssql_python",
     "psycopg",
     "pyarrow",
     "pymssql",

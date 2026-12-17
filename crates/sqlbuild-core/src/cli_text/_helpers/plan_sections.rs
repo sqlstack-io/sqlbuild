@@ -19,7 +19,9 @@ use crate::cli_text::models::{
     PlanTextReport, PlanWarningText, ProviderUsageText, PythonPlanText, SchemaFindingText,
     SourceFreshnessText, SourceLoadPlanText,
 };
-use crate::constants::TABLE_LAYOUT_NOTE_CODE;
+use crate::constants::{
+    AUTOMATIC_START_CAPPED_CODE, FUTURE_CURSOR_CAPPED_CODE, TABLE_LAYOUT_NOTE_CODE,
+};
 use crate::plan_display::main::plan_summary_parts::plan_summary_parts;
 use crate::plan_display::models::PlanSummaryCounts;
 
@@ -907,6 +909,19 @@ pub(crate) fn warning_lines(report: &PlanTextReport) -> Vec<String> {
         .collect();
     lines.extend(diagnostic_section_lines(
         (&layouts, "Table layout", DiagnosticTone::Note),
+        &report.display,
+    ));
+    let caps_within_warn_after: Vec<&PlanWarningText> = report
+        .warnings
+        .iter()
+        .filter(|warning| {
+            warning.severity == INFO_SEVERITY_VALUE
+                && [FUTURE_CURSOR_CAPPED_CODE, AUTOMATIC_START_CAPPED_CODE]
+                    .contains(&warning.code.as_deref().unwrap_or_default())
+        })
+        .collect();
+    lines.extend(diagnostic_section_lines(
+        (&caps_within_warn_after, "Cursor caps", DiagnosticTone::Note),
         &report.display,
     ));
     lines

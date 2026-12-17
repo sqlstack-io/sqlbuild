@@ -13,6 +13,20 @@ from sqlbuild.adapter.contract.types import TablePromotionMode
 
 
 @dataclass(frozen=True)
+class SqlServerSessionTestCase:
+    description: str
+    sql: str
+    expected_error: str
+
+
+@dataclass(frozen=True)
+class SqlServerEncryptionTestCase:
+    description: str
+    config: dict[str, object]
+    expected_error: str
+
+
+@dataclass(frozen=True)
 class SqlServerSchemaIntrospectionTestCase:
     description: str
     table_name: str

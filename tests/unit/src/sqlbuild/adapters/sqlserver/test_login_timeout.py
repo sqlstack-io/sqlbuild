@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import pymssql
+import mssql_python
 import pytest
 
 from sqlbuild.adapters.sqlserver.classes.sqlserver_adapter import SqlServerAdapter
@@ -46,11 +46,15 @@ def test_given_a_connection_config_when_sql_server_connects_then_the_login_has_a
         received.update(options)
         return object()
 
-    monkeypatch.setattr(pymssql, "connect", connect)
+    monkeypatch.setattr(mssql_python, "connect", connect)
 
-    SqlServerAdapter().connect(dict(test_case.config))
+    SqlServerAdapter().connect({"username": "reader", **test_case.config})
 
-    assert received["login_timeout"] == test_case.expected_login_timeout
+    assert received["uid"] == "reader"
+    assert (
+        received["attrs_before"][mssql_python.SQL_ATTR_LOGIN_TIMEOUT]
+        == test_case.expected_login_timeout
+    )
 
 
 if __name__ == "__main__":

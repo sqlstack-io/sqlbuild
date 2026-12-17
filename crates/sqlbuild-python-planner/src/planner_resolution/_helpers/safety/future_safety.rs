@@ -66,10 +66,10 @@ pub(crate) fn resolve_future_cursor_safety<'py>(
         return Ok(bounds);
     }
     let session = CursorSession::new(py)?;
-    let grain = cursor_grain.clone();
-    let allowed_start = horizon(&session, &end, (&clock, &grain), &duration)?;
-    let grain = if grain.is_truthy()? {
-        session.grain(&grain)?.unwrap_or(Grain::Second)
+    let cursor_grain = cursor_grain.clone();
+    let allowed_start = horizon(&session, &end, (&clock, &cursor_grain), &duration)?;
+    let grain = if cursor_grain.is_truthy()? {
+        session.grain(&cursor_grain)?.unwrap_or(Grain::Second)
     } else {
         Grain::Second
     };
@@ -116,6 +116,20 @@ pub(crate) fn resolve_future_cursor_safety<'py>(
             ),
         ));
     }
+    let warn_after = native_field(&config, "warn_after")?;
+    let warns = if warn_after.is_none() {
+        true
+    } else {
+        let warn_start = horizon(
+            &session,
+            &end,
+            (&clock, &cursor_grain),
+            &safety_duration(&warn_after, true)?,
+        )?;
+        let warn_end = session.checked(next_boundary(&warn_start, Some(grain)))?;
+        session.checked(compare(&typed_start, &warn_start, &session))? == Ordering::Greater
+            || session.checked(compare(&typed_end, &warn_end, &session))? == Ordering::Greater
+    };
     let applied_end = if future_end {
         session.python_scalar(&allowed_end)?
     } else {
@@ -164,6 +178,8 @@ pub(crate) fn resolve_future_cursor_safety<'py>(
                 determining_field("cursor_column")?,
             ),
             ("inputs", evidence),
+            ("warn_after", warn_after),
+            ("warns", warns.into_pyobject(py)?.to_owned().into_any()),
         ],
     )?;
     replace(&bounds, &[("end", applied_end), ("future_safety", safety)])

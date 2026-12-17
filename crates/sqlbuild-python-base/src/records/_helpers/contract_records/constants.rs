@@ -298,6 +298,7 @@ const R_FUTURE_CURSORS_CONFIG: RecordSpec = RecordSpec {
             "action",
             FieldDefault::NativeMember(RecordId::FutureCursorAction, "ERROR"),
         ),
+        FieldSpec::new("warn_after", FieldDefault::None),
     ],
 };
 const R_START_CURSORS_CONFIG: RecordSpec = RecordSpec {
@@ -309,6 +310,7 @@ const R_START_CURSORS_CONFIG: RecordSpec = RecordSpec {
             "action",
             FieldDefault::NativeMember(RecordId::FutureCursorAction, "ERROR"),
         ),
+        FieldSpec::new("warn_after", FieldDefault::None),
     ],
 };
 const R_CURSORS_CONFIG: RecordSpec = RecordSpec {
@@ -369,6 +371,8 @@ const R_DEFAULTS_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("cursor_start_max_action", FieldDefault::None),
         FieldSpec::new("cursor_future_max_distance", FieldDefault::None),
         FieldSpec::new("cursor_future_action", FieldDefault::None),
+        FieldSpec::new("cursor_start_warn_after", FieldDefault::None),
+        FieldSpec::new("cursor_future_warn_after", FieldDefault::None),
         FieldSpec::new("lookback", FieldDefault::None),
         FieldSpec::new("batch_size", FieldDefault::None),
         FieldSpec::new("batch_concurrency", FieldDefault::None),

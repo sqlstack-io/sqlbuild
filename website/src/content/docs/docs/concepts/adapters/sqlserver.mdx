@@ -9,7 +9,7 @@ import Note from '../../../../../components/mintlify/Note.astro';
 The SQL Server adapter is in beta: builds, tests and plans work, but it has had less production use so far. Please [report issues](https://github.com/sqlstack-io/sqlbuild/issues).
 </Note>
 
-SQL Server requires the optional `pymssql` dependency:
+Install the SQL Server extra for Microsoft's `mssql-python` driver. It includes the driver binaries for macOS 15 or later, Linux x64 or ARM64 with glibc 2.28 or later, and Windows x64.
 
 ```bash
 pip install 'sqlbuild[sqlserver]'
@@ -27,10 +27,10 @@ adapter = "sqlserver"
 default_target = "dev"
 
 [connections.sqlserver]
-host = "localhost"
+host = "db.example.com"
 port = 1433
-user = "sa"
-password = "my_password"
+user = "analytics"
+password = "${ENV:MSSQL_PASSWORD}"
 database = "my_database"
 
 [targets.dev]
@@ -43,13 +43,17 @@ schema = "analytics_dev"
 |-------|-------------|
 | `host` | SQL Server hostname (default: `localhost`). Also accepts `server` as an alias. |
 | `port` | SQL Server port (default: `1433`) |
-| `user` | Database user (default: `sa`). Also accepts `username` as an alias. |
-| `password` | Database password |
+| `user` | Required database user. Also accepts `username` as an alias. |
+| `password` | Database password. Use an empty string for a blank password, not `null`. |
 | `database` | Database name (default: `master`). Also accepts `dbname` as an alias. |
 | `login_timeout` | Seconds a connection attempt waits before it fails (default: `30`) |
 | `table_index` | Index of new model tables whose `sqlserver (...)` block sets none: `clustered_columnstore` (default) or `heap`. See [Table layout](#table-layout). |
+| `encrypt` | `true` (default), `"on"` and `"required"` require TLS. `false` and `"off"` let the server decide whether to encrypt the session. |
+| `trust_server_certificate` | `false` (default) verifies the certificate for an encrypted connection. `true` skips verification. |
 
-SQLBuild passes these fields to `pymssql.connect()` ([pymssql documentation](https://pymssql.readthedocs.io/en/stable/ref/pymssql.html)). The target remains authoritative for database and schema qualification.
+Run `sqb debug` to check the TLS settings and test the connection. If certificate verification fails, check that `host` matches the certificate and that your system trusts its issuer. For a trusted local server with a self-signed certificate, set `trust_server_certificate = true` and leave encryption on. This keeps traffic encrypted but does not verify the server's identity.
+
+When SQLBuild uses `mssql-python` first, it disables pooling for the process so closing a connection logs out. If your application already configured or used the driver, SQLBuild keeps your pooling settings.
 
 SQL Server supports schema-only, full-row, and bounded `sqb diff` comparisons.
 
@@ -140,8 +144,8 @@ Details:
 adapter = "sqlserver"
 
 [connections.sqlserver]
-host = "localhost"
-user = "sa"
+host = "db.example.com"
+user = "analytics"
 password = "${ENV:MSSQL_PASSWORD}"
 database = "analytics"
 

@@ -162,6 +162,18 @@ _RUN_ID: str = "run-7"
             expected_sent=(("pg_stat_activity", 0),),
         ),
         RunStatementsCancellationTestCase(
+            description="sql server cannot confirm a run whose program name is truncated",
+            adapter=SqlServerAdapter(),
+            principal="etl",
+            run_id="r" * 107,
+            answers=(),
+            expected=RunStatementsCancellation(
+                confirmed=False,
+                reason="Cannot identify SQL Server sessions uniquely: the run ID is too long.",
+            ),
+            expected_sent=(("dm_exec_sessions", 0),),
+        ),
+        RunStatementsCancellationTestCase(
             description="sql server ends the run's sessions once it can see every session",
             adapter=SqlServerAdapter(),
             principal="etl",
@@ -170,7 +182,7 @@ _RUN_ID: str = "run-7"
                 ("dm_exec_sessions", (((55,),), ())),
             ),
             expected=RunStatementsCancellation(confirmed=True, cancelled=1),
-            expected_sent=(("program_name = N'sqlbuild-run-7'", 2), ("KILL 55", 1)),
+            expected_sent=(("program_name = N'MSSQL-Python|sqlbuild-run-7'", 2), ("KILL 55", 1)),
         ),
         RunStatementsCancellationTestCase(
             description="sql server without VIEW SERVER STATE fails closed instead of seeing none",
@@ -591,7 +603,7 @@ def test_given_a_failing_warehouse_query_when_cancelling_then_fails_closed(
             expected_result=RunStatementsCancellation(
                 confirmed=False,
                 reason=(
-                    "can't confirm run run-7's SQL Server sessions stopped: (6102, 'KILL failed')"
+                    "can't confirm run run-7's SQL Server sessions stopped: Driver Error: KILL failed"
                 ),
             ),
         ),
@@ -601,7 +613,7 @@ def test_given_a_failing_warehouse_query_when_cancelling_then_fails_closed(
 def test_given_a_kill_error_when_sql_server_cancels_then_only_an_ended_session_counts(
     test_case: SqlServerKillErrorTestCase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import pymssql
+    import mssql_python
 
     adapter: SqlServerAdapter = SqlServerAdapter()
     warehouse: ScriptedWarehouse = ScriptedWarehouse(
@@ -610,7 +622,9 @@ def test_given_a_kill_error_when_sql_server_cancels_then_only_an_ended_session_c
 
     def execute(*, connection: object, sql: str) -> None:
         del connection
-        error: Exception = pymssql.OperationalError(test_case.error_number, "KILL failed")
+        error: Exception = mssql_python.OperationalError(
+            "KILL failed", "", native_error=test_case.error_number
+        )
         raise SqlStatementExecutionError(sql=sql, error=error)
 
     monkeypatch.setattr(adapter, "query", warehouse.query)

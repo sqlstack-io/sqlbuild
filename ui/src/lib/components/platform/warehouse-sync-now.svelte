@@ -22,7 +22,14 @@
 	let refused = $state<{ at: number; cause: string } | null>(null);
 	const last = $derived(sync.data ?? null);
 	const status = $derived(syncNowState(last, requested, app.now));
-	const summary = $derived(last?.completed ? `\nLast full sync: ${last.completed.kinds} kinds, ${groupedCount(last.completed.rows)} rows in ${(last.completed.elapsedMs / 1000).toFixed(1)} s.` : '');
+	// Older reports age out; the server still knows when the newest full sync finished, without its details.
+	const summary = $derived(
+		last?.completed
+			? `\nLast full sync: ${last.completed.kinds} kinds, ${groupedCount(last.completed.rows)} rows in ${(last.completed.elapsedMs / 1000).toFixed(1)} s.`
+			: last?.completedAt
+				? `\nLast full sync: ${formatStamp(last.completedAt)}.`
+				: ''
+	);
 	const words = $derived.by((): ActionWords => {
 		if (refused && !requesting) return { tone: 'failed', label: `couldn’t request · ${formatAgo(new Date(refused.at).toISOString(), Math.max(app.now, refused.at))}`, title: refused.cause };
 		// copy-allow: the product owner's wording for a sync waiting on a failed connection check

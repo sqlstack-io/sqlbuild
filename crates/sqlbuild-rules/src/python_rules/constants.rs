@@ -1529,13 +1529,14 @@ pub(crate) const EXTERNAL_CALLS: [&str; 51] = [
 /// Call prefixes that replace the process or spawn another, such as `os.execv` and `os.spawnl`.
 pub(crate) const EXTERNAL_CALL_PREFIXES: [&str; 2] = ["os.exec", "os.spawn"];
 /// Driver packages whose `connect` or `create_pool` opens a database or remote session.
-pub(crate) const CONNECTING_PACKAGES: [&str; 17] = [
+pub(crate) const CONNECTING_PACKAGES: [&str; 18] = [
     "asyncpg",
     "asyncssh",
     "clickhouse_driver",
     "cx_Oracle",
     "databricks",
     "duckdb",
+    "mssql_python",
     "oracledb",
     "psycopg",
     "psycopg2",

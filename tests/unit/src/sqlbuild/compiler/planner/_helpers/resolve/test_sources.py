@@ -478,7 +478,7 @@ def test_given_reserved_source_column_when_resolving_then_quotes_contract_projec
             source_warehouse_columns=_ENFORCED_WAREHOUSE_COLUMNS,
             expected_sql=(
                 "SELECT * FROM (SELECT [amount], "
-                "CAST([order_id] AS VARCHAR) AS [order_id], "
+                "CAST([order_id] AS NVARCHAR(MAX)) AS [order_id], "
                 "CAST([status] AS INTEGER) AS [status] "
                 "FROM raw.public.orders) AS __sqb_source_raw_orders WHERE status = 1"
             ),
@@ -491,7 +491,7 @@ def test_given_reserved_source_column_when_resolving_then_quotes_contract_projec
             source_warehouse_columns=_ENFORCED_WAREHOUSE_COLUMNS,
             expected_sql=(
                 "SELECT o.order_id FROM (SELECT [amount], "
-                "CAST([order_id] AS VARCHAR) AS [order_id], "
+                "CAST([order_id] AS NVARCHAR(MAX)) AS [order_id], "
                 "CAST([status] AS INTEGER) AS [status] "
                 "FROM raw.public.orders) AS o WHERE o.status = 1"
             ),
@@ -504,7 +504,7 @@ def test_given_reserved_source_column_when_resolving_then_quotes_contract_projec
             source_warehouse_columns=_ENFORCED_WAREHOUSE_COLUMNS,
             expected_sql=(
                 "SELECT o.order_id FROM (SELECT [amount], "
-                "CAST([order_id] AS VARCHAR) AS [order_id], "
+                "CAST([order_id] AS NVARCHAR(MAX)) AS [order_id], "
                 "CAST([status] AS INTEGER) AS [status] "
                 "FROM raw.public.orders) AS o WHERE o.status = 1"
             ),
@@ -536,7 +536,7 @@ def test_given_reserved_source_column_when_resolving_then_quotes_contract_projec
             },
             expected_sql=(
                 "SELECT o.order_id, c.customer_id FROM (SELECT [amount], "
-                "CAST([order_id] AS VARCHAR) AS [order_id], "
+                "CAST([order_id] AS NVARCHAR(MAX)) AS [order_id], "
                 "CAST([status] AS INTEGER) AS [status] FROM raw.public.orders) AS o "
                 "JOIN (SELECT [email], CAST([customer_id] AS INTEGER) AS [customer_id] "
                 "FROM raw.public.customers) AS c ON o.customer_id = c.customer_id"

@@ -1,4 +1,5 @@
 pub mod config_str;
+pub mod cursor_cap_notes;
 pub mod cursor_safety_configs;
 pub mod empty_cursor_inputs;
 pub mod microbatch_range;

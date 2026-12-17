@@ -41,6 +41,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.model_migrations.helpers i
     order_ids,
     plan_json,
     query,
+    refuse_grant_read,
     relation_names,
     rename_model,
     run_sqb,
@@ -320,6 +321,59 @@ def test_given_destination_with_build_history_when_building_then_conflict_until_
     assert conflict.output.count("error[M103]") == 1
     assert "Errors (1)\n└── stg_customer_orders\n    └── migration conflict:" in conflict.output
     assert preserved == (1, 2)
+    assert (
+        order_ids(project_dir=tmp_path, relation=f"main.{DESTINATION_MODEL}")
+        == test_case.expected_destination_ids
+    )
+    assert migration_events(project_dir=tmp_path) == test_case.expected_events
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        MigrationOutcomeTestCase(
+            description="a forced replace whose grants cannot be read stops with their advice",
+            expected_decisions=("forced_replace",),
+            expected_destination_ids=(1, 2),
+            expected_output_fragment="error[R007]",
+            expected_reason="grant the build's role the privileges to read and grant access",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_destination_grants_unreadable_when_forced_migration_replaces_it_then_it_stops(
+    test_case: MigrationOutcomeTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    write_project(
+        project_dir=tmp_path,
+        models={
+            ORIGIN_MODEL: incremental_orders_sql(),
+            DESTINATION_MODEL: incremental_orders_sql(
+                select_sql=(
+                    'SELECT order_id, order_date, amount_cents FROM __source("raw_orders") '
+                    "WHERE order_id <= 2"
+                )
+            ),
+        },
+    )
+    load_raw_orders(project_dir=tmp_path, first_day=1, last_day=5)
+    _ = build_ok(project_dir=tmp_path, capsys=capsys)
+    rename_model(
+        project_dir=tmp_path, name=DESTINATION_MODEL, migrate_from=ORIGIN_MODEL, migrate_force=True
+    )
+    forced_plan: dict[str, Any] = plan_json(project_dir=tmp_path, capsys=capsys)
+    refuse_grant_read(monkeypatch)
+
+    refused: CliRun = build(project_dir=tmp_path, capsys=capsys)
+
+    assert migration_decisions(forced_plan) == test_case.expected_decisions
+    assert refused.exit_code == 1
+    assert test_case.expected_output_fragment in refused.output
+    assert "M106" not in refused.output
+    assert test_case.expected_reason in " ".join(refused.output.split())
     assert (
         order_ids(project_dir=tmp_path, relation=f"main.{DESTINATION_MODEL}")
         == test_case.expected_destination_ids

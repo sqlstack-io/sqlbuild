@@ -195,6 +195,8 @@ def test_given_maximum_start_cap_when_formatting_plan_json_then_physical_evidenc
         "effective_start": "2026-08-30T00:00:00",
         "maximum_allowed_start": "2026-09-01",
         "input": {"relation": "analytics.events", "cursor_column": "event_at"},
+        "warn_after": None,
+        "warns": True,
     }
 
 
