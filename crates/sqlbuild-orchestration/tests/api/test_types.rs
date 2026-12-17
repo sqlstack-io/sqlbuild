@@ -625,6 +625,11 @@ pub(crate) struct ListingPlanTestCase {
     pub(crate) expected_full_scans: &'static [&'static str],
 }
 
+pub(crate) struct SelectionVariablesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+}
+
 pub(crate) struct ProvidersTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

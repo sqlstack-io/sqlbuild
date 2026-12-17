@@ -729,6 +729,46 @@ def test_given_project_providers_when_publishing_then_they_are_a_snapshot_docume
     assert "fulfillment.example.com" not in published
 
 
+def test_given_project_variables_when_publishing_then_the_target_values_and_readers_are_a_snapshot_document(
+    tmp_path: Path,
+) -> None:
+    write_files(
+        project_dir=tmp_path,
+        files={
+            "sqlbuild_project.toml": (
+                'name = "orders"\nadapter = "duckdb"\ndefault_target = "development"\n\n'
+                '[targets.development]\nschema = "main"\n\n[targets.development.vars]\nregion = "us"\n\n'
+                '[targets.production]\nschema = "prod"\n\n[targets.production.vars]\nregion = "apac"\n\n'
+                '[vars]\nregion = "eu"\n\n[vars.lookback_days]\ndefault = 3\n'
+                'description = "Days of orders to reload."\nallowed = [3, 7]\n'
+            ),
+            "sql/models/orders.sql": (
+                "MODEL (description 'Orders.');\n\n"
+                "SELECT '@@region' AS region, @@lookback_days AS lookback_days\n"
+            ),
+            "sql/models/customers.sql": "MODEL (description 'Customers.');\n\nSELECT 1 AS customer_id\n",
+        },
+    )
+    discovered: DiscoveredProjectInputs = discover_project_inputs(project_dir=tmp_path)
+    project: CompiledProjectView = build_compiled_project(
+        discovered_inputs=discovered,
+        adapter=DuckDbAdapter(),
+        resolved_connection={"database": "warehouse", "schema": "main"},
+    )
+    published: str = build_orchestration_snapshot(
+        project, json.dumps(METADATA), tmp_path, discovered_inputs=discovered
+    ).to_json()
+    assert json.loads(published)["documents"]["variables"] == {
+        "values": {"lookback_days": 3, "region": "eu"},
+        "declarations": {
+            "lookback_days": {"description": "Days of orders to reload.", "allowed": [3, 7]}
+        },
+        "target_values": {"region": "us"},
+        "readers": {"lookback_days": ["model:orders"], "region": ["model:orders"]},
+        "python_readers": [],
+    }
+
+
 @pytest.mark.parametrize(
     "test_case",
     [

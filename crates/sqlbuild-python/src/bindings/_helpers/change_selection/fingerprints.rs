@@ -18,7 +18,7 @@ use sqlbuild_python_base::records::models::NativeRecord;
 /// Fields that document a definition without changing what it does.
 const DOCUMENTATION_FIELDS: [&str; 2] = ["description", "location"];
 /// Python source that mentions this can read project variables through `ctx.vars`.
-const VARS_ATTRIBUTE: &str = "vars";
+pub(crate) const VARS_ATTRIBUTE: &str = "vars";
 const VARIABLE_SIGIL: &str = "@@";
 const ENVIRONMENT_VARIABLE: &str = "ENV";
 /// How SQL and configuration read an environment variable.
@@ -218,7 +218,7 @@ impl Fingerprinting {
 }
 
 /// Names of the project variables `text` reads with `@@name`, without runtime `@@@` and `@@ENV:`.
-fn referenced_vars(text: &str) -> BTreeSet<String> {
+pub(crate) fn referenced_vars(text: &str) -> BTreeSet<String> {
     let mut names: BTreeSet<String> = BTreeSet::new();
     let mut rest: &str = text;
     while let Some(index) = rest.find(VARIABLE_SIGIL) {

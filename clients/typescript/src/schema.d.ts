@@ -1385,6 +1385,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/selection/variables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readSelectionVariables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/selection/vocabulary": {
         parameters: {
             query?: never;
@@ -3516,6 +3532,11 @@ export interface components {
             select?: string[];
             target: string;
             window?: null | components["schemas"]["RunWindow"];
+        };
+        /** @description A job's own value for a variable. */
+        JobVariableValue: {
+            job: string;
+            value: unknown;
         };
         LineageColumn: {
             data_type?: string | null;
@@ -6382,6 +6403,37 @@ export interface components {
             type: string;
             /** @description The value the part names, without its type prefix or `+` markers, such as `finanse`. */
             value: string;
+        };
+        /**
+         * @description One variable: what declares it, each value set for it, and the SQL nodes that read it. A value is `"[REDACTED]"`
+         *     for a reader without view.sql on every current node of the target; names show to every reader.
+         */
+        SelectionVariable: {
+            /** @description The only values it takes, when its declaration lists them. */
+            allowed?: unknown[] | null;
+            /** @description The project's `[vars]` names it; false for one only a target or job sets, or SQL reads. */
+            declared: boolean;
+            description?: string | null;
+            /** @description The jobs whose settings set it. */
+            jobs: components["schemas"]["JobVariableValue"][];
+            name: string;
+            project_default?: unknown;
+            /** @description SQL nodes that read `@@name`. */
+            read_by: number;
+            /** @description Its value on this target, which overrides the project's. */
+            target_value?: unknown;
+        };
+        /** @description The project's variables on a target, as the Plan page offers them after `--vars`. */
+        SelectionVariables: {
+            /** @description Python nodes that may read any variable through `ctx.vars`. */
+            any_readers: number;
+            /**
+             * Format: uuid
+             * @description The publication described; `None` before the first one.
+             */
+            snapshot_id?: string | null;
+            /** @description By name. */
+            variables: components["schemas"]["SelectionVariable"][];
         };
         /** @description The values each selector type takes in the current publication, with how many nodes each one selects. */
         SelectionVocabulary: {
@@ -11577,6 +11629,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PastRunsRead"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    readSelectionVariables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project's variables on the target, with values for a reader who holds view.sql */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionVariables"];
                 };
             };
             /** @description Session rejected */

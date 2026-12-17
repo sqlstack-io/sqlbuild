@@ -11,9 +11,11 @@ use crate::api::errors::ApiError;
 use crate::credentials::models::{AuditContext, AuthenticatedPerson, DefaultRole};
 use crate::runs::main::requests::evaluate_selection::evaluate_selection;
 use crate::runs::main::requests::read_person_past_runs::read_person_past_runs;
+use crate::runs::main::requests::read_selection_variables::read_selection_variables;
 use crate::runs::main::requests::read_selection_vocabulary::read_selection_vocabulary;
 use crate::runs::models::{
-    PastRunsQuery, PastRunsRead, SelectionEvaluation, SelectionQuery, SelectionVocabulary,
+    PastRunsQuery, PastRunsRead, SelectionEvaluation, SelectionQuery, SelectionVariables,
+    SelectionVocabulary,
 };
 use crate::runs::types::CommandPlanner;
 use crate::store::models::ControlStore;
@@ -68,6 +70,29 @@ pub(crate) async fn vocabulary(
         read_selection_vocabulary(
             &store,
             (planner.as_ref(), (&context, principal)),
+            (location_id, &target),
+            default_role,
+        )
+        .await?,
+    ))
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/selection/variables",
+    operation_id = "readSelectionVariables",
+    params(("location_id" = Uuid, Path), ("target" = String, Path)),
+    responses((status = 200, body = SelectionVariables, description = "The project's variables on the target, with values for a reader who holds view.sql"),
+        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody)),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn variables(
+    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+    Path((location_id, target)): Path<(Uuid, String)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+    Extension(default_role): Extension<DefaultRole>,
+) -> Result<Json<SelectionVariables>, ApiError> {
+    Ok(Json(
+        read_selection_variables(
+            &store,
+            (&context, principal),
             (location_id, &target),
             default_role,
         )
