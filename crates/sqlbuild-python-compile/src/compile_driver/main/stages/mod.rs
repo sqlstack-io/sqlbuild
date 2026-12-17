@@ -7,7 +7,6 @@ pub mod elapsed_ms;
 pub mod gather_deferred_relations;
 pub mod monotonic;
 pub mod record_analysis_cache_metrics;
-pub mod register_analysis;
 pub mod register_analysis_cache;
 pub mod register_assembly;
 pub mod register_command;

@@ -7,7 +7,6 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyBool, PyString, PyTuple};
 
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
@@ -18,6 +17,7 @@ use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_command::main::artifacts::planning_diagnostics::planning_diagnostics;
 use sqlbuild_python_compile::compile_command::models::Prepared;
 use sqlbuild_python_compile::compile_driver::main::stages::analyze_compile_project::analyze_compile_project;
+use sqlbuild_python_compile::compile_driver::models::AnalysisOptions;
 
 const DEFAULT_ERROR_CODE: &str = "E001";
 
@@ -121,31 +121,18 @@ fn analyzed<'py>(
         RecordId::CompileAnalysisSelection,
         &[("no_cache", PyBool::new(py, no_cache).to_owned().into_any())],
     )?;
-    analyze_compile_project(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("project_dir", project_dir.into_pyobject(py)?.into_any()),
-                (
-                    "no_sql_validation",
-                    PyBool::new(py, false).to_owned().into_any(),
-                ),
-                ("selected_target", py.None().into_bound(py)),
-                (
-                    "lineage_mode",
-                    enum_member(py, RecordId::CompileLineageMode, "NONE")?,
-                ),
-                ("cli_vars", py.None().into_bound(py)),
-                (
-                    "profile_flags",
-                    new_record(py, RecordId::CompileProfileFlags, (), None)?,
-                ),
-                ("analysis_selection", selection),
-                ("status", py.None().into_bound(py)),
-            ],
-        )?),
-    )
+    analyze_compile_project(AnalysisOptions {
+        project_dir: project_dir.into_pyobject(py)?.into_any(),
+        no_sql_validation: PyBool::new(py, false).to_owned().into_any(),
+        selected_target: py.None().into_bound(py),
+        lineage_mode: enum_member(py, RecordId::CompileLineageMode, "NONE")?,
+        cli_vars: py.None().into_bound(py),
+        profile_flags: new_record(py, RecordId::CompileProfileFlags, (), None)?,
+        analysis_selection: selection,
+        status: py.None().into_bound(py),
+        prepared_artifacts: py.None().into_bound(py),
+        verbose: false,
+    })
 }
 
 /// Compile a project the way `sqb compile` does and collect every error.

@@ -652,7 +652,6 @@ pub enum ErrorId {
 /// A native function, class or value native code reaches through the module.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NativeAttr {
-    AnalyzeCompileProject,
     ApplyMaximumStartPolicy,
     ApplyTypedCursorReplayPolicy,
     AssembleProject,
@@ -838,7 +837,6 @@ pub enum NativeAttr {
     PublicDeclarationIndexes,
     ReadCostRun,
     ReadLatestFingerprints,
-    ReadOldNameViewHistories,
     ReadSelectedSeedFingerprints,
     ReadsOutsideTargetLineage,
     RecordTemplateReads,

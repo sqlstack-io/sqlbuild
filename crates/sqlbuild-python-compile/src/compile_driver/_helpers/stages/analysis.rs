@@ -3,6 +3,7 @@
 use crate::compile_driver::_helpers::setup::pipeline::COMPILE_PHASE;
 use crate::compile_driver::_helpers::setup::project::compiled_project_graph;
 use crate::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use crate::compile_driver::models::AnalysisOptions;
 use crate::compile_driver::models::CompiledProjectRequest;
 use crate::compile_driver::models::DiscoveryRequest;
 use crate::lineage::main::build_project_column_lineage::build_project_column_lineage;
@@ -17,7 +18,7 @@ use crate::rules::models::EarlySqlLint;
 use crate::rules::models::RuleRunRequest;
 use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::types::{PyBool, PyDict, PyDictMethods, PyString, PyTuple, PyTupleMethods};
+use pyo3::types::{PyBool, PyString, PyTuple, PyTupleMethods};
 use sqlbuild_analysis::graph::constants::PLANNER_DEFAULT_CODE;
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
@@ -103,49 +104,7 @@ fn elapsed_ms(start: Instant) -> u64 {
     (start.elapsed().as_secs_f64() * 1000.0) as u64
 }
 
-/// The compile command's options, read by keyword as Python's signature named them.
-struct AnalysisOptions<'py> {
-    project_dir: Bound<'py, PyAny>,
-    no_sql_validation: Bound<'py, PyAny>,
-    selected_target: Bound<'py, PyAny>,
-    lineage_mode: Bound<'py, PyAny>,
-    cli_vars: Bound<'py, PyAny>,
-    profile_flags: Bound<'py, PyAny>,
-    analysis_selection: Bound<'py, PyAny>,
-    status: Bound<'py, PyAny>,
-    prepared_artifacts: Bound<'py, PyAny>,
-    /// Whether `--verbose` asked for the slowest rules and the built-in stages.
-    verbose: bool,
-}
-
 impl<'py> AnalysisOptions<'py> {
-    fn read(py: Python<'py>, options: &Bound<'py, PyDict>) -> PyResult<Self> {
-        let required = |name: &str| -> PyResult<Bound<'py, PyAny>> {
-            options.get_item(name)?.ok_or_else(|| {
-                pyo3::exceptions::PyTypeError::new_err(format!(
-                    "analyze_compile_project() missing 1 required keyword-only argument: '{name}'"
-                ))
-            })
-        };
-        Ok(Self {
-            project_dir: required("project_dir")?,
-            no_sql_validation: required("no_sql_validation")?,
-            selected_target: required("selected_target")?,
-            lineage_mode: required("lineage_mode")?,
-            cli_vars: required("cli_vars")?,
-            profile_flags: required("profile_flags")?,
-            analysis_selection: required("analysis_selection")?,
-            status: required("status")?,
-            prepared_artifacts: options
-                .get_item("prepared_artifacts")?
-                .unwrap_or_else(|| py.None().into_bound(py)),
-            verbose: match options.get_item("verbose")? {
-                Some(verbose) => verbose.is_truthy()?,
-                None => false,
-            },
-        })
-    }
-
     /// Whether `--no-cache` asked this compile to bypass its caches, the Rules cache included.
     fn no_cache(&self) -> PyResult<bool> {
         native_field(&self.analysis_selection, "no_cache")?.is_truthy()
@@ -162,12 +121,9 @@ fn any_error(diagnostics: &Bound<'_, PyAny>) -> PyResult<bool> {
     Ok(false)
 }
 
-/// `analyze_compile_project` with its keyword options.
-pub(crate) fn analyze<'py>(
-    py: Python<'py>,
-    options: &Bound<'py, PyDict>,
-) -> PyResult<Bound<'py, PyAny>> {
-    let options: AnalysisOptions<'py> = AnalysisOptions::read(py, options)?;
+/// Discover, compile and validate the project into one `CompileAnalysis`.
+pub(crate) fn analyze<'py>(options: AnalysisOptions<'py>) -> PyResult<Bound<'py, PyAny>> {
+    let py: Python<'py> = options.project_dir.py();
     let selection: &Bound<'py, PyAny> = &options.analysis_selection;
     let enabled: bool = !(native_field(selection, "select")?.is_truthy()?
         || native_field(selection, "exclude")?.is_truthy()?)

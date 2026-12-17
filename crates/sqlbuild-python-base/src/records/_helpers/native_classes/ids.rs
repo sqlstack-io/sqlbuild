@@ -659,7 +659,6 @@ native_id_names! {
 
 native_id_names! {
     NativeAttr {
-        NativeAttr::AnalyzeCompileProject => "analyze_compile_project",
         NativeAttr::ApplyMaximumStartPolicy => "apply_maximum_start_policy",
         NativeAttr::ApplyTypedCursorReplayPolicy => "apply_typed_cursor_replay_policy",
         NativeAttr::AssembleProject => "assemble_project",
@@ -845,7 +844,6 @@ native_id_names! {
         NativeAttr::PublicDeclarationIndexes => "public_declaration_indexes",
         NativeAttr::ReadCostRun => "read_cost_run",
         NativeAttr::ReadLatestFingerprints => "read_latest_fingerprints",
-        NativeAttr::ReadOldNameViewHistories => "read_old_name_view_histories",
         NativeAttr::ReadSelectedSeedFingerprints => "read_selected_seed_fingerprints",
         NativeAttr::ReadsOutsideTargetLineage => "reads_outside_target_lineage",
         NativeAttr::RecordTemplateReads => "record_template_reads",

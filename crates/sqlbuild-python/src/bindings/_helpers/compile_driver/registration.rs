@@ -5,7 +5,6 @@ use pyo3::prelude::{Bound, PyModule, PyResult};
 use sqlbuild_python_base::compile_context::main::diagnostic_collector::register_diagnostic_collector::register_diagnostic_collector;
 use sqlbuild_python_base::compile_context::main::input_reads::register_input_reads::register_input_reads;
 use crate::bindings::_helpers::compile_driver::{plan_pipeline, plan_result};
-use sqlbuild_python_compile::compile_driver::main::stages::register_analysis::register_analysis;
 use sqlbuild_python_compile::compile_driver::main::stages::register_analysis_cache::register_analysis_cache;
 use sqlbuild_python_compile::compile_driver::main::stages::register_assembly::register_assembly;
 use sqlbuild_python_compile::compile_driver::main::stages::register_command::register_command;
@@ -22,7 +21,6 @@ use sqlbuild_python_compile::compile_driver::main::setup::register_targets::regi
 use sqlbuild_python_base::compile_driver::main::register_stage_work::register_stage_work;
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    register_analysis(module)?;
     register_analysis_cache(module)?;
     register_assembly(module)?;
     register_command(module)?;

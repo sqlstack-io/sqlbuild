@@ -2,6 +2,7 @@
 
 use crate::compile_driver::main::stages::elapsed_ms::elapsed_ms;
 use crate::compile_driver::main::stages::store_and_print::store_and_print;
+use crate::compile_driver::models::AnalysisOptions;
 use crate::compile_driver::models::CommandOutcome;
 use crate::compile_driver::types::PhasesOutcome;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyResult, Python};
@@ -236,10 +237,8 @@ fn compiled_with_status<'py>(
         &native_field(prepared_artifacts, "remove_abandoned_staging")?,
         &[("target_dir", target_dir(&project_dir)?)],
     )?;
-    let analysis: Bound<'py, PyAny> = analyze(
-        py,
-        &analysis_options(request, &project_dir, recorders, status)?,
-    )?;
+    let analysis: Bound<'py, PyAny> =
+        analyze(analysis_options(request, &project_dir, recorders, status)?)?;
     retain_until_exit(&analysis)?;
     let rules_failed: bool = rules_failed(&analysis)?;
     let skip_write: bool = native_field(request, "profile_flags")?
@@ -358,7 +357,7 @@ fn analysis_options<'py>(
     project_dir: &Bound<'py, PyAny>,
     recorders: &Recorders<'py>,
     status: &Status<'py>,
-) -> PyResult<Bound<'py, PyDict>> {
+) -> PyResult<AnalysisOptions<'py>> {
     let py: Python<'py> = request.py();
     let selection: Bound<'py, PyAny> = new_record_with(
         py,
@@ -369,24 +368,18 @@ fn analysis_options<'py>(
             ("no_cache", native_field(request, "no_cache")?),
         ],
     )?;
-    keywords(
-        py,
-        &[
-            ("project_dir", project_dir.clone()),
-            (
-                "no_sql_validation",
-                native_field(request, "no_sql_validation")?,
-            ),
-            ("selected_target", native_field(request, "selected_target")?),
-            ("lineage_mode", native_field(request, "lineage_mode")?),
-            ("cli_vars", native_field(request, "cli_vars")?),
-            ("profile_flags", native_field(request, "profile_flags")?),
-            ("analysis_selection", selection),
-            ("status", status.0.clone()),
-            ("prepared_artifacts", recorders.prepared_artifacts.clone()),
-            ("verbose", native_field(request, "verbose")?),
-        ],
-    )
+    Ok(AnalysisOptions {
+        project_dir: project_dir.clone(),
+        no_sql_validation: native_field(request, "no_sql_validation")?,
+        selected_target: native_field(request, "selected_target")?,
+        lineage_mode: native_field(request, "lineage_mode")?,
+        cli_vars: native_field(request, "cli_vars")?,
+        profile_flags: native_field(request, "profile_flags")?,
+        analysis_selection: selection,
+        status: status.0.clone(),
+        prepared_artifacts: recorders.prepared_artifacts.clone(),
+        verbose: native_field(request, "verbose")?.is_truthy()?,
+    })
 }
 
 /// Whether a rule finding failed the compile.

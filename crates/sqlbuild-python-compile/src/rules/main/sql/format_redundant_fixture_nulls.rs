@@ -14,8 +14,6 @@ use sqlbuild_rules::lint_text::main::format_fixture_blocks::format_fixture_block
 use sqlbuild_rules::lint_text::models::FixtureFormatBlock;
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 
-#[pyfunction]
-#[pyo3(signature = (*, files, project_dir, discovered_inputs, sql_lexical_syntax))]
 pub fn format_redundant_fixture_nulls<'py>(
     files: &Bound<'py, PyDict>,
     project_dir: &Bound<'py, PyAny>,
@@ -73,4 +71,16 @@ pub fn format_redundant_fixture_nulls<'py>(
         }
         Ok(updated)
     })
+}
+
+/// `format_redundant_fixture_nulls` for Python callers.
+#[pyfunction]
+#[pyo3(name = "format_redundant_fixture_nulls", signature = (*, files, project_dir, discovered_inputs, sql_lexical_syntax))]
+pub(crate) fn format_redundant_fixture_nulls_keywords<'py>(
+    files: &Bound<'py, PyDict>,
+    project_dir: &Bound<'py, PyAny>,
+    discovered_inputs: &Bound<'py, PyAny>,
+    sql_lexical_syntax: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyDict>> {
+    format_redundant_fixture_nulls(files, project_dir, discovered_inputs, sql_lexical_syntax)
 }
