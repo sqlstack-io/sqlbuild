@@ -8,6 +8,7 @@ use pyo3::exceptions::PyException;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyString, PyStringMethods};
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::json::models::JsonValue;
 use sqlbuild_core::progress::main::connection_start_message::connection_start_message;
 use sqlbuild_core::query_command::main::render_query_json::render_query_json;
@@ -23,7 +24,6 @@ use crate::bindings::_helpers::query_command::query_values::{
     decimal_instance, display_text, json_cell, python_json_rows, strict_width,
 };
 use crate::bindings::_helpers::query_command::text_output::{LONG_FORMAT, render_text};
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::build_progress::main::transient_status::delayed_status::delayed_status;
@@ -31,6 +31,7 @@ use sqlbuild_python_base::native_host::main::connection_failure::connection_fail
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 
 const JSON_FORMAT: &str = "json";
@@ -397,6 +398,12 @@ fn render_query_result(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [run_query_command_entry, render_query_result]);
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(run_query_command_entry, module)?,
+            wrap_pyfunction!(render_query_result, module)?,
+        ],
+    )?;
     Ok(())
 }

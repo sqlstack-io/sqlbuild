@@ -9,6 +9,7 @@ use crate::bindings::_helpers::dbt_interop::plan_output::dbt_failure_detail;
 use crate::bindings::_helpers::dbt_interop::runner::DbtRunner;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::types::PyDict;
+use pyo3::wrap_pyfunction;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
@@ -24,9 +25,9 @@ use crate::bindings::_helpers::dbt_interop::runtime_config::{
     interop_adapter, manifest_path, parse_dbt_execution_args, plan_options, vars_mapping,
 };
 use pyo3::pyfunction;
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use std::time::Instant;
@@ -277,14 +278,14 @@ pub(crate) fn resolve_dbt_interop_plan<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(
+    add_functions(
         module,
         [
-            resolve_dbt_execution_invocation,
-            load_compiled_dbt_manifest,
-            compile_dbt_interop_project,
-            resolve_dbt_interop_plan
-        ]
-    );
+            wrap_pyfunction!(resolve_dbt_execution_invocation, module)?,
+            wrap_pyfunction!(load_compiled_dbt_manifest, module)?,
+            wrap_pyfunction!(compile_dbt_interop_project, module)?,
+            wrap_pyfunction!(resolve_dbt_interop_plan, module)?,
+        ],
+    )?;
     Ok(())
 }

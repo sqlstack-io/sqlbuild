@@ -8,14 +8,15 @@ use pyo3::types::{
     PyBool, PyBoolMethods, PyDict, PyDictMethods, PyFloat, PyInt, PyList, PyString,
     PyStringMethods, PyTuple, PyTypeMethods,
 };
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::json::main::dumps::dumps;
 use sqlbuild_core::json::models::{
     JsonDialect, JsonInteger, JsonValue, OrjsonOptions, StdlibJsonOptions,
 };
 
-use crate::add_functions;
 use crate::boundary::main::compiler_guard::compiler_guard;
 use crate::boundary::main::native_compiler_error::native_compiler_error;
+use crate::records::main::registry::add_functions::add_functions;
 
 const ORJSON_SURROGATE: &str = "str is not valid UTF-8: surrogates not allowed";
 const ORJSON_WIDE_INTEGER: &str = "Integer exceeds 64-bit range";
@@ -276,6 +277,12 @@ pub(crate) fn float_key(key: &Bound<'_, PyAny>) -> PyResult<String> {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [emit_orjson_report, emit_json_report]);
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(emit_orjson_report, module)?,
+            wrap_pyfunction!(emit_json_report, module)?,
+        ],
+    )?;
     Ok(())
 }

@@ -6,19 +6,20 @@ use crate::cost_telemetry::_helpers::snowflake::render_snowflake_query_history_s
 use crate::cost_telemetry::_helpers::snowflake::snowflake_query_observations;
 use crate::cost_telemetry::_helpers::snowflake::snowflake_statement_is_metadata_only;
 use pyo3::prelude::{Bound, PyModule, PyResult};
-use sqlbuild_python_base::add_functions;
+use pyo3::wrap_pyfunction;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 /// Register the snowflake functions and classes.
 pub fn register_snowflake(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(
+    add_functions(
         module,
         [
-            collect_snowflake_cost,
-            snowflake_query_observations,
-            render_snowflake_query_history_sql,
-            snowflake_statement_is_metadata_only,
-            parse_sqlbuild_query_tag
-        ]
-    );
+            wrap_pyfunction!(collect_snowflake_cost, module)?,
+            wrap_pyfunction!(snowflake_query_observations, module)?,
+            wrap_pyfunction!(render_snowflake_query_history_sql, module)?,
+            wrap_pyfunction!(snowflake_statement_is_metadata_only, module)?,
+            wrap_pyfunction!(parse_sqlbuild_query_tag, module)?,
+        ],
+    )?;
     Ok(())
 }

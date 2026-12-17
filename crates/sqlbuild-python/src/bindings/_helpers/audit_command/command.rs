@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyInt, PyString};
+use pyo3::wrap_pyfunction;
 use pyo3::{pyclass, pyfunction, pymethods};
 use sqlbuild_core::audit_command::main::audit_exit_code::audit_exit_code;
 use sqlbuild_core::audit_command::main::render_audit_header::render_audit_header;
@@ -19,7 +20,6 @@ use crate::bindings::_helpers::build_command::completion::AUDIT_HISTORY_TABLES;
 use crate::bindings::_helpers::command_runtime::invocation::resolve_reported_command_invocation;
 use crate::bindings::_helpers::compile_driver::static_context::compile_static_command_context;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
@@ -29,6 +29,7 @@ use sqlbuild_python_base::native_host::types::ReadResult;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_static_pipeline_result::build_static_pipeline_result;
 use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
@@ -551,6 +552,6 @@ pub(crate) fn run_audit<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [run_audit_command]);
+    add_functions(module, [wrap_pyfunction!(run_audit_command, module)?])?;
     Ok(())
 }

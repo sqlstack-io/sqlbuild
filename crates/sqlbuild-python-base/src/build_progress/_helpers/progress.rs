@@ -6,16 +6,17 @@ use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyModuleMethods, P
 use pyo3::pyfunction;
 use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyMapping, PyString};
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::progress::main::machine_output_mode::machine_output_mode as output_mode;
 use sqlbuild_core::progress::models::{OutputModeFacts, ProgressEvent, ProgressPayload};
 use sqlbuild_core::terminal_events::models::TerminalRequest;
 
-use crate::add_functions;
 use crate::boundary::models::KeywordArguments;
 use crate::build_progress::_helpers::transient_lines::shared_transient_line_coordinator;
 use crate::records::main::fields::field::field as native_field;
 use crate::records::main::fields::mapping_get::mapping_get;
 use crate::records::main::fields::mapping_get_or::mapping_get_or;
+use crate::records::main::registry::add_functions::add_functions;
 
 /// The module attribute holding the `ContextVar` of the installed projector.
 const CONTEXT_ATTRIBUTE: &str = "_native_progress_projector_context";
@@ -215,10 +216,13 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     let py: Python<'_> = module.py();
     module.add(CONTEXT_ATTRIBUTE, context_variable(py)?)?;
     module.add_class::<NativeProgressProjector>()?;
-    add_functions!(
+    add_functions(
         module,
-        [machine_output_mode, current_native_progress_projector]
-    );
+        [
+            wrap_pyfunction!(machine_output_mode, module)?,
+            wrap_pyfunction!(current_native_progress_projector, module)?,
+        ],
+    )?;
     Ok(())
 }
 

@@ -3,9 +3,10 @@
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult};
 use pyo3::pyfunction;
 use pyo3::types::PyString;
+use pyo3::wrap_pyfunction;
 
-use crate::add_functions;
 use crate::native_host::main::raised_message::raised_message;
+use crate::records::main::registry::add_functions::add_functions;
 
 /// Return a stable code from an expected exception-like object; a missing, `None` or blank `code` falls back.
 #[pyfunction]
@@ -36,6 +37,13 @@ fn error_message(error: &Bound<'_, PyAny>) -> PyResult<String> {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [error_code, error_help, error_message]);
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(error_code, module)?,
+            wrap_pyfunction!(error_help, module)?,
+            wrap_pyfunction!(error_message, module)?,
+        ],
+    )?;
     Ok(())
 }

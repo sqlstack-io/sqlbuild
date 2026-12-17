@@ -5,13 +5,20 @@ use crate::planner_identity::constants::BUILD_STALE_OUT_OF_SELECTION_WARNINGS_OP
 use crate::planner_identity::main::build_stale_out_of_selection_warnings::build_stale_out_of_selection_warnings;
 use pyo3::prelude::{Bound, PyModule, PyResult};
 use pyo3::types::PyTuple;
-use sqlbuild_python_base::add_functions;
+use pyo3::wrap_pyfunction;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::python_entry;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 /// Register the staleness functions and classes.
 pub fn register_staleness(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [classify_selection_staleness_warnings]);
+    add_functions(
+        module,
+        [wrap_pyfunction!(
+            classify_selection_staleness_warnings,
+            module
+        )?],
+    )?;
     Ok(())
 }
 

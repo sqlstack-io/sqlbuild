@@ -1,11 +1,12 @@
 //! The `--debug` stderr line of one Python log record.
 
-use crate::add_functions;
 use crate::records::main::fields::field::field as native_field;
+use crate::records::main::registry::add_functions::add_functions;
 use pyo3::exceptions::PyOverflowError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult};
 use pyo3::pyfunction;
 use pyo3::types::{PyInt, PyString};
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::diagnostic_routing::constants::SQL_TEXT_FIELD;
 use sqlbuild_core::diagnostic_text::main::format_diagnostic_record::format_diagnostic_record;
@@ -88,6 +89,9 @@ fn format_diagnostics_console_record(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [format_diagnostics_console_record]);
+    add_functions(
+        module,
+        [wrap_pyfunction!(format_diagnostics_console_record, module)?],
+    )?;
     Ok(())
 }

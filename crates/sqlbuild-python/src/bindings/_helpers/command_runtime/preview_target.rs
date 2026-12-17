@@ -2,10 +2,11 @@
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::pyfunction;
+use pyo3::wrap_pyfunction;
 use sqlbuild_config::command_connection::main::check_preview_target::check_preview_target;
 
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_front::contracts::main::raised_connection_error::raised_connection_error;
 
 fn target_names(config: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
@@ -38,6 +39,6 @@ pub(crate) fn validate_preview_target(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [validate_preview_target]);
+    add_functions(module, [wrap_pyfunction!(validate_preview_target, module)?])?;
     Ok(())
 }

@@ -6,6 +6,7 @@ use pyo3::exceptions::PyException;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyTypeMethods};
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::cost_report::main::format_cost_breakdown::format_cost_breakdown;
 use sqlbuild_core::cost_report::models::BreakdownOptions;
 use sqlbuild_host::entries::models::ExecutorHost;
@@ -13,11 +14,11 @@ use sqlbuild_host::entries::models::ExecutorHost;
 use crate::bindings::_helpers::cost_report::attribution::report_cost_status;
 use crate::bindings::_helpers::cost_report::publication::publish_resource_costs;
 use crate::bindings::_helpers::cost_report::store;
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::cost_context::main::cost_aware::cost_aware;
 use sqlbuild_python_front::resource_costs::main::cost_run::cost_run;
@@ -386,13 +387,13 @@ pub(crate) fn render_build_cost(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(
+    add_functions(
         module,
         [
-            finalize_build_cost,
-            persist_cost_run,
-            write_build_cost_breakdown
-        ]
-    );
+            wrap_pyfunction!(finalize_build_cost, module)?,
+            wrap_pyfunction!(persist_cost_run, module)?,
+            wrap_pyfunction!(write_build_cost_breakdown, module)?,
+        ],
+    )?;
     Ok(())
 }

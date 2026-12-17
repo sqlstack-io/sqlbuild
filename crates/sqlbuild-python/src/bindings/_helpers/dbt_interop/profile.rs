@@ -3,6 +3,7 @@
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyString, PyTuple};
+use pyo3::wrap_pyfunction;
 use sqlbuild_config::dbt_profile::errors::DbtProfileError;
 use sqlbuild_config::dbt_profile::main::normalize_dbt_profile::normalize_dbt_profile;
 use sqlbuild_config::dbt_profile::models::{
@@ -11,9 +12,9 @@ use sqlbuild_config::dbt_profile::models::{
 use sqlbuild_host::entries::models::ThirdPartyHost;
 use sqlbuild_python_base::native_host::main::host_error::host_error;
 
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 
 pub(crate) fn raised(py: Python<'_>, error: DbtProfileError) -> PyErr {
@@ -104,6 +105,9 @@ pub(crate) fn normalize_dbt_profile_connection<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [normalize_dbt_profile_connection]);
+    add_functions(
+        module,
+        [wrap_pyfunction!(normalize_dbt_profile_connection, module)?],
+    )?;
     Ok(())
 }

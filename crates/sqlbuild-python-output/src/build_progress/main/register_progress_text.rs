@@ -7,22 +7,23 @@ use crate::build_progress::_helpers::progress_text::format_expectation_name;
 use crate::build_progress::main::format_execution_header::format_execution_header;
 use crate::build_progress::main::write_execution_header::write_execution_header;
 use pyo3::prelude::{Bound, PyAnyMethods, PyModule, PyModuleMethods, PyResult};
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::cli_text::models::CliStyle;
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::python_entry;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 /// Register the progress text functions and classes.
 pub fn register_progress_text(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<VerboseInspectionWriter>()?;
-    add_functions!(
+    add_functions(
         module,
         [
-            format_execution_header,
-            format_expectation_name,
-            format_expectation_detail
-        ]
-    );
+            wrap_pyfunction!(format_execution_header, module)?,
+            wrap_pyfunction!(format_expectation_name, module)?,
+            wrap_pyfunction!(format_expectation_detail, module)?,
+        ],
+    )?;
     Ok(())
 }
 

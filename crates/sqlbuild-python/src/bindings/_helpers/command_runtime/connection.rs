@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyString};
+use pyo3::wrap_pyfunction;
 use sqlbuild_config::command_connection::constants::{
     CONNECTION_SOURCE_KEY, DBT_PROFILE_CONNECTION_SOURCE, DBT_PROFILE_ROUTING_KEYS, DUCKDB_ADAPTER,
     DUCKDB_MEMORY_DATABASE, DUCKDB_PROCESS_MEMORY_DATABASE_PREFIX,
@@ -23,12 +24,12 @@ use crate::bindings::_helpers::command_runtime::warehouses::{
     WarehouseInputs, apply_warehouse, selected_target_name,
 };
 use crate::bindings::_helpers::dbt_interop::profile_connection::raw_dbt_profile_connection;
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::command_runtime::main::local_database_path_key::local_database_path_key as resolved_local_database_path_key;
 use sqlbuild_python_base::planner_identity::main::sorted_dumps::sorted_dumps;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_front::compile_attachment::main::build_effective_connection_config::build_effective_connection_config;
 use sqlbuild_python_front::contracts::main::raised_connection_error::raised_connection_error;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
@@ -530,13 +531,13 @@ pub(crate) fn resolve_target_connection_config<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(
+    add_functions(
         module,
         [
-            resolve_connection_config,
-            resolve_project_connection_config,
-            resolve_target_connection_config
-        ]
-    );
+            wrap_pyfunction!(resolve_connection_config, module)?,
+            wrap_pyfunction!(resolve_project_connection_config, module)?,
+            wrap_pyfunction!(resolve_target_connection_config, module)?,
+        ],
+    )?;
     Ok(())
 }

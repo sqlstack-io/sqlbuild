@@ -1,6 +1,5 @@
 //! The public authoring records enter native compilation here, never scheduler execution.
 
-use crate::add_functions;
 use crate::native_host::constants::AUTHORING_MODULE;
 use crate::native_host::constants::CALENDAR_CLASS;
 use crate::native_host::constants::CONSTRUCTING_MODULES;
@@ -8,11 +7,13 @@ use crate::native_host::constants::SENSOR_CLASS;
 use crate::native_host::main::host_entry::host_entry as entry;
 use crate::orchestration_reads::models::ImportedDeclarations;
 use crate::orchestration_reads::models::RunControls;
+use crate::records::main::registry::add_functions::add_functions;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::PyModule;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods, PyTuple};
+use pyo3::wrap_pyfunction;
 use serde_json::Value;
 use sqlbuild_discovery::orchestration_files::models::{self as files, RunFile};
 use sqlbuild_host::entries::models::UserCodeHost;
@@ -187,7 +188,7 @@ pub(crate) fn module_declarations<'py>(
 
 /// Register `declaration_site` on the native module.
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [declaration_site]);
+    add_functions(module, [wrap_pyfunction!(declaration_site, module)?])?;
     Ok(())
 }
 

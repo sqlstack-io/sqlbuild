@@ -4,6 +4,7 @@ use pyo3::prelude::{
     Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
 use pyo3::types::{PyDict, PySet, PySetMethods, PyString, PyTuple, PyTupleMethods};
+use pyo3::wrap_pyfunction;
 use pyo3::{pyclass, pyfunction, pymethods};
 use sqlbuild_host::entries::models::ExecutorHost;
 use std::collections::HashSet;
@@ -12,7 +13,6 @@ use crate::bindings::_helpers::dbt_interop::manifest::build_compile_dbt_manifest
 use crate::bindings::_helpers::dbt_interop::manifest::resolve_dbt_reference_relation;
 use crate::bindings::_helpers::dbt_interop::manifest::validate_compile_dbt_model_names;
 use crate::bindings::_helpers::dbt_interop::manifest::validate_compile_dbt_model_reference;
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -22,6 +22,7 @@ use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 
@@ -367,12 +368,12 @@ pub(crate) fn resolve_external_sql_reference_resolver<'py>(
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<DbtCompileReferenceResolver>()?;
-    add_functions!(
+    add_functions(
         module,
         [
-            build_compile_reference_resolver,
-            resolve_external_sql_reference_resolver
-        ]
-    );
+            wrap_pyfunction!(build_compile_reference_resolver, module)?,
+            wrap_pyfunction!(resolve_external_sql_reference_resolver, module)?,
+        ],
+    )?;
     Ok(())
 }

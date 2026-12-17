@@ -3,6 +3,7 @@
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods};
+use pyo3::wrap_pyfunction;
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_compile::compile_driver::main::setup::publish_plan_summary::publish_plan_summary;
@@ -16,7 +17,6 @@ use crate::bindings::_helpers::command_runtime::warehouses::{
 };
 use crate::bindings::_helpers::compile_driver::plan_result::connection_with_hooks;
 use crate::bindings::_helpers::dbt_interop::pipeline_phases::plan_environment;
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::build_command::main::boolean::boolean;
@@ -28,6 +28,7 @@ use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::stages::resolve_model_deferral_inputs::resolve_model_deferral_inputs;
@@ -292,6 +293,12 @@ pub(crate) fn dbt_failure_detail<'py>(result: &Bound<'py, PyAny>) -> PyResult<Bo
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [attach_sqlbuild_plan_output, dbt_failure_detail]);
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(attach_sqlbuild_plan_output, module)?,
+            wrap_pyfunction!(dbt_failure_detail, module)?,
+        ],
+    )?;
     Ok(())
 }

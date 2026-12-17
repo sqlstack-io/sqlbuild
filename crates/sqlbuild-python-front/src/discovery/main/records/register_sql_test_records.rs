@@ -5,18 +5,19 @@ use crate::discovery::main::records::discover_scenario_files::discover_scenario_
 use crate::discovery::main::records::discover_test_files::discover_test_files;
 use crate::discovery::main::records::parse_sql_test_file::parse_sql_test_file;
 use pyo3::prelude::{Bound, PyModule, PyResult};
-use sqlbuild_python_base::add_functions;
+use pyo3::wrap_pyfunction;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 /// Register the sql test records functions and classes.
 pub fn register_sql_test_records(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(
+    add_functions(
         module,
         [
-            discover_test_files,
-            discover_scenario_files,
-            parse_sql_test_file,
-            parse_sql_scenario_file
-        ]
-    );
+            wrap_pyfunction!(discover_test_files, module)?,
+            wrap_pyfunction!(discover_scenario_files, module)?,
+            wrap_pyfunction!(parse_sql_test_file, module)?,
+            wrap_pyfunction!(parse_sql_scenario_file, module)?,
+        ],
+    )?;
     Ok(())
 }

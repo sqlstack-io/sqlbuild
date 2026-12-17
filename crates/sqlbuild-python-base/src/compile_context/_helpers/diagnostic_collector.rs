@@ -10,10 +10,10 @@ use pyo3::types::{PyDict, PyDictMethods};
 use pyo3::{PyErr, pyfunction, wrap_pyfunction};
 use sqlbuild_host::compile_context::types::CompileDiagnosticSink;
 
-use crate::add_functions;
 use crate::boundary::main::context_variable::context_variable;
 use crate::records::main::construct::error_class::error_class;
 use crate::records::main::fields::field::field as native_field;
+use crate::records::main::registry::add_functions::add_functions;
 use crate::records::types::ErrorId;
 
 const CONTEXT_VARIABLE_NAME: &str = "sqlbuild_collected_compile_diagnostics";
@@ -91,10 +91,13 @@ pub(crate) fn report_compile_diagnostic(
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<CollectedCompileDiagnostics>()?;
-    add_functions!(
+    add_functions(
         module,
-        [collect_compile_diagnostics, report_compile_diagnostic]
-    );
+        [
+            wrap_pyfunction!(collect_compile_diagnostics, module)?,
+            wrap_pyfunction!(report_compile_diagnostic, module)?,
+        ],
+    )?;
     Ok(())
 }
 

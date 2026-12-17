@@ -9,6 +9,7 @@ use pyo3::pyfunction;
 use pyo3::types::{
     PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyString, PyTuple, PyTupleMethods,
 };
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::contract_command::main::contract_exit_code::contract_exit_code;
 use sqlbuild_core::contract_command::main::contract_progress_message::contract_progress_message;
 use sqlbuild_core::contract_command::main::render_contract_json::render_contract_json;
@@ -19,7 +20,6 @@ use sqlbuild_core::contract_command::models::{
 
 use crate::bindings::_helpers::command_runtime::invocation::resolve_adapter_connection_context;
 use crate::bindings::_helpers::contract_command::write::{ContractWrite, write_contracts};
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -28,6 +28,7 @@ use sqlbuild_python_base::native_host::main::connection_failure::connection_fail
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_compiled_project::build_compiled_project;
@@ -418,6 +419,6 @@ pub(crate) fn run_contract_command(py: Python<'_>, request: &Bound<'_, PyAny>) -
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [run_contract_command]);
+    add_functions(module, [wrap_pyfunction!(run_contract_command, module)?])?;
     Ok(())
 }

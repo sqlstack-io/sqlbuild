@@ -1,5 +1,6 @@
 //! The combined dbt and SQLBuild graph, `sqb dbt` selector resolution and dbt selector terms.
 
+use pyo3::wrap_pyfunction;
 use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use std::collections::{HashMap, HashSet};
@@ -22,10 +23,10 @@ use sqlbuild_core::dbt_graph::models::{
 use sqlbuild_core::dbt_graph::types::DbtSelectorResolver;
 
 use crate::bindings::_helpers::dbt_interop::manifest::resolve_sqlbuild_model_dbt_refs;
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_project::planner_selection::main::resolve_sqlbuild_model_selector_names::resolve_sqlbuild_model_selector_names;
@@ -318,6 +319,12 @@ fn dbt_fqn_selector_term(fqn: &Bound<'_, PyAny>, fallback: &str) -> PyResult<Str
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [build_dbt_combined_graph, dbt_fqn_selector_term]);
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(build_dbt_combined_graph, module)?,
+            wrap_pyfunction!(dbt_fqn_selector_term, module)?,
+        ],
+    )?;
     module.add_class::<DbtCombinedGraph>()
 }

@@ -4,13 +4,14 @@ use crate::lifecycle_events::_helpers::catalog::lifecycle_event_catalogued;
 use crate::lifecycle_events::_helpers::catalog::lifecycle_event_terminal;
 use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult};
 use pyo3::types::PyFrozenSet;
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::lifecycle_events::constants::{
     CURRENT_DIAGNOSTIC_LOG_SCHEMA_VERSION, CURRENT_LIFECYCLE_EVENT_SCHEMA_VERSION, HOOK_PHASES,
     HOOK_TYPES, LIFECYCLE_EVENT_SCHEMA_VERSIONS, OPERATION_ADAPTERS, OPERATION_KINDS,
     OPERATION_METADATA_FIELDS, OPERATION_NAMES, OPERATION_PHASES, OPERATION_SCOPES,
     OPERATION_STRATEGIES, OPERATION_TARGET_KINDS, RESOURCE_SKIP_CODES, RESOURCE_SKIP_MODES,
 };
-use sqlbuild_python_base::add_functions;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 /// Register the catalog functions and classes.
 pub fn register_catalog(module: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -44,9 +45,12 @@ pub fn register_catalog(module: &Bound<'_, PyModule>) -> PyResult<()> {
     for (name, values) in sets {
         module.add(name, PyFrozenSet::new(py, values)?)?;
     }
-    add_functions!(
+    add_functions(
         module,
-        [lifecycle_event_catalogued, lifecycle_event_terminal]
-    );
+        [
+            wrap_pyfunction!(lifecycle_event_catalogued, module)?,
+            wrap_pyfunction!(lifecycle_event_terminal, module)?,
+        ],
+    )?;
     Ok(())
 }

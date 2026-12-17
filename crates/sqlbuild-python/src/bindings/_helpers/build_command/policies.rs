@@ -3,6 +3,7 @@
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyDict;
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::build_command::constants::POLICY_REQUIRE_CONFIRMATION;
 use sqlbuild_core::build_command::errors::BuildCommandError;
 use sqlbuild_core::build_command::main::model_limit_error::model_limit_error;
@@ -15,9 +16,9 @@ use sqlbuild_core::build_command::models::{
 };
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 
 const SNAPSHOT_VALUE: &str = "snapshot";
@@ -300,12 +301,12 @@ pub(crate) fn enforce_model_execution_limit(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(
+    add_functions(
         module,
         [
-            enforce_plan_safety_policies_binding,
-            enforce_model_execution_limit_binding
-        ]
-    );
+            wrap_pyfunction!(enforce_plan_safety_policies_binding, module)?,
+            wrap_pyfunction!(enforce_model_execution_limit_binding, module)?,
+        ],
+    )?;
     Ok(())
 }

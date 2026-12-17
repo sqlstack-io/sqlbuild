@@ -11,6 +11,7 @@ use pyo3::prelude::{
     Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
 use pyo3::types::{PyStringMethods, PyTuple};
+use pyo3::wrap_pyfunction;
 use pyo3::{FromPyObject, IntoPyObject, IntoPyObjectExt, pyclass, pyfunction, pymethods};
 use serde_json::{Value, json};
 use sqlbuild_rules::constants::{API_VERSION, BUILT_IN_STAGES};
@@ -37,7 +38,6 @@ use crate::rules::_helpers::fact::fact_replay::project_models;
 use crate::rules::_helpers::rule::rule_run::bulk_cache_file;
 use crate::rules::_helpers::sql::sql_test_objects::scenario_fact;
 use crate::rules::_helpers::sql::sql_test_objects::sql_test_fact;
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::compiler_guard::compiler_guard;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::value_error::value_error;
@@ -45,6 +45,7 @@ use sqlbuild_python_base::boundary::models::Request;
 use sqlbuild_python_base::cache::main::current_code_identity::current_code_identity;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_base::type_system::main::types_equal::types_equal;
 use sqlbuild_python_base::types::CompilerDetach;
@@ -644,10 +645,13 @@ fn fault_identity(fault: &Fault) -> FaultIdentity {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(
+    add_functions(
         module,
-        [evaluate_rules_request, finalize_rule_findings_rows]
-    );
+        [
+            wrap_pyfunction!(evaluate_rules_request, module)?,
+            wrap_pyfunction!(finalize_rule_findings_rows, module)?,
+        ],
+    )?;
     module.add_class::<NativeRulesRequest>()
 }
 

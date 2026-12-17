@@ -4,12 +4,13 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyBool, PyFloat, PyInt, PyString, PyStringMethods};
+use pyo3::wrap_pyfunction;
 use sqlbuild_config::dbt_profile::main::dbt_bool_text::dbt_bool_text;
 use sqlbuild_config::dbt_profile::main::dbt_number_text::dbt_number_text;
 use sqlbuild_config::dbt_profile::models::DbtNumberParse;
 
 use crate::bindings::_helpers::dbt_interop::profile_connection::profile_error;
-use sqlbuild_python_base::add_functions;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 /// A `DbtProfileError` for a value that does not coerce to `target`.
 fn coercion_error(value: &Bound<'_, PyAny>, target: &str) -> PyResult<PyErr> {
@@ -65,6 +66,12 @@ fn coerce_dbt_profile_number<'py>(value: &Bound<'py, PyAny>) -> PyResult<Bound<'
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [coerce_dbt_profile_bool, coerce_dbt_profile_number]);
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(coerce_dbt_profile_bool, module)?,
+            wrap_pyfunction!(coerce_dbt_profile_number, module)?,
+        ],
+    )?;
     Ok(())
 }

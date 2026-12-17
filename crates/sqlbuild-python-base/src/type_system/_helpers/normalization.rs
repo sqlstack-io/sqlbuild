@@ -3,14 +3,15 @@
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyErr, PyModule, PyResult};
 use pyo3::pyfunction;
+use pyo3::wrap_pyfunction;
 use sqlbuild_analysis::analysis_route::main::same_listed_column_type::same_listed_column_type;
 use sqlbuild_analysis::analysis_route::main::stored_column_name::stored_column_name;
 use sqlbuild_analysis::type_system::errors::TypeNormalizationError;
 use sqlbuild_analysis::type_system::main::normalize_type::normalize_type;
 use sqlbuild_analysis::type_system::models::{NormalizedType, TypeNormalization};
 
-use crate::add_functions;
 use crate::boundary::main::compiler_guard::compiler_guard;
+use crate::records::main::registry::add_functions::add_functions;
 
 /// `(name, family, precision, scale, length)` of one normalized type.
 struct NormalizedRow {
@@ -93,13 +94,13 @@ fn normalized_row(normalized: NormalizedType) -> NormalizedRow {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(
+    add_functions(
         module,
         [
-            normalize_type_binding,
-            same_listed_column_type_binding,
-            stored_column_name_binding
-        ]
-    );
+            wrap_pyfunction!(normalize_type_binding, module)?,
+            wrap_pyfunction!(same_listed_column_type_binding, module)?,
+            wrap_pyfunction!(stored_column_name_binding, module)?,
+        ],
+    )?;
     Ok(())
 }

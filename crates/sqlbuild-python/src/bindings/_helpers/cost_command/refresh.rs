@@ -2,6 +2,7 @@
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods};
+use pyo3::wrap_pyfunction;
 use pyo3::{IntoPyObject, pyfunction};
 use sqlbuild_core::cost_command::constants::{
     HISTORY_SELECTOR, LATEST_SELECTOR, REFRESHABLE_STATUSES,
@@ -15,7 +16,6 @@ use crate::bindings::_helpers::command_runtime::connection::project_connection_c
 use crate::bindings::_helpers::cost_report::functions::read_cost_run;
 use crate::bindings::_helpers::cost_report::functions::resolve_cost_run;
 use crate::bindings::_helpers::cost_report::functions::write_cost_run;
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
@@ -23,6 +23,7 @@ use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::main::fields::replaced_keywords::replaced_keywords;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
 use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::compile_attachment::main::build_effective_target_config::build_effective_target_config;
@@ -190,6 +191,9 @@ pub(crate) fn refresh_pending_cost_run(py: Python<'_>, request: &Bound<'_, PyAny
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [refresh_pending_cost_run]);
+    add_functions(
+        module,
+        [wrap_pyfunction!(refresh_pending_cost_run, module)?],
+    )?;
     Ok(())
 }

@@ -7,6 +7,7 @@ use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyFrozenSetMethods, PyTuple};
+use pyo3::wrap_pyfunction;
 use sqlbuild_cli::run_selectors::main::names_audits_or_runs::names_audits_or_runs;
 use sqlbuild_python_compile::compile_driver::main::setup::build_python_relation_targets::build_python_relation_targets;
 use sqlbuild_python_compile::compile_driver::main::setup::project_graph::project_graph;
@@ -18,7 +19,6 @@ use sqlbuild_core::build_command::errors::BuildCommandError;
 
 use crate::bindings::_helpers::build_command::policies::build_command_error;
 use crate::bindings::_helpers::build_command::verdicts::BuildVerdicts;
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
@@ -26,6 +26,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::main::fields::mapping_get_or::mapping_get_or;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_front::declared_targets::main::pipeline_target::pipeline_target;
 
 const MISSING_RELATION_CODE: &str = "C682";
@@ -566,6 +567,9 @@ fn run_check_read_side_dependencies<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [run_check_read_side_dependencies]);
+    add_functions(
+        module,
+        [wrap_pyfunction!(run_check_read_side_dependencies, module)?],
+    )?;
     Ok(())
 }

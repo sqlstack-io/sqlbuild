@@ -8,23 +8,24 @@ use crate::discovery::main::failures::microbatch_guidance::microbatch_guidance;
 use pyo3::prelude::{Bound, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyDict;
+use pyo3::wrap_pyfunction;
 use sqlbuild_config::project::main::setting_help_text::setting_help_text;
 use sqlbuild_config::project::models::SettingSite;
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 /// Register the guidance functions and classes.
 pub fn register_guidance(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(
+    add_functions(
         module,
         [
-            setting_help,
-            snippet_help,
-            sql_analysis_off_guidance,
-            microbatch_guidance,
-            explicit_references_help
-        ]
-    );
+            wrap_pyfunction!(setting_help, module)?,
+            wrap_pyfunction!(snippet_help, module)?,
+            wrap_pyfunction!(sql_analysis_off_guidance, module)?,
+            wrap_pyfunction!(microbatch_guidance, module)?,
+            wrap_pyfunction!(explicit_references_help, module)?,
+        ],
+    )?;
     Ok(())
 }
 

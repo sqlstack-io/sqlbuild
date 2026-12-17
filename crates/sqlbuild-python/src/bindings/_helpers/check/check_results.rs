@@ -6,6 +6,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyString};
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::check_command::main::check_group_header::check_group_header;
 use sqlbuild_core::check_command::main::check_group_label::check_group_label;
 use sqlbuild_core::check_command::main::check_json::check_json;
@@ -14,10 +15,10 @@ use sqlbuild_core::check_command::models::{CheckGrouping, CheckResultText, Check
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::json::models::JsonValue;
 
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::build_progress::main::progress::current_native_progress_projector::current_native_progress_projector;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::result_output::main::json_value::json_value;
 use sqlbuild_python_output::result_output::main::events::current_terminal_event_index::current_terminal_event_index;
 
@@ -236,6 +237,12 @@ fn format_check_json(results: &Bound<'_, PyAny>) -> PyResult<String> {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [write_check_results, format_check_json]);
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(write_check_results, module)?,
+            wrap_pyfunction!(format_check_json, module)?,
+        ],
+    )?;
     Ok(())
 }

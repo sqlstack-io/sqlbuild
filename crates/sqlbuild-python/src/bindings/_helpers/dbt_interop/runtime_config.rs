@@ -4,6 +4,7 @@ use pyo3::exceptions::PySystemExit;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyString, PyTuple};
+use pyo3::wrap_pyfunction;
 use sqlbuild_cli::argv::main::parse_dbt_execution_arguments::parse_dbt_execution_arguments;
 use sqlbuild_cli::argv::models::{ArgvSettings, DbtExecutionFailure, DbtExecutionOutcome, Stream};
 use sqlbuild_core::dbt_cli::errors::DbtCliError;
@@ -13,11 +14,11 @@ use sqlbuild_host::entries::models::AdapterHost;
 
 use crate::bindings::_helpers::dbt_interop::cli::resolve_dbt_config;
 use crate::bindings::_helpers::dbt_interop::cli::{raised, resolved_path};
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 
@@ -372,6 +373,12 @@ pub(crate) fn interop_adapter<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [parse_dbt_execution_args, resolve_dbt_vars_mapping]);
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(parse_dbt_execution_args, module)?,
+            wrap_pyfunction!(resolve_dbt_vars_mapping, module)?,
+        ],
+    )?;
     Ok(())
 }

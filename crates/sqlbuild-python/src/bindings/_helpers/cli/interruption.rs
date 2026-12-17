@@ -2,9 +2,10 @@
 
 use pyo3::prelude::{Bound, PyAny, PyModule, PyResult, Python};
 use pyo3::pyfunction;
+use pyo3::wrap_pyfunction;
 
 use crate::bindings::_helpers::cli::termination::terminated;
-use sqlbuild_python_base::add_functions;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 /// Call `run` as the `sqb` process's command and return its exit code, 130 once Ctrl+C stopped it.
 #[pyfunction]
@@ -28,13 +29,13 @@ fn exit_past_recall_delivery(py: Python<'_>, code: i64) -> PyResult<i64> {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(
+    add_functions(
         module,
         [
-            run_interruptible,
-            interrupt_observed,
-            exit_past_recall_delivery
-        ]
-    );
+            wrap_pyfunction!(run_interruptible, module)?,
+            wrap_pyfunction!(interrupt_observed, module)?,
+            wrap_pyfunction!(exit_past_recall_delivery, module)?,
+        ],
+    )?;
     Ok(())
 }

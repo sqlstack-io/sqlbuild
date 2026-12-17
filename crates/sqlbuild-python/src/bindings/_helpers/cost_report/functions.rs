@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyDict;
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::cost_report::main::cost_history_json::cost_history_json;
 use sqlbuild_core::cost_report::main::cost_output_payload::cost_output_payload as output_payload;
 use sqlbuild_core::cost_report::main::cost_report_json::cost_report_json;
@@ -14,8 +15,8 @@ use sqlbuild_core::cost_report::main::select_cost_run::select_cost_run;
 use sqlbuild_core::cost_report::models::{BreakdownOptions, CostRun};
 
 use crate::bindings::_helpers::cost_report::store;
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_front::resource_costs::main::cost_run::cost_run;
 use sqlbuild_python_front::resource_costs::main::cost_runs::cost_runs;
 use sqlbuild_python_front::resource_costs::main::record_object::record_object;
@@ -154,19 +155,19 @@ pub(crate) fn format_cost_history(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(
+    add_functions(
         module,
         [
-            write_cost_run,
-            read_cost_run,
-            list_cost_runs,
-            resolve_cost_run,
-            format_cost_json,
-            format_cost_history_json,
-            cost_output_payload,
-            format_cost_breakdown,
-            format_cost_history
-        ]
-    );
+            wrap_pyfunction!(write_cost_run, module)?,
+            wrap_pyfunction!(read_cost_run, module)?,
+            wrap_pyfunction!(list_cost_runs, module)?,
+            wrap_pyfunction!(resolve_cost_run, module)?,
+            wrap_pyfunction!(format_cost_json, module)?,
+            wrap_pyfunction!(format_cost_history_json, module)?,
+            wrap_pyfunction!(cost_output_payload, module)?,
+            wrap_pyfunction!(format_cost_breakdown, module)?,
+            wrap_pyfunction!(format_cost_history, module)?,
+        ],
+    )?;
     Ok(())
 }

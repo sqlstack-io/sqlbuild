@@ -4,14 +4,15 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyString, PyTuple};
+use pyo3::wrap_pyfunction;
 use sqlbuild_analysis::required_columns::errors::RequiredColumnsError;
 use sqlbuild_analysis::required_columns::main::resolve_required_columns::resolve_required_columns as resolve;
 use sqlbuild_analysis::required_columns::models::{ColumnRead, ReferenceInput};
 
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::value_error::value_error;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_base::types::CompilerDetach;
 
@@ -66,6 +67,9 @@ fn analyze_resolved_column_reads<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [analyze_resolved_column_reads]);
+    add_functions(
+        module,
+        [wrap_pyfunction!(analyze_resolved_column_reads, module)?],
+    )?;
     Ok(())
 }

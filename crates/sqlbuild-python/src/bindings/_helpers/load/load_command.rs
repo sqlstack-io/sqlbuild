@@ -3,6 +3,7 @@
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyTuple;
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::load_command::main::load_selectors::load_selectors;
 use sqlbuild_core::load_command::main::render_empty_load::render_empty_load;
@@ -19,7 +20,7 @@ use sqlbuild_python_front::discovery::models::SecretPolicy;
 use sqlbuild_python_project::planner_selection::main::reject_unit_test_selectors::reject_unit_test_selectors;
 
 use crate::bindings::_helpers::build_command::command::run_build_command;
-use sqlbuild_python_base::add_functions;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 /// The `sqb load` request fields the build takes as they are.
 const PASSED_FIELDS: [&str; 8] = [
@@ -97,6 +98,6 @@ pub(crate) fn run_load_command(py: Python<'_>, request: &Bound<'_, PyAny>) -> Py
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [run_load_command]);
+    add_functions(module, [wrap_pyfunction!(run_load_command, module)?])?;
     Ok(())
 }

@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods};
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::cost_command::constants::{
     DEFAULT_DETAIL_SORT, DEFAULT_HISTORY_SORT, DESCENDING_ORDER, HISTORY_SELECTOR, ISO_DATE_LENGTH,
 };
@@ -17,10 +18,10 @@ use crate::bindings::_helpers::cost_command::bounds::{parse_bound, parse_since};
 use crate::bindings::_helpers::cost_command::refresh::refresh_pending_cost_run;
 use crate::bindings::_helpers::cost_command::refusal::cost_error;
 use crate::bindings::_helpers::cost_report::store;
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::fields::field::field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 /// Preserve Python's datetime parsing at the public request edge, then leave Python records behind.
 fn instant(value: &Bound<'_, PyAny>) -> PyResult<i128> {
@@ -129,6 +130,6 @@ pub(crate) fn run_cost_command(py: Python<'_>, request: &Bound<'_, PyAny>) -> Py
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [run_cost_command]);
+    add_functions(module, [wrap_pyfunction!(run_cost_command, module)?])?;
     Ok(())
 }

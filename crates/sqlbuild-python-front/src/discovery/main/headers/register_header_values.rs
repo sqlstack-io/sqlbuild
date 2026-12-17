@@ -4,17 +4,18 @@ use crate::discovery::_helpers::headers::header_values::model_output_column_loca
 use crate::discovery::_helpers::headers::header_values::parse_header_values;
 use crate::discovery::_helpers::headers::header_values::prepare_model_header_tokens;
 use pyo3::prelude::{Bound, PyModule, PyResult};
-use sqlbuild_python_base::add_functions;
+use pyo3::wrap_pyfunction;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 /// Register the header values functions and classes.
 pub fn register_header_values(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(
+    add_functions(
         module,
         [
-            prepare_model_header_tokens,
-            parse_header_values,
-            model_output_column_locations
-        ]
-    );
+            wrap_pyfunction!(prepare_model_header_tokens, module)?,
+            wrap_pyfunction!(parse_header_values, module)?,
+            wrap_pyfunction!(model_output_column_locations, module)?,
+        ],
+    )?;
     Ok(())
 }

@@ -5,12 +5,13 @@ use crate::discovery::models::ModelFileSelection;
 use pyo3::prelude::{Bound, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyTuple};
-use sqlbuild_python_base::add_functions;
+use pyo3::wrap_pyfunction;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 /// Register the model records functions and classes.
 pub fn register_model_records(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [discover_model_files]);
+    add_functions(module, [wrap_pyfunction!(discover_model_files, module)?])?;
     Ok(())
 }
 

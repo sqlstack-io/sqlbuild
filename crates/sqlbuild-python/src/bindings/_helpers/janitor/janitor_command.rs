@@ -5,6 +5,7 @@ use pyo3::exceptions::{PyKeyboardInterrupt, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods};
+use pyo3::wrap_pyfunction;
 use sqlbuild_cli::diff_report::errors::DiffUserError;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::janitor_text::errors::JanitorSettingsError;
@@ -45,10 +46,10 @@ use crate::bindings::_helpers::janitor::janitor_plan::janitor_result_counts;
 use crate::bindings::_helpers::janitor::janitor_progress::{JanitorProgressPrinter, plan_nodes};
 use crate::bindings::_helpers::janitor::janitor_retention::janitor_retention;
 use crate::bindings::_helpers::scenario_command::setup::stream_isatty;
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
@@ -496,6 +497,6 @@ pub(crate) fn janitor_plan_document(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [run_janitor_command]);
+    add_functions(module, [wrap_pyfunction!(run_janitor_command, module)?])?;
     Ok(())
 }

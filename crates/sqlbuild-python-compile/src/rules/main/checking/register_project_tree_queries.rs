@@ -6,19 +6,20 @@ use crate::rules::_helpers::checking::project_tree_queries::project_tree_glob_no
 use crate::rules::_helpers::checking::project_tree_queries::project_tree_read_text;
 use crate::rules::_helpers::checking::project_tree_queries::project_tree_relative_parts;
 use pyo3::prelude::{Bound, PyModule, PyResult};
-use sqlbuild_python_base::add_functions;
+use pyo3::wrap_pyfunction;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 /// Register the project tree queries functions and classes.
 pub fn register_project_tree_queries(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(
+    add_functions(
         module,
         [
-            project_tree_child_nodes,
-            project_tree_descendant_nodes,
-            project_tree_glob_nodes,
-            project_tree_relative_parts,
-            project_tree_read_text
-        ]
-    );
+            wrap_pyfunction!(project_tree_child_nodes, module)?,
+            wrap_pyfunction!(project_tree_descendant_nodes, module)?,
+            wrap_pyfunction!(project_tree_glob_nodes, module)?,
+            wrap_pyfunction!(project_tree_relative_parts, module)?,
+            wrap_pyfunction!(project_tree_read_text, module)?,
+        ],
+    )?;
     Ok(())
 }

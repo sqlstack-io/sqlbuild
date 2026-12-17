@@ -8,6 +8,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyString};
+use pyo3::wrap_pyfunction;
 use sqlbuild_analysis::lineage_command::constants::{
     BOTH_DIRECTIONS, COLUMN_TARGET_SEPARATOR, DOWNSTREAM_DIRECTION, MODEL_RESOURCE_TYPE,
     RICH_STATUS_MODEL_THRESHOLD, SELECTOR_INTERSECTION_MARKER, UPSTREAM_DIRECTION,
@@ -35,12 +36,12 @@ use sqlbuild_selector_syntax::selector::constants::{
 use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
 use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::build_progress::main::transient_status::maybe_status::maybe_status;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::main::registry::native_attr::native_attr;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::NativeAttr;
@@ -700,6 +701,12 @@ fn lineage_cache_fingerprint(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [run_lineage_command, lineage_cache_fingerprint]);
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(run_lineage_command, module)?,
+            wrap_pyfunction!(lineage_cache_fingerprint, module)?,
+        ],
+    )?;
     Ok(())
 }

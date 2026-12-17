@@ -9,22 +9,23 @@ use crate::cursor::_helpers::intervals::split;
 use crate::cursor::main::intervals::interval_validation::interval_validation;
 use crate::cursor::main::intervals::partition::partition;
 use pyo3::prelude::{Bound, PyModule, PyResult};
-use sqlbuild_python_base::add_functions;
+use pyo3::wrap_pyfunction;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 /// Register the intervals functions and classes.
 pub fn register_intervals(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(
+    add_functions(
         module,
         [
-            interval_validation,
-            partition,
-            clamp_intervals,
-            merge_intervals,
-            merge_raw_intervals,
-            split,
-            cap_start,
-            cap_end
-        ]
-    );
+            wrap_pyfunction!(interval_validation, module)?,
+            wrap_pyfunction!(partition, module)?,
+            wrap_pyfunction!(clamp_intervals, module)?,
+            wrap_pyfunction!(merge_intervals, module)?,
+            wrap_pyfunction!(merge_raw_intervals, module)?,
+            wrap_pyfunction!(split, module)?,
+            wrap_pyfunction!(cap_start, module)?,
+            wrap_pyfunction!(cap_end, module)?,
+        ],
+    )?;
     Ok(())
 }

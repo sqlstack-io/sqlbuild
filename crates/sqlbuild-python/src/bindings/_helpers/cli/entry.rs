@@ -10,6 +10,7 @@ use pyo3::types::{
     PyBool, PyCFunction, PyDateTime, PyDict, PyDictMethods, PyInt, PyList, PyString,
     PyStringMethods, PyTuple, PyTypeMethods, PyTzInfo,
 };
+use pyo3::wrap_pyfunction;
 use pyo3::{IntoPyObjectExt, pyfunction};
 use sqlbuild_cli::dispatch::main::failure_report::failure_report;
 use sqlbuild_cli::dispatch::main::invocation_policy::invocation_policy;
@@ -79,7 +80,7 @@ use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
-use sqlbuild_python_base::add_functions;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 const NO_COLOR_OPTION: &str = "--no-color";
 const CLI_LOGGER: &str = "sqlbuild.cli";
@@ -1186,6 +1187,6 @@ fn invoke<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [run_cli]);
+    add_functions(module, [wrap_pyfunction!(run_cli, module)?])?;
     Ok(())
 }

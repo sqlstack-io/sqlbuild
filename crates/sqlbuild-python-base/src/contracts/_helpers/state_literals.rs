@@ -5,6 +5,7 @@ use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyBool, PyDict, PyInt, PyString};
+use pyo3::wrap_pyfunction;
 
 const DATETIME_MODULE: &str = "datetime";
 const JSON_MODULE: &str = "json";
@@ -14,8 +15,8 @@ const BOOLEAN_TYPE: &str = "boolean";
 const TIMESTAMP_TYPE: &str = "timestamp";
 use sqlbuild_host::entries::models::ExecutorHost;
 
-use crate::add_functions;
 use crate::records::main::fields::field::field as native_field;
+use crate::records::main::registry::add_functions::add_functions;
 use sqlbuild_state::freshness::constants::TEXT_TIMESTAMP_STATE_VALUE_TYPE as TEXT_TIMESTAMP_TYPE;
 const DATE_TYPE: &str = "date";
 /// The portable SQL type state timestamps cast to unless the warehouse names a finer one.
@@ -161,6 +162,9 @@ fn rendering_error(py: Python<'_>, message: &str) -> PyErr {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [render_state_sql_literal]);
+    add_functions(
+        module,
+        [wrap_pyfunction!(render_state_sql_literal, module)?],
+    )?;
     Ok(())
 }

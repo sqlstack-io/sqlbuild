@@ -2,6 +2,7 @@
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::types::{PyDict, PyTuple};
+use pyo3::wrap_pyfunction;
 use pyo3::{IntoPyObject, PyErr, pyfunction};
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_python_planner::live_reads::models::LiveReads;
@@ -17,7 +18,6 @@ use crate::bindings::_helpers::compile_driver::plan_result::PlanningInputs;
 use crate::bindings::_helpers::compile_driver::plan_result::connection_with_hooks;
 use crate::bindings::_helpers::compile_driver::plan_result::pipeline_result;
 use crate::bindings::_helpers::compile_driver::rules_at_load::rules_ran_at_load;
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::build_progress::models::PhaseProgress;
@@ -27,6 +27,7 @@ use sqlbuild_python_base::records::main::construct::new_annotated_error::new_ann
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::compiled_phase::compiled_phase;
@@ -419,6 +420,6 @@ fn planned<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [run_compile_pipeline]);
+    add_functions(module, [wrap_pyfunction!(run_compile_pipeline, module)?])?;
     Ok(())
 }

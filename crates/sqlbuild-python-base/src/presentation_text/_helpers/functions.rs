@@ -2,6 +2,7 @@
 
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyList, PyListMethods};
+use pyo3::wrap_pyfunction;
 use pyo3::{pyclass, pyfunction, pymethods};
 use sqlbuild_core::cli_text::main::format_aligned_name_value::format_aligned_name_value as aligned;
 use sqlbuild_core::cli_text::main::format_completion_line::format_completion_line as completion;
@@ -13,9 +14,9 @@ use sqlbuild_core::cli_text::main::resolve_name_column_width::resolve_name_colum
 use sqlbuild_core::cli_text::main::split_count_header::split_count_header;
 use sqlbuild_core::cli_text::models::{AlignedRow, CliStyle, CompletionState, SummaryCount};
 
-use crate::add_functions;
 use crate::boundary::models::KeywordArguments;
 use crate::records::main::fields::field::field as native_field;
+use crate::records::main::registry::add_functions::add_functions;
 
 const ALIGNED_OPTIONS: (&[&str], &[&str]) = (
     &["plain_name", "styled_name", "value", "name_column_width"],
@@ -178,18 +179,18 @@ fn count_header_style(
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<CountHeaderStyle>()?;
-    add_functions!(
+    add_functions(
         module,
         [
-            format_summary_footer,
-            format_count_noun,
-            format_completion_line,
-            format_status_cell,
-            format_aligned_name_value,
-            resolve_name_column_width,
-            append_overflow_line,
-            count_header_style
-        ]
-    );
+            wrap_pyfunction!(format_summary_footer, module)?,
+            wrap_pyfunction!(format_count_noun, module)?,
+            wrap_pyfunction!(format_completion_line, module)?,
+            wrap_pyfunction!(format_status_cell, module)?,
+            wrap_pyfunction!(format_aligned_name_value, module)?,
+            wrap_pyfunction!(resolve_name_column_width, module)?,
+            wrap_pyfunction!(append_overflow_line, module)?,
+            wrap_pyfunction!(count_header_style, module)?,
+        ],
+    )?;
     Ok(())
 }

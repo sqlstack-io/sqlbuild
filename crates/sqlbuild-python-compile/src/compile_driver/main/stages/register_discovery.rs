@@ -5,9 +5,10 @@ use crate::compile_driver::constants::DISCOVER_PROJECT_INPUTS_OPTIONS;
 use crate::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
 use crate::compile_driver::models::DiscoveryRequest;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult};
-use sqlbuild_python_base::add_functions;
+use pyo3::wrap_pyfunction;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::python_entry;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_front::discovery::models::SecretPolicy;
 
 /// Load all raw project inputs from disk before semantic resolution.
@@ -39,6 +40,9 @@ fn discover_project_inputs_keywords<'py>(
 
 /// Register the discovery functions and classes.
 pub fn register_discovery(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [build_discovered_project_inputs]);
+    add_functions(
+        module,
+        [wrap_pyfunction!(build_discovered_project_inputs, module)?],
+    )?;
     Ok(())
 }

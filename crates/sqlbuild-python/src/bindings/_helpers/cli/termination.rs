@@ -11,13 +11,14 @@ use pyo3::prelude::{
     Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
 use pyo3::pyfunction;
+use pyo3::wrap_pyfunction;
 use sqlbuild_host::entries::models::ExecutorHost;
 
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::models::WakeHandler;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
 
 create_exception!(
@@ -225,6 +226,6 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
         "CommandTerminated",
         module.py().get_type::<CommandTerminated>(),
     )?;
-    add_functions!(module, [termination_requested]);
+    add_functions(module, [wrap_pyfunction!(termination_requested, module)?])?;
     Ok(())
 }

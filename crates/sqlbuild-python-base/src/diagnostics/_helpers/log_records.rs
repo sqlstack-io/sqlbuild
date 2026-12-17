@@ -6,6 +6,7 @@ use pyo3::pyfunction;
 use pyo3::types::{
     PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyString, PyStringMethods, PyTuple,
 };
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::diagnostic_routing::constants::{
     DIAGNOSTIC_PRODUCER, DIAGNOSTIC_SOURCE, FIELD_PREFIX, FORMATTER_RECORD_FIELDS, IDENTITY_FIELDS,
     INVOCATION_ID_FIELD, LOGGER_PREFIX, LOGGER_ROOT_NAME, REDACTED_SQL_LOG_MESSAGE, SAFE_FIELDS,
@@ -25,13 +26,13 @@ use sqlbuild_core::diagnostic_routing::models::{RecordFacts, RouteOptions, Third
 use sqlbuild_core::redaction::main::redact_text::redact_text;
 use sqlbuild_host::entries::models::ExecutorHost;
 
-use crate::add_functions;
 use crate::boundary::main::imported::imported;
 use crate::boundary::models::Request;
 use crate::diagnostics::_helpers::redaction::redacted_value;
 use crate::native_host::main::host_entry::host_entry;
 use crate::records::main::fields::field::field as native_field;
 use crate::records::main::fields::mapping_items::mapping_items;
+use crate::records::main::registry::add_functions::add_functions;
 
 const PRIVATE_SQL_MARKER: ExecutorHost = ExecutorHost::SqlPrivateRecordMarker;
 
@@ -422,15 +423,15 @@ fn compute_diagnostic_log_fields<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(
+    add_functions(
         module,
         [
-            sql_log_record,
-            debug_event_record_fields,
-            route_diagnostic_log_record,
-            safe_diagnostic_extra_fields,
-            compute_diagnostic_log_fields
-        ]
-    );
+            wrap_pyfunction!(sql_log_record, module)?,
+            wrap_pyfunction!(debug_event_record_fields, module)?,
+            wrap_pyfunction!(route_diagnostic_log_record, module)?,
+            wrap_pyfunction!(safe_diagnostic_extra_fields, module)?,
+            wrap_pyfunction!(compute_diagnostic_log_fields, module)?,
+        ],
+    )?;
     Ok(())
 }

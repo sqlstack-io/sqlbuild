@@ -12,6 +12,7 @@ use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyDict;
+use pyo3::wrap_pyfunction;
 use sqlbuild_cli::snapshot_files::main::location_database_files::location_database_files;
 use sqlbuild_cli::snapshot_files::main::published_file_stamps::published_file_stamps;
 use sqlbuild_cli::snapshot_files::main::without_location_databases::without_location_databases;
@@ -46,10 +47,10 @@ use crate::bindings::_helpers::query_command::project::ProjectAdapter;
 use crate::bindings::_helpers::query_command::project::ProjectInputs;
 use crate::bindings::_helpers::query_command::project::project_adapter;
 use sqlbuild_orchestration::discovered_sets::models::DiscoveryPublishRequest;
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::write_console::write_console;
 use sqlbuild_python_base::records::main::fields::field::field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
 use sqlbuild_python_compile::compile_driver::main::setup::target_compiled_phase::target_compiled_phase;
 use sqlbuild_python_front::discovered_sets::main::discover_for_publication::discover_for_publication;
@@ -542,6 +543,12 @@ pub(crate) fn run_location<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [build_orchestration_snapshot, run_location_command]);
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(build_orchestration_snapshot, module)?,
+            wrap_pyfunction!(run_location_command, module)?,
+        ],
+    )?;
     Ok(())
 }

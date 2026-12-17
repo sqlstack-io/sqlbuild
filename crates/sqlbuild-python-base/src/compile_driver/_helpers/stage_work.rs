@@ -2,9 +2,10 @@
 
 use pyo3::prelude::Bound;
 use pyo3::prelude::PyModule;
+use pyo3::wrap_pyfunction;
 use std::collections::BTreeMap;
 
-use crate::add_functions;
+use crate::records::main::registry::add_functions::add_functions;
 use pyo3::prelude::{Py, PyRefMut, PyResult, Python};
 use pyo3::sync::PyOnceLock;
 use pyo3::{pyclass, pyfunction};
@@ -57,6 +58,6 @@ pub(crate) fn compile_stage_work_info(
 
 /// Register `compile_stage_work_info` on the native module.
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [compile_stage_work_info]);
+    add_functions(module, [wrap_pyfunction!(compile_stage_work_info, module)?])?;
     Ok(())
 }

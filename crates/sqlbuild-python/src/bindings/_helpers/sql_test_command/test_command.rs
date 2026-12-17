@@ -10,6 +10,7 @@ use crate::bindings::_helpers::scenario_command::presentation::child_records;
 use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyInt, PyString, PyTuple};
+use pyo3::wrap_pyfunction;
 use pyo3::{pyclass, pyfunction, pymethods};
 use sqlbuild_analysis::definition_changes::models::{ExecutedItem, SelectedItem};
 use sqlbuild_core::cli_text::models::CliStyle;
@@ -73,7 +74,6 @@ use crate::bindings::_helpers::sql_test_command::python_tests::with_python_secti
 use crate::bindings::_helpers::sql_test_command::timeouts::RunTimeout;
 use crate::bindings::_helpers::sql_test_command::timeouts::TimeoutKind;
 use crate::bindings::_helpers::sql_test_command::timeouts::resolve_run_timeout;
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::value_error::value_error;
@@ -90,6 +90,7 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_static_pipeline_result::build_static_pipeline_result;
@@ -1800,15 +1801,15 @@ fn build_test_expectation_rows<'py>(result: &Bound<'py, PyAny>) -> PyResult<Boun
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(
+    add_functions(
         module,
         [
-            run_test_command,
-            format_parameterized_test_label,
-            resolve_test_name_width,
-            build_test_expectation_rows
-        ]
-    );
+            wrap_pyfunction!(run_test_command, module)?,
+            wrap_pyfunction!(format_parameterized_test_label, module)?,
+            wrap_pyfunction!(resolve_test_name_width, module)?,
+            wrap_pyfunction!(build_test_expectation_rows, module)?,
+        ],
+    )?;
     Ok(())
 }
 

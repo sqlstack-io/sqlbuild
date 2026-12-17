@@ -6,19 +6,20 @@ use crate::analysis::_helpers::sql_test_comparisons::render_sql_test_comparison_
 use crate::analysis::_helpers::sql_test_comparisons::render_sql_test_comparison_sql;
 use crate::analysis::_helpers::sql_test_comparisons::render_sql_test_difference_sample_sql;
 use pyo3::prelude::{Bound, PyModule, PyResult};
-use sqlbuild_python_base::add_functions;
+use pyo3::wrap_pyfunction;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 /// Register the sql test comparisons functions and classes.
 pub fn register_sql_test_comparisons(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(
+    add_functions(
         module,
         [
-            render_sql_test_comparison_sql,
-            render_sql_test_comparison_segments,
-            render_sql_test_difference_sample_sql,
-            describe_missing_expected_columns,
-            build_scenario_expected_comparison_sql
-        ]
-    );
+            wrap_pyfunction!(render_sql_test_comparison_sql, module)?,
+            wrap_pyfunction!(render_sql_test_comparison_segments, module)?,
+            wrap_pyfunction!(render_sql_test_difference_sample_sql, module)?,
+            wrap_pyfunction!(describe_missing_expected_columns, module)?,
+            wrap_pyfunction!(build_scenario_expected_comparison_sql, module)?,
+        ],
+    )?;
     Ok(())
 }

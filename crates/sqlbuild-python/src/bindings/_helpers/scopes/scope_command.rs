@@ -5,19 +5,20 @@ use std::collections::BTreeSet;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple};
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_scopes::scope_report::models::ScopeResult;
 use sqlbuild_scopes::scope_text::main::render_scope_text::render_scope_text;
 use sqlbuild_scopes::scope_text::main::scope_result_failed::scope_result_failed;
 use sqlbuild_scopes::scope_text::models::ScopeTextRequest;
 
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced_keywords::replaced_keywords;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::scopes::main::load_or_build_scope_index::load_or_build_scope_index;
@@ -407,6 +408,12 @@ fn render_scope_result(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [run_scope_command, render_scope_result]);
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(run_scope_command, module)?,
+            wrap_pyfunction!(render_scope_result, module)?,
+        ],
+    )?;
     Ok(())
 }

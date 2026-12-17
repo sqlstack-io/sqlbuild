@@ -1,6 +1,7 @@
 //! Enforce interop plan safety before entering the Python build executor.
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
+use pyo3::wrap_pyfunction;
 use pyo3::{IntoPyObjectExt, pyfunction};
 use sqlbuild_core::build_command::constants::{
     EXECUTION_LIMIT_DBT_NOTE, MISSING_ORIGIN_DBT_HELP, RETENTION_DECREASE_DBT_HELP,
@@ -12,7 +13,6 @@ use sqlbuild_host::models::{BuildExecutionResult, BuildStatus};
 use crate::bindings::_helpers::build_command::policies::{
     enforce_plan_policies, model_limit, read_gates,
 };
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::build_command::main::boolean::boolean;
@@ -27,6 +27,7 @@ use sqlbuild_python_base::presentation_text::models::PythonCliStyle;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_outputs::main::write_runtime_target::write_runtime_target;
 use sqlbuild_python_output::build_progress::main::batch_complete_callback::batch_complete_callback;
@@ -240,6 +241,9 @@ pub(crate) fn execute_dbt_sqlbuild_work<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [dbt_interop_plan_safety_gates]);
+    add_functions(
+        module,
+        [wrap_pyfunction!(dbt_interop_plan_safety_gates, module)?],
+    )?;
     Ok(())
 }

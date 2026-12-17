@@ -2,6 +2,7 @@
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::pyfunction;
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::dbt_command::constants::DBT_PROJECT_FILE;
 use sqlbuild_core::dbt_command::main::render_dbt_init_preview::render_dbt_init_preview;
@@ -12,10 +13,10 @@ use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use crate::bindings::_helpers::dbt_command::init_project::build_dbt_init_project;
 use crate::bindings::_helpers::dbt_command::init_project::validate_dbt_init_project;
 use crate::bindings::_helpers::dbt_command::support::{color_enabled, flag, path, stream};
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_output::build_progress::models::DbtInitProgressReporter;
@@ -136,6 +137,6 @@ pub(crate) fn run_dbt_init_command(py: Python<'_>, request: &Bound<'_, PyAny>) -
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [run_dbt_init_command]);
+    add_functions(module, [wrap_pyfunction!(run_dbt_init_command, module)?])?;
     Ok(())
 }

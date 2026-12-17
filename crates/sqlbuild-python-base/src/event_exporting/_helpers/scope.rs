@@ -2,6 +2,7 @@
 
 use crate::event_exporting::models::EventExporterCommandScope;
 use crate::event_exporting::models::EventExporterScopeContext;
+use pyo3::wrap_pyfunction;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -15,7 +16,6 @@ use crate::event_exporting::constants::UNNAMED_TEARDOWN_FAILURE;
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyTuple};
 use sqlbuild_host::entries::models::ExecutorHost;
 
-use crate::add_functions;
 use crate::boundary::main::call_with::call_with;
 use crate::boundary::main::context_variable::context_variable;
 use crate::event_exporting::constants::SCOPE_CONTEXT_VARIABLE;
@@ -26,6 +26,7 @@ use crate::orchestration_reads::main::provider_state::provider_state;
 use crate::orchestration_reads::models::ProviderState;
 use crate::records::main::fields::field::field as native_field;
 use crate::records::main::fields::mapping_get::mapping_get;
+use crate::records::main::registry::add_functions::add_functions;
 
 pub(crate) static CURRENT_SCOPE: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
 
@@ -244,13 +245,13 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<EventExporterCommandScope>()?;
     module.add_class::<ProviderSessionCloser>()?;
     module.add_class::<EventExporterScopeContext>()?;
-    add_functions!(
+    add_functions(
         module,
         [
-            event_exporter_command_scope,
-            current_event_exporter_command_scope,
-            cached_event_exporter_extensions
-        ]
-    );
+            wrap_pyfunction!(event_exporter_command_scope, module)?,
+            wrap_pyfunction!(current_event_exporter_command_scope, module)?,
+            wrap_pyfunction!(cached_event_exporter_extensions, module)?,
+        ],
+    )?;
     Ok(())
 }

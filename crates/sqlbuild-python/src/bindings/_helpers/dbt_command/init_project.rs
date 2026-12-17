@@ -6,6 +6,7 @@ use std::io;
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple};
+use pyo3::wrap_pyfunction;
 use pyo3::{IntoPyObjectExt, pyfunction};
 use sqlbuild_core::dbt_process::main::run_dbt_process::run_dbt_process;
 use sqlbuild_core::dbt_process::models::DbtProcessOutput;
@@ -26,9 +27,9 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::types::CompilerDetach;
 
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME as PROJECT_FILE;
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 const DEFAULT_OUTPUT_DIR: &str = "sqlbuild_project";
 const PROFILES_FILE: &str = "profiles.yml";
@@ -336,6 +337,12 @@ fn is_value_error(py: Python<'_>, error: &PyErr) -> bool {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [build_dbt_init_project, validate_dbt_init_project]);
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(build_dbt_init_project, module)?,
+            wrap_pyfunction!(validate_dbt_init_project, module)?,
+        ],
+    )?;
     Ok(())
 }

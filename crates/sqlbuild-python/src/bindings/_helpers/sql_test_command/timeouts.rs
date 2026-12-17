@@ -4,12 +4,13 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods};
+use pyo3::wrap_pyfunction;
 use sqlbuild_model_config::execution_limits::main::parse_execution_limit::parse_execution_limit;
 use sqlbuild_model_config::execution_limits::models::ExecutionLimit;
 
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_front::contracts::main::resolve_target_config::resolve_target_config;
 
@@ -163,6 +164,6 @@ fn execution_limit_seconds(text: &str) -> PyResult<Option<u64>> {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(module, [execution_limit_seconds]);
+    add_functions(module, [wrap_pyfunction!(execution_limit_seconds, module)?])?;
     Ok(())
 }

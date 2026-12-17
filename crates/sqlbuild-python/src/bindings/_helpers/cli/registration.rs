@@ -1,6 +1,7 @@
 //! Register the native `sqb` argument parsing, command dispatch and command handlers.
 
 use pyo3::prelude::{Bound, PyModule, PyResult};
+use pyo3::wrap_pyfunction;
 use sqlbuild_orchestration::releases::main::set_release_version::set_release_version;
 
 use crate::bindings::_helpers::cli::interruption;
@@ -17,23 +18,23 @@ use crate::bindings::_helpers::{
     init_command, janitor, load, output_capture, plan_command, presentation_text, query_command,
     recall, result_output, review_command, scenario_command, seed_command, sql_test_command,
 };
-use sqlbuild_python_base::add_functions;
 use sqlbuild_python_base::build_progress::main::progress::register_progress::register_progress;
 use sqlbuild_python_base::cli::main::register_launch_state::register_launch_state;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_output::build_progress::main::register_progress_reporters::register_progress_reporters;
 use sqlbuild_python_output::build_progress::main::register_progress_text::register_progress_text;
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(
+    add_functions(
         module,
         [
-            load_packaged_skill_files,
-            maintain_sqlbuild_skills,
-            run_debug_command_entry,
-            run_playground_command,
-            update_sqlbuild_skills
-        ]
-    );
+            wrap_pyfunction!(load_packaged_skill_files, module)?,
+            wrap_pyfunction!(maintain_sqlbuild_skills, module)?,
+            wrap_pyfunction!(run_debug_command_entry, module)?,
+            wrap_pyfunction!(run_playground_command, module)?,
+            wrap_pyfunction!(update_sqlbuild_skills, module)?,
+        ],
+    )?;
     set_release_version(env!("CARGO_PKG_VERSION"));
     argv::register(module)?;
     entry::register(module)?;

@@ -9,22 +9,23 @@ use crate::planner_resolution::main::references::build_function_locations::build
 use crate::planner_resolution::main::references::build_model_locations::build_model_locations;
 use crate::planner_resolution::main::references::build_seed_locations::build_seed_locations;
 use pyo3::prelude::{Bound, PyModule, PyResult};
-use sqlbuild_python_base::add_functions;
+use pyo3::wrap_pyfunction;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 /// Register the locations functions and classes.
 pub fn register_locations(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    add_functions!(
+    add_functions(
         module,
         [
-            apply_deferred_locations_entry,
-            resolve_dbt_ref_references,
-            resolve_ref_references,
-            resolve_table_function_references,
-            resolve_udf_references,
-            build_model_locations,
-            build_seed_locations,
-            build_function_locations
-        ]
-    );
+            wrap_pyfunction!(apply_deferred_locations_entry, module)?,
+            wrap_pyfunction!(resolve_dbt_ref_references, module)?,
+            wrap_pyfunction!(resolve_ref_references, module)?,
+            wrap_pyfunction!(resolve_table_function_references, module)?,
+            wrap_pyfunction!(resolve_udf_references, module)?,
+            wrap_pyfunction!(build_model_locations, module)?,
+            wrap_pyfunction!(build_seed_locations, module)?,
+            wrap_pyfunction!(build_function_locations, module)?,
+        ],
+    )?;
     Ok(())
 }
