@@ -53,9 +53,12 @@ pub struct RetainedScope {
 }
 
 impl RetainedScope {
-    /// One public field, read from the scope's public record, which is built once; planning reads the edges several times.
+    /// One public field; planning reads the edges several times, so they come from the scope's public record, which is built once.
     pub fn field<'py>(slf: &Bound<'py, Self>, name: &str) -> PyResult<Bound<'py, PyAny>> {
-        field(&project_scope(slf.as_any())?, name)
+        match name {
+            "upstream_deps" | "downstream_deps" => field(&project_scope(slf.as_any())?, name),
+            _ => slf.get().data.field(slf.py(), name),
+        }
     }
 }
 
