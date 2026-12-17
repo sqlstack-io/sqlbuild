@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.375.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.374.0...v0.375.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* merge --vars by name over a named job's variables ([#2444](https://github.com/sqlstack-io/sqlbuild/issues/2444))
+
+### Features
+
+* merge --vars by name over a named job's variables ([#2444](https://github.com/sqlstack-io/sqlbuild/issues/2444)) ([7f74da1](https://github.com/sqlstack-io/sqlbuild/commit/7f74da1ee7debd2c2fee6235e05648a8ae079d3a))
+* run loads on SQLLoad 0.100.0 ([#2448](https://github.com/sqlstack-io/sqlbuild/issues/2448)) ([7efcce0](https://github.com/sqlstack-io/sqlbuild/commit/7efcce0c8275ba578c548d1b885d5d6aeda02ce4))
+
+
+### Bug Fixes
+
+* SQL Server catalog reads work in a case-sensitive database ([#2445](https://github.com/sqlstack-io/sqlbuild/issues/2445)) ([b89413a](https://github.com/sqlstack-io/sqlbuild/commit/b89413a977a833e0bc5fc9ea70f0504a996983f1))
+* **sqlserver:** build view and function models in a target that names a database ([#2453](https://github.com/sqlstack-io/sqlbuild/issues/2453)) ([200bdd9](https://github.com/sqlstack-io/sqlbuild/commit/200bdd9a2b5d839fea8167f3d66719bf1e42092a))
+* **ui:** keep the Plan command's list open on Enter, say what it can't name, and show cursor ranges as one chip ([#2440](https://github.com/sqlstack-io/sqlbuild/issues/2440)) ([00e67e5](https://github.com/sqlstack-io/sqlbuild/commit/00e67e56c5102d9a9798bf237f6472f5234f836f))
+
 ## [0.374.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.373.1...v0.374.0) (2026-12-17)
 
 
