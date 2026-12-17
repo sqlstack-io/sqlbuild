@@ -73,7 +73,7 @@ def committed_totals(
             }
         },
         plan=([], [], False),
-        on_rows=on_rows,
+        callbacks=(on_rows, None),
     )
     return totals, threads
 
@@ -108,7 +108,7 @@ def table_outcomes(
                 }
             },
             plan=([], [], False),
-            on_table=on_table,
+            callbacks=(None, on_table),
         )
     )
     return heard, [(table["table"], table["rows"], table["error"]) for table in report["tables"]]
