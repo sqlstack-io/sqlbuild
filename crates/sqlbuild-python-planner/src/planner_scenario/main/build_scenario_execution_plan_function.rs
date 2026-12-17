@@ -30,15 +30,20 @@ fn build_scenario_execution_plan_keywords<'py>(
         ),
     )?;
     build_scenario_execution_plan(
-        &args.value("scenario")?,
-        &args.value("project")?,
-        &args.value("dialect")?,
-        &args.value("graph_plan")?,
-        &args.value("relation_plan")?,
-        &args.value("source_lexical_syntax")?,
-        &args.value("snapshot")?,
-        &args.value("source_warehouse_columns")?,
-        &args.value("sql_analysis_enabled")?,
+        (
+            &args.value("scenario")?,
+            &args.value("project")?,
+            &args.value("dialect")?,
+        ),
+        (&args.value("graph_plan")?, &args.value("relation_plan")?),
+        (
+            &args.value("source_lexical_syntax")?,
+            &args.value("snapshot")?,
+        ),
+        (
+            &args.value("source_warehouse_columns")?,
+            &args.value("sql_analysis_enabled")?,
+        ),
     )
 }
 

@@ -207,11 +207,15 @@ impl<'py> Run<'_, '_, 'py> {
         let none = || py.None().into_bound(py);
         let result: Bound<'py, PyAny> =
             sqlbuild_python_compile::rules::main::fix::plan_rule_fixes::plan_rule_fixes(
-                &request.project_dir,
-                &self.safe_dictionary(&Rewrites::default())?.into_any(),
-                &request.config,
-                &request.adapter.map_or_else(none, Clone::clone),
-                &request.discovered.map_or_else(none, Clone::clone),
+                (
+                    &request.project_dir,
+                    &self.safe_dictionary(&Rewrites::default())?.into_any(),
+                    &request.config,
+                ),
+                (
+                    &request.adapter.map_or_else(none, Clone::clone),
+                    &request.discovered.map_or_else(none, Clone::clone),
+                ),
                 &PyBool::new(py, true).to_owned().into_any(),
             )?;
         let mut safe: Vec<usize> = Vec::new();

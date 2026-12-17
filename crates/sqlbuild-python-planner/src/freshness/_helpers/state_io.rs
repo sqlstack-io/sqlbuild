@@ -227,10 +227,8 @@ fn execute_sql(
 
 /// Append source freshness rows, creating the table once if needed.
 pub(crate) fn write_source_freshness_records<'py>(
-    connection: &Bound<'py, PyAny>,
-    execute: &Bound<'py, PyAny>,
-    database: &Bound<'py, PyAny>,
-    schema: &Bound<'py, PyAny>,
+    (connection, execute): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (database, schema): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     records: &Bound<'py, PyAny>,
     renderers: &Bound<'py, PyAny>,
 ) -> PyResult<()> {

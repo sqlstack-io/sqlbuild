@@ -82,11 +82,15 @@ pub(crate) fn build_cli_scenario_plan<'py>(
         }
     }
     let map = build_scenario_relation_map(
-        &native_field(&scenario, "name")?,
-        &hashes.get_item(native_field(&scenario, "name")?)?,
+        (
+            &native_field(&scenario, "name")?,
+            &hashes.get_item(native_field(&scenario, "name")?)?,
+        ),
         &PyTuple::new(py, identities)?.into_any(),
-        &dialect.syntax("maximum_identifier_length")?.call0()?,
-        &py.None().into_bound(py),
+        (
+            &dialect.syntax("maximum_identifier_length")?.call0()?,
+            &py.None().into_bound(py),
+        ),
     )?;
     let (database, schema) = namespace(&project, &graph)?;
     let relations = build_scenario_relation_plan(&ScenarioRelations {
@@ -98,15 +102,13 @@ pub(crate) fn build_cli_scenario_plan<'py>(
         schema,
     })?;
     let result = build_scenario_execution_plan(
-        &scenario,
-        &project,
-        &dialect.into_any(),
-        &graph,
-        &relations,
-        &args.value("source_lexical_syntax")?,
-        &py.None().into_bound(py),
-        &py.None().into_bound(py),
-        &py.None().into_bound(py),
+        (&scenario, &project, &dialect.into_any()),
+        (&graph, &relations),
+        (
+            &args.value("source_lexical_syntax")?,
+            &py.None().into_bound(py),
+        ),
+        (&py.None().into_bound(py), &py.None().into_bound(py)),
     )?;
     raise_for_warnings(&result.get_item(1)?)?;
     result.get_item(0)

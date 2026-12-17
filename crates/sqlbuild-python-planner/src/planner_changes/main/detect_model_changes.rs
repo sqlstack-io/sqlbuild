@@ -6,15 +6,14 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 
 /// One model's change and backfill.
 pub fn detect_model_changes<'py>(
-    model: &Bound<'py, PyAny>,
-    snapshot: &Bound<'py, PyAny>,
-    _sql_analysis_enabled: &Bound<'py, PyAny>,
-    query_change_tracking: &Bound<'py, PyAny>,
-    full_refresh: &Bound<'py, PyAny>,
-    function_local_hashes: &Bound<'py, PyAny>,
-    hook_version_hashes: &Bound<'py, PyAny>,
-    expected_version_hash: &Bound<'py, PyAny>,
-    expected_metadata_json: &Bound<'py, PyAny>,
+    (model, snapshot): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (_sql_analysis_enabled, query_change_tracking, full_refresh): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
+    (function_local_hashes, hook_version_hashes): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (expected_version_hash, expected_metadata_json): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyAny>> {
     let pass = ModelPass {
         snapshot: snapshot.clone(),

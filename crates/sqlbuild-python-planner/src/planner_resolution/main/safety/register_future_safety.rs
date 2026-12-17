@@ -29,12 +29,12 @@ fn resolve_future_cursor_safety_keywords<'py>(
     )?;
     resolve_future_cursor_safety(
         &args.value("bounds")?,
-        &args.value("cursor_type")?,
-        &args.value("cursor_grain")?,
-        &args.value("config")?,
-        &args.value("invocation_time")?,
-        &args.value("has_complete_override")?,
-        &args.value("input_evidence")?,
+        (&args.value("cursor_type")?, &args.value("cursor_grain")?),
+        (&args.value("config")?, &args.value("invocation_time")?),
+        (
+            &args.value("has_complete_override")?,
+            &args.value("input_evidence")?,
+        ),
     )
 }
 

@@ -263,15 +263,15 @@ fn apply_future_safety<'py>(
     }
     resolve_future_cursor_safety(
         &bounds,
-        &typing.0,
-        &typing.1,
-        &inputs.policies.0,
-        &inputs.invocation_time,
-        &boolean(
-            py,
-            !inputs.overrides.0.is_none() && !inputs.overrides.1.is_none(),
-        )?,
-        &input_evidence,
+        (&typing.0, &typing.1),
+        (&inputs.policies.0, &inputs.invocation_time),
+        (
+            &boolean(
+                py,
+                !inputs.overrides.0.is_none() && !inputs.overrides.1.is_none(),
+            )?,
+            &input_evidence,
+        ),
     )
 }
 

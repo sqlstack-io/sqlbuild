@@ -28,12 +28,9 @@ use std::cmp::Ordering;
 
 pub(crate) fn resolve_future_cursor_safety<'py>(
     bounds: &Bound<'py, PyAny>,
-    cursor_type: &Bound<'py, PyAny>,
-    cursor_grain: &Bound<'py, PyAny>,
-    config: &Bound<'py, PyAny>,
-    invocation_time: &Bound<'py, PyAny>,
-    has_complete_override: &Bound<'py, PyAny>,
-    input_evidence: &Bound<'py, PyAny>,
+    (cursor_type, cursor_grain): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (config, invocation_time): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (has_complete_override, input_evidence): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = bounds.py();
     let bounds = bounds.clone();

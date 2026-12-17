@@ -31,10 +31,8 @@ fn projections(shape: &Bound<'_, PyAny>) -> PyResult<Vec<Projection>> {
 
 /// Unique automatic column renames whose full query change is explained.
 pub(crate) fn identical_renames<'py>(
-    previous: &Bound<'py, PyAny>,
-    current: &Bound<'py, PyAny>,
-    excluded: &Bound<'py, PyAny>,
-    declared: &Bound<'py, PyAny>,
+    (previous, current): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (excluded, declared): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     input_columns: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let py: Python<'py> = previous.py();
@@ -72,10 +70,8 @@ pub(crate) fn identical_renames<'py>(
 /// Explicit migration hints for newly added columns resembling removed live columns.
 pub(crate) fn rename_hints<'py>(
     model_name: &Bound<'py, PyAny>,
-    previous: &Bound<'py, PyAny>,
-    current: &Bound<'py, PyAny>,
-    excluded: &Bound<'py, PyAny>,
-    live_columns: &Bound<'py, PyAny>,
+    (previous, current): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (excluded, live_columns): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyTuple>> {
     let py: Python<'py> = model_name.py();
     let previous = previous.clone();

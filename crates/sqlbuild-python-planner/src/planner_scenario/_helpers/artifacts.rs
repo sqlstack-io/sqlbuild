@@ -169,11 +169,9 @@ pub(crate) fn parse_scenario_artifact_physical_name<'py>(
 }
 
 pub(crate) fn build_scenario_relation_map<'py>(
-    scenario_name: &Bound<'py, PyAny>,
-    hash_prefix: &Bound<'py, PyAny>,
+    (scenario_name, hash_prefix): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     artifacts: &Bound<'py, PyAny>,
-    identifier_limit: &Bound<'py, PyAny>,
-    normalize_identifier: &Bound<'py, PyAny>,
+    (identifier_limit, normalize_identifier): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = scenario_name.py();
     let scenario: String = scenario_name.clone().extract()?;

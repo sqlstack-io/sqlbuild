@@ -82,14 +82,17 @@ pub(crate) fn function_entry<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = function.py();
     let body = resolve_function_sql(
-        &context.dialect.clone().into_any(),
-        &function,
-        &native_field(&context.relations, "model_locations")?,
-        &native_field(&context.relations, "seed_locations")?,
-        &locations,
-        &native_field(&context.relations, "source_map")?,
-        &warehouse_columns,
-        &context.dialect.syntax("star_exclude_keyword")?.call0()?,
+        (&context.dialect.clone().into_any(), &function),
+        (
+            &native_field(&context.relations, "model_locations")?,
+            &native_field(&context.relations, "seed_locations")?,
+            &locations,
+        ),
+        (
+            &native_field(&context.relations, "source_map")?,
+            &warehouse_columns,
+            &context.dialect.syntax("star_exclude_keyword")?.call0()?,
+        ),
     )?;
     let mut fields: Vec<(&str, Bound<'py, PyAny>)> = Vec::new();
     for name in [

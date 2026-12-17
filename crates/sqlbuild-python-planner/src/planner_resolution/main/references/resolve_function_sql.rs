@@ -7,14 +7,17 @@ use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_project::resource_views::main::function_reads::body_sql::body_sql;
 
 pub fn resolve_function_sql<'py>(
-    dialect: &Bound<'py, PyAny>,
-    function: &Bound<'py, PyAny>,
-    model_locations: &Bound<'py, PyAny>,
-    seed_locations: &Bound<'py, PyAny>,
-    function_locations: &Bound<'py, PyAny>,
-    source_map: &Bound<'py, PyAny>,
-    source_warehouse_columns: &Bound<'py, PyAny>,
-    _star_exclude_keyword: &Bound<'py, PyAny>,
+    (dialect, function): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (model_locations, seed_locations, function_locations): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
+    (source_map, source_warehouse_columns, _star_exclude_keyword): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = dialect.py();
     let resolution = Resolution {

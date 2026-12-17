@@ -31,15 +31,17 @@ fn plan_model_keywords<'py>(
         ),
     )?;
     plan_model(
-        &args.value("model")?,
-        &args.value("snapshot")?,
-        &args.value("dialect")?,
-        &args.value("context")?,
-        &args.value("sql_analysis_enabled")?,
-        &args.value("query_change_tracking")?,
-        &args.value("full_refresh")?,
-        &args.value("cursor_overrides")?,
-        &args.value("external_sql_reference_resolver")?,
+        (&args.value("model")?, &args.value("snapshot")?),
+        (&args.value("dialect")?, &args.value("context")?),
+        (
+            &args.value("sql_analysis_enabled")?,
+            &args.value("query_change_tracking")?,
+            &args.value("full_refresh")?,
+        ),
+        (
+            &args.value("cursor_overrides")?,
+            &args.value("external_sql_reference_resolver")?,
+        ),
     )
 }
 

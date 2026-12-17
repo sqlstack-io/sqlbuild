@@ -315,10 +315,8 @@ pub(crate) fn require_audit_history_place<'py>(
 
 /// Execute the planned SQLBuild phase with the selected target's execution limits.
 pub(crate) fn run_dbt_sqlbuild_work<'py>(
-    request: &Bound<'py, PyAny>,
-    invocation: &Bound<'py, PyAny>,
-    compiled: &Bound<'py, PyAny>,
-    connection_config: &Bound<'py, PyAny>,
+    (request, invocation): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (compiled, connection_config): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     plan_output: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = request.py();
@@ -368,13 +366,16 @@ pub(crate) fn run_dbt_sqlbuild_work<'py>(
         ],
     )?;
     execute_dbt_sqlbuild_work(
-        &context,
-        &project,
-        &native_field(&request, "verbose")?,
-        &native_field(&request, "command")?,
-        &own_tables_location,
-        &native_field(&request, "fail_fast")?,
-        &native_field(&request, "project_dir")?,
+        (&context, &project),
+        (
+            &native_field(&request, "verbose")?,
+            &native_field(&request, "command")?,
+            &native_field(&request, "fail_fast")?,
+        ),
+        (
+            &own_tables_location,
+            &native_field(&request, "project_dir")?,
+        ),
     )
     .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))
 }

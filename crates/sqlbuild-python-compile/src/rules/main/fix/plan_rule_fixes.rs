@@ -11,11 +11,8 @@ use sqlbuild_python_base::records::types::ErrorId;
 
 /// Plan fixes without exposing any unverified intermediate source on disk.
 pub fn plan_rule_fixes<'py>(
-    project_dir: &Bound<'py, PyAny>,
-    files: &Bound<'py, PyAny>,
-    config: &Bound<'py, PyAny>,
-    adapter: &Bound<'py, PyAny>,
-    discovered_inputs: &Bound<'py, PyAny>,
+    (project_dir, files, config): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (adapter, discovered_inputs): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     enabled: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = project_dir.py();

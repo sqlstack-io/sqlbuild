@@ -489,10 +489,11 @@ fn compile_tests<'py>(
         TEST_PLANNING_PHASE,
         || {
             build_test_command_plan(
-                &context.getattr("project")?,
-                &Dialect::of(&adapter)?.into_any(),
-                &context.getattr("scope")?,
-                &context.getattr("relations")?,
+                (
+                    &context.getattr("project")?,
+                    &Dialect::of(&adapter)?.into_any(),
+                ),
+                (&context.getattr("scope")?, &context.getattr("relations")?),
                 &case_name,
             )
         },

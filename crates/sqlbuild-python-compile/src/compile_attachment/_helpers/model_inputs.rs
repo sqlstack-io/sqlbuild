@@ -160,13 +160,13 @@ fn sql_hook_inputs<'py>(
 
 /// Attach schema metadata to discovered model files.
 pub(crate) fn build_model_inputs<'py>(
-    discovered_inputs: &Bound<'py, PyAny>,
-    context: &Bound<'py, PyAny>,
-    native_project: &Bound<'py, PyAny>,
-    no_sql_validation: &Bound<'py, PyAny>,
-    defer_model_sql_validation: &Bound<'py, PyAny>,
-    external_sql_reference_resolver: &Bound<'py, PyAny>,
-    compile_cache_dir: &Bound<'py, PyAny>,
+    (discovered_inputs, context, native_project): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
+    (no_sql_validation, defer_model_sql_validation): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (external_sql_reference_resolver, compile_cache_dir): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyTuple>> {
     let py: Python<'py> = discovered_inputs.py();
     let no_sql_validation: bool = no_sql_validation.is_truthy()?;

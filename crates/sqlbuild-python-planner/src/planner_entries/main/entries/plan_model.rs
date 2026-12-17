@@ -10,29 +10,23 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 /// Detect changes and build a plan entry and warnings for a single model.
 pub fn plan_model<'py>(
-    model: &Bound<'py, PyAny>,
-    snapshot: &Bound<'py, PyAny>,
-    dialect: &Bound<'py, PyAny>,
-    context: &Bound<'py, PyAny>,
-    sql_analysis_enabled: &Bound<'py, PyAny>,
-    query_change_tracking: &Bound<'py, PyAny>,
-    full_refresh: &Bound<'py, PyAny>,
-    cursor_overrides: &Bound<'py, PyAny>,
-    external_sql_reference_resolver: &Bound<'py, PyAny>,
+    (model, snapshot): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (dialect, context): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (sql_analysis_enabled, query_change_tracking, full_refresh): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
+    (cursor_overrides, external_sql_reference_resolver): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
     let py: Python<'py> = model.py();
     let model = model.clone();
     let snapshot = snapshot.clone();
     let change_result = detect_model_changes(
-        &model,
-        &snapshot,
-        sql_analysis_enabled,
-        query_change_tracking,
-        full_refresh,
-        &py.None().into_bound(py),
-        &py.None().into_bound(py),
-        &py.None().into_bound(py),
-        &py.None().into_bound(py),
+        (&model, &snapshot),
+        (sql_analysis_enabled, query_change_tracking, full_refresh),
+        (&py.None().into_bound(py), &py.None().into_bound(py)),
+        (&py.None().into_bound(py), &py.None().into_bound(py)),
     )?;
     let overrides = cursor_overrides.clone();
     plan_model_from_change(&ModelPlanRequest {

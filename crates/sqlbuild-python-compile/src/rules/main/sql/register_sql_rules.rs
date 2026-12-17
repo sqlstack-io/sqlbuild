@@ -19,7 +19,7 @@ fn run_planned_sql_rules_keywords<'py>(
     let dialect: Bound<'py, PyAny> = options.get("dialect")?;
     let early_lint: Bound<'py, PyAny> = options.get("early_lint")?;
     let discovered_inputs: Bound<'py, PyAny> = options.get("discovered_inputs")?;
-    run_planned_sql_rules(&plan, &graph, &discovered_inputs, &dialect, &early_lint)
+    run_planned_sql_rules((&plan, &graph), (&discovered_inputs, &dialect, &early_lint))
 }
 
 /// Register the sql rules functions and classes.

@@ -167,9 +167,11 @@ pub(crate) fn semantic_source_columns_keywords<'py>(
     semantic_source_columns(
         &args.value("project")?,
         args.value("reads")?,
-        &args.value("source_read_map")?,
-        &args.value("columns")?,
-        &args.value("selected_keys")?,
+        (
+            &args.value("source_read_map")?,
+            &args.value("columns")?,
+            &args.value("selected_keys")?,
+        ),
     )
 }
 
@@ -177,9 +179,11 @@ pub(crate) fn semantic_source_columns_keywords<'py>(
 pub(crate) fn semantic_source_columns<'py>(
     project: &Bound<'py, PyAny>,
     reads: Bound<'py, PyAny>,
-    source_read_map: &Bound<'py, PyAny>,
-    columns: &Bound<'py, PyAny>,
-    selected_keys: &Bound<'py, PyAny>,
+    (source_read_map, columns, selected_keys): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
 ) -> PyResult<Bound<'py, PyDict>> {
     let columns = columns.clone().cast_into::<PyDict>()?;
     let columns = &columns;

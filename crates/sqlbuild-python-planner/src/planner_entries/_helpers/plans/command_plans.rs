@@ -131,10 +131,8 @@ fn called_function_keys<'py>(
 
 /// Project selected SQL tests from canonical static state.
 pub(crate) fn build_test_command_plan<'py>(
-    project: &Bound<'py, PyAny>,
-    dialect: &Bound<'py, PyAny>,
-    scope: &Bound<'py, PyAny>,
-    relations: &Bound<'py, PyAny>,
+    (project, dialect): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (scope, relations): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     case_name: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = project.py();

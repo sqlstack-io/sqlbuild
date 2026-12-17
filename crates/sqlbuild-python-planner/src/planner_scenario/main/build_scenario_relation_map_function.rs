@@ -19,11 +19,12 @@ fn build_scenario_relation_map_keywords<'py>(
         ),
     )?;
     build_scenario_relation_map(
-        &args.value("scenario_name")?,
-        &args.value("hash_prefix")?,
+        (&args.value("scenario_name")?, &args.value("hash_prefix")?),
         &args.value("artifacts")?,
-        &args.value("identifier_limit")?,
-        &args.value("normalize_identifier")?,
+        (
+            &args.value("identifier_limit")?,
+            &args.value("normalize_identifier")?,
+        ),
     )
 }
 

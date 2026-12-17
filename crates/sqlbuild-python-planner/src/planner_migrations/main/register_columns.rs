@@ -29,10 +29,11 @@ fn rename_hints_keywords<'py>(
     )?;
     rename_hints(
         &arguments.value("model_name")?,
-        &arguments.value("previous")?,
-        &arguments.value("current")?,
-        &arguments.value("excluded")?,
-        &arguments.value("live_columns")?,
+        (&arguments.value("previous")?, &arguments.value("current")?),
+        (
+            &arguments.value("excluded")?,
+            &arguments.value("live_columns")?,
+        ),
     )
 }
 
@@ -59,10 +60,8 @@ fn identical_renames_keywords<'py>(
         ),
     )?;
     identical_renames(
-        &arguments.value("previous")?,
-        &arguments.value("current")?,
-        &arguments.value("excluded")?,
-        &arguments.value("declared")?,
+        (&arguments.value("previous")?, &arguments.value("current")?),
+        (&arguments.value("excluded")?, &arguments.value("declared")?),
         &arguments.value("input_columns")?,
     )
 }

@@ -199,9 +199,7 @@ pub(crate) fn planner_relations_context<'py>(
     let semantic_columns = semantic_source_columns(
         &project,
         reads.map_or_else(|| py.None().into_bound(py), Bound::into_any),
-        &source_read_map,
-        &columns,
-        &selected_keys,
+        (&source_read_map, &columns, &selected_keys),
     )?
     .into_any();
     Ok(Bound::new(

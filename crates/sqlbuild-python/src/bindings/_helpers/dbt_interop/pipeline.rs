@@ -218,7 +218,7 @@ fn execute_dbt_interop_from_project(request: &Bound<'_, PyAny>) -> PyResult<i64>
         return Ok(code);
     }
     let connection = connection_config(&plan_environment(&request, &invocation, &compiled)?)?;
-    let result = run_dbt_sqlbuild_work(&request, &invocation, &compiled, &connection, &output)?;
+    let result = run_dbt_sqlbuild_work((&request, &invocation), (&compiled, &connection), &output)?;
     Ok(code.max(result.extract()?))
 }
 

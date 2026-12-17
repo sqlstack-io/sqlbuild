@@ -17,10 +17,8 @@ use sqlbuild_python_project::graph::main::python_nodes::load_python_deps::load_p
 
 /// Attach python-aware selection warnings and plan entries to the plan output.
 pub fn build_python_run_plan_outputs<'py>(
-    discovered_inputs: &Bound<'py, PyAny>,
-    plan_output: &Bound<'py, PyAny>,
-    run_selection: &Bound<'py, PyAny>,
-    selected_python_node_names: &Bound<'py, PyAny>,
+    (discovered_inputs, plan_output): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (run_selection, selected_python_node_names): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     target: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = discovered_inputs.py();

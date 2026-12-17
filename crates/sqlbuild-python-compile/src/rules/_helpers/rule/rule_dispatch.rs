@@ -346,7 +346,7 @@ pub(crate) fn evaluate_rules<'py>(
         })?)
     };
     let sql_result: PyResult<Bound<'py, PyAny>> =
-        run_planned_sql_rules(&plan, &graph, &discovered_inputs, &dialect, &early_lint);
+        run_planned_sql_rules((&plan, &graph), (&discovered_inputs, &dialect, &early_lint));
     cancel_on_interrupt(py, &sql_result, &run.cancel);
     let result: PyResult<Bound<'py, PyAny>> = match native_thread {
         Some(native_thread) => joined(py, native_thread, &run.cancel),

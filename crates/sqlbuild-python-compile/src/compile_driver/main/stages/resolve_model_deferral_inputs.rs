@@ -14,9 +14,11 @@ use sqlbuild_python_base::records::types::RecordId;
 /// Resolve native target locations and warehouse relations for model deferral.
 pub fn resolve_model_deferral_inputs<'py>(
     project: &Bound<'py, PyAny>,
-    discovered_inputs: &Bound<'py, PyAny>,
-    adapter: &Bound<'py, PyAny>,
-    connection: &Bound<'py, PyAny>,
+    (discovered_inputs, adapter, connection): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
     defer_to: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = project.py();

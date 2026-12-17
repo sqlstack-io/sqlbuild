@@ -258,10 +258,8 @@ pub(crate) fn pipeline_result<'py>(
         host_entry(py, UserCodeHost::LoadCustomMaterializations)?
             .call1((native_field(discovered, "materialization_files")?,))?;
     let python_outputs: Bound<'py, PyAny> = build_python_run_plan_outputs(
-        &discovered,
-        &plan_output,
-        &run_selection,
-        &selected_python_node_names,
+        (&discovered, &plan_output),
+        (&run_selection, &selected_python_node_names),
         &native_field(project, "effective_target_name")?,
     )?;
     let mut result_fields: Vec<(&str, Bound<'py, PyAny>)> = vec![
@@ -313,10 +311,11 @@ fn deferral<'py>(
         py,
         build_deferred_locations(
             &project,
-            &target_config,
-            &native_field(project, "effective_vars")?,
-            &adapter.call_method0("default_schema")?,
-            &adapter.call_method0("default_database")?,
+            (&target_config, &native_field(project, "effective_vars")?),
+            (
+                &adapter.call_method0("default_schema")?,
+                &adapter.call_method0("default_database")?,
+            ),
             &native_field(adapter, "render_qualified_name")?,
         )?,
     )?;

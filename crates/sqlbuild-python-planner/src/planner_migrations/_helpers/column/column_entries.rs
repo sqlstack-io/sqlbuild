@@ -44,10 +44,8 @@ pub(crate) fn decide<'py>(
         let detected = object(
             py,
             identical_renames(
-                &candidate.previous,
-                &candidate.current,
-                &declared_names(candidate)?.into_any(),
-                &declared.into_any(),
+                (&candidate.previous, &candidate.current),
+                (&declared_names(candidate)?.into_any(), &declared.into_any()),
                 &inputs,
             )?,
         )?;
@@ -240,10 +238,11 @@ pub(crate) fn hints<'py>(
         py,
         rename_hints(
             &name_object(&candidate.model)?,
-            &candidate.previous,
-            &candidate.current,
-            &excluded.call_method1("union", (claimed,))?,
-            &PyFrozenSet::new(py, candidate.warehouse.keys().iter())?.into_any(),
+            (&candidate.previous, &candidate.current),
+            (
+                &excluded.call_method1("union", (claimed,))?,
+                &PyFrozenSet::new(py, candidate.warehouse.keys().iter())?.into_any(),
+            ),
         )?,
     )
 }

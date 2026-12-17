@@ -9,10 +9,8 @@ use pyo3::types::PyDict;
 /// Build physical locations for all models and seeds under a deferred target.
 pub fn build_deferred_locations<'py>(
     project: &Bound<'py, PyAny>,
-    deferred_target_config: &Bound<'py, PyAny>,
-    effective_vars: &Bound<'py, PyAny>,
-    default_schema: &Bound<'py, PyAny>,
-    default_database: &Bound<'py, PyAny>,
+    (deferred_target_config, effective_vars): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (default_schema, default_database): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     render_qualified_name: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyDict>> {
     deferred_locations(

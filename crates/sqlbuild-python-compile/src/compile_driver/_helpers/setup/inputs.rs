@@ -300,17 +300,19 @@ fn model_build<'py>(
         ],
     )?;
     let inputs: Bound<'py, PyAny> = build_model_inputs(
-        &discovered,
-        &model_context,
-        &native_project,
-        &PyBool::new(py, request.no_sql_validation)
-            .to_owned()
-            .into_any(),
-        &PyBool::new(py, request.defer_model_sql_validation)
-            .to_owned()
-            .into_any(),
-        &request.external_sql_reference_resolver.bind(py),
-        &compile_cache_dir,
+        (&discovered, &model_context, &native_project),
+        (
+            &PyBool::new(py, request.no_sql_validation)
+                .to_owned()
+                .into_any(),
+            &PyBool::new(py, request.defer_model_sql_validation)
+                .to_owned()
+                .into_any(),
+        ),
+        (
+            &request.external_sql_reference_resolver.bind(py),
+            &compile_cache_dir,
+        ),
     )?
     .into_any();
     let context: Bound<'py, PyAny> = replaced(
@@ -340,17 +342,19 @@ fn attached_resources<'py>(
     let context: &Bound<'py, PyAny> = &models.context;
     let settings: Bound<'py, PyAny> = native_field(context, "effective_settings")?;
     let resources: Bound<'py, PyAny> = attach_resources(
-        &discovered,
-        &models.native_project,
-        &PyTuple::new(
-            py,
-            [
-                settings.clone(),
-                native_field(context, "target_config")?,
-                native_field(context, "macro_context")?.getattr("adapter_name")?,
-            ],
-        )?
-        .into_any(),
+        (
+            &discovered,
+            &models.native_project,
+            &PyTuple::new(
+                py,
+                [
+                    settings.clone(),
+                    native_field(context, "target_config")?,
+                    native_field(context, "macro_context")?.getattr("adapter_name")?,
+                ],
+            )?
+            .into_any(),
+        ),
         &PyTuple::new(
             py,
             [
@@ -359,30 +363,36 @@ fn attached_resources<'py>(
             ],
         )?
         .into_any(),
-        &PyBool::new(py, request.no_sql_validation)
-            .to_owned()
-            .into_any(),
-        &native_field(
-            adapter_context,
-            "python_functions_inherit_default_namespace",
-        )?,
+        (
+            &PyBool::new(py, request.no_sql_validation)
+                .to_owned()
+                .into_any(),
+            &native_field(
+                adapter_context,
+                "python_functions_inherit_default_namespace",
+            )?,
+        ),
     )?
     .into_any();
     let sources: Bound<'py, PyAny> = resources.get_item(2)?;
     let checks: Bound<'py, PyAny> = attach_checks(
-        &discovered,
-        &models.native_project,
-        &PyTuple::new(
-            py,
-            [
-                settings,
-                native_field(adapter_context, "value_renderer")?,
-                native_field(context, "sql_lexical_syntax")?,
-            ],
-        )?
-        .into_any(),
-        &native_field(declaration_scope, "sql_test_scans")?,
-        &sources,
+        (
+            &discovered,
+            &models.native_project,
+            &PyTuple::new(
+                py,
+                [
+                    settings,
+                    native_field(adapter_context, "value_renderer")?,
+                    native_field(context, "sql_lexical_syntax")?,
+                ],
+            )?
+            .into_any(),
+        ),
+        (
+            &native_field(declaration_scope, "sql_test_scans")?,
+            &sources,
+        ),
     )?
     .into_any();
     Ok(AttachedResources {

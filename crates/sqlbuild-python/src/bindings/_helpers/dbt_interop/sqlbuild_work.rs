@@ -72,13 +72,9 @@ fn dbt_interop_plan_safety_gates(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
 
 /// Execute SQLBuild work only after its plan safety policies succeed.
 pub(crate) fn execute_dbt_sqlbuild_work<'py>(
-    context: &Bound<'py, PyAny>,
-    project: &Bound<'py, PyAny>,
-    verbose: &Bound<'py, PyAny>,
-    command: &Bound<'py, PyAny>,
-    own_tables_location: &Bound<'py, PyAny>,
-    fail_fast: &Bound<'py, PyAny>,
-    project_dir: &Bound<'py, PyAny>,
+    (context, project): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (verbose, command, fail_fast): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (own_tables_location, project_dir): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<i64> {
     let py: Python<'py> = context.py();
     let context = context.clone();

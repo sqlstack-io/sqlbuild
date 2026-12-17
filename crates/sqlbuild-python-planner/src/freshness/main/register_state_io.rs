@@ -32,10 +32,11 @@ fn write_source_freshness_records_keywords<'py>(
             ),
         )?;
     write_source_freshness_records(
-        &arguments.value("connection")?,
-        &arguments.value("execute")?,
-        &arguments.value("database")?,
-        &arguments.value("schema")?,
+        (
+            &arguments.value("connection")?,
+            &arguments.value("execute")?,
+        ),
+        (&arguments.value("database")?, &arguments.value("schema")?),
         &arguments.value("records")?,
         &arguments.value("renderers")?,
     )

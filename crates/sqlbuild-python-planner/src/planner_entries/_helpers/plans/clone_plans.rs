@@ -435,14 +435,17 @@ fn clone_function_entries<'py>(
             continue;
         }
         let body_sql = resolve_function_sql(
-            &dialect.clone().into_any(),
-            &function,
-            &resolution.model_locations,
-            &resolution.seed_locations,
-            &resolution.function_locations,
-            &resolution.source_map,
-            &resolution.source_warehouse_columns,
-            &dialect.syntax("star_exclude_keyword")?.call0()?,
+            (&dialect.clone().into_any(), &function),
+            (
+                &resolution.model_locations,
+                &resolution.seed_locations,
+                &resolution.function_locations,
+            ),
+            (
+                &resolution.source_map,
+                &resolution.source_warehouse_columns,
+                &dialect.syntax("star_exclude_keyword")?.call0()?,
+            ),
         )?;
         let field = |name: &str| native_field(&function, name);
         let entry = planner_model(

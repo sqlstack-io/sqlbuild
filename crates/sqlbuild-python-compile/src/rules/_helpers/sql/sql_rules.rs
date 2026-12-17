@@ -112,11 +112,12 @@ fn posix(path: &Path) -> String {
 
 /// Run the planned SQL rules on the caller while built-in rules evaluate natively.
 pub(crate) fn run_planned_sql_rules<'py>(
-    plan: &Bound<'py, PyAny>,
-    graph: &Bound<'py, PyAny>,
-    discovered_inputs: &Bound<'py, PyAny>,
-    dialect: &Bound<'py, PyAny>,
-    early_lint: &Bound<'py, PyAny>,
+    (plan, graph): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (discovered_inputs, dialect, early_lint): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = plan.py();
     let effective_config: Bound<'py, PyAny> = field(plan, "effective_config")?;

@@ -35,15 +35,20 @@ fn detect_model_changes_keywords<'py>(
             ),
         )?;
     detect_model_changes(
-        &arguments.value("model")?,
-        &arguments.value("snapshot")?,
-        &arguments.value("sql_analysis_enabled")?,
-        &arguments.value("query_change_tracking")?,
-        &arguments.value("full_refresh")?,
-        &arguments.value("function_local_hashes")?,
-        &arguments.value("hook_version_hashes")?,
-        &arguments.value("expected_version_hash")?,
-        &arguments.value("expected_metadata_json")?,
+        (&arguments.value("model")?, &arguments.value("snapshot")?),
+        (
+            &arguments.value("sql_analysis_enabled")?,
+            &arguments.value("query_change_tracking")?,
+            &arguments.value("full_refresh")?,
+        ),
+        (
+            &arguments.value("function_local_hashes")?,
+            &arguments.value("hook_version_hashes")?,
+        ),
+        (
+            &arguments.value("expected_version_hash")?,
+            &arguments.value("expected_metadata_json")?,
+        ),
     )
 }
 

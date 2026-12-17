@@ -19,11 +19,12 @@ use sqlbuild_python_project::compiled_project::models::NativeCompiledProject;
 
 /// Attach every SQL test case, scenario and audit, then report every resource diagnostic.
 pub fn attach_checks<'py>(
-    discovered_inputs: &Bound<'py, PyAny>,
-    native_project: &Bound<'py, PyAny>,
-    settings: &Bound<'py, PyAny>,
-    scan_cache: &Bound<'py, PyAny>,
-    source_inputs: &Bound<'py, PyAny>,
+    (discovered_inputs, native_project, settings): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
+    (scan_cache, source_inputs): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyTuple>> {
     let py: Python<'py> = discovered_inputs.py();
     let native_project: &Bound<'py, NativeCompiledProject> = &native_project.clone().cast_into()?;

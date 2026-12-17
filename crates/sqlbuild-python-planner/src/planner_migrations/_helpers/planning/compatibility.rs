@@ -103,15 +103,14 @@ pub(crate) fn check_migration_compatibility<'py>(
         ],
     )?;
     let change = detect_model_changes(
-        &model,
-        &snapshot,
-        &check.sql_analysis_enabled,
-        &false.into_pyobject(py)?.to_owned().into_any(),
-        &false.into_pyobject(py)?.to_owned().into_any(),
-        &py.None().into_bound(py),
-        &py.None().into_bound(py),
-        &py.None().into_bound(py),
-        &py.None().into_bound(py),
+        (&model, &snapshot),
+        (
+            &check.sql_analysis_enabled,
+            &false.into_pyobject(py)?.to_owned().into_any(),
+            &false.into_pyobject(py)?.to_owned().into_any(),
+        ),
+        (&py.None().into_bound(py), &py.None().into_bound(py)),
+        (&py.None().into_bound(py), &py.None().into_bound(py)),
     )?;
     let schema = native_field(&model, "schema_entry")?;
     let mut has_columns = inferred_rows(&model)?.is_some_and(|rows| !rows.is_empty());

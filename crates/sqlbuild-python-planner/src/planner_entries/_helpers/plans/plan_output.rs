@@ -385,14 +385,17 @@ pub(crate) fn function_entry<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = function.py();
     let body_sql = resolve_function_sql(
-        &dialect.clone().into_any(),
-        &function,
-        &native_field(relations, "model_locations")?,
-        &native_field(relations, "seed_locations")?,
-        &native_field(relations, "function_locations")?,
-        &native_field(relations, "source_read_map")?,
-        &native_field(relations, "source_warehouse_columns")?,
-        &native_field(relations, "star_exclude_keyword")?,
+        (&dialect.clone().into_any(), &function),
+        (
+            &native_field(relations, "model_locations")?,
+            &native_field(relations, "seed_locations")?,
+            &native_field(relations, "function_locations")?,
+        ),
+        (
+            &native_field(relations, "source_read_map")?,
+            &native_field(relations, "source_warehouse_columns")?,
+            &native_field(relations, "star_exclude_keyword")?,
+        ),
     )?;
     planner_model(
         py,

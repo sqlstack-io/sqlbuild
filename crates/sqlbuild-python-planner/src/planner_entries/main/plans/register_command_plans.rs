@@ -30,10 +30,8 @@ fn build_test_command_plan_keywords<'py>(
         ),
     )?;
     build_test_command_plan(
-        &args.value("project")?,
-        &args.value("dialect")?,
-        &args.value("scope")?,
-        &args.value("relations")?,
+        (&args.value("project")?, &args.value("dialect")?),
+        (&args.value("scope")?, &args.value("relations")?),
         &args.value("case_name")?,
     )
 }

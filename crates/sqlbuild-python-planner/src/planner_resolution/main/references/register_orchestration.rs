@@ -32,14 +32,17 @@ fn resolve_function_sql_keywords<'py>(
         ),
     )?;
     resolve_function_sql(
-        &args.value("dialect")?,
-        &args.value("function")?,
-        &args.value("model_locations")?,
-        &args.value("seed_locations")?,
-        &args.value("function_locations")?,
-        &args.value("source_map")?,
-        &args.value("source_warehouse_columns")?,
-        &args.value("star_exclude_keyword")?,
+        (&args.value("dialect")?, &args.value("function")?),
+        (
+            &args.value("model_locations")?,
+            &args.value("seed_locations")?,
+            &args.value("function_locations")?,
+        ),
+        (
+            &args.value("source_map")?,
+            &args.value("source_warehouse_columns")?,
+            &args.value("star_exclude_keyword")?,
+        ),
     )
 }
 

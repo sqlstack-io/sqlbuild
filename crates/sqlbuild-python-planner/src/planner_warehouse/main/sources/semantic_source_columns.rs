@@ -9,15 +9,15 @@ use pyo3::types::PyDict;
 pub fn semantic_source_columns<'py>(
     project: &Bound<'py, PyAny>,
     reads: Bound<'py, PyAny>,
-    source_read_map: &Bound<'py, PyAny>,
-    columns: &Bound<'py, PyAny>,
-    selected_keys: &Bound<'py, PyAny>,
+    (source_read_map, columns, selected_keys): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
 ) -> PyResult<Bound<'py, PyDict>> {
     semantic_sources::semantic_source_columns(
         project,
         reads,
-        source_read_map,
-        columns,
-        selected_keys,
+        (source_read_map, columns, selected_keys),
     )
 }

@@ -236,14 +236,17 @@ pub(crate) fn compute_model_cursor_bounds<'py>(
     }
     resolve_future_cursor_safety(
         &bounds,
-        &cursor_type,
-        &cursor_grain,
-        &future_config,
-        &class_field(context, |c: &ModelPlanContext| &c.invocation_time)?,
-        &(!start_override.is_none() && !end_override.is_none())
-            .into_pyobject(py)?
-            .to_owned()
-            .into_any(),
-        &native_field(&cursor_snapshot, "input_evidence")?,
+        (&cursor_type, &cursor_grain),
+        (
+            &future_config,
+            &class_field(context, |c: &ModelPlanContext| &c.invocation_time)?,
+        ),
+        (
+            &(!start_override.is_none() && !end_override.is_none())
+                .into_pyobject(py)?
+                .to_owned()
+                .into_any(),
+            &native_field(&cursor_snapshot, "input_evidence")?,
+        ),
     )
 }

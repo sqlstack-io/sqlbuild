@@ -52,10 +52,14 @@ fn build_deferred_locations_keywords<'py>(
         )?;
     build_deferred_locations(
         &arguments.value("project")?,
-        &arguments.value("deferred_target_config")?,
-        &arguments.value("effective_vars")?,
-        &arguments.value("default_schema")?,
-        &arguments.value("default_database")?,
+        (
+            &arguments.value("deferred_target_config")?,
+            &arguments.value("effective_vars")?,
+        ),
+        (
+            &arguments.value("default_schema")?,
+            &arguments.value("default_database")?,
+        ),
         &arguments.value("render_qualified_name")?,
     )
 }

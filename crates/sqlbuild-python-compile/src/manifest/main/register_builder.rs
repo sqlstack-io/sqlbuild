@@ -38,5 +38,9 @@ fn build_manifest_keywords(options: Option<&Bound<'_, PyDict>>) -> PyResult<Py<N
             )?,
         )?,
     };
-    build_manifest(&project, &plan_output, project_name, adapter_type, &graph)
+    build_manifest(
+        (&project, &plan_output),
+        (project_name, adapter_type),
+        &graph,
+    )
 }

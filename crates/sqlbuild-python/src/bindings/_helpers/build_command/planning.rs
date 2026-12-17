@@ -282,14 +282,15 @@ pub(crate) fn write_compile_target(
     let plan: Bound<'_, PyAny> = native_field(pipeline, "plan_output")?;
     let manifest: Bound<'_, PyAny> = if context.request_flag("manifest")? {
         build_manifest(
-            &native_field(pipeline, "project")?,
-            &plan,
-            context
-                .get("discovered_inputs")?
-                .getattr("project_config")?
-                .getattr("name")?
-                .extract()?,
-            context.get("adapter_name")?.extract()?,
+            (&native_field(pipeline, "project")?, &plan),
+            (
+                context
+                    .get("discovered_inputs")?
+                    .getattr("project_config")?
+                    .getattr("name")?
+                    .extract()?,
+                context.get("adapter_name")?.extract()?,
+            ),
             &Bound::new(
                 py,
                 native_graph_from_edges(

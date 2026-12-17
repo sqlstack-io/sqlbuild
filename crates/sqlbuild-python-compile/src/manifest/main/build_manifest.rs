@@ -18,10 +18,8 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_project::graph::models::NativeProjectGraph;
 /// The manifest of `project` and the optional plan output over `graph`.
 pub fn build_manifest<'py>(
-    project: &Bound<'py, PyAny>,
-    plan_output: &Bound<'py, PyAny>,
-    project_name: String,
-    adapter_type: String,
+    (project, plan_output): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (project_name, adapter_type): (String, String),
     graph: &Bound<'py, NativeProjectGraph>,
 ) -> PyResult<Py<NativeManifest>> {
     let py: Python<'py> = project.py();

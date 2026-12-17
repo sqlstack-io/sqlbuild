@@ -58,15 +58,10 @@ use sqlbuild_python_project::sql_test_glue::constants::DEFAULT_INTEGER_START;
 use sqlbuild_python_project::sql_test_glue::constants::DEFAULT_TIMESTAMP_START;
 
 pub(crate) fn build_scenario_execution_plan<'py>(
-    scenario: &Bound<'py, PyAny>,
-    project: &Bound<'py, PyAny>,
-    dialect: &Bound<'py, PyAny>,
-    graph_plan: &Bound<'py, PyAny>,
-    relation_plan: &Bound<'py, PyAny>,
-    source_lexical_syntax: &Bound<'py, PyAny>,
-    snapshot: &Bound<'py, PyAny>,
-    source_warehouse_columns: &Bound<'py, PyAny>,
-    sql_analysis_enabled: &Bound<'py, PyAny>,
+    (scenario, project, dialect): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (graph_plan, relation_plan): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (source_lexical_syntax, snapshot): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (source_warehouse_columns, sql_analysis_enabled): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = scenario.py();
     let scenario = scenario.clone();
@@ -161,15 +156,14 @@ pub(crate) fn build_scenario_execution_plan<'py>(
         let result = object(
             py,
             plan_model(
-                &model,
-                &snapshot,
-                &context.dialect.clone().into_any(),
-                &model_context,
-                &PyBool::new(py, analysis).to_owned().into_any(),
-                &PyBool::new(py, false).to_owned().into_any(),
-                &PyBool::new(py, true).to_owned().into_any(),
-                &cursor_window,
-                &py.None().into_bound(py),
+                (&model, &snapshot),
+                (&context.dialect.clone().into_any(), &model_context),
+                (
+                    &PyBool::new(py, analysis).to_owned().into_any(),
+                    &PyBool::new(py, false).to_owned().into_any(),
+                    &PyBool::new(py, true).to_owned().into_any(),
+                ),
+                (&cursor_window, &py.None().into_bound(py)),
             )?,
         )?;
         entries.push(result.get_item(0)?);

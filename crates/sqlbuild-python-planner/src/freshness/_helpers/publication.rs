@@ -231,10 +231,8 @@ pub(crate) fn write_records<'py>(
             .into_any();
             within(&scope, |_| {
                 write_source_freshness_records(
-                    &connection,
-                    &native_field(adapter, "execute")?,
-                    &database,
-                    &schema,
+                    (&connection, &native_field(adapter, "execute")?),
+                    (&database, &schema),
                     &PyTuple::new(py, &source_records)?.into_any(),
                     &renderers(adapter)?,
                 )

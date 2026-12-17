@@ -497,16 +497,16 @@ pub(crate) fn prepare_sides<'py>(
     }
     let py: Python<'py> = context.adapter.py();
     let pipeline: Bound<'py, PyTuple> = run_diff_pipeline(
-        (&context.discovered, &context.adapter),
         (
-            &text(py, &settings.against),
-            &text(py, context.review_target),
+            (&context.discovered, &context.adapter),
+            (
+                &text(py, &settings.against),
+                &text(py, context.review_target),
+            ),
         ),
-        &context.connection_config,
-        true,
+        (&context.connection_config, true),
         (&texts(py, models)?, &PyTuple::empty(py).into_any()),
-        Some(&native_field(context.request, "cli_vars")?),
-        None,
+        (Some(&native_field(context.request, "cli_vars")?), None),
     )?;
     let left: Bound<'py, PyAny> = pipeline.get_item(0)?;
     let mut against_has: BTreeSet<String> = BTreeSet::new();

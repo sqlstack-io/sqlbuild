@@ -149,12 +149,16 @@ fn target_namespace(
 
 /// Pair every seed, then attach every function and source, in that order.
 pub(crate) fn attach_resources<'py>(
-    discovered_inputs: &Bound<'py, PyAny>,
-    native_project: &Bound<'py, PyAny>,
-    settings: &Bound<'py, PyAny>,
+    (discovered_inputs, native_project, settings): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
     run: &Bound<'py, PyAny>,
-    no_sql_validation: &Bound<'py, PyAny>,
-    python_functions_inherit_default_namespace: &Bound<'py, PyAny>,
+    (no_sql_validation, python_functions_inherit_default_namespace): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
 ) -> PyResult<Bound<'py, PyTuple>> {
     let py: Python<'py> = discovered_inputs.py();
     let native_project: &Bound<'py, NativeCompiledProject> = &native_project.clone().cast_into()?;
