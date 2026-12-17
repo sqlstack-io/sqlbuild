@@ -6,21 +6,23 @@
 	import type { SelectionVocabulary } from '$lib/api';
 	import { nextRow, revealRow, withinWindow } from '$lib/browser/menu';
 	import type { ChoiceOption } from '$lib/list/choice';
-	import { backspace, choose, comma, commit, draftToken, fieldOf, finished, isOperatorOnly, operator, separate, type FieldState } from '$lib/selection/field';
+	import { backspace, choose, comma, commit, draftToken, fieldOf, finished, isOperatorOnly, isPlainText, operator, separate, type FieldState } from '$lib/selection/field';
 	import { parsePart, parseToken } from '$lib/selection/syntax';
 	import { nothingMatches, suggest, typedFragment, VALUES_OF, type NameEntry, type SuggestionGroup, type SuggestionItem } from '$lib/selection/suggest';
 	import type { RecentSelection } from '$lib/state/selection.svelte';
 	import SelectionChip from './selection-chip.svelte';
 	import SelectorLabel from './selector-label.svelte';
-	import { groupedCount } from '$lib/format/plural';
+	import { groupedCount, plural } from '$lib/format/plural';
 
 	// One row of the selection bar: SQLBuild's selection syntax typed as text, each finished token
-	// drawn as chips in place (comma parts grouped with "and"). Space, Tab or Enter finishes a token,
-	// a comma joins the next part to it, Backspace turns the last chip back into text. Suggestions
-	// follow what is typed. `value` is the finished selection; the token being typed joins it when
-	// it is finished or the field is left.
+	// drawn as chips in place (comma parts grouped with "and"). Space, Enter or leaving finishes a token,
+	// plain text as the names containing it (`*text*`); a highlighted row is taken exactly, and Tab takes
+	// the top one. A comma joins the next part to it, Backspace turns the last chip back into text.
+	// Suggestions follow what is typed. `value` is the finished selection; the token being typed joins it
+	// when it is finished or the field is left, and `preview` is plain text while it is being typed.
 	let {
 		value = $bindable(''),
+		preview = $bindable(''),
 		tone = 'select',
 		label,
 		placeholder = '',
@@ -34,6 +36,8 @@
 		onenter
 	}: {
 		value?: string;
+		/** The plain text being typed, before it is finished; empty otherwise. */
+		preview?: string;
 		tone?: 'select' | 'except';
 		label: string;
 		placeholder?: string;
@@ -84,8 +88,12 @@
 	const draftParts = $derived(field.parts.map(parsePart));
 	const groups = $derived<SuggestionGroup[]>(focused ? suggest(field.text, vocabulary, names, field.tokens.length || field.parts.length || tone === 'except' ? [] : recent.map((r) => ({ select: r.exclude ? `${r.select} --exclude ${r.exclude}` : r.select, count: r.count })), tone === 'except' ? [] : runs) : []);
 	const items = $derived(groups.flatMap((g) => g.items));
-	/** What Enter and Tab take: the highlighted row, or the only one; with several and none highlighted, nothing. */
-	const chosen = $derived<SuggestionItem | undefined>(items[active] ?? (items.length === 1 ? items[0] : undefined));
+	/** How many node names hold plain text typed alone, as `*text*` matches them: with its case. */
+	const containing = $derived(focused && !field.exact && !field.parts.length && isPlainText(field.text) ? names.filter((n) => n.value.includes(field.text.trim())).length : 0);
+	/** Plain text some name holds: Enter, Space or leaving finishes it as the names containing it; text no name holds stays exact. */
+	const searching = $derived(containing > 0);
+	/** What Enter and Tab take: the highlighted row, or the only one unless plain text is a search; with several and none highlighted, nothing. */
+	const chosen = $derived<SuggestionItem | undefined>(items[active] ?? (items.length === 1 && !searching ? items[0] : undefined));
 	/** Several rows match what is typed: the list says how many, and Enter and Tab wait for a row unless the text is one of them. */
 	const ambiguous = $derived(!!field.text.trim() && items.length > 1);
 	let menu = $state<HTMLElement | null>(null);
@@ -98,6 +106,9 @@
 	/** Nothing matches what is typed: one quiet row says so, and the text stays as typed. */
 	const unmatched = $derived(focused && nothingMatches(field.text, groups, vocabulary, names));
 	const typed = $derived(typedFragment(field.text));
+	$effect(() => {
+		preview = searching ? field.text.trim() : '';
+	});
 
 	// The values each type takes, for the chips' pickers: built once per vocabulary, not per chip.
 	const nameOptions = $derived<ChoiceOption[]>(names.map((n) => ({ value: n.value, label: n.value, count: n.count })));
@@ -147,8 +158,8 @@
 			if (!text && problem?.fix && !e.shiftKey) {
 				e.preventDefault();
 				fix();
-			} else if (isOperatorOnly(text)) {
-				// Operators alone wait for what they apply to; the key moves focus as usual.
+			} else if (isOperatorOnly(text) || (searching && active < 0)) {
+				// Operators alone wait for what they apply to, and leaving finishes a search: the key moves focus as usual.
 			} else if (chosen && text.trim() && text !== chosen.insert) {
 				e.preventDefault();
 				pick(chosen);
@@ -163,13 +174,15 @@
 			const recent = active >= 0 && groups[0]?.name === 'Recent';
 			if (!text.trim() && !field.parts.length && !(keyed && recent) && onenter?.()) return;
 			if (isOperatorOnly(text)) return;
-			if (chosen && text.trim() && text !== chosen.insert) pick(chosen);
+			// Plain text is a search unless a row is highlighted: the names containing it.
+			if (searching && active < 0) update(commit(field, true));
+			else if (chosen && text.trim() && text !== chosen.insert) pick(chosen);
 			else if (recent && !text.trim() && !field.parts.length) pick(items[active]);
 			// Text that is one of several matches stays as typed until a row is chosen; text that is one of them is taken as typed.
 			else if (!ambiguous || items.some((i) => i.insert === text)) update(commit(field));
 		} else if (e.key === ' ') {
 			e.preventDefault();
-			if (text.trim() || field.parts.length) update(commit(field));
+			if (text.trim() || field.parts.length) update(commit(field, searching && active < 0));
 			else update(separate(field));
 		} else if (e.key === ',') {
 			e.preventDefault();
@@ -187,6 +200,8 @@
 	function oninput() {
 		active = -1;
 		keyed = false;
+		// Text edited after Backspace is typed text again: finishing it searches.
+		if (field.exact) field = { ...field, exact: undefined };
 		// A paste with spaces: every token but the last is finished.
 		if (/\s/.test(field.text)) {
 			const ends = /\s$/.test(field.text);
@@ -204,9 +219,10 @@
 	}
 
 	function leave() {
+		const search = searching;
 		focused = false;
 		// Back in the field later, what is typed starts a token of its own.
-		update(draftToken(field) ? separate(commit(field)) : separate(field));
+		update(draftToken(field) ? separate(commit(field, search)) : separate(field));
 		onleave?.();
 	}
 
@@ -253,7 +269,8 @@
 		</div>
 	{:else if focused && groups.length}
 		<div class="sel-suggest" role="listbox" aria-label="{label} suggestions" tabindex="-1" onmousedown={(e) => e.preventDefault()} bind:this={menu} {@attach withinWindow}>
-			{#if ambiguous}<div class="sg-count">{items.length} matches · ↑↓</div>{/if}
+			{#if searching}<div class="sg-count sg-search">Names containing <code class="syntax">{field.text.trim()}</code> · {plural(containing, 'node')} · <kbd>Enter</kbd></div>
+			{:else if ambiguous}<div class="sg-count">{items.length} matches · ↑↓</div>{/if}
 			{#each groups as g (g.name)}
 				<div class="sg-group">
 					<div class="sg-head"><span>{g.name}</span>{#if g.counts}<span>nodes</span>{/if}</div>
@@ -282,7 +299,7 @@
 		<span><code>a b</code> either</span>
 		<span><code>a<b>,</b>b</code> both</span>
 		<span><code>*</code> glob</span>
-		<span class="keys"><kbd>Tab</kbd> make chip · <kbd>⌫</kbd> edit chip as text</span>
+		<span class="keys"><kbd>Enter</kbd> make chip · <kbd>↓</kbd> pick a row · <kbd>⌫</kbd> edit chip as text</span>
 	</div>
 {/snippet}
 
@@ -375,6 +392,14 @@
 		padding: 6px 10px 0;
 		color: var(--sb-text-faint);
 		font-size: 11px;
+	}
+	.sg-search {
+		padding-bottom: 4px;
+		color: var(--muted-foreground);
+		font-size: 12px;
+	}
+	.sg-search code {
+		color: var(--foreground);
 	}
 	.sg-none {
 		padding: 8px 10px;

@@ -133,6 +133,7 @@
 		{:else}
 		<SelectionField
 			bind:value={selection.select}
+			bind:preview={selection.preview}
 			label="Selection"
 			placeholder="Select nodes (sqb syntax)"
 			vocabulary={values}

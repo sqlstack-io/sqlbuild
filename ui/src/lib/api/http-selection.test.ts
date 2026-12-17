@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toSelectionEvaluation, toSelectionVocabulary } from './http-selection';
+import { toSelectionEvaluation, toSelectionVariables, toSelectionVocabulary } from './http-selection';
 
 describe('selection mapping', () => {
 	it('keeps a page of keys and the total, with no error', () => {
@@ -81,5 +81,24 @@ describe('selection mapping', () => {
 			kinds: [entry('model', 4)],
 			audits: [entry('not_null_orders_id', 1)]
 		});
+	});
+
+	it('gives each variable value as --vars takes it: text as written, a typed one as JSON, an unset one as null', () => {
+		const variable = { declared: true, description: null, allowed: null, project_default: null, target_value: null, jobs: [], read_by: 0 };
+		const { variables, anyReaders } = toSelectionVariables({
+			snapshot_id: 'snap',
+			any_readers: 2,
+			variables: [
+				{ ...variable, name: 'lookback_days', allowed: [3, 7], project_default: 3, jobs: [{ job: 'nightly', value: 7 }], read_by: 2 },
+				{ ...variable, name: 'region', project_default: 'eu', target_value: '[REDACTED]' },
+				{ ...variable, name: 'full', declared: false, jobs: [{ job: 'nightly', value: false }] }
+			]
+		});
+		expect(anyReaders).toBe(2);
+		expect(variables.map((v) => [v.name, v.allowed, v.projectDefault, v.targetValue, v.jobs])).toEqual([
+			['lookback_days', ['3', '7'], '3', null, [{ job: 'nightly', value: '7' }]],
+			['region', null, 'eu', '[REDACTED]', []],
+			['full', null, null, null, [{ job: 'nightly', value: 'false' }]]
+		]);
 	});
 });

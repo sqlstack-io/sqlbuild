@@ -291,9 +291,10 @@ MODEL (
 | `clickhouse` | `engine`, `order_by`, `partition_by`, `primary_key`, `table_settings`; see [ClickHouse](/docs/concepts/adapters/clickhouse#physical-layout) |
 | `databricks` | `cluster_by` or `partition_by`: columns, not both<br/>`table_properties`: custom properties and Delta properties such as `delta.enableChangeDataFeed` |
 | `snowflake` | `cluster_by`: columns or expressions<br/>`options`: `max_data_extension_time_in_days` (whole days) |
+| `sqlserver` | `index`: `'clustered_columnstore'` (default), `'heap'`, or columns for a clustered rowstore index; see [SQL Server](/docs/concepts/adapters/sqlserver#table-layout) |
 
-Compile rejects a block on a view, snapshot or other materialization, a field the warehouse doesn't
-have, and a malformed value. The error names the block and field, such as
+Compile rejects a block on a view or other materialization, a field the warehouse doesn't have, and
+a malformed value. Snapshots take only the `sqlserver` block. The error names the block and field, such as
 `bigquery.cluster_by takes at most 4 columns`.
 
 `sqb plan` lists the block each model applies under "Table layout", with the `TABLE_LAYOUT_BLOCKS`

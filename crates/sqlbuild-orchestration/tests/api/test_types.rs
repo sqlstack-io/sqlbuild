@@ -625,6 +625,15 @@ pub(crate) struct ListingPlanTestCase {
     pub(crate) expected_full_scans: &'static [&'static str],
 }
 
+pub(crate) struct SelectionVariablesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// What someone with view.sql reads: Python readers, then each variable.
+    pub(crate) expected_read_back: serde_json::Value,
+    /// What someone without view.sql reads: name, allowed, default, target value and jobs.
+    pub(crate) expected_withheld: serde_json::Value,
+}
+
 pub(crate) struct ProvidersTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

@@ -36,6 +36,7 @@ use sqlbuild_python_compile::compile_driver::main::setup::discovered_target_proj
 use sqlbuild_python_front::discovered_sets::main::set_discovery_source::set_discovery_source;
 use sqlbuild_python_front::discovered_sets::models::DiscoverySource;
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
+use sqlbuild_python_planner::freshness::main::group_freshness_summary::group_freshness_summary;
 use sqlbuild_python_planner::planner_phases::main::outputs::with_group_upstream::with_group_upstream;
 use sqlbuild_python_planner::planner_phases::main::timing::checked_step::checked_step;
 use sqlbuild_python_planner::planner_phases::main::timing::plan_stop_requested::plan_stop_requested;
@@ -243,7 +244,7 @@ fn build_plan<'py>(
     within_pinned_build(&pinned, || with_group_upstream(upstream, planned))
 }
 
-/// A group plan's reply: each member's plan reply in the group's order, planned in turn from one synced state with the work that is the same for each member done once. A `plan_progress` line names each member as it starts, before its steps; a member whose plan raises replies empty, as a plan not produced, and the rest still plan. A group asked to stop plans no further member and replies with the members it planned, which its caller counts as no plan for any member.
+/// A group plan's reply: each member's plan reply in the group's order, planned in turn from one synced state with the work that is the same for each member done once, its members' source freshness checks logged as one line. A `plan_progress` line names each member as it starts, before its steps; a member whose plan raises replies empty, as a plan not produced, and the rest still plan. A group asked to stop plans no further member and replies with the members it planned, which its caller counts as no plan for any member.
 fn runtime_group_plan<'py>(
     py: Python<'py>,
     held: Option<&HeldProject<'py>>,
@@ -282,6 +283,9 @@ fn runtime_group_plan<'py>(
                     json!({})
                 }
             });
+        }
+        if let Some(summary) = group_freshness_summary(members.len())? {
+            write_stderr(py, &summary)?;
         }
         Ok(json!({"members": replies}))
     })

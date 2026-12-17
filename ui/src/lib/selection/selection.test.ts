@@ -63,7 +63,7 @@ describe('selection field', () => {
 		let s = commit(typing(EMPTY, '+tag:finance'));
 		expect(s).toEqual({ tokens: ['+tag:finance'], parts: [], text: '' });
 		s = backspace(s);
-		expect(s).toEqual({ tokens: [], parts: [], text: '+tag:finance' });
+		expect(s).toEqual({ tokens: [], parts: [], text: '+tag:finance', exact: true });
 		expect(fieldText(s)).toBe('+tag:finance');
 		expect(finished(s)).toBe('');
 	});
@@ -80,9 +80,9 @@ describe('selection field', () => {
 
 	it('peels an and-group one part at a time on Backspace', () => {
 		let s = backspace(fieldOf('x tag:a,path:b'));
-		expect(s).toEqual({ tokens: ['x'], parts: ['tag:a'], text: 'path:b' });
+		expect(s).toEqual({ tokens: ['x'], parts: ['tag:a'], text: 'path:b', exact: true });
 		s = backspace({ ...s, text: '' });
-		expect(s).toEqual({ tokens: ['x'], parts: [], text: 'tag:a' });
+		expect(s).toEqual({ tokens: ['x'], parts: [], text: 'tag:a', exact: true });
 	});
 
 	it('keeps text and chips in sync through edits', () => {
@@ -111,6 +111,19 @@ describe('selection field', () => {
 		expect(operator(commit(typing(EMPTY, 'tag:b')), '+')).toBeNull();
 		// A leading + then a pick: upstream on the picked chip.
 		expect(finished(choose(typing(EMPTY, '+'), '+tag:b', true))).toBe('+tag:b');
+	});
+
+	it('finishes plain text typed as a search as the names containing it, and selector text as written', () => {
+		const searched = (s: FieldState) => finished(commit(s, true));
+		expect(searched(typing(EMPTY, 'revenue'))).toBe('*revenue*');
+		expect(searched(typing(fieldOf('tag:a'), ' revenue '))).toBe('tag:a *revenue*');
+		for (const text of ['+revenue', 'revenue+', 'tag:revenue', 'a~b', 'rev*', 'sql/models', 'order?']) expect(searched(typing(EMPTY, text))).toBe(text);
+		// A comma part and a chip turned back into its text by Backspace stay exact.
+		expect(searched({ ...EMPTY, parts: ['tag:a'], text: 'revenue' })).toBe('tag:a,revenue');
+		expect(searched(backspace(fieldOf('daily_revenue')))).toBe('daily_revenue');
+		// A picked row stays exact, and without `search` plain text is a name, as `--select` reads it.
+		expect(finished(choose(EMPTY, 'daily_revenue', true))).toBe('daily_revenue');
+		expect(finished(commit(typing(EMPTY, 'revenue')))).toBe('revenue');
 	});
 
 	it('never finishes operators alone as a chip', () => {

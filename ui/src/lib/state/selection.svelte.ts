@@ -85,6 +85,8 @@ export function createSelection(options: { url?: boolean; follow?: boolean; init
 	let recent = $state.raw<RecentSelection[]>(readRecent());
 	/** Terms picked on a graph, shown in the bar but selecting nothing until applied, so picking more stays possible. */
 	let draft = $state.raw<string[]>([]);
+	/** Plain text being typed in the selection field, not yet finished: a graph may dim the names without it. */
+	let preview = $state('');
 	let asked = 0;
 	/** The query of a link `navigate` is taking: the URL effect leaves it to that one navigation. */
 	let following: string | null = null;
@@ -267,6 +269,12 @@ export function createSelection(options: { url?: boolean; follow?: boolean; init
 		},
 		get draft() {
 			return draft;
+		},
+		get preview() {
+			return preview;
+		},
+		set preview(text: string) {
+			preview = text;
 		},
 		/** Adds a term to the draft, or takes it out when it is there already; a term the selection holds is left alone. */
 		toggleDraft(term: string) {

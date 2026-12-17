@@ -147,11 +147,13 @@ from sqlbuild.adapter.type_system.main.conditional_result_nullability import (
 )
 from sqlbuild.adapter.type_system.main.first_arg_nullability import first_arg_nullability
 from sqlbuild.adapter.type_system.main.normalize_numeric_family import normalize_numeric_family
+from sqlbuild.adapter.type_system.main.normalize_type import normalize_type
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.adapters.snowflake._helpers.column_names import logical_column_name
 from sqlbuild.adapters.snowflake._helpers.cost import cost_failure_cause, resolve_credit_price
 from sqlbuild.adapters.snowflake._helpers.grants import (
     catalog_name,
+    ddl_attachments,
     has_secondary_roles,
     load_catalog,
     load_catalog_queries,
@@ -1499,6 +1501,30 @@ class SnowflakeAdapter(
         statement: str = f"DROP TABLE IF EXISTS {destination}"
         statement_recorder.record(statement)
         self.execute(connection=connection, sql=statement)
+
+    def alters_column_types_in_place(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        changes: tuple[tuple[ColumnInfo, ColumnInfo], ...],
+    ) -> bool:
+        """ALTER only raises a number's precision; a new scale needs the table rebuilt."""
+
+        del connection, destination
+        return all(
+            normalize_type(type_sql=stored.type, dialect=self.sql_analysis_dialect_name).scale
+            == normalize_type(type_sql=column.type, dialect=self.sql_analysis_dialect_name).scale
+            for stored, column in changes
+        )
+
+    def table_rebuild_losses(self, *, connection: Any, live: str) -> tuple[str, ...]:
+        """The policies and tags set on the table or its columns, which a rebuild leaves behind."""
+
+        ddl: object = self.execute(
+            connection=connection, sql=f"SELECT GET_DDL('TABLE', {self._quote_sql_string(live)})"
+        ).fetchone()[0]
+        return ddl_attachments(str(ddl))
 
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str
