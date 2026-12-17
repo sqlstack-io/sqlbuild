@@ -26,6 +26,7 @@ from sqlbuild.executor.migrations._helpers.promotion import (
 )
 from sqlbuild.executor.migrations._helpers.staging import create_stage, verify_stage
 from sqlbuild.executor.migrations.models import MigrationArtifactNames
+from sqlbuild.executor.run.constants import RUN_PROMOTION_FAILED_CODE
 
 
 def apply_model_migrations(
@@ -92,13 +93,17 @@ def _apply_one(
             old_name_entries=old_name_entries,
         )
     except Exception as error:
+        code: str = "M106"
+        advice: str | None = (
+            "Re-run the build; migration decisions are re-evaluated from recorded events. "
+            "Any abandoned _sqb_archive__ stage is left for janitor to expire."
+        )
+        if isinstance(error, ExecutorInputError) and error.code == RUN_PROMOTION_FAILED_CODE:
+            code, advice = error.code, error.help
         raise ExecutorInputError(
             f"model migration {origin_label} -> {destination_label} failed: {error}",
-            code="M106",
-            help=(
-                "Re-run the build; migration decisions are re-evaluated from recorded events. "
-                "Any abandoned _sqb_archive__ stage is left for janitor to expire."
-            ),
+            code=code,
+            help=advice,
         ) from error
     if on_progress is not None:
         on_progress(
