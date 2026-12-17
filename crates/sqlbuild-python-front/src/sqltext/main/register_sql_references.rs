@@ -10,7 +10,12 @@ use pyo3::wrap_pyfunction;
 /// Register the sql references functions and classes.
 pub fn register_sql_references(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<SqlReferenceScanner>()?;
-    module.add_function(wrap_pyfunction!(render_run_status, module)?)?;
-    module.add_function(wrap_pyfunction!(scan_sql_reference_calls, module)?)?;
-    module.add_function(wrap_pyfunction!(extract_references, module)?)
+    for function in [
+        wrap_pyfunction!(render_run_status, module)?,
+        wrap_pyfunction!(scan_sql_reference_calls, module)?,
+        wrap_pyfunction!(extract_references, module)?,
+    ] {
+        module.add_function(function)?;
+    }
+    Ok(())
 }
