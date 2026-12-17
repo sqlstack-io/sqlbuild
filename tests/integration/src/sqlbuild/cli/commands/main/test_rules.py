@@ -2562,7 +2562,6 @@ def test_given_graph_scoped_rule_ignore_when_running_rules_then_only_matched_res
         'MODEL (description "Customer orders");\nSELECT * FROM __ref("orders")\n',
         encoding="utf-8",
     )
-    _ = native_module.compile_stage_work_info(reset=True)
 
     exit_code: int = main(
         [
@@ -2581,9 +2580,6 @@ def test_given_graph_scoped_rule_ignore_when_running_rules_then_only_matched_res
     findings: list[dict[str, object]] = cast(list[dict[str, object]], payload["findings"])
     finding_paths: list[object] = [finding.get("path") for finding in findings]
     assert finding_paths == ["sql/models/customer_orders.sql"]
-    assert "scope_edge_projections" not in native_module.compile_stage_work_info(), (
-        "an ignore's selectors read only the selected models, not the scope's edges"
-    )
 
 
 @pytest.mark.parametrize(

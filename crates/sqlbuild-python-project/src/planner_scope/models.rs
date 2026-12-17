@@ -20,7 +20,6 @@ use pyo3::types::PyFrozenSet;
 use pyo3::types::PyTuple;
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
-use sqlbuild_python_base::records::main::fields::field::field;
 use sqlbuild_python_base::records::models::NativeRecord;
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -50,16 +49,6 @@ pub struct ScopeData {
 pub struct RetainedScope {
     pub data: Arc<ScopeData>,
     pub(crate) projection: PyOnceLock<Py<NativeRecord>>,
-}
-
-impl RetainedScope {
-    /// One public field; planning reads the edges several times, so they come from the scope's public record, which is built once.
-    pub fn field<'py>(slf: &Bound<'py, Self>, name: &str) -> PyResult<Bound<'py, PyAny>> {
-        match name {
-            "upstream_deps" | "downstream_deps" => field(&project_scope(slf.as_any())?, name),
-            _ => slf.get().data.field(slf.py(), name),
-        }
-    }
 }
 
 impl std::fmt::Debug for RetainedScope {

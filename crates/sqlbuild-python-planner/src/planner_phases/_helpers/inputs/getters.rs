@@ -16,7 +16,7 @@ pub(crate) fn read_retained_scope<'py>(
     let Ok(cell) = value.cast::<RetainedScope>() else {
         return None;
     };
-    Some(RetainedScope::field(cell, name))
+    Some(cell.get().data.field(value.py(), name))
 }
 
 pub(crate) fn read_planner_identity_context<'py>(
