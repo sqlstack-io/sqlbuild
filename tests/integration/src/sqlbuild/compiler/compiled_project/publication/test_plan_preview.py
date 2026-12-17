@@ -24,6 +24,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     HeldPlanTestCase,
     LocationCantRunTestCase,
     PlanPreviewTestCase,
+    PlanWakeTestCase,
     PythonFanOutPlanTestCase,
     RecordedMovePreviewTestCase,
     SyncedFreshnessTestCase,
@@ -55,6 +56,10 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     wait_for_location_work,
     wait_for_log_count,
     will_run_count,
+)
+from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_settings.helpers import (
+    job_settings_location,
+    preview,
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
 
@@ -929,3 +934,32 @@ def test_given_a_moved_model_when_the_location_previews_it_then_it_plans_its_mov
         test_case.expected_old_name_action,
         plans[0],
     ), test_case.description
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PlanWakeTestCase(
+            description="each plan of an idle location is claimed when it is queued",
+            command=["build"],
+            plans=3,
+            expected_max_seconds=1.0,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_idle_location_when_a_person_asks_for_a_plan_then_it_is_planned_without_waiting_for_the_next_poll(
+    test_case: PlanWakeTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A plan slot that has just found no plan waits two seconds before it asks again, unless
+    # the server tells the location a plan was queued.
+    with job_settings_location(tmp_path, monkeypatch) as location:
+        _ = preview(location, test_case.command)
+        waits: list[float] = []
+        for _ in range(test_case.plans):
+            time.sleep(0.2)
+            asked: float = time.monotonic()
+            _ = preview(location, test_case.command)
+            waits.append(time.monotonic() - asked)
+
+    assert max(waits) < test_case.expected_max_seconds, (test_case.description, waits)

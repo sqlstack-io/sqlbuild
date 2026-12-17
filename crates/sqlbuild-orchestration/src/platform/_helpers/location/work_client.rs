@@ -3,9 +3,11 @@
 use uuid::Uuid;
 
 use crate::api::errors::ClientError;
+use crate::api::main::client_refusal::client_refusal;
 use crate::api::main::client_response::client_response;
-use crate::api::models::MutationResponse;
+use crate::api::models::{ChangeNotice, MutationResponse};
 use crate::node_states::models::ChangedBuildReport;
+use crate::platform::constants::{WORK_WAKE_STREAM, WORK_WAKE_TOPICS};
 use crate::platform::models::{
     LocationHealthObservation, LocationHealthReport, LocationWorkClaim, LocationWorkClient,
     LocationWorkPoll, LocationWorkProgress, LocationWorkResult,
@@ -21,6 +23,55 @@ use crate::warehouse_metadata::models::{
 };
 
 impl LocationWorkClient {
+    /// Follows `target`'s change feed, calling `wake` each time the server says work was queued for this location or the feed may have missed it, until the feed ends. A notice it cannot read wakes it too, since it may have been about work.
+    pub async fn follow_work_wakes(
+        &self,
+        target: &str,
+        wake: impl Fn(),
+    ) -> Result<(), ClientError> {
+        let endpoint = self.connection.endpoint(&[
+            "api",
+            "locations",
+            &self.location_id.to_string(),
+            "targets",
+            target,
+            "changes",
+        ])?;
+        let mut response = self
+            .connection
+            .client
+            .get(endpoint)
+            .timeout(WORK_WAKE_STREAM)
+            .send()
+            .await
+            .map_err(reqwest::Error::without_url)?;
+        if !response.status().is_success() {
+            return Err(client_refusal(response).await);
+        }
+        let mut pending: Vec<u8> = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(reqwest::Error::without_url)?
+        {
+            pending.extend_from_slice(&chunk);
+            while let Some(end) = pending.iter().position(|byte| *byte == b'\n') {
+                let line: Vec<u8> = pending.drain(..=end).collect();
+                let Some(data) = line.strip_prefix(b"data:") else {
+                    continue;
+                };
+                let wakes = match serde_json::from_slice::<ChangeNotice>(data) {
+                    Ok(notice) => WORK_WAKE_TOPICS.contains(&notice.topic.as_str()),
+                    Err(_) => true,
+                };
+                if wakes {
+                    wake();
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub async fn statistics_due(
         &self,
         target: &str,

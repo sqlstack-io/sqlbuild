@@ -11,7 +11,7 @@ use tokio::sync::watch;
 
 use crate::native_commands::_helpers::location::plan_runtimes::{lend_runtime, start_polling};
 use crate::native_commands::_helpers::location::work::poll_work;
-use crate::native_commands::constants::LOCATION_WORK_IDLE_POLL;
+use crate::native_commands::constants::{LOCATION_WORK_IDLE_POLL, WORK_WAKE_RETRY};
 use crate::native_commands::main::_location_work::run_location_work;
 use crate::native_commands::models::{
     LentRuntimes, LocationServe, LocationWatch, PlanRuntimes, PlanSlotClaims, PlanSlotInputs,
@@ -26,6 +26,7 @@ pub(crate) async fn run_plan_slot(
     mut inputs: watch::Receiver<Option<Arc<PlanSlotInputs>>>,
 ) -> Result<(), ControlError> {
     let mut reports = WorkRefusals::default();
+    let mut wakes = claims.wakes.subscribe();
     loop {
         let started: Option<Arc<PlanSlotInputs>> = inputs.borrow_and_update().clone();
         let claim = match started {
@@ -49,6 +50,7 @@ pub(crate) async fn run_plan_slot(
             tokio::select! {
                 changed = inputs.changed() => changed.map_err(|_| ControlError::Invalid("location watcher stopped".into()))?,
                 () = tokio::time::sleep_until(next_poll(claims)) => {},
+                _ = wakes.changed() => {},
             }
             continue;
         };
@@ -75,6 +77,26 @@ pub(crate) async fn run_plan_slot(
             .unwrap_or_else(PoisonError::into_inner)
             .retain(|held| *held != request_id);
         turn?;
+    }
+}
+
+/// Wakes idle plan slots each time the server says work was queued for this location, following its change feed again once it ends; a notice the feed misses leaves the plan to the slots' idle poll.
+pub(crate) async fn follow_plan_wakes(
+    client: &LocationWorkClient,
+    target: &str,
+    claims: &PlanSlotClaims,
+) -> Result<(), ControlError> {
+    let wake = || {
+        *claims
+            .idle_until
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
+        claims.wakes.send_modify(|count| *count += 1);
+    };
+    loop {
+        if client.follow_work_wakes(target, wake).await.is_err() {
+            tokio::time::sleep(WORK_WAKE_RETRY).await;
+        }
     }
 }
 
