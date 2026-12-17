@@ -4,7 +4,6 @@ use sqlbuild_python_base::compile_context::main::diagnostic_collector::report_co
 use std::path::PathBuf;
 
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyString, PyTuple};
 use sqlbuild_analysis::assembly::project::main::sql_analysis_opt_out_help::sql_analysis_opt_out_help;
 
@@ -16,7 +15,6 @@ use crate::input_loops::models::LoopSwitches;
 use crate::input_loops::models::NativeModelLoop;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
@@ -161,33 +159,20 @@ fn sql_hook_inputs<'py>(
 }
 
 /// Attach schema metadata to discovered model files.
-#[pyfunction]
-#[pyo3(signature = (**options))]
 pub(crate) fn build_model_inputs<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    discovered_inputs: &Bound<'py, PyAny>,
+    context: &Bound<'py, PyAny>,
+    native_project: &Bound<'py, PyAny>,
+    no_sql_validation: &Bound<'py, PyAny>,
+    defer_model_sql_validation: &Bound<'py, PyAny>,
+    external_sql_reference_resolver: &Bound<'py, PyAny>,
+    compile_cache_dir: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let arguments: KeywordArguments<'py> = KeywordArguments::read(
-        py,
-        "build_model_inputs",
-        options,
-        (
-            &["discovered_inputs", "context", "native_project"],
-            &[
-                "no_sql_validation",
-                "defer_model_sql_validation",
-                "external_sql_reference_resolver",
-                "compile_cache_dir",
-            ],
-        ),
-    )?;
-    let discovered_inputs: &Bound<'py, PyAny> = &arguments.value("discovered_inputs")?;
-    let context: &Bound<'py, PyAny> = &arguments.value("context")?;
-    let native_project: &Bound<'py, PyAny> = &arguments.value("native_project")?;
-    let no_sql_validation: bool = arguments.flag("no_sql_validation")?;
-    let defer_model_sql_validation: bool = arguments.flag("defer_model_sql_validation")?;
-    let external: Bound<'py, PyAny> = arguments.value("external_sql_reference_resolver")?;
-    let cache_dir: Option<PathBuf> = arguments.value("compile_cache_dir")?.extract()?;
+    let py: Python<'py> = discovered_inputs.py();
+    let no_sql_validation: bool = no_sql_validation.is_truthy()?;
+    let defer_model_sql_validation: bool = defer_model_sql_validation.is_truthy()?;
+    let external: Bound<'py, PyAny> = external_sql_reference_resolver.clone();
+    let cache_dir: Option<PathBuf> = compile_cache_dir.clone().extract()?;
     let settings: Bound<'py, PyAny> = native_field(context, "effective_settings")?;
     let validator: Bound<'py, PyAny> = Bound::new(
         py,

@@ -1,17 +1,27 @@
 //! Attach schema metadata to discovered model files.
 
 use crate::compile_attachment::_helpers::model_inputs;
-use pyo3::prelude::Bound;
-use pyo3::prelude::PyResult;
-use pyo3::prelude::Python;
-use pyo3::types::PyDict;
+use pyo3::prelude::{Bound, PyAny, PyResult};
 use pyo3::types::PyTuple;
 
 /// Attach schema metadata to discovered model files.
 #[inline]
 pub fn build_model_inputs<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    discovered_inputs: &Bound<'py, PyAny>,
+    context: &Bound<'py, PyAny>,
+    native_project: &Bound<'py, PyAny>,
+    no_sql_validation: &Bound<'py, PyAny>,
+    defer_model_sql_validation: &Bound<'py, PyAny>,
+    external_sql_reference_resolver: &Bound<'py, PyAny>,
+    compile_cache_dir: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    model_inputs::build_model_inputs(py, options)
+    model_inputs::build_model_inputs(
+        discovered_inputs,
+        context,
+        native_project,
+        no_sql_validation,
+        defer_model_sql_validation,
+        external_sql_reference_resolver,
+        compile_cache_dir,
+    )
 }

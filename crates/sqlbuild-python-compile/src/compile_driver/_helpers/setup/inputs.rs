@@ -290,28 +290,13 @@ fn model_build<'py>(
         ],
     )?;
     let inputs: Bound<'py, PyAny> = build_model_inputs(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("context", model_context),
-                (
-                    "no_sql_validation",
-                    request.no_sql_validation.bind(py).clone(),
-                ),
-                (
-                    "defer_model_sql_validation",
-                    request.defer_model_sql_validation.bind(py).clone(),
-                ),
-                (
-                    "external_sql_reference_resolver",
-                    request.external_sql_reference_resolver.bind(py).clone(),
-                ),
-                ("native_project", native_project.clone()),
-                ("compile_cache_dir", compile_cache_dir.clone()),
-            ],
-        )?),
+        &discovered,
+        &model_context,
+        &native_project,
+        &request.no_sql_validation.bind(py),
+        &request.defer_model_sql_validation.bind(py),
+        &request.external_sql_reference_resolver.bind(py),
+        &compile_cache_dir,
     )?
     .into_any();
     let context: Bound<'py, PyAny> = replaced(
