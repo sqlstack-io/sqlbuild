@@ -118,8 +118,7 @@ pub(crate) fn current_command_warehouse_scope(py: Python<'_>) -> PyResult<Bound<
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    let py: Python<'_> = module.py();
-    module.add(CONTEXT_ATTRIBUTE, context_variable(py)?)?;
+    module.add(CONTEXT_ATTRIBUTE, context_variable(module.py())?)?;
     module.add_class::<CommandWarehouseScopeInstall>()?;
     add_functions(
         module,

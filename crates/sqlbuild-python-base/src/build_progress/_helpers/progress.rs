@@ -213,8 +213,7 @@ pub(crate) fn machine_output_mode(args: &Bound<'_, PyAny>) -> PyResult<bool> {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    let py: Python<'_> = module.py();
-    module.add(CONTEXT_ATTRIBUTE, context_variable(py)?)?;
+    module.add(CONTEXT_ATTRIBUTE, context_variable(module.py())?)?;
     module.add_class::<NativeProgressProjector>()?;
     add_functions(
         module,
