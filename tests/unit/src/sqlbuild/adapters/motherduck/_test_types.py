@@ -11,6 +11,13 @@ class MotherDuckConnectionDatabaseTestCase:
 
 
 @dataclass(frozen=True)
+class MotherDuckReadOnlyTestCase:
+    description: str
+    config: dict[str, object]
+    expected_error: str
+
+
+@dataclass(frozen=True)
 class MotherDuckAdapterDefaultsTestCase:
     description: str
     expected_default_schema: str
