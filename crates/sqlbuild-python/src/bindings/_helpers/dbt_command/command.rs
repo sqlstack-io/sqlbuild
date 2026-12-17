@@ -12,7 +12,6 @@ use crate::bindings::_helpers::dbt_command::support::{color_enabled, effective_d
 use crate::bindings::_helpers::dbt_interop::plan::render_dbt_interop_plan;
 use crate::bindings::_helpers::dbt_interop::runtime_config::validate_dbt_execution_args;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -97,20 +96,8 @@ fn run_plan(project_dir: &Bound<'_, PyAny>, args: &[String], no_color: bool) -> 
             },
         )],
     )?;
-    let rendered: String = render_dbt_interop_plan(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("plan", plan),
-                ("json_output", flag(py, options.json_output)),
-                ("use_color", flag(py, progress.use_color)),
-                ("display_options", display),
-            ],
-        )?),
-    )
-    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?
-    .extract()?;
+    let rendered: String =
+        render_dbt_interop_plan(&plan, (options.json_output, progress.use_color), display)?;
     stream(py, "stdout")?.call_method1("write", (format!("{rendered}\n"),))?;
     Ok(0)
 }

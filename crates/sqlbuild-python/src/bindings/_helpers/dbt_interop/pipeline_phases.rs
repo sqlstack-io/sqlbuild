@@ -110,29 +110,18 @@ pub(crate) fn write_dbt_execution_plan_text(
     } else {
         pyo3::types::PyInt::new(py, super::constants::PLAN_DISPLAY_LIMIT).into_any()
     };
-    let rendered = render_dbt_interop_plan(
-        py,
-        Some(keywords(
+    let rendered: String = render_dbt_interop_plan(
+        &display,
+        (false, native_field(&request, "use_color")?.is_truthy()?),
+        new_record_with(
             py,
-            &[
-                ("plan", display),
-                ("json_output", boolean(py, false)),
-                ("use_color", native_field(&request, "use_color")?),
-                (
-                    "display_options",
-                    new_record_with(
-                        py,
-                        RecordId::DisplayOptions,
-                        &[("max_entries_per_section", limit)],
-                    )?,
-                ),
-            ],
-        )?),
-    )
-    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
+            RecordId::DisplayOptions,
+            &[("max_entries_per_section", limit)],
+        )?,
+    )?;
     emit(
         &args.value("invocation")?.getattr("output_stream")?,
-        &format!("{}\n\n", rendered.extract::<String>()?),
+        &format!("{rendered}\n\n"),
     )
 }
 

@@ -278,10 +278,10 @@ fn selection_result<'py>(py: Python<'py>, selection: DbtSelection) -> PyResult<B
     )
 }
 
-/// Resolve selected SQLBuild models and required dbt nodes from `sqb dbt` selectors.
+/// Python entry for `resolve_dbt_interop_sqlbuild_selection`.
 #[pyfunction]
-#[pyo3(signature = (**options))]
-pub(crate) fn resolve_dbt_interop_sqlbuild_selection<'py>(
+#[pyo3(name = "resolve_dbt_interop_sqlbuild_selection", signature = (**options))]
+pub(crate) fn resolve_dbt_interop_sqlbuild_selection_keywords<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyAny>> {
@@ -291,16 +291,30 @@ pub(crate) fn resolve_dbt_interop_sqlbuild_selection<'py>(
         options,
         SELECTION_OPTIONS,
     )?;
-    let manifest_models: Option<Vec<(String, String)>> =
-        manifest_models(&arguments.value("manifest")?)?;
+    resolve_dbt_interop_sqlbuild_selection(
+        (arguments.value("project")?, &arguments.value("manifest")?),
+        &arguments.value("graph")?,
+        (&arguments.value("select")?, &arguments.value("exclude")?),
+        &arguments.value("dbt_anchor_unique_ids_by_term")?,
+    )
+}
+
+/// Resolve selected SQLBuild models and required dbt nodes from `sqb dbt` selectors.
+pub(crate) fn resolve_dbt_interop_sqlbuild_selection<'py>(
+    (project, manifest): (Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    graph: &Bound<'py, PyAny>,
+    (select, exclude_terms): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    dbt_anchor_unique_ids_by_term: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py: Python<'py> = graph.py();
+    let manifest_models: Option<Vec<(String, String)>> = manifest_models(manifest)?;
     let anchor_unique_ids_by_term: HashMap<String, Vec<String>> =
-        anchors(&arguments.value("dbt_anchor_unique_ids_by_term")?)?;
-    let select: Vec<String> = texts(&arguments.value("select")?)?;
-    let exclude_terms: Bound<'py, PyAny> = arguments.value("exclude")?;
+        anchors(dbt_anchor_unique_ids_by_term)?;
+    let select: Vec<String> = texts(select)?;
     let exclude: Vec<String> = if exclude_terms.is_none() {
         Vec::new()
     } else {
-        texts(&exclude_terms)?
+        texts(exclude_terms)?
     };
     let request: DbtSelectionRequest<'_> = DbtSelectionRequest {
         select: &select,
@@ -308,8 +322,8 @@ pub(crate) fn resolve_dbt_interop_sqlbuild_selection<'py>(
         anchor_unique_ids_by_term: &anchor_unique_ids_by_term,
         manifest_models: manifest_models.as_deref(),
     };
-    let graph: Bound<'py, DbtCombinedGraph> = arguments.value("graph")?.cast_into()?;
-    let resolver: PlannerResolver<'py> = planner_resolver(arguments.value("project")?)?;
+    let graph: &Bound<'py, DbtCombinedGraph> = graph.cast()?;
+    let resolver: PlannerResolver<'py> = planner_resolver(project)?;
     let selection: DbtSelection = resolve_dbt_selection(&resolver, &graph.get().graph, &request)
         .map_err(|error| selection_error(py, error))?;
     selection_result(py, selection)
@@ -326,7 +340,7 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<DbtCombinedGraph>()?;
     module.add_function(wrap_pyfunction!(build_dbt_combined_graph, module)?)?;
     module.add_function(wrap_pyfunction!(
-        resolve_dbt_interop_sqlbuild_selection,
+        resolve_dbt_interop_sqlbuild_selection_keywords,
         module
     )?)?;
     module.add_function(wrap_pyfunction!(dbt_fqn_selector_term, module)?)

@@ -129,29 +129,60 @@ fn skip_reason<'py>(py: Python<'py>, has_work: bool, member: &str) -> PyResult<B
     enum_member(py, RecordId::DbtInteropSkipReason, member)
 }
 
-/// Build a display-ready selection plan without dbt model state.
+/// What a dbt interop plan records; optional parts are Python `None` when not given.
+pub(crate) struct DbtInteropPlanInputs<'py> {
+    pub(crate) command: Bound<'py, PyAny>,
+    pub(crate) dbt_command_argv: Bound<'py, PyAny>,
+    pub(crate) dbt_ls_nodes: Bound<'py, PyAny>,
+    pub(crate) sqlbuild_command_argvs: Bound<'py, PyAny>,
+    pub(crate) selection: Bound<'py, PyAny>,
+    pub(crate) dbt_required_selector_terms: Bound<'py, PyAny>,
+    pub(crate) supplemental_dbt_command_argvs: Bound<'py, PyAny>,
+    pub(crate) warnings: Bound<'py, PyAny>,
+    pub(crate) sqlbuild_plan_output: Bound<'py, PyAny>,
+}
+
+/// Python entry for `build_dbt_interop_plan`.
 #[pyfunction]
-#[pyo3(signature = (**options))]
-pub(crate) fn build_dbt_interop_plan<'py>(
+#[pyo3(name = "build_dbt_interop_plan", signature = (**options))]
+pub(crate) fn build_dbt_interop_plan_keywords<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let arguments: KeywordArguments<'py> =
         KeywordArguments::read(py, "build_dbt_interop_plan", options, BUILD_OPTIONS)?;
+    build_dbt_interop_plan(DbtInteropPlanInputs {
+        command: arguments.value("command")?,
+        dbt_command_argv: arguments.value("dbt_command_argv")?,
+        dbt_ls_nodes: arguments.value("dbt_ls_nodes")?,
+        sqlbuild_command_argvs: arguments.value("sqlbuild_command_argvs")?,
+        selection: arguments.value("selection")?,
+        dbt_required_selector_terms: arguments.value("dbt_required_selector_terms")?,
+        supplemental_dbt_command_argvs: arguments.value("supplemental_dbt_command_argvs")?,
+        warnings: arguments.value("warnings")?,
+        sqlbuild_plan_output: arguments.value("sqlbuild_plan_output")?,
+    })
+}
+
+/// Build a display-ready selection plan without dbt model state.
+pub(crate) fn build_dbt_interop_plan<'py>(
+    inputs: DbtInteropPlanInputs<'py>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py: Python<'py> = inputs.command.py();
     let command: Bound<'py, PyAny> =
-        enum_from_value(py, RecordId::DbtInteropCommand, arguments.value("command")?)?;
-    let nodes: Bound<'py, PyAny> = tuple_of(arguments.value("dbt_ls_nodes")?)?;
+        enum_from_value(py, RecordId::DbtInteropCommand, inputs.command)?;
+    let nodes: Bound<'py, PyAny> = tuple_of(inputs.dbt_ls_nodes)?;
     let mut selected: Vec<String> = Vec::new();
     for node in nodes.try_iter()? {
         selected.push(native_field(&node?, "unique_id")?.extract()?);
     }
     selected.sort();
-    let selection: Bound<'py, PyAny> = arguments.value("selection")?;
+    let selection: Bound<'py, PyAny> = inputs.selection;
     let dbt_has_work: bool =
         !selected.is_empty() || native_field(&selection, "dbt_required_unique_ids")?.is_truthy()?;
     let sqlbuild_has_work: bool = native_field(&selection, "sqlbuild_model_names")?.is_truthy()?;
     let warnings: Vec<String> = dbt_interop_plan_warnings(
-        strings(&empty_or(arguments.value("warnings")?))?,
+        strings(&empty_or(inputs.warnings))?,
         dbt_has_work || sqlbuild_has_work,
     );
     new_record_with(
@@ -159,10 +190,7 @@ pub(crate) fn build_dbt_interop_plan<'py>(
         RecordId::DbtInteropPlan,
         &[
             ("command", command),
-            (
-                "dbt_command_argv",
-                tuple_of(arguments.value("dbt_command_argv")?)?,
-            ),
+            ("dbt_command_argv", tuple_of(inputs.dbt_command_argv)?),
             ("dbt_selected_nodes", nodes),
             (
                 "dbt_selected_unique_ids",
@@ -170,20 +198,17 @@ pub(crate) fn build_dbt_interop_plan<'py>(
             ),
             (
                 "sqlbuild_command_argvs",
-                tuple_of_tuples(arguments.value("sqlbuild_command_argvs")?)?,
+                tuple_of_tuples(inputs.sqlbuild_command_argvs)?,
             ),
             ("selection", selection),
-            (
-                "sqlbuild_plan_output",
-                arguments.value("sqlbuild_plan_output")?,
-            ),
+            ("sqlbuild_plan_output", inputs.sqlbuild_plan_output),
             (
                 "dbt_required_selector_terms",
-                tuple_of(empty_or(arguments.value("dbt_required_selector_terms")?))?,
+                tuple_of(empty_or(inputs.dbt_required_selector_terms))?,
             ),
             (
                 "supplemental_dbt_command_argvs",
-                tuple_of_tuples(empty_or(arguments.value("supplemental_dbt_command_argvs")?))?,
+                tuple_of_tuples(empty_or(inputs.supplemental_dbt_command_argvs))?,
             ),
             (
                 "dbt_skip_reason",
@@ -205,26 +230,38 @@ fn display_limit(options: &Bound<'_, PyAny>) -> PyResult<DisplayLimit> {
     })
 }
 
-/// Render a dbt interop plan in the requested CLI output format.
+/// Python entry for `render_dbt_interop_plan`.
 #[pyfunction]
-#[pyo3(signature = (**options))]
-pub(crate) fn render_dbt_interop_plan(
+#[pyo3(name = "render_dbt_interop_plan", signature = (**options))]
+pub(crate) fn render_dbt_interop_plan_keywords(
     py: Python<'_>,
     options: Option<Bound<'_, PyDict>>,
 ) -> PyResult<String> {
     let arguments: KeywordArguments<'_> =
         KeywordArguments::read(py, "render_dbt_interop_plan", options, RENDER_OPTIONS)?;
-    let plan: Bound<'_, PyAny> = arguments.value("plan")?;
-    let text: DbtInteropPlanText = plan_text(&plan)?;
-    if arguments.flag("json_output")? {
+    render_dbt_interop_plan(
+        &arguments.value("plan")?,
+        (arguments.flag("json_output")?, arguments.flag("use_color")?),
+        arguments.value("display_options")?,
+    )
+}
+
+/// Render a dbt interop plan in the requested CLI output format.
+pub(crate) fn render_dbt_interop_plan(
+    plan: &Bound<'_, PyAny>,
+    (json_output, use_color): (bool, bool),
+    display_options: Bound<'_, PyAny>,
+) -> PyResult<String> {
+    let py: Python<'_> = plan.py();
+    let text: DbtInteropPlanText = plan_text(plan)?;
+    if json_output {
         return Ok(format_dbt_interop_plan_json(&text));
     }
-    let mut display: Bound<'_, PyAny> = arguments.value("display_options")?;
+    let mut display: Bound<'_, PyAny> = display_options;
     if !display.is_truthy()? {
         display = new_record(py, RecordId::DisplayOptions, (), None)?;
     }
-    let use_color: bool = arguments.flag("use_color")?;
-    let plan_output: Bound<'_, PyAny> = native_field(&plan, "sqlbuild_plan_output")?;
+    let plan_output: Bound<'_, PyAny> = native_field(plan, "sqlbuild_plan_output")?;
     let sqlbuild_plan: Option<String> =
         if text.sqlbuild_skip_reason.is_some() || plan_output.is_none() {
             None
@@ -252,6 +289,6 @@ pub(crate) fn render_dbt_interop_plan(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(build_dbt_interop_plan, module)?)?;
-    module.add_function(wrap_pyfunction!(render_dbt_interop_plan, module)?)
+    module.add_function(wrap_pyfunction!(build_dbt_interop_plan_keywords, module)?)?;
+    module.add_function(wrap_pyfunction!(render_dbt_interop_plan_keywords, module)?)
 }
