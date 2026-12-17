@@ -27,6 +27,7 @@ from tests.unit.src.sqlbuild.executor.load_sessions.main._test_types import (
     InPlaceLoadTestCase,
     LoadSessionTagsTestCase,
     SessionLoadTestCase,
+    TableDoneTestCase,
     UnsupportedAdapterTestCase,
 )
 from tests.unit.src.sqlbuild.executor.load_sessions.main.helpers import (
@@ -35,6 +36,7 @@ from tests.unit.src.sqlbuild.executor.load_sessions.main.helpers import (
     committed_totals,
     load_errors,
     stub_bucket,
+    table_outcomes,
 )
 
 _PROJECT_HEAD: str = """
@@ -174,6 +176,61 @@ def test_given_a_load_of_several_tables_when_rows_commit_then_on_rows_hears_its_
     assert totals == sorted(totals), totals
     assert totals[-1] == test_case.expected_final_total, totals
     assert threading.get_ident() not in threads
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        TableDoneTestCase(
+            description="each table is heard once, with its own rows, as it finishes",
+            sources=(
+                ("orders", "id,name\n1,a\n2,b\n3,c\n"),
+                ("customers", "id,name\n1,a\n2,b\n"),
+                ("products", "id,name\n1,a\n"),
+            ),
+            setup="select 1",
+            expected_outcomes={
+                "raw.orders": (3, False),
+                "raw.customers": (2, False),
+                "raw.products": (1, False),
+            },
+        ),
+        TableDoneTestCase(
+            description="a table whose destination clashes with its source is heard failed, "
+            "with the report's error, and the others still load",
+            sources=(
+                ("orders", "id,name\n1,a\n2,b\n3,c\n"),
+                ("clashing", "id,name\n1,a\n"),
+            ),
+            setup="create schema raw; create table raw.clashing (id date, name varchar)",
+            expected_outcomes={
+                "raw.orders": (3, False),
+                "raw.clashing": (None, True),
+            },
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_of_several_tables_when_each_finishes_then_on_table_hears_its_outcome(
+    test_case: TableDoneTestCase, tmp_path: Path
+) -> None:
+    adapter: BaseAdapter = resolve_adapter(adapter_name="duckdb")
+    connection: Any = adapter.connect({"database": str(tmp_path / "warehouse.duckdb")})
+    connection.execute(test_case.setup)
+    project: str = _PROJECT_HEAD.format(root=(tmp_path / "landing").as_posix())
+    for name, text in test_case.sources:
+        landing: Path = tmp_path / "landing" / name
+        landing.mkdir(parents=True)
+        (landing / "1.csv").write_text(text)
+        project += _APPEND_SOURCE.format(name=name)
+
+    heard, reported = table_outcomes(project=project, adapter=adapter, base_connection=connection)
+
+    assert len(heard) == len(test_case.expected_outcomes), heard
+    assert {table: (rows, error is not None) for table, rows, error in heard} == (
+        test_case.expected_outcomes
+    ), heard
+    assert sorted(heard, key=str) == sorted(reported, key=str), (heard, reported)
 
 
 @pytest.mark.parametrize(

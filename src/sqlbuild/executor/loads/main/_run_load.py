@@ -47,7 +47,7 @@ def run_load(
                 required_tables(entry=entry, source_map=source_map),
                 entry.is_reload,
             ),
-            on_rows=on_rows,
+            callbacks=(on_rows, None),
         )
     )
     if report["missing"]:
