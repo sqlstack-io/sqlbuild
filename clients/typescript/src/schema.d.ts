@@ -2758,6 +2758,8 @@ export interface components {
             /** Format: date-time */
             occurred_at: string;
             outcome: string;
+            /** @description The check list's outcomes of the check's newest results, oldest first, ending with this one; absent from a check's history. */
+            recent_outcomes?: string[] | null;
             reused: string;
             run_id: string;
             run_scope_phase: string;
