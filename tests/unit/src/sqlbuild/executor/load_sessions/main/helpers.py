@@ -78,6 +78,42 @@ def committed_totals(
     return totals, threads
 
 
+def table_outcomes(
+    *, project: str, adapter: BaseAdapter, base_connection: Any
+) -> tuple[list[tuple[str, int | None, str | None]], list[tuple[str, int | None, str | None]]]:
+    """Load `project`: each outcome `on_table` heard, in order, and each table the run's report
+    records, both as (table, rows, error)."""
+
+    heard: list[tuple[str, int | None, str | None]] = []
+
+    def on_table(table: str, rows: int | None, error: str | None) -> None:
+        heard.append((table, rows, error))
+
+    def opener() -> LoadSession:
+        return open_load_session(
+            adapter=adapter, connection_config={}, base_connection=base_connection
+        )
+
+    report: dict[str, Any] = json.loads(
+        run_sqlload_project(
+            project=project,
+            sessions={
+                "warehouse": {
+                    "adapter": "duckdb",
+                    "database": None,
+                    "opener": opener,
+                    "description": "a DuckDB file",
+                    "supports": ["execute_bound"],
+                    "options": "{}",
+                }
+            },
+            plan=([], [], False),
+            on_table=on_table,
+        )
+    )
+    return heard, [(table["table"], table["rows"], table["error"]) for table in report["tables"]]
+
+
 class RecordingSnowflake:
     """A Snowflake adapter that records each statement and sees one existing stage,
     `LAKE_STAGE` on `s3://lake-bucket/`; every other query has no rows."""

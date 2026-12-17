@@ -12,7 +12,7 @@ use crate::loads::tests::test_types::ListedSources;
 pub(super) fn project_check() -> LoadCheck {
     LoadCheck {
         connections: toml::from_str(
-            "[shop_db]\nkind = \"postgres\"\nhost = \"db\"\nuser = \"reader\"\ndatabase = \"shop\"\n\
+            "[shop_db]\nkind = \"postgres\"\nhost = \"db\"\nuser = \"reader\"\ndbname = \"shop\"\n\
              password = \"${ENV:SHOP_PASSWORD}\"\n\
              [landing]\nkind = \"filesystem\"\nroot = \"/landing\"\n",
         )

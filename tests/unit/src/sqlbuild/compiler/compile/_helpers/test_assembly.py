@@ -51,7 +51,7 @@ _LOAD_PROJECT: str = (
     'name = "demo"\nadapter = "duckdb"\n\n'
     '[connections.local]\ndatabase = "demo.duckdb"\n\n'
     '[connections.shop_db]\nkind = "postgres"\nhost = "db"\nuser = "reader"\n'
-    'database = "shop"\npassword = "${ENV:SHOP_PASSWORD_NOT_SET}"\n\n'
+    'dbname = "shop"\npassword = "${ENV:SHOP_PASSWORD_NOT_SET}"\n\n'
     '[targets.dev]\nconnection = "local"\nschema = "dev"\n'
 )
 _LOAD_SOURCES: str = """load:

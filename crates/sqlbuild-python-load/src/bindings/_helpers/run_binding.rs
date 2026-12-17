@@ -12,19 +12,22 @@ use sqlload::loader::models::PlanOptions;
 
 use crate::bindings::constants::{ADAPTER, DATABASE, DESCRIPTION, OPENER, OPTIONS, SUPPORTS};
 use crate::runs::main::run_project::run_project;
-use crate::runs::models::ProjectRun;
+use crate::runs::models::{LoadedTable, ProjectRun};
+use crate::runs::types::TableHeard;
 use crate::sessions::main::session_connection::session_connection;
 
-/// Load `project` (SQLLoad TOML) through `sessions`, calling `on_rows` with the rows committed so far after each commit; `{tables, planned, missing}` JSON, nothing loaded when `plan`'s required tables miss.
+/// Load `project` (SQLLoad TOML) through `sessions`, calling `on_rows` with the rows committed so far after each commit and `on_table` once per table with its rows or error as the report records them (`table`, its rows or `None`, its error or `None`), as it finishes or, for a table that never ran, once the load ends; `{tables, planned, missing}` JSON, nothing loaded when `plan`'s required tables miss.
 #[pyfunction]
-#[pyo3(signature = (*, project, sessions, plan, on_rows = None))]
+#[pyo3(signature = (*, project, sessions, plan, on_rows = None, on_table = None))]
 pub(crate) fn run_sqlload_project(
     project: &str,
     sessions: &Bound<'_, PyDict>,
     plan: (Vec<String>, Vec<String>, bool),
     on_rows: Option<Py<PyAny>>,
+    on_table: Option<Py<PyAny>>,
 ) -> PyResult<String> {
     let committed: Option<CommittedRows> = on_rows.map(committed_rows);
+    let heard: Option<TableHeard> = on_table.map(table_heard);
     let run: ProjectRun = detached_load(
         (project, sessions),
         plan,
@@ -33,7 +36,7 @@ pub(crate) fn run_sqlload_project(
                 (&project, Vec::new(), None),
                 connections,
                 (options, require),
-                committed,
+                (committed, heard),
             )
         },
     )?;
@@ -65,6 +68,19 @@ pub(crate) fn committed_rows(on_rows: Py<PyAny>) -> CommittedRows {
         Python::attach(|py| {
             if let Err(error) = on_rows.call1(py, (total,)) {
                 error.write_unraisable(py, None);
+            }
+        });
+    })
+}
+
+/// `on_table` as the run's per-table callback: called with the table, its rows (`None` when it failed or never ran) and its error (`None` when it loaded), as the report records them, with the interpreter attached only for the call; an error it raises is reported as unraisable and the load goes on.
+pub(crate) fn table_heard(on_table: Py<PyAny>) -> TableHeard {
+    std::sync::Arc::new(move |table: &LoadedTable| {
+        let rows: Option<u64> = table.loaded.as_ref().ok().copied();
+        let error: Option<&str> = table.loaded.as_ref().err().map(String::as_str);
+        Python::attach(|py| {
+            if let Err(failure) = on_table.call1(py, (table.table.as_str(), rows, error)) {
+                failure.write_unraisable(py, None);
             }
         });
     })
