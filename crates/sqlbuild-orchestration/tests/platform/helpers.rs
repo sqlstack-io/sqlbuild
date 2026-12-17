@@ -366,6 +366,8 @@ pub(crate) fn failed(generation: i64) -> LocationHealth {
         generation,
         rules: None,
         error: Some(format!("generation {generation} failed to load")),
+        git_revision: None,
+        image_id: None,
     }
 }
 

@@ -139,13 +139,13 @@
 						<TriangleAlertIcon size={14} />
 						<span class="summary-text">
 							<b>Deploy failed {formatAgo(detail.failedDeploy.attemptedAt, app.now)}</b>
-							· {detail.brokenDeployPolicy === 'fallback' ? `on version ${detail.snapshot ? detail.snapshot.generation : 'before'}` : 'runs held'}
+							· {detail.brokenDeployPolicy === 'queue' ? 'runs held' : `on version ${detail.snapshot ? detail.snapshot.generation : 'before'}`}
 							· <code>{firstLine(detail.failedDeploy.error)}</code>
 						</span>
 						<span class="more">View error</span>
 					</summary>
 					<div class="alert-body">
-						<p title="A deploy takes over only once it loads cleanly">Commit <code>{detail.failedDeploy.gitRevision}</code> (image <code>{shortImage(detail.failedDeploy.imageId)}</code>) didn't load.</p>
+						<p title="A deploy takes over only once it loads cleanly">{#if detail.failedDeploy.gitRevision}Commit <code>{detail.failedDeploy.gitRevision}</code>{:else}The new version{/if}{#if detail.failedDeploy.imageId} (image <code>{shortImage(detail.failedDeploy.imageId)}</code>){/if} didn't load.</p>
 						<pre>{detail.failedDeploy.error}</pre>
 					</div>
 				</details>

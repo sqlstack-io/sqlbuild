@@ -89,6 +89,12 @@ pub enum LocationHealth {
         /// Why the load failed, redacted and bounded; absent from older locations.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error: Option<String>,
+        /// The commit the location's project was at; absent outside Git and from older locations.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        git_revision: Option<String>,
+        /// The image the location runs in; absent without one, as under `sqb dev`, and from older locations.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        image_id: Option<String>,
     },
     Connection {
         generation: i64,
@@ -284,6 +290,18 @@ pub struct PersonLocationHealth {
     pub observations: Vec<LocationHealthObservation>,
     /// Why the server refused the location since its last check-in: it runs another SQLBuild release; absent once it checks in again.
     pub release_refusal: Option<ReleaseRefusal>,
+    /// The newest load that failed after the current publication; absent once a later one publishes.
+    pub failed_deploy: Option<FailedDeploy>,
+}
+
+/// A load the location reported failing: the commit and image it tried, when, and why.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct FailedDeploy {
+    pub git_revision: Option<String>,
+    pub image_id: Option<String>,
+    pub attempted_at: DateTime<Utc>,
+    pub error: Option<String>,
+    pub rules: Option<LocationRuleFailure>,
 }
 
 /// How serious a location's open problem is: whether its runs can happen at all.
