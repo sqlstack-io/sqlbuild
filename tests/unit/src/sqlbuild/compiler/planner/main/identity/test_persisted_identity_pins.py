@@ -23,15 +23,10 @@ from tests.unit.src.sqlbuild.compiler.planner.main.identity.helpers import (
     build_identity_seed,
 )
 
-
-class Priority(IntEnum):
-    HIGH = 3
-
-
 UNCOMMON_CONFIG: dict[str, object] = {
     "materialized": "incremental",
     "batch_size": 2**70,
-    "lookback": Priority.HIGH,
+    "lookback": IntEnum("Priority", {"HIGH": 3}).HIGH,
     "cursor_inputs": {2: "b", 1: -7},
     "cursor": PurePosixPath("orders/raw"),
     "full_refresh": False,
