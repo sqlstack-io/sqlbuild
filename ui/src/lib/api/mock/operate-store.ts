@@ -4,7 +4,7 @@
 
 import { SEED_AUDIT_CHECK, SEED_AUDIT_RUN_ID, seedAuditSql } from './seed-audit-run';
 import { bigAvailable, bigDownloadUrl, bigIndex, bigPage, bigSearch } from './big-output';
-import { mergeVars, parseCommand, shellQuote, type CommandParts } from '$lib/run/command';
+import { mergeVars, parseCommand, PLAIN_WINDOW_FLAGS, shellQuote, WINDOW_FLAGS, type CommandParts } from '$lib/run/command';
 import { isUnfinishedNode } from '$lib/status';
 import { flagSpec, verbSpec, VERBS } from '$lib/run/command-table';
 import { ApiError } from '../client';
@@ -108,6 +108,7 @@ import { costFolder, costPeriod, costSelectionOf, costSeriesOf, type CostRowIn }
 import { resolveRunId, setRunResolver, type RunResults } from './operate-graph';
 import { ancestors, descendants, END_CHECKS, evaluateMockSelection, isWritable, mockVocabulary, MOCK_VARIABLES, resolveSelection, SNAPSHOT_NODES, snapshotNode, sortTopologically, edgesWithin, writeSetOf } from './operate-graph';
 import ADHOC_REFUSALS from './adhoc-refusals.json';
+import CURSOR_WINDOWS from './cursor-windows.json';
 
 /** The values each recorded refusal names, which the mock's own refusal puts in their place, in order. */
 const RECORDED_VALUES: Partial<Record<keyof typeof ADHOC_REFUSALS, string[]>> = {
@@ -121,6 +122,37 @@ const RECORDED_VALUES: Partial<Record<keyof typeof ADHOC_REFUSALS, string[]>> = 
 	loneAudit: ['zzz'],
 	badVars: ['notjson']
 };
+
+/**
+ * An incremental model's cursor in a plan, as a real server gives it (cursor-windows.json, recorded by
+ * e2e/real/plan-cursor-warnings.spec.ts): the window as typed, and the range it resolves to, whose end takes in a
+ * date's whole day and an integer's value. With one bound or none the server reads the rest from the warehouse,
+ * which the mock doesn't have, so it resolves nothing; nor does a bound that doesn't read as the cursor's type.
+ * A timestamp cursor declares no grain here, so its effective grain is the server's default, a second.
+ */
+function planCursor(type: 'timestamp' | 'integer', flags: CommandParts['flags']) {
+	const value = (flag: string) => {
+		const typed = flags[flag];
+		return typeof typed === 'string' ? typed : null;
+	};
+	const [startFlag, endFlag] = WINDOW_FLAGS[type];
+	const start = value(startFlag) ?? value(PLAIN_WINDOW_FLAGS[0]);
+	const end = value(endFlag) ?? value(PLAIN_WINDOW_FLAGS[1]);
+	const reads = (bound: string) => (type === 'integer' ? /^-?\d+$/ : /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/).test(bound);
+	const resolvedEnd = (end: string) =>
+		type === 'integer' ? String(BigInt(end) + 1n) : /^\d{4}-\d{2}-\d{2}$/.test(end) ? new Date(Date.parse(`${end}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10) : end;
+	const { models } = CURSOR_WINDOWS.none;
+	const base = (models.find((m) => m.cursor_type === type) ?? models[0]).cursor;
+	return {
+		...base,
+		...(type === 'timestamp' ? { declared_grain: null, effective_grain: 'second' } : {}),
+		requested_bounds: { start, end },
+		...(start && end && reads(start) && reads(end) ? { resolved_bounds: { start, end: resolvedEnd(end) }, resolution_status: 'resolved' } : {})
+	};
+}
+
+/** A refused launch as a real server words it (launch-refusals.json), with the ID of the decision it audited. */
+const launchRefused = (reason: string) => new ApiError(`${reason}; decision ${newRequestId()}`, 403);
 
 /** A refusal as a real server words it (adhoc-refusals.json, which e2e/real/adhoc-refusals.spec.ts records and checks), naming `values`. */
 function serverRefusal(name: keyof typeof ADHOC_REFUSALS, ...values: string[]): string {
@@ -142,12 +174,11 @@ import {
 	auditEvidence,
 	auditSql,
 	statusReason,
+	WORKER_LOST_REASON,
 	type RunRecord
 } from './run-detail';
 
 const MIN = 60_000;
-/** Members that start by a time of day in a group run a schedule or sensor starts, as `[dependencies.<member>] start_by` sets it. */
-const MEMBER_START_BY: Record<string, { time: string; timezone: string }> = { 'nightly_all/reporting_exports': { time: '05:00', timezone: 'Europe/London' } };
 
 function plainTick(t: TickRecord): Tick {
 	const { triggerName, ...tick } = t;
@@ -846,7 +877,7 @@ export class MockOperate {
 	}
 
 	launchJob(scope: Scope, key: string, options: JobLaunchOptions & { fullRefresh?: boolean } = {}): Promise<Run> {
-		this.#need('job.run');
+		if (!this.#ctx.can('job.run')) throw launchRefused('missing job.run permission for this target');
 		const job = jobDef(key);
 		if (!job) throw new ApiError(`Unknown job ${key}`, 404);
 		if (job.targets && !job.targets.includes(this.#ctx.target(scope))) throw new ApiError(`${key} is limited to targets ${job.targets.join(', ')}`, 422);
@@ -910,7 +941,7 @@ export class MockOperate {
 		const check = this.#check(scope, request);
 		if (check.error) throw new ApiError(check.error, 400);
 		const denied = check.permissions.find((p) => !p.allowed);
-		if (denied) throw new ApiError(denied.reason ?? `missing ${denied.action} permission for this target`, 403);
+		if (denied) throw launchRefused(denied.reason ?? `missing ${denied.action} permission for this target`);
 		const parts = parseCommand(request.command.map(shellQuote).join(' '));
 		const fit = this.#rerunFit(parts, check.selection.filter((n) => !n.startsWith('audit:')));
 		// A build naming only jobs runs as a group of them, each member that job's run, as the server runs it.
@@ -958,8 +989,10 @@ export class MockOperate {
 		const reason = command.includes('--full-refresh') ? 'full_refresh' : 'no_change';
 		const decision = changed ? changedDecision(check.selection, changed) : null;
 		const modelKinds = new Set(['view', 'table', 'incremental']);
+		const { flags } = parseCommand(command.map(shellQuote).join(' '));
 		const models = check.selection.filter((key) => modelKinds.has(snapshotNode(key)?.kind ?? '')).map((key) => {
 			const incremental = snapshotNode(key)?.kind === 'incremental';
+			const integer = snapshotNode(key)?.cursor === 'integer';
 			return {
 				name: key,
 				materialization_type: incremental ? 'incremental' : 'table',
@@ -967,14 +1000,14 @@ export class MockOperate {
 				reason: changed?.get(key) === 'definition changed' && reason === 'no_change' ? 'query_changed' : incremental && reason === 'no_change' ? 'normal_incremental' : reason,
 				backfill: { action: reason === 'full_refresh' ? 'full' : 'forward', duration: null },
 				qualified_name: `main.${key}`,
-				...(incremental ? { incremental_strategy: 'append', cursor_column: 'updated_at', cursor_type: 'timestamp' } : {})
+				...(incremental ? { incremental_strategy: 'append', cursor_column: integer ? 'movement_id' : 'updated_at', cursor_type: integer ? 'integer' : 'timestamp', cursor: planCursor(integer ? 'integer' : 'timestamp', flags) } : {})
 			};
 		});
 		// Locations plan from the server's synced copy: incremental windows start at the synced cursor.
 		const windowStart = new Date(Date.now() - 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
 		const synced_copy = {
 			synced_at: partlySynced() ? null : new Date(Date.now() - 300_000).toISOString(),
-			cursor_window_starts: Object.fromEntries(models.filter((m) => m.materialization_type === 'incremental' && reason !== 'full_refresh').map((m) => [m.name, windowStart])),
+			cursor_window_starts: Object.fromEntries(models.filter((m) => m.materialization_type === 'incremental' && reason !== 'full_refresh').map((m) => [m.name, m.cursor_type === 'integer' ? '48211' : windowStart])),
 			unknown_until_run: ['source freshness', 'retention', 'column rename support', 'sources outside mirrored schemas', 'recorded migrations']
 		};
 		return this.#ctx.reply({
@@ -1221,8 +1254,8 @@ export class MockOperate {
 			return;
 		}
 		if (run.status === 'running' && script.lastHeartbeatAt != null && now - script.lastHeartbeatAt > UNRESPONSIVE_MS) {
+			// The server marks the run and leaves its reason; the page says how long it has been quiet.
 			run.status = 'unresponsive';
-			run.statusReason = `No heartbeat for ${Math.round((now - script.lastHeartbeatAt) / 1000)}s`;
 		}
 	}
 
@@ -1273,7 +1306,7 @@ export class MockOperate {
 					changed.add(rec);
 				}
 			} else if (run.status === 'unresponsive' && script.lastHeartbeatAt != null && now - script.lastHeartbeatAt > WORKER_GONE_MS) {
-				this.#finish(rec, script.lastHeartbeatAt + WORKER_GONE_MS, 'worker_lost', null);
+				this.#finish(rec, script.lastHeartbeatAt + WORKER_GONE_MS, 'worker_lost', WORKER_LOST_REASON);
 				changed.add(rec);
 			}
 		}
@@ -1663,7 +1696,7 @@ export class MockOperate {
 			stage.set(m, s);
 			return s;
 		};
-		const members = job.members.map((m) => ({ jobKey: m, upstream: upstream.get(m) ?? [], stage: stageOf(m), reasons: [] as WaitReason[], startBy: MEMBER_START_BY[`${key}/${m}`] ?? null }));
+		const members = job.members.map((m) => ({ jobKey: m, upstream: upstream.get(m) ?? [], stage: stageOf(m), reasons: [] as WaitReason[], startBy: null }));
 		// Published as the server publishes them: node by node, from the snapshot's lineage.
 		const info = new Map(job.members.map((m) => [m, { nodeCount: null, lastRun: null, nodes: jobNodes(m) }]));
 		const links = memberLinks(members, info, SNAPSHOT_NODES as unknown as CatalogNode[]);

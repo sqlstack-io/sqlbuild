@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.375.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.375.0...v0.375.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **postgres:** find relations in mixed-case target schemas ([#2455](https://github.com/sqlstack-io/sqlbuild/issues/2455)) ([c6eec13](https://github.com/sqlstack-io/sqlbuild/commit/c6eec1361f895fa0aa5d6a3ee88b7df1aa793229))
+* **ui:** refuse only the cursor ranges sqb refuses, and work the date list from the keyboard ([#2452](https://github.com/sqlstack-io/sqlbuild/issues/2452)) ([1457b14](https://github.com/sqlstack-io/sqlbuild/commit/1457b149226f3343c7a569120ef3be661b1e92ba))
+* **ui:** word skipped members and refused launches as the server does ([#2457](https://github.com/sqlstack-io/sqlbuild/issues/2457)) ([8a98016](https://github.com/sqlstack-io/sqlbuild/commit/8a98016933ae66dbecf60feeec74f9cb66406671))
+
 ## [0.375.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.374.0...v0.375.0) (2026-12-17)
 
 

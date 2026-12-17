@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import runpy
 import uuid
@@ -461,3 +462,15 @@ def fetch_sqlserver_model_rows(
         sql=f"SELECT name, row_count, total FROM ({union}) AS counts ORDER BY name", config=config
     )
     return tuple((str(name), int(str(count)), str(total)) for name, count, total in rows)
+
+
+def plan_schema_findings(*, plan_stdout: str) -> tuple[str, ...]:
+    """The kinds of the schema findings `sqb plan --json` reports across its models."""
+
+    kinds: list[str] = []
+    model: dict[str, Any]
+    for model in json.loads(plan_stdout)["models"]:
+        finding: dict[str, Any]
+        for finding in model.get("schema_findings") or ():
+            kinds.append(finding["kind"])
+    return tuple(kinds)
