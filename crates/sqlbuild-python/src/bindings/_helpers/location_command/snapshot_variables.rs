@@ -57,7 +57,10 @@ pub(crate) fn variables_document(
         local_config,
         &PyString::new(project_config.py(), target).into_any(),
     )?;
-    document.target_values = json_values(&field(&target_config, "vars")?)?;
+    let target_vars = field(&target_config, "vars")?;
+    if !target_vars.is_none() {
+        document.target_values = json_values(&target_vars)?;
+    }
     document
         .target_values
         .extend(json_values(&field(local_config, "vars")?)?);
@@ -87,11 +90,7 @@ pub(crate) fn variables_document(
         .map_err(|error| PyValueError::new_err(error.to_string()))
 }
 
-/// Each name's value as JSON; none when `values` is `None`.
 fn json_values(values: &Bound<'_, PyAny>) -> PyResult<BTreeMap<String, Value>> {
-    if values.is_none() {
-        return Ok(BTreeMap::new());
-    }
     values
         .cast::<PyDict>()?
         .iter()
