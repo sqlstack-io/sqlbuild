@@ -13,8 +13,9 @@ use sqlbuild_analysis::janitor_planning::main::query_diff_artifact_name::query_d
 use sqlbuild_analysis::janitor_planning::main::query_diff_artifact_parts::query_diff_artifact_parts;
 use sqlbuild_analysis::review_command::constants::LEFTOVER_REVIEW_SCHEMA_AGE_DAYS;
 use sqlbuild_host::entries::models::ExecutorHost;
-use sqlbuild_python_base::invocation_phases::constants::INSPECTED_PHASE;
+use sqlbuild_python_base::invocation_phases::constants::{INSPECTED_PHASE, PLANNED_PHASE};
 use sqlbuild_python_base::invocation_phases::main::phase_since::phase_since;
+use sqlbuild_python_base::invocation_phases::main::start_phase::start_phase;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
 
 use crate::bindings::_helpers::janitor::janitor_classification::Candidate;
@@ -236,7 +237,7 @@ pub(crate) fn build_plan<'py>(
     scope: &RelationScope,
 ) -> PyResult<(Bound<'py, PyAny>, Instant)> {
     let py: Python<'py> = warehouse.py();
-    let started: Instant = Instant::now();
+    let started: Instant = start_phase(py, INSPECTED_PHASE)?;
     let managed: Vec<SchemaKey> = collect_target_schemas(project)?;
     let loader_schema: Option<SchemaKey> = settings
         .loader_schema
@@ -295,7 +296,7 @@ pub(crate) fn build_plan<'py>(
         )?;
         state_prunes.extend(loader_prunes);
         publish_invocation_phase(py, &phase_since(INSPECTED_PHASE, started))?;
-        let inspected: Instant = Instant::now();
+        let inspected: Instant = start_phase(py, PLANNED_PHASE)?;
         return Ok((
             artifact_only_plan(
                 (project, warehouse),
@@ -327,7 +328,7 @@ pub(crate) fn build_plan<'py>(
             Ok((facts, prunes))
         })?;
     publish_invocation_phase(py, &phase_since(INSPECTED_PHASE, started))?;
-    let inspected: Instant = Instant::now();
+    let inspected: Instant = start_phase(py, PLANNED_PHASE)?;
     let old_names: OldNamePlanning<'py> = plan_old_name_views(
         (project, warehouse),
         (&managed, &facts.relations),

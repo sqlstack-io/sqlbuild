@@ -33,10 +33,36 @@ describe('preparing span', () => {
 			live: false,
 			steps: ['Compiled project · 12 models · 4.1 s'],
 			timed: [{ start: Date.parse('2026-11-23T10:00:04.9Z'), end: Date.parse('2026-11-23T10:00:09Z'), label: 'Compiled project · 12 models · 4.1 s' }],
-			parts: [{ start: Date.parse('2026-11-23T10:00:04.9Z'), end: Date.parse('2026-11-23T10:00:09Z'), name: 'compile', done: 'compiled', label: 'Compiled project · 12 models · 4.1 s' }]
+			parts: [{ start: Date.parse('2026-11-23T10:00:04.9Z'), end: Date.parse('2026-11-23T10:00:09Z'), name: 'compile', done: 'compiled', label: 'Compiled project · 12 models · 4.1 s' }],
+			under: null
 		});
 		// Once a node started, the span is fixed: a tick doesn't read the clock for it.
 		expect(now).not.toHaveBeenCalled();
+	});
+
+	it('names the step started last and not yet finished, as a row that grows to now', () => {
+		const phase = (name: string) => ({ phase: { phase: name, durationMs: null, count: null, name: null, detail: null } });
+		const at = (s: number) => `2026-11-23T10:00:${String(s).padStart(2, '0')}Z`;
+		const span = (...steps: RunEvent[]) => preparingSpan(preparation([event('launched', at(0)), ...steps], 'run', [])!, () => Date.parse(at(30)));
+		const compiled = [event('invocation_phase_started', at(1), phase('compiled')), event('invocation_phase', at(5), phase('compiled'))];
+		// Compiled and inspecting: the inspection is under way since its start.
+		const inspecting = span(...compiled, event('invocation_phase_started', at(6), phase('inspected')));
+		expect([inspecting.under, inspecting.parts.map((p) => [p.name, p.start, p.end])]).toEqual([
+			'inspecting warehouse',
+			[
+				['compile', Date.parse(at(5)), Date.parse(at(5))],
+				['inspecting warehouse', Date.parse(at(6)), Date.parse(at(30))]
+			]
+		]);
+		// An inspection inside planning: once the inspection finishes, planning is still under way.
+		const planning = span(...compiled, event('invocation_phase_started', at(6), phase('planned')), event('invocation_phase_started', at(7), phase('inspected')), event('invocation_phase', at(9), phase('inspected')));
+		expect(planning.under).toBe('planning');
+		// A finished plan leaves nothing under way, even a step a fallback started and never finished.
+		expect(span(...compiled, event('invocation_phase_started', at(6), phase('inspected')), event('invocation_phase_started', at(7), phase('planned')), event('invocation_phase', at(9), phase('planned'))).under).toBeNull();
+		// Every step started has finished, or the worker reports only finished steps: none is under way.
+		expect([span(...compiled).under, span(event('invocation_phase', at(5), phase('compiled'))).under]).toEqual([null, null]);
+		// A run that ended while a step was open is no longer preparing.
+		expect(span(event('invocation_phase_started', at(6), phase('inspected')), event('terminated', at(8))).under).toBeNull();
 	});
 
 	it("draws each timed step back from its event to its start, within the worker's launch", () => {

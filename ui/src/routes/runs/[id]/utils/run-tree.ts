@@ -629,9 +629,11 @@ export function visibleRows(rows: readonly TreeRow[], view: TreeView): VisibleRo
 		const prep = r.kind === 'job' && !narrowed && !view.selected ? view.prepared?.get(r.runId) : undefined;
 		if (prep) {
 			const id = prepLineId(r.runId);
-			const stepsOpen = !!prep.parts.length && view.open.has(id);
+			// A step under way while the job still prepares is a line of its own after those done.
+			const steps = prep.parts.length + (prep.under && prep.firstStart === null && !prep.ended ? 1 : 0);
+			const stepsOpen = !!steps && view.open.has(id);
 			out.push({ kind: 'prep', id, runId: r.runId, depth: depth + 1, open: stepsOpen });
-			if (stepsOpen) for (let i = 0; i < prep.parts.length; i++) out.push({ kind: 'step', id: `${id}:${i}`, runId: r.runId, index: i, depth: depth + 2 });
+			if (stepsOpen) for (let i = 0; i < steps; i++) out.push({ kind: 'step', id: `${id}:${i}`, runId: r.runId, index: i, depth: depth + 2 });
 		}
 		const inner = under || named(r, view);
 		for (const c of r.children) if (matches(c, inner)) walk(c, depth + 1, inner);
