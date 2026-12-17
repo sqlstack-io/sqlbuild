@@ -9,6 +9,7 @@ MODEL (
   unique_key [shipment_id],
   snapshot_strategy check,
   check_columns [delivery_status],
+  sqlserver (index 'heap'),
   updated_at loaded_on,
   initial_valid_from updated_at,
   columns (

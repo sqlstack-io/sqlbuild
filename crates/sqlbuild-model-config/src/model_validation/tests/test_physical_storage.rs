@@ -522,3 +522,80 @@ fn given_warehouse_layout_blocks_when_validating_then_each_follows_its_warehouse
         );
     }
 }
+
+#[test]
+fn given_a_sqlserver_block_when_validating_then_index_and_materializations_are_checked() {
+    let test_cases = [
+        ValidateTestCase {
+            description: "clustered columnstore on a table",
+            config: table(vec![block(
+                "sqlserver",
+                vec![("index", Value::Str("clustered_columnstore"))],
+            )]),
+            references: &[],
+            query_sql: "select 1",
+            expected_outcome: "accepted",
+        },
+        ValidateTestCase {
+            description: "a clustered rowstore index on listed columns of an incremental model",
+            config: incremental(vec![block(
+                "sqlserver",
+                vec![("index", strings(&["customer_id", "order_id"]))],
+            )]),
+            references: &["ref:orders"],
+            query_sql: "select 1",
+            expected_outcome: "accepted",
+        },
+        ValidateTestCase {
+            description: "a heap snapshot",
+            config: snapshot(vec![block(
+                "sqlserver",
+                vec![("index", Value::Str("heap"))],
+            )]),
+            references: &["ref:customers"],
+            query_sql: "select 1",
+            expected_outcome: "accepted",
+        },
+        ValidateTestCase {
+            description: "an index kind SQL Server tables do not take",
+            config: table(vec![block(
+                "sqlserver",
+                vec![("index", Value::Str("nonclustered"))],
+            )]),
+            references: &[],
+            query_sql: "select 1",
+            expected_outcome: "model 'orders_daily': sqlserver.index must be 'clustered_columnstore', 'heap', or a list of columns for a clustered index, like [order_id]",
+        },
+        ValidateTestCase {
+            description: "a field the block lacks",
+            config: table(vec![block(
+                "sqlserver",
+                vec![("order_by", strings(&["order_id"]))],
+            )]),
+            references: &[],
+            query_sql: "select 1",
+            expected_outcome: "model 'orders_daily': sqlserver has no layout field 'order_by'; its fields are: index",
+        },
+        ValidateTestCase {
+            description: "an index on a view",
+            config: vec![
+                ("materialized", Value::Str("view")),
+                block("sqlserver", vec![("index", Value::Str("heap"))]),
+            ],
+            references: &[],
+            query_sql: "select 1",
+            expected_outcome: "model 'orders_daily': sqlserver (...) is only valid for table, incremental and snapshot models",
+        },
+    ];
+
+    for test_case in test_cases {
+        let outcome =
+            validation_outcome(test_case.config, test_case.references, test_case.query_sql);
+
+        assert_eq!(
+            outcome, test_case.expected_outcome,
+            "{}",
+            test_case.description
+        );
+    }
+}

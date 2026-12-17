@@ -1747,6 +1747,15 @@ class RuntimeRefusedPlanTestCase:
 
 
 @dataclass(frozen=True)
+class RuntimeGroupFreshnessTestCase:
+    description: str
+    # The jobs of the group's members, each planning a build of the whole project.
+    jobs: list[str]
+    # The runtime's log lines about source freshness for the whole group.
+    expected_lines: list[str]
+
+
+@dataclass(frozen=True)
 class RuntimeGroupCompileTestCase:
     description: str
     # The jobs of the group's members, each planning a build of the whole project.

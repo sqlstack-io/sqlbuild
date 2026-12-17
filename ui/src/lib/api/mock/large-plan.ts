@@ -65,7 +65,10 @@ export function largePlanDocument(changed: boolean): PlanDocument {
 		warnings: [
 			// 71 alike, about 24 scenarios' unused mocks, and 3 of another kind.
 			...Array.from({ length: 71 }, (_, k) => ({ severity: 'warning', message: `Scenario 'test_${DOMAINS[k % 12]}_${k % 24}' provides fixture for unknown model '${name(k + 3000)}'.` })),
-			...Array.from({ length: 3 }, (_, k) => ({ severity: 'warning', message: `Scenario 'test_returns_${k}' requires source 'raw.returns_${k}', but no fixture was provided. Add a CTE named __source__raw__returns_${k} AS (...).` }))
+			...Array.from({ length: 3 }, (_, k) => ({ severity: 'warning', message: `Scenario 'test_returns_${k}' requires source 'raw.returns_${k}', but no fixture was provided. Add a CTE named __source__raw__returns_${k} AS (...).` })),
+			// 4 notes: what the plan does as asked, not warnings.
+			...Array.from({ length: 3 }, (_, k) => ({ severity: 'info', code: 'TABLE_LAYOUT_BLOCKS', model_name: name(9000 + k), message: 'applies its cluster_by (...) table layout; partition_by (...) is for another adapter and not applied' })),
+			{ severity: 'info', code: 'AUDIT_ONLY_FOREIGN_KEYS', model_name: name(9100), message: 'foreign key (customer_id) to customers (id) is checked by its audit only: the warehouse gets a FOREIGN KEY only when it references another table or incremental model whose declared primary key is exactly those fields, in that order' }
 		],
 		migrations: Array.from({ length: 121 }, (_, k) => ({ model: name(5000 + k), origin_model: name(6000 + k), decision: 'migrate', completed_at: null, is_rename: false })),
 		column_migrations: [],
@@ -86,7 +89,7 @@ export function largePlanDocument(changed: boolean): PlanDocument {
 
 const MODEL_SECTIONS: PlanPageSection[] = ['full_refresh', 'query_changed', 'function_changed', 'config_changed', 'schema_changed', 'first_run', 'renamed'];
 /** Every section in plan order, as the server counts them. */
-const SECTIONS: PlanPageSection[] = [...MODEL_SECTIONS, 'routine_models', 'migrations', 'column_migrations', 'table_type_conversions', 'retention', 'loader_reloads', 'loader_loads', 'source_reloads', 'source_loads', 'changed_functions', 'functions', 'first_run_seeds', 'changed_seeds', 'unchanged_seeds', 'python_nodes', 'held_back', 'unchanged', 'warnings'];
+const SECTIONS: PlanPageSection[] = [...MODEL_SECTIONS, 'routine_models', 'migrations', 'column_migrations', 'table_type_conversions', 'retention', 'loader_reloads', 'loader_loads', 'source_reloads', 'source_loads', 'changed_functions', 'functions', 'first_run_seeds', 'changed_seeds', 'unchanged_seeds', 'python_nodes', 'held_back', 'unchanged', 'warnings', 'notes'];
 const ROW_LISTS = ['models', 'seeds', 'source_loads', 'functions', 'python_nodes', 'warnings', 'migrations', 'column_migrations', 'table_type_conversions', 'retention'] as const;
 const keyName = (key: string) => key.slice(key.indexOf(':') + 1);
 
@@ -136,7 +139,7 @@ function sectionRows(doc: PlanDocument, section: PlanPageSection): { rows: unkno
 		case 'unchanged':
 			return { rows: doc.changed?.unchanged ?? [], name: (row) => keyName(row as string) };
 		default:
-			return { rows: groupWarnings(doc.warnings).flatMap((g) => g.warnings), name: (row) => `${(row as PlanWarning).model_name ?? ''} ${(row as PlanWarning).message}` };
+			return { rows: groupWarnings(severityRows(doc, section)).flatMap((g) => g.warnings), name: (row) => `${(row as PlanWarning).model_name ?? ''} ${(row as PlanWarning).message}` };
 	}
 }
 
@@ -162,6 +165,12 @@ function subjectOf(label: string): { noun: string; count: number } | null {
 }
 
 /** The server's summary of `doc`: its facts, every row list empty, and each section counted. */
+/** The notes section's `info` warnings, or the warnings section's others. */
+const severityRows = (doc: PlanDocument, section: PlanPageSection) => doc.warnings.filter((w) => (w.severity === 'info') === (section === 'notes'));
+
+/** Each group of `section`'s rows, as a summary lists it. */
+const summaryGroups = (doc: PlanDocument, section: PlanPageSection) => groupWarnings(severityRows(doc, section)).map((g) => ({ template: g.template, summary: g.summary, count: g.count, subject: subjectOf(g.label) }));
+
 export function planSummary(doc: PlanDocument): PlanDocument {
 	const sections: PlanSectionCount[] = SECTIONS.flatMap((section) => {
 		const { rows } = sectionRows(doc, section);
@@ -175,7 +184,8 @@ export function planSummary(doc: PlanDocument): PlanDocument {
 		sections,
 		pages: Object.fromEntries(sections.map((s) => [s.section, s.total])),
 		migration_steps: doc.migrations.filter((m) => !m.is_rename).length + doc.column_migrations.length + doc.table_type_conversions.length + doc.retention.length,
-		warning_groups: groupWarnings(doc.warnings).map((g) => ({ template: g.template, summary: g.summary, count: g.count, subject: subjectOf(g.label) })),
+		warning_groups: summaryGroups(doc, 'warnings'),
+		note_groups: summaryGroups(doc, 'notes'),
 		changed: doc.changed && { ...doc.changed, runs: [], held_back: [], unchanged: [] },
 		synced_copy: doc.synced_copy && { ...doc.synced_copy, cursor_window_starts: {} }
 	};

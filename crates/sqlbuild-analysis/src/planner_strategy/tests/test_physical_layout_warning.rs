@@ -10,10 +10,13 @@ const MONTHLY_UNLAID: &str = r#"{"config": {"materialized": "incremental"}}"#;
 const UNSORTED: &str =
     r#"{"config": {"materialized": "incremental", "partition_by": "toMonday(ordered_at)"}}"#;
 const BIGQUERY_DAILY: &str = r#"{"config": {"materialized": "incremental", "bigquery": {"partition_by": "DATE(ordered_at)"}}}"#;
+const SNAPSHOT_COLUMNSTORE: &str = r#"{"config": {"materialized": "snapshot"}}"#;
+const SNAPSHOT_HEAP: &str =
+    r#"{"config": {"materialized": "snapshot", "sqlserver": {"index": "heap"}}}"#;
 const SNOWFLAKE_SORTED: &str = r#"{"config": {"materialized": "incremental", "partition_by": "toYYYYMM(ordered_at)", "snowflake": {"cluster_by": ["order_id"]}}}"#;
 
 #[test]
-fn given_changed_layout_when_planning_then_only_kept_incremental_tables_warn() {
+fn given_changed_layout_when_planning_then_only_kept_incremental_and_snapshot_tables_warn() {
     let test_cases = [
         PhysicalLayoutWarningTestCase {
             description: "incremental run keeps the old layout",
@@ -27,6 +30,19 @@ fn given_changed_layout_when_planning_then_only_kept_incremental_tables_warn() {
                  physical layout; a full refresh (`sqb build orders --full-refresh`) applies the new \
                  layout by rebuilding it from the model's query, which drops rows its sources no \
                  longer hold",
+            ),
+        },
+        PhysicalLayoutWarningTestCase {
+            description: "a kept snapshot keeps the old index and full refresh loses history",
+            materialization: MaterializationType::Snapshot,
+            table_recreated: false,
+            applied_block: Some("sqlserver"),
+            previous_metadata_json: Some(SNAPSHOT_COLUMNSTORE),
+            current_metadata_json: SNAPSHOT_HEAP,
+            expected_message: Some(
+                "orders: sqlserver.index changed, but the existing table keeps its old physical \
+                 layout; a full refresh (`sqb build orders --full-refresh`) applies the new layout \
+                 by rebuilding it from the model's query, which loses the history it recorded",
             ),
         },
         PhysicalLayoutWarningTestCase {

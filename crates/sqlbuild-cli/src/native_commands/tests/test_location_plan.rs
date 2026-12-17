@@ -22,22 +22,25 @@ use crate::native_commands::models::LocationServe;
 use crate::native_commands::models::LocationWorkTurn;
 use crate::native_commands::models::PlanReuse;
 use crate::native_commands::models::{PlanKey, PlanToKeep};
+use crate::native_commands::tests::helpers::{
+    contended_group, lent_slots, planned_across, runtimes_after_the_hold,
+};
 use crate::native_commands::tests::helpers::{copies_read_by_slots, pinned_when_unchanged};
 use crate::native_commands::tests::helpers::{
     finished_plan, finished_plan_bytes, kept_plans, plan_output, plan_to_keep, reuse_clock,
     reuse_key, through_scripted_runtime,
 };
 use crate::native_commands::tests::helpers::{idle_slot_polls, slot_outcome_after_waiting};
-use crate::native_commands::tests::helpers::{lent_slots, planned_across, runtimes_after_the_hold};
+use crate::native_commands::tests::test_types::{
+    ContendedGroupTestCase, HeldRuntimesTestCase, LendOrderTestCase, MemberStepsTestCase,
+    SplitGroupPlanTestCase,
+};
 use crate::native_commands::tests::test_types::{CopiesReadTestCase, UnchangedCopyTestCase};
 use crate::native_commands::tests::test_types::{
     GroupReplyTestCase, IdleSlotPollsTestCase, SlotWaitTestCase,
 };
 use crate::native_commands::tests::test_types::{
     GroupStepsTestCase, PinnedReuseTestCase, PlanChangesTestCase, PlanStepsTestCase,
-};
-use crate::native_commands::tests::test_types::{
-    HeldRuntimesTestCase, LendOrderTestCase, MemberStepsTestCase, SplitGroupPlanTestCase,
 };
 use crate::native_commands::tests::test_types::{
     PlanArgumentsTestCase, PlanDocumentTestCase, PlanReuseBoundTestCase, PlanReuseTestCase,
@@ -616,6 +619,49 @@ fn given_idle_plan_runtimes_when_a_group_plans_then_its_members_plan_across_them
                 (test_case.expected_planning_at_once, test_case.idle)
             ),
             "{}: each member's plan comes back in its place, members are numbered across the group as they start, no more runtimes plan than are idle, and each borrowed one goes back",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_group_claimed_while_other_slots_poll_when_it_plans_then_it_takes_up_each_runtime_they_give_back()
+ {
+    let test_cases = [
+        ContendedGroupTestCase {
+            description: "one slot plans every member in its own runtime",
+            slots: 1,
+            busy: 0,
+            expected_shares: &[67],
+        },
+        ContendedGroupTestCase {
+            description: "four slots, three polling when the group is dealt, plan in all four",
+            slots: 4,
+            busy: 0,
+            expected_shares: &[16, 17, 17, 17],
+        },
+        ContendedGroupTestCase {
+            description: "four slots, one planning other work, plan in even shares across the three it leaves",
+            slots: 4,
+            busy: 1,
+            expected_shares: &[22, 22, 23],
+        },
+    ];
+    for test_case in test_cases {
+        let (jobs, shares, idle) = contended_group(
+            (test_case.slots, test_case.busy),
+            std::time::Duration::from_millis(100),
+        );
+        assert_eq!(
+            (jobs, shares, idle),
+            (
+                (0..67)
+                    .map(|job| format!("job_{job:02}"))
+                    .collect::<Vec<_>>(),
+                test_case.expected_shares.to_vec(),
+                test_case.slots - 1 - test_case.busy,
+            ),
+            "{}: every member's plan comes back in its place, the group plans in one even share per runtime it gets, taking each runtime a polling slot gives back but never one another plan holds, and each borrowed one goes back",
             test_case.description
         );
     }

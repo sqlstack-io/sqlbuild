@@ -1,6 +1,7 @@
 pub mod append_freshness_records;
 pub mod build_direct_source_freshness_planning_result_function;
 pub mod build_direct_source_freshness_propagation_result_function;
+pub mod group_freshness_summary;
 pub mod normalize_observation;
 pub mod observe_freshness;
 pub mod presumed_utc_datetime;

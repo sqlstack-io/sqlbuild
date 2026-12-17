@@ -435,8 +435,13 @@
 	type StatusFilter = 'stale' | 'changed' | 'behind' | 'failed';
 	// Kind and folder are part of the selection (`kind:`, `path:`); Status only changes the view.
 	let statusFilter = $state<StatusFilter[]>([]);
-	// The selection narrows what is drawn; Status only dims.
-	const filterActive = $derived(statusFilter.length > 0);
+	/** Plain text being typed in the bar, while some name holds it: the rest dims until it is finished. */
+	const typing = $derived.by(() => {
+		const text = selection.preview;
+		return text && catalogNodes.some((c) => shortName(c.key).includes(text)) ? text : '';
+	});
+	// The selection narrows what is drawn; Status and the text being typed only dim.
+	const filterActive = $derived(statusFilter.length > 0 || !!typing);
 	/** Every folder holding a node the filter keeps, read once per filter rather than per card on each hover. */
 	const matchingFolders = $derived.by(() => {
 		const out = new Set<string>();
@@ -454,6 +459,7 @@
 		return c ? matchesCatalog(c) : !filterActive;
 	}
 	function matchesCatalog(c: CatalogNode): boolean {
+		if (typing && !shortName(c.key).includes(typing)) return false;
 		return !statusFilter.length || statusFilter.some((f) => matchesFilterStatus(c, f));
 	}
 	function matchesFilterStatus(c: CatalogNode, f: StatusFilter): boolean {

@@ -1005,7 +1005,7 @@ export type SelectionVariable = {
 	/** The only values it takes, when declared with them. */
 	allowed: string[] | null;
 	projectDefault: string | null;
-	/** Its value on this target, which overrides the project's. */
+	/** Its value on this target, which overrides the project's; the location's `sqlbuild_local.toml` vars included. */
 	targetValue: string | null;
 	/** Jobs whose settings set it, and to what. */
 	jobs: { job: string; value: string }[];
@@ -1162,6 +1162,8 @@ type PlanFields = {
 	pages?: Partial<Record<PlanPageSection, number>>;
 	/** A server summary's warnings by message template, largest first; the warnings section pages them in this order. */
 	warning_groups?: PlanWarningGroup[];
+	/** The summary's `info` warnings grouped as `warning_groups` groups the rest; the notes section pages them. */
+	note_groups?: PlanWarningGroup[];
 	/** Rows of each paged section loaded so far, which is the offset of its next page. */
 	loaded?: Partial<Record<PlanPageSection, number>>;
 	/** Providers missing secrets, with the selected nodes they stop; absent when every node can run. */
@@ -1214,7 +1216,8 @@ export type PlanPageSection =
 	| 'python_nodes'
 	| 'held_back'
 	| 'unchanged'
-	| 'warnings';
+	| 'warnings'
+	| 'notes';
 
 /** A note rows of a section carry, such as `run_reason` "no completed record", and how many rows carry it. */
 export type PlanSectionNote = { kind: string; value: string | null; count: number };

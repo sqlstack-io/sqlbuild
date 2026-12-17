@@ -42,6 +42,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project._test_types import
     SnapshotRejectionTestCase,
     SnapshotRetryTestCase,
     SnapshotScheduleTestCase,
+    SnapshotVariablesTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import (
     FUNCTION_PROJECT_FILES,
@@ -727,6 +728,100 @@ def test_given_project_providers_when_publishing_then_they_are_a_snapshot_docume
     assert json.loads(published)["documents"].get("providers") == test_case.expected_providers
     assert "synthetic-fulfillment-key" not in published
     assert "fulfillment.example.com" not in published
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SnapshotVariablesTestCase(
+            description="the default target's values, declarations and the SQL that reads each",
+            files={
+                "sqlbuild_project.toml": (
+                    'name = "orders"\nadapter = "duckdb"\ndefault_target = "development"\n\n'
+                    '[targets.development]\nschema = "main"\n\n'
+                    '[targets.development.vars]\nregion = "us"\n\n'
+                    '[targets.production]\nschema = "prod"\n\n'
+                    '[targets.production.vars]\nregion = "apac"\n\n'
+                    '[vars]\nregion = "eu"\n\n[vars.lookback_days]\ndefault = 3\n'
+                    'description = "Days of orders to reload."\nallowed = [3, 7]\n'
+                ),
+                "sql/models/orders.sql": (
+                    "MODEL (description 'Orders.');\n\n"
+                    "SELECT '@@region' AS region, @@lookback_days AS lookback_days\n"
+                ),
+                "sql/models/customers.sql": (
+                    "MODEL (description 'Customers.');\n\nSELECT 1 AS customer_id\n"
+                ),
+            },
+            expected_variables={
+                "values": {"lookback_days": 3, "region": "eu"},
+                "declarations": {
+                    "lookback_days": {"description": "Days of orders to reload.", "allowed": [3, 7]}
+                },
+                "target_values": {"region": "us"},
+                "readers": {"lookback_days": ["model:orders"], "region": ["model:orders"]},
+                "python_readers": [],
+            },
+        ),
+        SnapshotVariablesTestCase(
+            description="the location's local vars override its target's, as its runs apply them",
+            files={
+                "sqlbuild_project.toml": (
+                    'name = "orders"\nadapter = "duckdb"\ndefault_target = "development"\n\n'
+                    '[targets.development]\nschema = "main"\n\n'
+                    '[targets.development.vars]\nregion = "us"\n\n[vars]\nregion = "eu"\n'
+                ),
+                "sqlbuild_local.toml": (
+                    '[targets.development.vars]\ntier = "gold"\n\n[vars]\nregion = "uk"\n'
+                ),
+                "sql/models/customers.sql": (
+                    "MODEL (description 'Customers.');\n\nSELECT 1 AS customer_id\n"
+                ),
+            },
+            expected_variables={
+                "values": {"region": "eu"},
+                "declarations": {},
+                "target_values": {"region": "uk", "tier": "gold"},
+                "readers": {},
+                "python_readers": [],
+            },
+        ),
+        SnapshotVariablesTestCase(
+            description="a value JSON cannot hold is published as its text",
+            files={
+                "sqlbuild_project.toml": (
+                    'name = "orders"\nadapter = "duckdb"\n\n[vars]\nmax_rows = inf\nratio = nan\n'
+                ),
+                "sql/models/customers.sql": (
+                    "MODEL (description 'Customers.');\n\nSELECT 1 AS customer_id\n"
+                ),
+            },
+            expected_variables={
+                "values": {"max_rows": "inf", "ratio": "nan"},
+                "declarations": {},
+                "target_values": {},
+                "readers": {},
+                "python_readers": [],
+            },
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_project_variables_when_publishing_then_they_are_a_snapshot_document(
+    test_case: SnapshotVariablesTestCase,
+    tmp_path: Path,
+) -> None:
+    write_files(project_dir=tmp_path, files=test_case.files)
+    discovered: DiscoveredProjectInputs = discover_project_inputs(project_dir=tmp_path)
+    project: CompiledProjectView = build_compiled_project(
+        discovered_inputs=discovered,
+        adapter=DuckDbAdapter(),
+        resolved_connection={"database": "warehouse", "schema": "main"},
+    )
+    published: str = build_orchestration_snapshot(
+        project, json.dumps(METADATA), tmp_path, discovered_inputs=discovered
+    ).to_json()
+    assert json.loads(published)["documents"]["variables"] == test_case.expected_variables
 
 
 @pytest.mark.parametrize(

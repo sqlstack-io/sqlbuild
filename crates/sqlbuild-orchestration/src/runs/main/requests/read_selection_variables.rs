@@ -1,0 +1,49 @@
+//! The project's variables on a target's current publication: names for every reader, values for one with view.sql.
+
+use uuid::Uuid;
+
+use crate::authorization::main::decisions::authorize_listed_nodes::authorize_listed_nodes;
+use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::declarations::main::frozen_definitions::frozen_definitions;
+use crate::runs::_helpers::requests::selection_variables::selection_variables;
+use crate::runs::main::listings::reads_variable_values::reads_variable_values;
+use crate::snapshots::constants::VARIABLES_DOCUMENT;
+use crate::snapshots::main::reads::read_current_record::read_current_record;
+use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
+use crate::snapshots::models::SelectionVariables;
+use crate::store::errors::ControlError;
+use crate::store::main::{begin::begin, commit::commit};
+use crate::store::models::{ControlStore, TransactionMode};
+
+/// Every variable the project declares, the target or a job sets, or SQL reads, by name; empty before the first publication.
+pub async fn read_selection_variables(
+    store: &ControlStore,
+    (context, principal): (&AuditContext, Uuid),
+    (location_id, target): (Uuid, &str),
+    default_role: DefaultRole,
+) -> Result<SelectionVariables, ControlError> {
+    let (transaction, _, current) = authorize_listed_nodes(
+        begin(store, TransactionMode::Read).await?,
+        (context, principal),
+        (location_id, target),
+        default_role,
+    )
+    .await?;
+    let (transaction, snapshot) = read_current_record(transaction, (location_id, target)).await?;
+    let Some(snapshot) = snapshot else {
+        commit(transaction).await?;
+        return Ok(SelectionVariables::default());
+    };
+    let (transaction, documents) = read_snapshot_documents(
+        transaction,
+        snapshot.snapshot_id,
+        Some(&[VARIABLES_DOCUMENT]),
+    )
+    .await?;
+    let (transaction, mut frozen) = frozen_definitions(transaction, [snapshot.snapshot_id]).await?;
+    let definitions = frozen.take(snapshot.snapshot_id)?;
+    let (transaction, values) =
+        reads_variable_values(transaction, principal, (location_id, target, current)).await?;
+    commit(transaction).await?;
+    selection_variables(snapshot.snapshot_id, &documents, definitions, values)
+}

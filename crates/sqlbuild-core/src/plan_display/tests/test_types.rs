@@ -143,3 +143,13 @@ pub(super) struct RunNodesTestCase {
     pub(super) plan: fn() -> serde_json::Value,
     pub(super) expected_lists: [&'static [&'static str]; 5],
 }
+
+/// An `info` warning added to a plan, and how the summary splits warnings from notes.
+pub(super) struct SeverityTestCase {
+    pub(super) description: &'static str,
+    pub(super) info_message: &'static str,
+    /// The `warnings` and `notes` section totals.
+    pub(super) expected_totals: (usize, usize),
+    /// The size of the warning group with the info row's template, and that template as the first note group's.
+    pub(super) expected_groups: (usize, &'static str),
+}

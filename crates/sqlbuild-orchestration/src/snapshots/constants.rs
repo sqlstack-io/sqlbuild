@@ -28,10 +28,13 @@ pub const CONNECTION_DOCUMENT: &str = "connection";
 pub(crate) const JOBS_DOCUMENT: &str = "jobs";
 /// The janitor's retention days and state-history versions as the project sets them, after defaults.
 pub const JANITOR_DOCUMENT: &str = "janitor";
+/// The project's variables for the target, a `PublishedVariables`.
+pub const VARIABLES_DOCUMENT: &str = "variables";
 /// Snapshot document kinds: per-snapshot metadata that never changes a node hash or node change.
-pub(crate) const SNAPSHOT_DOCUMENT_KINDS: [&str; 11] = [
+pub(crate) const SNAPSHOT_DOCUMENT_KINDS: [&str; 12] = [
     JOBS_DOCUMENT,
     JANITOR_DOCUMENT,
+    VARIABLES_DOCUMENT,
     "groups",
     "triggers",
     "roles",

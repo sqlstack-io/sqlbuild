@@ -3,9 +3,11 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
+use std::sync::PoisonError;
+use std::sync::atomic::Ordering;
 
 use chrono::{DateTime, Utc};
-use futures_util::future::try_join_all;
+use futures_util::stream::{FuturesUnordered, StreamExt};
 use serde_json::{Value, json};
 use sqlbuild_orchestration::platform::constants::{
     GROUP_PLAN_REQUEST, PLAN_MEMBER_DIFF_SEPARATOR, PLAN_MEMBERS_KEY,
@@ -17,6 +19,8 @@ use sqlbuild_orchestration::warehouse_metadata::models::PreviewCopyRead;
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
+use crate::argv::models::Stream;
+use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::_helpers::location::execution::{plan_failure, without_diffs};
 use crate::native_commands::_helpers::location::held_copy::{
     HELD_COPY, held_copy, hold_copy, pin_held,
@@ -30,10 +34,12 @@ use crate::native_commands::_helpers::location::plan_runtimes::{PLAN_RUNTIMES, b
 use crate::native_commands::_helpers::location::published_sets::{PUBLISHED_SETS, published_sets};
 use crate::native_commands::constants::{PLAN_NOT_PRODUCED, PLANNING_STEP};
 use crate::native_commands::models::{
-    HeldCopy, LocationRuntimeRequest, LocationServe, MemberInput, PinnedCopy, PlanKey,
-    PlanRuntimes, PlanToKeep,
+    HeldCopy, LentRuntimes, LocationRuntimeRequest, LocationServe, MemberInput, PinnedCopy,
+    PlanKey, PlanRuntimes, PlanToKeep,
 };
-use crate::native_commands::types::{LocationPlan, LocationPlanDiffs, MemberRequests};
+use crate::native_commands::types::{
+    LocationPlan, LocationPlanDiffs, MemberRequests, SharePlanner,
+};
 use crate::native_commands::types::{PlanSelection, PlanSettings};
 
 /// A group's plan from one read of the synced copy, its members planned across `runtime` and the location's idle plan runtimes as [`plan_members`] deals them; never kept.
@@ -117,41 +123,99 @@ pub(crate) async fn plan_group(
     Ok(Some((group_plan(members, plans, PLAN_NOT_PRODUCED), None)))
 }
 
-/// Plan `members`, each a member's runtime request, with the group plan's `shared` fields: dealt in turn across `runtime` and up to one idle runtime of `pool` per other member, taken without waiting, each runtime planning its share in one call while the others plan theirs. Each member is numbered across the group as it starts, its steps named after it, through `on_step`; each member's plan in the group's order, or `None` when stopped first. Borrowed runtimes go back to `pool` when this ends.
+/// Plan `members`, each a member's runtime request, with the group plan's `shared` fields, in calls of one share each. The members not yet started are dealt in rounds: each round takes the runtimes ready for work, which are `runtime` at first, then a runtime whose share finished and each runtime of `pool` idle by then, and deals them the unstarted members in turn as if among them and the slots of `pool` still polling for work, which give their runtimes back in a moment; the rest wait for those runtimes. So the group never holds more runtimes than `pool` has, never one another plan holds, and plans in one call when no other runtime can join. Each member is numbered across the group as it starts, its steps named after it, through `on_step`; each member's plan in the group's order, or `None` when stopped first. A borrowed runtime goes back to `pool` as soon as no member is left for it.
 pub(crate) async fn plan_members(
     (pool, runtime): (&PlanRuntimes, &mpsc::Sender<LocationRuntimeRequest>),
     (shared, members): (&Value, &[Value]),
     on_step: impl Fn(&str),
     stopped: impl Future<Output = Result<(), ControlError>>,
 ) -> Result<Option<Vec<LocationPlan>>, ControlError> {
-    let lent = borrow_idle(pool, members.len().saturating_sub(1));
-    let mut runtimes: Vec<&mpsc::Sender<LocationRuntimeRequest>> = vec![runtime];
-    runtimes.extend(lent.runtimes.iter().map(|lent| &lent.requests));
-    let shares: usize = runtimes.len();
+    let idle: usize = pool
+        .idle
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .len();
+    let polling: usize = pool.polling.load(Ordering::SeqCst);
+    let slots: usize = pool.slots.load(Ordering::SeqCst).max(1 + idle + polling);
     let started: Cell<usize> = Cell::new(0);
-    let mut calls = Vec::with_capacity(shares);
-    for (first, runtime) in runtimes.into_iter().enumerate() {
-        let share: Vec<usize> = (first..members.len()).step_by(shares).collect();
+    let total: usize = members.len();
+    let call = |held, share: Vec<usize>| {
         let mut request: Value = shared.clone();
         request["members"] = share.iter().map(|index| members[*index].clone()).collect();
-        calls.push(plan_share(
-            runtime,
+        plan_share(
+            held,
             json!({GROUP_PLAN_REQUEST: request}),
-            (share, members.len()),
+            (share, total),
             (&started, &on_step),
-        ));
-    }
-    tokio::pin!(stopped);
-    let planned = tokio::select! {
-        result = &mut stopped => { result?; return Ok(None); },
-        planned = try_join_all(calls) => planned?,
+        )
     };
-    let mut plans: Vec<Option<LocationPlan>> = (0..members.len()).map(|_| None).collect();
-    for (share, share_plans) in planned {
-        for (index, plan) in share.into_iter().zip(share_plans) {
-            plans[index] = Some(plan);
+    let mut unstarted: Vec<usize> = (0..total).collect();
+    let mut ready: Vec<SharePlanner<'_>> = vec![(runtime.clone(), None)];
+    let mut calls = FuturesUnordered::new();
+    let (mut rounds, mut made, mut joined): (usize, usize, usize) = (0, 0, 0);
+    let began: std::time::Instant = std::time::Instant::now();
+    let mut plans: Vec<Option<LocationPlan>> = (0..total).map(|_| None).collect();
+    tokio::pin!(stopped);
+    loop {
+        let returned = pool.returned.notified();
+        tokio::pin!(returned);
+        returned.as_mut().enable();
+        if !unstarted.is_empty() {
+            let waiting: usize = ready.len();
+            while ready.len() < unstarted.len() {
+                let lent: LentRuntimes<'_> = borrow_idle(pool, 1);
+                let Some(requests) = lent.runtimes.first().map(|lent| lent.requests.clone()) else {
+                    break;
+                };
+                ready.push((requests, Some(lent)));
+            }
+            if rounds > 0 {
+                joined += ready.len() - waiting;
+            }
+            if !ready.is_empty() {
+                let among: usize = ready.len() + pool.polling.load(Ordering::SeqCst);
+                let shares: Vec<Vec<usize>>;
+                (shares, unstarted) = deal(unstarted, ready.len(), among);
+                if rounds == 0 {
+                    drop(write_output(&[(
+                        Stream::Stderr,
+                        &format!(
+                            "Planning a group of {total} members in {} runtimes now; {idle} of {slots} plan runtimes were idle, {polling} held by slots polling for work, {} by other plans.\n",
+                            ready.len(),
+                            slots - 1 - idle - polling
+                        ),
+                    )]));
+                }
+                rounds += 1;
+                for (held, share) in ready.drain(..).zip(shares) {
+                    made += 1;
+                    calls.push(call(held, share));
+                }
+            }
+        }
+        ready.clear();
+        if calls.is_empty() {
+            break;
+        }
+        tokio::select! {
+            result = &mut stopped => { result?; return Ok(None); },
+            Some((held, planned)) = calls.next() => {
+                let (share, share_plans) = planned?;
+                for (index, plan) in share.into_iter().zip(share_plans) {
+                    plans[index] = Some(plan);
+                }
+                ready.push(held);
+            },
+            () = &mut returned, if !unstarted.is_empty() => {},
         }
     }
+    drop(write_output(&[(
+        Stream::Stderr,
+        &format!(
+            "Planned a group of {total} members in {:.1} s in {made} calls; {joined} runtimes joined once idle.\n",
+            began.elapsed().as_secs_f64()
+        ),
+    )]));
     Ok(Some(
         plans
             .into_iter()
@@ -160,13 +224,29 @@ pub(crate) async fn plan_members(
     ))
 }
 
-/// One runtime's share of a group plan, the members at `share` of `total`: each member it starts numbered by `started` across the group. A member's steps show only while no later member has started, so the member shown never goes back. The share with its plans in its order.
-async fn plan_share(
-    runtime: &mpsc::Sender<LocationRuntimeRequest>,
+/// Deal `unstarted`, in group order, in turn among `among` runtimes, of which the first `takers` take their shares now: the shares, each in group order and none empty while `takers` is at most the unstarted count, and what the others would take, still unstarted, in order.
+fn deal(unstarted: Vec<usize>, takers: usize, among: usize) -> (Vec<Vec<usize>>, Vec<usize>) {
+    let mut shares: Vec<Vec<usize>> = vec![Vec::new(); takers];
+    let mut kept: Vec<usize> = Vec::new();
+    for (place, index) in unstarted.into_iter().enumerate() {
+        match shares.get_mut(place % among.max(1)) {
+            Some(share) => share.push(index),
+            None => kept.push(index),
+        }
+    }
+    (shares, kept)
+}
+
+/// One runtime's share of a group plan, the members at `share` of `total`, planned in `held`'s runtime: each member it starts numbered by `started` across the group. A member's steps show only while no later member has started, so the member shown never goes back. The runtime, to plan another share or go back to its pool, and the share with its plans in its order.
+async fn plan_share<'p>(
+    held: SharePlanner<'p>,
     request: Value,
     (share, total): (Vec<usize>, usize),
     (started, on_step): (&Cell<usize>, &impl Fn(&str)),
-) -> Result<(Vec<usize>, Vec<LocationPlan>), ControlError> {
+) -> (
+    SharePlanner<'p>,
+    Result<(Vec<usize>, Vec<LocationPlan>), ControlError>,
+) {
     let member: RefCell<String> = RefCell::new(PLANNING_STEP.to_owned());
     let number: Cell<usize> = Cell::new(0);
     let on_progress = |reported: &Value| {
@@ -184,15 +264,15 @@ async fn plan_share(
         member.replace(current);
         on_step(&step);
     };
-    let plans = run_group_plan(
-        runtime,
+    let planned = run_group_plan(
+        &held.0,
         request,
         (share.len(), on_progress),
         std::future::pending(),
     )
-    .await?
-    .unwrap_or_default();
-    Ok((share, plans))
+    .await
+    .map(|plans| (share, plans.unwrap_or_default()));
+    (held, planned)
 }
 
 /// The members whose plan of this copy can be reused, with their plans, and each other member as its runtime request, both by place in the group.
