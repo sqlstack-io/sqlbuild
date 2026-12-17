@@ -67,6 +67,14 @@ _DISALLOWED: str = "which is not one of its allowed values: '7', '14', '30'"
     "test_case",
     [
         DeclaredVariableCliTestCase(
+            description="a plain decimal default accepts an integer over a local value",
+            declaration="lookback_days = 7.5\n",
+            local_toml='[vars]\nlookback_days = "seven"\n',
+            argv=("build", "--vars", "lookback_days=30"),
+            expected_schema="dev",
+            expected_order_rows=((30, "eu"),),
+        ),
+        DeclaredVariableCliTestCase(
             description="the default is the value",
             declaration=_ALLOWED,
             local_toml="",
@@ -169,6 +177,43 @@ def test_given_a_declared_variable_when_building_then_each_layer_sets_its_value(
 @pytest.mark.parametrize(
     "test_case",
     [
+        RejectedDeclaredVariableCliTestCase(
+            description="a plain integer default rejects target text",
+            declaration="lookback_days = 7\n",
+            local_toml="",
+            argv=("build", "--target", "prod"),
+            expected_fragments=(
+                "error[P001]",
+                "must be an integer, as its default is, but is set to '14'",
+            ),
+        ),
+        RejectedDeclaredVariableCliTestCase(
+            description="a plain boolean default rejects a local integer",
+            declaration="lookback_days = true\n",
+            local_toml="[vars]\nlookback_days = 1\n",
+            argv=("build",),
+            expected_fragments=(
+                "error[P001]",
+                "must be a boolean, as its default is, but is set to 1",
+            ),
+        ),
+        RejectedDeclaredVariableCliTestCase(
+            description="a plain text default rejects a command-line integer",
+            declaration='lookback_days = "7"\n',
+            local_toml="",
+            argv=("build", "--vars", "lookback_days=14"),
+            expected_fragments=("error[P001]", "must be text, as its default is, but is set to 14"),
+        ),
+        RejectedDeclaredVariableCliTestCase(
+            description="a plain list default rejects a scalar",
+            declaration="lookback_days = [7]\n",
+            local_toml="",
+            argv=("build", "--vars", "lookback_days=14"),
+            expected_fragments=(
+                "error[P001]",
+                "must be a list, as its default is, but is set to 14",
+            ),
+        ),
         RejectedDeclaredVariableCliTestCase(
             description="a local value outside allowed fails and names the value",
             declaration=_ALLOWED,
@@ -325,6 +370,12 @@ def test_given_a_disallowed_declaration_or_value_when_building_then_it_fails_nam
     "test_case",
     [
         EnvironmentVariableCliTestCase(
+            description="a plain integer default reads the environment's text as an integer",
+            declaration="lookback_days = 7\n",
+            environment_value="14",
+            expected_order_rows=((14, "eu"),),
+        ),
+        EnvironmentVariableCliTestCase(
             description="an integer default reads the environment's text as an integer",
             declaration=_INTEGER_ALLOWED,
             environment_value="14",
@@ -367,6 +418,15 @@ def test_given_an_environment_value_when_building_then_it_is_read_as_the_default
 @pytest.mark.parametrize(
     "test_case",
     [
+        RejectedEnvironmentVariableCliTestCase(
+            description="a plain integer default rejects an environment decimal",
+            declaration="lookback_days = 7\n",
+            environment_value="7.5",
+            expected_fragments=(
+                "error[P001]",
+                "must be an integer, as its default is, but is set to '7.5'",
+            ),
+        ),
         RejectedEnvironmentVariableCliTestCase(
             description="text that isn't a number fails for an integer default",
             declaration=_INTEGER_ALLOWED,
