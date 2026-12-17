@@ -244,7 +244,7 @@ fn build_plan<'py>(
     within_pinned_build(&pinned, || with_group_upstream(upstream, planned))
 }
 
-/// A group plan's reply: each member's plan reply in the group's order, planned in turn from one synced state with the work that is the same for each member done once, its source freshness checks logged as one line for the group. A `plan_progress` line names each member as it starts, before its steps; a member whose plan raises replies empty, as a plan not produced, and the rest still plan. A group asked to stop plans no further member and replies with the members it planned, which its caller counts as no plan for any member.
+/// A group plan's reply: each member's plan reply in the group's order, planned in turn from one synced state with the work that is the same for each member done once, its members' source freshness checks logged as one line. A `plan_progress` line names each member as it starts, before its steps; a member whose plan raises replies empty, as a plan not produced, and the rest still plan. A group asked to stop plans no further member and replies with the members it planned, which its caller counts as no plan for any member.
 fn runtime_group_plan<'py>(
     py: Python<'py>,
     held: Option<&HeldProject<'py>>,
@@ -284,7 +284,7 @@ fn runtime_group_plan<'py>(
                 }
             });
         }
-        if let Some(summary) = group_freshness_summary()? {
+        if let Some(summary) = group_freshness_summary(members.len())? {
             write_stderr(py, &summary)?;
         }
         Ok(json!({"members": replies}))

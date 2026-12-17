@@ -632,36 +632,36 @@ fn given_a_group_claimed_while_other_slots_poll_when_it_plans_then_it_takes_up_e
             description: "one slot plans every member in its own runtime",
             slots: 1,
             busy: 0,
-            expected_planning_at_once: 1,
+            expected_shares: &[67],
         },
         ContendedGroupTestCase {
             description: "four slots, three polling when the group is dealt, plan in all four",
             slots: 4,
             busy: 0,
-            expected_planning_at_once: 4,
+            expected_shares: &[16, 17, 17, 17],
         },
         ContendedGroupTestCase {
-            description: "four slots, one planning other work, plan in the three it leaves",
+            description: "four slots, one planning other work, plan in even shares across the three it leaves",
             slots: 4,
             busy: 1,
-            expected_planning_at_once: 3,
+            expected_shares: &[22, 22, 23],
         },
     ];
     for test_case in test_cases {
-        let (jobs, at_once, idle) = contended_group(
+        let (jobs, shares, idle) = contended_group(
             (test_case.slots, test_case.busy),
             std::time::Duration::from_millis(100),
         );
         assert_eq!(
-            (jobs, at_once, idle),
+            (jobs, shares, idle),
             (
                 (0..67)
                     .map(|job| format!("job_{job:02}"))
                     .collect::<Vec<_>>(),
-                test_case.expected_planning_at_once,
+                test_case.expected_shares.to_vec(),
                 test_case.slots - 1 - test_case.busy,
             ),
-            "{}: every member's plan comes back in its place, the group plans in each runtime a polling slot gives back but never one another plan holds, and each borrowed one goes back",
+            "{}: every member's plan comes back in its place, the group plans in one even share per runtime it gets, taking each runtime a polling slot gives back but never one another plan holds, and each borrowed one goes back",
             test_case.description
         );
     }

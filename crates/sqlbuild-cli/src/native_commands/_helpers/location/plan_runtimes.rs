@@ -6,7 +6,7 @@ use std::sync::{Mutex, PoisonError};
 use tokio::sync::{Notify, mpsc};
 
 use crate::native_commands::models::{
-    HeldRuntimes, LentRuntimes, LocationRuntimeRequest, PlanRuntime, PlanRuntimes,
+    HeldRuntimes, LentRuntimes, LocationRuntimeRequest, PlanRuntime, PlanRuntimes, PollingSlot,
 };
 
 /// The serving location's plan runtimes; one location serves one target.
@@ -14,6 +14,7 @@ pub(crate) static PLAN_RUNTIMES: PlanRuntimes = PlanRuntimes {
     idle: Mutex::new(Vec::new()),
     returned: Notify::const_new(),
     slots: AtomicUsize::new(0),
+    polling: AtomicUsize::new(0),
 };
 
 /// Make `runtimes` all of `pool`'s runtimes, every one idle, each in the slot of its place, so the first is lent first and a plan goes to the runtime most likely to have compiled the published version; the pool lets them go when the returned hold ends.
@@ -51,4 +52,10 @@ pub(crate) fn borrow_idle(pool: &PlanRuntimes, most: usize) -> LentRuntimes<'_> 
     let kept: usize = idle.len().saturating_sub(most);
     let runtimes = idle.split_off(kept);
     LentRuntimes { pool, runtimes }
+}
+
+/// Count a slot's poll for work in `pool` until the returned poll ends, so a group plan expects the slot's runtime back.
+pub(crate) fn start_polling(pool: &PlanRuntimes) -> PollingSlot<'_> {
+    pool.polling.fetch_add(1, Ordering::SeqCst);
+    PollingSlot { pool }
 }

@@ -714,7 +714,8 @@ pub(super) struct ContendedGroupTestCase {
     pub(super) slots: usize,
     /// The other slots planning other work throughout the group plan; the rest poll.
     pub(super) busy: usize,
-    pub(super) expected_planning_at_once: usize,
+    /// The member count of each call the group makes, smallest first.
+    pub(super) expected_shares: &'static [usize],
 }
 
 /// A state table's rows before and after the warehouse changed, as a reconciling location reads them against a server holding the rows before.

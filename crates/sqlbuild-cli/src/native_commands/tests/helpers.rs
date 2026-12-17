@@ -620,6 +620,7 @@ pub(super) fn slot_outcome_after_waiting((meanwhile, claimed): (Option<i64>, i64
                 idle: Mutex::default(),
                 returned: tokio::sync::Notify::new(),
                 slots: std::sync::atomic::AtomicUsize::new(0),
+            polling: std::sync::atomic::AtomicUsize::new(0),
             };
             let _held = hold_runtimes(&pool, vec![runtime]);
             let group = borrow_idle(&pool, 1);
@@ -675,6 +676,7 @@ pub(super) fn idle_slot_polls(
                 idle: Mutex::default(),
                 returned: tokio::sync::Notify::new(),
                 slots: std::sync::atomic::AtomicUsize::new(0),
+                polling: std::sync::atomic::AtomicUsize::new(0),
             };
             let _held = hold_runtimes(&pool, runtimes);
             let (published, watched) =
@@ -1043,6 +1045,7 @@ pub(super) fn lent_slots(runtimes: usize, group_borrows: usize) -> (usize, usize
         idle: std::sync::Mutex::default(),
         returned: tokio::sync::Notify::new(),
         slots: std::sync::atomic::AtomicUsize::new(0),
+        polling: std::sync::atomic::AtomicUsize::new(0),
     };
     let _held = hold_runtimes(
         &pool,
@@ -1075,6 +1078,7 @@ pub(super) fn planned_across(
         let counts = (
             std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
             std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
         );
         let mut runtimes = Vec::new();
         for _ in 0..=idle {
@@ -1087,6 +1091,7 @@ pub(super) fn planned_across(
             idle: std::sync::Mutex::default(),
             returned: tokio::sync::Notify::new(),
             slots: std::sync::atomic::AtomicUsize::new(0),
+            polling: std::sync::atomic::AtomicUsize::new(0),
         };
         let held = crate::native_commands::_helpers::location::plan_runtimes::hold_runtimes(
             &pool, runtimes,
@@ -1123,14 +1128,15 @@ pub(super) fn planned_across(
     })
 }
 
-/// A runtime that answers each group plan it is sent after a pause, counting the plans it is in the middle of in `planning` and the most at once across fakes in `peak`; it starts its members one at a time, reporting each of `steps` for a member, a moment apart, before the next.
+/// A runtime that answers each group plan it is sent after a pause, counting the plans it is in the middle of in `planning`, the most at once across fakes in `peak`, and each plan's member count in `shares`; it starts its members one at a time, reporting each of `steps` for a member, a moment apart, before the next.
 async fn fake_group_runtime(
     mut received: tokio::sync::mpsc::Receiver<
         crate::native_commands::models::LocationRuntimeRequest,
     >,
-    (planning, peak): (
+    (planning, peak, shares): (
         std::sync::Arc<std::sync::atomic::AtomicUsize>,
         std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        std::sync::Arc<std::sync::Mutex<Vec<usize>>>,
     ),
     steps: &'static [&'static str],
 ) {
@@ -1145,6 +1151,7 @@ async fn fake_group_runtime(
             .as_array()
             .cloned()
             .unwrap_or_default();
+        shares.lock().expect("shares").push(members.len());
         for (index, member) in members.iter().enumerate() {
             let _ = request.progress.send(
                 serde_json::json!({"member": index + 1, "of": members.len(), "job": member["job"]}),
@@ -1214,6 +1221,7 @@ pub(super) fn runtimes_after_the_hold(runtimes: usize) -> (Vec<bool>, Vec<bool>)
         idle: std::sync::Mutex::default(),
         returned: tokio::sync::Notify::new(),
         slots: std::sync::atomic::AtomicUsize::new(0),
+        polling: std::sync::atomic::AtomicUsize::new(0),
     };
     let (senders, mut receivers): (Vec<_>, Vec<Receiver<LocationRuntimeRequest>>) =
         (0..runtimes).map(|_| channel(1)).unzip();
@@ -1306,11 +1314,11 @@ fn forget_held_copy(held: Mutex<Option<crate::native_commands::models::HeldCopy>
         .for_each(|held| drop(std::fs::remove_file(held.path)));
 }
 
-/// A 67-member group claimed by one of `slots` plan slots while `busy` other slots stay planning and the rest poll for work whose empty answers each take `poll`: the group plans in the claiming slot's runtime, dealt by [`plan_members`] right after its own poll, while the polling slots still hold theirs. Each fake runtime takes a moment per member. The jobs in the order their plans came back, the most runtimes planning the group at once, and the runtimes left idle once it planned.
+/// A 67-member group claimed by one of `slots` plan slots while `busy` other slots stay planning and the rest poll for work whose empty answers each take `poll`: the group plans in the claiming slot's runtime, dealt by [`plan_members`] right after its own poll, while the polling slots still hold theirs. Each fake runtime takes a moment per member. The jobs in the order their plans came back, the member count of each call the group made, smallest first, and the runtimes left idle once it planned.
 pub(super) fn contended_group(
     (slots, busy): (usize, usize),
     poll: std::time::Duration,
-) -> (Vec<String>, usize, usize) {
+) -> (Vec<String>, Vec<usize>, usize) {
     use crate::native_commands::_helpers::location::group_plan::plan_members;
     use crate::native_commands::_helpers::location::plan_runtimes::{
         borrow_idle, hold_runtimes, lend_runtime,
@@ -1350,6 +1358,7 @@ pub(super) fn contended_group(
             let counts = (
                 std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
                 std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+                std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
             );
             let mut runtimes = Vec::new();
             for _ in 0..slots {
@@ -1361,6 +1370,7 @@ pub(super) fn contended_group(
                 idle: std::sync::Mutex::default(),
                 returned: tokio::sync::Notify::new(),
                 slots: std::sync::atomic::AtomicUsize::new(0),
+                polling: std::sync::atomic::AtomicUsize::new(0),
             };
             let _held = hold_runtimes(&pool, runtimes);
             let (_published, watched) =
@@ -1415,7 +1425,11 @@ pub(super) fn contended_group(
                 .collect();
             (
                 planned_jobs,
-                counts.1.load(std::sync::atomic::Ordering::SeqCst),
+                {
+                    let mut shares: Vec<usize> = counts.2.lock().expect("shares").clone();
+                    shares.sort_unstable();
+                    shares
+                },
                 idle,
             )
         })

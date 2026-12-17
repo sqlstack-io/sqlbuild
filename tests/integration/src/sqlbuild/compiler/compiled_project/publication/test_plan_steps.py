@@ -323,7 +323,9 @@ _FRESHNESS_FILES: dict[str, str] = {
         RuntimeGroupFreshnessTestCase(
             description="three members, each checking both sources",
             jobs=["orders_job", "refunds_job", "returns_job"],
-            expected_lines=["Source freshness  6 checks of 2 sources across the group, 6 unknown"],
+            expected_lines=[
+                "Source freshness  6 checks of 2 sources for 3 group members, 6 unknown"
+            ],
         ),
     ],
     ids=lambda case: case.description,
