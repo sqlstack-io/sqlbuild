@@ -16,7 +16,7 @@ from sqlbuild._native import (
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
-from sqlbuild.adapter.contract.models import ColumnInfo
+from sqlbuild.adapter.contract.models import ColumnInfo, RelationGrant
 from sqlbuild.adapter.contract.types import TablePromotionMode
 from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
@@ -27,7 +27,11 @@ from sqlbuild.executor.run._helpers.execution.hook_phases import (
     run_post_hook_phase,
     run_pre_hook_phase,
 )
-from sqlbuild.executor.run._helpers.execution.promotion import promote_relation_to_destination
+from sqlbuild.executor.run._helpers.execution.promotion import (
+    apply_kept_grants,
+    kept_table_grants,
+    promote_relation_to_destination,
+)
 from sqlbuild.executor.run._helpers.execution.results import (
     build_failed_result,
     build_skipped_result,
@@ -430,11 +434,25 @@ def _immediate_lifecycle(
 
     try:
         with diagnostics_context(sqlbuild_phase="materialize", sqlbuild_action_name="create_table"):
+            kept_grants: tuple[RelationGrant, ...] = kept_table_grants(
+                adapter=adapter,
+                connection=connection,
+                live=(targets.target_database, targets.target_schema, targets.target_table),
+            )
             adapter.create_table_as(
                 connection=connection,
                 destination=target_qualified,
                 sql=state.resolved_sql,
                 config=model_table_config(entry),
+                statement_recorder=statement_recorder,
+            )
+            _ = apply_kept_grants(
+                adapter=adapter,
+                connection=connection,
+                grants=kept_grants,
+                replacement=target_qualified,
+                name=targets.target_table,
+                outcome="The table was rebuilt in place and may now belong to the build's role.",
                 statement_recorder=statement_recorder,
             )
         write_model_comments(

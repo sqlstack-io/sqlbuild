@@ -158,6 +158,7 @@ def test_given_existing_destination_when_promoting_then_terminal_records_actual_
     adapter: Mock = Mock(adapter_name="snowflake")
     adapter.relation_exists.return_value = True
     adapter.default_promotion_strategy.return_value = PromotionStrategy(test_case.strategy)
+    adapter.read_kept_table_grants.return_value = ()
 
     with dispatcher_scope(dispatcher):
         promote_relation_to_destination(

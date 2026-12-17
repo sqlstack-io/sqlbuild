@@ -11,6 +11,7 @@ VIEW_RELATION_TYPE_NAMES: frozenset[str] = frozenset({"view", "base view"})
 DIFF_LEFT_SIDE: str = "left"
 DIFF_RIGHT_SIDE: str = "right"
 QUALIFIED_NAME_SEPARATOR: str = "."
+OWNER_PRIVILEGE: str = "OWNERSHIP"
 PYTHON_INIT_FILE_NAME: str = "__init__.py"
 PYTHON_IDENTIFIER_REPLACEMENT: str = "_"
 

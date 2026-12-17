@@ -197,6 +197,22 @@ class StrictAdapter(
 
         return self.get_columns(connection=connection, database=database, schema=schema, name=name)
 
+    def read_kept_table_grants(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> tuple[RelationGrant, ...]:
+        """Optional: the live table's grants and a non-build owner, or () when it is no table."""
+
+        del connection, database, schema, name
+        return ()
+
+    def render_kept_table_grants(
+        self, *, connection: Any, grants: tuple[RelationGrant, ...], destination: str
+    ) -> tuple[str, ...]:
+        """Optional: statements giving the existing ``destination`` the live table's grants."""
+
+        del connection, grants, destination
+        return ()
+
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str
     ) -> int | None:

@@ -7,11 +7,13 @@ from typing import Any
 from sqlbuild._native import OPERATION_STRATEGIES
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
+from sqlbuild.adapter.contract.models import RelationGrant
 from sqlbuild.adapter.contract.types import PromotionStrategy, RelationType
 from sqlbuild.adapter.relations.main.cached_relation_exists import cached_relation_exists
 from sqlbuild.adapter.relations.main.cached_relation_type import cached_relation_type
 from sqlbuild.adapter.relations.main.invalidate_cached_relations import invalidate_cached_relations
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
+from sqlbuild.executor.run.constants import RUN_PROMOTION_FAILED_CODE
 from sqlbuild.executor.run.models import BoundViewGuard
 from sqlbuild.runtime.observability.classes.operation_lifecycle import (
     OperationAttributes,
@@ -20,6 +22,12 @@ from sqlbuild.runtime.observability.classes.operation_lifecycle import (
 from sqlbuild.runtime.observability.constants import RENAME_OPERATION_STRATEGY
 from sqlbuild.runtime.observability.main.canonicalize_operation_adapter import (
     canonicalize_operation_adapter,
+)
+
+_NOT_REPLACED: str = "The live table was not replaced."
+_HELP: str = (
+    "grant the build's role the privileges to read and grant access on the table (for example "
+    "MANAGE GRANTS), or the role that owns it, then build again"
 )
 
 
@@ -66,6 +74,7 @@ def promote_relation_to_destination(
                 connection=connection,
                 strategy=strategy,
                 relations=relations,
+                live=(destination_database, destination_schema, destination_name),
                 guard=guard,
                 statement_recorder=statement_recorder,
             )
@@ -92,6 +101,7 @@ def promote_relation_to_destination(
                         connection=connection,
                         strategy=strategy,
                         relations=relations,
+                        live=(destination_database, destination_schema, destination_name),
                         guard=guard,
                         statement_recorder=statement_recorder,
                     )
@@ -134,12 +144,21 @@ def _promote(
     connection: Any,
     strategy: str,
     relations: tuple[str, str],
+    live: tuple[str | None, str | None, str],
     guard: BoundViewGuard,
     statement_recorder: StatementRecorder,
 ) -> None:
-    """Move the staged ``origin`` into ``destination`` with one promotion strategy."""
+    """Move the staged ``origin`` into ``destination`` with the replaced table's access."""
 
     origin_relation, destination_relation = relations
+    if strategy in (PromotionStrategy.ATOMIC_SWAP, PromotionStrategy.ATOMIC_REPLACE):
+        carry_table_grants(
+            adapter=adapter,
+            connection=connection,
+            live=live,
+            replacement=origin_relation,
+            statement_recorder=statement_recorder,
+        )
     if strategy == PromotionStrategy.ATOMIC_SWAP:
         with guard.transaction():
             adapter.swap(
@@ -218,3 +237,71 @@ def _dropped_replaced_view(
         statement_recorder=statement_recorder,
     )
     return True
+
+
+def kept_table_grants(
+    *, adapter: BaseAdapter, connection: Any, live: tuple[str | None, str | None, str]
+) -> tuple[RelationGrant, ...]:
+    """The live table's grants and owner, read before anything replaces it."""
+
+    database, schema, name = live
+    try:
+        return adapter.read_kept_table_grants(
+            connection=connection, database=database, schema=schema, name=name
+        )
+    except Exception as error:
+        raise _refusal(name=name, error=error, outcome=_NOT_REPLACED) from error
+
+
+def apply_kept_grants(
+    *,
+    adapter: BaseAdapter,
+    connection: Any,
+    grants: tuple[RelationGrant, ...],
+    replacement: str,
+    name: str,
+    outcome: str = _NOT_REPLACED,
+    statement_recorder: StatementRecorder,
+) -> None:
+    """Give the existing ``replacement`` the grants from `kept_table_grants`, or fail loudly."""
+
+    if not grants:
+        return
+    try:
+        statements: tuple[str, ...] = adapter.render_kept_table_grants(
+            connection=connection, grants=grants, destination=replacement
+        )
+        statement_recorder.record_many(statements)
+        for statement in statements:
+            adapter.execute(connection=connection, sql=statement)
+    except Exception as error:
+        raise _refusal(name=name, error=error, outcome=outcome) from error
+
+
+def carry_table_grants(
+    *,
+    adapter: BaseAdapter,
+    connection: Any,
+    live: tuple[str | None, str | None, str],
+    replacement: str,
+    statement_recorder: StatementRecorder,
+) -> None:
+    """Give ``replacement`` the grants and owner of the live table before it replaces it."""
+
+    apply_kept_grants(
+        adapter=adapter,
+        connection=connection,
+        grants=kept_table_grants(adapter=adapter, connection=connection, live=live),
+        replacement=replacement,
+        name=live[2],
+        statement_recorder=statement_recorder,
+    )
+
+
+def _refusal(*, name: str, error: Exception, outcome: str) -> ExecutorInputError:
+    return ExecutorInputError(
+        f"could not give the rebuild of '{name}' the grants and owner of its live table: "
+        f"{error}. {outcome}",
+        code=RUN_PROMOTION_FAILED_CODE,
+        help=_HELP,
+    )

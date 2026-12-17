@@ -390,3 +390,36 @@ def _rewrite(path: Path, replacement: tuple[str, str]) -> None:
     text: str = path.read_text(encoding="utf-8")
     assert old in text, f"{path} no longer contains {old!r}; update the SQL Server fixture"
     path.write_text(text.replace(old, new), encoding="utf-8")
+
+
+def sqlserver_table_access(
+    *, schema_name: str, name: str, config: dict[str, object]
+) -> tuple[object, tuple[tuple[object, ...], ...]]:
+    """A table's explicit owner or '', and its (state, permission, grantee, column) rows."""
+
+    relation: str = f"[{schema_name}].[{name}]"
+    owner: tuple[tuple[object, ...], ...] = fetch_sqlserver_rows(
+        sql=(
+            "SELECT COALESCE(USER_NAME(principal_id), '') FROM sys.objects "
+            f"WHERE object_id = OBJECT_ID(N'{relation}')"
+        ),
+        config=config,
+    )
+    grants: tuple[tuple[object, ...], ...] = fetch_sqlserver_rows(
+        sql=(
+            "SELECT p.state_desc, p.permission_name, USER_NAME(p.grantee_principal_id), "
+            "COALESCE(COL_NAME(p.major_id, NULLIF(p.minor_id, 0)), '') "
+            "FROM sys.database_permissions AS p "
+            f"WHERE p.class = 1 AND p.major_id = OBJECT_ID(N'{relation}') ORDER BY 1, 2, 3, 4"
+        ),
+        config=config,
+    )
+    return owner[0][0], grants
+
+
+def sqlserver_rows_as_user(
+    *, user: str, sql: str, config: dict[str, object]
+) -> tuple[tuple[object, ...], ...]:
+    """Run one query as a database user that holds only the permissions granted to it."""
+
+    return fetch_sqlserver_rows(sql=f"EXECUTE AS USER = N'{user}'; {sql}; REVERT;", config=config)

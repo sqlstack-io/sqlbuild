@@ -344,6 +344,21 @@ class PostgresWarehouseCommentsE2ETestCase:
 
 
 @dataclass(frozen=True)
+class PostgresKeptGrantsE2ETestCase:
+    """Access set up on a built table, the rebuild, and the access the rebuilt table has."""
+
+    description: str
+    materialized: str
+    grant_sql: tuple[str, ...]
+    rebuild_command: tuple[str, ...]
+    expected_owner: str
+    expected_grants: tuple[str, ...]
+    rebuilt_columns: str = "order_id, order_date, amount_cents"
+    extra_config: str = ""
+    schema_prefix: str = "sqlbuild_kept_grants"
+
+
+@dataclass(frozen=True)
 class PostgresMixedCaseSchemaE2ETestCase:
     """A model built twice in a target schema whose configured name has capitals."""
 
