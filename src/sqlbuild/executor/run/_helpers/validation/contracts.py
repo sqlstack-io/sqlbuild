@@ -74,8 +74,10 @@ def stored_declared_names(*, adapter: BaseAdapter, entry: ModelPlanEntry) -> dic
     }
     if entry.contract_enforced and not entry.contract_dynamic_columns:
         return declared
-    inferred: tuple[str, ...] = _inferred_stored_names(
-        adapter=adapter, inferred=entry.expected_output_columns or (), declared=declared
+    inferred_names_resolved: bool = adapter.sql_analysis_dialect_name != TypeDialect.SNOWFLAKE
+    inferred: tuple[str, ...] = tuple(
+        name if inferred_names_resolved else _stored_name(adapter=adapter, name=name)
+        for name in entry.expected_output_columns or ()
     )
     return declared | {
         column_name_key(name): name for name in inferred if column_name_key(name) in declared

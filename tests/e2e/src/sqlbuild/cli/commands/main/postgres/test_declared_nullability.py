@@ -77,6 +77,13 @@ def test_given_declared_columns_when_building_on_postgres_then_nullability_follo
             expected_nullable=(("orderref", False), ("qty", True)),
         ),
         PostgresDeclaredNameTestCase(
+            description="a quoted mixed-case alias keeps its stored case",
+            contract="",
+            columns="OrderRef (type VARCHAR, nullable false), Qty (type INTEGER)",
+            select="'O-1' AS \"OrderRef\", 2 AS Qty",
+            expected_nullable=(("OrderRef", False), ("qty", True)),
+        ),
+        PostgresDeclaredNameTestCase(
             description="a mixed-case declared name under a contract",
             contract=", contract enforced",
             columns="OrderRef (type VARCHAR, nullable false), Qty (type INTEGER)",
