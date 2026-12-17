@@ -1204,6 +1204,8 @@ class DeltaCompileVerifyTestCase:
     stored_edits: tuple[tuple[str, str, str], ...] = ()
     # Files removed after the stored compile, such as a cache the user deleted.
     removed: tuple[str, ...] = ()
+    # Paths whose SQL Rules cache entries are dropped after the stored compile.
+    evicted_rule_entries: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

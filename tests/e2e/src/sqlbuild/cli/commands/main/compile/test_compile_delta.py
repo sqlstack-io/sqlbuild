@@ -159,6 +159,9 @@ reason = "The fixture needs one sample row."
 """,
 )
 _SQL_RULES_CACHE: str = "target/rules-cache-native-v1/bulk/sql.json"
+_UNCACHED_MODEL_FINDINGS: str = (
+    "delta compile fell back: the Rules cache holds no findings for an unchanged model"
+)
 _RANKING_RULE_ONLY: tuple[str, str, str] = (
     "sqlbuild_project.toml",
     'select = ["SQBR", "SQLCLEAN", "XSQBR"]',
@@ -653,12 +656,21 @@ def test_given_project_shape_when_compiling_an_edit_then_it_prints_what_a_full_c
             expected_stderr_line=DELTA_VERIFIED_LINE,
         ),
         DeltaCompileVerifyTestCase(
-            description="a deleted SQL Rules cache keeps the delta and the excepted test findings",
+            description="a test missing from the SQL Rules cache keeps the delta and its exceptions",
             files=(),
             stored_edits=(_SAMPLED_TEST_FIXTURE, _SAMPLED_TEST_EXCEPTIONS),
             edits=(_BODY_EDIT,),
             env={DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
             expected_stderr_line=DELTA_VERIFIED_LINE,
+            evicted_rule_entries=(_SAMPLED_TEST_PATH,),
+        ),
+        DeltaCompileVerifyTestCase(
+            description="a deleted SQL Rules cache names why it fell back",
+            files=(),
+            stored_edits=(_SAMPLED_TEST_FIXTURE, _SAMPLED_TEST_EXCEPTIONS),
+            edits=(_BODY_EDIT,),
+            env={DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
+            expected_stderr_line=_UNCACHED_MODEL_FINDINGS,
             removed=(_SQL_RULES_CACHE,),
         ),
         DeltaCompileVerifyTestCase(
@@ -710,6 +722,10 @@ def test_given_verified_edit_when_compiling_then_it_verifies_or_names_why_it_fel
     store_shaped_project(
         project_dir=project_dir, files=test_case.files, stored_edits=test_case.stored_edits
     )
+    for relative_path in test_case.evicted_rule_entries:
+        stored: dict[str, Any] = json.loads((project_dir / _SQL_RULES_CACHE).read_text())
+        del stored["entries"][relative_path]
+        _ = (project_dir / _SQL_RULES_CACHE).write_text(json.dumps(stored))
     for relative_path in test_case.removed:
         (project_dir / relative_path).unlink()
     for relative_path, old, new in test_case.edits:

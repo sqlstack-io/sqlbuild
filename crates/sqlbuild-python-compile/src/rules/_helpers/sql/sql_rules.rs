@@ -414,6 +414,29 @@ fn linted_files(
     })
 }
 
+/// The cached findings of each model in `identities`, and the models the cache misses.
+fn cached_model_findings(
+    bucket: &StoredEntries,
+    identities: &[(String, String)],
+    models: &[SqlRuleModel<'_>],
+) -> PyResult<(Vec<RuleFinding>, Vec<(String, String)>)> {
+    let mut findings: Vec<RuleFinding> = Vec::new();
+    let mut model_hits: BTreeMap<String, Vec<RuleFinding>> =
+        cached_rule_findings(bucket, identities)?;
+    let mut misses: Vec<(String, String)> = Vec::new();
+    for (path, identity) in identities {
+        match model_hits.remove(path) {
+            Some(hit) => findings.extend(hit),
+            None => misses.push((path.clone(), identity.clone())),
+        }
+    }
+    crate::compile_delta::main::lint_hooks::missed_models::missed_models(
+        &misses,
+        models.iter().map(|model| model.path.as_str()),
+    )?;
+    Ok((findings, misses))
+}
+
 /// Each analysed model's findings, cached or linted, then cache accounting.
 fn evaluated_sql_rules(
     run: &SqlRun<'_, '_>,
@@ -432,16 +455,7 @@ fn evaluated_sql_rules(
     } else {
         StoredEntries::new()
     };
-    let mut findings: Vec<RuleFinding> = Vec::new();
-    let mut model_hits: BTreeMap<String, Vec<RuleFinding>> =
-        cached_rule_findings(&bucket, &identities)?;
-    let mut misses: Vec<(String, String)> = Vec::new();
-    for (path, identity) in &identities {
-        match model_hits.remove(path) {
-            Some(hit) => findings.extend(hit),
-            None => misses.push((path.clone(), identity.clone())),
-        }
-    }
+    let (mut findings, misses) = cached_model_findings(&bucket, &identities, &models)?;
     let mut selected_paths: BTreeSet<PathBuf> = misses
         .iter()
         .map(|(path, _)| project_dir.join(path))
