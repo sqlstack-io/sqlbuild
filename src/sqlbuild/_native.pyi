@@ -171,7 +171,6 @@ PYTHON_NODE_ROOT: str
 PYTHON_PACKAGE_NAME: str
 EVENT_SINKS_PATH: str
 ADAPTERS_PATH: str
-ADAPTER_FILE_PATH: str
 SETTINGS_SECTION: str
 TABLE_PROMOTION_MODE_SETTING_KEY: str
 STAGED_PROMOTION_MODE: str
@@ -3602,7 +3601,6 @@ class PreparedCompileArtifacts:
 
 def format_sql_json(request_json: str) -> str: ...
 def query_fingerprint(sql: str, dialect: str) -> str: ...
-def parse_warehouse_type(spelling: str, dialect: str) -> str | None: ...
 def lint_sql_json(request_json: str) -> str: ...
 def prepare_lint_sql(
     request: LintPreparationRequest,
