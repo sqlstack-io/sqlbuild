@@ -138,6 +138,7 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
     comment_columns_read_from_catalog: ClassVar[bool] = False
     state_timestamp_type: ClassVar[str | None] = None
     untyped_column_type: ClassVar[str | None] = None
+    stored_bare_text_type: ClassVar[str | None] = None
     _snapshot_sql_dialect: ClassVar[SnapshotSqlDialect] = SnapshotSqlDialect(
         timestamp_type="TIMESTAMP",
         distinct_condition=render_is_distinct_from,

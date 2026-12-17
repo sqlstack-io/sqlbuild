@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import runpy
 import uuid
@@ -390,3 +391,15 @@ def _rewrite(path: Path, replacement: tuple[str, str]) -> None:
     text: str = path.read_text(encoding="utf-8")
     assert old in text, f"{path} no longer contains {old!r}; update the SQL Server fixture"
     path.write_text(text.replace(old, new), encoding="utf-8")
+
+
+def plan_schema_findings(*, plan_stdout: str) -> tuple[str, ...]:
+    """The kinds of the schema findings `sqb plan --json` reports across its models."""
+
+    kinds: list[str] = []
+    model: dict[str, Any]
+    for model in json.loads(plan_stdout)["models"]:
+        finding: dict[str, Any]
+        for finding in model.get("schema_findings") or ():
+            kinds.append(finding["kind"])
+    return tuple(kinds)
