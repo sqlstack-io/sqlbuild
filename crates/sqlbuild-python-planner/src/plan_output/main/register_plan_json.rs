@@ -1,4 +1,4 @@
-//! Register the plan json functions and classes.
+//! The Python entry for `format_plan_json`.
 
 use crate::plan_output::constants::CHANGED_KEY;
 use crate::plan_output::main::format_plan_json::format_plan_json;

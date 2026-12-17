@@ -1,4 +1,4 @@
-//! Register the render functions and classes.
+//! The Python entry for `render_audit_sql`.
 
 use crate::auditing::main::render_audit_sql::render_audit_sql;
 use pyo3::prelude::PyResult;

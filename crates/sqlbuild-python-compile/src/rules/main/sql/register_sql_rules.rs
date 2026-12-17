@@ -1,4 +1,4 @@
-//! Register the sql rules functions and classes.
+//! The Python entry for `run_planned_sql_rules`.
 
 use crate::rules::_helpers::sql::sql_rules::run_planned_sql_rules;
 use pyo3::prelude::PyAny;

@@ -1,4 +1,4 @@
-//! Register the project functions and classes.
+//! The Python entries for `build_compiled_project` and `build_project_graph`.
 
 use crate::compile_driver::_helpers::setup::project::GRAPH_OPTIONAL;
 use crate::compile_driver::_helpers::setup::project::py_bool;

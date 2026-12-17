@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Callable
+from typing import cast
+
 import pytest
 
 from sqlbuild._native import CompiledRelationLocation, SourceEntry, render_audit_sql
 from sqlbuild.adapter.contract.types import BuiltinAdapter
 from tests.unit.src.sqlbuild.compiler.auditing.main._test_types import (
+    KeywordCallErrorTestCase,
     RenderAuditSqlTestCase,
 )
 from tests.unit.src.sqlbuild.compiler.auditing.main.helpers import (
@@ -131,3 +136,37 @@ def test_given_unresolved_sql_when_rendering_then_returns_expected(
     )
 
     assert test_case.expected_sql_fragment in result
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        KeywordCallErrorTestCase(
+            description="refuses a call without keywords",
+            arguments=(),
+            keywords={},
+            expected_message="render_audit_sql() missing required keyword-only arguments",
+        ),
+        KeywordCallErrorTestCase(
+            description="ignores an unknown keyword and names the first missing one",
+            arguments=(),
+            keywords={"sql": "SELECT 1"},
+            expected_message=(
+                "render_audit_sql() missing 1 required keyword-only argument: 'unresolved_sql'"
+            ),
+        ),
+        KeywordCallErrorTestCase(
+            description="refuses positional arguments",
+            arguments=("SELECT 1",),
+            keywords={},
+            expected_message="render_audit_sql() takes 0 positional arguments but 1 was given",
+        ),
+    ],
+    ids=lambda test_case: test_case.description,
+)
+def test_given_bad_keywords_when_rendering_audit_sql_then_type_error_names_the_problem(
+    test_case: KeywordCallErrorTestCase,
+) -> None:
+    entry = cast("Callable[..., object]", render_audit_sql)
+    with pytest.raises(TypeError, match=f"^{re.escape(test_case.expected_message)}$"):
+        entry(*test_case.arguments, **test_case.keywords)

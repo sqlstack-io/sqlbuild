@@ -1,4 +1,4 @@
-//! Register the command plans functions and classes.
+//! The Python entries for `build_test_command_plan` and `resolve_static_relation_context`.
 
 use crate::planner_entries::_helpers::plans::command_plans::build_test_command_plan;
 use crate::planner_entries::main::plans::resolve_static_relation_context::static_relation_context;

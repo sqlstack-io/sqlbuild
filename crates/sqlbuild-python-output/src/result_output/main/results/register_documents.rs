@@ -1,4 +1,4 @@
-//! Register the documents functions and classes.
+//! The Python entry for `format_build_execution_json`.
 
 use crate::result_output::_helpers::results::documents::BUILD_OPTIONS;
 use crate::result_output::_helpers::results::documents::read_build_json;

@@ -1,4 +1,4 @@
-//! Register the stage functions functions and classes.
+//! The Python entry for `infer_native_query_columns`.
 
 use crate::analysis_session::_helpers::stage_functions::or_empty;
 use crate::analysis_session::main::infer_native_query_columns::infer_native_query_columns;
