@@ -64,6 +64,12 @@ class MotherDuckAdapter(
     def connect(self, config: dict[str, Any]) -> Any:
         """Open a MotherDuck connection using DuckDB's md: connection string."""
 
+        if config.get("read_only", False) is not False:
+            raise AdapterUserError(
+                message="SQLBuild cannot enforce read_only on MotherDuck.",
+                help="Set read_only = false only if you intend to allow writes.",
+            )
+
         duckdb_config: dict[str, Any] = dict(config)
         duckdb_config["database"] = self._connection_database(config)
 
