@@ -157,9 +157,36 @@ pub(crate) async fn node_status_reads(
             python_source: None,
         },
     );
+    input.documents.insert(
+        "columns".into(),
+        json!({"model:orders": {"ORDER_ID": {"expression_range": [0, 1], "description": "The order's key"}}}),
+    );
     let published = publish_snapshot(store, &input)
         .await
         .expect("identity snapshot");
+    let declared = |node_key: &str| {
+        let options = NodeStatusQuery {
+            node_key: node_key.into(),
+        };
+        async move {
+            json!(
+                read_person_node_status(store, credentials, (location, "development", &options), DefaultRole::None)
+                    .await
+                    .expect("declared columns")
+                    .expect("current node")
+                    .declared_columns
+            )
+        }
+    };
+    assert_eq!(
+        (declared("source:raw_orders").await, declared("model:orders").await),
+        (
+            json!([{"name": "order_id", "data_type": "INTEGER", "description": "One order"},
+                {"name": "note", "data_type": null, "description": null}]),
+            json!([{"name": "ORDER_ID", "data_type": null, "description": "The order's key"}])
+        ),
+        "a source declares its columns in its definition, a model its descriptions in the columns document"
+    );
     let options = NodeStatusQuery {
         node_key: "model:orders".into(),
     };

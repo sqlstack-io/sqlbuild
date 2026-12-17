@@ -248,6 +248,16 @@ class SnapshotExpressionRangeTestCase:
 
 
 @dataclass(frozen=True)
+class SnapshotDescriptionTestCase:
+    """A published model's descriptions, and where each lands."""
+
+    description: str
+    files: dict[str, str]
+    expected_model_descriptions: dict[str, str | None]
+    expected_column_descriptions: dict[str, str]
+
+
+@dataclass(frozen=True)
 class SnapshotLineageTestCase:
     description: str
     files: dict[str, str]

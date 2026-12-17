@@ -1009,6 +1009,17 @@ pub struct NodeStatus {
     pub definition: DefinitionEvidence,
     pub build: Option<FingerprintObservation>,
     pub source_data: SourceDataStatus,
+    /// The columns the current snapshot declares or, for a model, infers, with their declared descriptions.
+    #[serde(default)]
+    pub declared_columns: Vec<DeclaredColumn>,
+}
+
+/// A column as the snapshot knows it; `data_type` is absent when neither declared nor inferred.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct DeclaredColumn {
+    pub name: String,
+    pub data_type: Option<String>,
+    pub description: Option<String>,
 }
 
 /// A metadata estimate at collection time, never evidence of source-data currency.

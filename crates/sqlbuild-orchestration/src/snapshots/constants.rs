@@ -18,7 +18,7 @@ pub(crate) const SNAPSHOT_CACHE_KEPT: usize = 2;
 /// How often the server logs what the decoded-snapshot cache did, when it did anything.
 pub(crate) const SNAPSHOT_CACHE_SUMMARY_SECONDS: u64 = 300;
 
-/// `{node_key: {column: {"expression_range": [start, end]}}}`; readers skip unknown column keys.
+/// `{node_key: {column: {"expression_range": [start, end], "description": text}}}`, each key optional; readers skip unknown column keys.
 pub(crate) const COLUMNS_DOCUMENT: &str = "columns";
 /// How long a publication waits for the server, which stores a large snapshot well past 30 s.
 pub(crate) const PUBLISH_TIMEOUT_SECONDS: u64 = 300;
