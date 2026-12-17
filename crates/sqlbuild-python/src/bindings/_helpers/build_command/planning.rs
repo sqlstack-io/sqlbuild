@@ -310,20 +310,6 @@ pub(crate) fn write_compile_target(
     } else {
         none(py)
     };
-    sqlbuild_python_compile::compile_command::main::artifacts::write_compile_target::write_compile_target(
-        py,
-        Some(keywords(
-            py,
-            &[
-                (
-                    "target_dir",
-                    joined(&context.get("effective_project_dir")?, &["target"])?,
-                ),
-                ("adapter", context.get("adapter")?),
-                ("plan_output", plan),
-                ("manifest", manifest),
-            ],
-        )?),
-    )?;
+    sqlbuild_python_compile::compile_command::main::artifacts::write_compile_target::write_compile_target(&joined(&context.get("effective_project_dir")?, &["target"])?, &context.get("adapter")?, &plan, &manifest)?;
     Ok(())
 }

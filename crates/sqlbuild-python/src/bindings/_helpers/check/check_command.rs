@@ -407,18 +407,7 @@ fn prepare<'py>(
     let plan_output: Bound<'py, PyAny> = native_field(&pipeline, "plan_output")?;
     let relation_targets: Bound<'py, PyAny> = object(
         py,
-        build_python_relation_targets(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("adapter", adapter.clone()),
-                    ("project", project.clone()),
-                    ("plan_output", plan_output.clone()),
-                    ("required_refs", relation_refs.clone()),
-                ],
-            )?),
-        )?,
+        build_python_relation_targets(&adapter, &project, &plan_output, &relation_refs)?,
     )?;
     let target_config: TargetSettingsValues = project_target_settings(
         &discovered,

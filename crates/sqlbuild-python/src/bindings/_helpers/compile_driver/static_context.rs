@@ -36,24 +36,12 @@ fn deferred_locations<'py>(
         &native_field(project, "effective_target_name")?,
     )?;
     Ok(build_deferred_locations(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("project", project.clone()),
-                ("deferred_target_config", deferred_target),
-                ("effective_vars", native_field(project, "effective_vars")?),
-                ("default_schema", adapter.call_method0("default_schema")?),
-                (
-                    "default_database",
-                    adapter.call_method0("default_database")?,
-                ),
-                (
-                    "render_qualified_name",
-                    native_field(adapter, "render_qualified_name")?,
-                ),
-            ],
-        )?),
+        &project,
+        &deferred_target,
+        &native_field(project, "effective_vars")?,
+        &adapter.call_method0("default_schema")?,
+        &adapter.call_method0("default_database")?,
+        &native_field(adapter, "render_qualified_name")?,
     )?
     .into_any())
 }

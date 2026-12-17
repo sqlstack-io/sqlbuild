@@ -10,7 +10,6 @@ use pyo3::prelude::{
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyFrozenSetMethods, PyTuple};
 use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_cli::run_selectors::main::names_audits_or_runs::names_audits_or_runs;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_compile::compile_driver::main::setup::build_python_relation_targets::build_python_relation_targets;
 use sqlbuild_python_compile::compile_driver::main::setup::project_graph::project_graph;
 use sqlbuild_python_project::graph::main::python_nodes::python_sql_nodes::python_sql_nodes;
@@ -175,16 +174,10 @@ pub(crate) fn build_check_relation_targets<'py>(
     object(
         py,
         build_python_relation_targets(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("adapter", adapter.clone()),
-                    ("project", native_field(pipeline_result, "project")?),
-                    ("plan_output", native_field(pipeline_result, "plan_output")?),
-                    ("required_refs", required),
-                ],
-            )?),
+            &adapter,
+            &native_field(pipeline_result, "project")?,
+            &native_field(pipeline_result, "plan_output")?,
+            &required,
         )?,
     )
 }

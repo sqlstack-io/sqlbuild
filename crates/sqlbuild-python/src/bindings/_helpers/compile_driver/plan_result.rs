@@ -329,39 +329,17 @@ fn deferral<'py>(
     let locations: Bound<'py, PyAny> = object(
         py,
         build_deferred_locations(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("project", project.clone()),
-                    ("deferred_target_config", target_config),
-                    ("effective_vars", native_field(project, "effective_vars")?),
-                    ("default_schema", adapter.call_method0("default_schema")?),
-                    (
-                        "default_database",
-                        adapter.call_method0("default_database")?,
-                    ),
-                    (
-                        "render_qualified_name",
-                        native_field(adapter, "render_qualified_name")?,
-                    ),
-                ],
-            )?),
+            &project,
+            &target_config,
+            &native_field(project, "effective_vars")?,
+            &adapter.call_method0("default_schema")?,
+            &adapter.call_method0("default_database")?,
+            &native_field(adapter, "render_qualified_name")?,
         )?,
     )?;
     let relations: Bound<'py, PyAny> = object(
         py,
-        gather_deferred_relations(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("adapter", adapter.clone()),
-                    ("connection", inputs.connection.clone()),
-                    ("deferred_locations", locations.clone()),
-                ],
-            )?),
-        )?,
+        gather_deferred_relations(&adapter, &inputs.connection, &locations)?,
     )?;
     Ok((locations, relations))
 }
