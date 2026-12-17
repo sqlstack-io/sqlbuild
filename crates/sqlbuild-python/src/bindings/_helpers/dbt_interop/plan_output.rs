@@ -16,7 +16,6 @@ use crate::bindings::_helpers::command_runtime::warehouses::{
 };
 use crate::bindings::_helpers::compile_driver::plan_result::connection_with_hooks;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::build_command::main::boolean::boolean;
 use sqlbuild_python_base::build_command::main::keyword_relay::keyword_relay;
@@ -35,7 +34,6 @@ use sqlbuild_python_planner::planner_entries::main::plans::build_display_only_sq
 use sqlbuild_python_planner::planner_entries::main::plans::build_execution_plan::build_execution_plan;
 use sqlbuild_python_planner::planner_entries::models::ExecutionPlanRequest;
 
-const BUILD_OPTIONS: (&[&str], &[&str]) = (&["environment", "request", "hooks"], &[]);
 const ATTACH_OPTIONS: (&[&str], &[&str]) = (
     &[
         "plan",
@@ -144,22 +142,18 @@ fn open_connection<'py>(
 }
 
 /// Build the SQLBuild plan from current warehouse facts, closing the custom adapter connection.
-#[pyfunction]
-#[pyo3(signature = (**options))]
 pub(crate) fn build_sqlbuild_plan_output<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    environment: &Bound<'py, PyAny>,
+    request: &Bound<'py, PyAny>,
+    hooks: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let arguments =
-        KeywordArguments::read(py, "build_sqlbuild_plan_output", options, BUILD_OPTIONS)?;
-    let request = arguments.value("request")?;
+    let py: Python<'py> = request.py();
+    let request: Bound<'py, PyAny> = request.clone();
     let selected = native_field(&request, "selected_model_names")?;
     if !selected.is_truthy()? {
         return Ok(none(py));
     }
-    let environment = arguments.value("environment")?;
-    let hooks = arguments.value("hooks")?;
-    let connection = open_connection(&environment, connection_config(&environment)?, &hooks)?;
+    let connection = open_connection(environment, connection_config(environment)?, hooks)?;
     let planned = (|| {
         let args = native_field(&request, "sqlbuild_args")?;
         let deferral = resolve_model_deferral_inputs(
@@ -263,21 +257,12 @@ pub(crate) fn attach_sqlbuild_plan_output<'py>(
         ],
     )?;
     let output = build_sqlbuild_plan_output(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("environment", environment),
-                ("request", request),
-                (
-                    "hooks",
-                    connection_hooks(
-                        &args.value("connection_progress")?,
-                        args.value("on_progress")?,
-                    )?,
-                ),
-            ],
-        )?),
+        &environment,
+        &request,
+        &connection_hooks(
+            &args.value("connection_progress")?,
+            args.value("on_progress")?,
+        )?,
     )?;
     if output.is_none() {
         return Ok(plan);
@@ -303,7 +288,6 @@ pub(crate) fn dbt_failure_detail<'py>(result: &Bound<'py, PyAny>) -> PyResult<Bo
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(build_sqlbuild_plan_output, module)?)?;
     module.add_function(wrap_pyfunction!(attach_sqlbuild_plan_output, module)?)?;
     module.add_function(wrap_pyfunction!(dbt_failure_detail, module)?)
 }

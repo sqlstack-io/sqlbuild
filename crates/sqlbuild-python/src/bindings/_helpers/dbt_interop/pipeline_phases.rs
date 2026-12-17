@@ -51,33 +51,33 @@ const OPTIONS: (&[&str], &[&str]) = (
 );
 
 fn environment<'py>(args: &KeywordArguments<'py>) -> PyResult<Bound<'py, PyAny>> {
-    let request = args.value("request")?;
-    let compiled = args.value("compiled")?;
+    plan_environment(
+        &args.value("request")?,
+        &args.value("invocation")?,
+        &args.value("compiled")?,
+    )
+}
+
+/// The project, adapter and discovered inputs one dbt interop SQLBuild phase plans against.
+pub(crate) fn plan_environment<'py>(
+    request: &Bound<'py, PyAny>,
+    invocation: &Bound<'py, PyAny>,
+    compiled: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
     new_record_with(
         request.py(),
         RecordId::DbtPlanEnvironment,
         &[
-            ("project_dir", native_field(&request, "project_dir")?),
+            ("project_dir", native_field(request, "project_dir")?),
             (
                 "discovered_inputs",
-                args.value("invocation")?.getattr("discovered_inputs")?,
+                invocation.getattr("discovered_inputs")?,
             ),
-            ("project", native_field(&compiled, "project")?),
-            ("adapter", native_field(&compiled, "adapter")?),
-            ("adapter_name", native_field(&compiled, "adapter_name")?),
+            ("project", native_field(compiled, "project")?),
+            ("adapter", native_field(compiled, "adapter")?),
+            ("adapter_name", native_field(compiled, "adapter_name")?),
         ],
     )
-}
-
-/// Resolve the selected SQLBuild work's effective connection configuration.
-#[pyfunction]
-#[pyo3(signature = (**options))]
-pub(crate) fn resolve_dbt_connection_config<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
-) -> PyResult<Bound<'py, PyAny>> {
-    let args = KeywordArguments::read(py, "resolve_dbt_connection_config", options, OPTIONS)?;
-    connection_config(&environment(&args)?)
 }
 
 /// Render the merged selection unless the command is producing JSON.
@@ -243,15 +243,9 @@ pub(crate) fn resolve_sqlbuild_execution_plan_output<'py>(
         ],
     )?;
     build_sqlbuild_plan_output(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("environment", environment(&args)?),
-                ("request", request),
-                ("hooks", connection_hooks(&reporter, none(py))?),
-            ],
-        )?),
+        &environment(&args)?,
+        &request,
+        &connection_hooks(&reporter, none(py))?,
     )
 }
 
@@ -319,17 +313,8 @@ pub(crate) fn require_audit_history_place<'py>(
         return Ok(());
     }
     let adapter: Bound<'py, PyAny> = native_field(compiled, "adapter")?;
-    let connection: Bound<'py, PyAny> = resolve_dbt_connection_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("request", request.clone()),
-                ("invocation", invocation.clone()),
-                ("compiled", compiled.clone()),
-            ],
-        )?),
-    )?;
+    let connection: Bound<'py, PyAny> =
+        connection_config(&plan_environment(request, invocation, compiled)?)?;
     project_target_settings(
         &native_field(invocation, "discovered_inputs")?,
         &project,
@@ -421,7 +406,6 @@ pub(crate) fn write_sqlbuild_skip_notice(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(resolve_dbt_connection_config, module)?)?;
     module.add_function(wrap_pyfunction!(write_dbt_execution_plan_text, module)?)?;
     module.add_function(wrap_pyfunction!(
         execute_dbt_without_state_tracking,

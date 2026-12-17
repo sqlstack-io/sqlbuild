@@ -11,10 +11,11 @@ use std::time::Instant;
 use crate::bindings::_helpers::dbt_interop::cli::resolve_dbt_config;
 use crate::bindings::_helpers::dbt_interop::execution::build_failed_sqlbuild_model_names;
 use crate::bindings::_helpers::dbt_interop::execution::build_merged_dbt_execution_argv;
+use crate::bindings::_helpers::dbt_interop::pipeline_phases::plan_environment;
 use crate::bindings::_helpers::dbt_interop::pipeline_phases::require_audit_history_place;
-use crate::bindings::_helpers::dbt_interop::pipeline_phases::resolve_dbt_connection_config;
 use crate::bindings::_helpers::dbt_interop::pipeline_phases::run_dbt_sqlbuild_work;
 use crate::bindings::_helpers::dbt_interop::pipeline_prologue::progress;
+use crate::bindings::_helpers::dbt_interop::plan_output::connection_config;
 use crate::bindings::_helpers::dbt_interop::runner::DbtRunner;
 use crate::bindings::_helpers::dbt_interop::runtime_config::config_overrides;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
@@ -216,17 +217,7 @@ fn execute_dbt_interop_from_project(request: &Bound<'_, PyAny>) -> PyResult<i64>
         )?;
         return Ok(code);
     }
-    let connection = resolve_dbt_connection_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("request", request.clone()),
-                ("invocation", invocation.clone()),
-                ("compiled", compiled.clone()),
-            ],
-        )?),
-    )?;
+    let connection = connection_config(&plan_environment(&request, &invocation, &compiled)?)?;
     let result = run_dbt_sqlbuild_work(&request, &invocation, &compiled, &connection, &output)?;
     Ok(code.max(result.extract()?))
 }
