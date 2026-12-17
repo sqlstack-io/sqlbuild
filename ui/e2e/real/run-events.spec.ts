@@ -89,7 +89,7 @@ test('the run log and the mock read runs as the server sends them', async () => 
 		adhoc: await server.send('colleague', 'POST', '/api/control/runs/adhoc', { run_id: crypto.randomUUID(), location_id: location, target: 'dev', command: ['build', '--select', 'gate_feed'], priority: 0, reason: 'Started from the web UI' })
 	};
 	// The audited decision's ID differs from run to run.
-	const refusals = Object.fromEntries(Object.entries(launches).map(([what, { status, body }]) => [what, { status, error: String((body as { error?: unknown }).error).replace(/decision \S+$/, 'decision <id>') }]));
+	const refusals = Object.fromEntries(Object.entries(launches).map(([what, { status, body }]) => [what, { status, error: String((body as { error?: unknown }).error).replace(/decision [0-9a-f-]{36}$/, 'decision <id>') }]));
 	if (process.env.SQB_RECORD_RUN_EVENTS) {
 		writeFileSync(FIXTURE, `${JSON.stringify(answered, null, '\t')}\n`);
 		writeFileSync(REFUSALS, `${JSON.stringify(refusals, null, '\t')}\n`);

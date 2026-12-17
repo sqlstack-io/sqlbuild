@@ -35,7 +35,7 @@ const SENT: Partial<Record<RunEvent['type'], RegExp>> = {
 /** Why a job's run failed or was blocked, as the server words it. */
 const REASONS = [/^\S+ failed( in \w+)?( \(\w+\))?$/, /^\S+ was blocked by \S+, which failed$/, /^the command exited with code \d+$/];
 /** Why a group skipped a member, as the server words it. */
-const SKIPPED = /^skipped because \S+ (did not succeed|was cancelled by \S+)$/;
+const SKIPPED = /^skipped because \S+ (did not succeed|was cancelled( \(forced\))? by .+: .+)$/;
 
 describe('runs as the server sends them', () => {
 	const events = runs.flatMap(([, r]) => r.events).map(received);
@@ -110,5 +110,11 @@ describe("the mock's runs", () => {
 		const job = await client.launchJob(scope, 'core_build').catch(said);
 		const adhoc = await client.launchAdhocRun(scope, { command: ['build', '--select', 'fact_orders'], priority: 0 }).catch(said);
 		expect({ job, adhoc }).toEqual(Object.fromEntries(Object.entries(REFUSED).map(([what, r]) => [what, [r.status, r.error]])));
+	});
+
+	it('keep the reason a rerun permission gives when it refuses a launch', async () => {
+		const client = new MockApiClient({ latencyMs: 0, role: 'operator' });
+		const refused = await client.launchAdhocRun({ locationId: LOCATION_SHOP }, { command: ['build', '-s', 'failed:run-pa93+', 'country_codes'], priority: 0 }).catch((e: ApiError) => [e.status, e.message]);
+		expect(refused).toEqual([403, expect.stringMatching(/^missing run\.adhoc permission for this target: run\.rerun covers only .+; decision [0-9a-f-]{36}$/)]);
 	});
 });
