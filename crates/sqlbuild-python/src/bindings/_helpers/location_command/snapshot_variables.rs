@@ -3,12 +3,15 @@
 use crate::bindings::_helpers::change_selection::fingerprints::{VARS_ATTRIBUTE, referenced_vars};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
-use pyo3::types::{PyDict, PyDictMethods, PyString};
+use pyo3::types::{PyDict, PyDictMethods};
 use serde_json::Value;
+use sqlbuild_core::json::main::dumps::dumps;
+use sqlbuild_core::json::models::{JsonDialect, StdlibJsonOptions};
 use sqlbuild_orchestration::snapshots::models::{
     PublishedVariables, SnapshotNode, VariableDeclaration,
 };
 use sqlbuild_python_base::records::main::fields::field::field;
+use sqlbuild_python_base::result_output::main::json_value::json_value;
 use std::collections::BTreeMap;
 
 /// What `project_config` sets for `target` and what `nodes` read, or `None` when there is neither.
@@ -87,14 +90,14 @@ fn json_values(values: &Bound<'_, PyAny>) -> PyResult<BTreeMap<String, Value>> {
         .collect()
 }
 
-/// One value as `json.dumps(value, default=str)` encodes it, so a TOML date becomes its text.
+/// One value as JSON, or its text when JSON can't hold it, such as a TOML `inf` or `nan`.
 fn json(value: &Bound<'_, PyAny>) -> PyResult<Value> {
-    let py = value.py();
-    let options = PyDict::new(py);
-    options.set_item("default", py.get_type::<PyString>())?;
-    let text: String = py
-        .import("json")?
-        .call_method("dumps", (value,), Some(&options))?
-        .extract()?;
-    serde_json::from_str(&text).map_err(|error| PyValueError::new_err(error.to_string()))
+    let Some(converted) = json_value(value)? else {
+        return Ok(Value::String(value.str()?.extract()?));
+    };
+    let options = StdlibJsonOptions::new(None);
+    match dumps(&converted, &JsonDialect::Stdlib(options)).map(|text| serde_json::from_str(&text)) {
+        Ok(Ok(parsed)) => Ok(parsed),
+        _ => Ok(Value::String(value.str()?.extract()?)),
+    }
 }

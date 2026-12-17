@@ -3,6 +3,7 @@
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::api::tests::helpers::{read_back_view, withheld_view};
 use crate::api::tests::test_types::SelectionVariablesTestCase;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
@@ -23,10 +24,14 @@ fn given_published_variables_when_people_read_them_then_each_lists_who_sets_and_
         SelectionVariablesTestCase {
             description: "SQLite variables",
             backend: Backend::Sqlite,
+            expected_read_back: read_back_view(),
+            expected_withheld: withheld_view(),
         },
         SelectionVariablesTestCase {
             description: "PostgreSQL variables",
             backend: Backend::Postgres,
+            expected_read_back: read_back_view(),
+            expected_withheld: withheld_view(),
         },
     ];
     for test_case in test_cases {
@@ -84,16 +89,8 @@ fn given_published_variables_when_people_read_them_then_each_lists_who_sets_and_
             publish_snapshot(store, &input).await.expect("publish");
             let read_back = read(admin).await.expect("variables");
             assert_eq!(
-                (read_back.any_readers, json!(read_back.variables)),
-                (
-                    1,
-                    json!([
-                        {"name": "batch_size", "declared": false, "description": null, "allowed": null, "project_default": null, "target_value": null, "jobs": [{"job": "nightly", "value": 500}], "read_by": 0},
-                        {"name": "currency", "declared": false, "description": null, "allowed": null, "project_default": null, "target_value": null, "jobs": [], "read_by": 1},
-                        {"name": "lookback_days", "declared": true, "description": "Days of orders to reload.", "allowed": [3, 7, 14], "project_default": 3, "target_value": null, "jobs": [{"job": "nightly", "value": 7}], "read_by": 2},
-                        {"name": "region", "declared": true, "description": null, "allowed": null, "project_default": "eu", "target_value": "us", "jobs": [], "read_by": 0},
-                    ])
-                ),
+                json!([read_back.any_readers, read_back.variables]),
+                test_case.expected_read_back,
                 "{}: declared, target, job-only and read-only variables by name, with every value",
                 test_case.description
             );
@@ -119,16 +116,17 @@ fn given_published_variables_when_people_read_them_then_each_lists_who_sets_and_
                     withheld
                         .variables
                         .iter()
-                        .map(|v| (&v.name, &v.project_default, &v.target_value, &v.jobs))
+                        .map(|v| (
+                            &v.name,
+                            &v.allowed,
+                            &v.project_default,
+                            &v.target_value,
+                            &v.jobs
+                        ))
                         .collect::<Vec<_>>()
                 ),
-                json!([
-                    ["batch_size", null, null, [{"job": "nightly", "value": "[REDACTED]"}]],
-                    ["currency", null, null, []],
-                    ["lookback_days", "[REDACTED]", null, [{"job": "nightly", "value": "[REDACTED]"}]],
-                    ["region", "[REDACTED]", "[REDACTED]", []],
-                ]),
-                "{}: without view.sql every value is withheld, and an unset one stays unset",
+                test_case.expected_withheld,
+                "{}: without view.sql every value and allowed list is withheld, and an unset one stays unset",
                 test_case.description
             );
             let stranger = create_principal(store, &audit, "orders-stranger")

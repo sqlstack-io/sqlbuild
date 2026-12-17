@@ -6404,12 +6404,9 @@ export interface components {
             /** @description The value the part names, without its type prefix or `+` markers, such as `finanse`. */
             value: string;
         };
-        /**
-         * @description One variable: what declares it, each value set for it, and the SQL nodes that read it. A value is `"[REDACTED]"`
-         *     for a reader without view.sql on every current node of the target; names show to every reader.
-         */
+        /** @description One variable: what declares it, each value set for it, and how many SQL nodes read it. */
         SelectionVariable: {
-            /** @description The only values it takes, when its declaration lists them. */
+            /** @description The only values it takes, when its declaration lists them; withheld like a value. */
             allowed?: unknown[] | null;
             /** @description The project's `[vars]` names it; false for one only a target or job sets, or SQL reads. */
             declared: boolean;

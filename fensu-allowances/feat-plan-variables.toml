@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 105
+reason = "The location publishes the project's variables and the nodes that read them for the Plan page."

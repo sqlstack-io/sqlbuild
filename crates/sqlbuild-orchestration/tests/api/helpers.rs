@@ -561,3 +561,23 @@ pub(crate) async fn launched_run(store: &ControlStore) -> LaunchedRun {
         holder,
     }
 }
+
+/// What someone with view.sql reads: one Python reader, then every variable with its values.
+pub(crate) fn read_back_view() -> Value {
+    json!([1, [
+        {"name": "batch_size", "declared": false, "description": null, "allowed": null, "project_default": null, "target_value": null, "jobs": [{"job": "nightly", "value": 500}], "read_by": 0},
+        {"name": "currency", "declared": false, "description": null, "allowed": null, "project_default": null, "target_value": null, "jobs": [], "read_by": 1},
+        {"name": "lookback_days", "declared": true, "description": "Days of orders to reload.", "allowed": [3, 7, 14], "project_default": 3, "target_value": null, "jobs": [{"job": "nightly", "value": 7}], "read_by": 2},
+        {"name": "region", "declared": true, "description": null, "allowed": null, "project_default": "eu", "target_value": "us", "jobs": [], "read_by": 0},
+    ]])
+}
+
+/// What someone without view.sql reads: every name, with values and allowed lists withheld.
+pub(crate) fn withheld_view() -> Value {
+    json!([
+        ["batch_size", null, null, null, [{"job": "nightly", "value": "[REDACTED]"}]],
+        ["currency", null, null, null, []],
+        ["lookback_days", null, "[REDACTED]", null, [{"job": "nightly", "value": "[REDACTED]"}]],
+        ["region", null, "[REDACTED]", "[REDACTED]", []],
+    ])
+}

@@ -14,10 +14,10 @@ use crate::runs::main::requests::read_person_past_runs::read_person_past_runs;
 use crate::runs::main::requests::read_selection_variables::read_selection_variables;
 use crate::runs::main::requests::read_selection_vocabulary::read_selection_vocabulary;
 use crate::runs::models::{
-    PastRunsQuery, PastRunsRead, SelectionEvaluation, SelectionQuery, SelectionVariables,
-    SelectionVocabulary,
+    PastRunsQuery, PastRunsRead, SelectionEvaluation, SelectionQuery, SelectionVocabulary,
 };
 use crate::runs::types::CommandPlanner;
+use crate::snapshots::models::SelectionVariables;
 use crate::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/selection",
