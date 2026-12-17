@@ -14,7 +14,6 @@ use crate::rules::main::rule::evaluate_rules::evaluate_rules;
 use crate::rules::models::EarlyRulesScope;
 use crate::rules::models::EarlyRulesSettings;
 use crate::rules::models::EarlySqlLint;
-use crate::rules::models::RuleRunRequest;
 use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyBool, PyString, PyTuple, PyTupleMethods};
@@ -550,16 +549,15 @@ impl<'py> Driver<'_, 'py> {
         } else {
             py.None().into_bound(py)
         };
-        let evaluated: PyResult<Bound<'py, PyAny>> = evaluate_rules(&RuleRunRequest {
-            graph: graph.clone(),
-            discovered_inputs: discovered.clone(),
-            config: rules_config,
-            project_dir: project_dir.clone(),
-            dialect: lint_dialect.clone(),
-            selected_keys: selected,
-            early_lint: self.early_lint.clone().into_any(),
-            no_sql_analysis: options.no_sql_validation.clone().is_truthy()?,
-        });
+        let evaluated: PyResult<Bound<'py, PyAny>> = evaluate_rules(
+            (graph.clone(), rules_config, project_dir.clone()),
+            (discovered.clone(), self.early_lint.clone().into_any()),
+            (
+                selected,
+                lint_dialect.clone(),
+                options.no_sql_validation.clone().is_truthy()?,
+            ),
+        );
         let ended: f64 = monotonic.call0()?.extract()?;
         let result: Bound<'py, PyAny> = self
             .status

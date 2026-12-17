@@ -4,7 +4,6 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyRes
 use pyo3::types::{PyDict, PyTuple};
 use pyo3::{IntoPyObject, PyErr, pyfunction, wrap_pyfunction};
 use sqlbuild_host::entries::models::ExecutorHost;
-use sqlbuild_python_compile::rules::models::RuleRunRequest;
 use sqlbuild_python_planner::live_reads::models::LiveReads;
 use sqlbuild_python_planner::planner_phases::constants::{COMPILING, CONNECTING, EVALUATING_RULES};
 use sqlbuild_python_planner::planner_phases::main::timing::timed::timed;
@@ -253,16 +252,15 @@ pub(crate) fn configured_rule_failures<'py>(
         };
         let selected_keys: Bound<'py, PyAny> =
             resolve_configured_rule_selection(options, discovered, project)?;
-        evaluate_rules(&RuleRunRequest {
-            graph: graph.clone(),
-            discovered_inputs: discovered.clone(),
-            config: config.clone(),
-            project_dir: project_dir,
-            dialect: dialect,
-            selected_keys: selected_keys,
-            early_lint: expansion_reuse.clone(),
-            no_sql_analysis: native_field(options, "no_sql_validation")?.is_truthy()?,
-        })
+        evaluate_rules(
+            (graph.clone(), config.clone(), project_dir),
+            (discovered.clone(), expansion_reuse.clone()),
+            (
+                selected_keys,
+                dialect,
+                native_field(options, "no_sql_validation")?.is_truthy()?,
+            ),
+        )
     };
     let evaluated: PyResult<Bound<'py, PyAny>> = evaluated();
     let failed_at: f64 = monotonic(py).unwrap_or(started) - started;

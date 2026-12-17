@@ -43,7 +43,6 @@ use crate::rules::_helpers::rule::rule_run::finish_rule_run;
 use crate::rules::_helpers::sql::sql_rules::run_planned_sql_rules;
 use crate::rules::constants::RULES_MEMO_REUSES;
 use crate::rules::constants::TYPE_PROOF_RULE_CODES;
-use crate::rules::models::RuleRunRequest;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::cache::main::current_code_identity::current_code_identity;
@@ -244,34 +243,44 @@ fn dialect_argument(arguments: &KeywordArguments<'_>) -> PyResult<String> {
 }
 
 /// The rules run named by `run_rules`' keyword `options`.
-pub(crate) fn rule_run_request<'py>(
+pub(crate) fn evaluate_rules_keywords<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
-) -> PyResult<RuleRunRequest<'py>> {
+) -> PyResult<Bound<'py, PyAny>> {
     let arguments: KeywordArguments<'py> =
         KeywordArguments::read(py, "evaluate_rules", options, EVALUATE_RULES_OPTIONS)?;
-    Ok(RuleRunRequest {
-        graph: arguments.value("graph")?,
-        discovered_inputs: arguments.value("discovered_inputs")?,
-        config: arguments.value("config")?,
-        project_dir: arguments.value("project_dir")?,
-        dialect: arguments.value("dialect")?,
-        selected_keys: arguments.value("selected_keys")?,
-        early_lint: arguments.value("early_lint")?,
-        no_sql_analysis: arguments.value_or_false("no_sql_analysis")?.is_truthy()?,
-    })
+    evaluate_rules(
+        (
+            arguments.value("graph")?,
+            arguments.value("config")?,
+            arguments.value("project_dir")?,
+        ),
+        (
+            arguments.value("discovered_inputs")?,
+            arguments.value("early_lint")?,
+        ),
+        (
+            arguments.value("selected_keys")?,
+            arguments.value("dialect")?,
+            arguments.value_or_false("no_sql_analysis")?.is_truthy()?,
+        ),
+    )
 }
 
 /// Evaluate independent rule phases concurrently, then finalize their combined findings.
-pub(crate) fn evaluate_rules<'py>(request: &RuleRunRequest<'py>) -> PyResult<Bound<'py, PyAny>> {
-    let py: Python<'py> = request.graph.py();
-    let graph: Bound<'py, PyAny> = request.graph.clone();
-    let dialect: Bound<'py, PyAny> = request.dialect.clone();
+pub(crate) fn evaluate_rules<'py>(
+    (graph, config, project_dir): (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (discovered_inputs, early_lint): (Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (selected_keys, dialect, no_sql_analysis): (Bound<'py, PyAny>, Bound<'py, PyAny>, bool),
+) -> PyResult<Bound<'py, PyAny>> {
+    let py: Python<'py> = graph.py();
+    let graph: Bound<'py, PyAny> = graph.clone();
+    let dialect: Bound<'py, PyAny> = dialect.clone();
     let graph_project: Bound<'py, PyAny> = field(&graph, "project")?;
     let plan: Bound<'py, PyAny> = plan_rule_run(
-        (&graph, &request.config, &request.project_dir),
-        &request.selected_keys,
-        request.no_sql_analysis,
+        (&graph, &config, &project_dir),
+        &selected_keys,
+        no_sql_analysis,
     )?;
     let whole_codes: Vec<String> = whole_project_codes(&plan)?;
     let selection: bool = !field(&plan, "model_paths")?.is_none();
@@ -336,13 +345,8 @@ pub(crate) fn evaluate_rules<'py>(request: &RuleRunRequest<'py>) -> PyResult<Bou
             })
         })?)
     };
-    let sql_result: PyResult<Bound<'py, PyAny>> = run_planned_sql_rules(
-        &plan,
-        &graph,
-        &request.discovered_inputs,
-        &dialect,
-        &request.early_lint,
-    );
+    let sql_result: PyResult<Bound<'py, PyAny>> =
+        run_planned_sql_rules(&plan, &graph, &discovered_inputs, &dialect, &early_lint);
     cancel_on_interrupt(py, &sql_result, &run.cancel);
     let result: PyResult<Bound<'py, PyAny>> = match native_thread {
         Some(native_thread) => joined(py, native_thread, &run.cancel),
