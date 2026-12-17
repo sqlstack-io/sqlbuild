@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlbuild._native import (
     DELTA_RELATION_SUFFIX,
+    OPERATION_STRATEGIES,
     CursorBounds,
     CursorType,
     IncrementalMode,
@@ -34,6 +35,8 @@ from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
 from sqlbuild.adapter.relations.main.resolve_relation_location_qualified_name import (
     resolve_relation_location_qualified_name,
 )
+from sqlbuild.adapter.type_system.constants import MAX_DECIMAL_PRECISION
+from sqlbuild.adapter.type_system.main.decimal_union import decimal_union
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.cursor_algebra.types import BoundSentinel
 from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
@@ -74,6 +77,7 @@ from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_t
 from sqlbuild.executor.run.constants import (
     RUN_NULL_MERGE_KEY_CODE,
     RUN_ROWS_OUTSIDE_WINDOW_CODE,
+    RUN_SCHEMA_CHANGE_FAILED_CODE,
     RUN_STAGING_FAILED_CODE,
 )
 from sqlbuild.executor.run.exceptions import EmptyCursorInputsError
@@ -698,6 +702,10 @@ def _prepare_incremental_delta_types(
                     right=incoming_column.type,
                     dialect=adapter.sql_analysis_dialect_name,
                 )
+                and _decimal_widening(
+                    adapter=adapter, stored=target_column, incoming=incoming_column
+                )
+                in (None, target_column)
             ):
                 desired_columns.append(target_column)
                 preserved_columns.append((incoming_column, target_column))
@@ -785,7 +793,13 @@ def _apply_schema_change(
         if col_lower not in delta_map:
             removed.append(col.name)
 
-    has_diff: bool = bool(added or removed or type_changed)
+    widened: list[ColumnInfo] = []
+    if on_schema_change != OnSchemaChange.FAIL:
+        type_changed, widened = _split_decimal_widenings(
+            adapter=adapter, target_map=target_map, type_changed=type_changed
+        )
+
+    has_diff: bool = bool(added or removed or type_changed or widened)
 
     if not has_diff:
         return ()
@@ -800,6 +814,17 @@ def _apply_schema_change(
             diff_parts.append(f"type changes: {', '.join(c.name for c in type_changed)}")
         raise ExecutorInputError(
             f"schema change detected and on_schema_change is set to fail: {'; '.join(diff_parts)}"
+        )
+
+    if on_schema_change != OnSchemaChange.SYNC_ALL_COLUMNS:
+        _widen_columns(
+            adapter=adapter,
+            connection=connection,
+            target_qualified=target_qualified,
+            columns=tuple(widened),
+            on_schema_change=on_schema_change,
+            statement_recorder=statement_recorder,
+            guard=guard,
         )
 
     if on_schema_change == OnSchemaChange.IGNORE:
@@ -861,6 +886,7 @@ def _apply_schema_change(
             ) as lifecycle,
             guard.transaction(),
         ):
+            type_changed = [*type_changed, *widened]
             if removed or type_changed:
                 _ = guard.release()
             if added:
@@ -896,6 +922,96 @@ def _apply_schema_change(
         return ()
 
     return ()
+
+
+def _decimal_widening(
+    *, adapter: BaseAdapter, stored: ColumnInfo, incoming: ColumnInfo
+) -> ColumnInfo | None:
+    """The decimal type `stored` widens to so it also holds `incoming`, or None when it is not two
+    decimals. A stored decimal that already holds the incoming values is returned unchanged."""
+
+    union: tuple[int, int] | None = decimal_union(
+        stored=stored.type, incoming=incoming.type, dialect=adapter.sql_analysis_dialect_name
+    )
+    if union is None:
+        return None
+    precision, scale = union
+    if precision > MAX_DECIMAL_PRECISION:
+        raise ExecutorInputError(
+            f"column '{stored.name}' cannot widen from {stored.type} to hold {incoming.type}: "
+            f"it would need {precision} digits with {scale} after the point, more than "
+            f"{MAX_DECIMAL_PRECISION}",
+            code=RUN_SCHEMA_CHANGE_FAILED_CODE,
+            help="cast the column in the model to the decimal type it should store",
+        )
+    if decimal_union(
+        stored=stored.type, incoming=stored.type, dialect=adapter.sql_analysis_dialect_name
+    ) == (precision, scale):
+        return stored
+    return ColumnInfo(name=stored.name, type=f"DECIMAL({precision},{scale})")
+
+
+def _split_decimal_widenings(
+    *, adapter: BaseAdapter, target_map: dict[str, str], type_changed: list[ColumnInfo]
+) -> tuple[list[ColumnInfo], list[ColumnInfo]]:
+    """Type changes that are not decimal widenings, then the target columns to widen. A target
+    decimal that already holds the incoming values is neither, so it is never narrowed."""
+
+    remaining: list[ColumnInfo] = []
+    widened: list[ColumnInfo] = []
+    column: ColumnInfo
+    for column in type_changed:
+        stored: ColumnInfo = ColumnInfo(
+            name=column.name, type=target_map[column_name_key(column.name)]
+        )
+        widening: ColumnInfo | None = _decimal_widening(
+            adapter=adapter, stored=stored, incoming=column
+        )
+        if widening is None:
+            remaining.append(column)
+        elif widening is not stored:
+            widened.append(widening)
+    return remaining, widened
+
+
+def _widen_columns(
+    *,
+    adapter: BaseAdapter,
+    connection: Any,
+    target_qualified: str,
+    columns: tuple[ColumnInfo, ...],
+    on_schema_change: OnSchemaChange,
+    statement_recorder: StatementRecorder,
+    guard: BoundViewGuard,
+) -> None:
+    if not columns:
+        return
+    with (
+        OperationLifecycle(
+            operation_kind="warehouse",
+            operation_name="schema_synchronization",
+            attributes=OperationAttributes(
+                phase="apply",
+                strategy=(
+                    on_schema_change.value
+                    if on_schema_change.value in OPERATION_STRATEGIES
+                    else None
+                ),
+                adapter=canonicalize_operation_adapter(adapter.adapter_name),
+                target_kind="relation",
+            ),
+        ) as lifecycle,
+        guard.transaction(),
+    ):
+        _ = guard.release()
+        adapter.alter_column_types(
+            connection=connection,
+            destination=target_qualified,
+            columns=columns,
+            statement_recorder=statement_recorder,
+        )
+        _ = guard.rebind()
+        lifecycle.completed(metadata={"changed_count": len(columns), "altered_count": len(columns)})
 
 
 def _cursor_replacement_key(

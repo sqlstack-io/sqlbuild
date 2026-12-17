@@ -2523,3 +2523,18 @@ class CrossTableAuditPlanE2ETestCase:
     plan_options: tuple[str, ...]
     expected_gate_shown: bool
     expected_json_gates: dict[str, list[str]]
+
+
+@dataclass(frozen=True)
+class DecimalWideningE2ETestCase:
+    """An incremental decimal built from one value, then from another that may need more room."""
+
+    description: str
+    on_schema_change: str
+    first_value: str
+    second_value: str
+    expected_exit_code: int
+    expected_type: str
+    expected_rows: tuple[tuple[object, ...], ...]
+    columns_config: str = ""
+    expected_fragment: str = ""
