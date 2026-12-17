@@ -3090,6 +3090,12 @@ export interface components {
             line: number;
             path: string;
         };
+        /** @description A column as the snapshot knows it; `data_type` is absent when neither declared nor inferred. */
+        DeclaredColumn: {
+            data_type?: string | null;
+            description?: string | null;
+            name: string;
+        };
         /** @description Local definition identity only, not upstream data or graph currency. */
         DefinitionEvidence: {
             local_hash: string;
@@ -4168,6 +4174,8 @@ export interface components {
         };
         NodeStatus: {
             build?: null | components["schemas"]["FingerprintObservation"];
+            /** @description The columns the current snapshot declares or, for a model, infers, with their declared descriptions. */
+            declared_columns?: components["schemas"]["DeclaredColumn"][];
             definition: components["schemas"]["DefinitionEvidence"];
             node_key: string;
             physical: components["schemas"]["PhysicalEvidence"];

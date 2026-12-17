@@ -2,12 +2,15 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use serde_json::Value;
+
 use sqlbabel_fingerprint::{FingerprintDialect, FingerprintError};
 use sqlbuild_core::fingerprint_identity::main::fingerprint_dialect::fingerprint_dialect;
 use sqlbuild_core::fingerprint_identity::main::recorded_model_local_hash::recorded_model_local_hash;
 use uuid::Uuid;
 
-use crate::snapshots::constants::MODEL_NODE_KIND;
+use crate::snapshots::constants::{COLUMNS_DOCUMENT, MODEL_NODE_KIND};
+use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use crate::snapshots::models::SnapshotNode;
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
@@ -16,7 +19,7 @@ use crate::warehouse_metadata::_helpers::fingerprint_reads::definition_texts;
 use crate::warehouse_metadata::_helpers::ingestion::scoped_event_id;
 use crate::warehouse_metadata::constants::CATALOG_EVENT_TABLE;
 use crate::warehouse_metadata::models::{
-    DefinitionEvidence, FingerprintObservation, FingerprintQuery, PhysicalEvidence,
+    DeclaredColumn, DefinitionEvidence, FingerprintObservation, FingerprintQuery, PhysicalEvidence,
 };
 
 pub(crate) fn destination(node: &SnapshotNode) -> Option<FingerprintQuery> {
@@ -153,4 +156,69 @@ pub(crate) async fn physical_evidence(
         },
     };
     Ok((transaction, evidence))
+}
+
+/// The node's declared columns, with the descriptions the snapshot's `columns` document keeps for it.
+pub(crate) async fn node_declared_columns(
+    transaction: ControlTransaction,
+    snapshot_id: Uuid,
+    (node_key, node): (&str, &SnapshotNode),
+) -> Result<(ControlTransaction, Vec<DeclaredColumn>), ControlError> {
+    let (transaction, documents) =
+        read_snapshot_documents(transaction, snapshot_id, Some(&[COLUMNS_DOCUMENT])).await?;
+    let document = documents
+        .get(COLUMNS_DOCUMENT)
+        .and_then(|columns| columns.get(node_key));
+    Ok((transaction, declared_columns(node, document)))
+}
+
+/// A node's columns from its definition, each with the description its definition or its `columns` document entry declares; a described column the definition lacks follows them.
+fn declared_columns(node: &SnapshotNode, document: Option<&Value>) -> Vec<DeclaredColumn> {
+    let mut described: Vec<DeclaredColumn> = Vec::new();
+    for (name, entry) in document.and_then(Value::as_object).into_iter().flatten() {
+        if let Some(description) = text(entry.get("description")) {
+            described.push(DeclaredColumn {
+                name: name.clone(),
+                data_type: None,
+                description: Some(description),
+            });
+        }
+    }
+    let mut columns: Vec<DeclaredColumn> = Vec::new();
+    for column in node.definition["columns"].as_array().into_iter().flatten() {
+        let Some(name) = text(column.get("name")) else {
+            continue;
+        };
+        columns.push(DeclaredColumn {
+            data_type: text(column.get("type")),
+            description: text(column.get("description")).or_else(|| documented(&described, &name)),
+            name,
+        });
+    }
+    for column in described {
+        if !named(&columns, &column.name) {
+            columns.push(column);
+        }
+    }
+    columns
+}
+
+fn text(value: Option<&Value>) -> Option<String> {
+    value.and_then(Value::as_str).map(str::to_owned)
+}
+
+/// The description of the column named `name`, matched ignoring the case a warehouse may fold.
+fn documented(columns: &[DeclaredColumn], name: &str) -> Option<String> {
+    columns
+        .iter()
+        .find(|column| column.name.eq_ignore_ascii_case(name))?
+        .description
+        .clone()
+}
+
+/// Whether a column is named `name`, ignoring case.
+fn named(columns: &[DeclaredColumn], name: &str) -> bool {
+    columns
+        .iter()
+        .any(|column| column.name.eq_ignore_ascii_case(name))
 }

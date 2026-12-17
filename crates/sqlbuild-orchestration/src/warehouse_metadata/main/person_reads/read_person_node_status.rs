@@ -1,4 +1,4 @@
-//! One authorized current node, one physical observation and one latest build; never warehouse polling.
+//! One authorized current node, its declared columns, one physical observation and one latest build; never warehouse polling.
 
 use uuid::Uuid;
 
@@ -12,7 +12,7 @@ use crate::store::models::ControlStore;
 use crate::store::models::TransactionMode;
 use crate::warehouse_metadata::_helpers::fingerprint_reads::latest_fingerprint;
 use crate::warehouse_metadata::_helpers::node_status::{
-    destination, node_definition_evidence, physical_evidence,
+    destination, node_declared_columns, node_definition_evidence, physical_evidence,
 };
 use crate::warehouse_metadata::models::{
     DefinitionEvidence, NodeStatus, NodeStatusQuery, PhysicalEvidence, SourceDataStatus,
@@ -79,6 +79,13 @@ pub async fn read_person_node_status(
     let definition: DefinitionEvidence;
     (transaction, definition) =
         node_definition_evidence(transaction, &node, build.as_ref()).await?;
+    let declared_columns;
+    (transaction, declared_columns) = node_declared_columns(
+        transaction,
+        snapshot.snapshot_id,
+        (&options.node_key, &node),
+    )
+    .await?;
     let status = NodeStatus {
         snapshot_id: snapshot.snapshot_id,
         node_key: options.node_key.clone(),
@@ -88,6 +95,7 @@ pub async fn read_person_node_status(
         source_data: SourceDataStatus::Unknown {
             reason: "consumed-input provenance is not recorded".into(),
         },
+        declared_columns,
     };
     commit(transaction).await?;
     Ok(Some(status))

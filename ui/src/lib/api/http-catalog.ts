@@ -2,7 +2,7 @@ import type { components } from '$control/schema.d.ts';
 import { shortName } from '$lib/build-area/labels';
 import { cardStatus } from '$lib/lineage/catalog-graph';
 import { withBehind } from './node-states';
-import type { CatalogNode, CatalogNodeDetail, Check, CheckCounts, ColumnLens, ColumnLineage, ListedAudit, MicrobatchCoverage, NodeCost, NodeJob, NodeOutcome, NodeRunEntry, NodeState, NodeStates, NodeStatusDelta, WarehouseObject } from './types/build';
+import type { CatalogNode, CatalogNodeDetail, Check, CheckCounts, ColumnDef, ColumnLens, ColumnLineage, ListedAudit, MicrobatchCoverage, NodeCost, NodeJob, NodeOutcome, NodeRunEntry, NodeState, NodeStates, NodeStatusDelta, WarehouseObject } from './types/build';
 import type { NodeBuildCost, NodeKind } from './types/operate';
 import type { MaintenanceHistory } from './types/platform';
 
@@ -248,6 +248,21 @@ export function toMicrobatchCoverage(wire: Wire['MicrobatchCoverage']): Microbat
 }
 
 /**
+ * The synced relation's columns, or before a sync has observed it the ones the snapshot declares, each with its declared
+ * description and the audits attached to it. Warehouses may fold a declared name's case, so names match ignoring it.
+ */
+function columnsOf(physical: { name: string; data_type?: string | null }[] | null, declared: Wire['DeclaredColumn'][], audits: ListedAudit[]): ColumnDef[] {
+	const same = (a: string | null, b: string) => a?.toLowerCase() === b.toLowerCase();
+	const listed = physical ?? declared;
+	return listed.map((c) => ({
+		name: c.name,
+		type: c.data_type ?? null,
+		description: declared.find((d) => same(d.name, c.name))?.description ?? '',
+		audits: audits.filter((a) => same(a.column, c.name)).map((a) => a.name)
+	}));
+}
+
+/**
  * A listed node with its status, SQL or Python source, run history, jobs, checks, build costs, synced warehouse
  * object, and the renames and moves into it (`moves`). `sql` and `code` are null when the person may not see
  * source; `runs`, `jobs` and `history` are null when their reads failed.
@@ -280,7 +295,7 @@ export function nodeDetailOf(
 		rowsDelta: rowsDeltaOf(statistics),
 		lastDurationMs: runs?.find((r) => r.durationMs !== null)?.durationMs ?? null,
 		cost: nodeCostOf(costs ?? [], now),
-		columns: (physical?.columns ?? []).map((c) => ({ name: c.name, type: c.data_type, description: '', audits: [] })),
+		columns: columnsOf(physical?.columns ?? null, status?.declared_columns ?? [], audits),
 		sql: sql?.raw_sql ? { raw: sql.raw_sql, compiled: sql.compiled_sql ?? sql.raw_sql } : null,
 		code: sql?.python_source ? { file: sql.path ?? '', source: sql.python_source } : null,
 		builds: [],

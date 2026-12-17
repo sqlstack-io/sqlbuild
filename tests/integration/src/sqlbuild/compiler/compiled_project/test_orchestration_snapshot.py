@@ -31,6 +31,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project._test_types import
     SnapshotCatalogTestCase,
     SnapshotConcurrencyTestCase,
     SnapshotDeclarationRejectionTestCase,
+    SnapshotDescriptionTestCase,
     SnapshotDiscoveryRejectionTestCase,
     SnapshotDiscoveryTestCase,
     SnapshotEnvironmentTestCase,
@@ -459,6 +460,60 @@ def test_given_a_compiled_project_when_publishing_then_its_column_lineage_is_a_s
     sources: set[str] = {edge[0] for edge in edges}
     targets: set[str] = {edge[2] for edge in edges}
     assert sources | targets <= set(publication["nodes"])
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SnapshotDescriptionTestCase(
+            description="a model's descriptions stay out of its node, so describing it changes no node hash; its column descriptions join the columns document",
+            files={
+                "sqlbuild_project.toml": 'name = "orders"\nadapter = "duckdb"\n',
+                "sql/models/orders.sql": (
+                    "MODEL (\n"
+                    '  description "One row per order.",\n'
+                    '  columns (\n    order_id (description "The order."),\n  ),\n'
+                    ");\n\n"
+                    "SELECT 1 AS order_id, 2 AS amount\n"
+                ),
+            },
+            expected_model_descriptions={"model:orders": None},
+            expected_column_descriptions={"order_id": "The order."},
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_described_models_when_publishing_then_descriptions_reach_the_snapshot(
+    test_case: SnapshotDescriptionTestCase,
+    tmp_path: Path,
+) -> None:
+    write_files(project_dir=tmp_path, files=test_case.files)
+    discovered: DiscoveredProjectInputs = discover_project_inputs(project_dir=tmp_path)
+    project: CompiledProjectView = build_compiled_project(
+        discovered_inputs=discovered,
+        adapter=DuckDbAdapter(),
+        resolved_connection={"database": "warehouse", "schema": "main"},
+    )
+    publication: dict[str, Any] = json.loads(
+        build_orchestration_snapshot(
+            project, json.dumps(METADATA), tmp_path, discovered_inputs=discovered
+        ).to_json()
+    )
+    nodes: dict[str, Any] = publication["nodes"]
+    described: dict[str, str | None] = {
+        key: nodes[key]["definition"].get("description")
+        for key in test_case.expected_model_descriptions
+    }
+    columns: dict[str, Any] = publication["documents"]["columns"]["model:orders"]
+    assert (
+        described,
+        {name: columns[name].get("description") for name in test_case.expected_column_descriptions},
+        "The order." in json.dumps(nodes["model:orders"]["definition"]),
+    ) == (
+        test_case.expected_model_descriptions,
+        test_case.expected_column_descriptions,
+        False,
+    ), test_case.description
 
 
 @pytest.mark.parametrize(

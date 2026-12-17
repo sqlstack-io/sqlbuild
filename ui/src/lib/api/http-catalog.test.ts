@@ -209,6 +209,15 @@ describe('catalog node detail', () => {
 		expect([matched.stale, matched.columns]).toEqual([[], []]);
 	});
 
+	it('describes each column as declared, ignoring the case a warehouse folds, and lists the audits on it', () => {
+		const listing = toCatalogNodes([node('model:orders', { materialization: 'table' }), auditOf('unique_id', ['model', 'orders', 'ORDER_ID'], ['model:orders']), auditOf('rows', ['model', 'orders'], ['model:orders'])]);
+		const declared = { ...status({ status: 'matched', local_hash: 'a' }, observed), declared_columns: [{ name: 'ORDER_ID', data_type: null, description: 'The order' }] };
+		expect(nodeDetailOf(listing, listing[0], declared, null, []).columns).toEqual([{ name: 'order_id', type: 'INTEGER', description: 'The order', audits: ['unique_id'] }]);
+		// Before a sync observes the relation, the declared columns are the ones listed.
+		const unsynced = { ...declared, physical: { status: 'unavailable', reason: 'no catalog' } } as const;
+		expect(nodeDetailOf(listing, listing[0], unsynced, null, []).columns).toEqual([{ name: 'ORDER_ID', type: null, description: 'The order', audits: ['unique_id'] }]);
+	});
+
 	it('leaves refused SQL out and unreported history unknown rather than empty', () => {
 		const refused = nodeDetailOf(nodes, nodes[0], null, null, []);
 		expect([refused.sql, refused.runs, refused.jobs, refused.history]).toEqual([null, null, null, null]);
