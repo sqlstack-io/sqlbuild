@@ -58,12 +58,25 @@ export function toCatalogNode(wire: Wire['CatalogNodeRecord']): CatalogNode | nu
 	};
 }
 
-/** A node's build state, from its listing record or the node-states map, which carry the same fields. */
+/**
+ * A node's build state, from its listing record or the node-states map, which carry the same fields. The last build's
+ * scheduler run and job are the newest attempt's when that attempt succeeded at or after the build; a build outside the
+ * scheduler, or one older than a later attempt, names none.
+ */
 export function toNodeState(wire: Wire['NodeState']): NodeState {
 	const outcome = wire.last_outcome?.status;
+	const build = wire.last_build;
+	const attempt = wire.last_outcome;
+	const byAttempt = !!build && !!attempt?.run_id && (outcome === 'success' || outcome === 'warn') && Date.parse(attempt.at) >= Date.parse(build.observed_at);
 	return {
-		lastBuild: wire.last_build
-			? { fingerprintRunId: wire.last_build.run_id, runId: null, jobKey: null, builtAt: wire.last_build.observed_at, fingerprint: wire.last_build.version_hash }
+		lastBuild: build
+			? {
+					fingerprintRunId: build.run_id,
+					runId: byAttempt ? (attempt?.run_id ?? null) : null,
+					jobKey: byAttempt ? (attempt?.job_key ?? null) : null,
+					builtAt: build.observed_at,
+					fingerprint: build.version_hash
+				}
 			: null,
 		lastOutcome: outcome === 'success' || outcome === 'warn' || outcome === 'failed' ? outcome : null,
 		definitionChanged: wire.definition_changed,

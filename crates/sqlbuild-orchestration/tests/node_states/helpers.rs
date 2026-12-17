@@ -28,6 +28,7 @@ pub(crate) fn outcome(status: &str, hours: i64) -> Option<CatalogNodeOutcome> {
         status: status.to_owned(),
         at: at(hours),
         run_id: None,
+        job_key: None,
     })
 }
 

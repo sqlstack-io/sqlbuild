@@ -1183,6 +1183,9 @@ pub struct CatalogNodeOutcome {
     pub status: String,
     pub at: DateTime<Utc>,
     pub run_id: Option<Uuid>,
+    /// The job the scheduler run ran; null for a run of no job and a build outside the scheduler.
+    #[serde(default)]
+    pub job_key: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
