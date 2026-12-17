@@ -9,6 +9,7 @@ Online: https://sqlbuild.com/docs/concepts/models/schemas/
 ## Contents
 
 - Inline columns
+- Declaring nullability
 - Reusable schemas
 - Model-local columns
 - Model-specific column audits
@@ -43,6 +44,34 @@ See [Audits](../audits.md) for built-in audits, custom audits, arguments, severi
 A column can also declare `key primary` or `references`; see [Declared keys](keys.md).
 
 In incremental and snapshot models, an inline column can also declare `migrate_from <old column>` to rename the existing warehouse column in place and keep its history. See [Column migrations](column-migrations.md). Reusable `SCHEMA()` declarations don't accept `migrate_from`; a bound model adds it to an inherited column in its own header.
+
+## Declaring nullability
+
+A declared column is nullable unless it says `nullable false`. SQLBuild stores that on the tables it
+builds, with or without a contract:
+
+```sql
+MODEL (
+  materialized incremental,
+  columns (
+    order_id (type INTEGER, nullable false),
+    coupon_code (type VARCHAR),
+  ),
+);
+```
+
+`order_id` is stored `NOT NULL` and `coupon_code` is stored nullable. A build whose output holds a
+`NULL` in a `nullable false` column fails with `R017` and writes nothing. Filter or `COALESCE` the
+`NULL` rows in the model's query, or remove `nullable false`.
+
+| Adapter | `nullable false` column | Other declared columns |
+|---------|-------------------------|------------------------|
+| ClickHouse | `T` | `Nullable(T)` |
+| BigQuery | `NULLABLE`; a `NULL` still fails with `R017` | `NULLABLE` |
+| Every other adapter | `NOT NULL` | nullable |
+
+An existing table keeps its stored nullability until it is rebuilt, for example with
+`--full-refresh`. Until then a `NULL` in a `nullable false` column still fails the build.
 
 ## Reusable schemas
 
@@ -146,7 +175,8 @@ columns plus the ones the model adds.
 Changing a column's name or type in a schema changes every model bound to it, or to a schema that
 extends it. The plan shows those models as `Schema changed` and replays them as described in
 [Replay decisions](../planning/replay-decisions.md). Changing nullability or a description
-doesn't change the plan.
+doesn't change the plan; see [Declaring nullability](#declaring-nullability) for when a table picks
+up new nullability.
 Changing an audit reruns that audit without changing the model.
 
 ## Limitations
