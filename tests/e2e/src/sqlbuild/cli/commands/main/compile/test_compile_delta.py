@@ -83,6 +83,76 @@ _PATH_DEFAULT_EDIT: tuple[str, str, str] = (
     "[defaults]",
 )
 _REUSE_ROOT: str = "target/cache/compiler-native-v1/project-reuse-v3"
+_LATEST_VERSION_MACRO: tuple[str, str] = (
+    f"{_SMALL_MODEL_ROOT}/batch00009/_macros/sql/latest_version.sql",
+    """MACRO (
+  description "Latest version of each key in a change log.",
+  arguments (src RELATION (_seq INTEGER, key COLUMNS)),
+);
+
+WITH versions AS (
+  SELECT *
+  FROM @src
+  QUALIFY ROW_NUMBER() OVER (PARTITION BY @src.key ORDER BY _seq DESC) = 1
+)
+""",
+)
+_LATEST_ORDERS: tuple[str, str] = (
+    f"{_SMALL_MODEL_ROOT}/batch00009/latest_orders.sql",
+    """MODEL (description "Latest version of each order.");
+
+WITH src AS (
+  SELECT CAST(b.id AS INTEGER) AS order_id, 1 AS _seq
+  FROM __ref("sales000__int_clean__orders_00001") AS b
+),
+
+@sql.latest_version(src, src.key := (order_id))
+
+final AS (
+  SELECT order_id
+  FROM versions
+)
+
+SELECT order_id
+FROM final
+""",
+)
+_ORDERS_FEED_ASSET: tuple[str, str] = (
+    "python/nodes/exports/orders_feed/asset.py",
+    '''"""Export of orders."""
+
+from sqlbuild.assets import AssetContext, asset
+from sqlbuild.refs import model
+
+
+@asset(depends_on=model("sales000__int_clean__orders_00001"))
+def orders_feed(ctx: AssetContext):
+    """Send orders to the partner feed."""
+    return ctx.result(materialized=True)
+''',
+)
+_RANKING_RULE_ONLY: tuple[str, str, str] = (
+    "sqlbuild_project.toml",
+    'select = ["SQBR", "SQLCLEAN", "XSQBR"]',
+    'select = ["SQLCLEAN018"]',
+)
+# The ranking rule's finding is excepted both in the macro's own body and at its one call site.
+_MACRO_RULE_EXCEPTIONS: tuple[str, str, str] = (
+    "sqlbuild_project.toml",
+    'domains = ["sales000"]',
+    f"""domains = ["sales000"]
+
+[[rules.rule_exceptions]]
+rule = "SQLCLEAN018"
+path = "{_LATEST_VERSION_MACRO[0]}"
+reason = "The macro cannot see its callers' keys; each call site is checked."
+
+[[rules.rule_exceptions]]
+rule = "SQLCLEAN018"
+path = "{_LATEST_ORDERS[0]}"
+reason = "One version per order."
+""",
+)
 _PIVOT_ROOT: str = f"{_SMALL_MODEL_ROOT}/batch00009"
 _CATEGORY_AMOUNTS: tuple[str, str] = (
     f"{_PIVOT_ROOT}/order_category_amounts.sql",
@@ -534,6 +604,22 @@ def test_given_project_shape_when_compiling_an_edit_then_it_prints_what_a_full_c
                 _MODEL_SQL_RULE_CASES,
             ),
             stored_edits=(_ATTACH_ORDER_QUALITY, _BUILT_IN_RULES_OFF),
+            edits=(_BODY_EDIT,),
+            env={DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
+            expected_stderr_line=DELTA_VERIFIED_LINE,
+        ),
+        DeltaCompileVerifyTestCase(
+            description="a rule exception on a macro's own body keeps the delta",
+            files=(_LATEST_VERSION_MACRO, _LATEST_ORDERS),
+            stored_edits=(_RANKING_RULE_ONLY, _MACRO_RULE_EXCEPTIONS),
+            edits=(_BODY_EDIT,),
+            env={DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
+            expected_stderr_line=DELTA_VERIFIED_LINE,
+        ),
+        DeltaCompileVerifyTestCase(
+            description="a Python asset depending on a model keeps the delta",
+            files=(_ORDERS_FEED_ASSET,),
+            stored_edits=(_BUILT_IN_RULES_OFF,),
             edits=(_BODY_EDIT,),
             env={DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
             expected_stderr_line=DELTA_VERIFIED_LINE,

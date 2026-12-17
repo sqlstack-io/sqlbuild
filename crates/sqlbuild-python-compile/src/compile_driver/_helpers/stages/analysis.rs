@@ -693,12 +693,15 @@ fn with_rule_diagnostics<'py>(
     PyTuple::new(py, diagnostics)
 }
 
-/// Compile errors for what every plan refuses: an execution-order cycle and the first SQL/Python boundary error.
+/// Compile errors for what every plan refuses: an execution-order cycle and the first SQL/Python boundary error. A delta compile reports none: its graph holds only the rerun models, and it runs only when no file was added or removed, only model and SQL test files changed and no rerun model changed its references, so the boundary is the stored compile's, and a stored boundary error the delta does not repeat makes it fall back.
 fn boundary_diagnostics<'py>(
     graph: &Bound<'py, PyAny>,
     discovered: &Bound<'py, PyAny>,
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
     let py: Python<'py> = graph.py();
+    if sqlbuild_python_base::compile_context::main::delta::injection::injection().is_some() {
+        return Ok(Vec::new());
+    }
     let mut refusals: Vec<SelectorError> = Vec::new();
     if let Some(message) = execution_cycle(&native_field(graph, "project")?)? {
         refusals.push(SelectorError {
