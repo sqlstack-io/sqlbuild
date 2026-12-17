@@ -35,6 +35,6 @@ test('a model added while Lineage and Plan are open is drawn, planned and counte
 	await server.until('the next version to publish', async () => (await server.generation()) > generation);
 
 	await expect(page.getByText('live_orders').first(), 'Lineage draws the new model').toBeVisible({ timeout: 15_000 });
-	await expect(catalog, 'the sidebar counts it').toHaveText(new RegExp(`Catalog\\s*${before + 1}$`), { timeout: 15_000 });
+	await expect(catalog, 'the sidebar counts it').toHaveText(new RegExp(`Catalog\\s*${before + 1}$`), { timeout: 30_000 });
 	await expect(plan.getByText('live_orders').first(), 'Plan plans the command again').toBeVisible({ timeout: 30_000 });
 });

@@ -134,10 +134,13 @@
 	/** The cards and edges a graph draws, so a new version that adds or removes one is drawn again rather than updated in place. */
 	const shapeOf = (graph: { nodes: Node[]; edges: Edge[] }) => [...graph.nodes.map((n) => n.id), '', ...graph.edges.map((e) => e.id)].join('\n');
 	let drawnShape = '';
+	/** The listing the graph was drawn from: only a new listing can change its shape. */
+	let drawnListing: unknown = undefined;
 	/** Shows the graph, or the cap's message instead of a graph too large to lay out. Opens that didn't fit are dropped, with a note. */
 	function draw(graph: { nodes: Node[]; edges: Edge[]; fit?: FolderFit }, selected: ReadonlySet<string>) {
 		const { fit } = graph;
 		drawnShape = shapeOf(graph);
+		drawnListing = untrack(() => catalog.listing);
 		tooMany = fit ? !fit.fits : tooManyToDraw(graph);
 		tooManyCount = fit?.count ?? graph.nodes.length;
 		({ asked: expanded, note: expandNote } = settleOpens(tree, expanded, fit));
@@ -181,8 +184,9 @@
 				return;
 			}
 			const graph = graphOf(data);
-			// A node added or removed, or lineage that moved, is drawn again where the view is, keeping the selection.
-			if (shapeOf(graph) !== drawnShape) return regroup({});
+			// A new listing that adds or removes a node, or moves lineage, is drawn again where the view is, keeping the selection.
+			// State changes and selections keep the same listing and are drawn by their own effects.
+			if (catalog.listing !== drawnListing && shapeOf(graph) !== drawnShape) return regroup({});
 			if (tooMany) return;
 			const fresh = new Map(graph.nodes.map((n) => [n.id, n.data]));
 			flow.nodes = flow.nodes.map((n) => {

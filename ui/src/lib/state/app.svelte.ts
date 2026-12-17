@@ -266,13 +266,14 @@ class AppState {
 		if (!this.client.supports('navCounts')) return;
 		const scope = this.scope;
 		if (!scope) return;
+		const newVersion = this.#navCountsNewVersion;
+		this.#navCountsNewVersion = false;
 		try {
-			const newVersion = this.#navCountsNewVersion;
-			this.#navCountsNewVersion = false;
 			const counts = await this.client.navCounts(scope, newVersion);
 			if (this.scope === scope) this.navCounts = counts;
 		} catch {
-			// Counts are decoration; the pages report their own errors.
+			// Counts are decoration; the pages report their own errors. The next read still asks for the new version.
+			this.#navCountsNewVersion ||= newVersion;
 		}
 	}
 
