@@ -8,6 +8,7 @@ use crate::compiled_views::main::project::compiled_project_facts::compiled_proje
 use crate::compiled_views::main::project::compiled_seed_record::compiled_seed_record;
 use crate::compiled_views::main::project::compiled_source_record::compiled_source_record;
 use crate::compiled_views::main::project::declaration_rows::declaration_rows;
+use crate::compiled_views::main::project::inputs_with::inputs_with_keywords;
 use crate::compiled_views::main::project::plain_typed_value::plain_typed_value;
 use crate::compiled_views::main::project::project_with::project_with_keywords;
 use crate::compiled_views::main::project::record_model_analyses::record_model_analyses;
@@ -28,6 +29,7 @@ pub fn register_records(module: &Bound<'_, PyModule>) -> PyResult<()> {
         wrap_pyfunction!(with_binding_diagnostics, module)?,
         wrap_pyfunction!(with_type_recovery, module)?,
         wrap_pyfunction!(project_with_keywords, module)?,
+        wrap_pyfunction!(inputs_with_keywords, module)?,
         wrap_pyfunction!(plain_typed_value, module)?,
         wrap_pyfunction!(declaration_rows, module)?,
         wrap_pyfunction!(record_model_analyses, module)?,
