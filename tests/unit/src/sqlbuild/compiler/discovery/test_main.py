@@ -853,6 +853,21 @@ def test_given_ambiguous_target_connection_when_discovering_then_config_error_is
             ),
         ),
         DiscoverProjectInputsErrorTestCase(
+            description="a load_method on a warehouse whose SQLLoad session takes none",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "demo"\nadapter = "duckdb"\n\n'
+                    '[connections.local]\ndatabase = "demo.duckdb"\n'
+                    'load_method = { type = "local" }\n\n'
+                    '[targets.dev]\nconnection = "local"\nschema = "dev"\n'
+                )
+            },
+            expected_error_fragment=(
+                "connections.local: load_method is only for motherduck and snowflake "
+                "connections; SQLLoad picks each table's route on duckdb itself"
+            ),
+        ),
+        DiscoverProjectInputsErrorTestCase(
             description="an http setting on the top-level connection",
             repo_files={
                 "sqlbuild_project.toml": (

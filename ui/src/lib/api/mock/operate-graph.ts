@@ -60,7 +60,8 @@ export const SNAPSHOT_NODES: SnapshotNode[] = [
 	node('stg_inventory', 'view', 'inventory', ['raw__inventory']),
 	node('stg_products', 'view', 'inventory', ['raw__products']),
 	node('dim_products', 'table', 'inventory', ['stg_products']),
-	node('fct_stock_levels', 'incremental', 'inventory', ['stg_inventory', 'dim_products'], { cursor: 'timestamp' }),
+	// An integer cursor, the stock movement's ID, so a range of numbers can be planned.
+	node('fct_stock_levels', 'incremental', 'inventory', ['stg_inventory', 'dim_products'], { cursor: 'integer' }),
 	node('agg_stock_by_day', 'table', 'inventory', ['fct_stock_levels']),
 	node('rpt_low_stock', 'table', 'inventory', ['agg_stock_by_day', 'dim_products']),
 	node('stg_shipping', 'view', 'fulfillment', ['raw__shipments']),

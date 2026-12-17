@@ -39,16 +39,8 @@ pub fn session_connection(
     })
 }
 
-/// The call a load session declares by `name`, as its method is named.
+/// The call a load session declares by `name`, under the name the pinned SQLLoad gives it.
 fn primitive(name: &str) -> Result<Primitive, String> {
-    match name {
-        "copy_in" => Ok(Primitive::CopyIn),
-        "write_rows" => Ok(Primitive::WriteRows),
-        "execute_bound" => Ok(Primitive::ExecuteBound),
-        "load_parquet" => Ok(Primitive::LoadParquet),
-        "query_named" => Ok(Primitive::NamedRows),
-        "volume_files" => Ok(Primitive::VolumeFiles),
-        "bigquery_api" => Ok(Primitive::BigQueryApi),
-        other => Err(format!("a load session declares an unknown call {other:?}")),
-    }
+    serde_json::from_value(serde_json::Value::from(name))
+        .map_err(|_| format!("a load session declares an unknown call {name:?}"))
 }

@@ -1,4 +1,17 @@
 {
+	"after_gate_job": {
+		"status": "skipped",
+		"status_reason": "skipped because gate_job did not succeed",
+		"cancelled_by": null,
+		"canceller_name": null,
+		"cancel_reason": null,
+		"events": [
+			{
+				"event_type": "run_terminated",
+				"severity": "debug"
+			}
+		]
+	},
 	"audited_job": {
 		"status": "failed",
 		"status_reason": "the command exited with code 1",
@@ -72,6 +85,46 @@
 	"feeds_job_group": {
 		"status": "failed",
 		"status_reason": "feeds_job failed; refund_summary_job was blocked; return_summary_job was blocked",
+		"cancelled_by": null,
+		"canceller_name": null,
+		"cancel_reason": null,
+		"events": [
+			{
+				"event_type": "run_terminated",
+				"severity": "debug"
+			}
+		]
+	},
+	"gate_job": {
+		"status": "failed",
+		"status_reason": "asset:gate_feed failed (N001)",
+		"cancelled_by": null,
+		"canceller_name": null,
+		"cancel_reason": null,
+		"events": [
+			{
+				"event_type": "invocation_failed",
+				"severity": "error",
+				"duration_ms": 1500
+			},
+			{
+				"event_type": "resource_attempt_failed",
+				"severity": "error",
+				"resource_kind": "asset",
+				"resource_name": "gate_feed",
+				"error_type": "ExecutionFailed",
+				"error_code": "N001",
+				"duration_ms": 1500
+			},
+			{
+				"event_type": "run_terminated",
+				"severity": "debug"
+			}
+		]
+	},
+	"gated_job_group": {
+		"status": "failed",
+		"status_reason": "gate_job failed; after_gate_job was skipped",
 		"cancelled_by": null,
 		"canceller_name": null,
 		"cancel_reason": null,
