@@ -26,7 +26,8 @@ use sqlbuild_orchestration::scheduler::models::{SchedulerCycle, SchedulerLease};
 use sqlbuild_orchestration::snapshots::main::reads::current_snapshot_record::current_snapshot_record;
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::models::ControlStore;
-use sqlbuild_orchestration::worker::constants::WORKER_SILENCE_LIMIT;
+use sqlbuild_orchestration::worker::constants::{WORKER_SILENCE_LIMIT, WORKER_STOP_GRACE_SECONDS};
+use sqlbuild_orchestration::worker::models::WorkerSignal;
 use sqlbuild_process_ownership::ownership::main::{
     prepare_worker::prepare_worker, start_worker::start_worker,
 };
@@ -137,14 +138,25 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                 {
                     child.terminate().await?;
                     worker.stopping = Some(Instant::now());
+                    record_signal(
+                        (store, lease),
+                        (&worker.claim, &state),
+                        WorkerSignal::Terminate,
+                    )
+                    .await;
                 }
                 if state.force_cancel_requested
-                    || worker
-                        .stopping
-                        .is_some_and(|at| at.elapsed() >= Duration::from_secs(60))
+                    || worker.stopping.is_some_and(|at| {
+                        at.elapsed() >= Duration::from_secs(u64::from(WORKER_STOP_GRACE_SECONDS))
+                    })
                 {
                     worker.forced |= state.force_cancel_requested;
                     child.kill().await?;
+                    if !worker.killed {
+                        worker.killed = true;
+                        record_signal((store, lease), (&worker.claim, &state), WorkerSignal::Kill)
+                            .await;
+                    }
                     let exit = child.try_wait().await?;
                     worker.record_exit(exit);
                     state = observe_run(store, worker.claim.request.run_id).await?;
@@ -310,6 +322,7 @@ impl Workers {
                     launch_failure: None,
                     recovered: false,
                     forced: false,
+                    killed: false,
                     group: None,
                     relaunch: None,
                     relaunched_at: None,
@@ -611,6 +624,31 @@ pub(in crate::workers) async fn publish(
     change_run(store, RunAuthority::Scheduler(lease), &request).await?;
     log_end(&request);
     Ok(())
+}
+
+/// Record that the run's worker was sent `signal`, while the run is active and this server holds the lease; a failure to record it only logs, so supervision carries on.
+async fn record_signal(
+    (store, lease): (&ControlStore, Option<&SchedulerLease>),
+    (claim, state): (&RunClaim, &RunObservation),
+    signal: WorkerSignal,
+) {
+    let Some(lease) = lease.filter(|_| !terminal(state.status)) else {
+        return;
+    };
+    let at = Utc::now();
+    let event = format!("worker-signalled-{signal:?}-{}", at.timestamp_micros());
+    let change = RunChange::WorkerSignalled {
+        signal,
+        at,
+        grace_seconds: WORKER_STOP_GRACE_SECONDS,
+    };
+    if let Err(error) = publish(store, lease, claim, (&event, change)).await {
+        drop(writeln!(
+            std::io::stderr().lock(),
+            "Could not record stopping the worker of run {}: {error}",
+            claim.request.run_id
+        ));
+    }
 }
 
 /// End the run with `finished`. When `lost` says its worker stopped while the run was going, first fail the nodes it was still building with the lost-worker code, naming it and its last heartbeat, in the same transaction, so a restart never finds one without the other; a worker that never started the run was building none.

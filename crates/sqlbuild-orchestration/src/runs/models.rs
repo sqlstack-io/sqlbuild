@@ -423,6 +423,7 @@ pub struct RunRecord {
     /// The latest heartbeat the server has from the run's worker, while a worker holds the run; null before one claims it and once the run ends.
     #[serde(default)]
     pub last_heartbeat_at: Option<DateTime<Utc>>,
+    pub worker_stop: Option<crate::worker::models::WorkerStop>,
     pub node_counts_json: BTreeMap<String, i64>,
     /// Error-severity audit failures the run let through; a group sums its members'.
     #[serde(default)]
@@ -1218,6 +1219,12 @@ pub enum RunChange {
         last_heartbeat_at: Option<DateTime<Utc>>,
         exit_code: Option<i64>,
     },
+    /// The server signalled the run's worker to stop, giving it `grace_seconds` after `terminate` before it kills it.
+    WorkerSignalled {
+        signal: crate::worker::models::WorkerSignal,
+        at: DateTime<Utc>,
+        grace_seconds: u32,
+    },
     Finished {
         outcome: RunOutcome,
         reason: String,
@@ -1329,6 +1336,7 @@ impl RunChange {
             Self::CancelRequested { .. } => CANCEL_REQUESTED_EVENT,
             Self::ForceCancelRequested { .. } => FORCE_CANCEL_REQUESTED_EVENT,
             Self::WorkerLost { .. } => "run_worker_lost",
+            Self::WorkerSignalled { .. } => crate::runs::constants::WORKER_SIGNALLED_EVENT,
             Self::Finished { .. } => RUN_TERMINATED_EVENT,
             Self::ClaimsReleased { .. } => "run_claims_released",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",

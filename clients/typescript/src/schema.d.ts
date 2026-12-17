@@ -5633,6 +5633,14 @@ export interface components {
              */
             worker_id: string;
         } | {
+            /** Format: date-time */
+            at: string;
+            /** Format: int32 */
+            grace_seconds: number;
+            /** @enum {string} */
+            kind: "worker_signalled";
+            signal: components["schemas"]["WorkerSignal"];
+        } | {
             /** Format: int64 */
             exit_code?: number | null;
             help?: string | null;
@@ -6182,6 +6190,7 @@ export interface components {
             window?: null | components["schemas"]["RunWindow"];
             /** @description What the run does: a build, or a clone or janitor that copies or cleans up each object as a node. */
             work?: components["schemas"]["RunWork"];
+            worker_stop?: null | components["schemas"]["WorkerStop"];
         };
         /** @description The authorized selection and pinned execution inputs are immutable once requested. */
         RunRequest: {
@@ -7673,6 +7682,31 @@ export interface components {
             /** Format: int64 */
             elapsed_seconds: number;
             step?: string | null;
+        };
+        /**
+         * @description The signal the server sent a run's worker to stop it.
+         * @enum {string}
+         */
+        WorkerSignal: "terminate" | "kill";
+        /** @description How the server stopped a run's worker: when it asked it to stop, the grace it gave, when it killed it, and the exit code it ended the run with. */
+        WorkerStop: {
+            /**
+             * Format: int64
+             * @description The worker's exit code when the server ended the run after it exited; null when the worker reported the end itself.
+             */
+            exit_code?: number | null;
+            /**
+             * Format: int32
+             * @description How long the server waits after SIGTERM before SIGKILL.
+             */
+            grace_seconds: number;
+            /** Format: date-time */
+            sigkill_at?: string | null;
+            /**
+             * Format: date-time
+             * @description The newest SIGTERM; null when the server only killed the worker.
+             */
+            sigterm_at?: string | null;
         };
         /** @description One operation's control database writes over the last minute. */
         WriterOperationSummary: {

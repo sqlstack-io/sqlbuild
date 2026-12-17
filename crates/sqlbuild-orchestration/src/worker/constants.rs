@@ -14,6 +14,8 @@ pub(crate) const CONTROL_GRACE_VARIABLE: &str = "SQLBUILD_WORKER_CONTROL_GRACE";
 pub(crate) const DEFAULT_CONTROL_GRACE: Duration = Duration::from_secs(300);
 /// The server stops a worker whose run it hasn't had a heartbeat from for this long, and only then releases the run's claims.
 pub const WORKER_SILENCE_LIMIT: Duration = Duration::from_secs(600);
+/// How long the server waits after asking a worker to stop before it kills it, unless a person forces the cancel.
+pub const WORKER_STOP_GRACE_SECONDS: u32 = 60;
 /// What a worker leaves between stopping itself and the server's silence limit: a heartbeat interval, a request timeout and cancelling its statements.
 pub(crate) const CONTROL_STOP_MARGIN: Duration = Duration::from_secs(120);
 /// The longest grace period, so a worker always stops itself before the server would stop it.
