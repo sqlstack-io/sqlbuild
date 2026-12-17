@@ -6548,6 +6548,7 @@ dependencies = [
  "p384 0.14.0",
  "pkcs8 0.11.0",
  "polyval",
+ "proc-macro2",
  "rand 0.10.3",
  "regex-automata",
  "reqwest 0.12.28",
