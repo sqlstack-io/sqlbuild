@@ -50,7 +50,7 @@ export function toCatalogNode(wire: Wire['CatalogNodeRecord']): CatalogNode | nu
 			state.definitionChanged && state.lastBuild
 				? [{ reason: 'changed', change: 'definition', detail: 'The definition changed since it was last built here.', since: state.lastBuild.builtAt }]
 				: [],
-		sourceFreshness: null,
+		sourceFreshness: state.sourceFreshness,
 		checks: state.checks,
 		// The listing carries no state; the node-states read sets it.
 		status: null,
@@ -68,6 +68,7 @@ export function toNodeState(wire: Wire['NodeState']): NodeState {
 	const build = wire.last_build;
 	const attempt = wire.last_outcome;
 	const byAttempt = !!build && !!attempt?.run_id && (outcome === 'success' || outcome === 'warn') && Date.parse(attempt.at) >= Date.parse(build.observed_at);
+	const freshness = 'source_freshness' in wire ? wire.source_freshness : null;
 	return {
 		lastBuild: build
 			? {
@@ -83,7 +84,16 @@ export function toNodeState(wire: Wire['NodeState']): NodeState {
 		// A recording from an older server, such as the static demo's, has no counts: unknown, not zero.
 		checks: wire.checks ?? null,
 		status: 'status' in wire ? (wire.status ?? null) : null,
-		statusAt: 'status_at' in wire ? (wire.status_at ?? null) : null
+		statusAt: 'status_at' in wire ? (wire.status_at ?? null) : null,
+		sourceFreshness: freshness
+			? {
+					status: freshness.status ?? null,
+					loadedAt: freshness.loaded_at ?? null,
+					checkedAt: freshness.checked_at,
+					warnAfterSeconds: freshness.warn_after_seconds ?? null,
+					errorAfterSeconds: freshness.error_after_seconds ?? null
+				}
+			: null
 	};
 }
 

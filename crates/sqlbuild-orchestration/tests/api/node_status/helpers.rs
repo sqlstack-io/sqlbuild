@@ -30,8 +30,8 @@ use crate::warehouse_metadata::models::{
 const AUDIT_ON_COLON_COLUMN: &str = "audit:not_null:model:orders:a:b";
 /// A cold listing's authorization statements: its clock read, the authorized node keys, the principal, its roles and the current snapshot.
 const LISTING_AUTHORIZATION_STATEMENTS: usize = 5;
-/// A cold listing's view statements: its clock read, the current snapshot again, node definitions, latest attempts, check counts and the changed build.
-const LISTING_VIEW_STATEMENTS: usize = 6;
+/// A cold listing's view statements: its clock read, the current snapshot again, node definitions, latest attempts, check counts, newest source observations and the changed build.
+const LISTING_VIEW_STATEMENTS: usize = 7;
 /// Statements a cold node-list cache issues besides one build read per 100 nodes; the last is the second namespace shape's build read.
 const WIDE_LISTING_FIXED_STATEMENTS: usize =
     LISTING_AUTHORIZATION_STATEMENTS + LISTING_VIEW_STATEMENTS + 1;
@@ -82,6 +82,29 @@ async fn list_person_catalog_nodes(
         .collect())
 }
 
+/// Every node's state as a new server reads it for a person.
+async fn node_states(
+    store: &ControlStore,
+    credentials: (&AuditContext, Uuid),
+    location: Uuid,
+) -> std::collections::BTreeMap<String, NodeState> {
+    let (cache, _) = crate::node_states::main::start_node_states::start_node_states(
+        store,
+        &tokio::sync::broadcast::channel(1).0,
+    );
+    let states = crate::node_states::main::read_person_node_states::read_person_node_states(
+        &cache,
+        credentials,
+        (location, "development"),
+        DefaultRole::None,
+    )
+    .await
+    .expect("node states");
+    serde_json::from_slice::<NodeStatesRecord>(&states.body)
+        .expect("node states JSON")
+        .states
+}
+
 pub(crate) async fn node_status_reads(
     store: &ControlStore,
     credentials: (&AuditContext, Uuid),
@@ -101,6 +124,18 @@ pub(crate) async fn node_status_reads(
             "planner_identity":{"local_hash":data["model_local_hash"]},"deps":["source:raw_orders"]}),
         raw_sql: None, compiled_sql: None, python_source: None,
     });
+    input.nodes.insert(
+        "source:raw_orders".into(),
+        SnapshotNode {
+            kind: "source".into(),
+            definition: json!({"name":"raw_orders","database":null,"schema":"main","table":"raw_orders",
+                "columns":[{"name":"order_id","type":"INTEGER","description":"One order"},{"name":"note","type":null,"description":null}],
+                "entry":{"freshness":{"strategy":"max_column","age_policy":{"warn_after":"1h","error_after":null}}}}),
+            raw_sql: None,
+            compiled_sql: None,
+            python_source: None,
+        },
+    );
     input.nodes.insert(
         AUDIT_ON_COLON_COLUMN.into(),
         SnapshotNode {
@@ -196,6 +231,12 @@ pub(crate) async fn node_status_reads(
     ingest_source_freshness(store, (location, "development"), &freshness)
         .await
         .expect("source observation");
+    assert_eq!(
+        json!(node_states(store, credentials, location).await["source:raw_orders"].source_freshness),
+        json!({"status": null, "loaded_at": null, "checked_at": data["freshness"]["observed_at"],
+            "warn_after_seconds": 3600, "error_after_seconds": null}),
+        "a source's state carries its newest observation; an integer version has no load time to judge"
+    );
     let after = json!(
         read_person_node_status(
             store,
