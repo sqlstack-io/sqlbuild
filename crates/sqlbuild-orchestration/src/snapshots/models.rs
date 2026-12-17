@@ -378,6 +378,23 @@ pub struct EffectiveWarehouse {
 pub struct PublishedChange {
     pub change_kind: String,
     pub subject_key: String,
+    /// A changed node whose source text is the same and whose compiled SQL differs, as through a macro or variable.
+    #[serde(default)]
+    pub compiled_only: bool,
+    /// What changed in a changed node's own source or config, such as `SQL and config changed`; absent when neither did.
+    #[serde(default)]
+    pub detail: Option<String>,
+    /// A changed node's columns added, removed or retyped since the previous publication, as its definition lists them.
+    #[serde(default)]
+    pub columns: Vec<ColumnChange>,
+}
+
+/// One column of a changed node: `added`, `removed` or `changed`, with its type or its type change as `detail`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ColumnChange {
+    pub name: String,
+    pub change_kind: String,
+    pub detail: String,
 }
 
 /// The project's variables on a target, as the Plan page offers them after `--vars`.
