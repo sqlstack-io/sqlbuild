@@ -162,3 +162,7 @@ pub const CLICKHOUSE_BLOCK_MOVED_HELP: &str = "table layout moved into a per-war
      clickhouse (engine '...', order_by [...]) in the MODEL header";
 /// The plan note code naming which of a model's table layout blocks the target applies.
 pub const TABLE_LAYOUT_NOTE_CODE: &str = "TABLE_LAYOUT_BLOCKS";
+/// The plan warning code of a future cursor end the planner capped.
+pub const FUTURE_CURSOR_CAPPED_CODE: &str = "FUTURE_CURSOR_CAPPED";
+/// The plan warning code of an automatic start the planner capped.
+pub const AUTOMATIC_START_CAPPED_CODE: &str = "AUTOMATIC_START_CAPPED";

@@ -30,6 +30,7 @@ const REPLAY_ON_CHANGE_KEY: &str = "replay_on_change";
 const CURSOR_SAFETY_DURATION_KEYS: [&str; 2] =
     ["cursor_start_max_ahead", "cursor_future_max_distance"];
 const CURSOR_SAFETY_ACTION_KEYS: [&str; 2] = ["cursor_start_max_action", "cursor_future_action"];
+const CURSOR_SAFETY_WARN_KEYS: [&str; 2] = ["cursor_start_warn_after", "cursor_future_warn_after"];
 
 /// The incremental config values `_resolve_incremental_config_values` reads, in its order.
 pub(crate) struct IncrementalValues<N> {
@@ -329,7 +330,8 @@ fn check_cursor_safety<N: AuthoredNode>(
 ) -> Check {
     if values.cursor.is_none()
         && (config.first_present(&CURSOR_SAFETY_DURATION_KEYS).is_some()
-            || config.first_present(&CURSOR_SAFETY_ACTION_KEYS).is_some())
+            || config.first_present(&CURSOR_SAFETY_ACTION_KEYS).is_some()
+            || config.first_present(&CURSOR_SAFETY_WARN_KEYS).is_some())
     {
         return Err(config.error("cursor safety overrides require cursor"));
     }
@@ -338,6 +340,14 @@ fn check_cursor_safety<N: AuthoredNode>(
             && !safety_duration_check(config, key, value)?
         {
             return Err(config.error(format!("{key} must be a duration or 'disabled'")));
+        }
+    }
+    for key in CURSOR_SAFETY_WARN_KEYS {
+        if let Some(value) = config.get(key)
+            && (!safety_duration_check(config, key, value)?
+                || value.is_text(CURSOR_POLICY_DISABLED))
+        {
+            return Err(config.error(format!("{key} must be a duration like 0d, 7d, 12h, or 1mo")));
         }
     }
     for key in CURSOR_SAFETY_ACTION_KEYS {

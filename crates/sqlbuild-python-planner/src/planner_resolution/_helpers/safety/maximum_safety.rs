@@ -151,6 +151,19 @@ pub(crate) fn apply_maximum_start_policy<'py>(
     } else {
         native_field(&bounds, "start")?
     };
+    // Within `warn_after` of the invocation, the cap still applies but is reported as a note.
+    let warn_after = native_field(&config, "warn_after")?;
+    let warns = if warn_after.is_none() {
+        true
+    } else {
+        let warn_horizon = crate::planner_resolution::_helpers::cursor::cursor_safety::horizon(
+            &session,
+            &physical,
+            (&clock, &grain),
+            &safety_duration(&warn_after, false)?,
+        )?;
+        session.checked(compare(&bucket, &warn_horizon, &session))? == Ordering::Greater
+    };
     let relation = native_field(&snapshot, "target_relation")?;
     let column = native_field(&snapshot, "destination_cursor_column")?;
     let evidence = new_record_with(
@@ -189,6 +202,8 @@ pub(crate) fn apply_maximum_start_policy<'py>(
                     string(py, "")
                 },
             ),
+            ("warn_after", warn_after),
+            ("warns", warns.into_pyobject(py)?.to_owned().into_any()),
         ],
     )?;
     let error = |non_idempotent: bool| -> PyResult<Bound<'py, PyAny>> {
