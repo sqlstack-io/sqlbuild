@@ -126,6 +126,20 @@ describe('warning summaries', () => {
 		]);
 		expect(groups(paged([{ ...differing, summary: undefined }]))).toEqual([[differing.template, 3, 0]]);
 	});
+
+	it('list info items as notes, outside the warning count', () => {
+		const plan: PlanDocument = {
+			...empty,
+			warnings: [
+				{ severity: 'warning', message: 'stg_orders drops column legacy_id' },
+				{ severity: 'info', message: 'fct_orders uses table layout block daily' },
+				{ severity: 'info', message: 'fct_payments uses table layout block daily' }
+			]
+		};
+		const counts = Object.fromEntries(planGroups(plan).map((g) => [g.key, [g.count, g.warningGroups?.flatMap((w) => w.warnings.map((x) => x.message))]]));
+		expect(counts.warnings).toEqual([1, ['stg_orders drops column legacy_id']]);
+		expect(counts.notes).toEqual([2, ['fct_orders uses table layout block daily', 'fct_payments uses table layout block daily']]);
+	});
 });
 
 describe('the plan index', () => {

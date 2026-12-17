@@ -1832,7 +1832,10 @@ pub enum PlanRowSection {
     HeldBack,
     /// `--changed` nodes that run only when something they read changed.
     Unchanged,
+    /// Plan warnings of `warning` or `error` severity.
     Warnings,
+    /// Plan warnings of `info` severity, which inform rather than warn.
+    Notes,
 }
 
 /// One page of a section's rows whose name contains `name`, ignoring case; `offset` defaults to 0 and `limit` to the cap.

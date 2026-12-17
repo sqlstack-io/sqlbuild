@@ -465,6 +465,14 @@ describe('planResultOf', () => {
 		expect(result.plan?.models[0]?.name ?? null).toBe(expected.plan);
 		if (result.plan) expect(result.plan.warnings).toEqual([]);
 	});
+
+	it("keeps a server summary's warning and note groups apart", () => {
+		const warning_groups = [{ template: 'stg_orders drops column …', count: 1, subject: null }];
+		const note_groups = [{ template: 'uses table layout block …', count: 2, subject: null }];
+		const document = { selected_count: 0, models: [], sections: [{ section: 'warnings', total: 1, notes: [] }, { section: 'notes', total: 2, notes: [] }], migration_steps: 0, warning_groups, note_groups };
+		const { plan } = planResultOf({ kind: 'plan', document } as never);
+		expect([plan?.warning_groups, plan?.note_groups]).toEqual([warning_groups, note_groups]);
+	});
 });
 
 describe('planResultOf for a replaced plan', () => {
