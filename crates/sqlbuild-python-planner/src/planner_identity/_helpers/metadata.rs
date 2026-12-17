@@ -77,7 +77,7 @@ fn version_identity_config<'py>(
     if let Ok(values) = config_values.cast::<PyDict>() {
         for (key, value) in values.iter() {
             if let Ok(text) = key.cast::<PyString>()
-                && is_version_identity_key(text.to_str()?)
+                && text.to_str().is_ok_and(is_version_identity_key)
             {
                 identity.set_item(key, value)?;
             }

@@ -83,6 +83,16 @@ UNCOMMON_IDENTITY: str = (
             expected_identity=UNCOMMON_IDENTITY,
         ),
         PersistedIdentityTestCase(
+            description="version identity metadata skipping an unencodable config key",
+            build=lambda _: build_version_identity_metadata_json(
+                model_name="orders", config_values={"materialized": "table", "\ud800": 1}
+            ),
+            expected_identity=(
+                '{"config":{"materialized":"table"},"execution_signature":{},'
+                '"local_function_hashes":{},"model_name":"orders"}'
+            ),
+        ),
+        PersistedIdentityTestCase(
             description="declared columns hash",
             build=lambda _: declared_columns_hash(model=build_contract_model()),
             expected_identity="fd43639fd4c7a585e25ad4bc134d59e890cb81f34f87c7083bfbb83a7c5a45c9",
