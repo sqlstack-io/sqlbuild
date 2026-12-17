@@ -303,7 +303,6 @@ class SqlServerAdapter(
             ) from error
 
         default_index: str = table_index(config)
-        # A host that already uses the driver owns its process-wide pooling policy.
         if not PoolingManager.is_initialized():
             mssql_python.pooling(enabled=False)
         host: str = str(config.get("host", config.get("server", "localhost")))

@@ -29,7 +29,6 @@ class _SqlServerConnection:
             self._running.add(cursor)
         try:
             cursor.execute(sql)
-            # SQL Server can deliver a batch error after an update count.
             while cursor.description is None and cursor.nextset():
                 pass
         finally:
