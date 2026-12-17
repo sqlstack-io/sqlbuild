@@ -11,8 +11,6 @@ use crate::build_progress::models::{PhaseProgress, PhaseRecorder, TransientStatu
 #[derive(Debug)]
 pub struct PythonEntry(pub fn(&Bound<'_, PyModule>) -> PyResult<()>);
 
-inventory::collect!(PythonEntry);
-
 /// Keyword arguments of one call, each required.
 #[derive(Debug)]
 pub struct Request<'a, 'py> {

@@ -18,6 +18,15 @@ use sqlbuild_python_project::relation_naming::main::fitted_logical_name::fitted_
 
 const SCENARIO_ARTIFACT_LABEL: &str = "Scenario artifact";
 
+const BUILD_SCENARIO_HASH_INDEX_OPTIONS: (&[&str], &[&str]) = (
+    &["project_name", "scenarios"],
+    &["run_namespace", "prefix_length"],
+);
+const BUILD_SCENARIO_RELATION_MAP_OPTIONS: (&[&str], &[&str]) = (
+    &["scenario_name", "hash_prefix", "artifacts"],
+    &["identifier_limit", "normalize_identifier"],
+);
+
 #[pyfunction]
 #[pyo3(signature = (**kwargs))]
 pub(crate) fn compute_scenario_hash_prefix(
@@ -64,11 +73,6 @@ fn compute_prefix(
         usize::try_from(prefix_length).unwrap_or(usize::MAX),
     ))
 }
-
-const BUILD_SCENARIO_HASH_INDEX_OPTIONS: (&[&str], &[&str]) = (
-    &["project_name", "scenarios"],
-    &["run_namespace", "prefix_length"],
-);
 
 #[python_entry("build_scenario_hash_index", keywords = BUILD_SCENARIO_HASH_INDEX_OPTIONS)]
 pub(crate) fn build_scenario_hash_index<'py>(
@@ -174,11 +178,6 @@ pub(crate) fn parse_scenario_artifact_physical_name<'py>(
         ],
     )
 }
-
-const BUILD_SCENARIO_RELATION_MAP_OPTIONS: (&[&str], &[&str]) = (
-    &["scenario_name", "hash_prefix", "artifacts"],
-    &["identifier_limit", "normalize_identifier"],
-);
 
 #[python_entry("build_scenario_relation_map", keywords = BUILD_SCENARIO_RELATION_MAP_OPTIONS)]
 pub(crate) fn build_scenario_relation_map<'py>(

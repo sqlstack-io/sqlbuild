@@ -100,10 +100,7 @@ pub(crate) fn entry_function(
     })
 }
 
-/// The argument for the parameter `pattern: ty`. The reader itself and `Python` pass through;
-/// `Bound` and `bool` parameters read the keyword of their name (a leading `_` dropped), casting a
-/// `Bound` of another type than `PyAny`; tuples read each of their names; any other type `T` reads
-/// itself with `T::read(&keywords)`.
+/// The argument the entry passes for the parameter `pattern: ty`, read by its name or type.
 fn argument(
     pattern: &Pat,
     ty: &Type,

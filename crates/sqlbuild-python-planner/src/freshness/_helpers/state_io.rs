@@ -31,6 +31,18 @@ use sqlbuild_state::state_tables::models::TableColumn;
 
 const MISSING_SCHEMA_MESSAGE: &str = "source freshness table requires a target schema";
 
+const WRITE_SOURCE_FRESHNESS_RECORDS_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "connection",
+        "execute",
+        "database",
+        "schema",
+        "records",
+        "renderers",
+    ],
+    &[],
+);
+
 /// The qualified state table name the adapter renders for one target schema.
 pub(crate) fn qualified_table_name(
     render_qualified_name: &Bound<'_, PyAny>,
@@ -228,18 +240,6 @@ fn execute_sql(
     call_with(execute, &[("connection", connection.clone()), ("sql", sql)])?;
     Ok(())
 }
-
-const WRITE_SOURCE_FRESHNESS_RECORDS_OPTIONS: (&[&str], &[&str]) = (
-    &[
-        "connection",
-        "execute",
-        "database",
-        "schema",
-        "records",
-        "renderers",
-    ],
-    &[],
-);
 
 /// Append source freshness rows, creating the table once if needed.
 #[python_entry("write_source_freshness_records", keywords = WRITE_SOURCE_FRESHNESS_RECORDS_OPTIONS)]

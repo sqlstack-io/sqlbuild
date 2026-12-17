@@ -14,8 +14,8 @@ use crate::bindings::_helpers::{
 use sqlbuild_python_base::boundary::main::register_expected_errors::register_expected_errors;
 use sqlbuild_python_base::boundary::main::register_native_compiler_error::register_native_compiler_error;
 use sqlbuild_python_base::boundary::main::register_oracles::register_oracles;
-use sqlbuild_python_base::boundary::main::register_python_entries::register_python_entries;
 use sqlbuild_python_base::records::main::registry::capture::capture;
+use sqlbuild_python_base::records::main::registry::register_python_entries::register_python_entries;
 use sqlbuild_python_base::records::main::registry::register_records::register_records;
 use sqlbuild_python_base::records::main::registry::verify_attributes::verify_attributes;
 use sqlbuild_python_base::records::main::registry::verify_tables::verify_tables;
@@ -36,7 +36,6 @@ pub fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     )?;
     verify_tables()?;
     capture(module)?;
-    register_python_entries(module)?;
     native_host::registration::register(module)?;
     rules::registration::register(module)?;
     cli::registration::register(module)?;
@@ -57,6 +56,7 @@ pub fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
 }
 
 fn register_project_stages(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    register_python_entries(module)?;
     register_native_compiler_error(module)?;
     module.add_class::<ProjectCatalog>()?;
     module.add_class::<CompactAnalysisJob>()?;

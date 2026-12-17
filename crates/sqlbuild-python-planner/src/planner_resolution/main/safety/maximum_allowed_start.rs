@@ -3,21 +3,12 @@
 use crate::planner_resolution::_helpers::cursor::cursor_bounds::required_scalar;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::{horizon, safety_duration};
 use crate::planner_resolution::_helpers::references::values::string;
+use crate::planner_resolution::constants::MAXIMUM_ALLOWED_START_OPTIONS;
 use pyo3::prelude::PyAny;
 use pyo3::prelude::{Bound, PyResult, Python};
 use sqlbuild_cursor::algebra::main::render::render;
 use sqlbuild_python_base::python_entry;
 use sqlbuild_python_front::cursor::models::CursorSession;
-
-const MAXIMUM_ALLOWED_START_OPTIONS: (&[&str], &[&str]) = (
-    &[
-        "discovered_value",
-        "cursor_grain",
-        "invocation_time",
-        "max_ahead",
-    ],
-    &[],
-);
 
 #[python_entry("maximum_allowed_start", keywords = MAXIMUM_ALLOWED_START_OPTIONS)]
 pub fn maximum_allowed_start<'py>(

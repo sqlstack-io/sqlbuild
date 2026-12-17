@@ -39,3 +39,18 @@ pub(crate) const PYTHON_FUNCTION_LANGUAGE: &str = "python";
 
 /// The clone phase that plans entries from the compiled projects.
 pub const PLANNING_PHASE: &str = "planning";
+
+/// The keywords the `plan_model` entry requires and accepts.
+pub(crate) const PLAN_MODEL_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "model",
+        "snapshot",
+        "dialect",
+        "context",
+        "sql_analysis_enabled",
+        "query_change_tracking",
+        "full_refresh",
+        "cursor_overrides",
+    ],
+    &["external_sql_reference_resolver"],
+);

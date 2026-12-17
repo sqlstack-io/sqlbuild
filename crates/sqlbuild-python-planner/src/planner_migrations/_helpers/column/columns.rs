@@ -16,6 +16,27 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 
+const IDENTICAL_RENAMES_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "previous",
+        "current",
+        "excluded",
+        "declared",
+        "input_columns",
+    ],
+    &[],
+);
+const RENAME_HINTS_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "model_name",
+        "previous",
+        "current",
+        "excluded",
+        "live_columns",
+    ],
+    &[],
+);
+
 fn projections(shape: &Bound<'_, PyAny>) -> PyResult<Vec<Projection>> {
     let mut result: Vec<Projection> = Vec::new();
     for item in native_field(shape, "projections")?.try_iter()? {
@@ -29,17 +50,6 @@ fn projections(shape: &Bound<'_, PyAny>) -> PyResult<Vec<Projection>> {
     }
     Ok(result)
 }
-
-const IDENTICAL_RENAMES_OPTIONS: (&[&str], &[&str]) = (
-    &[
-        "previous",
-        "current",
-        "excluded",
-        "declared",
-        "input_columns",
-    ],
-    &[],
-);
 
 /// Unique automatic column renames whose full query change is explained.
 #[python_entry("identical_renames", keywords = IDENTICAL_RENAMES_OPTIONS)]
@@ -79,17 +89,6 @@ pub(crate) fn identical_renames<'py>(
         )?,
     )
 }
-
-const RENAME_HINTS_OPTIONS: (&[&str], &[&str]) = (
-    &[
-        "model_name",
-        "previous",
-        "current",
-        "excluded",
-        "live_columns",
-    ],
-    &[],
-);
 
 /// Explicit migration hints for newly added columns resembling removed live columns.
 #[python_entry("rename_hints", keywords = RENAME_HINTS_OPTIONS)]

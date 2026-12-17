@@ -54,7 +54,7 @@ const OPTIONS: (&[&str], &[&str]) = (
 fn environment<'py>(args: &KeywordArguments<'py>) -> PyResult<Bound<'py, PyAny>> {
     plan_environment(
         native_field(&args.value("request")?, "project_dir")?,
-        args.value("invocation")?.getattr("discovered_inputs")?,
+        native_field(&args.value("invocation")?, "discovered_inputs")?,
         &args.value("compiled")?,
     )
 }
@@ -303,7 +303,7 @@ pub(crate) fn require_audit_history_place<'py>(
     let adapter: Bound<'py, PyAny> = native_field(compiled, "adapter")?;
     let connection: Bound<'py, PyAny> = connection_config(&plan_environment(
         native_field(request, "project_dir")?,
-        invocation.getattr("discovered_inputs")?,
+        native_field(invocation, "discovered_inputs")?,
         compiled,
     )?)?;
     project_target_settings(

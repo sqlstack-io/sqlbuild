@@ -10,7 +10,6 @@ pub mod query_columns_error;
 pub mod register_fixture_columns;
 pub mod register_query_columns;
 pub mod register_session;
-pub mod register_stage_functions;
 pub mod return_types;
 pub mod shape_rows;
 pub mod start_model_analysis_session;

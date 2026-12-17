@@ -5,8 +5,7 @@ use pyo3::prelude::{Bound, PyAny, PyResult};
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::records::types::RecordId;
 
-/// `value`, a `class` record or its native view, with the fields `changes`; a native view shares
-/// its owner's models and model inputs.
+/// `value`, a `class` record or its native view, with the fields `changes`.
 pub fn record_with<'py>(
     value: &Bound<'py, PyAny>,
     class: RecordId,

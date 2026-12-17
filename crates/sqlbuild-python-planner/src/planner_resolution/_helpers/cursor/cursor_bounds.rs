@@ -22,6 +22,32 @@ use sqlbuild_python_front::cursor::main::conversion::algebra_error::algebra_erro
 use sqlbuild_python_front::cursor::main::scalars::try_parse::try_parse;
 use sqlbuild_python_front::cursor::models::CursorSession;
 
+const APPLY_TYPED_CURSOR_REPLAY_POLICY_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "start",
+        "end",
+        "cursor_start",
+        "cursor_type",
+        "lookback",
+        "backfill_duration",
+        "has_start_override",
+    ],
+    &[],
+);
+const COMPUTE_CURSOR_BOUNDS_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "cursor_snapshot",
+        "cursor_type",
+        "cursor_start",
+        "lookback",
+        "backfill_duration",
+        "start_cursor_override",
+        "end_cursor_override",
+        "is_microbatch",
+    ],
+    &["cursor_grain", "maximum_start_policy"],
+);
+
 pub(crate) fn optional_scalar<'py>(
     session: &CursorSession<'py>,
     value: &Bound<'py, PyAny>,
@@ -151,19 +177,6 @@ impl ReplayInputs {
     }
 }
 
-const APPLY_TYPED_CURSOR_REPLAY_POLICY_OPTIONS: (&[&str], &[&str]) = (
-    &[
-        "start",
-        "end",
-        "cursor_start",
-        "cursor_type",
-        "lookback",
-        "backfill_duration",
-        "has_start_override",
-    ],
-    &[],
-);
-
 #[python_entry("apply_typed_cursor_replay_policy", keywords = APPLY_TYPED_CURSOR_REPLAY_POLICY_OPTIONS)]
 pub(crate) fn apply_typed_cursor_replay_policy_keywords<'py>(
     args: KeywordArguments<'py>,
@@ -213,20 +226,6 @@ pub(crate) fn required_scalar<'py>(
     };
     session.scalar(&value)
 }
-
-const COMPUTE_CURSOR_BOUNDS_OPTIONS: (&[&str], &[&str]) = (
-    &[
-        "cursor_snapshot",
-        "cursor_type",
-        "cursor_start",
-        "lookback",
-        "backfill_duration",
-        "start_cursor_override",
-        "end_cursor_override",
-        "is_microbatch",
-    ],
-    &["cursor_grain", "maximum_start_policy"],
-);
 
 /// The cursor bounds of one snapshot under its replay settings and the start and end overrides (None when not given), or None when the snapshot has no watermarks.
 #[python_entry("compute_cursor_bounds", keywords = COMPUTE_CURSOR_BOUNDS_OPTIONS)]

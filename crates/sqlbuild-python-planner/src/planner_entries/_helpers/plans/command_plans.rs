@@ -5,6 +5,7 @@ use crate::planner_entries::_helpers::entries::values::{none, planner_model, pla
 use crate::planner_entries::_helpers::plans::plan_output::{
     function_entry, selected_test_entries, test_selected,
 };
+use crate::planner_entries::main::plans::resolve_static_relation_context::static_relation_context;
 use crate::planner_identity::main::build_compiled_function_fingerprint_sql::build_compiled_function_fingerprint_sql;
 use crate::planner_identity::main::build_seed_identity::build_seed_identity;
 use crate::planner_strategy::main::model_entries::extract_seed_columns::extract_seed_columns;
@@ -38,6 +39,11 @@ pub(crate) struct StaticPlanParts<'py> {
     pub(crate) execution_order: Option<Bound<'py, PyAny>>,
     pub(crate) fields: Vec<(&'static str, Bound<'py, PyAny>)>,
 }
+
+const BUILD_TEST_COMMAND_PLAN_OPTIONS: (&[&str], &[&str]) = (
+    &["project", "dialect", "scope", "relations"],
+    &["case_name"],
+);
 
 pub(crate) fn base_plan_output<'py>(
     project: &Bound<'py, PyAny>,
@@ -400,4 +406,50 @@ pub(crate) fn read_selected_seed_fingerprints<'py>(
         }
     }
     Ok(fingerprints)
+}
+
+/// Project selected SQL tests from canonical static state.
+#[python_entry("build_test_command_plan", keywords = BUILD_TEST_COMMAND_PLAN_OPTIONS)]
+fn build_test_command_plan_keywords<'py>(
+    args: KeywordArguments<'py>,
+) -> pyo3::PyResult<pyo3::Bound<'py, pyo3::PyAny>> {
+    build_test_command_plan(
+        (&args.value("project")?, &args.value("dialect")?),
+        (&args.value("scope")?, &args.value("relations")?),
+        &args.value("case_name")?,
+    )
+}
+
+/// Resolve canonical locations and source routing without warehouse inventory.
+#[python_entry]
+#[pyfunction]
+#[pyo3(signature = (**kwargs))]
+fn resolve_static_relation_context<'py>(
+    py: Python<'py>,
+    kwargs: Option<Bound<'py, PyDict>>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let args = KeywordArguments::read(
+        py,
+        "resolve_static_relation_context",
+        kwargs,
+        (
+            &["project", "dialect", "scope"],
+            &[
+                "deferral",
+                "project_config",
+                "local_config",
+                "relation_keys",
+            ],
+        ),
+    )?;
+    static_relation_context(
+        (
+            args.value("project")?,
+            Dialect::passed(args.value("dialect")?)?,
+            args.value("scope")?,
+        ),
+        args.value("deferral")?,
+        (args.value("project_config")?, args.value("local_config")?),
+        args.value("relation_keys")?,
+    )
 }

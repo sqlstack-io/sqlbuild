@@ -48,6 +48,8 @@ use crate::rules::models::LintViolationRow;
 use crate::rules::models::PreparedSqlLint;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
+use sqlbuild_python_base::boundary::models::Request;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field;
@@ -742,4 +744,15 @@ fn lint_finding(
         affected_rules: Vec::new(),
         fixable,
     }
+}
+
+/// Run the planned SQL rules on the caller while built-in rules evaluate natively.
+#[python_entry("run_planned_sql_rules", request)]
+fn run_planned_sql_rules_keywords<'py>(options: Request<'_, 'py>) -> PyResult<Bound<'py, PyAny>> {
+    let plan: Bound<'py, PyAny> = options.get("plan")?;
+    let graph: Bound<'py, PyAny> = options.get("graph")?;
+    let dialect: Bound<'py, PyAny> = options.get("dialect")?;
+    let early_lint: Bound<'py, PyAny> = options.get("early_lint")?;
+    let discovered_inputs: Bound<'py, PyAny> = options.get("discovered_inputs")?;
+    run_planned_sql_rules((&plan, &graph), (&discovered_inputs, &dialect, &early_lint))
 }

@@ -28,6 +28,7 @@ use crate::result_output::_helpers::results::checks::scenario_result;
 use crate::result_output::_helpers::results::checks::sql_test_checks;
 use crate::result_output::_helpers::results::projection::Projection;
 use crate::result_output::_helpers::results::projection::rounded;
+use crate::result_output::main::results::format_build_execution_json::format_build_execution_json;
 use crate::result_output::models::BuildJsonOptions;
 use sqlbuild_core::build_progress::main::unreconciled_retention_warning::unreconciled_retention_warning;
 use sqlbuild_core::build_progress::main::unrecorded_fingerprints_warning::unrecorded_fingerprints_warning;
@@ -261,8 +262,7 @@ fn format_degradable_build_execution_json(arguments: KeywordArguments<'_>) -> Py
     )
 }
 
-/// The build document for `result` and the options and inputs in `arguments`, or a minimal
-/// degraded document.
+/// The build document for `result` and the `arguments` options, or a minimal degraded one.
 pub(crate) fn degradable_build_json<'py>(
     arguments: &KeywordArguments<'py>,
     result: &BuildExecutionResult<Bound<'py, PyAny>>,
@@ -608,4 +608,12 @@ fn degraded_document(
         ],
     )?;
     Ok(indented_json(payload.as_any())? + "\n")
+}
+
+/// Python entry for `format_build_execution_json`.
+#[python_entry("format_build_execution_json", keywords = BUILD_OPTIONS)]
+fn format_build_execution_json_keywords<'py>(arguments: KeywordArguments<'py>) -> PyResult<String> {
+    let result = BuildExecutionResult::read(&arguments.value("result")?)?;
+    let (options, inputs) = read_build_json(&arguments)?;
+    format_build_execution_json(&result, &options, inputs)
 }

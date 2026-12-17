@@ -23,10 +23,12 @@ use crate::analysis_session::_helpers::session::ContractRow;
 use crate::analysis_session::_helpers::session::ExpressionShapesRow;
 use crate::analysis_session::_helpers::session::PivotModelRow;
 use crate::analysis_session::_helpers::session::infer_expression_source_shapes;
+use crate::analysis_session::main::infer_native_query_columns::infer_native_query_columns;
 use crate::analysis_session::models::FamilyRow;
 use crate::analysis_session::models::NativeModelAnalysisSession;
 use crate::analysis_session::models::PivotRequestRow;
 use crate::analysis_session::types::ColumnsRow;
+use sqlbuild_python_base::boundary::models::Request;
 use sqlbuild_python_base::compile_driver::constants::EXPRESSION_SHAPE_BATCHES;
 use sqlbuild_python_base::compile_driver::constants::EXPRESSION_SHAPES_INFERRED;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
@@ -288,4 +290,20 @@ impl OrderedDict for Pairs {
         }
         Ok(dict.into_any())
     }
+}
+
+/// Each query's columns as `NativeQueryColumns`; a native internal failure raises.
+#[python_entry("infer_native_query_columns", request)]
+fn infer_native_query_columns_keywords<'py>(
+    request: Request<'_, 'py>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let empty: Bound<'py, PyAny> = PyDict::new(request.py()).into_any();
+    let types: Bound<'py, PyAny> = or_empty(request.optional("column_types_by_table")?, &empty)?;
+    let nullability: Bound<'py, PyAny> =
+        or_empty(request.optional("column_nullability_by_table")?, &empty)?;
+    infer_native_query_columns(
+        &request.get("queries")?,
+        &request.get("profile")?,
+        (&types, &nullability),
+    )
 }

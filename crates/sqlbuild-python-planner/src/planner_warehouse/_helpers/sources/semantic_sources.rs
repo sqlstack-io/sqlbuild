@@ -22,6 +22,17 @@ use std::collections::BTreeSet;
 
 const SQL_ANALYSIS_KEY: &str = "sql_analysis";
 
+const GET_SEMANTIC_SOURCE_COLUMNS_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "project",
+        "reads",
+        "source_read_map",
+        "columns",
+        "selected_keys",
+    ],
+    &[],
+);
+
 fn casefold(value: &Bound<'_, PyAny>) -> PyResult<String> {
     value.call_method0("casefold")?.extract()
 }
@@ -141,17 +152,6 @@ pub(crate) fn list_source_candidates<'py>(
     let entries: Vec<Bound<'py, PyAny>> = entries.try_iter()?.collect::<PyResult<_>>()?;
     tuple(reads.py(), source_candidates(reads, database, &entries)?)
 }
-
-const GET_SEMANTIC_SOURCE_COLUMNS_OPTIONS: (&[&str], &[&str]) = (
-    &[
-        "project",
-        "reads",
-        "source_read_map",
-        "columns",
-        "selected_keys",
-    ],
-    &[],
-);
 
 /// Reuse collected columns and inspect only selected, unresolved table sources.
 #[python_entry("get_semantic_source_columns", keywords = GET_SEMANTIC_SOURCE_COLUMNS_OPTIONS)]

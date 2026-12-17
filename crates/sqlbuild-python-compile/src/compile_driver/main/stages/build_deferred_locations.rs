@@ -2,22 +2,11 @@
 
 use crate::compile_driver::_helpers::stages::deferral::DeferredNaming;
 use crate::compile_driver::_helpers::stages::deferral::deferred_locations;
+use crate::compile_driver::constants::BUILD_DEFERRED_LOCATIONS_OPTIONS;
 use pyo3::prelude::PyAny;
 use pyo3::prelude::{Bound, PyResult};
 use pyo3::types::PyDict;
 use sqlbuild_python_base::python_entry;
-
-const BUILD_DEFERRED_LOCATIONS_OPTIONS: (&[&str], &[&str]) = (
-    &[
-        "project",
-        "deferred_target_config",
-        "effective_vars",
-        "default_schema",
-        "default_database",
-        "render_qualified_name",
-    ],
-    &[],
-);
 
 /// Build physical locations for all models and seeds under a deferred target.
 #[python_entry("build_deferred_locations", keywords = BUILD_DEFERRED_LOCATIONS_OPTIONS)]

@@ -220,7 +220,7 @@ fn execute_dbt_interop_from_project(request: &Bound<'_, PyAny>) -> PyResult<i64>
     }
     let connection = connection_config(&plan_environment(
         native_field(&request, "project_dir")?,
-        invocation.getattr("discovered_inputs")?,
+        native_field(&invocation, "discovered_inputs")?,
         &compiled,
     )?)?;
     let result = run_dbt_sqlbuild_work((&request, &invocation), (&compiled, &connection), &output)?;

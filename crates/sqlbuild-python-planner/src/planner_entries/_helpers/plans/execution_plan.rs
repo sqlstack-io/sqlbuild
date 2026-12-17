@@ -19,6 +19,7 @@ use crate::planner_changes::main::detect_changes::detect_changes;
 use crate::planner_changes::main::resolve_model_actions::resolve_model_actions;
 use crate::planner_entries::_helpers::entries::values::{native, replaced};
 use crate::planner_entries::_helpers::plans::test_planning::SqlTestPlanning;
+use crate::planner_entries::main::plans::build_execution_plan::build_execution_plan;
 use crate::planner_phases::main::inputs::class_field::class_field;
 use crate::planner_phases::main::inputs::gather_planner_warehouse_state::gather_planner_warehouse_state;
 use crate::planner_phases::main::inputs::warehouse_field::warehouse_field;
@@ -45,13 +46,34 @@ use crate::planner_warehouse::main::sources::build_planner_source_freshness_resu
 use crate::planner_warehouse::models::PlannerReads;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::PyDict;
+use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::models::Dialect;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_project::planner_scope::main::resolve_planner_scopes::resolve_planner_scopes;
 use sqlbuild_python_project::planner_scope::main::scope_data::scope_data;
 use sqlbuild_python_project::planner_scope::models::PlannerScopeResolution;
 use std::time::Instant;
+
+const BUILD_EXECUTION_PLAN_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "project",
+        "dialect",
+        "reads",
+        "selection",
+        "overrides",
+        "deferral",
+        "policies",
+    ],
+    &[
+        "on_progress",
+        "project_config",
+        "local_config",
+        "node_results_locations",
+        "own_tables_location",
+    ],
+);
 
 /// Selected scopes, and the overrides with cursor overrides typed for the selected models.
 pub(crate) fn scopes_and_cursor_overrides<'py>(
@@ -250,4 +272,30 @@ pub(crate) fn planned_output<'py>(
         ),))?;
     }
     Ok(plan_output)
+}
+
+/// Python entry for `build_execution_plan`.
+#[python_entry("build_execution_plan", keywords = BUILD_EXECUTION_PLAN_OPTIONS)]
+fn build_execution_plan_keywords<'py>(args: KeywordArguments<'py>) -> PyResult<Bound<'py, PyAny>> {
+    build_execution_plan(
+        (
+            &args.value("project")?,
+            &Dialect::passed(args.value("dialect")?)?,
+            &PlannerReads::passed(args.value("reads")?)?,
+        ),
+        (
+            &args.value("selection")?,
+            &args.value("overrides")?,
+            &args.value("policies")?,
+        ),
+        (
+            &args.value("deferral")?,
+            &args.value("on_progress")?,
+            (&args.value("project_config")?, &args.value("local_config")?),
+        ),
+        (
+            args.value("node_results_locations")?.extract()?,
+            args.value("own_tables_location")?.extract()?,
+        ),
+    )
 }

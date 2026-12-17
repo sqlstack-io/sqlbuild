@@ -1,6 +1,7 @@
 //! Register the discovery functions and classes.
 
 use crate::compile_driver::_helpers::stages::discovery::build_discovered_project_inputs;
+use crate::compile_driver::constants::DISCOVER_PROJECT_INPUTS_OPTIONS;
 use crate::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
 use crate::compile_driver::models::DiscoveryRequest;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult};
@@ -8,15 +9,6 @@ use pyo3::wrap_pyfunction;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::python_entry;
 use sqlbuild_python_front::discovery::models::SecretPolicy;
-
-const DISCOVER_PROJECT_INPUTS_OPTIONS: (&[&str], &[&str]) = (
-    &["project_dir"],
-    &[
-        "sql_analysis_enabled_override",
-        "extract_output_column_locations",
-        "secret_policy",
-    ],
-);
 
 /// Load all raw project inputs from disk before semantic resolution.
 #[python_entry("discover_project_inputs", keywords = DISCOVER_PROJECT_INPUTS_OPTIONS)]

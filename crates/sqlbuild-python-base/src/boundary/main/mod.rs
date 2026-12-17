@@ -14,7 +14,6 @@ pub mod optional_text;
 pub mod register_expected_errors;
 pub mod register_native_compiler_error;
 pub mod register_oracles;
-pub mod register_python_entries;
 pub mod text_item;
 pub mod utf16_units;
 pub mod value_error;
