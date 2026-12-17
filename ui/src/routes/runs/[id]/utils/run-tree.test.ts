@@ -270,12 +270,17 @@ describe('visibleRows', () => {
 
 	it("opens a job of a group run on its worker's Preparing line, whose steps open apart, and leaves it out of a narrowed tree", () => {
 		const part = { start: 0, end: 1, name: 'compile', done: 'compiled', label: 'Compiled project' };
-		const prepared = new Map<string, Preparation>([['big', { start: 0, firstStart: null, ended: false, last: 1, steps: ['Compiled project', 'Connected'], timed: [], parts: [part, { ...part, name: 'connect' }] }]]);
+		const prepared = new Map<string, Preparation>([['big', { start: 0, firstStart: null, ended: false, last: 1, steps: ['Compiled project', 'Connected'], timed: [], parts: [part, { ...part, name: 'connect' }], under: null }]]);
 		const open = new Set(['j:big', 'j:small']);
 		// Only the job that launched has the line; the queued one opens straight on its nodes.
 		expect(labels(visibleRows(tree, view({ open, prepared }))).slice(0, 4)).toEqual(['big_job', '  Preparing', '  core/staging', '  core/marts']);
 		expect(labels(visibleRows(tree, view({ open, prepared }))).slice(-4)).toEqual(['small_job', '  a', '  b', '  c']);
 		expect(labels(visibleRows(tree, view({ open: new Set([...open, prepLineId('big')]), prepared }))).slice(0, 5)).toEqual(['big_job', '  Preparing', '    step 0', '    step 1', '  core/staging']);
+		// A step under way while the job prepares opens as a line after those done; once its nodes start, it's gone.
+		const preparing = (firstStart: number | null) => new Map([['big', { ...prepared.get('big')!, firstStart, under: { start: 1, name: 'inspecting warehouse' } }]]);
+		const opened = new Set([...open, prepLineId('big')]);
+		expect(labels(visibleRows(tree, view({ open: opened, prepared: preparing(null) }))).slice(0, 6)).toEqual(['big_job', '  Preparing', '    step 0', '    step 1', '    step 2', '  core/staging']);
+		expect(labels(visibleRows(tree, view({ open: opened, prepared: preparing(2) }))).slice(0, 5)).toEqual(['big_job', '  Preparing', '    step 0', '    step 1', '  core/staging']);
 		// A closed job draws none of it, and a state or search, which narrow to nodes, leaves it out.
 		expect(labels(visibleRows(tree, view({ prepared })))).toEqual(['big_job', 'small_job']);
 		expect(labels(visibleRows(tree, view({ state: 'failed', prepared })))).toEqual(['big_job', '  core/marts', '    mart_failed']);

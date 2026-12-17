@@ -11,6 +11,8 @@ use crate::compile_driver::models::CompiledProjectRequest;
 use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use sqlbuild_python_base::build_progress::models::PhaseProgress;
+use sqlbuild_python_base::invocation_phases::constants::COMPILED_PHASE;
+use sqlbuild_python_base::invocation_phases::main::start_phase::start_phase;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -44,6 +46,7 @@ pub fn compiled_phase<'py>(
     } else {
         configured
     };
+    start_phase(py, COMPILED_PHASE)?;
     progress(on_progress, PhaseProgress::started(COMPILE_PHASE))?;
     let started: f64 = monotonic(py)?;
     let compiled: PyResult<Bound<'py, PyAny>> = (|| {

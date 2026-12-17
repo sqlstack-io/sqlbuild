@@ -364,6 +364,7 @@ const LEVEL: Record<RunEvent['type'], RunEventLevel> = {
 	node_log: 'info',
 	invocation_started: 'info',
 	invocation_phase: 'info',
+	invocation_phase_started: 'debug',
 	invocation_completed: 'info',
 	invocation_failed: 'error',
 	resource_attempt_started: 'debug',

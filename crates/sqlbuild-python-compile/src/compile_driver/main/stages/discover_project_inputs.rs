@@ -11,6 +11,7 @@ use sqlbuild_python_base::compile_driver::constants::PROJECT_DISCOVERIES;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::invocation_phases::constants::DISCOVERED_PHASE;
 use sqlbuild_python_base::invocation_phases::main::phase_since::phase_since;
+use sqlbuild_python_base::invocation_phases::main::start_phase::start_phase;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
 use std::time::Instant;
 
@@ -20,7 +21,7 @@ pub fn discover_project_inputs<'py>(
     request: &DiscoveryRequest,
 ) -> PyResult<Bound<'py, PyAny>> {
     count_stage(py, PROJECT_DISCOVERIES, 1)?;
-    let started: Instant = Instant::now();
+    let started: Instant = start_phase(py, DISCOVERED_PHASE)?;
     let discovered: Bound<'py, PyAny> = within(&lifecycle(py, "project_discovery")?, |_| {
         let assembled: Bound<'py, PyAny> =
             within(&lifecycle(py, "discovery_project_assembly")?, |_| {

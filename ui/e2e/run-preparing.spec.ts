@@ -139,6 +139,23 @@ for (const width of [1440, 390]) {
 	}
 }
 
+test('a step the worker reported starting and not yet finishing is named as under way, on a line that grows to now', async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 800 });
+	const { fake, member } = server(40_000, 3, false);
+	const [last] = fake.runEvents[member.id].slice(-1) as { occurred_at: string }[];
+	fake.runEvents[member.id].push({ ...last, storage_id: 10, event_id: `${member.id}-started`, occurred_at: new Date(Date.parse(last.occurred_at) + 1_000).toISOString(), event_type: 'invocation_phase_started', phase: 'inspected', duration_ms: null });
+	await open(page, fake, member);
+	const prep = page.getByTestId('tree-preparing');
+	await expect(prep.getByTestId('prep-label')).toHaveText('Preparing · inspecting warehouse…');
+	await prep.getByRole('button', { name: 'Open Preparing' }).click();
+	await expect(page.getByTestId('prep-row').locator('.name')).toHaveText(['discover', 'compile', 'connect', 'inspecting warehouse']);
+	// Under way since its start, about half a minute ago: its bar runs on to now, at the end of the Preparing bar.
+	const [bar, whole] = await Promise.all([page.getByTestId('prep-row').last().locator('.span').boundingBox(), prep.locator('.prep-bar').boundingBox()]);
+	expect(Math.abs(bar!.x + bar!.width - (whole!.x + whole!.width))).toBeLessThan(2);
+	await expect(page.getByTestId('prep-row').last().locator('.note')).toHaveText(/^\d+s$/);
+	await page.getByTestId('run-tree').screenshot({ path: test.info().outputPath('preparing-under-way.png') });
+});
+
 test('a run whose worker reported no steps has one Preparing line and nothing to open', async ({ page }) => {
 	const { fake, member } = server(180_000, 0, true);
 	await open(page, fake, member);

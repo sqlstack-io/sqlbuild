@@ -36,6 +36,7 @@ use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
 use sqlbuild_python_base::invocation_phases::constants::{CONNECTED_PHASE, PLANNED_PHASE};
 use sqlbuild_python_base::invocation_phases::main::phase_since::phase_since;
+use sqlbuild_python_base::invocation_phases::main::start_phase::start_phase;
 use sqlbuild_python_base::invocation_phases::models::InvocationPhase;
 use sqlbuild_python_base::native_host::main::connection_failure::connection_failure;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
@@ -236,6 +237,7 @@ fn connect<'py>(
     progress
         .get()
         .start(py, &format!("Connecting to {}...", invocation.adapter_name))?;
+    start_phase(py, CONNECTED_PHASE)?;
     let started: Instant = checked_step(CONNECTING)?;
     let connection: Bound<'py, PyAny> = within(
         &lifecycle(py, ("clone", "clone_target_connection"))?,
@@ -333,6 +335,7 @@ fn clone<'py>(
     invocation: &Invocation<'py>,
     (config, connection): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>, PhaseTimings)> {
+    start_phase(request.py(), PLANNED_PHASE)?;
     let (pipeline, mut timings) = prepare(request, invocation, (config, connection))?;
     let planned: usize = destination_entry_count(&pipeline)?;
     publish_invocation_phase(
@@ -346,6 +349,7 @@ fn clone<'py>(
             count: Some(i64::try_from(planned).unwrap_or(i64::MAX)),
             name: Some(format!("{planned} selected")),
             detail: None,
+            started: false,
         },
     )?;
     let origin: String = native_field(request, "origin_target_name")?.extract()?;

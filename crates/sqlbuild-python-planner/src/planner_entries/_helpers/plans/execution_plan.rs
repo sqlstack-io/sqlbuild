@@ -13,6 +13,7 @@ use sqlbuild_analysis::planner_scope::constants::MODEL;
 use sqlbuild_python_base::invocation_phases::constants::PLANNED_PHASE;
 use sqlbuild_python_base::invocation_phases::main::hold_planned_phase::hold_planned_phase;
 use sqlbuild_python_base::invocation_phases::main::phase_since::phase_since;
+use sqlbuild_python_base::invocation_phases::main::start_phase::start_phase;
 use sqlbuild_python_base::invocation_phases::models::HeldPhase;
 
 use crate::planner_changes::main::detect_changes::detect_changes;
@@ -177,7 +178,7 @@ pub(crate) fn planned_output<'py>(
     let warehouse = timed(READING_WAREHOUSE, || {
         gather_planner_warehouse_state(runtime, scopes, overrides, &deferral)
     })?;
-    let started = Instant::now();
+    let started = start_phase(py, PLANNED_PHASE)?;
     let snapshot = warehouse_field(&warehouse, |warehouse| &warehouse.snapshot)?;
     let changes_started = checked_step(DETECTING_CHANGES)?;
     let identities = build_planner_identity_context(

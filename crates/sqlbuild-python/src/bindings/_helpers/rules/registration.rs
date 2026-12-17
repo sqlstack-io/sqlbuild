@@ -30,6 +30,7 @@ use sqlbuild_python_compile::rules::main::rule::register_rule_api::register_rule
 use sqlbuild_python_compile::rules::main::rule::register_rule_cache::register_rule_cache;
 use sqlbuild_python_compile::rules::main::rule::register_rule_run::register_rule_run;
 use sqlbuild_python_compile::rules::main::sql::register_sql_document::register_sql_document;
+use sqlbuild_python_project::compiled_views::main::compiled_models::register_relation_keys::register_relation_keys;
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     register_rule_api(module)?;
@@ -41,6 +42,7 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(fix_verdict_function(module)?)?;
     register_evaluation(module)?;
     register_lint(module)?;
+    register_relation_keys(module)?;
     register_lint_text(module)?;
     register_lint_expansion(module)?;
     register_lint_sql_bodies(module)?;

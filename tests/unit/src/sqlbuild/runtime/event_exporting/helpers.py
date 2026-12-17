@@ -7,6 +7,7 @@ CATALOGUED_EVENT_TYPES: tuple[str, ...] = (
     "invocation_completed",
     "invocation_failed",
     "invocation_phase",
+    "invocation_phase_started",
     "run_started",
     "run_completed",
     "run_failed",

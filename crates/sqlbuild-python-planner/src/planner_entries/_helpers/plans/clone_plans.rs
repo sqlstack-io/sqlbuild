@@ -31,6 +31,7 @@ use sqlbuild_model_config::config_values::models::ConfigNode;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::invocation_phases::constants::INSPECTED_PHASE;
 use sqlbuild_python_base::invocation_phases::main::phase_since::phase_since;
+use sqlbuild_python_base::invocation_phases::main::start_phase::start_phase;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::native_host::types::Syntax;
@@ -606,6 +607,7 @@ pub(crate) fn timed_clone_planning<'py>(
     let reads = PlannerReads::passed(args.value("reads")?)?;
     let destination_sources = args.value("destination_source_project")?;
     let plan = clone_plan_output(&project, &args.value("select")?, &args.value("exclude")?)?;
+    start_phase(py, INSPECTED_PHASE)?;
     let inspection_started = checked_step(READING_WAREHOUSE)?;
     let resolution = clone_resolution((&project, &plan), &destination_sources, &reads)?;
     let inspection_seconds = inspection_started.elapsed().as_secs_f64();

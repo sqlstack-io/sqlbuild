@@ -117,8 +117,12 @@ pub(crate) fn current_command_warehouse_scope(py: Python<'_>) -> PyResult<Bound<
     )
 }
 
+/// Install this module's context variable, before `register` adds the functions that read it.
+pub(crate) fn install_context(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add(CONTEXT_ATTRIBUTE, context_variable(module.py())?)
+}
+
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add(CONTEXT_ATTRIBUTE, context_variable(module.py())?)?;
     module.add_class::<CommandWarehouseScopeInstall>()?;
     add_functions(
         module,

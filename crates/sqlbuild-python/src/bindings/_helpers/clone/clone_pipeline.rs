@@ -11,6 +11,7 @@ use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::Request;
 use sqlbuild_python_base::invocation_phases::constants::COMPILED_PHASE;
 use sqlbuild_python_base::invocation_phases::main::phase_since::phase_since;
+use sqlbuild_python_base::invocation_phases::main::start_phase::start_phase;
 use sqlbuild_python_base::invocation_phases::models::InvocationPhase;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
@@ -139,6 +140,7 @@ pub(crate) fn timed_clone_pipeline<'py>(
         &destination_reads,
     ] {
         if environment(&compiled, target).is_err() {
+            start_phase(py, COMPILED_PHASE)?;
             let started = checked_step(&format!("{COMPILING} for {}", target.str()?))?;
             compiled.push((target.clone(), compiled_environment(pipeline, target)?));
             publish_invocation_phase(

@@ -212,8 +212,12 @@ pub(crate) fn machine_output_mode(args: &Bound<'_, PyAny>) -> PyResult<bool> {
     }))
 }
 
+/// Install this module's context variable, before `register` adds the functions that read it.
+pub(crate) fn install_context(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add(CONTEXT_ATTRIBUTE, context_variable(module.py())?)
+}
+
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add(CONTEXT_ATTRIBUTE, context_variable(module.py())?)?;
     module.add_class::<NativeProgressProjector>()?;
     add_functions(
         module,

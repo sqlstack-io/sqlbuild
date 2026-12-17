@@ -67,6 +67,7 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     sqlbuild_python_load::bindings::main::register_loads::register_loads(module)?;
     dbt_interop::registration::register(module)?;
     diff_report::registration::register(module)?;
+    diff_report::tolerances::register(module)?;
     review_command::registration::register(module)?;
     command_runtime::registration::register(module)?;
     presentation_text::registration::register(module)?;

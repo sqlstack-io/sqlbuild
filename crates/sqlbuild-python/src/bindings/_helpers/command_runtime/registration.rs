@@ -20,6 +20,7 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
         ],
     )?;
     register_adapters(module)?;
+    warehouse_scope::install_context(module)?;
     warehouse_scope::register(module)?;
     connection::register(module)?;
     preview_target::register(module)
