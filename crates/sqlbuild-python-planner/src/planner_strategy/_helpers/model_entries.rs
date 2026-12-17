@@ -140,6 +140,27 @@ pub(crate) fn schema_columns<'py>(
     PyTuple::new(py, columns)
 }
 
+/// Names of the model's declared columns marked `nullable false`.
+fn not_null_columns<'py>(model: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
+    let py: Python<'py> = model.py();
+    let entry: Bound<'py, PyAny> =
+        sqlbuild_python_project::resource_views::main::resource_reads::schema_entry::schema_entry(
+            model,
+        )?;
+    let mut names: Vec<Bound<'py, PyAny>> = Vec::new();
+    if entry.is_none() {
+        return PyTuple::new(py, names);
+    }
+    for column in native_field(&entry, "columns")?.try_iter()? {
+        let column: Bound<'py, PyAny> = column?;
+        let nullable: Bound<'py, PyAny> = native_field(&column, "nullable")?;
+        if !nullable.is_none() && !nullable.is_truthy()? {
+            names.push(native_field(&column, "name")?);
+        }
+    }
+    PyTuple::new(py, names)
+}
+
 /// The model's typed inferred output columns, which adapters without CTAS types declare.
 fn inferred_columns<'py>(model: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyTuple>> {
     let py: Python<'py> = model.py();
@@ -586,6 +607,7 @@ fn contract_fields<'py>(
         mapping_get(values, "contract")?.eq(ENFORCED_CONTRACT)?,
     )?;
     entry.set_item("contract_columns", schema_columns(model, false)?)?;
+    entry.set_item("not_null_columns", not_null_columns(model)?)?;
     let schema_entry: Bound<'py, PyAny> =
         sqlbuild_python_project::compiled_views::main::compiled_models::schema_entry::schema_entry(
             model,

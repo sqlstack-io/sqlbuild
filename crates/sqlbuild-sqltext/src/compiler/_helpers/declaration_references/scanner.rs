@@ -7,7 +7,9 @@ use crate::compiler::models::{
     DeclarationReference, DeclarationReferenceKind, DeclarationReferenceScan,
     DeclarationReferenceStop,
 };
+use crate::sql_scan::main::comment_end::comment_end;
 use crate::sql_scan::main::dialect_non_code_end::dialect_non_code_end;
+use crate::sql_scan::main::dollar_quote_end::dollar_quote_end;
 use crate::sql_scan::models::{LexicalSyntax, Unclosed};
 
 const SPECIAL_BYTES: &[u8] = b"'\"`$@/-";
@@ -84,16 +86,13 @@ fn next_reference_start(sql: &str, start: usize) -> NextStart<'_> {
         let next: Option<usize> = match bytes[index] {
             b'\'' | b'"' => quoted_end(bytes, index, true),
             b'`' => quoted_end(bytes, index, false),
-            b'$' => dollar_end(bytes, index).map(|end| end.unwrap_or(index + 1)),
-            b'-' if bytes.get(index + 1) == Some(&b'-') => Some(
-                bytes[index..]
-                    .iter()
-                    .position(|byte| *byte == b'\n')
-                    .map_or(bytes.len(), |newline| index + newline + 1),
-            ),
-            b'/' if bytes.get(index + 1) == Some(&b'*') => match find(&bytes[index + 2..], b"*/") {
-                Some(close) => Some(index + 2 + close + 2),
-                None => return NextStart::Stop(DeclarationReferenceStop::UnclosedBlockComment),
+            b'$' => match dollar_quote_end(bytes, index) {
+                Ok(end) => Some(end.unwrap_or(index + 1)),
+                Err(_) => return NextStart::Stop(DeclarationReferenceStop::UnclosedQuote),
+            },
+            b'-' | b'/' => match comment_end(bytes, index) {
+                Ok(end) => Some(end.unwrap_or(index + 1)),
+                Err(_) => return NextStart::Stop(DeclarationReferenceStop::UnclosedBlockComment),
             },
             b'@' => match match_reference(sql, index) {
                 ReferenceSyntax::NotReference => Some(index + 1),
@@ -168,36 +167,6 @@ fn quoted_end(bytes: &[u8], start: usize, doubled_escapes: bool) -> Option<usize
         }
         return Some(index + 1);
     }
-}
-
-/// Python's `_dollar_quoted_text_end`: Some(None) when `$` opens no literal.
-fn dollar_end(bytes: &[u8], start: usize) -> Option<Option<usize>> {
-    if start
-        .checked_sub(1)
-        .is_some_and(|previous| continues_dollar_word(bytes[previous]))
-    {
-        return Some(None);
-    }
-    let tag_end: usize = bytes[start + 1..]
-        .iter()
-        .position(|byte| !(byte.is_ascii_alphanumeric() || *byte == b'_'))
-        .map_or(bytes.len(), |offset| start + 1 + offset);
-    if bytes.get(tag_end) != Some(&b'$') || bytes.get(start + 1).is_some_and(u8::is_ascii_digit) {
-        return Some(None);
-    }
-    let delimiter: &[u8] = &bytes[start..=tag_end];
-    let closing: usize = find(&bytes[tag_end + 1..], delimiter)?;
-    Some(Some(tag_end + 1 + closing + delimiter.len()))
-}
-
-fn continues_dollar_word(byte: u8) -> bool {
-    !byte.is_ascii() || byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$')
-}
-
-fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack
-        .windows(needle.len())
-        .position(|window| window == needle)
 }
 
 /// Converts increasing byte offsets into Python code-point offsets.

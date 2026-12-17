@@ -162,3 +162,8 @@ pub const CLICKHOUSE_BLOCK_MOVED_HELP: &str = "table layout moved into a per-war
      clickhouse (engine '...', order_by [...]) in the MODEL header";
 /// The plan note code naming which of a model's table layout blocks the target applies.
 pub const TABLE_LAYOUT_NOTE_CODE: &str = "TABLE_LAYOUT_BLOCKS";
+/// The braille frames every terminal spinner cycles through.
+pub const SPINNER_FRAMES: [&str; 10] = [
+    "\u{280b}", "\u{2819}", "\u{2839}", "\u{2838}", "\u{283c}", "\u{2834}", "\u{2826}", "\u{2827}",
+    "\u{2807}", "\u{280f}",
+];

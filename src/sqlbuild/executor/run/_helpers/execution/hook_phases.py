@@ -36,22 +36,13 @@ def run_pre_hook_phase(
 
     entry: ModelPlanEntry = context.entry
     try:
-        statement_recorder.record_many(
-            render_hooks(hooks=entry.pre_hooks, phase=HookPhase.PRE_HOOKS)
-        )
-        with diagnostics_context(sqlbuild_phase="pre_hook", sqlbuild_action_name="run"):
-            pre_hook_skipped: bool = execute_hooks(
-                connection=context.connection,
-                adapter=context.adapter,
-                hooks=entry.pre_hooks,
-                phase=HookPhase.PRE_HOOKS,
-                hook_functions=context.hook_functions,
-                hook_results=hook_results,
-                hook_run=build_model_hook_run(
-                    context=context, statement_recorder=statement_recorder, warnings=warnings
-                ),
-            )
-        if pre_hook_skipped:
+        if _run_model_hooks(
+            context=context,
+            hooks=(entry.pre_hooks, HookPhase.PRE_HOOKS, "pre_hook"),
+            hook_results=hook_results,
+            statement_recorder=statement_recorder,
+            warnings=warnings,
+        ):
             return build_skipped_result(
                 entry=entry,
                 warnings=warnings,
@@ -86,21 +77,13 @@ def run_post_hook_phase(
 
     entry: ModelPlanEntry = context.entry
     try:
-        statement_recorder.record_many(
-            render_hooks(hooks=entry.post_hooks, phase=HookPhase.POST_HOOKS)
+        post_hook_skipped: bool = _run_model_hooks(
+            context=context,
+            hooks=(entry.post_hooks, HookPhase.POST_HOOKS, "post_hook"),
+            hook_results=hook_results,
+            statement_recorder=statement_recorder,
+            warnings=warnings,
         )
-        with diagnostics_context(sqlbuild_phase="post_hook", sqlbuild_action_name="run"):
-            post_hook_skipped: bool = execute_hooks(
-                connection=context.connection,
-                adapter=context.adapter,
-                hooks=entry.post_hooks,
-                phase=HookPhase.POST_HOOKS,
-                hook_functions=context.hook_functions,
-                hook_results=hook_results,
-                hook_run=build_model_hook_run(
-                    context=context, statement_recorder=statement_recorder, warnings=warnings
-                ),
-            )
     except Exception as exc:
         return PostHookPhaseOutcome(
             failure=build_failed_result(
@@ -116,6 +99,32 @@ def run_post_hook_phase(
             )
         )
     return PostHookPhaseOutcome(skipped=post_hook_skipped)
+
+
+def _run_model_hooks(
+    *,
+    context: ModelMaterializationContext,
+    hooks: tuple[object, HookPhase, str],
+    hook_results: list[HookExecutionResult],
+    statement_recorder: StatementRecorder,
+    warnings: list[str],
+) -> bool:
+    """Record and run one phase's hooks; return whether a hook skipped the model."""
+
+    phase_hooks, phase, diagnostics_phase = hooks
+    statement_recorder.record_many(render_hooks(hooks=phase_hooks, phase=phase))
+    with diagnostics_context(sqlbuild_phase=diagnostics_phase, sqlbuild_action_name="run"):
+        return execute_hooks(
+            connection=context.connection,
+            adapter=context.adapter,
+            hooks=phase_hooks,
+            phase=phase,
+            hook_functions=context.hook_functions,
+            hook_results=hook_results,
+            hook_run=build_model_hook_run(
+                context=context, statement_recorder=statement_recorder, warnings=warnings
+            ),
+        )
 
 
 def build_model_hook_run(

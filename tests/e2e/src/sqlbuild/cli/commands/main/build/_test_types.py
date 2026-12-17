@@ -2550,3 +2550,24 @@ class DecimalWideningE2ETestCase:
     expected_fragment: str = ""
     # The declared columns of the second build, when it edits them.
     second_columns_config: str | None = None
+
+
+@dataclass(frozen=True)
+class DeclaredNullabilityTestCase:
+    description: str
+    materialized: str
+    contract: str
+    builds: tuple[tuple[str, str], ...]
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_nullable: tuple[tuple[str, bool], ...]
+
+
+@dataclass(frozen=True)
+class DuckDbDeclaredNullabilityModelTestCase:
+    description: str
+    settings: str
+    model_sql: str
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_nullable: tuple[tuple[str, bool], ...]

@@ -465,3 +465,29 @@ class ClickHouseDecimalWideningE2ETestCase:
     expected_fragment: str
     expected_type: str
     expected_rows: tuple[tuple[str, ...], ...]
+
+
+@dataclass(frozen=True)
+class ClickHouseMicrobatchNullabilityE2ETestCase:
+    description: str
+    first_amount: str
+    expected_types: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class DeclaredNullabilityTestCase:
+    description: str
+    materialized: str
+    contract: str
+    builds: tuple[tuple[str, str], ...]
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_nullable: tuple[tuple[str, bool], ...]
+
+
+@dataclass(frozen=True)
+class ClickHouseKeyNullabilityE2ETestCase:
+    description: str
+    materialized: str
+    runs: int
+    expected_types: tuple[tuple[str, str], ...]

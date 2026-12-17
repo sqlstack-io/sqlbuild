@@ -77,6 +77,18 @@ def nullable_type(type_sql: str) -> str:
     return f"{NULLABLE_WRAPPER}({stripped})"
 
 
+def non_nullable_type(type_sql: str) -> str:
+    """Remove the ``Nullable`` wrapper, keeping a ``LowCardinality`` one around it."""
+
+    stripped: str = type_sql.strip()
+    low_cardinality_inner: str | None = _unwrap(type_sql=stripped, wrapper=LOW_CARDINALITY_WRAPPER)
+    inner: str = stripped if low_cardinality_inner is None else low_cardinality_inner
+    plain: str = _unwrap(type_sql=inner, wrapper=NULLABLE_WRAPPER) or inner
+    if low_cardinality_inner is None:
+        return plain
+    return f"{LOW_CARDINALITY_WRAPPER}({plain})"
+
+
 def _base_type(type_sql: str) -> str:
     return type_sql.split("(", 1)[0].strip()
 

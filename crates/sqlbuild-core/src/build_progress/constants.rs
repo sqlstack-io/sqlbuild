@@ -19,10 +19,6 @@ pub(crate) const ROW_COUNT_ABBREVIATION_THRESHOLD: i64 = 10_000;
 pub(crate) const SECONDS_PER_MINUTE: f64 = 60.0;
 pub(crate) const SCHEDULER_DIAGNOSTIC_LIMIT: usize = 50;
 pub(crate) const QUERY_DIAGNOSTIC_LIMIT: usize = 25;
-pub(crate) const SPINNER_FRAMES: [&str; 10] = [
-    "\u{280b}", "\u{2819}", "\u{2839}", "\u{2838}", "\u{283c}", "\u{2834}", "\u{2826}", "\u{2827}",
-    "\u{2807}", "\u{280f}",
-];
 pub(crate) const BATCH_INDENT: &str = "         ";
 pub(crate) const LOG_LABEL: &str = "    log  ";
 pub(crate) const LOG_CONTINUATION: &str = "         ";
