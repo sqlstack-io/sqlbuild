@@ -351,33 +351,31 @@ pub(crate) fn require_audit_history_place<'py>(
 }
 
 /// Execute the planned SQLBuild phase with the selected target's execution limits.
-#[pyfunction]
-#[pyo3(signature = (**options))]
 pub(crate) fn run_dbt_sqlbuild_work<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    request: &Bound<'py, PyAny>,
+    invocation: &Bound<'py, PyAny>,
+    compiled: &Bound<'py, PyAny>,
+    connection_config: &Bound<'py, PyAny>,
+    plan_output: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let args = KeywordArguments::read(py, "run_dbt_sqlbuild_work", options, OPTIONS)?;
-    let request = args.value("request")?;
-    let invocation = args.value("invocation")?;
-    let compiled = args.value("compiled")?;
+    let py: Python<'py> = request.py();
+    let request = request.clone();
+    let invocation = invocation.clone();
+    let compiled = compiled.clone();
     let project = native_field(&compiled, "project")?;
     let discovered = native_field(&invocation, "discovered_inputs")?;
     let own_tables_location = own_tables_location(
         &request,
         (&discovered, &project),
-        (
-            &args.value("connection_config")?,
-            &native_field(&compiled, "adapter")?,
-        ),
-        &args.value("plan_output")?,
+        (connection_config, &native_field(&compiled, "adapter")?),
+        plan_output,
     )?;
     let context = new_record_with(
         py,
         RecordId::DbtSqlbuildWorkContext,
         &[
-            ("plan_output", args.value("plan_output")?),
-            ("connection_config", args.value("connection_config")?),
+            ("plan_output", plan_output.clone()),
+            ("connection_config", connection_config.clone()),
             ("adapter", native_field(&compiled, "adapter")?),
             ("adapter_name", native_field(&compiled, "adapter_name")?),
             ("output_stream", native_field(&invocation, "output_stream")?),
@@ -407,19 +405,13 @@ pub(crate) fn run_dbt_sqlbuild_work<'py>(
         ],
     )?;
     execute_dbt_sqlbuild_work(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("context", context),
-                ("own_tables_location", own_tables_location),
-                ("command", native_field(&request, "command")?),
-                ("project", project),
-                ("project_dir", native_field(&request, "project_dir")?),
-                ("fail_fast", native_field(&request, "fail_fast")?),
-                ("verbose", native_field(&request, "verbose")?),
-            ],
-        )?),
+        &context,
+        &project,
+        &native_field(&request, "verbose")?,
+        &native_field(&request, "command")?,
+        &own_tables_location,
+        &native_field(&request, "fail_fast")?,
+        &native_field(&request, "project_dir")?,
     )
     .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))
 }
@@ -451,6 +443,5 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
         resolve_sqlbuild_execution_plan_output,
         module
     )?)?;
-    module.add_function(wrap_pyfunction!(run_dbt_sqlbuild_work, module)?)?;
     module.add_function(wrap_pyfunction!(write_sqlbuild_skip_notice, module)?)
 }

@@ -21,15 +21,12 @@ use sqlbuild_config::dbt_manifest::models::{
 };
 
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 
 const DBT_REF_KIND: &str = "dbt_ref";
-const RELATION_OPTIONS: (&[&str], &[&str]) =
-    (&["manifest", "ref_kind", "ref_name", "ref_package"], &[]);
 
 fn raised(py: Python<'_>, error: ManifestError) -> PyErr {
     new_error(
@@ -559,24 +556,19 @@ pub(crate) fn resolve_sqlbuild_model_dbt_refs<'py>(
 }
 
 /// Resolve one external dbt reference to its manifest relation.
-#[pyfunction]
-#[pyo3(signature = (**options))]
 pub(crate) fn resolve_dbt_reference_relation<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    manifest: &Bound<'py, PyAny>,
+    ref_kind: &Bound<'py, PyAny>,
+    ref_name: &Bound<'py, PyAny>,
+    ref_package: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let arguments: KeywordArguments<'py> = KeywordArguments::read(
-        py,
-        "resolve_dbt_reference_relation",
-        options,
-        RELATION_OPTIONS,
-    )?;
-    let manifest: Bound<'py, PyAny> = arguments.value("manifest")?;
-    if !dbt_ref_kind(&arguments.value("ref_kind")?)? || manifest.is_none() {
+    let py: Python<'py> = manifest.py();
+    let manifest: Bound<'py, PyAny> = manifest.clone();
+    if !dbt_ref_kind(ref_kind)? || manifest.is_none() {
         return Ok(py.None().into_bound(py));
     }
-    let name: String = arguments.value("ref_name")?.extract()?;
-    let package: Option<String> = optional_text(&arguments.value("ref_package")?)?;
+    let name: String = ref_name.clone().extract()?;
+    let package: Option<String> = optional_text(ref_package)?;
     native_field(
         &resolved_model(&manifest, &name, package.as_deref())?,
         "relation_name",
@@ -593,6 +585,5 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
         validate_compile_dbt_model_reference,
         module
     )?)?;
-    module.add_function(wrap_pyfunction!(resolve_sqlbuild_model_dbt_refs, module)?)?;
-    module.add_function(wrap_pyfunction!(resolve_dbt_reference_relation, module)?)
+    module.add_function(wrap_pyfunction!(resolve_sqlbuild_model_dbt_refs, module)?)
 }

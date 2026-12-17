@@ -138,19 +138,10 @@ fn execute_dbt_interop_from_project(request: &Bound<'_, PyAny>) -> PyResult<i64>
     let resolution = resolve_plan(request, &invocation, &compiled, &manifest)?;
     let plan = native_field(&resolution, "plan")?;
     let merged = build_merged_dbt_execution_argv(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("command", command),
-                ("options", native_field(&invocation, "dbt_options")?),
-                (
-                    "routed_args",
-                    native_field(&invocation, "routed")?.getattr("dbt_args")?,
-                ),
-                ("plan", plan.clone()),
-            ],
-        )?),
+        &plan,
+        &native_field(&invocation, "routed")?.getattr("dbt_args")?,
+        &command,
+        &native_field(&invocation, "dbt_options")?,
     )
     .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
     call_with(
@@ -236,19 +227,7 @@ fn execute_dbt_interop_from_project(request: &Bound<'_, PyAny>) -> PyResult<i64>
             ],
         )?),
     )?;
-    let result = run_dbt_sqlbuild_work(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("request", request.clone()),
-                ("invocation", invocation),
-                ("compiled", compiled),
-                ("plan_output", output),
-                ("connection_config", connection),
-            ],
-        )?),
-    )?;
+    let result = run_dbt_sqlbuild_work(&request, &invocation, &compiled, &connection, &output)?;
     Ok(code.max(result.extract()?))
 }
 

@@ -285,16 +285,10 @@ impl DbtCompileReferenceResolver {
         ref_package: Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
         resolve_dbt_reference_relation(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("manifest", self.manifest_or_none(py)),
-                    ("ref_kind", ref_kind),
-                    ("ref_name", ref_name),
-                    ("ref_package", ref_package),
-                ],
-            )?),
+            &self.manifest_or_none(py),
+            &ref_kind,
+            &ref_name,
+            &ref_package,
         )
     }
 }
