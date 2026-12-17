@@ -82,14 +82,8 @@
 	let footEl = $state<HTMLElement>();
 	/** The height an open list has between the command and the page's footer. */
 	let assistRoom = $state<number | null>(null);
-	// Grows the command box to its text where the browser can't size it from CSS (`field-sizing`).
-	$effect(() => {
-		void cmd;
-		void lineWidth;
-		if (!cmdEl || CSS.supports('field-sizing', 'content')) return;
-		cmdEl.style.height = 'auto';
-		cmdEl.style.height = `${cmdEl.scrollHeight}px`;
-	});
+	/** How far the one-line command is scrolled sideways, so the underline of a refused word moves with its text. */
+	let cmdScroll = $state(0);
 	/** The plan section shown, kept in the address with the command. */
 	let section = $state<string | null>(page.url.searchParams.get('section'));
 
@@ -627,7 +621,7 @@
 	function onKeydown(e: KeyboardEvent) {
 		const items = assisted?.items ?? [];
 		const open = acOpen && items.length > 0;
-		// The command is one line that wraps to show itself whole; Enter never adds a line break.
+		// The command is one line, as in a terminal; Enter never adds a line break.
 		if (e.key === 'Enter') e.preventDefault();
 		// Esc also closes a list that only says nothing matches.
 		if (e.key === 'Escape') acOpen = false;
@@ -964,6 +958,8 @@
 				}}
 				onpointermove={overRefused}
 				onpointerleave={() => (overWord = false)}
+				onscroll={() => (cmdScroll = cmdEl?.scrollLeft ?? 0)}
+				wrap="off"
 				spellcheck="false"
 				aria-label="Command"
 				placeholder="sqb build --select +orders"
@@ -973,7 +969,7 @@
 			<Button variant="ghost" size="sm" onclick={copy} title="Copy the command, to run it with sqb yourself"><CopyIcon />{copied ? 'Copied' : 'Copy'}</Button>
 			{#if refusalShown?.word}
 				<!-- The refused word, underlined over the command with the command's own metrics; why, in a note on it. -->
-				<div class="squiggle" bind:this={squiggleEl} style:left="{textBox.left}px" style:top="{textBox.top}px" style:width="{textBox.width}px"><span aria-hidden="true">{cmd.slice(0, refusalShown.word.start)}</span><u><span aria-hidden="true">{cmd.slice(refusalShown.word.start, refusalShown.word.end)}</span>{#if noteOpen}<span class="word-note" class:flip={noteFlip} role="tooltip" data-testid="plan-refused-note"><span><Said text={refusalShown.text} /></span></span>{/if}</u></div>
+				<div class="squiggle" bind:this={squiggleEl} style:left="{textBox.left}px" style:top="{textBox.top}px" style:width="{textBox.width}px"><span class="shift" style:transform="translateX({-cmdScroll}px)"><span aria-hidden="true">{cmd.slice(0, refusalShown.word.start)}</span><u><span aria-hidden="true">{cmd.slice(refusalShown.word.start, refusalShown.word.end)}</span>{#if noteOpen}<span class="word-note" class:flip={noteFlip} role="tooltip" data-testid="plan-refused-note"><span><Said text={refusalShown.text} /></span></span>{/if}</u></span></div>
 			{/if}
 			{#if assisted && listShowing}
 				{#if assisted.kind === 'var-name' || assisted.kind === 'var-value'}
@@ -1305,33 +1301,40 @@
 			margin-left: auto;
 		}
 	}
-	/* The command wraps and grows to show itself whole instead of scrolling sideways. */
+	/* The command is one line, as in a terminal: a long one scrolls sideways, so an option never splits at its hyphen. */
 	.line textarea {
 		min-width: 0;
+		height: calc(12.5px * 1.5 + 12px);
 		flex: 1;
-		field-sizing: content;
+		overflow: auto hidden;
 		padding: 6px 0;
+		scrollbar-width: none;
 		resize: none;
 		background: transparent;
 		color: var(--foreground);
 		font-family: var(--font-mono);
 		font-size: 12.5px;
 		line-height: 1.5;
-		overflow-wrap: break-word;
-		white-space: pre-wrap;
+		white-space: pre;
 		outline: none;
 	}
-	/* The refused word, underlined over the command with the command's own metrics. */
+	/*
+	 * The refused word, underlined over the command with the command's own metrics and scrolled with it. The clip ends
+	 * at the box's sides, so a word scrolled out of view loses its underline, and leaves room below for the word's note.
+	 */
 	.squiggle {
 		position: absolute;
 		padding: 6px 0 0;
+		clip-path: inset(0 0 -100vh 0);
 		color: transparent;
 		font-family: var(--font-mono);
 		font-size: 12.5px;
 		line-height: 1.5;
-		overflow-wrap: break-word;
-		white-space: pre-wrap;
+		white-space: pre;
 		pointer-events: none;
+	}
+	.squiggle .shift {
+		display: inline-block;
 	}
 	.squiggle u {
 		position: relative;

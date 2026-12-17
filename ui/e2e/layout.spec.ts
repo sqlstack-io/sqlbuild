@@ -457,17 +457,22 @@ for (const width of WIDTHS) {
 	});
 }
 
-// The Plan page's command box grows to show a long command whole, at a laptop's width and a phone's.
+// The Plan page's command is one line, as in a terminal: a long one scrolls sideways, so no option splits at its hyphen.
 for (const width of [1440, 390]) {
-	test(`${width}px: the Plan page shows a long command whole, and its option chips in full contrast`, async ({ page }) => {
+	test(`${width}px: the Plan page keeps a long command on one line that scrolls sideways, and its option chips in full contrast`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 900 });
 		const command = 'sqb build stg_orders+ --exclude stg_payments --vars \'{"day":7,"region":"eu","note":"late"}\' --max-microbatches 4 --warehouse WH_LARGE --fail-fast --no-audits';
 		await page.goto(`/plan?mock&cmd=${encodeURIComponent(command)}`);
 		await settle(page);
 		const box = page.getByRole('textbox', { name: 'Command' });
-		const size = await box.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, sh: el.scrollHeight, ch: el.clientHeight }));
-		expect(size.sw, 'no sideways scroll').toBeLessThanOrEqual(size.cw + 1);
+		const size = await box.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, sh: el.scrollHeight, ch: el.clientHeight, line: parseFloat(getComputedStyle(el).lineHeight) }));
 		expect(size.sh, 'no hidden lines').toBeLessThanOrEqual(size.ch + 1);
+		expect(size.ch, 'one line high').toBeLessThan(size.line * 2);
+		expect(size.sw, 'the rest of the command is a sideways scroll away').toBeGreaterThan(size.cw);
+		// The caret at the end brings the end of the command into view.
+		await box.focus();
+		await page.keyboard.press('End');
+		expect(await box.evaluate((el) => el.scrollLeft + el.clientWidth >= el.scrollWidth - 1)).toBe(true);
 		const chip = page.locator('.summary .sb-tag').first();
 		await expect(chip).toBeVisible();
 		const [chipColour, textColour] = await Promise.all([chip.evaluate((el) => getComputedStyle(el).color), box.evaluate((el) => getComputedStyle(el).color)]);
