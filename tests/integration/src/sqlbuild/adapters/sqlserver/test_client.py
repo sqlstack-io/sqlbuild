@@ -58,7 +58,7 @@ from tests.integration.src.sqlbuild.executor.run.helpers import run_table_model
             ddl="CREATE TABLE {target} (id INT, total DECIMAL(10,2), created_at DATETIME2)",
             expected_columns=(
                 ColumnInfo(name="id", type="int"),
-                ColumnInfo(name="total", type="decimal"),
+                ColumnInfo(name="total", type="decimal(10,2)"),
                 ColumnInfo(name="created_at", type="datetime2"),
             ),
         )

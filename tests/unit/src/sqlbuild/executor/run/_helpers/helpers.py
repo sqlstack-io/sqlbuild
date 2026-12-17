@@ -470,6 +470,7 @@ def applied_untyped_schema_change(test_case: UntypedSchemaChangeTestCase) -> tup
     adapter.sql_analysis_dialect_name = "sqlite"
     adapter.untyped_column_type = test_case.untyped_column_type
     statements: tuple[str, ...] = _apply_schema_change(
+        context=Mock(),
         adapter=adapter,
         connection=object(),
         target_qualified="analytics.daily_revenue",
@@ -477,6 +478,7 @@ def applied_untyped_schema_change(test_case: UntypedSchemaChangeTestCase) -> tup
         delta_columns=(ColumnInfo(name="order_day", type=test_case.delta_type),),
         on_schema_change=OnSchemaChange.APPEND_NEW_COLUMNS,
         statement_recorder=StatementRecorder(),
+        declared_columns=(),
     )
     adapter.add_columns.assert_not_called()
     return statements

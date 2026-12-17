@@ -2,6 +2,7 @@
 
 import math
 import threading
+from collections.abc import Callable
 from typing import Any
 
 from sqlbuild.adapter.contract.classes.observed_cursor import ObservedCursor
@@ -36,12 +37,14 @@ class _DatabricksConnection:
         *,
         server_hostname: str | None = None,
         token: str | None = None,
+        authenticate: Callable[[], dict[str, str]] | None = None,
         http_path: str | None = None,
     ) -> None:
         self.raw_connection: Any = raw_connection
         self._http_path: str | None = http_path
         self._server_hostname: str | None = server_hostname
         self._token: str | None = token
+        self._authenticate = authenticate
         self._statement_timeout_set: bool = False
         self._active_cursors: dict[int, Any] = {}
         self._cursors_lock: threading.Lock = threading.Lock()
@@ -100,7 +103,7 @@ class _DatabricksConnection:
     def _rest(self, *, method: str, path: str, params: dict[str, object] | None = None) -> Any:
         import requests
 
-        if not self._server_hostname or not self._token:
+        if not self._server_hostname or not (self._token or self._authenticate):
             raise RunStatementsUnconfirmedError(
                 "this connection has no workspace host and token for the REST API"
             )
@@ -108,7 +111,9 @@ class _DatabricksConnection:
         response: Any = requests.request(
             method,
             f"https://{host}{path}",
-            headers={"Authorization": f"Bearer {self._token}"},
+            headers=self._authenticate()
+            if self._authenticate
+            else {"Authorization": f"Bearer {self._token}"},
             params=params,
             timeout=REST_TIMEOUT_SECONDS,
         )

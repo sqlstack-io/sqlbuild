@@ -11,6 +11,7 @@ MODEL (
     options (require_partition_filter false)),
   snowflake (cluster_by ['to_date(updated_at)', customer_id]),
   databricks (cluster_by [customer_id], table_properties (delta.enableChangeDataFeed true)),
+  sqlserver (index [order_id]),
   columns (
     order_id (type INTEGER, nullable false, audits [not_null, unique]),
     customer_id (type INTEGER, nullable false),

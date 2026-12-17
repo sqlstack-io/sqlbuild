@@ -168,6 +168,8 @@ mod test_resource_costs;
 mod test_run_check_evidence;
 #[path = "test_run_ids.rs"]
 mod test_run_ids;
+#[path = "test_selection_variables.rs"]
+mod test_selection_variables;
 #[path = "test_server_errors.rs"]
 mod test_server_errors;
 #[path = "test_server_requests.rs"]

@@ -106,8 +106,8 @@
 	const vocabulary = createResource((client, scope) => (client.supports('selectionVocabulary') ? vocabularyFor(client, scope, null) : Promise.resolve(null)), ['snapshot']);
 	/** The target's warehouses as its newest publication names them, for `--warehouse`. */
 	const location = createResource((client, scope) => client.getLocation(scope.locationId), ['snapshot']);
-	/** The project's variables on the target, for `--vars`. */
-	const variables = createResource((client, scope) => (client.supports('selectionVariables') ? client.selectionVariables(scope) : Promise.resolve(null)), ['snapshot']);
+	/** The project's variables on the target, for `--vars`; the demo's command is read-only, so it never suggests them. */
+	const variables = createResource((client, scope) => (!DEMO && client.supports('selectionVariables') ? client.selectionVariables(scope) : Promise.resolve(null)), ['snapshot']);
 	const warehouses = $derived(location.data ? { names: location.data.warehouseNames, effective: location.data.warehouses } : undefined);
 	/**
 	 * The cursors of what the last checked command selects, which say what the plain `--start-cursor` takes. Read from
