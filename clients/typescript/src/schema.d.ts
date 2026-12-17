@@ -2798,6 +2798,12 @@ export interface components {
         CliLoginStartRequest: {
             client_hash: string;
         };
+        /** @description One column of a changed node: `added`, `removed` or `changed`, with its type or its type change as `detail`. */
+        ColumnChange: {
+            change_kind: string;
+            detail: string;
+            name: string;
+        };
         /** @description One published column lineage edge; `transform` is the compiler's transform kind, such as `direct` or `cast`. */
         ColumnLineageEdge: {
             source_column: string;
@@ -5124,6 +5130,12 @@ export interface components {
         /** @description A changed subject, such as `model:orders`, or `role:analyst` (`role:` for those who can't assign roles). */
         PublishedChange: {
             change_kind: string;
+            /** @description A changed node's columns added, removed or retyped since the previous publication, as its definition lists them. */
+            columns?: components["schemas"]["ColumnChange"][];
+            /** @description A changed node whose source text is the same and whose compiled SQL differs, as through a macro or variable. */
+            compiled_only?: boolean;
+            /** @description What changed in a changed node's own source or config, such as `SQL and config changed`; absent when neither did. */
+            detail?: string | null;
             subject_key: string;
         };
         /** @description One publication as people browse it: its commit, environment and changed definitions. */
