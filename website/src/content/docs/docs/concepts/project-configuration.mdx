@@ -91,9 +91,7 @@ A connection's use decides whether it is a warehouse connection or a SQLLoad sou
 | Connection | Role | Settings |
 | --- | --- | --- |
 | Referenced by a target (`connection`/`catalog_connection`/`loader_connection`), `[recall]`, or top-level `[connection]`, or any connection without `kind` | Warehouse connection | Adapter-specific settings ([Adapters](/docs/concepts/adapters)); optional `kind` must match `adapter` |
-| Any other connection with `kind` | Source connection (for loads and `@loader`) | SQLLoad settings for `kind` (`postgres`, `s3`, `gcs`, `filesystem`, `sftp`, `google_sheets`, `http`, `duckdb`, `motherduck`, `clickhouse`, `snowflake`, `databricks`, `bigquery`), checked when the project compiles |
-
-SQLBuild does not support `kind = "odbc"` for source connections. Choose a supported source kind before compiling the project.
+| Any other connection with `kind` | Source connection (for loads and `@loader`) | SQLLoad settings for `kind` (`postgres`, `s3`, `gcs`, `filesystem`, `sftp`, `google_sheets`, `http`, `duckdb`, `motherduck`, `clickhouse`, `snowflake`, `databricks`, `bigquery`). SQLBuild checks these settings at compile time and rejects `kind = "odbc"`. |
 
 ```toml
 [connections.shop_db]
