@@ -77,9 +77,8 @@ pub(crate) fn build_source_load_entries<'py>(
     PyTuple::new(py, entries)
 }
 
-/// `build_source_load_entries` for Python callers.
 #[pyfunction]
-#[pyo3(name = "build_source_load_entries", signature = (*, project, selected_keys, upstream_deps = None))]
+#[pyo3(signature = (*, project, selected_keys, upstream_deps = None))]
 pub(crate) fn build_source_load_map<'py>(
     project: &Bound<'py, PyAny>,
     selected_keys: &Bound<'py, PyAny>,
@@ -92,8 +91,9 @@ pub(crate) fn build_source_load_map<'py>(
     )
 }
 
+/// `build_source_load_entries` for Python callers.
 #[pyfunction]
-#[pyo3(signature = (*, execution_order, selected_keys, source_map, is_reload))]
+#[pyo3(name = "build_source_load_entries", signature = (*, execution_order, selected_keys, source_map, is_reload))]
 pub(crate) fn build_source_load_entries_keywords<'py>(
     execution_order: &Bound<'py, PyAny>,
     selected_keys: &Bound<'py, PyAny>,
