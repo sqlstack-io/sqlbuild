@@ -3,10 +3,10 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyCFunction, PyDict, PyDictMethods, PyTuple};
-use pyo3::{IntoPyObjectExt, pyfunction};
 use sqlbuild_analysis::resource_diagnostics::main::limits_comment_length::limits_comment_length;
 use sqlbuild_attachments::audits::constants::BUILTIN_AUDITS;
 use sqlbuild_host::entries::models::{ExecutorHost, FacadeHost, UserCodeHost};
@@ -19,7 +19,6 @@ use crate::input_loops::_helpers::resources::resource_attachment::attach_functio
 use crate::input_loops::_helpers::resources::resource_attachment::attach_sources;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
@@ -149,40 +148,25 @@ fn target_namespace(
 }
 
 /// Pair every seed, then attach every function and source, in that order.
-#[pyfunction]
-#[pyo3(signature = (**options))]
 pub(crate) fn attach_resources<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    discovered_inputs: &Bound<'py, PyAny>,
+    native_project: &Bound<'py, PyAny>,
+    settings: &Bound<'py, PyAny>,
+    run: &Bound<'py, PyAny>,
+    no_sql_validation: &Bound<'py, PyAny>,
+    python_functions_inherit_default_namespace: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let arguments: KeywordArguments<'py> = KeywordArguments::read(
-        py,
-        "attach_resources",
-        options,
-        (
-            &[
-                "discovered_inputs",
-                "native_project",
-                "settings",
-                "run",
-                "no_sql_validation",
-                "python_functions_inherit_default_namespace",
-            ],
-            &[],
-        ),
-    )?;
-    let discovered_inputs: &Bound<'py, PyAny> = &arguments.value("discovered_inputs")?;
-    let native_project: &Bound<'py, NativeCompiledProject> =
-        &arguments.value("native_project")?.cast_into()?;
+    let py: Python<'py> = discovered_inputs.py();
+    let native_project: &Bound<'py, NativeCompiledProject> = &native_project.clone().cast_into()?;
     let (effective_settings, target_config, adapter_name): (
         Bound<'py, PyAny>,
         Bound<'py, PyAny>,
         String,
-    ) = arguments.value("settings")?.extract()?;
-    let run: RunContext = arguments.value("run")?.extract()?;
-    let no_sql_validation: bool = arguments.flag("no_sql_validation")?;
+    ) = settings.clone().extract()?;
+    let run: RunContext = run.clone().extract()?;
+    let no_sql_validation: bool = no_sql_validation.is_truthy()?;
     let python_functions_inherit_default_namespace: bool =
-        arguments.flag("python_functions_inherit_default_namespace")?;
+        python_functions_inherit_default_namespace.is_truthy()?;
     let validate: bool = attr::<bool>(&effective_settings, "sql_analysis")? && !no_sql_validation;
     let seeds = NativeCompiledProject::attach_seeds(
         native_project,

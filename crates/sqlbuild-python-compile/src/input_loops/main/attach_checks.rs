@@ -12,45 +12,26 @@ use crate::input_loops::_helpers::resources::resource_attachment::attach_audits;
 use crate::input_loops::_helpers::resources::resource_attachment::attach_sql_tests;
 use crate::input_loops::_helpers::resources::resource_diagnostics::resource_diagnostics;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::pyfunction;
-use pyo3::types::{PyDict, PyTuple};
+use pyo3::types::PyTuple;
 use sqlbuild_host::compile_context::main::record_compile_timing::record_compile_timing;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_project::compiled_project::models::DiagnosticSettings;
 use sqlbuild_python_project::compiled_project::models::NativeCompiledProject;
 
 /// Attach every SQL test case, scenario and audit, then report every resource diagnostic.
-#[pyfunction]
-#[pyo3(signature = (**options))]
 pub fn attach_checks<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    discovered_inputs: &Bound<'py, PyAny>,
+    native_project: &Bound<'py, PyAny>,
+    settings: &Bound<'py, PyAny>,
+    scan_cache: &Bound<'py, PyAny>,
+    source_inputs: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let arguments: KeywordArguments<'py> = KeywordArguments::read(
-        py,
-        "attach_checks",
-        options,
-        (
-            &[
-                "discovered_inputs",
-                "native_project",
-                "settings",
-                "scan_cache",
-                "source_inputs",
-            ],
-            &[],
-        ),
-    )?;
-    let discovered_inputs: &Bound<'py, PyAny> = &arguments.value("discovered_inputs")?;
-    let native_project: &Bound<'py, NativeCompiledProject> =
-        &arguments.value("native_project")?.cast_into()?;
+    let py: Python<'py> = discovered_inputs.py();
+    let native_project: &Bound<'py, NativeCompiledProject> = &native_project.clone().cast_into()?;
     let (effective_settings, value_renderer, syntax): (
         Bound<'py, PyAny>,
         Bound<'py, PyAny>,
         Bound<'py, PyAny>,
-    ) = arguments.value("settings")?.extract()?;
-    let scan_cache: &Bound<'py, PyAny> = &arguments.value("scan_cache")?;
-    let source_inputs: &Bound<'py, PyAny> = &arguments.value("source_inputs")?;
+    ) = settings.clone().extract()?;
     let (tests, scenarios) = record_compile_timing(TEST_TIMING_KEY, || -> PyResult<_> {
         let attached = attach_sql_tests(
             native_project,

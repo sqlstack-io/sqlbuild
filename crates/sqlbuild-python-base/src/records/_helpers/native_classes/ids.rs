@@ -664,8 +664,6 @@ native_id_names! {
         NativeAttr::ApplyMaximumStartPolicy => "apply_maximum_start_policy",
         NativeAttr::ApplyTypedCursorReplayPolicy => "apply_typed_cursor_replay_policy",
         NativeAttr::AssembleProject => "assemble_project",
-        NativeAttr::AttachChecks => "attach_checks",
-        NativeAttr::AttachResources => "attach_resources",
         NativeAttr::AttachSqlbuildPlanOutput => "attach_sqlbuild_plan_output",
         NativeAttr::AuditProgressReporter => "AuditProgressReporter",
         NativeAttr::BindingPositions => "BindingPositions",

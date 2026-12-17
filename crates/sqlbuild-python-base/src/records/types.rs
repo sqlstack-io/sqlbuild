@@ -657,8 +657,6 @@ pub enum NativeAttr {
     ApplyMaximumStartPolicy,
     ApplyTypedCursorReplayPolicy,
     AssembleProject,
-    AttachChecks,
-    AttachResources,
     AttachSqlbuildPlanOutput,
     AuditProgressReporter,
     BindingPositions,

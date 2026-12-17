@@ -326,77 +326,47 @@ fn attached_resources<'py>(
     let context: &Bound<'py, PyAny> = &models.context;
     let settings: Bound<'py, PyAny> = native_field(context, "effective_settings")?;
     let resources: Bound<'py, PyAny> = attach_resources(
-        py,
-        Some(keywords(
+        &discovered,
+        &models.native_project,
+        &PyTuple::new(
             py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("native_project", models.native_project.clone()),
-                (
-                    "settings",
-                    PyTuple::new(
-                        py,
-                        [
-                            settings.clone(),
-                            native_field(context, "target_config")?,
-                            native_field(context, "macro_context")?.getattr("adapter_name")?,
-                        ],
-                    )?
-                    .into_any(),
-                ),
-                (
-                    "run",
-                    PyTuple::new(
-                        py,
-                        [
-                            native_field(context, "run_id")?,
-                            native_field(context, "effective_target_name")?,
-                        ],
-                    )?
-                    .into_any(),
-                ),
-                (
-                    "no_sql_validation",
-                    request.no_sql_validation.bind(py).clone(),
-                ),
-                (
-                    "python_functions_inherit_default_namespace",
-                    native_field(
-                        adapter_context,
-                        "python_functions_inherit_default_namespace",
-                    )?,
-                ),
+            [
+                settings.clone(),
+                native_field(context, "target_config")?,
+                native_field(context, "macro_context")?.getattr("adapter_name")?,
             ],
-        )?),
+        )?
+        .into_any(),
+        &PyTuple::new(
+            py,
+            [
+                native_field(context, "run_id")?,
+                native_field(context, "effective_target_name")?,
+            ],
+        )?
+        .into_any(),
+        &request.no_sql_validation.bind(py),
+        &native_field(
+            adapter_context,
+            "python_functions_inherit_default_namespace",
+        )?,
     )?
     .into_any();
     let sources: Bound<'py, PyAny> = resources.get_item(2)?;
     let checks: Bound<'py, PyAny> = attach_checks(
-        py,
-        Some(keywords(
+        &discovered,
+        &models.native_project,
+        &PyTuple::new(
             py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("native_project", models.native_project.clone()),
-                (
-                    "settings",
-                    PyTuple::new(
-                        py,
-                        [
-                            settings,
-                            native_field(adapter_context, "value_renderer")?,
-                            native_field(context, "sql_lexical_syntax")?,
-                        ],
-                    )?
-                    .into_any(),
-                ),
-                (
-                    "scan_cache",
-                    native_field(declaration_scope, "sql_test_scans")?,
-                ),
-                ("source_inputs", sources.clone()),
+            [
+                settings,
+                native_field(adapter_context, "value_renderer")?,
+                native_field(context, "sql_lexical_syntax")?,
             ],
-        )?),
+        )?
+        .into_any(),
+        &native_field(declaration_scope, "sql_test_scans")?,
+        &sources,
     )?
     .into_any();
     Ok(AttachedResources {
