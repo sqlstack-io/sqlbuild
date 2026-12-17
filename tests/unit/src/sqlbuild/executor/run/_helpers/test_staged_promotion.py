@@ -104,10 +104,14 @@ def test_given_staged_relation_when_promoting_then_nothing_is_dropped(
             ),
         ),
         FullRefreshPromotionTestCase(
-            description="snowflake drops the previous copy, names the rebuild prev, then swaps",
+            description=(
+                "snowflake reads the live grants, drops the previous copy, names the rebuild "
+                "prev, then swaps"
+            ),
             adapter_name="snowflake",
             target_exists=True,
             expected_statements=(
+                "SHOW GRANTS ON TABLE main.orders",
                 "DROP TABLE IF EXISTS main.__sqb_prev__orders",
                 "DROP VIEW IF EXISTS main.__sqb_prev__orders",
                 "ALTER TABLE main.__sqb_rebuild__orders RENAME TO main.__sqb_prev__orders",
