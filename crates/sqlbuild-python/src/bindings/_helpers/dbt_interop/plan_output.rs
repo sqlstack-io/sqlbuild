@@ -33,6 +33,7 @@ use sqlbuild_python_compile::compile_driver::main::stages::resolve_model_deferra
 use sqlbuild_python_front::compile_attachment::main::build_effective_connection_config::build_effective_connection_config;
 use sqlbuild_python_planner::planner_entries::main::plans::build_display_only_sqlbuild_plan::build_display_only_sqlbuild_plan;
 use sqlbuild_python_planner::planner_entries::main::plans::build_execution_plan::build_execution_plan;
+use sqlbuild_python_planner::planner_entries::models::ExecutionPlanRequest;
 
 const BUILD_OPTIONS: (&[&str], &[&str]) = (&["environment", "request", "hooks"], &[]);
 const ATTACH_OPTIONS: (&[&str], &[&str]) = (
@@ -198,35 +199,20 @@ pub(crate) fn build_sqlbuild_plan_output<'py>(
         )?;
         let discovered = native_field(&environment, "discovered_inputs")?;
         let adapter = native_field(&environment, "adapter")?;
-        let result = build_execution_plan(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("project", native_field(&environment, "project")?),
-                    ("dialect", Dialect::of(&adapter)?.into_any()),
-                    (
-                        "reads",
-                        LiveReads::new(&adapter, &connection, None)
-                            .handle(adapter.py())?
-                            .into_any(),
-                    ),
-                    ("selection", selection),
-                    ("overrides", overrides),
-                    ("deferral", deferral),
-                    (
-                        "policies",
-                        new_record(py, RecordId::PlannerPolicies, (), None)?,
-                    ),
-                    ("on_progress", native_field(&hooks, "on_progress")?),
-                    (
-                        "project_config",
-                        native_field(&discovered, "project_config")?,
-                    ),
-                    ("local_config", native_field(&discovered, "local_config")?),
-                ],
-            )?),
-        );
+        let result = build_execution_plan(&ExecutionPlanRequest {
+            project: native_field(&environment, "project")?,
+            dialect: Dialect::of(&adapter)?,
+            reads: LiveReads::new(&adapter, &connection, None).handle(adapter.py())?,
+            selection,
+            overrides,
+            deferral,
+            policies: new_record(py, RecordId::PlannerPolicies, (), None)?,
+            on_progress: native_field(&hooks, "on_progress")?,
+            project_config: native_field(&discovered, "project_config")?,
+            local_config: native_field(&discovered, "local_config")?,
+            node_results_locations: None,
+            own_tables_location: None,
+        });
         match result {
             Err(error) if error.is_instance(py, &error_class(py, ErrorId::PlannerInput)?) => {
                 build_display_only_sqlbuild_plan(

@@ -25,7 +25,7 @@ use crate::bindings::_helpers::build_command::policies::{
     enforce_model_execution_limit, model_limit,
 };
 use crate::bindings::_helpers::clone::clone_execution::forget_replaced_consumption;
-use crate::bindings::_helpers::clone::clone_pipeline::run_clone_pipeline_with_options;
+use crate::bindings::_helpers::clone::clone_pipeline::{ClonePipeline, prepared_clone_pipeline};
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -398,49 +398,38 @@ fn clone_boundaries<'py>(
         native_field(&context.invocation, "planning_progress")?.getattr("on_progress")?;
     let start: Instant = Instant::now();
     let request: &Bound<'py, PyAny> = &context.request;
-    let pipeline: Bound<'py, PyAny> = run_clone_pipeline_with_options(Some(&keywords(
-        py,
-        &[
-            ("discovered_inputs", prephase.discovered.clone()),
-            ("adapter", prephase.adapter.clone()),
-            ("origin_target_name", prephase.origin.clone()),
-            ("destination_target_name", prephase.destination.clone()),
-            (
-                "destination_connection",
-                new_record_with(
-                    py,
-                    RecordId::ClonePipelineConnection,
-                    &[
-                        (
-                            "config",
-                            native_field(&context.invocation, "connection_config")?,
-                        ),
-                        ("handle", connection.clone()),
-                    ],
-                )?,
-            ),
-            (
-                "options",
-                new_record_with(
-                    py,
-                    RecordId::ClonePipelineOptions,
-                    &[
-                        (
-                            "no_sql_validation",
-                            native_field(request, "no_sql_validation")?,
-                        ),
-                        ("no_cache", native_field(request, "no_cache")?),
-                        ("select", PyTuple::new(py, &prephase.select)?.into_any()),
-                        ("cli_vars", native_field(request, "cli_vars")?),
-                    ],
-                )?,
-            ),
-            (
-                "external_sql_reference_resolver",
-                external_resolver(&prephase.project_dir, &prephase.discovered)?,
-            ),
-        ],
-    )?))?;
+    let pipeline: Bound<'py, PyAny> = prepared_clone_pipeline(
+        &ClonePipeline {
+            discovered: prephase.discovered.clone(),
+            adapter: prephase.adapter.clone(),
+            connection: new_record_with(
+                py,
+                RecordId::ClonePipelineConnection,
+                &[
+                    (
+                        "config",
+                        native_field(&context.invocation, "connection_config")?,
+                    ),
+                    ("handle", connection.clone()),
+                ],
+            )?,
+            options: new_record_with(
+                py,
+                RecordId::ClonePipelineOptions,
+                &[
+                    (
+                        "no_sql_validation",
+                        native_field(request, "no_sql_validation")?,
+                    ),
+                    ("no_cache", native_field(request, "no_cache")?),
+                    ("select", PyTuple::new(py, &prephase.select)?.into_any()),
+                    ("cli_vars", native_field(request, "cli_vars")?),
+                ],
+            )?,
+            resolver: external_resolver(&prephase.project_dir, &prephase.discovered)?,
+        },
+        (&prephase.origin, &prephase.destination),
+    )?;
     progress(
         &on_progress,
         &format!(

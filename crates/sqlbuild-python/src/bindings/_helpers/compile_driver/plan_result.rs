@@ -8,7 +8,6 @@ use crate::bindings::_helpers::command_runtime::warehouses::command_scope;
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::job_settings::constants::WAREHOUSE_SETTING;
 use sqlbuild_analysis::planner_scope::constants::SOURCE;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_compile::compile_driver::main::jobs::job_override_fields::job_override_fields;
 use sqlbuild_python_compile::compile_driver::main::jobs::job_plan_fields::job_plan_fields;
@@ -26,6 +25,7 @@ use sqlbuild_python_compile::compile_driver::main::stages::resolve_deferred_targ
 use sqlbuild_python_compile::compile_driver::models::{PlannedJobSettings, UnbuiltFunctions};
 use sqlbuild_python_compile::compile_driver::types::NamedWarehouse;
 use sqlbuild_python_planner::planner_entries::main::plans::build_execution_plan::build_execution_plan;
+use sqlbuild_python_planner::planner_entries::models::ExecutionPlanRequest;
 use sqlbuild_python_project::graph::main::nodes::native_key::native_key;
 use sqlbuild_python_project::graph::models::KeyCache;
 use sqlbuild_python_project::job_settings::main::given_settings::given_settings;
@@ -37,7 +37,7 @@ use std::collections::HashSet;
 use pyo3::exceptions::PyException;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet};
-use pyo3::{IntoPyObjectExt, pyfunction, wrap_pyfunction};
+use pyo3::{pyfunction, wrap_pyfunction};
 
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::connection_failure::connection_failure;
@@ -229,38 +229,20 @@ pub(crate) fn pipeline_result<'py>(
             ],
         )?,
     )?;
-    let plan_output: Bound<'py, PyAny> = build_execution_plan(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("project", project.clone()),
-                ("dialect", Dialect::of(inputs.adapter)?.into_any()),
-                ("reads", inputs.reads.clone().into_any()),
-                ("selection", selection),
-                ("overrides", overrides),
-                ("deferral", deferral),
-                ("policies", policies),
-                ("on_progress", on_progress.clone()),
-                (
-                    "project_config",
-                    native_field(discovered, "project_config")?,
-                ),
-                ("local_config", native_field(discovered, "local_config")?),
-                (
-                    "node_results_locations",
-                    inputs
-                        .node_results_locations
-                        .clone()
-                        .into_bound_py_any(py)?,
-                ),
-                (
-                    "own_tables_location",
-                    inputs.own_tables_location.clone().into_bound_py_any(py)?,
-                ),
-            ],
-        )?),
-    )?;
+    let plan_output: Bound<'py, PyAny> = build_execution_plan(&ExecutionPlanRequest {
+        project: project.clone(),
+        dialect: Dialect::of(inputs.adapter)?,
+        reads: inputs.reads.clone(),
+        selection,
+        overrides,
+        deferral,
+        policies,
+        on_progress: on_progress.clone(),
+        project_config: native_field(discovered, "project_config")?,
+        local_config: native_field(discovered, "local_config")?,
+        node_results_locations: Some(inputs.node_results_locations.clone()),
+        own_tables_location: inputs.own_tables_location.clone(),
+    })?;
     let (plan_output, job_fields) = job_plan_fields(
         (job_settings.as_ref(), &models),
         with_unbuilt_functions(plan_output, &unbuilt)?,
