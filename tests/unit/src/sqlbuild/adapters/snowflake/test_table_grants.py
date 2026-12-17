@@ -80,6 +80,25 @@ class _AnsweringSnowflakeAdapter(SnowflakeAdapter):
             ),
         ),
         SnowflakeKeptTableGrantsTestCase(
+            description="a grant the rebuild already has from schema future grants is not repeated",
+            show_grants_rows=(
+                show_grants_row("OWNERSHIP", "ROLE", "TRANSFORMER", "true"),
+                show_grants_row("SELECT", "ROLE", "ANALYST"),
+                show_grants_row("INSERT", "ROLE", "LOADER"),
+                show_grants_row("REFERENCES", "ROLE", "ANALYST", "true"),
+            ),
+            current_role="TRANSFORMER",
+            staged_grants_rows=(
+                show_grants_row("OWNERSHIP", "ROLE", "TRANSFORMER", "true"),
+                show_grants_row("SELECT", "ROLE", "ANALYST"),
+                show_grants_row("REFERENCES", "ROLE", "ANALYST"),
+            ),
+            expected_statements=(
+                f'GRANT INSERT ON TABLE {_STAGE} TO ROLE "LOADER"',
+                f'GRANT REFERENCES ON TABLE {_STAGE} TO ROLE "ANALYST" WITH GRANT OPTION',
+            ),
+        ),
+        SnowflakeKeptTableGrantsTestCase(
             description="a database role owner is never taken for the build's role",
             show_grants_rows=(
                 show_grants_row("OWNERSHIP", "DATABASE_ROLE", "ANALYTICS.TRANSFORMER"),
@@ -99,6 +118,7 @@ def test_given_live_table_grants_when_keeping_them_then_rebuild_gets_each_one(
     adapter: SnowflakeAdapter = _AnsweringSnowflakeAdapter(
         answers={
             _SHOW_GRANTS: list(test_case.show_grants_rows),
+            f"SHOW GRANTS ON TABLE {_STAGE}": list(test_case.staged_grants_rows),
             "SELECT CURRENT_ROLE()": [(test_case.current_role,)],
         }
     )

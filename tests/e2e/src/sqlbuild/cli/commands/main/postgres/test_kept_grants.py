@@ -86,6 +86,18 @@ _TABLE_PRIVILEGES: tuple[str, ...] = (
             expected_owner="{owner}",
             expected_grants=("SELECT|{reader}|",),
         ),
+        PostgresKeptGrantsE2ETestCase(
+            description="a table in a target schema named with capitals keeps its grants and owner",
+            materialized="table",
+            grant_sql=(
+                "GRANT SELECT ON {table} TO {reader}",
+                "ALTER TABLE {table} OWNER TO {owner}",
+            ),
+            rebuild_command=("build",),
+            expected_owner="{owner}",
+            expected_grants=("SELECT|{reader}|",),
+            schema_prefix="Sqlbuild_Kept_Grants",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -94,8 +106,8 @@ def test_given_granted_table_when_rebuilding_on_postgres_then_grants_and_owner_a
     test_case: PostgresKeptGrantsE2ETestCase,
     postgres_e2e_config: dict[str, object],
 ) -> None:
-    schema_name: str = build_unique_schema_name(prefix="sqlbuild_kept_grants")
-    raw_schema_name: str = f"{schema_name}_raw"
+    schema_name: str = build_unique_schema_name(prefix=test_case.schema_prefix)
+    raw_schema_name: str = f"{schema_name.lower()}_raw"
     suffix: str = schema_name.rsplit("_", 1)[1]
     names: dict[str, str] = {
         "table": f"{schema_name}.orders",
@@ -141,7 +153,7 @@ def test_given_granted_table_when_rebuilding_on_postgres_then_grants_and_owner_a
 
         assert rebuild.returncode == 0, rebuild.stdout + rebuild.stderr
         assert postgres_table_access(
-            schema_name=schema_name, name="orders", config=postgres_e2e_config
+            schema_name=schema_name.lower(), name="orders", config=postgres_e2e_config
         ) == (
             test_case.expected_owner.format(**names),
             tuple(

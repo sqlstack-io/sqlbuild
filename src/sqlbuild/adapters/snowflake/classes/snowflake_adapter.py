@@ -1544,8 +1544,20 @@ class SnowflakeAdapter(
     def render_kept_table_grants(
         self, *, connection: Any, grants: tuple[RelationGrant, ...], destination: str
     ) -> tuple[str, ...]:
-        del connection
-        return render_snowflake_table_grants(grants=grants, destination=destination)
+        """Grants the rebuild lacks; a managed access schema refuses repeating its future grants."""
+
+        if not grants:
+            return ()
+        held: frozenset[RelationGrant] = frozenset(
+            snowflake_table_grants(
+                self.execute(
+                    connection=connection, sql=f"SHOW GRANTS ON TABLE {destination}"
+                ).fetchall()
+            )
+        )
+        return render_snowflake_table_grants(
+            grants=tuple(grant for grant in grants if grant not in held), destination=destination
+        )
 
     def list_relations_with_prefix(
         self, *, connection: Any, database: str | None, schemas: tuple[str, ...], prefix: str

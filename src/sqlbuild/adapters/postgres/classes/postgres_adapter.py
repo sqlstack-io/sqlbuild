@@ -991,7 +991,7 @@ class PostgresAdapter(
             "SELECT pg_get_userbyid(relation.relowner), current_user FROM pg_class AS relation "
             "JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace "
             "WHERE relation.relkind IN ('r', 'p') "
-            f"AND namespace.nspname = {_quote_sql_string(table_schema)} "
+            f"AND namespace.nspname = {_quote_sql_string(_stored_schema(table_schema))} "
             f"AND relation.relname = {_quote_sql_string(name)}"
         ).fetchall()
         if not live:

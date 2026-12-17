@@ -642,6 +642,7 @@ class SnowflakeKeptTableGrantsTestCase:
     show_grants_rows: tuple[tuple[object, ...], ...]
     current_role: str
     expected_statements: tuple[str, ...]
+    staged_grants_rows: tuple[tuple[object, ...], ...] = ()
 
 
 @dataclass(frozen=True)

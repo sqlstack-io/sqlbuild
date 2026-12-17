@@ -355,6 +355,7 @@ class PostgresKeptGrantsE2ETestCase:
     expected_grants: tuple[str, ...]
     rebuilt_columns: str = "order_id, order_date, amount_cents"
     extra_config: str = ""
+    schema_prefix: str = "sqlbuild_kept_grants"
 
 
 @dataclass(frozen=True)
