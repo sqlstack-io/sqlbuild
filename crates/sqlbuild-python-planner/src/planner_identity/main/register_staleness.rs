@@ -1,6 +1,5 @@
 //! Register the staleness functions and classes.
 
-use crate::planner_identity::_helpers::staleness::StalenessInputs;
 use crate::planner_identity::_helpers::staleness::classify_selection_staleness_warnings;
 use crate::planner_identity::main::build_stale_out_of_selection_warnings::build_stale_out_of_selection_warnings;
 use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult, Python};
@@ -46,17 +45,20 @@ fn build_stale_out_of_selection_warnings_keywords<'py>(
     )?;
     let include_sources: bool =
         !arguments.passed("include_sources")? || arguments.flag("include_sources")?;
-    let inputs = StalenessInputs {
-        original_scope: arguments.value("original_scope")?,
-        changes: arguments.value("changes")?,
-        snapshot: arguments.value("snapshot")?,
-        identities: arguments.value("version_identities")?,
-        model_changes_complete: arguments.flag("model_changes_complete")?,
-    };
     build_stale_out_of_selection_warnings(
-        &inputs,
-        &arguments.value("execution_scope")?,
-        &arguments.value("source_freshness")?,
+        (
+            &arguments.value("original_scope")?,
+            &arguments.value("changes")?,
+            &arguments.value("snapshot")?,
+        ),
+        (
+            &arguments.value("version_identities")?,
+            arguments.flag("model_changes_complete")?,
+        ),
+        (
+            &arguments.value("execution_scope")?,
+            &arguments.value("source_freshness")?,
+        ),
         include_sources,
     )
 }

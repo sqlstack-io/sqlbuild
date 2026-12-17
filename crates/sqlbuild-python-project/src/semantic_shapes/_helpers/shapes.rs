@@ -10,7 +10,7 @@ use crate::analysis::constants::CASE_SENSITIVE_BINDING_DIALECTS;
 use crate::analysis::main::normalize_analysis_sql::normalize_analysis_sql;
 use crate::analysis::models::BindingCatalog;
 use crate::analysis::models::CatalogKey;
-use crate::analysis_session::_helpers::stage_functions::expression_source_shapes;
+use crate::analysis_session::main::expression_source_shapes::expression_source_shapes;
 use crate::compiled_project::models::ReferenceTuple;
 use crate::compiled_views::main::compiled_models::declared_rows::declared_rows;
 use crate::compiled_views::main::compiled_models::dynamic_columns_declared::dynamic_columns_declared;

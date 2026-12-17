@@ -14,14 +14,25 @@ use sqlbuild_analysis::planner_identity::models::{GraphKey, StalenessGraph, Stal
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_project::planner_scope::main::scope_data::scope_data;
 use std::collections::HashSet;
-/// The stale warnings of `inputs` for `execution_scope`, counting changed sources when `include_sources`.
+/// The stale warnings for `execution_scope` of the changes against the original scope, counting changed sources when `include_sources`.
 pub(crate) fn build_stale_out_of_selection_warnings<'py>(
-    inputs: &StalenessInputs<'py>,
-    execution_scope: &Bound<'py, PyAny>,
-    source_freshness: &Bound<'py, PyAny>,
+    (original_scope, changes, snapshot): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
+    (identities, model_changes_complete): (&Bound<'py, PyAny>, bool),
+    (execution_scope, source_freshness): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     include_sources: bool,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let py: Python<'py> = execution_scope.py();
+    let inputs: &StalenessInputs<'py> = &StalenessInputs {
+        original_scope: original_scope.clone(),
+        changes: changes.clone(),
+        snapshot: snapshot.clone(),
+        identities: identities.clone(),
+        model_changes_complete,
+    };
     let run = scope_data(execution_scope)?;
     let original = scope_data(&inputs.original_scope)?;
     let names = |kind: &str| -> HashSet<String> {
@@ -33,7 +44,7 @@ pub(crate) fn build_stale_out_of_selection_warnings<'py>(
     };
     let mut changed_sources: HashSet<String> = HashSet::new();
     if include_sources && !source_freshness.is_none() {
-        for identity in native_field(&source_freshness, "changed_identities")?.try_iter()? {
+        for identity in native_field(source_freshness, "changed_identities")?.try_iter()? {
             changed_sources.insert(native_field(&identity?, "source_name")?.extract()?);
         }
     }
