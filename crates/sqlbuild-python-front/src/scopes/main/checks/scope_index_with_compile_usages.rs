@@ -11,6 +11,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 /// Compile inputs' canonical index with all usage and placement facts.
 pub fn scope_index_with_compile_usages<'py>(
     inputs: &Bound<'py, PyAny>,
+    mut usages: Vec<Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = inputs.py();
     let scope: Bound<'py, PyAny> = native_field(inputs, "declaration_scope")?;
@@ -23,7 +24,6 @@ pub fn scope_index_with_compile_usages<'py>(
         &native_field(inputs, "discovered_inputs")?,
         "model_schema_files",
     )?;
-    let mut usages: Vec<Bound<'py, PyAny>> = Vec::new();
     usages.extend(usage_records(
         model_schema_scope_usages(&schema_files, &resolver)?.as_any(),
     )?);

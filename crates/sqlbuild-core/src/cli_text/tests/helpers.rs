@@ -66,6 +66,7 @@ pub(super) fn plan_report(models: Vec<ModelPlanText>) -> PlanTextReport {
         audits_not_run: Vec::new(),
         audit_gates: Vec::new(),
         connection_functions: Vec::new(),
+        run_hooks: Vec::new(),
     }
 }
 

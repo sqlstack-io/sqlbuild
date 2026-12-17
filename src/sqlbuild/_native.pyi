@@ -1980,6 +1980,8 @@ class NativeProjectView:
     @property
     def hook_functions(self) -> tuple[DiscoveredHookFunction, ...]: ...
     @property
+    def run_hooks(self) -> dict[str, tuple[SqlHookEntry | PythonHookEntry, ...]]: ...
+    @property
     def enforce_explicit_references(self) -> bool: ...
     @property
     def sql_hook_files(self) -> tuple[DiscoveredSqlHookFile, ...]: ...
@@ -4512,6 +4514,7 @@ class SqlCodeScanner:
     def non_code_end(self, index: int) -> int | None: ...
     def matching_paren(self, open: int) -> int: ...
 
+def render_run_status(*, sql: str, syntax: SqlLexicalSyntax, failed: bool) -> str: ...
 def scan_sql_reference_calls(*, sql: str, syntax: SqlLexicalSyntax) -> SqlReferenceScan: ...
 def extract_sql_references(
     *, sql: str, syntax: SqlLexicalSyntax
@@ -12138,6 +12141,7 @@ class TargetConfig(NativeRecord):
     connection: dict[str, object]
     connection_name: str | None
     vars: dict[str, object]
+    hooks: dict[str, list[str]]
     connections: dict[str, dict[str, object]]
     database: str | None
     schema: str | None
@@ -12177,6 +12181,7 @@ class TargetConfig(NativeRecord):
         connection: dict[str, object] = ...,
         connection_name: str | None = ...,
         vars: dict[str, object] = ...,
+        hooks: dict[str, list[str]] = ...,
         connections: dict[str, dict[str, object]] = ...,
         database: str | None = ...,
         schema: str | None = ...,
@@ -12684,6 +12689,7 @@ class ProjectConfig(NativeRecord):
     materialization_defaults: MaterializationDefaultsConfig
     path_defaults: dict[str, dict[str, object]]
     vars: dict[str, object]
+    hooks: dict[str, list[str]]
     var_declarations: dict[str, dict[str, object]]
     local_test_allow: dict[str, bool]
     targets: dict[str, TargetConfig]
@@ -12716,6 +12722,7 @@ class ProjectConfig(NativeRecord):
         materialization_defaults: MaterializationDefaultsConfig = ...,
         path_defaults: dict[str, dict[str, object]] = ...,
         vars: dict[str, object] = ...,
+        hooks: dict[str, list[str]] = ...,
         var_declarations: dict[str, dict[str, object]] = ...,
         local_test_allow: dict[str, bool] = ...,
         targets: dict[str, TargetConfig] = ...,
@@ -14880,6 +14887,7 @@ class PlanOutput(NativeRecord):
     source_read_map: dict[str, SourceEntry]
     python_source_read_map: dict[str, SourceEntry]
     hook_functions: tuple[DiscoveredHookFunction, ...]
+    run_hooks: dict[str, tuple[SqlHookEntry | PythonHookEntry, ...]]
     enforce_explicit_references: bool
     provider_usages: tuple[PlanProviderUsage, ...]
     source_freshness: DirectSourceFreshnessPlanningResult | None
@@ -14922,6 +14930,7 @@ class PlanOutput(NativeRecord):
         source_read_map: dict[str, SourceEntry] = ...,
         python_source_read_map: dict[str, SourceEntry] = ...,
         hook_functions: tuple[DiscoveredHookFunction, ...] = ...,
+        run_hooks: dict[str, tuple[SqlHookEntry | PythonHookEntry, ...]] = ...,
         enforce_explicit_references: bool = ...,
         provider_usages: tuple[PlanProviderUsage, ...] = ...,
         source_freshness: DirectSourceFreshnessPlanningResult | None = ...,
@@ -16177,6 +16186,7 @@ class CompiledProject(NativeRecord):
     loads: tuple[CompiledLoad, ...]
     loader_functions: tuple[DiscoveredLoaderFunction, ...]
     hook_functions: tuple[DiscoveredHookFunction, ...]
+    run_hooks: dict[str, tuple[SqlHookEntry | PythonHookEntry, ...]]
     enforce_explicit_references: bool
     sql_hook_files: tuple[DiscoveredSqlHookFile, ...]
     materialization_files: tuple[DiscoveredMaterializationFile, ...]
@@ -16215,6 +16225,7 @@ class CompiledProject(NativeRecord):
         loads: tuple[CompiledLoad, ...] = ...,
         loader_functions: tuple[DiscoveredLoaderFunction, ...] = ...,
         hook_functions: tuple[DiscoveredHookFunction, ...] = ...,
+        run_hooks: dict[str, tuple[SqlHookEntry | PythonHookEntry, ...]] = ...,
         enforce_explicit_references: bool = ...,
         sql_hook_files: tuple[DiscoveredSqlHookFile, ...] = ...,
         materialization_files: tuple[DiscoveredMaterializationFile, ...] = ...,

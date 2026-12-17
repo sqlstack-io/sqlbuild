@@ -622,6 +622,7 @@ pub struct DeclarationPy<'py>(
 #[pyclass(module = "sqlbuild._native")]
 #[derive(Debug, Default)]
 pub struct NativeCompiledProject {
+    pub run_hooks: Option<sqlbuild_python_base::native_host::models::RunHookProjection>,
     pub(crate) project: CompiledProject<PyProjectHost>,
     /// The Python classes model input views project their attributes with.
     pub(crate) input_classes: Option<Py<PyAny>>,
@@ -634,6 +635,18 @@ pub struct NativeCompiledProject {
 }
 
 impl NativeCompiledProject {
+    /// Project hook declarations belong to the project rather than to a selected model.
+    pub fn run_hook_usages<'py>(owner: &Bound<'py, PyAny>) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        if owner.is_none() {
+            return Ok(Vec::new());
+        }
+        let project = owner.cast::<Self>()?.borrow();
+        match &project.run_hooks {
+            Some(hooks) => hooks.usages.bind(owner.py()).try_iter()?.collect(),
+            None => Ok(Vec::new()),
+        }
+    }
+
     /// Every SQL test's plan result for a location's previews, planned once per published project.
     pub fn held_sql_test_results(&self) -> Arc<OnceLock<Option<Py<PyTuple>>>> {
         Arc::clone(&self.held_sql_test_results)

@@ -296,6 +296,12 @@
 	</button>
 {/snippet}
 
+{#if plan.run_hooks?.length}
+	<section class="run-hooks" aria-label="Run hooks">
+		<strong>Run hooks</strong>
+		{#each plan.run_hooks as hook (hook)}<code>{hook}</code>{/each}
+	</section>
+{/if}
 <div class="plan-browser">
 	<nav class="index" aria-label="Plan sections">
 		{#if runGroups.length}
@@ -410,6 +416,15 @@
 </div>
 
 <style>
+    .run-hooks code { color: var(--foreground); font-size: 12px; }
+	.run-hooks {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px 20px;
+		margin-bottom: 16px;
+		font-size: 13px;
+		overflow-wrap: anywhere;
+	}
 	/* The pane stops at 1,100 px, as wide lines read badly; the page's toolbar ends with it. */
 	.plan-browser {
 		display: grid;

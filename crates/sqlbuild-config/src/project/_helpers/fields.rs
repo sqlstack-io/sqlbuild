@@ -318,6 +318,25 @@ pub(crate) fn object_mapping(payload: Option<&ConfigValue>, file: ConfigFile) ->
     Ok(Built::Value(ConfigValue::Map(mapping.to_vec())))
 }
 
+/// Keep omitted phases absent so a target can explicitly clear an inherited list.
+pub(crate) fn run_hooks(payload: &Entries, label: &str) -> Loaded<Built> {
+    let file = ConfigFile::Project;
+    let place = Place { file, label };
+    let mapping = coerce_mapping(get(payload, "hooks"), place)?;
+    let phases = ["pre_run", "post_run"];
+    validate_allowed_keys(mapping, &phases, place)?;
+    for phase in phases {
+        string_sequence(
+            get(mapping, phase),
+            Place {
+                file,
+                label: &format!("{label}.{phase}"),
+            },
+        )?;
+    }
+    Ok(Built::Value(ConfigValue::Map(mapping.to_vec())))
+}
+
 /// A dataclass instance.
 pub(crate) fn object(class: &'static str, fields: Vec<(&'static str, Built)>) -> Built {
     Built::Object(class, fields)

@@ -373,6 +373,8 @@ const LEVEL: Record<RunEvent['type'], RunEventLevel> = {
 	resource_attempt_skipped: 'warn',
 	statement_submitted: 'debug',
 	statement_started: 'debug',
+	operation_completed: 'info',
+	operation_failed: 'error',
 	statement_completed: 'debug',
 	statement_failed: 'error',
 	audit_completed: 'info',

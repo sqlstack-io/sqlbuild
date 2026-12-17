@@ -35,6 +35,7 @@ use crate::plan_output::_helpers::values::optional_text;
 use crate::plan_output::_helpers::values::texts;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
+use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::types::RecordId;
@@ -651,6 +652,7 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
         audits_not_run: audits_not_run(&plan)?,
         audit_gates: audit_gates(&plan)?,
         connection_functions: connection_function_names(&plan)?,
+        run_hooks: run_hook_labels(&plan)?,
     })
 }
 
@@ -700,4 +702,28 @@ pub(crate) fn connection_function_names(plan: &Bound<'_, PyAny>) -> PyResult<Vec
         .collect::<PyResult<_>>()?;
     names.sort();
     Ok(names)
+}
+
+/// Show phase, order and identity without printing expanded variables or SQL literals.
+pub(crate) fn run_hook_labels(plan: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+    let hooks = native_field(plan, "run_hooks")?.cast_into::<PyDict>()?;
+    let mut labels: Vec<String> = Vec::new();
+    for (phase, entries) in hooks.iter() {
+        for (index, entry) in entries.try_iter()?.enumerate() {
+            let entry = entry?;
+            let name: Option<String> = native_field(&entry, "name")?.extract()?;
+            let label = match name {
+                None => "inline_sql".to_owned(),
+                Some(name)
+                    if entry
+                        .is_instance(&record_class(plan.py(), RecordId::PythonHookEntry)?)? =>
+                {
+                    format!("python({name})")
+                }
+                Some(name) => format!("sql({name})"),
+            };
+            labels.push(format!("{phase}[{index}] {label}"));
+        }
+    }
+    Ok(labels)
 }

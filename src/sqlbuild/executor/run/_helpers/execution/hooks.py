@@ -219,7 +219,8 @@ def _invoke_python_hook(
             reason=error_message,
         )
         raise ExecutorInputError(error_message)
-    if model_name is None or destination is None:
+    run_phase: bool = phase in (HookPhase.PRE_RUN, HookPhase.POST_RUN)
+    if not run_phase and (model_name is None or destination is None):
         error_message = f"{hook_label} is missing runtime model context"
         _record_hook_failure(
             hook_results=hook_results,
@@ -267,6 +268,8 @@ def _invoke_python_hook(
                 providers=hook_run.providers,
                 supplied_kwargs=dict(hook_entry.kwargs),
             )
+            if run_phase and returned is not None:
+                raise ExecutorInputError("Run hooks can't skip; return None")
         except Exception as exc:
             lifecycle.failed(error=exc)
             error_message: str = f"{hook_label} failed: {exc}"
@@ -351,10 +354,12 @@ def _record_python_hook_identity(
     adapter: BaseAdapter,
     connection: Any,
     run_id: str,
-    destination: CompiledRelationLocation,
-    model_name: str,
+    destination: CompiledRelationLocation | None,
+    model_name: str | None,
     python_identity_recorder: PythonIdentityRecorder | None,
 ) -> None:
+    if model_name is None or destination is None:
+        return
     identity: PythonNodeIdentity = _hook_identity(
         function=hook_function.function,
         name=hook_function.name,
@@ -494,21 +499,28 @@ def build_hook_context(  # noqa: PLR0913
     adapter: BaseAdapter,
     hook_function: DiscoveredHookFunction,
     invocation: HookInvocation,
-    model_name: str,
-    destination: CompiledRelationLocation,
+    model_name: str | None,
+    destination: CompiledRelationLocation | None,
     hook_run: HookRunContext,
 ) -> HookContext:
-    relation: HookRelation = HookRelation(
-        name=destination.name,
-        schema=destination.schema,
-        database=destination.database,
-        qualified=resolve_relation_location_qualified_name(adapter=adapter, location=destination),
+    relation: HookRelation | None = (
+        None
+        if destination is None
+        else HookRelation(
+            name=destination.name,
+            schema=destination.schema,
+            database=destination.database,
+            qualified=resolve_relation_location_qualified_name(
+                adapter=adapter, location=destination
+            ),
+        )
     )
     return HookContext(
         model_name=model_name,
         phase=invocation.phase,
         hook_name=invocation.entry.name,
         hook_index=invocation.index,
+        run_failed=hook_run.run_failed,
         run_id=hook_run.run_id,
         target=hook_run.target,
         target_config=hook_run.target_config,
@@ -536,7 +548,7 @@ def build_hook_context(  # noqa: PLR0913
 
 
 def _hook_relation_guard(
-    *, adapter: BaseAdapter, hook_name: str, model_name: str, hook_run: HookRunContext
+    *, adapter: BaseAdapter, hook_name: str, model_name: str | None, hook_run: HookRunContext
 ) -> RuntimeRelationGuard | None:
     if not hook_run.enforce_explicit_references or hook_run.warnings is None:
         return None
@@ -553,14 +565,18 @@ def _hook_relation_guard(
         *(SqlResourceRef(kind=SqlResourceRefKind.SOURCE, name=name) for name in lookup.source_map),
     )
     return RuntimeRelationGuard(
-        owner_label=f"hook '{hook_name}' on model '{model_name}'",
+        owner_label=f"run hook '{hook_name}'"
+        if model_name is None
+        else f"hook '{hook_name}' on model '{model_name}'",
         owner_kind=HardCodedRelationOwnerKind.HOOK,
         project_relations=_resolve_hook_relations(adapter=adapter, refs=all_refs, lookup=lookup),
         dialect=adapter.sql_analysis_dialect(),
         default_database=adapter.default_database(),
         default_schema=adapter.default_schema(),
         warnings=hook_run.warnings,
-        own_refs=frozenset({SqlResourceRef(kind=SqlResourceRefKind.MODEL, name=model_name)}),
+        own_refs=frozenset()
+        if model_name is None
+        else frozenset({SqlResourceRef(kind=SqlResourceRefKind.MODEL, name=model_name)}),
     )
 
 

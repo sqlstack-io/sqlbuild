@@ -16,6 +16,7 @@ use crate::plan_output::_helpers::plan_json::warning_json;
 use crate::plan_output::_helpers::plan_json::{audit_gates_json, audits_not_run_json};
 use crate::plan_output::_helpers::plan_json::{load_json, source_load_json};
 use crate::plan_output::_helpers::plan_text::connection_function_names;
+use crate::plan_output::_helpers::plan_text::run_hook_labels;
 use crate::plan_output::_helpers::values::mapped;
 use crate::plan_output::constants::{
     BUILD_FUNCTIONS_JSON_KEY, CHANGED_KEY, CONCURRENCY_JOBS_KEY, FULL_REFRESH_JOBS_KEY,
@@ -135,11 +136,7 @@ pub fn format_plan_json(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> P
             ),
         ],
     )?;
-    mark_renames(&result)?;
-    let loads: Bound<'_, PyAny> = native_field(&plan, "load_entries")?;
-    if loads.is_truthy()? {
-        result.set_item("loads", mapped(&loads, load_json)?)?;
-    }
+    add_build_steps(&plan, &result)?;
     let metadata: Bound<'_, PyAny> = native_field(&plan, "metadata")?;
     if metadata.is_truthy()? {
         result.set_item("metadata", &metadata)?;
@@ -181,6 +178,20 @@ pub fn format_plan_json(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> P
         }
     }
     indented_json(result.as_any())
+}
+
+/// Add the build steps that run outside individual model materializations.
+fn add_build_steps(plan: &Bound<'_, PyAny>, result: &Bound<'_, PyDict>) -> PyResult<()> {
+    mark_renames(result)?;
+    let hooks = run_hook_labels(plan)?;
+    if !hooks.is_empty() {
+        result.set_item("run_hooks", hooks)?;
+    }
+    let loads: Bound<'_, PyAny> = native_field(plan, "load_entries")?;
+    if loads.is_truthy()? {
+        result.set_item("loads", mapped(&loads, load_json)?)?;
+    }
+    Ok(())
 }
 
 /// Marks renamed models' own migrations and copies their origin and old name onto the model rows.

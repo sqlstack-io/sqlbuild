@@ -362,6 +362,8 @@ pub(crate) async fn run_events_in(
                  CASE WHEN event_type='{INVOCATION_PHASE_EVENT}' THEN CAST(payload->>'count' AS BIGINT) END AS phase_count, \
                  CASE WHEN event_type='{INVOCATION_PHASE_EVENT}' THEN payload->>'name' END AS phase_name, \
                  CASE WHEN event_type='{INVOCATION_PHASE_EVENT}' THEN payload->>'detail' END AS phase_detail, \
+                 CASE WHEN event_type IN ('operation_completed','operation_failed') AND payload->>'hook_phase' IN ('pre_run','post_run') \
+                 THEN (payload->>'hook_phase') || '[' || (payload->>'hook_index') || '] ' || COALESCE(payload->>'hook_name','inline_sql') END AS hook_label, \
                  {}, {} FROM events WHERE {filter} AND storage_id>${next}{} ORDER BY storage_id LIMIT ${}", node_columns(), start_columns(), type_filter(types.len(), next + 2), next + 1)
             },
             extra,
@@ -393,10 +395,12 @@ pub(crate) async fn run_events_in(
             let not_run_reason: Option<String> = row
                 .remove("not_run_reason")
                 .and_then(|reason| reason.as_str().map(str::to_owned));
+            let hook = row.remove("hook_label").and_then(|label| label.as_str().map(str::to_owned));
             let message = if launched {
                 launch_message(&payload)?
             } else {
                 started
+                    .or(hook)
                     .or(not_run_reason)
                     .or(member_message(&payload, requester.as_str())?)
             };

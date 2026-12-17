@@ -119,6 +119,10 @@ export function eventSummary(e: RunEvent, loadMs?: number): string {
 			return e.errorCode ? `Failed · ${e.errorCode}` : 'Failed';
 		case 'resource_attempt_skipped':
 			return 'Skipped';
+		case 'operation_completed':
+			return `Hook completed · ${e.message}`;
+		case 'operation_failed':
+			return `Hook failed · ${e.message}`;
 		case 'statement_submitted':
 			return 'Query sent to the warehouse';
 		case 'statement_started':

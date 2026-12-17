@@ -7,7 +7,7 @@ use crate::project::_helpers::defaults::{
 use crate::project::_helpers::fields::{
     bool_or_none, coerce_mapping, get, key_name, keyed, object, optional_choice,
     optional_nullable_bool, optional_str, optional_strict_int, optional_text_allowing_empty,
-    optional_text_field, string_sequence, text_or_none, value_or_none, variable_values,
+    optional_text_field, run_hooks, string_sequence, text_or_none, value_or_none, variable_values,
 };
 use crate::project::_helpers::keys::{
     Place, reject_removed_virtual_keys, reject_unknown_mapping_keys, validate_allowed_keys,
@@ -500,6 +500,14 @@ fn local_target(payload: &ConfigValue, target: TargetPlace<'_>) -> Loaded<Fields
             )?,
         ),
     ];
+    if matches!(target.file, ConfigFile::Project | ConfigFile::LegacyProject) {
+        fields.push(("hooks", run_hooks(mapping, &format!("{label}.hooks"))?));
+    } else if get(mapping, "hooks").is_some() {
+        return Err(ConfigFailure::at(
+            target.file,
+            format!("Set {label}.hooks in sqlbuild_project.toml"),
+        ));
+    }
     fields.extend(text_fields(mapping)?);
     fields.extend(retention_fields(mapping, target)?);
     fields.push(("execution_limits", limits));

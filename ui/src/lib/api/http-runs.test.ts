@@ -268,6 +268,12 @@ describe('run Recall reads', () => {
 	const inv = 'worker/c1/execution';
 	const event = (type: string, extra: Partial<W['RunEventRecord']> = {}): W['RunEventRecord'] => ({ storage_id: 1, event_id: `e-${type}`, invocation_id: inv, occurred_at: '2026-11-08T06:00:00Z', event_type: type, ...extra });
 
+	it('keeps run hook outcomes without adding unrelated operations to the log', () => {
+		expect(toRunEvent(event('operation_completed'), 'r1')).toBeNull();
+		expect(toRunEvent(event('operation_completed', { message: 'pre_run[0] inline_sql' }), 'r1')?.message).toBe('pre_run[0] inline_sql');
+		expect(toRunEvent(event('operation_failed', { severity: 'error', message: 'post_run[1] notify' }), 'r1')).toMatchObject({ level: 'error', message: 'post_run[1] notify' });
+	});
+
 	it('maps scheduler facts and sqb events, builds messages from metadata only and drops other kinds', () => {
 		const mapped = [
 			event('run_claimed', { invocation_id: 'scheduler/r1' }),
@@ -510,6 +516,14 @@ describe('planResultOf for a cancelled plan', () => {
 
 describe('planResultOf for a job group', () => {
 	const summary = (models: number) => ({ models: [], sections: [{ section: 'first_run', total: models, notes: [] }], migration_steps: 0, selected_count: models, timings: { total_seconds: 1 } });
+
+	it('keeps hooks in both standalone and member plans', () => {
+		const document = { ...summary(1), run_hooks: ['pre_run[0] inline_sql', 'post_run[0] python(record)'] };
+		const single = planResultOf({ kind: 'plan', document } as never);
+		const group = planResultOf({ kind: 'plan', document: { members: [{ job: 'orders', stage: 0, summary: document }] } } as never);
+		expect(single.plan?.run_hooks).toEqual(document.run_hooks);
+		expect(group.members?.[0]?.plan?.run_hooks).toEqual(document.run_hooks);
+	});
 
 	it("lists each member with its stage and its own plan, or its failure as sqb plan prints it", () => {
 		const result = planResultOf({

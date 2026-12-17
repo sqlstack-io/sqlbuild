@@ -19,6 +19,7 @@ Online: https://sqlbuild.com/docs/concepts/project-configuration/
 - Scopes
 - References
 - Project variables
+- Run hooks
 - Janitor
 - Migrations
 - Dynamic
@@ -157,6 +158,7 @@ Each `[targets.<name>]` table defines a build environment:
 | `loader_connection` | Warehouse connection every load and loader writes its destination through, including SQLLoad's own tables ([Loader and transformer roles](python-nodes/loaders.md#loader-and-transformer-roles)); defaults to `connection` |
 | `connections` | Per-target values for source connections ([Per-target connection values](loading-data.md#per-target-connection-values)) |
 | `vars` | Target-specific project variables |
+| `hooks` | Replace the project's `pre_run` or `post_run` list for this target |
 | `defer_sources_to` | Target to read managed sources from ([Source deferral](python-nodes/loaders.md#source-deferral)) |
 | `clone` | Clone origin/destination permissions ([Clone policies](#clone-policies)) |
 | `missing_migration_origin` | `allow` (default), `require_confirmation`, or `deny` ([Migrations](models/migrations.md#missing-migration-origins)) |
@@ -452,6 +454,21 @@ schema_prefix = "prod_analytics"
 
 Substituted in SQL via `@@name`; target vars override project vars. A table declares a variable: its
 `default` fixes its type. See [Declaring a variable](interpolation.md#declaring-a-variable).
+
+## Run hooks
+
+```toml
+[hooks]
+pre_run = ['inline_sql("CREATE SCHEMA IF NOT EXISTS audit")']
+post_run = ['sql("grant_select", role: "analyst")']
+
+[targets.prod.hooks]
+post_run = ['sql("grant_select", role: "reporting")']
+```
+
+Each build or job runs `pre_run` once before the first node and `post_run` once after the last.
+Here `prod` keeps the project's `pre_run` and replaces `post_run`. Set a list to `[]` to disable
+that phase on a target. See [Configure run hooks](models/hooks.md#configure-run-hooks).
 
 ## Janitor
 

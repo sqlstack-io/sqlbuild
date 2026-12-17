@@ -8,6 +8,7 @@ use sqlbuild_sqltext::sql_references::main::extract_sql_references::extract_sql_
 use sqlbuild_sqltext::sql_references::models::{
     InvalidReferenceCall, ReferenceExtraction, SqlReference,
 };
+use sqlbuild_sqltext::sql_scan::main::dialect_non_code_ranges::dialect_non_code_ranges;
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 
 use crate::sqltext::models::LexicalSyntaxInput;
@@ -20,6 +21,36 @@ use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 
 pub(crate) const REFERENCE_CALL_SYNTAX_CODE: &str = "P012";
+
+/// Bind the run outcome only in executable SQL, preserving quoted text and comments.
+#[pyfunction]
+#[pyo3(signature = (*, sql, syntax, failed))]
+pub(crate) fn render_run_status(
+    sql: &str,
+    syntax: &Bound<'_, PyAny>,
+    failed: bool,
+) -> PyResult<String> {
+    let input: LexicalSyntaxInput = native_field(syntax, "native_mapping")?.extract()?;
+    let protected = dialect_non_code_ranges(sql, &input.into());
+    let mut output = String::with_capacity(sql.len());
+    let mut copied = 0;
+    for (offset, call) in sql.match_indices("__run_failed()") {
+        let range = protected.partition_point(|&(_, end)| end <= offset);
+        if protected
+            .get(range)
+            .is_some_and(|&(start, _)| start <= offset)
+            || sql[..offset]
+                .ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '$'))
+        {
+            continue;
+        }
+        output.push_str(&sql[copied..offset]);
+        output.push_str(if failed { "TRUE" } else { "FALSE" });
+        copied = offset + call.len();
+    }
+    output.push_str(&sql[copied..]);
+    Ok(output)
+}
 
 positional_record! {
     into;

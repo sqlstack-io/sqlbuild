@@ -32,6 +32,14 @@ function client(answers: RunFollowRead[]) {
 }
 
 describe('following a run', () => {
+	it('advances beyond a page of filtered operations', async () => {
+		const { fake, reads } = client([{ ...answer({}), events: { events: [], nextCursor: 5000 } }, answer({ events: [5001] })]);
+		const follow = newFollow(false);
+		await followRun(fake, scope, follow, { id: 'r1', ended: true });
+		expect(reads[1]).toBe('r1 events 5000 statements - output no');
+		expect(follow.cursor).toBe(5001);
+	});
+
 	it('reads events on from the last one, and stops once a read started after the run ended', async () => {
 		const { fake, reads } = client([answer({ events: [1, 2] }), answer({ events: [3] })]);
 		const follow = newFollow(false);

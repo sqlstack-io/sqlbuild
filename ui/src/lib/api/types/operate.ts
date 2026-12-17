@@ -366,6 +366,8 @@ export const RECALL_EVENT_TYPES = [
 	'resource_attempt_completed',
 	'resource_attempt_failed',
 	'resource_attempt_skipped',
+	'operation_completed',
+	'operation_failed',
 	'statement_submitted',
 	'statement_started',
 	'statement_completed',
@@ -1138,6 +1140,7 @@ type PlanSummaryCounts = {
 
 /** The fields of every plan document. */
 type PlanFields = {
+	run_hooks?: string[];
 	selected_count: number;
 	models: PlanModel[];
 	seeds: { name: string; reason: string; qualified_name?: string }[];

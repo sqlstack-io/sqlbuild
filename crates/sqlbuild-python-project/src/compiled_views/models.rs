@@ -1423,6 +1423,7 @@ impl NativeProjectView {
             },
         )?;
         fields.set_item("native_project", self.owner.bind(py))?;
+        fields.set_item("run_hooks", self.run_hooks(py))?;
         Ok(fields)
     }
 
@@ -1509,6 +1510,14 @@ impl NativeProjectView {
     #[getter]
     pub fn hook_functions(&self, py: Python<'_>) -> Py<PyAny> {
         self.fields.boundary.hook_functions.clone_ref(py)
+    }
+
+    #[getter]
+    pub fn run_hooks(&self, py: Python<'_>) -> Py<PyAny> {
+        self.owner.borrow(py).run_hooks.as_ref().map_or_else(
+            || PyDict::new(py).unbind().into_any(),
+            |hooks| hooks.entries.clone_ref(py).into_any(),
+        )
     }
 
     #[getter]
