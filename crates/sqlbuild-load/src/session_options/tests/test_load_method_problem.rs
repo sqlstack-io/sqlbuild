@@ -28,6 +28,15 @@ fn given_a_connection_setting_load_method_when_checking_it_then_only_warehouses_
             expected_problem: None,
         },
         LoadMethodProblemTestCase {
+            description: "SQLBuild loads nothing into SQLite, so it has no route to choose",
+            adapter: "sqlite",
+            keys: &["load_method"],
+            expected_problem: Some(
+                "load_method is only for motherduck and snowflake connections; SQLBuild doesn't \
+                 load into sqlite. Remove load_method",
+            ),
+        },
+        LoadMethodProblemTestCase {
             description: "Postgres has no load_method to choose",
             adapter: "postgres",
             keys: &["host", "load_method"],

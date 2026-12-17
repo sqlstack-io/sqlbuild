@@ -32,9 +32,13 @@ pub fn load_method_problem(adapter: &str, keys: &[&str]) -> Option<String> {
                 .collect()
         })
         .unwrap_or_default();
+    let why: String = if schema["properties"][adapter].is_null() {
+        format!("SQLBuild doesn't load into {adapter}")
+    } else {
+        format!("SQLLoad picks each table's route on {adapter} itself, and `sqb plan` shows it")
+    };
     Some(format!(
-        "{LOAD_METHOD_KEY} is only for {} connections; SQLLoad picks each table's route on \
-         {adapter} itself, and `sqb plan` shows it. Remove {LOAD_METHOD_KEY}",
+        "{LOAD_METHOD_KEY} is only for {} connections; {why}. Remove {LOAD_METHOD_KEY}",
         taking.join(" and ")
     ))
 }
