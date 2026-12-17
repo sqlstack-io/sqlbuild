@@ -3334,6 +3334,11 @@ export interface components {
             /** @enum {string} */
             state: "read";
         };
+        /**
+         * @description How old a source's data was when observed, against its age policy.
+         * @enum {string}
+         */
+        FreshnessStatus: "pass" | "warn" | "error";
         /** @description A role every member of an SSO group holds. */
         GroupRole: {
             group_name: string;
@@ -4141,6 +4146,7 @@ export interface components {
             definition_changed: boolean;
             last_build?: null | components["schemas"]["CatalogNodeBuild"];
             last_outcome?: null | components["schemas"]["CatalogNodeOutcome"];
+            source_freshness?: null | components["schemas"]["SourceFreshness"];
             /** @description The node's one build status, which pages show as it is. */
             status?: components["schemas"]["NodeBuildStatus"];
             /**
@@ -6939,6 +6945,21 @@ export interface components {
             reason: string;
             /** @enum {string} */
             status: "unknown";
+        };
+        /** @description A source's newest observation, judged against its `freshness.age_policy` as `sqb freshness` judges it. */
+        SourceFreshness: {
+            /** Format: date-time */
+            checked_at: string;
+            /** Format: int64 */
+            error_after_seconds?: number | null;
+            /**
+             * Format: date-time
+             * @description The newest loaded-at value observed, when the source is observed by a timestamp.
+             */
+            loaded_at?: string | null;
+            status?: null | components["schemas"]["FreshnessStatus"];
+            /** Format: int64 */
+            warn_after_seconds?: number | null;
         };
         /** @description An input a group member read that an earlier member of its group run built on an older version, and whose content has changed since. */
         StaleRead: {

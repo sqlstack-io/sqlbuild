@@ -368,6 +368,14 @@ describe('node states mapping', () => {
 		expect(toNodeStates(record).changedBuild).toBeNull();
 	});
 
+	it("judges a source's newest freshness observation, and leaves other nodes without one", () => {
+		const source_freshness = { status: 'warn', loaded_at: '2026-11-07T01:00:00Z', checked_at: '2026-11-07T06:00:00Z', warn_after_seconds: 7200, error_after_seconds: null } as const;
+		const checks = { total: 0, passing: 0, warning: 0, failing: 0 };
+		const { states } = toNodeStates({ snapshot_id: 'snap-1', version: 1, states: { 'source:raw_orders': { definition_changed: false, checks, source_freshness }, 'model:orders': { definition_changed: false, checks } } });
+		expect(states['source:raw_orders'].sourceFreshness).toEqual({ status: 'warn', loadedAt: '2026-11-07T01:00:00Z', checkedAt: '2026-11-07T06:00:00Z', warnAfterSeconds: 7200, errorAfterSeconds: null });
+		expect(states['model:orders'].sourceFreshness).toBeNull();
+	});
+
 	it('names the scheduler run and job of the attempt that made the last build, and none for a build it did not make', () => {
 		const last_build = { observed_at: '2026-11-07T06:00:00Z', run_id: 'sqb-run-1', version_hash: 'v1' };
 		const built = (status: string, at: string) => toNodeState({ definition_changed: false, checks: { total: 0, passing: 0, warning: 0, failing: 0 }, last_build, last_outcome: { status, at, run_id: 'run-9', job_key: 'nightly' } }).lastBuild;

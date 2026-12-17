@@ -28,7 +28,7 @@
 	const drift = $derived(driftOf(node));
 	const source = $derived(node.kind === 'source');
 	const unique = $derived(node.sql?.raw.match(/unique_key\s+([^,\n]+)/)?.[1] ?? null);
-	const freshnessTone = $derived(!node.sourceFreshness ? 'var(--sb-text-faint)' : node.sourceFreshness.status === 'pass' ? 'var(--sb-success)' : node.sourceFreshness.status === 'warn' ? 'var(--sb-warning)' : 'var(--sb-error)');
+	const freshnessTone = $derived(!node.sourceFreshness?.status ? 'var(--sb-text-faint)' : node.sourceFreshness.status === 'pass' ? 'var(--sb-success)' : node.sourceFreshness.status === 'warn' ? 'var(--sb-warning)' : 'var(--sb-error)');
 	// Drift compares the current SQL with the SQL of the last build, so it needs both.
 	const hasDrift = $derived(!!node.sql && node.builds.length > 0);
 	const minutes = (s: number | null) => (s === null ? '—' : s >= 3600 && s % 3600 === 0 ? `${s / 3600}h` : `${Math.round(s / 60)}m`);
@@ -39,7 +39,7 @@
 		{#if source}
 			<section class="panel">
 				<div class="status-top">
-					<StatusLabel tone={freshnessTone} label={node.sourceFreshness ? `Freshness ${node.sourceFreshness.status}` : 'No freshness check'} />
+					<StatusLabel tone={freshnessTone} label={node.sourceFreshness?.status ? `Freshness ${node.sourceFreshness.status}` : node.sourceFreshness ? 'No freshness policy' : 'No freshness check'} />
 					{#if node.sourceFreshness}<span class="muted" title={formatStamp(node.sourceFreshness.loadedAt)}>Loaded {formatAgo(node.sourceFreshness.loadedAt, app.now)}</span>{/if}
 				</div>
 				{#if node.sourceFreshness}
