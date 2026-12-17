@@ -26,12 +26,10 @@ use crate::plan_output::main::dict::dict;
 use crate::plan_output::main::items::items;
 use crate::planner_entries::main::plans::plan_has_errors::plan_has_errors;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods};
 use sqlbuild_core::plan_display::constants::{
     IS_RENAME_FIELD, OLD_NAME_FIELD, ORIGIN_MODEL_FIELD, SYNCED_COPY_KEY,
 };
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::compile_outputs::main::indented_json::indented_json;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
@@ -41,38 +39,6 @@ use sqlbuild_python_project::compiled_project::constants::{
     RUN_TESTS_SOURCES_KEY,
 };
 use std::collections::HashMap;
-
-/// Python entry for `format_plan_json`; options not passed take their defaults.
-#[pyfunction]
-#[pyo3(name = "format_plan_json", signature = (**options))]
-pub fn format_plan_json_keywords(
-    py: Python<'_>,
-    options: Option<Bound<'_, PyDict>>,
-) -> PyResult<String> {
-    let arguments: KeywordArguments<'_> = KeywordArguments::read(
-        py,
-        "format_plan_json",
-        options,
-        (
-            &["plan"],
-            &["python_plan_entries", SYNCED_COPY_KEY, CHANGED_KEY],
-        ),
-    )?;
-    let passed = |name: &str| -> PyResult<Option<Bound<'_, PyAny>>> {
-        if arguments.passed(name)? {
-            arguments.value(name).map(Some)
-        } else {
-            Ok(None)
-        }
-    };
-    format_plan_json(
-        arguments.value("plan")?,
-        passed("python_plan_entries")?,
-        passed(SYNCED_COPY_KEY)?,
-        passed(CHANGED_KEY)?,
-    )
-}
-
 /// The plan as one JSON document, `json.dumps(indent=2)`.
 pub fn format_plan_json<'py>(
     plan: Bound<'py, PyAny>,

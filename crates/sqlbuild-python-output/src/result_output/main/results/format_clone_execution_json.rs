@@ -9,7 +9,6 @@ use crate::result_output::_helpers::results::documents::outcome_status;
 use crate::result_output::_helpers::results::documents::summary;
 use crate::result_output::_helpers::results::projection::Projection;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::pyfunction;
 use pyo3::types::PyDict;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_planner::plan_output::main::items::items;
@@ -62,16 +61,4 @@ pub fn format_clone_execution_json<'py>(
             ..Extras::default()
         },
     )
-}
-
-/// Format direct clone command execution results as JSON.
-#[pyfunction]
-#[pyo3(name = "format_clone_execution_json", signature = (*, result, resource_types_by_name, phase_timings = None))]
-pub(crate) fn format_clone_execution_json_keywords<'py>(
-    py: Python<'py>,
-    result: Bound<'py, PyAny>,
-    resource_types_by_name: Bound<'py, PyAny>,
-    phase_timings: Option<Bound<'py, PyDict>>,
-) -> PyResult<String> {
-    format_clone_execution_json(py, result, resource_types_by_name, phase_timings)
 }

@@ -8,30 +8,7 @@ use crate::auditing::_helpers::render::qualified;
 use crate::references::main::render_source_read::render_source_read;
 use crate::references::main::render_source_relation::render_source_relation;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
-use pyo3::pyfunction;
-use pyo3::types::PyDict;
 use sqlbuild_analysis::auditing::main::replace_reference_calls::replace_reference_calls;
-use sqlbuild_python_base::boundary::models::Request;
-
-/// Render audit SQL from unresolved markers, applying relation overrides first.
-#[pyfunction]
-#[pyo3(name = "render_audit_sql", signature = (**request))]
-pub(crate) fn render_audit_sql_keywords<'py>(
-    request: Option<&Bound<'py, PyDict>>,
-) -> PyResult<String> {
-    let request = Request::new("render_audit_sql", request)?;
-    render_audit_sql(
-        &request.get("unresolved_sql")?,
-        (
-            &request.get("model_locations")?,
-            &request.get("seed_locations")?,
-            &request.get("source_map")?,
-        ),
-        request.optional("adapter")?,
-        request.optional("relation_overrides")?,
-    )
-}
-
 /// Render audit SQL from unresolved markers over the model, seed and source locations,
 /// applying relation overrides first and reading sources through `adapter` when given.
 pub fn render_audit_sql<'py>(

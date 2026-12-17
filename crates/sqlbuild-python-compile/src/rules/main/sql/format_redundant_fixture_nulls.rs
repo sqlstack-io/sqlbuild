@@ -3,7 +3,6 @@
 use crate::rules::constants::MODEL_TEST_MODE;
 use pyo3::exceptions::{PyOSError, PySyntaxError, PyUnicodeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
-use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyStringMethods};
 use sqlbuild_python_base::boundary::main::compiler_guard::compiler_guard;
 use sqlbuild_python_base::boundary::main::value_error::value_error;
@@ -71,16 +70,4 @@ pub fn format_redundant_fixture_nulls<'py>(
         }
         Ok(updated)
     })
-}
-
-/// `format_redundant_fixture_nulls` for Python callers.
-#[pyfunction]
-#[pyo3(name = "format_redundant_fixture_nulls", signature = (*, files, project_dir, discovered_inputs, sql_lexical_syntax))]
-pub(crate) fn format_redundant_fixture_nulls_keywords<'py>(
-    files: &Bound<'py, PyDict>,
-    project_dir: &Bound<'py, PyAny>,
-    discovered_inputs: &Bound<'py, PyAny>,
-    sql_lexical_syntax: &Bound<'py, PyAny>,
-) -> PyResult<Bound<'py, PyDict>> {
-    format_redundant_fixture_nulls(files, project_dir, discovered_inputs, sql_lexical_syntax)
 }
