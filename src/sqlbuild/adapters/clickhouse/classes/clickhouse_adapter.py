@@ -2257,7 +2257,11 @@ class ClickHouseAdapter(
     def types_equal_apart_from_nullability(self, *, left: str, right: str) -> bool:
         """``Nullable(T)`` and ``T`` hold the same values apart from NULL."""
 
-        return canonical_type(non_nullable_type(left)) == canonical_type(non_nullable_type(right))
+        return types_equal(
+            left=non_nullable_type(left),
+            right=non_nullable_type(right),
+            dialect=self.sql_analysis_dialect_name,
+        )
 
     def widen_target_nullability(
         self,
