@@ -4,62 +4,47 @@ use crate::planner_changes::main::detect_model_changes::detect_model_changes;
 use crate::planner_entries::_helpers::entries::model_entries::ContextReads;
 use crate::planner_entries::_helpers::entries::model_entries::ModelPlanRequest;
 use crate::planner_entries::_helpers::entries::model_entries::plan_model_from_change;
-use pyo3::prelude::{Bound, PyAny, PyResult, Python};
-use pyo3::pyfunction;
-use pyo3::types::PyDict;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 /// Detect changes and build a plan entry and warnings for a single model.
-#[pyfunction]
-#[pyo3(signature = (**kwargs))]
 pub fn plan_model<'py>(
-    py: Python<'py>,
-    kwargs: Option<Bound<'py, PyDict>>,
+    model: &Bound<'py, PyAny>,
+    snapshot: &Bound<'py, PyAny>,
+    dialect: &Bound<'py, PyAny>,
+    context: &Bound<'py, PyAny>,
+    sql_analysis_enabled: &Bound<'py, PyAny>,
+    query_change_tracking: &Bound<'py, PyAny>,
+    full_refresh: &Bound<'py, PyAny>,
+    cursor_overrides: &Bound<'py, PyAny>,
+    external_sql_reference_resolver: &Bound<'py, PyAny>,
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
-    let args = KeywordArguments::read(
-        py,
-        "plan_model",
-        kwargs,
-        (
-            &[
-                "model",
-                "snapshot",
-                "dialect",
-                "context",
-                "sql_analysis_enabled",
-                "query_change_tracking",
-                "full_refresh",
-                "cursor_overrides",
-            ],
-            &["external_sql_reference_resolver"],
-        ),
-    )?;
-    let model = args.value("model")?;
-    let snapshot = args.value("snapshot")?;
+    let py: Python<'py> = model.py();
+    let model = model.clone();
+    let snapshot = snapshot.clone();
     let change_result = detect_model_changes(
         &model,
         &snapshot,
-        &args.value("sql_analysis_enabled")?,
-        &args.value("query_change_tracking")?,
-        &args.value("full_refresh")?,
+        sql_analysis_enabled,
+        query_change_tracking,
+        full_refresh,
         &py.None().into_bound(py),
         &py.None().into_bound(py),
         &py.None().into_bound(py),
         &py.None().into_bound(py),
     )?;
-    let overrides = args.value("cursor_overrides")?;
+    let overrides = cursor_overrides.clone();
     plan_model_from_change(&ModelPlanRequest {
         model,
         snapshot,
         context: &ContextReads::of(
-            args.value("context")?,
-            Dialect::passed(args.value("dialect")?)?,
-            args.value("external_sql_reference_resolver")?,
+            context.clone(),
+            Dialect::passed(dialect.clone())?,
+            external_sql_reference_resolver.clone(),
         )?,
-        sql_analysis_enabled: args.flag("sql_analysis_enabled")?,
-        full_refresh: args.flag("full_refresh")?,
+        sql_analysis_enabled: sql_analysis_enabled.is_truthy()?,
+        full_refresh: full_refresh.is_truthy()?,
         overrides: (
             native_field(&overrides, "start_cursor_override")?,
             native_field(&overrides, "end_cursor_override")?,

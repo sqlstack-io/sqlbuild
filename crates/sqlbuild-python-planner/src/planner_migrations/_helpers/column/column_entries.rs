@@ -18,7 +18,6 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyListMethods, PyTuple};
 use sqlbuild_analysis::planner_migrations::main::column_decision::column_decision;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -45,17 +44,11 @@ pub(crate) fn decide<'py>(
         let detected = object(
             py,
             identical_renames(
-                py,
-                Some(keywords(
-                    py,
-                    &[
-                        ("previous", candidate.previous.clone()),
-                        ("current", candidate.current.clone()),
-                        ("excluded", declared_names(candidate)?.into_any()),
-                        ("declared", declared.into_any()),
-                        ("input_columns", inputs.clone()),
-                    ],
-                )?),
+                &candidate.previous,
+                &candidate.current,
+                &declared_names(candidate)?.into_any(),
+                &declared.into_any(),
+                &inputs,
             )?,
         )?;
         for pair in detected.try_iter()? {
@@ -246,20 +239,11 @@ pub(crate) fn hints<'py>(
     object(
         py,
         rename_hints(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("model_name", name_object(&candidate.model)?),
-                    ("previous", candidate.previous.clone()),
-                    ("current", candidate.current.clone()),
-                    ("excluded", excluded.call_method1("union", (claimed,))?),
-                    (
-                        "live_columns",
-                        PyFrozenSet::new(py, candidate.warehouse.keys().iter())?.into_any(),
-                    ),
-                ],
-            )?),
+            &name_object(&candidate.model)?,
+            &candidate.previous,
+            &candidate.current,
+            &excluded.call_method1("union", (claimed,))?,
+            &PyFrozenSet::new(py, candidate.warehouse.keys().iter())?.into_any(),
         )?,
     )
 }

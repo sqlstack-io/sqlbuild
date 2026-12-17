@@ -226,34 +226,20 @@ fn execute_sql(
 }
 
 /// Append source freshness rows, creating the table once if needed.
-#[pyfunction]
-#[pyo3(signature = (**options))]
 pub(crate) fn write_source_freshness_records<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    connection: &Bound<'py, PyAny>,
+    execute: &Bound<'py, PyAny>,
+    database: &Bound<'py, PyAny>,
+    schema: &Bound<'py, PyAny>,
+    records: &Bound<'py, PyAny>,
+    renderers: &Bound<'py, PyAny>,
 ) -> PyResult<()> {
-    let arguments: KeywordArguments<'py> = KeywordArguments::read(
-        py,
-        "write_source_freshness_records",
-        options,
-        (
-            &[
-                "connection",
-                "execute",
-                "database",
-                "schema",
-                "records",
-                "renderers",
-            ],
-            &[],
-        ),
-    )?;
-    let connection: &Bound<'py, PyAny> = &arguments.value("connection")?;
-    let execute: &Bound<'py, PyAny> = &arguments.value("execute")?;
-    let database: &Bound<'py, PyAny> = &arguments.value("database")?;
-    let schema: &Bound<'py, PyAny> = &arguments.value("schema")?;
-    let records: &Bound<'py, PyAny> = &arguments.value("records")?;
-    let renderers: &Bound<'py, PyAny> = &arguments.value("renderers")?;
+    let connection: &Bound<'py, PyAny> = connection;
+    let execute: &Bound<'py, PyAny> = execute;
+    let database: &Bound<'py, PyAny> = database;
+    let schema: &Bound<'py, PyAny> = schema;
+    let records: &Bound<'py, PyAny> = records;
+    let renderers: &Bound<'py, PyAny> = renderers;
     if !records.is_truthy()? {
         return Ok(());
     }

@@ -30,7 +30,6 @@ use sqlbuild_analysis::compiler::main::scenario_expected_column_message::scenari
 use sqlbuild_analysis::compiler::main::scenario_expected_columns::scenario_expected_columns;
 use sqlbuild_analysis::compiler::main::scenario_reader_sql::scenario_reader_sql;
 use sqlbuild_discovery::constants::{SCENARIO_EXPECTED_COLUMNS_ALL, SCENARIO_EXPECTED_COLUMNS_KEY};
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::native_host::types::Syntax;
@@ -177,26 +176,15 @@ pub(crate) fn build_scenario_execution_plan<'py>(
         let result = object(
             py,
             plan_model(
-                py,
-                Some(keywords(
-                    py,
-                    &[
-                        ("model", model),
-                        ("snapshot", snapshot.clone()),
-                        ("dialect", context.dialect.clone().into_any()),
-                        ("context", model_context),
-                        (
-                            "sql_analysis_enabled",
-                            PyBool::new(py, analysis).to_owned().into_any(),
-                        ),
-                        (
-                            "query_change_tracking",
-                            PyBool::new(py, false).to_owned().into_any(),
-                        ),
-                        ("full_refresh", PyBool::new(py, true).to_owned().into_any()),
-                        ("cursor_overrides", cursor_window),
-                    ],
-                )?),
+                &model,
+                &snapshot,
+                &context.dialect.clone().into_any(),
+                &model_context,
+                &PyBool::new(py, analysis).to_owned().into_any(),
+                &PyBool::new(py, false).to_owned().into_any(),
+                &PyBool::new(py, true).to_owned().into_any(),
+                &cursor_window,
+                &py.None().into_bound(py),
             )?,
         )?;
         entries.push(result.get_item(0)?);
