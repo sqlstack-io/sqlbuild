@@ -396,21 +396,9 @@ fn write_json(context: &BuildContext<'_>, payload: Bound<'_, PyAny>) -> PyResult
 fn finalize_no_work(context: &BuildContext<'_>, pipeline: &Bound<'_, PyAny>) -> PyResult<bool> {
     let py: Python<'_> = context.py();
     let plan: Bound<'_, PyAny> = native_field(pipeline, "plan_output")?;
-    if plan_has_executable_work(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("plan", plan.clone()),
-                (
-                    "python_plan_entries",
-                    native_field(pipeline, "python_plan_entries")?,
-                ),
-            ],
-        )?),
-    )
-    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?
-    .is_truthy()?
+    if plan_has_executable_work(&plan, &native_field(pipeline, "python_plan_entries")?)
+        .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?
+        .is_truthy()?
     {
         return Ok(false);
     }

@@ -206,7 +206,7 @@ fn execute_dbt_interop_from_project(request: &Bound<'_, PyAny>) -> PyResult<i64>
             return Ok(code);
         }
         Some("No SQLBuild work selected.")
-    } else if !plan_has_executable_work(py, Some(keywords(py, &[("plan", output.clone())])?))
+    } else if !plan_has_executable_work(&output, &py.None().into_bound(py))
         .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?
         .is_truthy()?
     {

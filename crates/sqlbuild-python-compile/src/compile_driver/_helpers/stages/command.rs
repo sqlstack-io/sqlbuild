@@ -9,7 +9,7 @@ use pyo3::sync::PyOnceLock;
 use pyo3::types::{
     PyBool, PyDict, PyDictMethods, PyList, PyListMethods, PyMapping, PyString, PyTuple,
 };
-use pyo3::{IntoPyObject, IntoPyObjectExt, pyfunction};
+use pyo3::{IntoPyObject, pyfunction};
 use sqlbuild_host::compile_context::main::collect_compile_timings::collect_compile_timings;
 use sqlbuild_host::compile_context::main::timing_milliseconds::timing_milliseconds;
 use sqlbuild_host::compile_context::types::CompileTimingsHandle;
@@ -27,6 +27,7 @@ use crate::compile_command::main::invocation::format_compile_text::format_compil
 use crate::compile_command::main::invocation::new_artifact_recorder::new_artifact_recorder;
 use crate::compile_command::models::CompileArtifactWrites;
 use crate::compile_command::models::CompileReuseAttempt;
+use crate::compile_command::models::{CompileReportArguments, CompileTextOptions};
 use crate::compile_driver::_helpers::stages::analysis::analyze;
 use crate::compile_driver::_helpers::stages::phases::manifest_payload;
 use crate::compile_driver::_helpers::stages::phases::resolved_dag_path;
@@ -502,11 +503,6 @@ fn record_output<'py>(
     } else {
         let use_color: bool =
             !native_field(request, "no_color")?.is_truthy()? && stdout_supports_color(py)?;
-        arguments.push((
-            "use_color",
-            PyBool::new(py, use_color).to_owned().into_any(),
-        ));
-        arguments.push(("sql_validation_enabled", validation_enabled));
         let project_dir: PathBuf = native_field(request, "project_dir")?.extract()?;
         let select_omitted: bool =
             matches!(rules_config_of(&project_dir)?, Ok(config) if config.select.is_none());
@@ -515,11 +511,27 @@ fn record_output<'py>(
             .map(|diagnostic| native_field(&diagnostic?, "code")?.extract::<Option<String>>())
             .filter_map(Result::transpose)
             .collect::<PyResult<_>>()?;
-        let notice: Option<String> =
-            default_rules_notice(select_omitted, codes.iter().map(String::as_str));
-        arguments.push(("default_rules_notice", notice.into_bound_py_any(py)?));
-        arguments.push(("verbose", native_field(request, "verbose")?));
-        format_compile_text(py, Some(keywords(py, &arguments)?))?
+        let report: CompileReportArguments<'py> = CompileReportArguments {
+            graph: graph.clone(),
+            written: written.clone(),
+            manifest: native_field(request, "manifest")?.is_truthy()?,
+            lineage: native_field(analysis, "lineage")?,
+            diagnostics: diagnostics.clone().into_any(),
+            lineage_mode: native_field(request, "lineage_mode")?,
+            selected_keys: selected_keys.clone(),
+            sql_validation_enabled: validation_enabled.is_truthy()?,
+        };
+        format_compile_text(
+            &report,
+            &CompileTextOptions {
+                use_color,
+                default_rules_notice: default_rules_notice(
+                    select_omitted,
+                    codes.iter().map(String::as_str),
+                ),
+                verbose: native_field(request, "verbose")?.is_truthy()?,
+            },
+        )?
     };
     output.call_method1("record_stdout", (rendered,))?;
     Ok(())
