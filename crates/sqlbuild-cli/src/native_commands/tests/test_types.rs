@@ -707,6 +707,16 @@ pub(super) struct SplitGroupPlanTestCase {
     pub(super) expected_steps: &'static [&'static str],
 }
 
+/// A 67-member group claimed while the location's other plan slots are polling for work or planning.
+pub(super) struct ContendedGroupTestCase {
+    pub(super) description: &'static str,
+    /// The location's plan slots, the claiming slot's included.
+    pub(super) slots: usize,
+    /// The other slots planning other work throughout the group plan; the rest poll.
+    pub(super) busy: usize,
+    pub(super) expected_planning_at_once: usize,
+}
+
 /// A state table's rows before and after the warehouse changed, as a reconciling location reads them against a server holding the rows before.
 pub(super) struct HashReconcileTestCase {
     pub(super) description: &'static str,
