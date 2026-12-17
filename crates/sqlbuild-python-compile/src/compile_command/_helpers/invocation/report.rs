@@ -14,7 +14,7 @@ use sqlbuild_core::cli_text::models::{
 use sqlbuild_host::entries::models::UserCodeHost;
 
 use crate::compile_command::_helpers::artifacts::surrogates::SurrogateText;
-use crate::compile_command::models::{CompileReportArguments, CompileTextOptions};
+use crate::compile_command::models::CompileTextOptions;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::compile_outputs::main::emit_json_report::emit_json_report;
@@ -72,26 +72,54 @@ struct ReportInputs<'py> {
 }
 
 impl<'py> ReportInputs<'py> {
-    fn of(arguments: &CompileReportArguments<'py>) -> PyResult<Self> {
-        let graph: Bound<'py, PyAny> = arguments.graph.clone();
-        let lineage_mode: &Bound<'py, PyAny> = &arguments.lineage_mode;
-        let written: Bound<'py, PyAny> = arguments.written.clone();
+    fn of(
+        (graph, written, lineage): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+        (diagnostics, selected_keys, lineage_mode): (
+            &Bound<'py, PyAny>,
+            &Bound<'py, PyAny>,
+            &Bound<'py, PyAny>,
+        ),
+        (manifest, sql_validation_enabled): (bool, bool),
+    ) -> PyResult<Self> {
+        let graph: Bound<'py, PyAny> = graph.clone();
+        let written: Bound<'py, PyAny> = written.clone();
         let failed_compile: bool = native_field(&written, "failed_compile")?.is_truthy()?;
         Ok(Self {
             project: native_field(&graph, "project")?,
             graph,
-            manifest: arguments.manifest && !failed_compile,
+            manifest: manifest && !failed_compile,
             written,
-            lineage: arguments.lineage.clone(),
-            diagnostics: arguments.diagnostics.try_iter()?.collect::<PyResult<_>>()?,
+            lineage: lineage.clone(),
+            diagnostics: diagnostics.try_iter()?.collect::<PyResult<_>>()?,
             lineage_mode: if lineage_mode.is_none() {
                 "fast".to_owned()
             } else {
                 lineage_mode.str()?.to_string()
             },
-            selected_keys: arguments.selected_keys.clone(),
-            sql_validation_enabled: arguments.sql_validation_enabled,
+            selected_keys: selected_keys.clone(),
+            sql_validation_enabled,
         })
+    }
+
+    /// The report inputs named by keyword `arguments`, with their defaults.
+    fn read(arguments: &KeywordArguments<'py>) -> PyResult<Self> {
+        Self::of(
+            (
+                &arguments.value("graph")?,
+                &arguments.value("written")?,
+                &arguments.value("lineage")?,
+            ),
+            (
+                &arguments.value("diagnostics")?,
+                &arguments.value("selected_keys")?,
+                &arguments.value("lineage_mode")?,
+            ),
+            (
+                arguments.flag("manifest")?,
+                !arguments.passed("sql_validation_enabled")?
+                    || arguments.flag("sql_validation_enabled")?,
+            ),
+        )
     }
 
     fn py(&self) -> Python<'py> {
@@ -361,23 +389,6 @@ fn error_models<'py>(inputs: &ReportInputs<'py>) -> PyResult<Bound<'py, PySet>> 
     Ok(names)
 }
 
-/// The report arguments named by keyword `arguments`, with their defaults.
-pub(crate) fn report_arguments<'py>(
-    arguments: &KeywordArguments<'py>,
-) -> PyResult<CompileReportArguments<'py>> {
-    Ok(CompileReportArguments {
-        graph: arguments.value("graph")?,
-        written: arguments.value("written")?,
-        manifest: arguments.flag("manifest")?,
-        lineage: arguments.value("lineage")?,
-        diagnostics: arguments.value("diagnostics")?,
-        lineage_mode: arguments.value("lineage_mode")?,
-        selected_keys: arguments.value("selected_keys")?,
-        sql_validation_enabled: !arguments.passed("sql_validation_enabled")?
-            || arguments.flag("sql_validation_enabled")?,
-    })
-}
-
 /// `format_compile_text` for Python callers.
 #[pyfunction]
 #[pyo3(name = "format_compile_text", signature = (**options))]
@@ -387,8 +398,8 @@ pub(crate) fn format_compile_text_keywords<'py>(
 ) -> PyResult<Bound<'py, PyString>> {
     let arguments: KeywordArguments<'py> =
         KeywordArguments::read(py, "format_compile_text", options, REPORT_OPTIONS)?;
-    format_compile_text(
-        &report_arguments(&arguments)?,
+    text_report(
+        &ReportInputs::read(&arguments)?,
         &CompileTextOptions {
             use_color: arguments.flag("use_color")?,
             default_rules_notice: arguments.value("default_rules_notice")?.extract()?,
@@ -399,11 +410,31 @@ pub(crate) fn format_compile_text_keywords<'py>(
 
 /// The human-readable compile report.
 pub(crate) fn format_compile_text<'py>(
-    arguments: &CompileReportArguments<'py>,
+    (graph, written, lineage): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (diagnostics, selected_keys, lineage_mode): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
+    (manifest, sql_validation_enabled): (bool, bool),
     options: &CompileTextOptions,
 ) -> PyResult<Bound<'py, PyString>> {
-    let py: Python<'py> = arguments.graph.py();
-    let inputs: ReportInputs<'py> = ReportInputs::of(arguments)?;
+    text_report(
+        &ReportInputs::of(
+            (graph, written, lineage),
+            (diagnostics, selected_keys, lineage_mode),
+            (manifest, sql_validation_enabled),
+        )?,
+        options,
+    )
+}
+
+/// The human-readable compile report of `inputs`.
+fn text_report<'py>(
+    inputs: &ReportInputs<'py>,
+    options: &CompileTextOptions,
+) -> PyResult<Bound<'py, PyString>> {
+    let py: Python<'py> = inputs.py();
     let reader: SurrogateText = SurrogateText::default();
     let failed: Bound<'py, PySet> = error_models(&inputs)?;
     let mut models: Vec<ModelLine> = Vec::new();
@@ -991,7 +1022,7 @@ pub(crate) fn compile_json<'py>(
 ) -> PyResult<String> {
     let arguments: KeywordArguments<'py> =
         KeywordArguments::read(py, "format_compile_json", options, REPORT_OPTIONS)?;
-    let inputs: ReportInputs<'py> = ReportInputs::of(&report_arguments(&arguments)?)?;
+    let inputs: ReportInputs<'py> = ReportInputs::read(&arguments)?;
     let coverage: Option<Bound<'py, PyDict>> = match notice {
         Some(notice) => {
             let coverage: Bound<'py, PyDict> = inputs.semantic_coverage()?;

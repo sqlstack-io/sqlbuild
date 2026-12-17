@@ -28,7 +28,7 @@ use crate::compile_command::main::invocation::format_compile_text::format_compil
 use crate::compile_command::main::invocation::new_artifact_recorder::new_artifact_recorder;
 use crate::compile_command::models::CompileArtifactWrites;
 use crate::compile_command::models::CompileReuseAttempt;
-use crate::compile_command::models::{CompileReportArguments, CompileTextOptions};
+use crate::compile_command::models::CompileTextOptions;
 use crate::compile_driver::_helpers::stages::analysis::analyze;
 use crate::compile_driver::_helpers::stages::phases::manifest_payload;
 use crate::compile_driver::_helpers::stages::phases::resolved_dag_path;
@@ -504,18 +504,17 @@ fn record_output<'py>(
             .map(|diagnostic| native_field(&diagnostic?, "code")?.extract::<Option<String>>())
             .filter_map(Result::transpose)
             .collect::<PyResult<_>>()?;
-        let report: CompileReportArguments<'py> = CompileReportArguments {
-            graph: graph.clone(),
-            written: written.clone(),
-            manifest: native_field(request, "manifest")?.is_truthy()?,
-            lineage: native_field(analysis, "lineage")?,
-            diagnostics: diagnostics.clone().into_any(),
-            lineage_mode: native_field(request, "lineage_mode")?,
-            selected_keys: selected_keys.clone(),
-            sql_validation_enabled: validation_enabled.is_truthy()?,
-        };
         format_compile_text(
-            &report,
+            (&graph, &written, &native_field(analysis, "lineage")?),
+            (
+                diagnostics.as_any(),
+                &selected_keys,
+                &native_field(request, "lineage_mode")?,
+            ),
+            (
+                native_field(request, "manifest")?.is_truthy()?,
+                validation_enabled.is_truthy()?,
+            ),
             &CompileTextOptions {
                 use_color,
                 default_rules_notice: default_rules_notice(

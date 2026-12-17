@@ -381,20 +381,6 @@ pub struct Prepared<'a, 'py> {
     pub recorder: ArtifactRecorder<'a>,
 }
 
-/// What a compile report reads: the graph, what was written, the diagnostics and the run's settings.
-pub struct CompileReportArguments<'py> {
-    pub graph: Bound<'py, PyAny>,
-    pub written: Bound<'py, PyAny>,
-    /// A manifest was requested.
-    pub manifest: bool,
-    pub lineage: Bound<'py, PyAny>,
-    pub diagnostics: Bound<'py, PyAny>,
-    /// The column lineage mode, or `None` for `fast`.
-    pub lineage_mode: Bound<'py, PyAny>,
-    pub selected_keys: Bound<'py, PyAny>,
-    pub sql_validation_enabled: bool,
-}
-
 /// The text compile report's own options.
 pub struct CompileTextOptions {
     pub use_color: bool,
