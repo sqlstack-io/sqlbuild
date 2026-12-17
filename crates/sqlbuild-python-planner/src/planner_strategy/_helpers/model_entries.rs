@@ -709,6 +709,11 @@ pub(crate) fn assemble_model_plan_entry<'py>(
     entry.set_item("declared_primary_key", &request.declared_keys.0)?;
     entry.set_item("declared_foreign_keys", &request.declared_keys.1)?;
     entry.set_item("merge_exclude_columns", merge_exclude)?;
+    entry.set_item("newest_by", string_list(&values.0, "newest_by")?)?;
+    entry.set_item(
+        "on_duplicate_keys",
+        mapping_get(&values.0, "on_duplicate_keys")?,
+    )?;
     entry.set_item("table_type", table_type)?;
     storage_fields(request, &values, &entry)?;
     entry.set_item("expected_output_columns", expected_output_columns(model)?)?;

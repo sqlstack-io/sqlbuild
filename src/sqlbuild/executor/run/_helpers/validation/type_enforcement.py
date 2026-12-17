@@ -65,26 +65,51 @@ def enforce_types_staged(
         produced_columns=produced_columns,
         declared_map=declared_map,
     )
-    enforced_qualified: str = resolve_qualified_name_parts(
+    replace_staged_rows(
         adapter=adapter,
-        database=staging_database,
-        schema=staging_schema,
-        name=type_enforcement_relation_name(adapter=adapter, staging_table=staging_table),
+        connection=connection,
+        staged=(staging_database, staging_schema, staging_table),
+        sql=f"SELECT {projection_sql} FROM {staging_qualified}",
+        table_config={**table_config, "column_types": declared_map},
+        statement_recorder=statement_recorder,
+    )
+
+
+def replace_staged_rows(
+    *,
+    adapter: BaseAdapter,
+    connection: Any,
+    staged: tuple[str | None, str | None, str],
+    sql: str,
+    table_config: Mapping[str, object],
+    statement_recorder: StatementRecorder,
+) -> None:
+    """Rebuild the staged relation, given as database, schema and table, from `sql` over it."""
+
+    database, schema, table = staged
+    staged_qualified: str = resolve_qualified_name_parts(
+        adapter=adapter, database=database, schema=schema, name=table
+    )
+    rebuilt_qualified: str = resolve_qualified_name_parts(
+        adapter=adapter,
+        database=database,
+        schema=schema,
+        name=type_enforcement_relation_name(adapter=adapter, staging_table=table),
     )
     adapter.create_table_as(
         connection=connection,
-        destination=enforced_qualified,
-        sql=f"SELECT {projection_sql} FROM {staging_qualified}",
-        config={**table_config, "column_types": declared_map},
+        destination=rebuilt_qualified,
+        sql=sql,
+        config=dict(table_config),
         statement_recorder=statement_recorder,
     )
     adapter.drop_table(
-        connection=connection, destination=staging_qualified, statement_recorder=statement_recorder
+        connection=connection, destination=staged_qualified, statement_recorder=statement_recorder
     )
     adapter.rename(
         connection=connection,
-        origin=enforced_qualified,
-        destination=staging_qualified,
+        origin=rebuilt_qualified,
+        destination=staged_qualified,
         statement_recorder=statement_recorder,
     )
 

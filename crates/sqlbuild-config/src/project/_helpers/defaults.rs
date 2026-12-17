@@ -172,6 +172,11 @@ pub(crate) fn load_defaults(payload: Option<&ConfigValue>, file: ConfigFile) -> 
         ],
     )?);
     fields.push(("merge_exclude_columns", merge_exclude));
+    fields.extend(optional_text_fields(mapping, &["on_duplicate_keys"])?);
+    fields.push((
+        "newest_by",
+        Built::Value(get(mapping, "newest_by").cloned().unwrap_or(ConfigValue::Null)),
+    ));
     fields.extend(cursor_fields(mapping)?);
     fields.extend(optional_text_fields(
         mapping,

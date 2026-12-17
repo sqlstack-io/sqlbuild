@@ -13,6 +13,7 @@ use crate::model_config_build::_helpers::layers::{
     Entries, kept_own, layered_own, path_default_values, project_defaults,
 };
 use crate::model_config_build::_helpers::namespace::{Namespaced, namespaced_values};
+use crate::model_config_build::_helpers::repeated_keys::scoped_repeated_keys;
 use crate::model_config_build::_helpers::storage::{sorted_header_keys, storage_free_values};
 use crate::model_config_build::constants::{
     DATABASE_KEY, HOOK_KEYS, MODEL_CONFIG_LABEL, RETENTION_KEY, SCHEMA_KEY, TABLE_TYPE_KEY,
@@ -202,7 +203,10 @@ pub(crate) fn finished<B: ConfigBuildHost>(
     for (key, value) in hooks {
         resolved = inserted_entry(resolved, key, value);
     }
-    let values: Entries<B::Handle> = storage_free_values(resolved, header.entries);
+    let values: Entries<B::Handle> = scoped_repeated_keys(
+        storage_free_values(resolved, header.entries),
+        &targeted.phase.own,
+    );
     let retention_value = config_entry(header.entries, RETENTION_KEY);
     let retention = retention_override(retention_value, model.name).map_err(config)?;
     let table_type_value = config_entry(header.entries, TABLE_TYPE_KEY);

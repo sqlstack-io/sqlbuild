@@ -19,6 +19,11 @@ from pathlib import Path
 from shutil import copytree
 from typing import Any, cast
 
+from tests.e2e.src.sqlbuild.cli.commands.shared._test_types import (
+    RepeatedKeyBuildE2ETestCase,
+    RepeatedKeyWarehouse,
+)
+
 REPO_ROOT: Path = Path(__file__).resolve().parents[7]
 WAFFLE_SHOP_DIR: Path = REPO_ROOT / "tests" / "e2e" / "fixtures" / "waffle_shop"
 SPINNER_GLYPHS: tuple[str, ...] = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
@@ -887,3 +892,139 @@ def snapshot_versions_sql(relation: str) -> str:
         "ON later.customer_id = earlier.customer_id AND later.valid_from = earlier.valid_to), "
         f"CAST(CAST(MIN(valid_from) AS DATE) AS VARCHAR) FROM {relation}"
     )
+
+
+REPEATED_KEY_CASES: tuple[RepeatedKeyBuildE2ETestCase, ...] = (
+    RepeatedKeyBuildE2ETestCase(
+        description="a merge refuses a batch repeating a key and leaves the table as it was",
+        header="incremental_strategy merge, unique_key order_id",
+        first_rows="('O-1', 1, 'packed')",
+        second_rows="('O-1', 2, 'shipped'), ('O-2', 1, 'packed'), ('O-2', 2, 'shipped')",
+        second_flags=(),
+        expected_exit_code=1,
+        expected_fragments=(
+            "R016",
+            "model 'orders' produced 1 unique_key order_id values more than once "
+            "(order_id=O-2 in 2 rows)",
+            "No rows from this replay were written",
+        ),
+        expected_rows=(("O-1", 1, "packed"),),
+    ),
+    RepeatedKeyBuildE2ETestCase(
+        description="newest_by keeps each key's newest row and skips rows older than the table's",
+        header="incremental_strategy merge, unique_key order_id, newest_by version",
+        first_rows="('O-1', 5, 'packed')",
+        second_rows=(
+            "('O-1', 3, 'stale'), ('O-2', 1, 'packed'), ('O-2', 2, 'shipped'), "
+            "('O-3', NULL, 'lost'), ('O-3', 1, 'kept')"
+        ),
+        second_flags=(),
+        expected_exit_code=0,
+        expected_fragments=(
+            "2 rows of repeated order_id values left out: newest_by version",
+            "1 older rows skipped: newest_by version",
+        ),
+        expected_rows=(("O-1", 5, "packed"), ("O-2", 2, "shipped"), ("O-3", 1, "kept")),
+    ),
+    RepeatedKeyBuildE2ETestCase(
+        description="a later newest_by column breaks a tie, and a NULL never overwrites a value",
+        header="incremental_strategy merge, unique_key order_id, newest_by [version, status]",
+        first_rows="('O-1', 2, 'packed'), ('O-2', 1, 'packed')",
+        second_rows=(
+            "('O-1', 2, 'returned'), ('O-2', NULL, 'blank'), ('O-3', 1, 'packed'), "
+            "('O-3', 1, 'shipped')"
+        ),
+        second_flags=(),
+        expected_exit_code=0,
+        expected_fragments=("1 older rows skipped: newest_by version, status",),
+        expected_rows=(("O-1", 2, "returned"), ("O-2", 1, "packed"), ("O-3", 1, "shipped")),
+    ),
+    RepeatedKeyBuildE2ETestCase(
+        description="a key whose newest rows tie on every newest_by column is refused",
+        header="incremental_strategy merge, unique_key order_id, newest_by version",
+        first_rows="('O-1', 1, 'packed')",
+        second_rows="('O-2', 3, 'packed'), ('O-2', 3, 'shipped')",
+        second_flags=(),
+        expected_exit_code=1,
+        expected_fragments=(
+            "R016",
+            "produced 1 unique_key order_id values whose newest rows tie on newest_by version "
+            "(order_id=O-2 in 2 rows)",
+        ),
+        expected_rows=(("O-1", 1, "packed"),),
+    ),
+    RepeatedKeyBuildE2ETestCase(
+        description="a delete_insert keyed by unique_key refuses a batch repeating a key",
+        header="incremental_strategy delete_insert, unique_key order_id",
+        first_rows="('O-1', 1, 'packed')",
+        second_rows="('O-2', 1, 'packed'), ('O-2', 2, 'shipped')",
+        second_flags=(),
+        expected_exit_code=1,
+        expected_fragments=("R016", "A delete_insert writes one row per key"),
+        expected_rows=(("O-1", 1, "packed"),),
+    ),
+    RepeatedKeyBuildE2ETestCase(
+        description="an append writes every repeated row",
+        header="incremental_strategy append",
+        first_rows="('O-1', 1, 'packed')",
+        second_rows="('O-2', 1, 'packed'), ('O-2', 2, 'shipped')",
+        second_flags=(),
+        expected_exit_code=0,
+        expected_fragments=(),
+        expected_rows=(("O-1", 1, "packed"), ("O-2", 1, "packed"), ("O-2", 2, "shipped")),
+    ),
+    RepeatedKeyBuildE2ETestCase(
+        description="a full refresh of a merge rebuilds with every repeated row",
+        header="incremental_strategy merge, unique_key order_id",
+        first_rows="('O-1', 1, 'packed')",
+        second_rows="('O-2', 1, 'packed'), ('O-2', 2, 'shipped')",
+        second_flags=("--full-refresh",),
+        expected_exit_code=0,
+        expected_fragments=(),
+        expected_rows=(("O-2", 1, "packed"), ("O-2", 2, "shipped")),
+    ),
+)
+
+
+def run_repeated_key_case(
+    *, test_case: RepeatedKeyBuildE2ETestCase, warehouse: RepeatedKeyWarehouse, tmp_path: Path
+) -> None:
+    """Build the case's model over its first rows, then its second rows, and check the result."""
+
+    raw: str = warehouse.raw_relation
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="repeated_keys",
+        repo_files={
+            "sqlbuild_project.toml": warehouse.project_toml,
+            "sql/sources/raw.yml": "sources:\n  - name: raw_orders\n"
+            "    description: Order updates.\n"
+            f"    schema: {warehouse.source_schema}\n    table: raw_orders\n",
+            "sql/models/orders.sql": 'MODEL (description "Latest status per order.", '
+            f"materialized incremental, {test_case.header});\n\n"
+            'SELECT order_id, version, status FROM __source("raw_orders")\n',
+        },
+    )
+    builds: list[subprocess.CompletedProcess[str]] = []
+    rows: str
+    flags: tuple[str, ...]
+    for rows, flags in (
+        (test_case.first_rows, ()),
+        (test_case.second_rows, test_case.second_flags),
+    ):
+        warehouse.execute(f"DROP TABLE IF EXISTS {raw}")
+        warehouse.execute(warehouse.create_raw_orders.format(raw=raw))
+        warehouse.execute(f"INSERT INTO {raw} (order_id, version, status) VALUES {rows}")
+        builds.append(run_sqb(command=("--no-color", "build", *flags), project_dir=project_dir))
+    first, second = builds
+    assert first.returncode == 0, first.stdout + first.stderr
+    output: str = second.stdout + second.stderr
+    assert second.returncode == test_case.expected_exit_code, output
+    fragment: str
+    for fragment in test_case.expected_fragments:
+        assert fragment in output, output
+    built: tuple[tuple[object, ...], ...] = warehouse.rows(
+        f"SELECT order_id, version, status FROM {warehouse.target_relation} "
+        "ORDER BY order_id, status"
+    )
+    assert built == test_case.expected_rows, output

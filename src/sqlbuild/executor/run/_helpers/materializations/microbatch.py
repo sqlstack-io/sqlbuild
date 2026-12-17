@@ -107,6 +107,7 @@ from sqlbuild.executor.run._helpers.materializations.incremental import (
     refuse_null_merge_keys,
     refuse_rows_outside_window,
 )
+from sqlbuild.executor.run._helpers.materializations.repeated_keys import settle_repeated_keys
 from sqlbuild.executor.run._helpers.reuse.fingerprinting import write_model_fingerprint
 from sqlbuild.executor.run._helpers.validation.configured_columns import require_quoted_spelling
 from sqlbuild.executor.run._helpers.validation.contracts import (
@@ -2994,6 +2995,14 @@ def _stage_microbatch_delta(
             if merges:
                 refuse_null_merge_keys(
                     context=context, delta_qualified=targets.delta_qualified, unit="batch"
+                )
+                state.warnings.extend(
+                    settle_repeated_keys(
+                        context=context,
+                        delta_table=targets.delta_table,
+                        unit="batch",
+                        statement_recorder=state.statement_recorder,
+                    )
                 )
     except Exception as exc:
         return build_failed_result(

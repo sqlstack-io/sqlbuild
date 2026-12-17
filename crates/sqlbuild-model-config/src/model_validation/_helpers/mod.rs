@@ -7,4 +7,5 @@ pub(crate) mod layout_blocks;
 pub(crate) mod materialization;
 pub(crate) mod microbatch;
 pub(crate) mod references;
+pub(crate) mod repeated_keys;
 pub(crate) mod snapshot;

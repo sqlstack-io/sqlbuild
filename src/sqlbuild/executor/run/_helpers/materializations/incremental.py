@@ -61,6 +61,7 @@ from sqlbuild.executor.run._helpers.materializations.declared_keys import (
     apply_model_declared_keys,
     withdraw_model_declared_keys,
 )
+from sqlbuild.executor.run._helpers.materializations.repeated_keys import settle_repeated_keys
 from sqlbuild.executor.run._helpers.validation.contracts import validate_runtime_contract
 from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     build_runtime_cursor_spec,
@@ -72,6 +73,7 @@ from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
 )
 from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
 from sqlbuild.executor.run.constants import (
+    NOTHING_WRITTEN,
     RUN_NULL_MERGE_KEY_CODE,
     RUN_ROWS_OUTSIDE_WINDOW_CODE,
     RUN_STAGING_FAILED_CODE,
@@ -97,7 +99,6 @@ from sqlbuild.runtime.observability.main.canonicalize_operation_adapter import (
 )
 
 _DEFAULT_ON_SCHEMA_CHANGE: OnSchemaChange = OnSchemaChange.APPEND_NEW_COLUMNS
-_NOTHING_WRITTEN: str = "No rows from this {unit} were written"
 _SCHEMA_CHANGING_POLICIES: frozenset[OnSchemaChange] = frozenset(
     {OnSchemaChange.APPEND_NEW_COLUMNS, OnSchemaChange.SYNC_ALL_COLUMNS}
 )
@@ -203,6 +204,14 @@ def execute_incremental_entry(
             statement_recorder=statement_recorder,
         )
         refuse_null_merge_keys(context=context, delta_qualified=delta_qualified, unit="replay")
+        warnings.extend(
+            settle_repeated_keys(
+                context=context,
+                delta_table=delta_table,
+                unit="replay",
+                statement_recorder=statement_recorder,
+            )
+        )
     except Exception as exc:
         return build_failed_result(
             entry=entry,
@@ -987,7 +996,7 @@ def refuse_rows_outside_window(
         f"model '{entry.name}' produced rows outside the {unit} window {window}: "
         f"{'; '.join(found)}. "
         f"A {unit} replaces only rows inside its window, so later runs would duplicate or lose "
-        f"these rows. {_NOTHING_WRITTEN.format(unit=unit)}",
+        f"these rows. {NOTHING_WRITTEN.format(unit=unit)}",
         code=RUN_ROWS_OUTSIDE_WINDOW_CODE,
         help=(
             "set cursor to an output column that carries the input's cursor unchanged, or drop "
@@ -1028,7 +1037,7 @@ def refuse_null_merge_keys(
     raise ExecutorInputError(
         f"model '{entry.name}' produced {refused} rows with a NULL unique_key ({found}). "
         "A merge matches rows by key equality, which a NULL never satisfies, so every run would "
-        f"insert these rows again. {_NOTHING_WRITTEN.format(unit=unit)}",
+        f"insert these rows again. {NOTHING_WRITTEN.format(unit=unit)}",
         code=RUN_NULL_MERGE_KEY_CODE,
         help=(
             "filter out or COALESCE the NULL keys in the model's output, or use "
@@ -1108,7 +1117,7 @@ def _replaced_target_message(
     """The refusal of a build that already replaced its target, ending with what became of it."""
 
     message: str = str(refusal)
-    reason: str = message.removesuffix(_NOTHING_WRITTEN.format(unit="build"))
+    reason: str = message.removesuffix(NOTHING_WRITTEN.format(unit="build"))
     if reason == message:
         reason = f"{message}. "
     replaced: str = f"This build had already replaced {target_qualified}"
@@ -1210,7 +1219,7 @@ def _refuse_rows_past_window_end(
         f"{ahead} rows with {cursor_column} at or after its end, staged {cursor_column} up to "
         f"{render(value=parse(raw=row[2], cursor_type=cursor_type))}. "
         f"The next run starts from the largest {cursor_column} written, so it would skip the "
-        f"input rows before it. {_NOTHING_WRITTEN.format(unit=unit)}",
+        f"input rows before it. {NOTHING_WRITTEN.format(unit=unit)}",
         code=RUN_ROWS_OUTSIDE_WINDOW_CODE,
         help=(
             "set cursor to an output column that carries the input's cursor unchanged, or drop "

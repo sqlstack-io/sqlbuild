@@ -381,6 +381,115 @@ fn given_effective_configs_when_validating_natively_then_python_outcomes_result(
             expected_outcome: "model 'orders_daily': replace_key requires incremental_strategy=delete_insert",
         },
         ValidateTestCase {
+            description: "a merge keeping the newest of a repeated key by two columns",
+            config: incremental(vec![
+                ("incremental_strategy", Value::Str("merge")),
+                ("unique_key", Value::Str("order_id")),
+                ("newest_by", strings(&["updated_on", "updated_seq"])),
+                ("on_duplicate_keys", Value::Str("dedupe")),
+            ]),
+            references: &["ref:orders"],
+            query_sql: "select 1",
+            expected_outcome: "accepted",
+        },
+        ValidateTestCase {
+            description: "a keyed delete_insert refusing repeated keys",
+            config: incremental(vec![
+                ("incremental_strategy", Value::Str("delete_insert")),
+                ("unique_key", Value::Str("order_id")),
+                ("on_duplicate_keys", Value::Str("fail")),
+            ]),
+            references: &["ref:orders"],
+            query_sql: "select 1",
+            expected_outcome: "accepted",
+        },
+        ValidateTestCase {
+            description: "on_duplicate_keys with an unknown action",
+            config: incremental(vec![
+                ("incremental_strategy", Value::Str("merge")),
+                ("unique_key", Value::Str("order_id")),
+                ("on_duplicate_keys", Value::Str("last")),
+            ]),
+            references: &["ref:orders"],
+            query_sql: "select 1",
+            expected_outcome: "model 'orders_daily': on_duplicate_keys must be one of: dedupe, fail",
+        },
+        ValidateTestCase {
+            description: "on_duplicate_keys on an append",
+            config: incremental(vec![
+                ("incremental_strategy", Value::Str("append")),
+                ("on_duplicate_keys", Value::Str("fail")),
+            ]),
+            references: &["ref:orders"],
+            query_sql: "select 1",
+            expected_outcome: "model 'orders_daily': on_duplicate_keys requires incremental_strategy=merge, or delete_insert with unique_key",
+        },
+        ValidateTestCase {
+            description: "on_duplicate_keys on a delete_insert replacing groups by replace_key",
+            config: incremental(vec![
+                ("incremental_strategy", Value::Str("delete_insert")),
+                ("replace_key", Value::Str("forecast_version")),
+                ("on_duplicate_keys", Value::Str("fail")),
+            ]),
+            references: &["ref:orders"],
+            query_sql: "select 1",
+            expected_outcome: "model 'orders_daily': on_duplicate_keys requires incremental_strategy=merge, or delete_insert with unique_key",
+        },
+        ValidateTestCase {
+            description: "dedupe without newest_by",
+            config: incremental(vec![
+                ("incremental_strategy", Value::Str("merge")),
+                ("unique_key", Value::Str("order_id")),
+                ("on_duplicate_keys", Value::Str("dedupe")),
+            ]),
+            references: &["ref:orders"],
+            query_sql: "select 1",
+            expected_outcome: "model 'orders_daily': on_duplicate_keys=dedupe requires newest_by: a query's rows have no order, so newest_by decides which row of a repeated key to keep",
+        },
+        ValidateTestCase {
+            description: "newest_by on a keyed delete_insert",
+            config: incremental(vec![
+                ("incremental_strategy", Value::Str("delete_insert")),
+                ("unique_key", Value::Str("order_id")),
+                ("newest_by", Value::Str("updated_at")),
+            ]),
+            references: &["ref:orders"],
+            query_sql: "select 1",
+            expected_outcome: "model 'orders_daily': newest_by requires incremental_strategy=merge",
+        },
+        ValidateTestCase {
+            description: "newest_by naming the unique key in other capitals",
+            config: incremental(vec![
+                ("incremental_strategy", Value::Str("merge")),
+                ("unique_key", Value::Str("order_id")),
+                ("newest_by", strings(&["updated_at", "Order_ID"])),
+            ]),
+            references: &["ref:orders"],
+            query_sql: "select 1",
+            expected_outcome: "model 'orders_daily': newest_by cannot include unique_key column 'Order_ID'",
+        },
+        ValidateTestCase {
+            description: "newest_by as an empty list",
+            config: incremental(vec![
+                ("incremental_strategy", Value::Str("merge")),
+                ("unique_key", Value::Str("order_id")),
+                ("newest_by", strings(&[])),
+            ]),
+            references: &["ref:orders"],
+            query_sql: "select 1",
+            expected_outcome: "model 'orders_daily': newest_by must be a column name or a list of column names",
+        },
+        ValidateTestCase {
+            description: "newest_by on a table model",
+            config: vec![
+                ("materialized", Value::Str("table")),
+                ("newest_by", Value::Str("updated_at")),
+            ],
+            references: &["ref:orders"],
+            query_sql: "select 1",
+            expected_outcome: "model 'orders_daily': newest_by is only valid for incremental models",
+        },
+        ValidateTestCase {
             description: "replace_key on a microbatch",
             config: incremental(vec![
                 ("incremental_strategy", Value::Str("delete_insert")),

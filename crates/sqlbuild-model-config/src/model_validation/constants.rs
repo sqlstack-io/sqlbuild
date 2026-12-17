@@ -53,6 +53,10 @@ pub const APPEND_STRATEGY: &str = "append";
 pub const DELETE_INSERT_STRATEGY: &str = "delete_insert";
 /// The merge incremental strategy.
 pub const MERGE_STRATEGY: &str = "merge";
+/// `on_duplicate_keys` values: keep the newest row of a repeated key, or refuse the batch.
+pub const ON_DUPLICATE_KEYS_ACTIONS: [&str; 2] = ["dedupe", "fail"];
+/// The `on_duplicate_keys` value that keeps one row per key.
+pub const DEDUPE_DUPLICATE_KEYS: &str = "dedupe";
 /// `IncrementalMode` values.
 pub const INCREMENTAL_MODES: [&str; 2] = ["full", "microbatch"];
 /// The microbatch incremental mode.
@@ -151,13 +155,15 @@ pub const SQL_WILDCARD: &str = "*";
 pub const PLACEHOLDER_SIGIL: &str = "@@@";
 
 /// Keys that only incremental models may set.
-pub const INCREMENTAL_ONLY_KEYS: [&str; 6] = [
+pub const INCREMENTAL_ONLY_KEYS: [&str; 8] = [
     "on_schema_change",
     "replay_on_change",
     "append_cursor_inclusive",
     "merge_exclude_columns",
     "full_refresh",
     "replace_key",
+    "on_duplicate_keys",
+    "newest_by",
 ];
 /// Cursor input keys that require a cursor-based incremental model.
 pub const CURSOR_INPUT_KEYS: [&str; 3] = [

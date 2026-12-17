@@ -12466,6 +12466,8 @@ class DefaultsConfig(NativeRecord):
     microbatch_strategy: str | None
     cursor_watermark_mode: str | None
     merge_exclude_columns: tuple[str, ...]
+    on_duplicate_keys: str | None
+    newest_by: object | None
     full_refresh: bool | None
     append_cursor_inclusive: object | None
     cursor_start: object | None
@@ -12504,6 +12506,8 @@ class DefaultsConfig(NativeRecord):
         microbatch_strategy: str | None = ...,
         cursor_watermark_mode: str | None = ...,
         merge_exclude_columns: tuple[str, ...] = ...,
+        on_duplicate_keys: str | None = ...,
+        newest_by: object | None = ...,
         full_refresh: bool | None = ...,
         append_cursor_inclusive: object | None = ...,
         cursor_start: object | None = ...,
@@ -14282,6 +14286,8 @@ class ModelPlanEntry(NativeRecord):
     unique_key: tuple[str, ...]
     replace_key: tuple[str, ...]
     merge_exclude_columns: tuple[str, ...]
+    newest_by: tuple[str, ...]
+    on_duplicate_keys: str | None
     declared_primary_key: tuple[str, ...]
     declared_foreign_keys: tuple[tuple[tuple[str, ...], str, tuple[str, ...]], ...]
     table_comment: str | None
@@ -14385,6 +14391,8 @@ class ModelPlanEntry(NativeRecord):
         unique_key: tuple[str, ...] = ...,
         replace_key: tuple[str, ...] = ...,
         merge_exclude_columns: tuple[str, ...] = ...,
+        newest_by: tuple[str, ...] = ...,
+        on_duplicate_keys: str | None = ...,
         declared_primary_key: tuple[str, ...] = ...,
         declared_foreign_keys: tuple[tuple[tuple[str, ...], str, tuple[str, ...]], ...] = ...,
         table_comment: str | None = ...,

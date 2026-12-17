@@ -10,6 +10,7 @@ use crate::model_validation::_helpers::cursor_bounds::{
     BoundKey, bound_key, check_bound, keys_ordered,
 };
 use crate::model_validation::_helpers::microbatch::check_incremental_batching;
+use crate::model_validation::_helpers::repeated_keys::check_repeated_keys;
 use crate::model_validation::constants::{
     APPEND_STRATEGY, BOUNDED_REPLAY_PREFIX, CURSOR_GRAIN_BATCH_SIZES, CURSOR_INPUT_KEYS,
     CURSOR_POLICY_DISABLED, CURSOR_TYPES, DELETE_INSERT_STRATEGY, EFFECTIVE_BATCH_SIZE,
@@ -50,6 +51,8 @@ pub(crate) struct IncrementalValues<N> {
     pub(crate) max_microbatches: Option<N>,
     pub(crate) microbatch_limit: Option<N>,
     pub(crate) merge_exclude_columns: Option<N>,
+    pub(crate) on_duplicate_keys: Option<N>,
+    pub(crate) newest_by: Option<N>,
 }
 
 impl<N: AuthoredNode> IncrementalValues<N> {
@@ -87,6 +90,8 @@ impl<N: AuthoredNode> IncrementalValues<N> {
             max_microbatches: node("max_microbatches"),
             microbatch_limit: node("microbatch_limit"),
             merge_exclude_columns: node("merge_exclude_columns"),
+            on_duplicate_keys: node("on_duplicate_keys"),
+            newest_by: node("newest_by"),
         })
     }
 
@@ -130,6 +135,7 @@ pub(crate) fn check_incremental<N: AuthoredNode>(
     check_core(config, &values)?;
     check_incremental_batching(config, &values, facts)?;
     check_write_strategy(config, &values)?;
+    check_repeated_keys(config, &values)?;
     check_contract_columns(config, &values, project, facts)?;
     if values.lookback.is_some() && values.cursor.is_none() {
         return Err(config.error("lookback is only valid with cursor-based incremental"));
@@ -444,7 +450,7 @@ fn check_write_strategy<N: AuthoredNode>(
 }
 
 /// Return whether a value is a list or tuple of non-empty strings, as `_validated_string_sequence`.
-fn is_non_empty_string_list<N: AuthoredNode>(value: &N) -> bool {
+pub(crate) fn is_non_empty_string_list<N: AuthoredNode>(value: &N) -> bool {
     matches!(value.kind(), NodeKind::List | NodeKind::Tuple)
         && value.items().iter().all(|item| {
             item.kind() == NodeKind::Str && !item.with_text(str::is_empty).unwrap_or(false)
@@ -478,6 +484,12 @@ fn check_contract_columns<N: AuthoredNode>(
         config,
         "replace_key",
         &string_sequence(values.replace_key.as_ref()),
+        (&declared, project),
+    )?;
+    require_declared(
+        config,
+        "newest_by",
+        &string_sequence(values.newest_by.as_ref()),
         (&declared, project),
     )?;
     require_declared(

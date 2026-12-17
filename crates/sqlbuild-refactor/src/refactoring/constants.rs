@@ -33,7 +33,7 @@ pub const GENERIC_AUDIT_DIRECTORY: &str = "generic";
 pub const RELATIONSHIPS_AUDIT: &str = "relationships";
 pub const RELATIONSHIPS_TO_KEY: &str = "to";
 pub const RELATIONSHIPS_FIELD_KEY: &str = "field";
-pub const COLUMN_VALUED_CONFIG_KEYS: [&str; 8] = [
+pub const COLUMN_VALUED_CONFIG_KEYS: [&str; 9] = [
     "cursor",
     "unique_key",
     "replace_key",
@@ -42,6 +42,7 @@ pub const COLUMN_VALUED_CONFIG_KEYS: [&str; 8] = [
     "merge_exclude_columns",
     "observed_at",
     "row_diff_exclude_columns",
+    "newest_by",
 ];
 /// Fields of a table layout block such as `clickhouse (...)` whose values name columns.
 pub const LAYOUT_COLUMN_FIELDS: [&str; 5] = [

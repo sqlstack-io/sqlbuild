@@ -607,6 +607,8 @@ const R_MODEL_PLAN_ENTRY: RecordSpec = RecordSpec {
         FieldSpec::new("unique_key", FieldDefault::EmptyTuple),
         FieldSpec::new("replace_key", FieldDefault::EmptyTuple),
         FieldSpec::new("merge_exclude_columns", FieldDefault::EmptyTuple),
+        FieldSpec::new("newest_by", FieldDefault::EmptyTuple),
+        FieldSpec::new("on_duplicate_keys", FieldDefault::None),
         FieldSpec::new("declared_primary_key", FieldDefault::EmptyTuple),
         FieldSpec::new("declared_foreign_keys", FieldDefault::EmptyTuple),
         FieldSpec::new("table_comment", FieldDefault::None),

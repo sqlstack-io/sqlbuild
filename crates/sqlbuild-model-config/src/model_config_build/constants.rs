@@ -15,6 +15,10 @@ pub(crate) const FULL_REFRESH_KEY: &str = "full_refresh";
 pub(crate) const RETENTION_KEY: &str = "time_travel_retention";
 pub(crate) const TABLE_TYPE_KEY: &str = "table_type";
 pub(crate) const INCREMENTAL_MATERIALIZATION: &str = "incremental";
+pub(crate) const STRATEGY_KEY: &str = "incremental_strategy";
+pub(crate) const MERGE_STRATEGY: &str = "merge";
+/// The settings for a key repeated in one batch, which inherited layers give merge models only.
+pub(crate) const REPEATED_KEY_SETTINGS: [&str; 2] = ["newest_by", "on_duplicate_keys"];
 pub(crate) const PRESERVE_TARGET_VALUE: &str = "preserve";
 pub(crate) const TEMPLATE_OPEN_TOKEN: &str = "${";
 pub(crate) const ENVIRONMENT_READ: &str = "env";
