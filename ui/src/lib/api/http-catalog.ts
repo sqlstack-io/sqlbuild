@@ -238,9 +238,9 @@ export function toMicrobatchCoverage(wire: Wire['MicrobatchCoverage']): Microbat
 }
 
 /**
- * A listed node with its status, SQL, run history, jobs, checks, build costs, synced warehouse
- * object, and the renames and moves into it (`moves`). `sql` is null when the person may not see
- * SQL; `runs`, `jobs` and `history` are null when their reads failed.
+ * A listed node with its status, SQL or Python source, run history, jobs, checks, build costs, synced warehouse
+ * object, and the renames and moves into it (`moves`). `sql` and `code` are null when the person may not see
+ * source; `runs`, `jobs` and `history` are null when their reads failed.
  */
 export function nodeDetailOf(
 	nodes: CatalogNode[],
@@ -272,7 +272,7 @@ export function nodeDetailOf(
 		cost: nodeCostOf(costs ?? [], now),
 		columns: (physical?.columns ?? []).map((c) => ({ name: c.name, type: c.data_type, description: '', audits: [] })),
 		sql: sql?.raw_sql ? { raw: sql.raw_sql, compiled: sql.compiled_sql ?? sql.raw_sql } : null,
-		code: null,
+		code: sql?.python_source ? { file: sql.path ?? '', source: sql.python_source } : null,
 		builds: [],
 		jobs,
 		runs,

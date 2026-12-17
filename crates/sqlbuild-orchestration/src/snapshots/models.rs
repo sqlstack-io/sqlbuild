@@ -131,13 +131,19 @@ pub(crate) struct CachedPublication {
     pub(crate) node_keys: BTreeSet<String>,
 }
 
-/// SQL inspection never returns Python source, execution artifacts or unrelated node metadata.
+/// Source inspection returns a node's SQL or Python source and its file, never execution artifacts or other node metadata.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct NodeSql {
     pub snapshot_id: Uuid,
     pub node_key: String,
     pub raw_sql: Option<String>,
     pub compiled_sql: Option<String>,
+    /// The whole Python file of a Python node, such as an asset, loader or Python function.
+    #[serde(default)]
+    pub python_source: Option<String>,
+    /// The node's file, relative to the project.
+    #[serde(default)]
+    pub path: Option<String>,
     /// Each placed column's defining expression as a `[start, end)` byte range of `compiled_sql`.
     #[serde(default)]
     pub expression_ranges: BTreeMap<String, [usize; 2]>,
