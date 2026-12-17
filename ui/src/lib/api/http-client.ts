@@ -385,7 +385,9 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		},
 		async listRunRows(scope: Scope, query: RunRowQuery = {}): Promise<RunRowPage> {
 			const enough = (w: Wire['RunListing'][]) => w.length > parseRunCursor(query.cursor).older;
-			return runRowPageOver(await runWindows(scope, enough, filteredNode(query)), scope.locationId, query);
+			const page = runRowPageOver(await runWindows(scope, enough, filteredNode(query)), scope.locationId, query);
+			const runs = await withTickTimes(scope, page.rows.map((r) => r.run));
+			return { ...page, rows: page.rows.map((row, i) => (row.run === runs[i] ? row : { ...row, run: runs[i] })) };
 		},
 		async cancelMatchingRuns(scope: Scope, query: RunRowQuery): Promise<BulkRunResult> {
 			const { rows } = runRowPageOver([await newestRuns(scope, filteredNode(query))], scope.locationId, { ...query, cursor: null, limit: RUN_WINDOW });
@@ -419,6 +421,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			};
 			const [own, ...children] = owners.map(nodesOf);
 			const detail = runDetailOf(run, wire, listed, groupRunNodes(own, children.flat()));
+			[detail.run] = await withTickTimes(scope, [detail.run]);
 			if (detail.children.some((c) => c.status === 'failed')) detail.rootFailures = await rootFailures(scope, owners);
 			if (run.status === 'queued') detail.waits = (await queueEntries(scope)).find((q) => q.run.id === run.id)?.waits ?? [];
 			return detail;
@@ -1458,6 +1461,31 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		if (response.status === 401) onUnauthorized();
 		if (!data) throw new ApiError(errorText(error, response), response.status);
 		return data;
+	}
+
+	// A run names only its tick. A tick's due time never changes, so each listed run's is read once, in one read of the
+	// target's ticks since the oldest of them; one the read doesn't hold is remembered as unknown. A location that refuses
+	// the read isn't asked again.
+	const tickTimes = new Map<string, string | null>();
+	const ticksRefused = new Set<string>();
+	async function withTickTimes(scope: Scope, runs: Run[]): Promise<Run[]> {
+		const unknown = runs.filter((r) => r.tickId && !tickTimes.has(r.tickId));
+		if (unknown.length && !ticksRefused.has(scope.locationId)) {
+			// A tick is due before the run it queued; a day's margin covers a scheduler catching up late.
+			const since = new Date(Math.min(...unknown.map((r) => Date.parse(r.queuedAt))) - 86_400_000).toISOString();
+			const ticks = await targetTicksOf(scope, since).catch((error: unknown) => {
+				if (error instanceof ApiError && error.status === 403) ticksRefused.add(scope.locationId);
+				return null;
+			});
+			if (ticks) {
+				const due = new Map(ticks.map((t) => [t.tick_id, t.scheduled_for]));
+				for (const r of unknown) tickTimes.set(r.tickId!, due.get(r.tickId!) ?? null);
+			}
+		}
+		return runs.map((r) => {
+			const at = r.tickId ? tickTimes.get(r.tickId) : null;
+			return at ? { ...r, tickScheduledFor: at } : r;
+		});
 	}
 
 	/** Each schedule's newest 200 ticks scheduled since `since`, newest first, so a busy schedule never crowds out another's markers. */
