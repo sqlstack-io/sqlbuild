@@ -9,7 +9,6 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     graph::register(module)?;
     profile::register(module)?;
     super::profile_coercion::register(module)?;
-    super::profile_connection::register(module)?;
     super::reference_resolver::register(module)?;
     super::runtime_config::register(module)?;
     super::pipeline_prologue::register(module)?;

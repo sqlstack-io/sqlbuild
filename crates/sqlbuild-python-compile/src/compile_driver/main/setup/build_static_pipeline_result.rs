@@ -1,6 +1,6 @@
 //! Wrap a focused command projection in the established pipeline envelope.
 
-use pyo3::prelude::{Bound, PyAny, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyResult};
 use pyo3::types::PyFloat;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -11,15 +11,17 @@ pub fn build_static_pipeline_result<'py>(
     context: &Bound<'py, PyAny>,
     plan_output: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let py: Python<'py> = context.py();
     new_record_with(
-        py,
+        context.py(),
         RecordId::CompilePipelineResult,
         &[
             ("project", native_field(context, "project")?),
             ("plan_output", plan_output.clone()),
             ("compile_seconds", native_field(context, "compile_seconds")?),
-            ("planning_seconds", PyFloat::new(py, 0.0).into_any()),
+            (
+                "planning_seconds",
+                PyFloat::new(context.py(), 0.0).into_any(),
+            ),
         ],
     )
 }

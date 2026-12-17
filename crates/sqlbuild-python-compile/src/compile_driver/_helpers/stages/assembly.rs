@@ -1,6 +1,7 @@
 //! Planner-ready project assembly: diagnostics collection, the macro bridge and explicit references.
 
 use sqlbuild_python_base::python_entry;
+use sqlbuild_python_base::records::types::RecordId;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
@@ -12,7 +13,6 @@ use sqlbuild_host::entries::models::UserCodeHost;
 use sqlbuild_python_base::compile_context::main::diagnostic_collector::collect_compile_diagnostics::collect_compile_diagnostics;
 use crate::compile_driver::_helpers::assembly::assembly_project::assembled_project;
 use crate::compile_driver::_helpers::setup::project::lineage_mode;
-use sqlbuild_python_project::compiled_views::main::project::project_with::project_with;
 use sqlbuild_python_project::compiled_views::main::project::record_model_analyses::record_model_analyses;
 use sqlbuild_python_project::references::main::explicit_reference_report::explicit_reference_report;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
@@ -20,6 +20,7 @@ use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_project::compiled_views::main::project::record_with::record_with;
 
 const STAGE_REACHED: &str = "assembly stopped before the requested stage";
 const EXPRESSION_SHAPES_STAGE: &str = "expression_shapes";
@@ -155,7 +156,11 @@ pub(crate) fn assemble_project<'py>(
     }
     let diagnostics: Bound<'py, PyTuple> =
         chained(&native_field(&built, "diagnostics")?, &collected)?;
-    project_with(&built, &[("diagnostics", diagnostics.into_any())])
+    record_with(
+        &built,
+        RecordId::CompiledProject,
+        &[("diagnostics", diagnostics.into_any())],
+    )
 }
 
 /// `first` followed by `second`, as one tuple.
@@ -214,8 +219,9 @@ fn referenced_project(py: Python<'_>, request: AssemblyRequest) -> PyResult<Boun
         &native_field(&project, "diagnostics")?,
         &reference_diagnostics,
     )?;
-    project_with(
+    record_with(
         &project,
+        RecordId::CompiledProject,
         &[
             ("diagnostics", diagnostics.into_any()),
             ("unmatched_literal_sql_relations", unmatched),
@@ -236,8 +242,9 @@ fn with_native_project<'py>(
     if native_field(project, "native_project")?.is(native_project) {
         return Ok(project.clone());
     }
-    project_with(
+    record_with(
         &project.clone(),
+        RecordId::CompiledProject,
         &[("native_project", native_project.clone())],
     )
 }

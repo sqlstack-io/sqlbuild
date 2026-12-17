@@ -15,10 +15,7 @@ pub fn register_builder(module: &Bound<'_, PyModule>) -> PyResult<()> {
 
 /// The manifest of `project` and the optional plan, over `graph` or `upstream_deps`/`downstream_deps`.
 #[python_entry("build_manifest", request)]
-fn build_manifest_keywords(
-    _py: pyo3::Python<'_>,
-    request: Request<'_, '_>,
-) -> PyResult<Py<NativeManifest>> {
+fn build_manifest_keywords(request: Request<'_, '_>) -> PyResult<Py<NativeManifest>> {
     let py: Python<'_> = request.py();
     let project: Bound<'_, PyAny> = request.get("project")?;
     let plan_output: Bound<'_, PyAny> = request

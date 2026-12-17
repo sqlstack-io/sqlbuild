@@ -8,7 +8,7 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_base::records::types::RecordId;
-use sqlbuild_python_project::compiled_views::main::project::project_with::project_with;
+use sqlbuild_python_project::compiled_views::main::project::record_with::record_with;
 use sqlbuild_python_project::compiled_views::models::NativeCompiledModel;
 use sqlbuild_python_project::resource_views::models::NativeCompiledFunction;
 use sqlbuild_python_project::resource_views::models::NativeCompiledSeed;
@@ -111,8 +111,9 @@ pub(crate) fn apply_target_defaults<'py>(
             .into_any(),
         );
     }
-    project_with(
+    record_with(
         &project.clone(),
+        RecordId::CompiledProject,
         &[
             (
                 "effective_target_database",

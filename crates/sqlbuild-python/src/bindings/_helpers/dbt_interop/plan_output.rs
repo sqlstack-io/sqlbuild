@@ -15,6 +15,7 @@ use crate::bindings::_helpers::command_runtime::warehouses::{
     WarehouseInputs, apply_warehouse, optional_inputs,
 };
 use crate::bindings::_helpers::compile_driver::plan_result::connection_with_hooks;
+use crate::bindings::_helpers::dbt_interop::pipeline_phases::plan_environment;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::build_command::main::boolean::boolean;
@@ -242,16 +243,10 @@ pub(crate) fn attach_sqlbuild_plan_output<'py>(
     let args = KeywordArguments::read(py, "attach_sqlbuild_plan_output", options, ATTACH_OPTIONS)?;
     let compiled = args.value("compiled")?;
     let plan = args.value("plan")?;
-    let environment = new_record_with(
-        py,
-        RecordId::DbtPlanEnvironment,
-        &[
-            ("project_dir", args.value("project_dir")?),
-            ("discovered_inputs", args.value("discovered_inputs")?),
-            ("project", native_field(&compiled, "project")?),
-            ("adapter", native_field(&compiled, "adapter")?),
-            ("adapter_name", native_field(&compiled, "adapter_name")?),
-        ],
+    let environment = plan_environment(
+        args.value("project_dir")?,
+        args.value("discovered_inputs")?,
+        &compiled,
     )?;
     let request = new_record_with(
         py,

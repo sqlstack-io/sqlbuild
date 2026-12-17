@@ -53,32 +53,26 @@ const OPTIONS: (&[&str], &[&str]) = (
 
 fn environment<'py>(args: &KeywordArguments<'py>) -> PyResult<Bound<'py, PyAny>> {
     plan_environment(
-        &args.value("request")?,
-        &args.value("invocation")?,
+        native_field(&args.value("request")?, "project_dir")?,
+        args.value("invocation")?.getattr("discovered_inputs")?,
         &args.value("compiled")?,
     )
 }
 
 /// The project, adapter and discovered inputs one dbt interop SQLBuild phase plans against.
 pub(crate) fn plan_environment<'py>(
-    request: &Bound<'py, PyAny>,
-    invocation: &Bound<'py, PyAny>,
+    project_dir: Bound<'py, PyAny>,
+    discovered_inputs: Bound<'py, PyAny>,
     compiled: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    new_record_with(
-        request.py(),
-        RecordId::DbtPlanEnvironment,
-        &[
-            ("project_dir", native_field(request, "project_dir")?),
-            (
-                "discovered_inputs",
-                invocation.getattr("discovered_inputs")?,
-            ),
-            ("project", native_field(compiled, "project")?),
-            ("adapter", native_field(compiled, "adapter")?),
-            ("adapter_name", native_field(compiled, "adapter_name")?),
-        ],
-    )
+    let mut fields: Vec<(&str, Bound<'py, PyAny>)> = vec![
+        ("project_dir", project_dir),
+        ("discovered_inputs", discovered_inputs),
+    ];
+    for name in ["project", "adapter", "adapter_name"] {
+        fields.push((name, native_field(compiled, name)?));
+    }
+    new_record_with(compiled.py(), RecordId::DbtPlanEnvironment, &fields)
 }
 
 /// Render the merged selection unless the command is producing JSON.
@@ -307,8 +301,11 @@ pub(crate) fn require_audit_history_place<'py>(
         return Ok(());
     }
     let adapter: Bound<'py, PyAny> = native_field(compiled, "adapter")?;
-    let connection: Bound<'py, PyAny> =
-        connection_config(&plan_environment(request, invocation, compiled)?)?;
+    let connection: Bound<'py, PyAny> = connection_config(&plan_environment(
+        native_field(request, "project_dir")?,
+        invocation.getattr("discovered_inputs")?,
+        compiled,
+    )?)?;
     project_target_settings(
         &native_field(invocation, "discovered_inputs")?,
         &project,

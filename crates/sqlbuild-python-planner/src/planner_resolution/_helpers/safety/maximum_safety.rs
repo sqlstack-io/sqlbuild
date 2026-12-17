@@ -24,7 +24,6 @@ use sqlbuild_cursor::algebra::main::compare::compare;
 use sqlbuild_cursor::algebra::main::floor_to_grain::floor_to_grain;
 use sqlbuild_cursor::planner::main::eligible_start::eligible_start;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
@@ -52,27 +51,12 @@ const APPLY_MAXIMUM_START_POLICY_OPTIONS: (&[&str], &[&str]) = (
     &[],
 );
 
-#[python_entry("apply_maximum_start_policy", keywords = APPLY_MAXIMUM_START_POLICY_OPTIONS)]
-pub(crate) fn apply_maximum_start_policy_keywords<'py>(
-    args: KeywordArguments<'py>,
-) -> PyResult<Bound<'py, PyAny>> {
-    apply_maximum_start_policy(
-        (args.value("bounds")?, args.value("snapshot")?),
-        args.value("policy")?,
-        (
-            &args.value("cursor_start")?,
-            &ReplayInputs::read(&args)?,
-            &args.value("cursor_grain")?,
-        ),
-        args.flag("has_start_override")?,
-    )
-}
-
 /// `bounds` with its start held at or below the maximum automatic start of `policy`.
+#[python_entry("apply_maximum_start_policy", keywords = APPLY_MAXIMUM_START_POLICY_OPTIONS)]
 pub(crate) fn apply_maximum_start_policy<'py>(
     (bounds, snapshot): (Bound<'py, PyAny>, Bound<'py, PyAny>),
     policy: Bound<'py, PyAny>,
-    (floor, replay, cursor_grain): (&Bound<'py, PyAny>, &ReplayInputs, &Bound<'py, PyAny>),
+    (cursor_start, replay, cursor_grain): (&Bound<'py, PyAny>, &ReplayInputs, &Bound<'py, PyAny>),
     has_start_override: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = bounds.py();
@@ -129,14 +113,14 @@ pub(crate) fn apply_maximum_start_policy<'py>(
         &session,
     ))?;
     if eligible.is_none() {
-        if !floor.is_none() {
-            let floor = if timestamp_bound(floor)? {
-                session.scalar(floor)?
+        if !cursor_start.is_none() {
+            let cursor_start = if timestamp_bound(cursor_start)? {
+                session.scalar(cursor_start)?
             } else {
-                required_scalar(&session, floor, &string(py, "timestamp"))?
+                required_scalar(&session, cursor_start, &string(py, "timestamp"))?
             };
-            if session.checked(compare(&floor, &horizon, &session))? != Ordering::Greater {
-                eligible = Some(floor);
+            if session.checked(compare(&cursor_start, &horizon, &session))? != Ordering::Greater {
+                eligible = Some(cursor_start);
             }
         }
     }
@@ -146,7 +130,7 @@ pub(crate) fn apply_maximum_start_policy<'py>(
                 &session.python_scalar(eligible)?,
                 &native_field(&bounds, "end")?,
             ),
-            (floor, replay),
+            (cursor_start, replay),
             false,
         )?
     } else {

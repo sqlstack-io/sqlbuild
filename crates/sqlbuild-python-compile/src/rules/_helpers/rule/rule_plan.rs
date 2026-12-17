@@ -22,7 +22,7 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::records::main::fields::field::field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_base::records::types::RecordId;
-use sqlbuild_python_project::compiled_views::main::project::project_with::project_with;
+use sqlbuild_python_project::compiled_views::main::project::record_with::record_with;
 
 const MODEL_RESOURCE_TYPE: &str = "model";
 
@@ -212,7 +212,11 @@ fn selected_models_project<'py>(
             models.push(entry.model);
         }
     }
-    project_with(project, &[("models", PyTuple::new(py, models)?.into_any())])
+    record_with(
+        project,
+        RecordId::CompiledProject,
+        &[("models", PyTuple::new(py, models)?.into_any())],
+    )
 }
 
 /// `config` keeping only the exceptions that apply to the selected models.

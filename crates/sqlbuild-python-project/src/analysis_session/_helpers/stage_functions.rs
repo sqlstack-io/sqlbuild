@@ -9,7 +9,6 @@ use crate::analysis_session::main::return_types::return_types;
 use crate::analysis_session::main::shape_rows::shape_rows;
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyRef, PyResult, Python};
-use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyListMethods, PyTuple};
 use sqlbuild_analysis::assembly::analysis_session::types::Pairs;
 use sqlbuild_python_base::python_entry;
@@ -28,7 +27,6 @@ use crate::analysis_session::models::FamilyRow;
 use crate::analysis_session::models::NativeModelAnalysisSession;
 use crate::analysis_session::models::PivotRequestRow;
 use crate::analysis_session::types::ColumnsRow;
-use sqlbuild_python_base::boundary::models::Request;
 use sqlbuild_python_base::compile_driver::constants::EXPRESSION_SHAPE_BATCHES;
 use sqlbuild_python_base::compile_driver::constants::EXPRESSION_SHAPES_INFERRED;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
@@ -47,25 +45,8 @@ const LINEAGE_RESOURCE_TYPES: [(&str, &str); 4] = [
     ("table_fn", "table_fn"),
 ];
 
-/// Each query's `(succeeded, column rows, has star)`; a native internal failure raises.
-#[python_entry]
-#[pyfunction]
-#[pyo3(signature = (**request))]
-pub(crate) fn infer_native_query_column_rows<'py>(
-    request: Option<&Bound<'py, PyDict>>,
-) -> PyResult<Vec<ColumnsRow>> {
-    let request = Request::new("infer_native_query_column_rows", request)?;
-    let empty: Bound<'py, PyAny> = PyDict::new(request.py()).into_any();
-    let nullability: Bound<'py, PyAny> =
-        or_empty(request.optional("column_nullability_by_table")?, &empty)?;
-    query_column_rows(
-        &request.get("queries")?,
-        &request.get("profile")?,
-        (&empty, &nullability),
-    )
-}
-
 /// One shape per expression, cached on `profile`'s binding catalog; a failure raises.
+#[python_entry("infer_native_expression_source_shapes", request)]
 pub(crate) fn expression_source_shapes<'py>(
     expressions: &Bound<'py, PyAny>,
     profile: &Bound<'py, PyAny>,
@@ -128,22 +109,8 @@ pub(crate) fn expression_source_shapes<'py>(
     PyTuple::new(py, shapes)
 }
 
-/// The proof row per `(sql, families)` model from the session or `tables`, else None.
-#[python_entry]
-#[pyfunction]
-#[pyo3(signature = (**request))]
-pub(crate) fn prove_native_dynamic_contracts<'py>(
-    request: Option<&Bound<'py, PyDict>>,
-) -> PyResult<Bound<'py, PyTuple>> {
-    let request = Request::new("prove_native_dynamic_contracts", request)?;
-    dynamic_contract_proofs(
-        &request.get("session")?,
-        &request.get("tables")?,
-        &request.get("models")?,
-    )
-}
-
 /// The proof row per `(sql, families)` model from `session`, or from `tables` without one.
+#[python_entry("prove_native_dynamic_contracts", request)]
 pub(crate) fn dynamic_contract_proofs<'py>(
     session: &Bound<'py, PyAny>,
     tables: &Bound<'py, PyAny>,

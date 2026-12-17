@@ -122,7 +122,6 @@ impl NativeRulesRequest {
 /// Build the built-in rules request natively from the compiled project's rows.
 #[python_entry("build_rules_request", request)]
 pub(crate) fn build_rules_request_keywords(
-    _py: pyo3::Python<'_>,
     options: Request<'_, '_>,
 ) -> PyResult<NativeRulesRequest> {
     let read = || -> PyResult<_> {

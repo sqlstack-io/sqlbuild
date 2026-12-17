@@ -1,6 +1,6 @@
 //! Native output-type recovery for failed models, revalidating planned models in Python.
 
-use sqlbuild_python_project::compiled_views::main::project::project_with::project_with;
+use sqlbuild_python_base::records::types::RecordId;
 use std::collections::HashSet;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
@@ -35,6 +35,7 @@ use sqlbuild_python_project::analysis::main::schema_validations::schema_validati
 use sqlbuild_python_project::analysis_session::models::NativeModelAnalysisSession;
 use sqlbuild_python_project::compiled_views::main::compiled_models::inferred_names::inferred_names;
 use sqlbuild_python_project::compiled_views::main::compiled_models::lineage_inputs::lineage_inputs;
+use sqlbuild_python_project::compiled_views::main::project::record_with::record_with;
 use sqlbuild_python_project::compiled_views::main::project::with_type_recovery::with_type_recovery;
 use sqlbuild_python_project::compiled_views::types::LineageInput;
 use sqlbuild_python_project::semantic_shapes::main::project_shapes::project_shapes;
@@ -143,8 +144,9 @@ pub(crate) fn recovered_types<'py>(
             &poisoned_outputs,
         )?);
     }
-    project_with(
+    record_with(
         project,
+        RecordId::CompiledProject,
         &[
             ("models", PyTuple::new(py, recovered)?.into_any()),
             ("diagnostics", PyTuple::new(py, kept)?.into_any()),

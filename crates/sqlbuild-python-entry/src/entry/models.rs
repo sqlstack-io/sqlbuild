@@ -9,11 +9,14 @@ pub(crate) enum EntryKind {
     /// Register the `#[pyfunction]` as it is.
     Register,
     /// `name(**options)`, read through `KeywordArguments::read` with the names `spec` lists.
-    Keywords { name: LitStr, spec: Expr },
+    Keywords { name: LitStr, spec: Box<Expr> },
     /// `name(**options)`, read through `Request::new`.
     Request { name: LitStr },
     /// `name` with the PyO3 `signature`, passing its parameters on.
-    Signature { name: LitStr, signature: TokenStream },
+    Signature {
+        name: LitStr,
+        signature: TokenStream,
+    },
 }
 
 impl Parse for EntryKind {
@@ -29,7 +32,7 @@ impl Parse for EntryKind {
                 input.parse::<Token![=]>()?;
                 Self::Keywords {
                     name,
-                    spec: input.parse()?,
+                    spec: Box::new(input.parse()?),
                 }
             }
             "request" => Self::Request { name },

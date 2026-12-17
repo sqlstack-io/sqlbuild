@@ -8,10 +8,7 @@ use sqlbuild_python_base::python_entry;
 
 /// Run the planned SQL rules on the caller while built-in rules evaluate natively.
 #[python_entry("run_planned_sql_rules", request)]
-fn run_planned_sql_rules_keywords<'py>(
-    _py: pyo3::Python<'py>,
-    options: Request<'_, 'py>,
-) -> PyResult<Bound<'py, PyAny>> {
+fn run_planned_sql_rules_keywords<'py>(options: Request<'_, 'py>) -> PyResult<Bound<'py, PyAny>> {
     let plan: Bound<'py, PyAny> = options.get("plan")?;
     let graph: Bound<'py, PyAny> = options.get("graph")?;
     let dialect: Bound<'py, PyAny> = options.get("dialect")?;

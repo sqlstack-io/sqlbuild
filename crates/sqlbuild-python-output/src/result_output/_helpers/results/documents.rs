@@ -253,29 +253,21 @@ fn sequence<'py>(py: Python<'py>, value: Option<Bound<'py, PyAny>>) -> Bound<'py
 }
 
 /// The build document with its audit-history projection, or a minimal degraded document.
-#[python_entry]
-#[pyfunction]
-#[pyo3(signature = (**options))]
-pub(crate) fn format_degradable_build_execution_json<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
-) -> PyResult<String> {
-    let arguments: KeywordArguments<'py> = KeywordArguments::read(
-        py,
-        "format_degradable_build_execution_json",
-        options,
-        DEGRADABLE_BUILD_OPTIONS,
-    )?;
-    let result = BuildExecutionResult::read(&arguments.value("result")?)?;
-    let (options, inputs) = read_build_json(&arguments)?;
-    degradable_build_json(&options, &inputs, &result)
+#[python_entry("format_degradable_build_execution_json", keywords = DEGRADABLE_BUILD_OPTIONS)]
+fn format_degradable_build_execution_json(arguments: KeywordArguments<'_>) -> PyResult<String> {
+    degradable_build_json(
+        &arguments,
+        &BuildExecutionResult::read(&arguments.value("result")?)?,
+    )
 }
 
+/// The build document for `result` and the options and inputs in `arguments`, or a minimal
+/// degraded document.
 pub(crate) fn degradable_build_json<'py>(
-    options: &BuildJsonOptions,
-    inputs: &BuildJsonInputs<'py>,
+    arguments: &KeywordArguments<'py>,
     result: &BuildExecutionResult<Bound<'py, PyAny>>,
 ) -> PyResult<String> {
+    let (options, inputs) = &read_build_json(arguments)?;
     let py: Python<'py> = inputs.0.py();
     let execution_succeeded: bool = options.execution_succeeded;
     let rendered: PyResult<String> = audit_projection(

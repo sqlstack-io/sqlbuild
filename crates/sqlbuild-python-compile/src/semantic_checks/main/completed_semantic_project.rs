@@ -13,9 +13,10 @@ use crate::semantic_checks::models::SemanticCompletion;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyRef, PyResult};
 use pyo3::types::PyTuple;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_project::analysis::models::ProjectCatalog;
 use sqlbuild_python_project::analysis_session::models::NativeModelAnalysisSession;
-use sqlbuild_python_project::compiled_views::main::project::project_with::project_with;
+use sqlbuild_python_project::compiled_views::main::project::record_with::record_with;
 
 /// The completed project; an internal failure raises `NativeCompilerError`.
 pub fn completed_semantic_project<'py>(
@@ -50,8 +51,9 @@ pub fn completed_semantic_project<'py>(
     )?;
     let mut diagnostics: Vec<Bound<'py, PyAny>> = items(&native_field(&recovered, "diagnostics")?)?;
     diagnostics.extend(metadata);
-    let combined: Bound<'py, PyAny> = project_with(
+    let combined: Bound<'py, PyAny> = record_with(
         &recovered,
+        RecordId::CompiledProject,
         &[(
             "diagnostics",
             PyTuple::new(project.py(), diagnostics)?.into_any(),

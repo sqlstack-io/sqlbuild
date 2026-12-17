@@ -228,36 +228,15 @@ const COMPUTE_CURSOR_BOUNDS_OPTIONS: (&[&str], &[&str]) = (
     &["cursor_grain", "maximum_start_policy"],
 );
 
-#[python_entry("compute_cursor_bounds", keywords = COMPUTE_CURSOR_BOUNDS_OPTIONS)]
-pub(crate) fn compute_cursor_bounds_keywords<'py>(
-    args: KeywordArguments<'py>,
-) -> PyResult<Bound<'py, PyAny>> {
-    compute_cursor_bounds(
-        (
-            args.value("cursor_snapshot")?,
-            args.value("maximum_start_policy")?,
-        ),
-        (
-            &args.value("cursor_start")?,
-            &ReplayInputs::read(&args)?,
-            &args.value("cursor_grain")?,
-        ),
-        (
-            args.value("start_cursor_override")?,
-            args.value("end_cursor_override")?,
-        ),
-        args.flag("is_microbatch")?,
-    )
-}
-
 /// The cursor bounds of one snapshot under its replay settings and the start and end overrides (None when not given), or None when the snapshot has no watermarks.
+#[python_entry("compute_cursor_bounds", keywords = COMPUTE_CURSOR_BOUNDS_OPTIONS)]
 pub(crate) fn compute_cursor_bounds<'py>(
-    (snapshot, maximum_start_policy): (Bound<'py, PyAny>, Bound<'py, PyAny>),
-    (floor, replay, cursor_grain): (&Bound<'py, PyAny>, &ReplayInputs, &Bound<'py, PyAny>),
-    (start_override, end_override): (Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (cursor_snapshot, maximum_start_policy): (Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (cursor_start, replay, cursor_grain): (&Bound<'py, PyAny>, &ReplayInputs, &Bound<'py, PyAny>),
+    (start_cursor_override, end_cursor_override): (Bound<'py, PyAny>, Bound<'py, PyAny>),
     is_microbatch: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let py: Python<'py> = snapshot.py();
+    let py: Python<'py> = cursor_snapshot.py();
     if is_microbatch {
         let sentinel = host_entry(py, ExecutorHost::BoundSentinel)?;
         return new_record_with(
@@ -269,7 +248,7 @@ pub(crate) fn compute_cursor_bounds<'py>(
             ],
         );
     }
-    if !native_field(&snapshot, "watermarks_available")?.is_truthy()? {
+    if !native_field(&cursor_snapshot, "watermarks_available")?.is_truthy()? {
         return Ok(py.None().into_bound(py));
     }
     let session = CursorSession::new(py)?;
@@ -277,7 +256,7 @@ pub(crate) fn compute_cursor_bounds<'py>(
     let grain = session.grain(cursor_grain)?;
     let kind = CursorKind { cursor_type, grain };
     let Some((mut start, mut end)) = session.checked(raw_bounds(
-        &read_snapshot(&session, &snapshot)?,
+        &read_snapshot(&session, &cursor_snapshot)?,
         &kind,
         &session,
     ))?
@@ -285,11 +264,11 @@ pub(crate) fn compute_cursor_bounds<'py>(
         return Ok(py.None().into_bound(py));
     };
     let parse_type = string(py, cursor_type.unwrap_or("timestamp"));
-    if !start_override.is_none() {
-        start = required_scalar(&session, &start_override, &parse_type)?;
+    if !start_cursor_override.is_none() {
+        start = required_scalar(&session, &start_cursor_override, &parse_type)?;
     }
-    if !end_override.is_none() {
-        let value = required_scalar(&session, &end_override, &parse_type)?;
+    if !end_cursor_override.is_none() {
+        let value = required_scalar(&session, &end_cursor_override, &parse_type)?;
         end = session.checked(exclusive_end_override(&value))?;
     }
     let replayed = apply_typed_cursor_replay_policy(
@@ -297,8 +276,8 @@ pub(crate) fn compute_cursor_bounds<'py>(
             &session.python_scalar(&start)?,
             &session.python_scalar(&end)?,
         ),
-        (floor, replay),
-        !start_override.is_none(),
+        (cursor_start, replay),
+        !start_cursor_override.is_none(),
     )?;
     let bounds = new_record_with(
         py,
@@ -311,9 +290,9 @@ pub(crate) fn compute_cursor_bounds<'py>(
         new_record(py, RecordId::MaximumStartPolicyInputs, (), None)?
     };
     apply_maximum_start_policy(
-        (bounds, snapshot),
+        (bounds, cursor_snapshot),
         policy,
-        (floor, replay, cursor_grain),
-        !start_override.is_none(),
+        (cursor_start, replay, cursor_grain),
+        !start_cursor_override.is_none(),
     )
 }
