@@ -48,6 +48,7 @@ pub(crate) fn qualified_table_name(
 }
 
 /// SQL selecting the latest source freshness row per identity.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, database, schema, render_qualified_name))]
 pub(crate) fn build_source_freshness_read_latest_sql(
@@ -62,6 +63,7 @@ pub(crate) fn build_source_freshness_read_latest_sql(
 }
 
 /// Create-if-missing DDL for the source freshness state table.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, database, schema, render_qualified_name, render_framework_type))]
 pub(crate) fn build_source_freshness_create_table_sql<'py>(
@@ -180,6 +182,7 @@ freshness table to regenerate source freshness state."
 }
 
 /// Read latest source freshness rows, trusting the caller-resolved table existence.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (**options))]
 pub(crate) fn read_latest_source_freshness<'py>(

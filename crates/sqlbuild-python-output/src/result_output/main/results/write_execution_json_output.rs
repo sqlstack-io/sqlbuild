@@ -2,12 +2,14 @@
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
+use sqlbuild_python_base::python_entry;
 
 use crate::result_output::_helpers::results::discarded_reports::REPORTS_DISCARDED;
 use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 /// Write execution JSON to stdout or a requested side-channel file.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, payload, json_output, json_output_path))]
 pub fn write_execution_json_output(

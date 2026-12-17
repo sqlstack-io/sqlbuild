@@ -8,7 +8,7 @@ use pyo3::prelude::{
     Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyString, PyTuple};
-use pyo3::{pyclass, pyfunction, pymethods, wrap_pyfunction};
+use pyo3::{pyclass, pyfunction, pymethods};
 use sqlbuild_core::dbt_graph::constants::PATH_SELECTOR_ERROR_CODE;
 use sqlbuild_core::dbt_graph::errors::DbtSelectionError;
 use sqlbuild_core::dbt_graph::main::build_dbt_combined_graph::build_dbt_combined_graph as build_graph;
@@ -163,6 +163,7 @@ fn project_models<'py>(
 }
 
 /// Build the combined graph from a dbt manifest index and a compiled SQLBuild project.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, manifest, project))]
 pub(crate) fn build_dbt_combined_graph<'py>(
@@ -310,6 +311,7 @@ pub(crate) fn resolve_dbt_interop_sqlbuild_selection<'py>(
 }
 
 /// The exact dbt FQN selector when the node has an FQN, else `fallback`.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, fqn, fallback))]
 fn dbt_fqn_selector_term(fqn: &Bound<'_, PyAny>, fallback: &str) -> PyResult<String> {
@@ -317,7 +319,5 @@ fn dbt_fqn_selector_term(fqn: &Bound<'_, PyAny>, fallback: &str) -> PyResult<Str
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_class::<DbtCombinedGraph>()?;
-    module.add_function(wrap_pyfunction!(build_dbt_combined_graph, module)?)?;
-    module.add_function(wrap_pyfunction!(dbt_fqn_selector_term, module)?)
+    module.add_class::<DbtCombinedGraph>()
 }

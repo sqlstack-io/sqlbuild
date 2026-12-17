@@ -1,5 +1,6 @@
 //! Run built-in, SQL and custom rule phases on their threads and combine their findings.
 
+use sqlbuild_python_base::python_entry;
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::sync::atomic::Ordering;
@@ -137,6 +138,7 @@ enum CustomSource {
 }
 
 /// Evaluate the selected compiler rules over compiled models.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (**options))]
 pub(crate) fn evaluate_project_rules<'py>(
@@ -176,6 +178,7 @@ pub(crate) fn evaluate_project_rules<'py>(
 }
 
 /// Evaluate built-in rules natively with the catalogue's selected custom rules beside them.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (**options))]
 pub(crate) fn evaluate_native_rules<'py>(
@@ -205,6 +208,7 @@ pub(crate) fn evaluate_native_rules<'py>(
 }
 
 /// Evaluate custom rules through their incremental cache.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (**options))]
 pub(crate) fn evaluate_custom_rules<'py>(

@@ -1,8 +1,9 @@
 //! dbt execution phases, live SQLBuild planning and executor handoff.
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyDict;
-use pyo3::{IntoPyObject, pyfunction, wrap_pyfunction};
+use pyo3::{IntoPyObject, pyfunction};
+use sqlbuild_python_base::python_entry;
 
 use crate::bindings::_helpers::build_command::completion::{
     AUDIT_HISTORY_TABLES, plan_own_tables, selects_audits,
@@ -81,6 +82,7 @@ pub(crate) fn plan_environment<'py>(
 }
 
 /// Render the merged selection unless the command is producing JSON.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (**options))]
 pub(crate) fn write_dbt_execution_plan_text(
@@ -126,6 +128,7 @@ pub(crate) fn write_dbt_execution_plan_text(
 }
 
 /// Execute dbt without introducing any SQLBuild state callbacks.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (**options))]
 pub(crate) fn execute_dbt_without_state_tracking<'py>(
@@ -152,6 +155,7 @@ pub(crate) fn execute_dbt_without_state_tracking<'py>(
 }
 
 /// Write the summary of actual dbt execution events.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (**options))]
 pub(crate) fn write_dbt_execution_summary(
@@ -176,6 +180,7 @@ pub(crate) fn write_dbt_execution_summary(
 }
 
 /// Plan SQLBuild work after dbt using actual dbt failures as external blockers.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (**options))]
 pub(crate) fn resolve_sqlbuild_execution_plan_output<'py>(
@@ -381,6 +386,7 @@ pub(crate) fn run_dbt_sqlbuild_work<'py>(
 }
 
 /// Report a SQLBuild skip transition without writing machine output to stdout.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (**options))]
 pub(crate) fn write_sqlbuild_skip_notice(
@@ -393,18 +399,4 @@ pub(crate) fn write_sqlbuild_skip_notice(
         &args.value("request")?.getattr("on_progress")?,
         &args.value("message")?.extract::<String>()?,
     )
-}
-
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(write_dbt_execution_plan_text, module)?)?;
-    module.add_function(wrap_pyfunction!(
-        execute_dbt_without_state_tracking,
-        module
-    )?)?;
-    module.add_function(wrap_pyfunction!(write_dbt_execution_summary, module)?)?;
-    module.add_function(wrap_pyfunction!(
-        resolve_sqlbuild_execution_plan_output,
-        module
-    )?)?;
-    module.add_function(wrap_pyfunction!(write_sqlbuild_skip_notice, module)?)
 }

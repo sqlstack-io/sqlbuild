@@ -7,7 +7,6 @@ use sqlbuild_python_planner::planner_resolution::main::cursor::register_cursor_w
 use sqlbuild_python_planner::planner_resolution::main::cursor::register_cursor_windows::register_cursor_windows;
 use sqlbuild_python_planner::planner_resolution::main::references::register_locations::register_locations;
 use sqlbuild_python_planner::planner_resolution::main::references::register_orchestration::register_orchestration;
-use sqlbuild_python_planner::planner_resolution::main::references::register_refs::register_refs;
 use sqlbuild_python_planner::planner_resolution::main::references::register_sources::register_sources;
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -15,7 +14,6 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     register_cursor_ranges(module)?;
     register_cursor_warnings(module)?;
     register_cursor_windows(module)?;
-    register_refs(module)?;
     register_locations(module)?;
     register_orchestration(module)?;
     register_sources(module)

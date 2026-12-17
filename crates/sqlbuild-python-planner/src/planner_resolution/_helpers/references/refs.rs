@@ -3,6 +3,7 @@
 use sqlbuild_host::entries::models::AdapterHost;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::models::Dialect;
+use sqlbuild_python_base::python_entry;
 
 use crate::planner_resolution::_helpers::references::values::cursor_wrap;
 use crate::planner_resolution::_helpers::references::values::filtering_of;
@@ -23,6 +24,7 @@ use sqlbuild_sqltext::resolution::main::over_clause_open::over_clause_open;
 use sqlbuild_sqltext::resolution::main::{ref_alias::ref_alias, reference_spans::reference_spans};
 use sqlbuild_sqltext::sql_scan::main::dialect_lexical_syntax::dialect_lexical_syntax;
 
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (**kwargs))]
 pub(crate) fn resolve_ref_references(
@@ -104,6 +106,7 @@ pub(crate) fn resolve_refs(
     Ok(sql)
 }
 
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, query_sql, external_sql_reference_resolver=None))]
 pub(crate) fn resolve_dbt_ref_references(
@@ -244,6 +247,7 @@ fn over_clause_close(
         .map_or(query_sql.len(), |(index, _)| index))
 }
 
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, query_sql, function_locations, dialect))]
 pub(crate) fn resolve_udf_references(
@@ -254,6 +258,7 @@ pub(crate) fn resolve_udf_references(
     resolve_function_calls(query_sql, function_locations, dialect, false)
 }
 
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, query_sql, function_locations, dialect))]
 pub(crate) fn resolve_table_function_references(

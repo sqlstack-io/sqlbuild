@@ -19,6 +19,7 @@ use sqlbuild_analysis::fingerprint_storage::constants::NODE_TYPE_SEED;
 use sqlbuild_core::constants::FINGERPRINT_TABLE_NAME;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::models::Dialect;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::types::RecordId;
@@ -213,6 +214,7 @@ pub(crate) fn build_test_command_plan<'py>(
 }
 
 /// Project selected direct seed work and canonical identities.
+#[python_entry]
 #[pyfunction(name = "build_seed_command_plan")]
 #[pyo3(signature = (**kwargs))]
 pub(crate) fn build_seed_command_plan_binding<'py>(
@@ -315,6 +317,7 @@ pub(crate) fn build_seed_command_plan<'py>(
 type Target = (Option<String>, String);
 
 /// Read only fingerprint state required by selected direct seeds.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, reads, seeds))]
 pub(crate) fn read_selected_seed_fingerprints<'py>(

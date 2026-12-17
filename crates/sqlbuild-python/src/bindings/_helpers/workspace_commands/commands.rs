@@ -1,14 +1,13 @@
 //! `sqb playground`, `sqb skills` and generated-skill maintenance as `_native` functions.
 
+use sqlbuild_python_base::python_entry;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use pyo3::exceptions::PyUnicodeDecodeError;
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_config::workspace::errors::WorkspaceError;
 use sqlbuild_config::workspace::main::create_playground::create_playground;
 use sqlbuild_config::workspace::main::install_skills::install_skills;
@@ -102,6 +101,7 @@ pub(crate) fn skill_request(py: Python<'_>, project_dir: PathBuf) -> PyResult<Sk
 }
 
 /// Write packaged SQLBuild skill content to configured agent locations.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (**options))]
 pub(crate) fn update_sqlbuild_skills<'py>(
@@ -128,6 +128,7 @@ pub(crate) fn update_sqlbuild_skills<'py>(
 }
 
 /// Check or refresh generated project skills without changing command success.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, project_dir))]
 pub(crate) fn maintain_sqlbuild_skills(
@@ -142,6 +143,7 @@ pub(crate) fn maintain_sqlbuild_skills(
 }
 
 /// Return every packaged skill file keyed by skill-relative path, with generated markers.
+#[python_entry]
 #[pyfunction]
 fn load_packaged_skill_files(py: Python<'_>) -> PyResult<BTreeMap<String, String>> {
     packaged_skill_files(&package_dir(py)?.join(SKILLS_DIRECTORY))
@@ -177,6 +179,7 @@ pub(crate) fn run_skills_command(
 }
 
 /// `sqb playground`: create a self-contained playground project.
+#[python_entry]
 #[pyfunction]
 pub(crate) fn run_playground_command(py: Python<'_>, request: &Bound<'_, PyAny>) -> PyResult<i32> {
     let project_dir: Bound<'_, PyAny> = native_field(request, "project_dir")?;
@@ -210,11 +213,4 @@ pub(crate) fn run_playground_command(py: Python<'_>, request: &Bound<'_, PyAny>)
         &playground_summary(&display_path, &template, CliStyle { use_color }),
     )?;
     Ok(0)
-}
-
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(update_sqlbuild_skills, module)?)?;
-    module.add_function(wrap_pyfunction!(maintain_sqlbuild_skills, module)?)?;
-    module.add_function(wrap_pyfunction!(load_packaged_skill_files, module)?)?;
-    module.add_function(wrap_pyfunction!(run_playground_command, module)?)
 }

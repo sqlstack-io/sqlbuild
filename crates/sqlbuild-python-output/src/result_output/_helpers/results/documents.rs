@@ -11,6 +11,7 @@ use sqlbuild_host::models::{
     AuditExecutionResult, BuildExecutionResult, BuildStatus, ExecutionStatus,
     ScenarioLocalRunStatus, ScenarioRunResult, SqlTestExecutionResult,
 };
+use sqlbuild_python_base::python_entry;
 
 use crate::build_progress::models::BuildResultRefs;
 use crate::result_output::_helpers::results::aggregation::RetainedBuildResults;
@@ -252,6 +253,7 @@ fn sequence<'py>(py: Python<'py>, value: Option<Bound<'py, PyAny>>) -> Bound<'py
 }
 
 /// The build document with its audit-history projection, or a minimal degraded document.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (**options))]
 pub(crate) fn format_degradable_build_execution_json<'py>(
@@ -429,6 +431,7 @@ pub(crate) fn build_json<'py>(
 }
 
 /// Format test command execution results as JSON.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, results))]
 pub(crate) fn format_test_execution_json<'py>(
@@ -440,6 +443,7 @@ pub(crate) fn format_test_execution_json<'py>(
 }
 
 /// Format audit command execution results as JSON.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, results, configured_concurrency = None, worker_count = None))]
 pub(crate) fn format_audit_execution_json<'py>(
@@ -480,6 +484,7 @@ fn scenario_failed(result: &ScenarioRunResult<Bound<'_, PyAny>>, local: bool) ->
 }
 
 /// Format scenario test command execution results as JSON.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (**options))]
 pub(crate) fn format_scenario_execution_json<'py>(

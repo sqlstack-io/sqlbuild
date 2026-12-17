@@ -7,6 +7,7 @@ use pyo3::exceptions::PyException;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyString, PyTuple, PyTupleMethods};
+use sqlbuild_python_base::python_entry;
 use sqlbuild_state::events::main::recorded_renames::recorded_renames;
 use sqlbuild_state::events::models::RecordedRenameKey;
 
@@ -156,6 +157,7 @@ pub(crate) fn stored_names(stored: Option<Bound<'_, PyAny>>) -> PyResult<Option<
 }
 
 /// Every event of one migration state table this version reads from one schema.
+#[python_entry]
 #[pyfunction(name = "read_migration_state_events")]
 #[pyo3(signature = (**request))]
 pub(crate) fn read_state_events<'py>(
@@ -172,6 +174,7 @@ pub(crate) fn read_state_events<'py>(
 }
 
 /// Renames recorded on the relation at or after `since`, oldest first.
+#[python_entry]
 #[pyfunction(name = "read_recorded_column_renames")]
 #[pyo3(signature = (**request))]
 pub(crate) fn read_renames<'py>(
@@ -213,6 +216,7 @@ pub(crate) fn read_renames<'py>(
 }
 
 /// Create the state table from adapter DDL when given, then append the event unless recorded.
+#[python_entry]
 #[pyfunction(name = "write_migration_state_event")]
 #[pyo3(signature = (**request))]
 pub(crate) fn write_state_event(request: Option<&Bound<'_, PyDict>>) -> PyResult<()> {

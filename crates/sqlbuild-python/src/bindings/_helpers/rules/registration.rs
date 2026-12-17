@@ -28,7 +28,6 @@ use sqlbuild_python_compile::rules::main::lint::register_lint_text::register_lin
 use sqlbuild_python_compile::rules::main::lint::register_run_lint::register_run_lint;
 use sqlbuild_python_compile::rules::main::rule::register_rule_api::register_rule_api;
 use sqlbuild_python_compile::rules::main::rule::register_rule_cache::register_rule_cache;
-use sqlbuild_python_compile::rules::main::rule::register_rule_dispatch::register_rule_dispatch;
 use sqlbuild_python_compile::rules::main::rule::register_rule_run::register_rule_run;
 use sqlbuild_python_compile::rules::main::sql::register_sql_document::register_sql_document;
 
@@ -59,6 +58,5 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     register_guidance(module)?;
     register_custom_evaluation(module)?;
     register_fact_encoder(module)?;
-    register_custom_host_observation(module)?;
-    register_rule_dispatch(module)
+    register_custom_host_observation(module)
 }

@@ -3,9 +3,9 @@
 use sqlbuild_python_base::python_entry;
 use std::collections::HashMap;
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::PyTuple;
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::dbt_cli::main::build_dbt_argv::build_dbt_argv;
 use sqlbuild_core::dbt_cli::models::DbtArgvCommand;
@@ -53,6 +53,7 @@ pub(crate) fn build_merged_dbt_execution_argv<'py>(
 }
 
 /// The `dbt ls --output json` that counts an execution argv's selection, when it has a command.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, argv))]
 pub(crate) fn dbt_execution_ls_argv(argv: Vec<String>) -> Option<Vec<String>> {
@@ -74,6 +75,7 @@ fn executed_nodes(node_results: &Bound<'_, PyAny>) -> PyResult<Vec<DbtExecutedNo
 }
 
 /// SQLBuild models downstream of failed or skipped dbt models and the models failed tests check.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, graph, manifest, node_results))]
 pub(crate) fn build_failed_sqlbuild_model_names<'py>(
@@ -96,6 +98,7 @@ pub(crate) fn build_failed_sqlbuild_model_names<'py>(
 }
 
 /// Render a PASS/WARN/FAIL/SKIP/TOTAL footer for executed dbt nodes.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, node_results, use_color))]
 pub(crate) fn render_dbt_execution_summary_footer(
@@ -106,13 +109,4 @@ pub(crate) fn render_dbt_execution_summary_footer(
         &executed_nodes(node_results)?,
         CliStyle { use_color },
     ))
-}
-
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(dbt_execution_ls_argv, module)?)?;
-    module.add_function(wrap_pyfunction!(build_failed_sqlbuild_model_names, module)?)?;
-    module.add_function(wrap_pyfunction!(
-        render_dbt_execution_summary_footer,
-        module
-    )?)
 }

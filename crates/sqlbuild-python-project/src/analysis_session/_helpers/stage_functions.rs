@@ -12,6 +12,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyRef, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyListMethods, PyTuple};
 use sqlbuild_analysis::assembly::analysis_session::types::Pairs;
+use sqlbuild_python_base::python_entry;
 
 use crate::analysis::models::ProjectCatalog;
 use crate::analysis_session::_helpers::profile_inputs::aliased_dialect;
@@ -47,6 +48,7 @@ const LINEAGE_RESOURCE_TYPES: [(&str, &str); 4] = [
 ];
 
 /// Each query's `(succeeded, column rows, has star)`; a native internal failure raises.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (**request))]
 pub(crate) fn infer_native_query_column_rows<'py>(
@@ -127,6 +129,7 @@ pub(crate) fn expression_source_shapes<'py>(
 }
 
 /// The proof row per `(sql, families)` model from the session or `tables`, else None.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (**request))]
 pub(crate) fn prove_native_dynamic_contracts<'py>(

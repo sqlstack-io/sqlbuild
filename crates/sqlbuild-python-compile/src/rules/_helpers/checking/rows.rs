@@ -11,9 +11,7 @@ use pyo3::prelude::{
     Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
 use pyo3::types::{PyStringMethods, PyTuple};
-use pyo3::{
-    FromPyObject, IntoPyObject, IntoPyObjectExt, pyclass, pyfunction, pymethods, wrap_pyfunction,
-};
+use pyo3::{FromPyObject, IntoPyObject, IntoPyObjectExt, pyclass, pyfunction, pymethods};
 use serde_json::{Value, json};
 use sqlbuild_rules::constants::{API_VERSION, BUILT_IN_STAGES};
 use sqlbuild_rules::engine::main::build_models::build_models;
@@ -398,6 +396,7 @@ fn built_request<'py>(
 }
 
 /// Answer the request from the response memo or evaluate it, decoding findings natively.
+#[python_entry]
 #[pyfunction]
 pub(crate) fn evaluate_rules_request<'py>(
     py: Python<'py>,
@@ -475,6 +474,7 @@ fn evaluated<'py>(
 }
 
 /// Apply the exception policy natively, keeping each original finding's fixable mark.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, config, project_dir, evaluated_codes, findings))]
 pub(crate) fn finalize_rule_findings_rows<'py>(
@@ -646,10 +646,7 @@ fn fault_identity(fault: &Fault) -> FaultIdentity {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_class::<NativeRulesRequest>()?;
-    module.add_function(wrap_pyfunction!(evaluate_rules_request, module)?)?;
-    module.add_function(wrap_pyfunction!(finalize_rule_findings_rows, module)?)?;
-    Ok(())
+    module.add_class::<NativeRulesRequest>()
 }
 
 /// `(("project-wide rules", ms), ("per-model rules", ms), ("Python rules", ms))`.

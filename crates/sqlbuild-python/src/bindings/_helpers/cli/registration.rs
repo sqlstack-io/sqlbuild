@@ -11,7 +11,6 @@ use crate::bindings::_helpers::{
     dbt_interop, diff_report, event_exporting, execution_history, format_command, freshness,
     init_command, janitor, load, output_capture, plan_command, presentation_text, query_command,
     recall, result_output, review_command, scenario_command, seed_command, sql_test_command,
-    workspace_commands,
 };
 use sqlbuild_python_base::build_progress::main::progress::register_progress::register_progress;
 use sqlbuild_python_base::cli::main::register_launch_state::register_launch_state;
@@ -54,7 +53,6 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     review_command::registration::register(module)?;
     command_runtime::registration::register(module)?;
     presentation_text::registration::register(module)?;
-    workspace_commands::registration::register(module)?;
     check::registration::register(module)?;
     sql_test_command::registration::register(module)?;
     change_selection::registration::register(module)?;

@@ -323,6 +323,7 @@ fn present<'py>(request: &Request<'_, 'py>, name: &str) -> PyResult<Option<Bound
 }
 
 /// Fingerprint-table DDL for a target schema.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, database, schema, render_qualified_name, render_framework_type))]
 pub(crate) fn build_create_table_sql(
@@ -340,6 +341,7 @@ pub(crate) fn build_create_table_sql(
 }
 
 /// The windowed latest-row read of a target schema's fingerprint table.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, database, schema, render_qualified_name))]
 pub(crate) fn build_read_latest_sql(
@@ -476,6 +478,7 @@ fn required<'py>(value: Option<Bound<'py, PyAny>>, name: &str) -> PyResult<Bound
 }
 
 /// Append one fingerprint row, retrying transient concurrent-writer conflicts. With `ensure_table` false the table is assumed to exist and is set up only after the insert fails; returns whether the write set up the table.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (**request))]
 pub(crate) fn write_fingerprint<'py>(request: Option<&Bound<'py, PyDict>>) -> PyResult<bool> {
@@ -530,6 +533,7 @@ fn batch_warning<'py>(batch: &[Bound<'py, PyAny>], error: &PyErr) -> PyResult<Re
 }
 
 /// Append fingerprints with one table setup and bounded multi-row inserts.
+#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (**request))]
 pub(crate) fn write_fingerprints<'py>(request: Option<&Bound<'py, PyDict>>) -> PyResult<()> {
