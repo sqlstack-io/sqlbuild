@@ -5,9 +5,12 @@ use crate::planner_identity::main::model_declared_columns_hash::model_declared_c
 use crate::planner_identity::main::or_empty::or_empty;
 use std::collections::HashMap;
 
+use pyo3::intern;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
-use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods, PyMapping, PyString, PyTuple};
+use pyo3::types::{
+    PyDict, PyDictMethods, PyList, PyListMethods, PyMapping, PyString, PyStringMethods, PyTuple,
+};
 
 use sqlbuild_analysis::planner_identity::constants::{
     CONTRACT_CONFIG_KEY, CURSOR_INPUTS_CONFIG_KEY, ENFORCED_CONTRACT_POLICY,
@@ -56,15 +59,34 @@ const SEED_DIALECT_OPTIONS: [&str; 5] = [
     "skipinitialspace",
 ];
 
+/// The config keys whose entries a model's version identity records.
+fn version_identity_keys() -> impl Iterator<Item = &'static str> {
+    std::iter::once(CURSOR_INPUTS_CONFIG_KEY).chain(VERSION_IDENTITY_CONFIG_KEYS)
+}
+
+fn is_version_identity_key(key: &str) -> bool {
+    version_identity_keys().any(|identity_key| identity_key == key)
+}
+
 /// The config entries that affect a model's version identity: an applied `clickhouse` block's fields sit at the top level, where tables built from top-level layout keys recorded them, and another applied block stays nested.
 fn version_identity_config<'py>(
     config_values: &Bound<'py, PyAny>,
     dialect: Option<&str>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let identity: Bound<'py, PyDict> = PyDict::new(config_values.py());
-    for key in std::iter::once(CURSOR_INPUTS_CONFIG_KEY).chain(VERSION_IDENTITY_CONFIG_KEYS) {
-        if config_values.contains(key)? {
-            identity.set_item(key, config_values.get_item(key)?)?;
+    if let Ok(values) = config_values.cast::<PyDict>() {
+        for (key, value) in values.iter() {
+            if let Ok(text) = key.cast::<PyString>()
+                && is_version_identity_key(text.to_str()?)
+            {
+                identity.set_item(key, value)?;
+            }
+        }
+    } else {
+        for key in version_identity_keys() {
+            if config_values.contains(key)? {
+                identity.set_item(key, config_values.get_item(key)?)?;
+            }
         }
     }
     let applied_block = dialect.and_then(layout_block_for_dialect);
@@ -92,13 +114,19 @@ pub(crate) fn version_identity_metadata_json(
 ) -> PyResult<String> {
     let py: Python<'_> = model_name.py();
     let payload: Bound<'_, PyDict> = PyDict::new(py);
-    payload.set_item("config", version_identity_config(config_values, dialect)?)?;
-    payload.set_item("execution_signature", or_empty(execution_signature, py)?)?;
     payload.set_item(
-        LOCAL_FUNCTION_HASHES_KEY,
+        intern!(py, "config"),
+        version_identity_config(config_values, dialect)?,
+    )?;
+    payload.set_item(
+        intern!(py, "execution_signature"),
+        or_empty(execution_signature, py)?,
+    )?;
+    payload.set_item(
+        intern!(py, LOCAL_FUNCTION_HASHES_KEY),
         or_empty(local_function_hashes, py)?,
     )?;
-    payload.set_item("model_name", model_name)?;
+    payload.set_item(intern!(py, "model_name"), model_name)?;
     sorted_dumps(payload.as_any(), COMPACT, true)
 }
 
@@ -113,8 +141,11 @@ pub(crate) fn execution_signature<'py>(
         signature.set_item("contract", contract)?;
     }
     for (config_key, signature_key) in [
-        (MODEL_CUSTOM_CONFIG_KEY, "custom_config"),
-        (MODEL_PLACEHOLDERS_CONFIG_KEY, "custom_placeholders"),
+        (intern!(py, MODEL_CUSTOM_CONFIG_KEY), "custom_config"),
+        (
+            intern!(py, MODEL_PLACEHOLDERS_CONFIG_KEY),
+            "custom_placeholders",
+        ),
     ] {
         if config_values.contains(config_key)? {
             signature.set_item(signature_key, config_values.get_item(config_key)?)?;
@@ -133,7 +164,10 @@ pub(crate) fn execution_signature<'py>(
         .iter()
         .map(|field| (*field).to_owned())
         .collect();
-    for config_key in [MODEL_PRE_HOOKS_CONFIG_KEY, MODEL_POST_HOOKS_CONFIG_KEY] {
+    for config_key in [
+        intern!(py, MODEL_PRE_HOOKS_CONFIG_KEY),
+        intern!(py, MODEL_POST_HOOKS_CONFIG_KEY),
+    ] {
         if config_values.contains(config_key)? {
             signature.set_item(
                 config_key,
