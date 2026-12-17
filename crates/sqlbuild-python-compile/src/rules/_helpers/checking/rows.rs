@@ -37,6 +37,7 @@ use crate::rules::_helpers::fact::fact_replay::project_models;
 use crate::rules::_helpers::rule::rule_run::bulk_cache_file;
 use crate::rules::_helpers::sql::sql_test_objects::scenario_fact;
 use crate::rules::_helpers::sql::sql_test_objects::sql_test_fact;
+use pyo3::wrap_pyfunction;
 use sqlbuild_python_base::boundary::main::compiler_guard::compiler_guard;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::value_error::value_error;
@@ -395,7 +396,6 @@ fn built_request<'py>(
 }
 
 /// Answer the request from the response memo or evaluate it, decoding findings natively.
-#[python_entry]
 #[pyfunction]
 pub(crate) fn evaluate_rules_request<'py>(
     py: Python<'py>,
@@ -473,7 +473,6 @@ fn evaluated<'py>(
 }
 
 /// Apply the exception policy natively, keeping each original finding's fixable mark.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, config, project_dir, evaluated_codes, findings))]
 pub(crate) fn finalize_rule_findings_rows<'py>(
@@ -645,6 +644,8 @@ fn fault_identity(fault: &Fault) -> FaultIdentity {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(evaluate_rules_request, module)?)?;
+    module.add_function(wrap_pyfunction!(finalize_rule_findings_rows, module)?)?;
     module.add_class::<NativeRulesRequest>()
 }
 

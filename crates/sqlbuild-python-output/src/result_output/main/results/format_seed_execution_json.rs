@@ -11,10 +11,8 @@ use pyo3::prelude::{Bound, PyAny, PyResult, Python};
 use pyo3::pyfunction;
 use sqlbuild_host::models::{ExecutionStatus, SeedExecutionResult};
 use sqlbuild_python_base::native_host::types::ReadResult;
-use sqlbuild_python_base::python_entry;
 
 /// Format seed command execution results as JSON.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, results, plan))]
 pub fn format_seed_execution_json<'py>(

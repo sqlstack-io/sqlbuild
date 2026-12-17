@@ -5,6 +5,11 @@ use sqlbuild_orchestration::releases::main::set_release_version::set_release_ver
 
 use crate::bindings::_helpers::cli::interruption;
 use crate::bindings::_helpers::cli::{argv, entry, namespace, observability, termination};
+use crate::bindings::_helpers::debug_command::run_debug::run_debug_command_entry;
+use crate::bindings::_helpers::workspace_commands::commands::load_packaged_skill_files;
+use crate::bindings::_helpers::workspace_commands::commands::maintain_sqlbuild_skills;
+use crate::bindings::_helpers::workspace_commands::commands::run_playground_command;
+use crate::bindings::_helpers::workspace_commands::commands::update_sqlbuild_skills;
 use crate::bindings::_helpers::{
     audit_command, build_command, build_progress, change_selection, check, clone, command_runtime,
     compute_logs, contract_command, cost_command, cost_report, cost_telemetry, dbt_command,
@@ -12,12 +17,19 @@ use crate::bindings::_helpers::{
     init_command, janitor, load, output_capture, plan_command, presentation_text, query_command,
     recall, result_output, review_command, scenario_command, seed_command, sql_test_command,
 };
+use pyo3::prelude::PyModuleMethods;
+use pyo3::wrap_pyfunction;
 use sqlbuild_python_base::build_progress::main::progress::register_progress::register_progress;
 use sqlbuild_python_base::cli::main::register_launch_state::register_launch_state;
 use sqlbuild_python_output::build_progress::main::register_progress_reporters::register_progress_reporters;
 use sqlbuild_python_output::build_progress::main::register_progress_text::register_progress_text;
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(load_packaged_skill_files, module)?)?;
+    module.add_function(wrap_pyfunction!(maintain_sqlbuild_skills, module)?)?;
+    module.add_function(wrap_pyfunction!(run_debug_command_entry, module)?)?;
+    module.add_function(wrap_pyfunction!(run_playground_command, module)?)?;
+    module.add_function(wrap_pyfunction!(update_sqlbuild_skills, module)?)?;
     set_release_version(env!("CARGO_PKG_VERSION"));
     argv::register(module)?;
     entry::register(module)?;

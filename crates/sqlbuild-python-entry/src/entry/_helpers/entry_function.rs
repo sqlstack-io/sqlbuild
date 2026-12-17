@@ -27,11 +27,11 @@ impl Reader {
     }
 }
 
-/// The `#[pyfunction]` named `entry_name` that `kind` asks for in front of `function`.
+/// The `#[pyfunction]` named `entry_name`, with `visibility`, that `kind` asks for in front of `function`.
 pub(crate) fn entry_function(
     function: &ItemFn,
     kind: &EntryKind,
-    entry_name: &Ident,
+    (entry_name, visibility): (&Ident, &TokenStream),
 ) -> syn::Result<TokenStream> {
     let target: &Ident = &function.sig.ident;
     let generics: &syn::Generics = &function.sig.generics;
@@ -47,7 +47,6 @@ pub(crate) fn entry_function(
         #[::pyo3::pyfunction]
     };
     let (name, reader, read) = match kind {
-        EntryKind::Register => return Ok(TokenStream::new()),
         EntryKind::Signature { name, signature } => {
             let inputs = &function.sig.inputs;
             let names: Vec<Ident> = inputs
@@ -57,7 +56,7 @@ pub(crate) fn entry_function(
             return Ok(quote! {
                 #header
                 #[pyo3(name = #name, signature = (#signature))]
-                fn #entry_name #generics (#inputs) #output {
+                #visibility fn #entry_name #generics (#inputs) #output {
                     #target(#(#names),*)
                 }
             });
@@ -90,7 +89,7 @@ pub(crate) fn entry_function(
         #header
         #[pyo3(name = #name, signature = (**options))]
         #[allow(unused_variables)]
-        fn #entry_name #generics (
+        #visibility fn #entry_name #generics (
             py: ::pyo3::Python<#lifetime>,
             options: ::core::option::Option<::pyo3::Bound<#lifetime, ::pyo3::types::PyDict>>,
         ) #output {

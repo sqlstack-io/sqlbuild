@@ -3,6 +3,7 @@
 use crate::manifest::main::build_manifest::build_manifest;
 use crate::manifest::models::NativeManifest;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::wrap_pyfunction;
 use sqlbuild_python_base::boundary::models::Request;
 use sqlbuild_python_base::python_entry;
 use sqlbuild_python_project::graph::main::project::native_graph_from_edges::native_graph_from_edges;
@@ -10,6 +11,7 @@ use sqlbuild_python_project::graph::models::NativeProjectGraph;
 
 /// Register the builder functions and classes.
 pub fn register_builder(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(build_manifest_keywords_entry, module)?)?;
     module.add_class::<NativeManifest>()
 }
 

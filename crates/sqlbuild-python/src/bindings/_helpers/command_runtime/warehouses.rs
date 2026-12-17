@@ -1,6 +1,5 @@
 //! Command-group warehouse selection for CLI warehouse connections.
 
-use sqlbuild_python_base::python_entry;
 use std::collections::BTreeMap;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
@@ -456,7 +455,6 @@ pub(crate) fn optional_inputs<'a, 'py>(
 }
 
 /// Reject an empty, malformed, unsupported or undefined `--warehouse` name before the command runs.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, cli_warehouse, project_dir, selected_target = None))]
 pub(crate) fn validate_cli_warehouse(
@@ -486,10 +484,9 @@ pub(crate) fn validate_cli_warehouse(
 }
 
 /// Resolve one group's warehouse: CLI, then target group, then connection, then default.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (**options))]
-fn resolve_command_warehouse<'py>(
+pub(crate) fn resolve_command_warehouse<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyAny>> {
@@ -551,7 +548,6 @@ pub(crate) fn apply_warehouse<'py>(
 }
 
 /// Describe the warehouse an already resolved connection uses and where it came from.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, discovered_inputs, selected_target, connection_config))]
 pub(crate) fn describe_connection_warehouse<'py>(

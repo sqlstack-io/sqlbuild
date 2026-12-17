@@ -1,6 +1,8 @@
 //! Register the display functions and classes.
 
 use crate::plan_output::_helpers::display::format_waiting_on_empty_inputs;
+use crate::plan_output::_helpers::plan_json::format_plan_json_keywords_entry;
+use crate::plan_output::_helpers::plan_text::format_plan_entry_entry;
 use crate::plan_output::main::aligned_timestamp_bounds::aligned_timestamp_bounds;
 use crate::plan_output::main::cursor_bound_display::cursor_bound_display;
 use crate::plan_output::main::inclusive_cursor_end::inclusive_cursor_end;
@@ -10,6 +12,8 @@ use pyo3::wrap_pyfunction;
 
 /// Register the display functions and classes.
 pub fn register_display(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(format_plan_entry_entry, module)?)?;
+    module.add_function(wrap_pyfunction!(format_plan_json_keywords_entry, module)?)?;
     module.add_function(wrap_pyfunction!(inclusive_cursor_end, module)?)?;
     module.add_function(wrap_pyfunction!(cursor_bound_display, module)?)?;
     module.add_function(wrap_pyfunction!(format_waiting_on_empty_inputs, module)?)?;

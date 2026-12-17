@@ -53,7 +53,6 @@ pub(crate) fn build_merged_dbt_execution_argv<'py>(
 }
 
 /// The `dbt ls --output json` that counts an execution argv's selection, when it has a command.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, argv))]
 pub(crate) fn dbt_execution_ls_argv(argv: Vec<String>) -> Option<Vec<String>> {
@@ -75,7 +74,6 @@ fn executed_nodes(node_results: &Bound<'_, PyAny>) -> PyResult<Vec<DbtExecutedNo
 }
 
 /// SQLBuild models downstream of failed or skipped dbt models and the models failed tests check.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, graph, manifest, node_results))]
 pub(crate) fn build_failed_sqlbuild_model_names<'py>(
@@ -98,7 +96,6 @@ pub(crate) fn build_failed_sqlbuild_model_names<'py>(
 }
 
 /// Render a PASS/WARN/FAIL/SKIP/TOTAL footer for executed dbt nodes.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, node_results, use_color))]
 pub(crate) fn render_dbt_execution_summary_footer(

@@ -1,6 +1,5 @@
 //! dbt manifest loading, indexing and `__dbt_ref` resolution.
 
-use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use std::collections::HashSet;
 
@@ -371,7 +370,6 @@ fn decoded<'py>(contents: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
 }
 
 /// Load and index dbt model nodes from a manifest.json file.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, manifest_path))]
 pub(crate) fn load_dbt_manifest_index<'py>(
@@ -390,7 +388,6 @@ pub(crate) fn load_dbt_manifest_index<'py>(
 }
 
 /// Build a dbt manifest index from discovered manifest contents.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, manifest_contents))]
 pub(crate) fn build_compile_dbt_manifest_index<'py>(
@@ -404,10 +401,11 @@ pub(crate) fn build_compile_dbt_manifest_index<'py>(
 }
 
 /// Build dbt model lookup indexes from decoded manifest JSON.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, raw_data))]
-fn build_dbt_manifest_index<'py>(raw_data: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+pub(crate) fn build_dbt_manifest_index<'py>(
+    raw_data: Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
     manifest_index(&raw_data)
 }
 
@@ -446,10 +444,9 @@ fn resolved_model<'py>(
 }
 
 /// Resolve a dbt model by one-arg or package-qualified ref semantics.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, manifest, name, package_name = None))]
-fn resolve_dbt_manifest_model<'py>(
+pub(crate) fn resolve_dbt_manifest_model<'py>(
     manifest: Bound<'py, PyAny>,
     name: String,
     package_name: Option<String>,
@@ -458,7 +455,6 @@ fn resolve_dbt_manifest_model<'py>(
 }
 
 /// Reject ambiguous ownership between dbt and SQLBuild models.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, known_model_names, dbt_manifest))]
 pub(crate) fn validate_compile_dbt_model_names(
@@ -495,7 +491,6 @@ fn optional_text(value: &Bound<'_, PyAny>) -> PyResult<Option<String>> {
 }
 
 /// Validate one compile-time dbt ref against a dbt manifest.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, reference, model_relative_path, dbt_manifest))]
 pub(crate) fn validate_compile_dbt_model_reference(
@@ -526,7 +521,6 @@ fn name_set(names: &Bound<'_, PyAny>) -> PyResult<HashSet<String>> {
 }
 
 /// Return resolved dbt refs used directly by SQLBuild models.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, project, manifest, selected_model_names = None))]
 pub(crate) fn resolve_sqlbuild_model_dbt_refs<'py>(

@@ -370,6 +370,7 @@ pub(crate) fn debug_dbt_from_project(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(debug_dbt_from_project_entry, module)?)?;
     module.add_function(wrap_pyfunction!(execute_dbt_interop_from_project, module)?)?;
     module.add_function(wrap_pyfunction!(plan_dbt_interop_from_project, module)?)?;
     Ok(())

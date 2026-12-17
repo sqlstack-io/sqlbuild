@@ -111,8 +111,6 @@ getrandom = "0.4"
 globset = "0.4"
 # Gitignore matching for the project layout check.
 ignore = "0.4"
-# Registers each #[python_entry] function in sqlbuild._native from the crate that defines it.
-inventory = "0.3"
 # Windows only: tells NTFS junctions, which Python walks as directories, from symbolic links.
 junction = { version = "2.1.0", default-features = false }
 keyring = { version = "3.6.3", default-features = false }

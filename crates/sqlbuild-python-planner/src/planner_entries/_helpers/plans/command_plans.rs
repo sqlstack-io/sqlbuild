@@ -220,7 +220,6 @@ pub(crate) fn build_test_command_plan<'py>(
 }
 
 /// Project selected direct seed work and canonical identities.
-#[python_entry]
 #[pyfunction(name = "build_seed_command_plan")]
 #[pyo3(signature = (**kwargs))]
 pub(crate) fn build_seed_command_plan_binding<'py>(
@@ -323,7 +322,6 @@ pub(crate) fn build_seed_command_plan<'py>(
 type Target = (Option<String>, String);
 
 /// Read only fingerprint state required by selected direct seeds.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, reads, seeds))]
 pub(crate) fn read_selected_seed_fingerprints<'py>(
@@ -421,10 +419,9 @@ fn build_test_command_plan_keywords<'py>(
 }
 
 /// Resolve canonical locations and source routing without warehouse inventory.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (**kwargs))]
-fn resolve_static_relation_context<'py>(
+pub(crate) fn resolve_static_relation_context<'py>(
     py: Python<'py>,
     kwargs: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyAny>> {

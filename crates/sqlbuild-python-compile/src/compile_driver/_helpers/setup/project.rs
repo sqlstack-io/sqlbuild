@@ -367,10 +367,9 @@ fn build_compiled_project_keywords<'py>(
 }
 
 /// Build the static dependency graph for a compiled project.
-#[python_entry]
 #[pyfunction]
 #[pyo3(name = "build_project_graph", signature = (**options))]
-fn build_project_graph_keywords<'py>(
+pub(crate) fn build_project_graph_keywords<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyAny>> {

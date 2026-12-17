@@ -86,7 +86,6 @@ pub(crate) fn sequence(values: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
 }
 
 /// The dbt executable, honouring a non-blank `DBT_EXECUTABLE` override.
-#[python_entry]
 #[pyfunction]
 pub(crate) fn resolve_dbt_executable() -> String {
     let value: Option<String> =
@@ -95,10 +94,9 @@ pub(crate) fn resolve_dbt_executable() -> String {
 }
 
 /// argv for `dbt compile`.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, dbt_executable, options, full_refresh = false))]
-fn build_dbt_compile_argv<'py>(
+pub(crate) fn build_dbt_compile_argv<'py>(
     py: Python<'py>,
     dbt_executable: &str,
     options: &Bound<'py, PyAny>,
@@ -112,10 +110,9 @@ fn build_dbt_compile_argv<'py>(
 }
 
 /// argv for `dbt deps`.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, dbt_executable, options))]
-fn build_dbt_deps_argv<'py>(
+pub(crate) fn build_dbt_deps_argv<'py>(
     py: Python<'py>,
     dbt_executable: &str,
     options: &Bound<'py, PyAny>,
@@ -124,10 +121,9 @@ fn build_dbt_deps_argv<'py>(
 }
 
 /// argv for `dbt debug`.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, dbt_executable, options, args = None))]
-fn build_dbt_debug_argv<'py>(
+pub(crate) fn build_dbt_debug_argv<'py>(
     py: Python<'py>,
     dbt_executable: &str,
     options: &Bound<'py, PyAny>,
@@ -142,10 +138,9 @@ fn build_dbt_debug_argv<'py>(
 }
 
 /// argv for one executable dbt command with the common options.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (**options))]
-fn build_dbt_command_argv<'py>(
+pub(crate) fn build_dbt_command_argv<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyTuple>> {
@@ -160,10 +155,9 @@ fn build_dbt_command_argv<'py>(
 }
 
 /// argv for `dbt ls --output json`.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (**options))]
-fn build_dbt_ls_argv<'py>(
+pub(crate) fn build_dbt_ls_argv<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyTuple>> {
@@ -225,7 +219,6 @@ fn ls_node<'py>(
 }
 
 /// Nodes from `dbt ls` JSON lines, skipping log lines, non-objects and nodes without an ID.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, stdout))]
 pub(crate) fn parse_dbt_ls_json_lines<'py>(
@@ -289,7 +282,6 @@ fn parsed_flags(parsed: &Bound<'_, PyAny>) -> PyResult<DbtParsedFlags> {
 }
 
 /// Split parsed `sqb dbt <command>` flags into dbt and SQLBuild buckets.
-#[python_entry]
 #[pyfunction]
 #[pyo3(signature = (*, command, parsed))]
 pub(crate) fn route_dbt_interop_args<'py>(

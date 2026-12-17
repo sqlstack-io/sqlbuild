@@ -6,8 +6,6 @@ use syn::{Expr, Ident, LitStr, Token, parenthesized};
 
 /// The Python entry point the attribute adds, if any.
 pub(crate) enum EntryKind {
-    /// Register the `#[pyfunction]` as it is.
-    Register,
     /// `name(**options)`, read through `KeywordArguments::read` with the names `spec` lists.
     Keywords { name: LitStr, spec: Box<Expr> },
     /// `name(**options)`, read through `Request::new`.
@@ -21,9 +19,6 @@ pub(crate) enum EntryKind {
 
 impl Parse for EntryKind {
     fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
-        if input.is_empty() {
-            return Ok(Self::Register);
-        }
         let name: LitStr = input.parse()?;
         input.parse::<Token![,]>()?;
         let kind: Ident = input.parse()?;

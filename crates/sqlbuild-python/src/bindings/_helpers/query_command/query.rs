@@ -398,5 +398,6 @@ fn render_query_result(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(run_query_command_entry, module)?)?;
     module.add_function(wrap_pyfunction!(render_query_result, module)?)
 }

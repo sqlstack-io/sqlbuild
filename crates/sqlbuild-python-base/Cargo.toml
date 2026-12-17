@@ -10,7 +10,6 @@ rust-version.workspace = true
 [dependencies]
 sqlbuild-selector-syntax.workspace = true
 chrono.workspace = true
-inventory.workspace = true
 mimalloc.workspace = true
 pyo3.workspace = true
 rayon.workspace = true
