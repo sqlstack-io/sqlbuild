@@ -736,7 +736,6 @@ native_id_names! {
         NativeAttr::CursorRender => "cursor_render",
         NativeAttr::CursorSentinelToToken => "cursor_sentinel_to_token",
         NativeAttr::CustomHostObserver => "custom_host_observer",
-        NativeAttr::CustomRuleIdentity => "custom_rule_identity",
         NativeAttr::CustomRuleImplementationFingerprint => "custom_rule_implementation_fingerprint",
         NativeAttr::CustomRuleImportClosure => "custom_rule_import_closure",
         NativeAttr::DbtEventStream => "DbtEventStream",

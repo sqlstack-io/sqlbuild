@@ -729,7 +729,6 @@ pub enum NativeAttr {
     CursorRender,
     CursorSentinelToToken,
     CustomHostObserver,
-    CustomRuleIdentity,
     CustomRuleImplementationFingerprint,
     CustomRuleImportClosure,
     DbtEventStream,

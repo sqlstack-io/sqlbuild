@@ -25,7 +25,6 @@ use crate::semantic_shapes::_helpers::shapes::published_shape;
 use crate::semantic_shapes::constants::SOURCE_REBINDING_ANALYSES;
 use sqlbuild_analysis::analysis_route::main::same_listed_column_type::same_listed_column_type;
 use sqlbuild_analysis::source_drift::main::reads_added_columns::reads_added_columns;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::Request;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;
@@ -290,15 +289,11 @@ fn rebound_models<'py>(
             ],
         )?;
         count_stage(py, SOURCE_REBINDING_ANALYSES, 1)?;
-        let analysis: Object<'py> = infer_native_query_columns(Some(&keywords(
-            py,
-            &[
-                ("queries", PyTuple::new(py, [query])?.into_any()),
-                ("profile", profile.clone()),
-                ("column_types_by_table", inputs.clone().into_any()),
-                ("column_nullability_by_table", nullability.into_any()),
-            ],
-        )?))?
+        let analysis: Object<'py> = infer_native_query_columns(
+            PyTuple::new(py, [query])?.as_any(),
+            &profile,
+            (inputs.as_any(), nullability.as_any()),
+        )?
         .get_item(0)?;
         let inferred: Object<'py> = native_field(&analysis, "columns")?;
         let mut all_inputs_closed: bool = true;

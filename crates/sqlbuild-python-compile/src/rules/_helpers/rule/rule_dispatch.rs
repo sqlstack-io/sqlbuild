@@ -19,12 +19,12 @@ use crate::rules::_helpers::checking::early_builtin_rules::EarlyRulesReport;
 use crate::rules::_helpers::checking::early_builtin_rules::take_early_rules;
 use crate::rules::_helpers::checking::results::rule_finding;
 use crate::rules::_helpers::checking::rows::NativeRulesRequest;
-use crate::rules::_helpers::checking::rows::build_rules_request;
 use crate::rules::_helpers::checking::rows::evaluate_rules_request;
 use crate::rules::_helpers::checking::rows::evaluate_rules_request_with;
 use crate::rules::_helpers::checking::rows::finalize_rule_findings_rows;
 use crate::rules::_helpers::checking::rows::rules_request_over;
 use crate::rules::_helpers::checking::rows::selectionless_rules_request;
+use crate::rules::_helpers::checking::rows::{RulesRequestInputs, build_rules_request};
 use crate::rules::_helpers::configuration::catalogue::resolved_ignore_selectors;
 use crate::rules::_helpers::configuration::catalogue::rule_catalogue;
 use crate::rules::_helpers::configuration::catalogue::select_rules;
@@ -45,7 +45,6 @@ use crate::rules::constants::RULES_MEMO_REUSES;
 use crate::rules::constants::TYPE_PROOF_RULE_CODES;
 use crate::rules::models::RuleRunRequest;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::cache::main::current_code_identity::current_code_identity;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
@@ -588,44 +587,34 @@ fn native_request<'py>(
             ],
         )?,
     };
-    let request: Bound<'py, NativeRulesRequest> = Bound::new(
-        py,
-        build_rules_request(Some(&request_options(run, &payloads)?))?,
-    )?;
+    let request: Bound<'py, NativeRulesRequest> =
+        Bound::new(py, build_rules_request(request_options(run, &payloads)?)?)?;
     Ok((payloads, request))
 }
 
-/// The `build_rules_request` options of one native evaluation with its custom-rule payloads.
+/// The `build_rules_request` inputs of one native evaluation with its custom-rule payloads.
 fn request_options<'py>(
     run: &NativeRun<'py>,
     payloads: &Bound<'py, PyAny>,
-) -> PyResult<Bound<'py, PyDict>> {
+) -> PyResult<RulesRequestInputs<'py>> {
     let py: Python<'py> = run.project.py();
     let mut include_type_proof: bool = false;
     for code in TYPE_PROOF_RULE_CODES {
         include_type_proof = include_type_proof || rule_selected(&run.config, code)?;
     }
-    let options: Bound<'py, PyDict> = keywords(
-        py,
-        &[
-            ("project", run.project.clone()),
-            ("config", run.config.clone()),
-            ("project_dir", run.project_dir.clone()),
-            ("dialect", run.dialect.clone().into_bound_py_any(py)?),
-            (
-                "initial_findings",
-                run.initial_findings
-                    .clone()
-                    .unwrap_or_else(|| PyTuple::empty(py).into_any()),
-            ),
-            ("custom_payloads", payloads.clone()),
-            (
-                "include_type_proof",
-                include_type_proof.into_bound_py_any(py)?,
-            ),
-        ],
-    )?;
-    Ok(options)
+    Ok(RulesRequestInputs {
+        project: run.project.clone(),
+        config: run.config.clone(),
+        project_dir: run.project_dir.clone(),
+        dialect: run.dialect.clone().into_bound_py_any(py)?,
+        cache_directory: None,
+        custom_payloads: payloads.clone(),
+        include_type_proof,
+        initial_findings: run
+            .initial_findings
+            .clone()
+            .unwrap_or_else(|| PyTuple::empty(py).into_any()),
+    })
 }
 
 /// The request `evaluate_rules` would build for `plan`, reading model facts from `facts`.
@@ -645,7 +634,7 @@ pub(crate) fn speculative_rules_request<'py>(
         cancel: HostCancel::default(),
     };
     rules_request_over(
-        &request_options(&run, &field(plan, "custom_payloads")?)?,
+        request_options(&run, &field(plan, "custom_payloads")?)?,
         facts,
     )
 }
