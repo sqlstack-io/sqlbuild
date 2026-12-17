@@ -9,7 +9,17 @@ use crate::entry::_helpers::registration::registration;
 use crate::entry::models::EntryKind;
 
 /// The function `item` unchanged, the Python entry point `attribute` asks for and its registration.
-pub(crate) fn expand_entry(attribute: TokenStream, item: TokenStream) -> syn::Result<TokenStream> {
+pub(crate) fn expand_entry(
+    attribute: proc_macro::TokenStream,
+    item: proc_macro::TokenStream,
+) -> proc_macro::TokenStream {
+    expansion(attribute.into(), item.into())
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// [`expand_entry`] over `proc_macro2` tokens, or the error to report at the attribute.
+fn expansion(attribute: TokenStream, item: TokenStream) -> syn::Result<TokenStream> {
     let kind: EntryKind = syn::parse2(attribute)?;
     let function: ItemFn = syn::parse2(item)?;
     if let EntryKind::Register = kind {

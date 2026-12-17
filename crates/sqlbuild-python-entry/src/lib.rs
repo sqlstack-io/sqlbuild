@@ -6,10 +6,8 @@ mod entry;
 
 use proc_macro::TokenStream;
 
-/// Expose the function in `sqlbuild._native`; crates/README.md describes the entry forms.
+/// Expose the function in `sqlbuild._native`; `entry::models::EntryKind` lists the forms.
 #[proc_macro_attribute]
 pub fn python_entry(attribute: TokenStream, item: TokenStream) -> TokenStream {
-    entry::main::expand_entry::expand_entry(attribute.into(), item.into())
-        .unwrap_or_else(syn::Error::into_compile_error)
-        .into()
+    crate::entry::main::expand_entry::expand_entry(attribute, item)
 }
