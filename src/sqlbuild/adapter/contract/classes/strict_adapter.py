@@ -64,6 +64,7 @@ class StrictAdapter(
     """All-abstract adapter interface."""
 
     adapter_name: ClassVar[str]
+    sql_analysis_dialect_name: ClassVar[str | None]
 
     @abstractmethod
     def apply_declared_nullability(
