@@ -22,7 +22,6 @@ use crate::bindings::_helpers::compile_driver::plan_pipeline::{SecretCheck, plan
 use crate::bindings::_helpers::compile_driver::plan_result::PlanUse;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::build_command::main::boolean::boolean;
 use sqlbuild_python_base::build_command::main::emit::emit;
 use sqlbuild_python_base::build_command::main::joined::joined;
@@ -40,6 +39,7 @@ use sqlbuild_python_front::compile_attachment::main::build_effective_connection_
 use sqlbuild_python_output::build_progress::main::with_verbose_inspection::with_verbose_inspection;
 use sqlbuild_python_planner::plan_output::main::format_plan::format_plan;
 use sqlbuild_python_planner::plan_output::main::refuse_unusable_windows::refuse_unusable_windows;
+use sqlbuild_python_planner::plan_output::models::PlanTextOptions;
 use sqlbuild_python_project::graph::main::project::native_graph_from_edges::native_graph_from_edges;
 
 const CONNECTION_TIMING: [&str; 2] = ["connection_count", "elapsed_seconds"];
@@ -219,27 +219,17 @@ pub(crate) fn write_plan_text(
     let stream: Bound<'_, PyAny> =
         py.import("sys")?
             .getattr(if machine { "stderr" } else { "stdout" })?;
-    let plan_text: String = format_plan(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("plan", native_field(pipeline, "plan_output")?),
-                (
-                    "full_refresh",
-                    native_field(&context.request, "full_refresh")?,
-                ),
-                ("use_color", boolean(py, context.use_color)),
-                (
-                    "python_plan_entries",
-                    native_field(pipeline, "python_plan_entries")?,
-                ),
-                ("include_direct_freshness_diagnostics", boolean(py, false)),
-            ],
-        )?),
-    )
-    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?
-    .extract()?;
+    let plan_text: String = format_plan(&PlanTextOptions {
+        plan: native_field(pipeline, "plan_output")?,
+        full_refresh: native_field(&context.request, "full_refresh")?.is_truthy()?,
+        use_color: context.use_color,
+        include_header: true,
+        display_options: None,
+        python_plan_entries: Some(native_field(pipeline, "python_plan_entries")?),
+        include_direct_freshness_diagnostics: false,
+        include_completion: false,
+        changed_sections: None,
+    })?;
     emit(&stream, &format!("\n{plan_text}\n\n"))
 }
 

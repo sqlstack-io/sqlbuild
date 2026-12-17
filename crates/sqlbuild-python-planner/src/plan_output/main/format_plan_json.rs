@@ -24,6 +24,7 @@ use crate::plan_output::constants::{
 use crate::plan_output::main::any::any;
 use crate::plan_output::main::dict::dict;
 use crate::plan_output::main::items::items;
+use crate::plan_output::models::PlanJsonOptions;
 use crate::planner_entries::main::plans::plan_has_errors::plan_has_errors;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
@@ -42,10 +43,13 @@ use sqlbuild_python_project::compiled_project::constants::{
 };
 use std::collections::HashMap;
 
-/// The plan as one JSON document, `json.dumps(indent=2)`.
+/// Python entry for `format_plan_json`; options not passed take their defaults.
 #[pyfunction]
-#[pyo3(signature = (**options))]
-pub fn format_plan_json(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> PyResult<String> {
+#[pyo3(name = "format_plan_json", signature = (**options))]
+pub fn format_plan_json_keywords(
+    py: Python<'_>,
+    options: Option<Bound<'_, PyDict>>,
+) -> PyResult<String> {
     let arguments: KeywordArguments<'_> = KeywordArguments::read(
         py,
         "format_plan_json",
@@ -55,15 +59,33 @@ pub fn format_plan_json(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> P
             &["python_plan_entries", SYNCED_COPY_KEY, CHANGED_KEY],
         ),
     )?;
-    let plan: Bound<'_, PyAny> = arguments.value("plan")?;
-    let python_entries: Vec<Bound<'_, PyAny>> = if arguments.passed("python_plan_entries")? {
-        items(&arguments.value("python_plan_entries")?)?
-    } else {
-        Vec::new()
+    let passed = |name: &str| -> PyResult<Option<Bound<'_, PyAny>>> {
+        if arguments.passed(name)? {
+            arguments.value(name).map(Some)
+        } else {
+            Ok(None)
+        }
+    };
+    format_plan_json(&PlanJsonOptions {
+        plan: arguments.value("plan")?,
+        python_plan_entries: passed("python_plan_entries")?,
+        synced_copy: passed(SYNCED_COPY_KEY)?,
+        changed: passed(CHANGED_KEY)?,
+    })
+}
+
+/// The plan as one JSON document, `json.dumps(indent=2)`.
+pub fn format_plan_json(options: &PlanJsonOptions<'_>) -> PyResult<String> {
+    let py: Python<'_> = options.plan.py();
+    let plan: Bound<'_, PyAny> = options.plan.clone();
+    let python_entries: Vec<Bound<'_, PyAny>> = match &options.python_plan_entries {
+        Some(entries) => items(entries)?,
+        None => Vec::new(),
     };
     let length = |field: &str| -> PyResult<usize> { native_field(&plan, field)?.len() };
-    let synced_copy: Bound<'_, PyAny> = arguments.value(SYNCED_COPY_KEY)?;
-    let location_plan: bool = !synced_copy.is_none();
+    let synced_copy: Option<&Bound<'_, PyAny>> =
+        options.synced_copy.as_ref().filter(|copy| !copy.is_none());
+    let location_plan: bool = synced_copy.is_some();
     let python_nodes: Vec<Bound<'_, PyAny>> = python_entries
         .iter()
         .map(|entry| python_entry_json(entry, location_plan))
@@ -144,11 +166,11 @@ pub fn format_plan_json(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> P
     if metadata.is_truthy()? {
         result.set_item("metadata", &metadata)?;
     }
-    if location_plan {
+    if let Some(synced_copy) = synced_copy {
         result.set_item(SYNCED_COPY_KEY, synced_copy)?;
     }
-    if arguments.passed(CHANGED_KEY)? {
-        result.set_item(CHANGED_KEY, arguments.value(CHANGED_KEY)?)?;
+    if let Some(changed) = &options.changed {
+        result.set_item(CHANGED_KEY, changed)?;
     }
     if native_field(&plan, IGNORE_AUDIT_FAILURES_KEY)?.is_truthy()? {
         result.set_item(IGNORE_AUDIT_FAILURES_KEY, true)?;

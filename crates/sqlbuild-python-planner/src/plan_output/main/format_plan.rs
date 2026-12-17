@@ -2,6 +2,7 @@
 
 use crate::plan_output::_helpers::plan_text::PLAN_OPTIONS;
 use crate::plan_output::_helpers::plan_text::report;
+use crate::plan_output::models::PlanTextOptions;
 use pyo3::prelude::{Bound, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyDict;
@@ -11,19 +12,55 @@ use sqlbuild_core::cli_text::models::PlanTextReport;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 
 /// The text plan grouped by reason with inline detail, optionally closed by its completion line.
-#[pyfunction]
-#[pyo3(signature = (**options))]
-pub fn format_plan(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> PyResult<String> {
-    let arguments: KeywordArguments<'_> =
-        KeywordArguments::read(py, "format_plan", options, PLAN_OPTIONS)?;
-    let report: PlanTextReport = report(&arguments)?;
+pub fn format_plan(options: &PlanTextOptions<'_>) -> PyResult<String> {
+    let report: PlanTextReport = report(options)?;
     let mut text: String = format_plan_text(&report);
-    if arguments.passed("changed_sections")? {
-        let sections: String = arguments.value("changed_sections")?.extract()?;
+    if let Some(sections) = &options.changed_sections {
         text = format!("{text}\n\n{sections}");
     }
-    if !arguments.flag("include_completion")? {
+    if !options.include_completion {
         return Ok(text);
     }
     Ok(format!("{text}\n\n{}", format_plan_completion(&report)))
+}
+
+/// Python entry for `format_plan`; options not passed take their defaults.
+#[pyfunction]
+#[pyo3(name = "format_plan", signature = (**options))]
+pub fn format_plan_keywords(
+    py: Python<'_>,
+    options: Option<Bound<'_, PyDict>>,
+) -> PyResult<String> {
+    let arguments: KeywordArguments<'_> =
+        KeywordArguments::read(py, "format_plan", options, PLAN_OPTIONS)?;
+    let flag_or = |name: &str, default: bool| -> PyResult<bool> {
+        if arguments.passed(name)? {
+            arguments.flag(name)
+        } else {
+            Ok(default)
+        }
+    };
+    let passed = |name: &str| -> PyResult<Option<Bound<'_, pyo3::PyAny>>> {
+        if arguments.passed(name)? {
+            arguments.value(name).map(Some)
+        } else {
+            Ok(None)
+        }
+    };
+    format_plan(&PlanTextOptions {
+        plan: arguments.value("plan")?,
+        full_refresh: arguments.flag("full_refresh")?,
+        use_color: flag_or("use_color", true)?,
+        include_header: flag_or("include_header", true)?,
+        display_options: Some(arguments.value("display_options")?),
+        python_plan_entries: passed("python_plan_entries")?,
+        include_direct_freshness_diagnostics: flag_or(
+            "include_direct_freshness_diagnostics",
+            true,
+        )?,
+        include_completion: arguments.flag("include_completion")?,
+        changed_sections: passed("changed_sections")?
+            .map(|sections| sections.extract())
+            .transpose()?,
+    })
 }

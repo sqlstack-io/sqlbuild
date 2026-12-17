@@ -1,14 +1,13 @@
 //! Build and render the `sqb dbt` selection plan.
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
-use pyo3::types::{PyBool, PyDict, PyTuple};
+use pyo3::types::{PyDict, PyTuple};
 use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_core::cli_text::main::dbt_interop_plan_warnings::dbt_interop_plan_warnings;
 use sqlbuild_core::cli_text::main::format_dbt_interop_plan::format_dbt_interop_plan;
 use sqlbuild_core::cli_text::main::format_dbt_interop_plan_json::format_dbt_interop_plan_json;
 use sqlbuild_core::cli_text::models::{DbtInteropPlanText, DbtLsNodeText, DisplayLimit};
 
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
@@ -18,6 +17,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get_or::mapping_get_or;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_planner::plan_output::main::format_plan::format_plan;
+use sqlbuild_python_planner::plan_output::models::PlanTextOptions;
 
 const BUILD_OPTIONS: (&[&str], &[&str]) = (
     &[
@@ -229,24 +229,17 @@ pub(crate) fn render_dbt_interop_plan(
         if text.sqlbuild_skip_reason.is_some() || plan_output.is_none() {
             None
         } else {
-            Some(
-                format_plan(
-                    py,
-                    Some(keywords(
-                        py,
-                        &[
-                            ("plan", plan_output),
-                            (
-                                "use_color",
-                                PyBool::new(py, use_color).to_owned().into_any(),
-                            ),
-                            ("display_options", display.clone()),
-                        ],
-                    )?),
-                )
-                .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?
-                .extract()?,
-            )
+            Some(format_plan(&PlanTextOptions {
+                plan: plan_output,
+                full_refresh: false,
+                use_color,
+                include_header: true,
+                display_options: Some(display.clone()),
+                python_plan_entries: None,
+                include_direct_freshness_diagnostics: true,
+                include_completion: false,
+                changed_sections: None,
+            })?)
         };
     Ok(format!(
         "\n{}",

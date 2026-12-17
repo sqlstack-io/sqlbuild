@@ -21,7 +21,7 @@ use pyo3::types::{PyBool, PyCFunction, PyDict, PyDictMethods};
 use pyo3::wrap_pyfunction;
 use sqlbuild_config::command_connection::errors::CommandConnectionError;
 use sqlbuild_core::plan_display::constants::{
-    SYNCED_COPY_DEFER_HELP, SYNCED_COPY_DEFER_REFUSAL, SYNCED_COPY_KEY, SYNCED_COPY_READING,
+    SYNCED_COPY_DEFER_HELP, SYNCED_COPY_DEFER_REFUSAL, SYNCED_COPY_READING,
 };
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_state::consumption::models::ChangedPolicy;
@@ -65,9 +65,10 @@ use sqlbuild_python_planner::consumption::main::policy_line::policy_line;
 use sqlbuild_python_planner::consumption::main::preview_changed::preview_changed;
 use sqlbuild_python_planner::consumption::models::ChangedDecision;
 use sqlbuild_python_planner::live_reads::models::LiveReads;
-use sqlbuild_python_planner::plan_output::constants::CHANGED_KEY;
 use sqlbuild_python_planner::plan_output::main::format_plan::format_plan;
 use sqlbuild_python_planner::plan_output::main::format_plan_json::format_plan_json;
+use sqlbuild_python_planner::plan_output::models::PlanJsonOptions;
+use sqlbuild_python_planner::plan_output::models::PlanTextOptions;
 use sqlbuild_python_planner::planner_entries::main::plans::plan_has_errors::plan_has_errors;
 use sqlbuild_python_planner::planner_warehouse::models::PlannerReads;
 use sqlbuild_python_planner::planner_warehouse::models::SyncedReads;
@@ -446,18 +447,18 @@ fn write_output(
     let plan: Bound<'_, PyAny> = native_field(pipeline, "plan_output")?;
     let python_entries: Bound<'_, PyAny> = native_field(pipeline, "python_plan_entries")?;
     if native_field(request, "json_output")?.is_truthy()? {
-        let mut options: Vec<(&str, Bound<'_, PyAny>)> =
-            vec![("plan", plan), ("python_plan_entries", python_entries)];
-        if let Some(facade) = &invocation.preview {
-            options.push((
-                SYNCED_COPY_KEY,
-                synced_copy_json(py, &facade.synced)?.into_any(),
-            ));
-        }
-        if let Some(decision) = changed {
-            options.push((CHANGED_KEY, changed_json(py, decision)?.into_any()));
-        }
-        let mut text: String = format_plan_json(py, Some(keywords(py, &options)?))?;
+        let mut text: String = format_plan_json(&PlanJsonOptions {
+            plan,
+            python_plan_entries: Some(python_entries),
+            synced_copy: match &invocation.preview {
+                Some(facade) => Some(synced_copy_json(py, &facade.synced)?.into_any()),
+                None => None,
+            },
+            changed: match changed {
+                Some(decision) => Some(changed_json(py, decision)?.into_any()),
+                None => None,
+            },
+        })?;
         let blocks: Vec<SecretBlock> = cant_run(request, invocation, (pipeline, changed))?;
         if !blocks.is_empty() {
             let project_dir: std::path::PathBuf = invocation.project_dir.extract()?;
@@ -483,27 +484,27 @@ fn write_output(
             Some(DEFAULT_SECTION_ENTRIES)
         },
     )?;
-    let mut options: Vec<(&str, Bound<'_, PyAny>)> = vec![
-        ("plan", plan),
-        ("full_refresh", native_field(request, "full_refresh")?),
-        ("use_color", flag(py, invocation.use_color)),
-        (
-            "display_options",
-            new_record(py, RecordId::DisplayOptions, (), Some(&display))?,
-        ),
-        ("python_plan_entries", python_entries),
-        ("include_direct_freshness_diagnostics", flag(py, false)),
-        ("include_completion", flag(py, true)),
-    ];
+    let mut changed_sections: Option<String> = None;
     if let Some(decision) = changed {
         print_line(py, &policy_line(&decision.policy))?;
-        options.push((
-            "changed_sections",
-            pyo3::types::PyString::new(py, &changed_text(decision, invocation.use_color))
-                .into_any(),
-        ));
+        changed_sections = Some(changed_text(decision, invocation.use_color));
     }
-    let text: String = format_plan(py, Some(keywords(py, &options)?))?;
+    let text: String = format_plan(&PlanTextOptions {
+        plan,
+        full_refresh: native_field(request, "full_refresh")?.is_truthy()?,
+        use_color: invocation.use_color,
+        include_header: true,
+        display_options: Some(new_record(
+            py,
+            RecordId::DisplayOptions,
+            (),
+            Some(&display),
+        )?),
+        python_plan_entries: Some(python_entries),
+        include_direct_freshness_diagnostics: false,
+        include_completion: true,
+        changed_sections,
+    })?;
     print_line(py, &format!("\n{text}"))?;
     let blocks: Vec<SecretBlock> = cant_run(request, invocation, (pipeline, changed))?;
     if !blocks.is_empty() {

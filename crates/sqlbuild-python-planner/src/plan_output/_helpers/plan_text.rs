@@ -33,7 +33,7 @@ use crate::plan_output::_helpers::python_identity::definition_source_text;
 use crate::plan_output::_helpers::python_identity::dependency_source_text;
 use crate::plan_output::_helpers::values::optional_text;
 use crate::plan_output::_helpers::values::texts;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use crate::plan_output::models::PlanTextOptions;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
@@ -537,28 +537,16 @@ pub(crate) fn display_limit(options: &Bound<'_, PyAny>) -> PyResult<DisplayLimit
     })
 }
 
-pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextReport> {
-    let py: Python<'_> = arguments.value("plan")?.py();
-    let plan: Bound<'_, PyAny> = arguments.value("plan")?;
-    let display_options: Bound<'_, PyAny> = {
-        let given: Bound<'_, PyAny> = arguments.value("display_options")?;
-        if given.is_none() {
-            new_record(py, RecordId::DisplayOptions, (), None)?
-        } else {
-            given
-        }
+pub(crate) fn report(options: &PlanTextOptions<'_>) -> PyResult<PlanTextReport> {
+    let plan: &Bound<'_, PyAny> = &options.plan;
+    let py: Python<'_> = plan.py();
+    let display_options: Bound<'_, PyAny> = match &options.display_options {
+        Some(given) if !given.is_none() => given.clone(),
+        _ => new_record(py, RecordId::DisplayOptions, (), None)?,
     };
-    let python_entries: Vec<Bound<'_, PyAny>> = if arguments.passed("python_plan_entries")? {
-        items(&arguments.value("python_plan_entries")?)?
-    } else {
-        Vec::new()
-    };
-    let flag_or = |name: &str, default: bool| -> PyResult<bool> {
-        if arguments.passed(name)? {
-            arguments.flag(name)
-        } else {
-            Ok(default)
-        }
+    let python_entries: Vec<Bound<'_, PyAny>> = match &options.python_plan_entries {
+        Some(entries) => items(entries)?,
+        None => Vec::new(),
     };
     let metadata: Bound<'_, PyAny> = native_field(&plan, "metadata")?;
     let unbounded: BTreeSet<String> = window_use(&plan)?.unzip().0.unwrap_or_default();
@@ -602,11 +590,11 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
     }
     let pre_build: Vec<String> = pre_build_lines(Vec::new(), &plan, &display_options)?;
     Ok(PlanTextReport {
-        use_color: flag_or("use_color", true)?,
-        include_header: flag_or("include_header", true)?,
-        full_refresh: arguments.flag("full_refresh")?,
+        use_color: options.use_color,
+        include_header: options.include_header,
+        full_refresh: options.full_refresh,
         display: display_limit(&display_options)?,
-        include_freshness_diagnostics: flag_or("include_direct_freshness_diagnostics", true)?,
+        include_freshness_diagnostics: options.include_direct_freshness_diagnostics,
         selection_diagnostics: selection_diagnostics(&metadata)?,
         models: items(&native_field(&plan, "model_entries")?)?
             .iter()
