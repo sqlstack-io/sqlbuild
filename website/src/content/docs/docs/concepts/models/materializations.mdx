@@ -115,8 +115,9 @@ The custom function owns staging, runtime type or contract enforcement, audit ti
 
 ## Access on rebuilt tables
 
-When a build or full refresh replaces a table, the new table goes live with the access granted on
-the old one, so readers you granted keep working without a post-hook.
+When a build, a full refresh or a [model migration](/docs/concepts/models/migrations#decisions)
+replaces a table, the new table goes live with the access granted on the old one, so readers you
+granted keep working without a post-hook.
 
 | Warehouse | What the rebuilt table keeps |
 |-----------|------------------------------|

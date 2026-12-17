@@ -121,3 +121,13 @@ class SqlServerBareTextModelE2ETestCase:
     # Schema finding kinds a plan after the builds reports; a sized declaration still reads as
     # changed, since the catalog lists no lengths.
     expected_plan_findings: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SqlServerMigrationKeptGrantsE2ETestCase:
+    """Access set up on a built table, then a migration that replaces it, and the access left."""
+
+    description: str
+    grant_sql: tuple[str, ...]
+    expected_owner: str
+    expected_grants: tuple[str, ...]
