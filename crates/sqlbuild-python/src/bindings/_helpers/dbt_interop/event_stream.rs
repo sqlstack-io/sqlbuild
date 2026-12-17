@@ -77,36 +77,63 @@ struct Output<'py> {
 
 /// Run dbt and render SQLBuild-styled rows from JSON events; returns the exit code and results.
 #[pyfunction]
-#[pyo3(signature = (**options))]
-pub(crate) fn execute_dbt_json_event_stream<'py>(
+#[pyo3(name = "execute_dbt_json_event_stream", signature = (**options))]
+pub(crate) fn execute_dbt_json_event_stream_keywords<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let arguments: KeywordArguments<'py> =
         KeywordArguments::read(py, "execute_dbt_json_event_stream", options, STREAM_OPTIONS)?;
-    let enable_status: bool =
-        !arguments.passed("enable_status")? || arguments.flag("enable_status")?;
-    let output: Output<'py> = Output {
+    execute_dbt_json_event_stream(&DbtEventStreamRun {
+        argv: arguments.value("argv")?,
+        cwd: arguments.value("cwd")?,
         stream: arguments.value("stream")?,
         use_color: arguments.flag("use_color")?,
+        target_path: arguments.value("target_path")?,
+        display_total: arguments.value("display_total")?,
+        on_node_result: arguments.value("on_node_result")?,
+        detail_by_unique_id: arguments.value("detail_by_unique_id")?,
+        enable_status: !arguments.passed("enable_status")? || arguments.flag("enable_status")?,
+    })
+}
+
+/// One dbt run streamed as JSON events; optional parts are Python `None` when not given.
+pub(crate) struct DbtEventStreamRun<'py> {
+    pub(crate) argv: Bound<'py, PyAny>,
+    pub(crate) cwd: Bound<'py, PyAny>,
+    pub(crate) stream: Bound<'py, PyAny>,
+    pub(crate) use_color: bool,
+    pub(crate) target_path: Bound<'py, PyAny>,
+    pub(crate) display_total: Bound<'py, PyAny>,
+    pub(crate) on_node_result: Bound<'py, PyAny>,
+    pub(crate) detail_by_unique_id: Bound<'py, PyAny>,
+    pub(crate) enable_status: bool,
+}
+
+/// Run dbt and render SQLBuild-styled rows from JSON events; returns the exit code and results.
+pub(crate) fn execute_dbt_json_event_stream<'py>(
+    run: &DbtEventStreamRun<'py>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let py: Python<'py> = run.stream.py();
+    let enable_status: bool = run.enable_status;
+    let output: Output<'py> = Output {
+        stream: run.stream.clone(),
+        use_color: run.use_color,
         enable_status,
     };
     let events: Bound<'py, PyAny> = {
         let keywords: Bound<'py, PyDict> = PyDict::new(py);
-        keywords.set_item("display_total", arguments.value("display_total")?)?;
-        keywords.set_item(
-            "detail_by_unique_id",
-            arguments.value("detail_by_unique_id")?,
-        )?;
+        keywords.set_item("display_total", &run.display_total)?;
+        keywords.set_item("detail_by_unique_id", &run.detail_by_unique_id)?;
         keywords.set_item("use_color", output.use_color)?;
         DbtEventStream::new(py, Some(keywords.clone()))
             .and_then(|value| pyo3::Bound::new(py, value))
             .map(pyo3::Bound::into_any)?
     };
-    let argv: Vec<String> = arguments.value("argv")?.extract()?;
-    let cwd: Option<PathBuf> = arguments.value("cwd")?.extract()?;
-    let target_path: Option<PathBuf> = arguments.value("target_path")?.extract()?;
-    let on_node_result: Bound<'py, PyAny> = arguments.value("on_node_result")?;
+    let argv: Vec<String> = run.argv.extract()?;
+    let cwd: Option<PathBuf> = run.cwd.extract()?;
+    let target_path: Option<PathBuf> = run.target_path.extract()?;
+    let on_node_result: Bound<'py, PyAny> = run.on_node_result.clone();
     let lifecycle: Bound<'py, PyAny> = dbt_command_lifecycle(py)?;
     let (returncode, results) = within(&lifecycle, |lifecycle| {
         let (returncode, results, process_id) = streamed(
@@ -439,5 +466,8 @@ fn terminate(process_id: u32) {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(execute_dbt_json_event_stream, module)?)
+    module.add_function(wrap_pyfunction!(
+        execute_dbt_json_event_stream_keywords,
+        module
+    )?)
 }

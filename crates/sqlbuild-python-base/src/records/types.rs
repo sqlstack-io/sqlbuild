@@ -850,7 +850,6 @@ pub enum NativeAttr {
     RenderAuditSql,
     RenderDbtExecutionSummaryFooter,
     RenderDbtInteropPlan,
-    RenderDbtNodeResult,
     RenderProjectVarText,
     RenderSourceRelation,
     ReportCompileDiagnostic,

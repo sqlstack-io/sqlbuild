@@ -857,7 +857,6 @@ native_id_names! {
         NativeAttr::RenderAuditSql => "render_audit_sql",
         NativeAttr::RenderDbtExecutionSummaryFooter => "render_dbt_execution_summary_footer",
         NativeAttr::RenderDbtInteropPlan => "render_dbt_interop_plan",
-        NativeAttr::RenderDbtNodeResult => "render_dbt_node_result",
         NativeAttr::RenderProjectVarText => "render_project_var_text",
         NativeAttr::RenderSourceRelation => "render_source_relation",
         NativeAttr::ReportCompileDiagnostic => "report_compile_diagnostic",
