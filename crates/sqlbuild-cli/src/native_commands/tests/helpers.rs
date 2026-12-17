@@ -620,7 +620,7 @@ pub(super) fn slot_outcome_after_waiting((meanwhile, claimed): (Option<i64>, i64
                 idle: Mutex::default(),
                 returned: tokio::sync::Notify::new(),
                 slots: std::sync::atomic::AtomicUsize::new(0),
-            polling: std::sync::atomic::AtomicUsize::new(0),
+                polling: std::sync::atomic::AtomicUsize::new(0),
             };
             let _held = hold_runtimes(&pool, vec![runtime]);
             let group = borrow_idle(&pool, 1);
