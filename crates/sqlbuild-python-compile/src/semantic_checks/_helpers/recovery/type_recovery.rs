@@ -1,5 +1,6 @@
 //! Native output-type recovery for failed models, revalidating planned models in Python.
 
+use sqlbuild_python_project::compiled_views::main::project::project_with::project_with;
 use std::collections::HashSet;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
@@ -142,11 +143,11 @@ pub(crate) fn recovered_types<'py>(
             &poisoned_outputs,
         )?);
     }
-    classes.project_with(
+    project_with(
         project,
         &[
-            ("models", &PyTuple::new(py, recovered)?.into_any()),
-            ("diagnostics", &PyTuple::new(py, kept)?.into_any()),
+            ("models", PyTuple::new(py, recovered)?.into_any()),
+            ("diagnostics", PyTuple::new(py, kept)?.into_any()),
         ],
     )
 }

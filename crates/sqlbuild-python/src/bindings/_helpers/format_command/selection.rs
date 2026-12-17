@@ -25,6 +25,7 @@ use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph::build_project_graph;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::CompiledProjectRequest;
 use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::discovery::main::project::load_local_config_file::load_local_config_file;
@@ -158,13 +159,7 @@ fn model_paths(
     }
     let graph: Bound<'_, PyAny> = build_project_graph(
         py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", scope.discovered.clone()),
-                ("adapter", scope.adapter.clone()),
-            ],
-        )?),
+        CompiledProjectRequest::of(&scope.discovered, &scope.adapter)?,
     )?;
     let keys: Bound<'_, PyAny> = select_project_graph(
         &graph.clone(),

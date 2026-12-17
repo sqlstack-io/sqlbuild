@@ -12,7 +12,6 @@ use sqlbuild_rules::rule_catalogue::models::RuleListing;
 use std::time::Instant;
 
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -20,6 +19,7 @@ use sqlbuild_python_base::records::main::fields::replaced_keywords::replaced_key
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph::build_project_graph;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::CompiledProjectRequest;
 use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_compile::rules::main::checking::format_rules_result::format_rules_result;
 use sqlbuild_python_compile::rules::main::checking::format_skipped_type_proof_rules::format_skipped_type_proof_rules;
@@ -158,16 +158,8 @@ fn rule_inputs<'py>(
         &native_field(&discovered, "local_config")?,
     )?;
     let adapter: Bound<'py, PyAny> = resolve_cli_adapter(&adapter_name, project_dir)?;
-    let graph: Bound<'py, PyAny> = build_project_graph(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("adapter", adapter.clone()),
-            ],
-        )?),
-    )?;
+    let graph: Bound<'py, PyAny> =
+        build_project_graph(py, CompiledProjectRequest::of(&discovered, &adapter)?)?;
     let selected: Bound<'py, PyAny> = select_project_graph(&graph, &select, &exclude)?.into_any();
     Ok(RuleInputs {
         discovered,

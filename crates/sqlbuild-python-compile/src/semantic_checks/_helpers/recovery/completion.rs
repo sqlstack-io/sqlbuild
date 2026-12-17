@@ -7,6 +7,7 @@ use sqlbuild_analysis::semantic_checks::main::complete_semantic_diagnostics::com
 use sqlbuild_analysis::semantic_checks::models::{
     CompletedDiagnostic, CompletionModel, CompletionRequest, SemanticDiagnostic, SemanticLocation,
 };
+use sqlbuild_python_project::compiled_views::main::project::project_with::project_with;
 
 use crate::semantic_checks::_helpers::recovery::failures::semantic_error;
 use crate::semantic_checks::_helpers::recovery::type_recovery::StageShared;
@@ -120,11 +121,11 @@ pub(crate) fn completed_diagnostics<'py>(
             )?);
         }
     }
-    classes.project_with(
+    project_with(
         project,
         &[
-            ("models", &models_value),
-            ("diagnostics", &PyTuple::new(py, ordered)?.into_any()),
+            ("models", models_value),
+            ("diagnostics", PyTuple::new(py, ordered)?.into_any()),
         ],
     )
 }

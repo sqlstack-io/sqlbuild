@@ -5,7 +5,6 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyTuple;
 use sqlbuild_python_base::compile_context::main::diagnostic_collector::collect_compile_diagnostics::collect_compile_diagnostics;
 use sqlbuild_python_project::compiled_views::main::project::inputs_with::inputs_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use crate::compile_driver::_helpers::setup::inputs::compile_inputs;
@@ -31,8 +30,5 @@ pub fn attached_inputs<'py>(
             .chain(collected.try_iter()?)
             .collect::<PyResult<Vec<_>>>()?,
     )?;
-    inputs_with(
-        &built,
-        Some(keywords(py, &[("diagnostics", diagnostics.into_any())])?),
-    )
+    inputs_with(&built, &[("diagnostics", diagnostics.into_any())])
 }

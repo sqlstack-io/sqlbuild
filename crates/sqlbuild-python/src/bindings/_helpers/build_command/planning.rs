@@ -40,6 +40,7 @@ use sqlbuild_python_front::compile_attachment::main::build_effective_connection_
 use sqlbuild_python_output::build_progress::main::with_verbose_inspection::with_verbose_inspection;
 use sqlbuild_python_planner::plan_output::main::format_plan::format_plan;
 use sqlbuild_python_planner::plan_output::main::refuse_unusable_windows::refuse_unusable_windows;
+use sqlbuild_python_project::graph::main::project::native_graph_from_edges::native_graph_from_edges;
 
 const CONNECTION_TIMING: [&str; 2] = ["connection_count", "elapsed_seconds"];
 /// The command whose builds take the configured `build_functions`; load and review builds create the functions they need.
@@ -289,24 +290,25 @@ pub(crate) fn write_compile_target(
     let py: Python<'_> = context.py();
     let plan: Bound<'_, PyAny> = native_field(pipeline, "plan_output")?;
     let manifest: Bound<'_, PyAny> = if context.request_flag("manifest")? {
-        build_manifest(Some(&keywords(
-            py,
-            &[
-                ("project", native_field(pipeline, "project")?),
-                ("plan_output", plan.clone()),
-                (
-                    "project_name",
-                    context
-                        .get("discovered_inputs")?
-                        .getattr("project_config")?
-                        .getattr("name")?,
-                ),
-                ("adapter_type", context.get("adapter_name")?),
-                ("upstream_deps", native_field(&plan, "upstream_deps")?),
-                ("downstream_deps", native_field(&plan, "downstream_deps")?),
-            ],
-        )?))
-        .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?
+        build_manifest(
+            &native_field(pipeline, "project")?,
+            &plan,
+            context
+                .get("discovered_inputs")?
+                .getattr("project_config")?
+                .getattr("name")?
+                .extract()?,
+            context.get("adapter_name")?.extract()?,
+            &Bound::new(
+                py,
+                native_graph_from_edges(
+                    &native_field(&plan, "upstream_deps")?,
+                    &native_field(&plan, "downstream_deps")?,
+                )?,
+            )?,
+        )?
+        .into_bound(py)
+        .into_any()
     } else {
         none(py)
     };

@@ -23,8 +23,10 @@ use sqlbuild_python_project::graph::models::NativeProjectGraph;
 
 /// The manifest of `project` and the optional plan, over `graph` or `upstream_deps`/`downstream_deps`.
 #[pyfunction]
-#[pyo3(signature = (**options))]
-pub fn build_manifest(options: Option<&Bound<'_, PyDict>>) -> PyResult<Py<NativeManifest>> {
+#[pyo3(name = "build_manifest", signature = (**options))]
+pub(crate) fn build_manifest_keywords(
+    options: Option<&Bound<'_, PyDict>>,
+) -> PyResult<Py<NativeManifest>> {
     let request = Request::new("build_manifest", options)?;
     let py: Python<'_> = request.py();
     let project: Bound<'_, PyAny> = request.get("project")?;
@@ -43,6 +45,18 @@ pub fn build_manifest(options: Option<&Bound<'_, PyDict>>) -> PyResult<Py<Native
             )?,
         )?,
     };
+    build_manifest(&project, &plan_output, project_name, adapter_type, &graph)
+}
+
+/// The manifest of `project` and the optional plan output over `graph`.
+pub fn build_manifest<'py>(
+    project: &Bound<'py, PyAny>,
+    plan_output: &Bound<'py, PyAny>,
+    project_name: String,
+    adapter_type: String,
+    graph: &Bound<'py, NativeProjectGraph>,
+) -> PyResult<Py<NativeManifest>> {
+    let py: Python<'py> = project.py();
     let utc: Bound<'_, PyAny> = py.import(DATETIME_MODULE)?.getattr("UTC")?;
     let generated_at: String = py
         .import(DATETIME_MODULE)?
@@ -51,9 +65,9 @@ pub fn build_manifest(options: Option<&Bound<'_, PyDict>>) -> PyResult<Py<Native
         .call_method0("isoformat")?
         .extract()?;
     let hook_identities: Bound<'_, PyAny> = host_entry(py, UserCodeHost::BuildHookIdentities)?
-        .call1((native_field(&project, "hook_functions")?,))?;
+        .call1((native_field(project, "hook_functions")?,))?;
     compiler_guard(|| {
-        let python_hooks = python_hooks(&project, &hook_identities)?;
+        let python_hooks = python_hooks(project, &hook_identities)?;
         let ProjectRows {
             run_id,
             sql_analysis_dialect,
@@ -63,7 +77,7 @@ pub fn build_manifest(options: Option<&Bound<'_, PyDict>>) -> PyResult<Py<Native
             macros,
             macro_declarations,
             sql_hooks,
-        } = project_rows(&project)?;
+        } = project_rows(project)?;
         let input: ManifestInput = ManifestInput {
             project_name,
             adapter_type,
@@ -77,7 +91,7 @@ pub fn build_manifest(options: Option<&Bound<'_, PyDict>>) -> PyResult<Py<Native
             macro_declarations,
             sql_hooks,
             python_hooks,
-            plan: plan_input(&plan_output)?,
+            plan: plan_input(plan_output)?,
         };
         let graph = graph.borrow();
         let graph: &ProjectGraph = graph.graph();

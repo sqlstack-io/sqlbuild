@@ -60,6 +60,7 @@ use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
+use sqlbuild_python_compile::compile_driver::models::CompiledProjectRequest;
 use sqlbuild_python_compile::compile_outputs::main::write_python_check_runtime_target::write_python_check_runtime_target;
 use sqlbuild_python_front::declared_targets::main::pipeline_target::pipeline_target;
 use sqlbuild_python_output::result_output::models::ExecutionEventWriter;
@@ -136,22 +137,15 @@ fn past_run_check_names<'py>(
     let py: Python<'py> = graph.py();
     let project_graph: Bound<'py, PyAny> = build_project_graph(
         py,
-        Some(keywords(
-            py,
-            &[
-                (
-                    "discovered_inputs",
-                    native_field(invocation, "discovered_inputs")?,
-                ),
-                ("adapter", native_field(invocation, "adapter")?),
-                ("selected_target", native_field(request, "selected_target")?),
-                (
-                    "no_sql_validation",
-                    native_field(request, "no_sql_validation")?,
-                ),
-                ("cli_vars", native_field(request, "cli_vars")?),
-            ],
-        )?),
+        CompiledProjectRequest {
+            selected_target: native_field(request, "selected_target")?.unbind(),
+            no_sql_validation: native_field(request, "no_sql_validation")?.is_truthy()?,
+            cli_vars: native_field(request, "cli_vars")?.unbind(),
+            ..CompiledProjectRequest::of(
+                &native_field(invocation, "discovered_inputs")?,
+                &native_field(invocation, "adapter")?,
+            )?
+        },
     )?;
     let check_kind: Bound<'py, PyAny> =
         host_entry(py, UserCodeHost::PythonNodeKind)?.getattr("CHECK")?;

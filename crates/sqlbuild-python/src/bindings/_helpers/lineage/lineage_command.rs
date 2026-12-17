@@ -47,6 +47,7 @@ use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::NativeAttr;
 use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph::build_project_graph;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::CompiledProjectRequest;
 use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_compile::lineage::main::build_direct_semantic_uses::build_direct_semantic_uses;
 use sqlbuild_python_compile::lineage::main::graph_index::graph_index;
@@ -99,17 +100,6 @@ impl LineageSource<'_> {
             Self::Cached(index) | Self::Compiled { index, .. } => index,
         }
     }
-}
-
-fn keywords<'py>(
-    py: Python<'py>,
-    items: &[(&str, &Bound<'py, PyAny>)],
-) -> PyResult<Bound<'py, PyDict>> {
-    let dict: Bound<'py, PyDict> = PyDict::new(py);
-    for (name, value) in items {
-        dict.set_item(*name, value)?;
-    }
-    Ok(dict)
 }
 
 /// `CliUserError(message, code=..., help=...)`.
@@ -199,17 +189,15 @@ fn prepare_source<'py>(
     let adapter: Bound<'py, PyAny> = resolve_cli_adapter(&adapter_name, project_dir)?;
     let no_validation: bool =
         native_field(request, "no_sql_validation")?.extract::<bool>()? || !compiled;
-    let options: Bound<'py, PyDict> = keywords(
+    let graph: Bound<'py, PyAny> = build_project_graph(
         py,
-        &[
-            ("discovered_inputs", &discovered),
-            ("adapter", &adapter),
-            ("cli_vars", &native_field(request, "cli_vars")?),
-        ],
+        CompiledProjectRequest {
+            no_sql_validation: no_validation,
+            skip_column_inference: !compiled,
+            cli_vars: native_field(request, "cli_vars")?.unbind(),
+            ..CompiledProjectRequest::of(&discovered, &adapter)?
+        },
     )?;
-    options.set_item("no_sql_validation", no_validation)?;
-    options.set_item("skip_column_inference", !compiled)?;
-    let graph: Bound<'py, PyAny> = build_project_graph(py, Some(options.clone()))?;
     let index: LineageIndex = graph_index(&graph)?;
     if let Some(fingerprint) = &fingerprint {
         write_lineage_cache(py, &directory, fingerprint, &index)?;

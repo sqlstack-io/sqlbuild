@@ -8,7 +8,6 @@ use crate::compile_driver::main::stages::monotonic::monotonic;
 use std::collections::HashSet;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::pyfunction;
 use pyo3::types::{PyBool, PyCFunction, PyDict, PyTuple};
 
 use sqlbuild_host::compile_context::main::record_compile_timing::record_compile_timing;
@@ -35,12 +34,11 @@ use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_front::sqltext::main::optional_record_syntax::optional_record_syntax;
 use sqlbuild_python_front::sqltext::main::syntax_record::syntax_record;
 
-use crate::compile_driver::_helpers::stages::assembly::assemble_project;
+use crate::compile_driver::_helpers::stages::assembly::{AssemblyRequest, assemble_project};
 use crate::compile_driver::_helpers::stages::selection_phases::resolve_analysis_model_names;
 use pyo3::IntoPyObjectExt;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 use sqlbuild_core::constants::TABLE_PROMOTION_MODE_SETTING_KEY;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::compile_driver::constants::PROMOTION_CONFLICTS;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -151,28 +149,16 @@ fn python_compiled_project<'py>(
         resolve_analysis_model_names(&compile_inputs, &inference_profile, selection)?;
     let project: Bound<'py, PyAny> = assemble_project(
         py,
-        Some(keywords(
-            py,
-            &[
-                ("inputs", compile_inputs.clone()),
-                ("inference_profile", inference_profile),
-                (
-                    "skip_column_inference",
-                    py_bool(py, request.skip_column_inference),
-                ),
-                (
-                    "column_lineage_mode",
-                    request.column_lineage_mode.bind(py).clone(),
-                ),
-                (
-                    "analysis_cache_dir",
-                    native_field(&compile_inputs, "compile_cache_dir")?,
-                ),
-                ("analysis_model_names", analysis_model_names),
-            ],
-        )?),
-    )
-    .and_then(|value| value.into_bound_py_any(py))?;
+        AssemblyRequest {
+            inputs: compile_inputs.clone().unbind(),
+            inference_profile: inference_profile.unbind(),
+            skip_column_inference: py_bool(py, request.skip_column_inference).unbind(),
+            column_lineage_mode: request.column_lineage_mode.clone_ref(py),
+            analysis_cache_dir: native_field(&compile_inputs, "compile_cache_dir")?.unbind(),
+            analysis_model_names: analysis_model_names.unbind(),
+            stop: None,
+        },
+    )?;
     targeted_project(py, request, &project)
 }
 
@@ -263,10 +249,7 @@ fn targeted_project<'py>(
             .chain(conflicts.try_iter()?)
             .collect::<PyResult<Vec<_>>>()?,
     )?;
-    project_with(
-        &project,
-        Some(keywords(py, &[("diagnostics", diagnostics.into_any())])?),
-    )
+    project_with(&project, &[("diagnostics", diagnostics.into_any())])
 }
 
 /// The compile inputs produced through the `COMPILE_PROJECT_INPUTS` frontier.
@@ -305,38 +288,27 @@ fn frontier_compile_inputs<'py>(
     )
 }
 
-/// Build a static graph with an explicit deep-analysis selection.
-#[pyfunction]
-#[pyo3(signature = (**options))]
-pub(crate) fn build_project_graph_with_analysis_selection<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
-) -> PyResult<Bound<'py, PyAny>> {
-    let arguments: KeywordArguments<'py> = KeywordArguments::read(
-        py,
-        "build_project_graph_with_analysis_selection",
-        options,
-        (
-            &["discovered_inputs", "adapter", "analysis_selection"],
-            &GRAPH_OPTIONAL,
-        ),
-    )?;
-    selected_graph(&arguments, arguments.value("analysis_selection")?)
-}
-
-/// `build_project_graph_with_analysis_selection` with its `analysis_selection`.
+/// The static graph named by keyword `arguments`, built with `analysis_selection`.
 pub(crate) fn selected_graph<'py>(
     arguments: &KeywordArguments<'py>,
     analysis_selection: Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let on_progress: Bound<'py, PyAny> = arguments.value("on_progress")?;
-    let py: Python<'py> = on_progress.py();
+    let mut request: CompiledProjectRequest = CompiledProjectRequest::read(arguments)?;
+    request.analysis_selection = analysis_selection.unbind();
+    compiled_project_graph(on_progress.py(), request, &on_progress)
+}
+
+/// The static graph of `request`'s compiled project, reporting progress to `on_progress` unless it is None.
+pub(crate) fn compiled_project_graph<'py>(
+    py: Python<'py>,
+    request: CompiledProjectRequest,
+    on_progress: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
     if !on_progress.is_none() {
         on_progress.call1(("Compiling project...",))?;
     }
     let started: f64 = monotonic(py)?;
-    let mut request: CompiledProjectRequest = CompiledProjectRequest::read(arguments)?;
-    request.analysis_selection = analysis_selection.unbind();
     let project: Bound<'py, PyAny> = compiled_project(py, request)?;
     if !on_progress.is_none() {
         let elapsed: f64 = monotonic(py)? - started;

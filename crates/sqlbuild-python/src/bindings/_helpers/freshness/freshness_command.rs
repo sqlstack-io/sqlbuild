@@ -43,6 +43,7 @@ use sqlbuild_core::constants::SOURCE_FRESHNESS_TABLE_NAME as STATE_TABLE_NAME;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
+use sqlbuild_python_compile::compile_driver::models::CompiledProjectRequest;
 const STALE_REQUIRES_STATE_MESSAGE: &str = "freshness --fail-on-stale requires --state";
 const STALE_REQUIRES_STATE_CODE: &str = "C238";
 
@@ -316,22 +317,12 @@ pub(crate) fn run_freshness_command<'py>(
     let adapter: Bound<'_, PyAny> = resolve_cli_adapter(&adapter_name, &project_dir)?;
     let graph: Bound<'_, PyAny> = build_project_graph(
         py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", &discovered),
-                ("adapter", &adapter),
-                (
-                    "selected_target",
-                    &native_field(request, "selected_target")?,
-                ),
-                (
-                    "no_sql_validation",
-                    &native_field(request, "no_sql_validation")?,
-                ),
-                ("cli_vars", &native_field(request, "cli_vars")?),
-            ],
-        )?),
+        CompiledProjectRequest {
+            selected_target: native_field(request, "selected_target")?.unbind(),
+            no_sql_validation: native_field(request, "no_sql_validation")?.is_truthy()?,
+            cli_vars: native_field(request, "cli_vars")?.unbind(),
+            ..CompiledProjectRequest::of(&discovered, &adapter)?
+        },
     )?;
     let names: Vec<String> = selected_source_names(&graph, (&select, &exclude))?;
     if let Some(worker) = &worker {

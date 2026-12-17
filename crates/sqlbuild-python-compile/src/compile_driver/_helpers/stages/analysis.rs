@@ -1,8 +1,9 @@
 //! The compile analysis sequence: discovery, graph, lineage, contracts, selection and rules.
 
 use crate::compile_driver::_helpers::setup::pipeline::COMPILE_PHASE;
-use crate::compile_driver::_helpers::setup::project::build_project_graph_with_analysis_selection;
+use crate::compile_driver::_helpers::setup::project::compiled_project_graph;
 use crate::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use crate::compile_driver::models::CompiledProjectRequest;
 use crate::compile_driver::models::DiscoveryRequest;
 use crate::lineage::main::build_project_column_lineage::build_project_column_lineage;
 use crate::rules::constants::RULE_FIX_AVAILABLE_NOTE;
@@ -21,7 +22,6 @@ use sqlbuild_analysis::graph::constants::PLANNER_DEFAULT_CODE;
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::boundary::models::Status;
 use sqlbuild_python_base::build_progress::main::progress::current_projector::current_projector;
@@ -435,24 +435,22 @@ impl<'py> Driver<'_, 'py> {
             },
         )?;
         let built: PyResult<Bound<'py, PyAny>> = within(&lifecycle, |_| {
-            build_project_graph_with_analysis_selection(
+            compiled_project_graph(
                 py,
-                Some(keywords(
-                    py,
-                    &[
-                        ("discovered_inputs", discovered.clone()),
-                        ("adapter", adapter.clone()),
-                        ("selected_target", options.selected_target.clone()),
-                        ("no_sql_validation", options.no_sql_validation.clone()),
-                        (
-                            "skip_column_inference",
-                            native_field(&options.profile_flags, "skip_column_inference")?,
-                        ),
-                        ("column_lineage_mode", lineage_mode),
-                        ("cli_vars", options.cli_vars.clone()),
-                        ("analysis_selection", analysis_selection),
-                    ],
-                )?),
+                CompiledProjectRequest {
+                    selected_target: options.selected_target.clone().unbind(),
+                    no_sql_validation: options.no_sql_validation.is_truthy()?,
+                    skip_column_inference: native_field(
+                        &options.profile_flags,
+                        "skip_column_inference",
+                    )?
+                    .is_truthy()?,
+                    column_lineage_mode: lineage_mode.unbind(),
+                    cli_vars: options.cli_vars.clone().unbind(),
+                    analysis_selection: analysis_selection.unbind(),
+                    ..CompiledProjectRequest::of(&discovered, &adapter)?
+                },
+                &py.None().into_bound(py),
             )
         });
         let graph_ms: u64 = elapsed_ms(started);

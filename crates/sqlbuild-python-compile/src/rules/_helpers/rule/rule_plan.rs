@@ -17,7 +17,6 @@ use crate::rules::_helpers::rule::rule_run::freed_memory_released;
 use crate::rules::constants::SQL_RULE_PREFIX;
 use crate::rules::constants::TYPE_PROOF_RULE_CODES;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field;
@@ -213,13 +212,7 @@ fn selected_models_project<'py>(
             models.push(entry.model);
         }
     }
-    project_with(
-        project,
-        Some(keywords(
-            py,
-            &[("models", PyTuple::new(py, models)?.into_any())],
-        )?),
-    )
+    project_with(project, &[("models", PyTuple::new(py, models)?.into_any())])
 }
 
 /// `config` keeping only the exceptions that apply to the selected models.

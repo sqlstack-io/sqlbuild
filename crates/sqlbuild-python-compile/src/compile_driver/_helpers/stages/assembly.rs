@@ -15,7 +15,6 @@ use sqlbuild_python_project::compiled_views::main::project::project_with::projec
 use sqlbuild_python_project::compiled_views::main::project::record_model_analyses::record_model_analyses;
 use sqlbuild_python_project::references::main::explicit_reference_report::explicit_reference_report;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
@@ -93,14 +92,14 @@ fn assembly_request(
 
 /// Convert compile inputs into the planner-ready project view.
 #[pyfunction]
-#[pyo3(signature = (**options))]
-pub(crate) fn assemble_project<'py>(
+#[pyo3(name = "assemble_project", signature = (**options))]
+pub(crate) fn assemble_project_keywords<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let arguments: KeywordArguments<'py> =
         KeywordArguments::read(py, "assemble_project", options, (&["inputs"], &OPTIONAL))?;
-    collected_project(py, assembly_request(&arguments, None)?)
+    assemble_project(py, assembly_request(&arguments, None)?)
 }
 
 /// Test support: assemble like `assemble_project` but stop before `stage`, returning its inputs or None.
@@ -133,7 +132,7 @@ pub(crate) fn assembly_stage_inputs<'py>(
         inputs: Arc::clone(&inputs),
     };
     let assembled: PyResult<Bound<'py, PyAny>> =
-        collected_project(py, assembly_request(&arguments, Some(stop))?);
+        assemble_project(py, assembly_request(&arguments, Some(stop))?);
     let captured: Option<Py<PyDict>> = inputs.lock().unwrap_or_else(PoisonError::into_inner).take();
     match (captured, assembled) {
         (Some(captured), _) => Ok(Some(captured.into_bound(py))),
@@ -143,7 +142,7 @@ pub(crate) fn assembly_stage_inputs<'py>(
 }
 
 /// `request`'s project, with diagnostics collected while assembling appended.
-fn collected_project<'py>(
+pub(crate) fn assemble_project<'py>(
     py: Python<'py>,
     request: AssemblyRequest,
 ) -> PyResult<Bound<'py, PyAny>> {
@@ -158,10 +157,7 @@ fn collected_project<'py>(
     }
     let diagnostics: Bound<'py, PyTuple> =
         chained(&native_field(&built, "diagnostics")?, &collected)?;
-    project_with(
-        &built,
-        Some(keywords(py, &[("diagnostics", diagnostics.into_any())])?),
-    )
+    project_with(&built, &[("diagnostics", diagnostics.into_any())])
 }
 
 /// `first` followed by `second`, as one tuple.
@@ -222,13 +218,10 @@ fn referenced_project(py: Python<'_>, request: AssemblyRequest) -> PyResult<Boun
     )?;
     project_with(
         &project,
-        Some(keywords(
-            py,
-            &[
-                ("diagnostics", diagnostics.into_any()),
-                ("unmatched_literal_sql_relations", unmatched),
-            ],
-        )?),
+        &[
+            ("diagnostics", diagnostics.into_any()),
+            ("unmatched_literal_sql_relations", unmatched),
+        ],
     )
 }
 
@@ -237,7 +230,7 @@ fn with_native_project<'py>(
     project: &Bound<'py, PyAny>,
     native_project: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let py: Python<'py> = project.py();
+    let _py: Python<'py> = project.py();
     if native_project.is_none() {
         return Ok(project.clone());
     }
@@ -247,6 +240,6 @@ fn with_native_project<'py>(
     }
     project_with(
         &project.clone(),
-        Some(keywords(py, &[("native_project", native_project.clone())])?),
+        &[("native_project", native_project.clone())],
     )
 }
