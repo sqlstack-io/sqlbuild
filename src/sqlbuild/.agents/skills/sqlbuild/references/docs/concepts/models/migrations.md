@@ -85,7 +85,7 @@ removed. Keep it until every target that needs the move has built.
 | `conflict` | The new relation has its own build history. The build stops (`M103`) until you set `migrate_force true` or remove `migrate_from`. |
 | `origin missing` | The old relation doesn't exist and no move was recorded, for example on a fresh target. The plan warns (`M102`) and the model builds fresh. |
 
-A replaced relation keeps the grants and owner it had; see
+A replaced table keeps its access on the warehouses listed in
 [Access on rebuilt tables](materializations.md#access-on-rebuilt-tables).
 
 On a target where the old name was never built, `origin missing` is normal. A target can ask for
