@@ -1230,6 +1230,43 @@ class SqlServerAdapter(
         for statement in statements:
             self.execute(connection=connection, sql=statement)
 
+    def column_alter_blockers(
+        self, *, connection: Any, destination: str, column_names: tuple[str, ...]
+    ) -> tuple[str, ...]:
+        """Indexes other than a clustered columnstore, user statistics, computed columns and
+        schema-bound objects on a column each refuse ALTER COLUMN."""
+
+        table: str = f"OBJECT_ID(N'{destination.replace("'", "''")}')"
+        names: str = ", ".join(f"N'{name.replace("'", "''")}'" for name in column_names)
+        rows: list[tuple[Any, ...]] = self.execute(
+            connection=connection,
+            sql=(
+                "SELECT N'index', i.name, c.name FROM sys.index_columns AS ic "
+                "JOIN sys.indexes AS i ON i.object_id = ic.object_id AND i.index_id = ic.index_id "
+                "JOIN sys.columns AS c ON c.object_id = ic.object_id "
+                "AND c.column_id = ic.column_id "
+                f"WHERE ic.object_id = {table} AND i.type <> 5 AND c.name IN ({names}) "
+                "UNION ALL SELECT N'statistics', s.name, c.name FROM sys.stats AS s "
+                "JOIN sys.stats_columns AS sc ON sc.object_id = s.object_id "
+                "AND sc.stats_id = s.stats_id "
+                "JOIN sys.columns AS c ON c.object_id = sc.object_id "
+                "AND c.column_id = sc.column_id "
+                f"WHERE s.object_id = {table} AND s.user_created = 1 AND c.name IN ({names}) "
+                "UNION ALL SELECT CASE WHEN d.referencing_id = d.referenced_id "
+                "THEN N'computed column' "
+                "ELSE N'schema-bound ' + LOWER(REPLACE(o.type_desc, N'_', N' ')) END, "
+                "COALESCE(COL_NAME(d.referencing_id, NULLIF(d.referencing_minor_id, 0)), "
+                "OBJECT_NAME(d.referencing_id)), c.name "
+                "FROM sys.sql_expression_dependencies AS d "
+                "JOIN sys.objects AS o ON o.object_id = d.referencing_id "
+                "JOIN sys.columns AS c ON c.object_id = d.referenced_id "
+                "AND c.column_id = d.referenced_minor_id "
+                f"WHERE d.referenced_id = {table} AND d.is_schema_bound_reference = 1 "
+                f"AND o.type NOT IN ('C', 'D') AND c.name IN ({names}) ORDER BY 1, 2, 3"
+            ),
+        ).fetchall()
+        return tuple(f"{kind} {name} uses {column}" for kind, name, column in rows)
+
     def append(
         self,
         *,

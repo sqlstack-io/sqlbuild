@@ -17,6 +17,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver.helpers import (
     build_unique_schema_name,
     cleanup_sqlserver_schema,
     ensure_sqlserver_schema_ready,
+    execute_sqlserver_sql,
     fetch_sqlserver_rows,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
@@ -101,6 +102,27 @@ _COLUMN_SQL: str = (
             expected_rows=((Decimal("1.5"),),),
             expected_fragment="it would need 39 digits with 1 after the point, more than 38",
         ),
+        SqlServerDecimalWideningE2ETestCase(
+            description="an indexed decimal is refused, naming the index, not altered",
+            on_schema_change="append_new_columns",
+            first_value="1.5",
+            second_value="12.25",
+            expected_exit_code=1,
+            expected_column=("numeric", 2, 1, "NO"),
+            expected_rows=((Decimal("1.5"),),),
+            expected_fragment=("cannot alter them in place: index ix_arrivals_amount uses amount"),
+            table_setup_sql=("CREATE INDEX ix_arrivals_amount ON {table} (amount)",),
+        ),
+        SqlServerDecimalWideningE2ETestCase(
+            description="a decimal under a clustered columnstore index widens in place",
+            on_schema_change="append_new_columns",
+            first_value="1.5",
+            second_value="12.25",
+            expected_exit_code=0,
+            expected_column=("decimal", 4, 2, "NO"),
+            expected_rows=((Decimal("1.50"),), (Decimal("12.25"),)),
+            table_setup_sql=("CREATE CLUSTERED COLUMNSTORE INDEX cci_arrivals ON {table}",),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -127,6 +149,10 @@ def test_given_incremental_decimal_when_new_values_need_more_room_on_sqlserver_t
             command=("--no-color", "build"), project_dir=project_dir
         )
         assert first.returncode == 0, first.stdout + first.stderr
+        for statement in test_case.table_setup_sql:
+            execute_sqlserver_sql(
+                sql=statement.format(table=f"[{schema_name}].[arrivals]"), config=config
+            )
         _ = (project_dir / "sql" / "models" / "arrivals.sql").write_text(
             _MODEL.format(
                 on_schema_change=test_case.on_schema_change, value=test_case.second_value

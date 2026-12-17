@@ -20,6 +20,7 @@ from sqlbuild._native import (
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.models import ColumnInfo
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
+from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.run._helpers.materializations import incremental as incremental_module
 from sqlbuild.executor.run._helpers.materializations.incremental import _apply_schema_change
 from sqlbuild.executor.run.models import ModelMaterializationContext
@@ -116,3 +117,69 @@ def test_given_failed_promotion_when_rebuilding_a_widened_table_then_copy_is_dro
         )
         == test_case.expected_tables
     )
+
+
+class _PolicyGuardedDuckDbAdapter(_RebuildingDuckDbAdapter):
+    """A rebuilding DuckDB whose live table carries a policy the rebuild would drop."""
+
+    def widened_rebuild_losses(self, **_: Any) -> tuple[str, ...]:
+        return ("masking policy GUARD on column amount",)
+
+
+def test_given_rebuild_that_would_drop_a_policy_when_widening_then_it_is_refused_and_copy_dropped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    adapter: _PolicyGuardedDuckDbAdapter = _PolicyGuardedDuckDbAdapter()
+    connection: Any = adapter.connect({"database": ":memory:"})
+    connection.execute("CREATE TABLE main.arrivals AS SELECT CAST(1.5 AS DECIMAL(2,1)) AS amount")
+    promoted: list[object] = []
+    monkeypatch.setattr(
+        incremental_module,
+        "promote_relation_to_destination",
+        lambda **kwargs: promoted.append(kwargs),
+    )
+    entry: ModelPlanEntry = ModelPlanEntry(
+        key=CompiledObjectKey(resource_type=CompiledResourceType.MODEL, name="arrivals"),
+        name="arrivals",
+        relative_path=Path("sql/models/arrivals.sql"),
+        materialization_type=MaterializationType.INCREMENTAL,
+        action=PlanAction.INCREMENTAL_APPEND,
+        reason=PlanReason.NORMAL_INCREMENTAL,
+        destination=CompiledRelationLocation(
+            database=None, schema="main", name="arrivals", qualified_name="main.arrivals"
+        ),
+        fingerprint_query_sql="SELECT 12.25 AS amount",
+        resolved_sql="SELECT 12.25 AS amount",
+        logical_ddl="",
+    )
+
+    with pytest.raises(ExecutorInputError) as raised:
+        _ = _apply_schema_change(
+            context=ModelMaterializationContext(
+                entry=entry,
+                adapter=adapter,
+                connection=connection,
+                model_locations={},
+                seed_locations={},
+                source_map={},
+                python_source_read_map={},
+                model_audits=(),
+                run_id="test_run",
+                query_change_tracking=False,
+            ),
+            adapter=adapter,
+            connection=connection,
+            target_qualified="main.arrivals",
+            target_columns=(ColumnInfo(name="amount", type="DECIMAL(2,1)"),),
+            delta_columns=(ColumnInfo(name="amount", type="DECIMAL(4,2)"),),
+            on_schema_change=OnSchemaChange.APPEND_NEW_COLUMNS,
+            statement_recorder=StatementRecorder(),
+            declared_columns=(),
+        )
+
+    assert "the rebuild would drop masking policy GUARD on column amount" in str(raised.value)
+    assert "sqb build --full-refresh --select arrivals" in str(raised.value.help)
+    assert promoted == []
+    assert connection.execute(
+        "SELECT table_name, data_type FROM information_schema.columns ORDER BY 1"
+    ).fetchall() == [("arrivals", "DECIMAL(2,1)")]

@@ -153,6 +153,7 @@ from sqlbuild.adapters.clickhouse.constants import (
     SHARED_CLUSTER_SQL,
     STATE_TABLE_ENGINE_KEYWORD,
     STATE_TIMESTAMP_TYPE,
+    TABLE_KEY_KINDS,
     VIEW_ENGINES,
 )
 from sqlbuild.adapters.clickhouse.models import (
@@ -2266,6 +2267,34 @@ class ClickHouseAdapter(
                 "rebuild the table with --full-refresh."
             ),
         )
+
+    def column_alter_blockers(
+        self, *, connection: Any, destination: str, column_names: tuple[str, ...]
+    ) -> tuple[str, ...]:
+        """ClickHouse refuses to change the type of a column a table key uses."""
+
+        schema, name = _split_relation(destination)
+        rows: list[tuple[Any, ...]] = self.execute(
+            connection=connection,
+            sql=(
+                "SELECT name, is_in_sorting_key, is_in_primary_key, is_in_partition_key, "
+                "is_in_sampling_key FROM system.columns WHERE "
+                + _database_filter(schema)
+                + f" AND table = {quote_string(name)} AND name IN "
+                + f"({', '.join(quote_string(column) for column in column_names)}) "
+                + "ORDER BY position"
+            ),
+        ).fetchall()
+        blockers: list[str] = []
+        for column, *flags in rows:
+            keys: tuple[str, ...] = tuple(
+                key for key, flag in zip(TABLE_KEY_KINDS, flags, strict=True) if flag
+            )
+            if keys:
+                blockers.append(
+                    f"the {' and '.join(keys)} {'use' if len(keys) > 1 else 'uses'} {column}"
+                )
+        return tuple(blockers)
 
     def alter_column_types(
         self,

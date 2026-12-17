@@ -94,6 +94,8 @@ class SqlServerDecimalWideningE2ETestCase:
     expected_column: tuple[object, ...]
     expected_rows: tuple[tuple[object, ...], ...]
     expected_fragment: str = ""
+    # Statements run on the table between the builds; `{table}` names it.
+    table_setup_sql: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

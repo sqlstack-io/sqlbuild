@@ -220,10 +220,27 @@ class StrictAdapter(
         destination: str,
         changes: tuple[tuple[ColumnInfo, ColumnInfo], ...],
     ) -> bool:
-        """Optional: whether ALTER gives each stored column its new type; else the table rebuilds."""
+        """Optional: whether ALTER gives each column its new type; else the table is rebuilt."""
 
         del connection, destination, changes
         return True
+
+    def column_alter_blockers(
+        self, *, connection: Any, destination: str, column_names: tuple[str, ...]
+    ) -> tuple[str, ...]:
+        """Optional: what keeps ALTER from changing these columns' types, such as an index."""
+
+        del connection, destination, column_names
+        return ()
+
+    def widened_rebuild_losses(
+        self, *, connection: Any, live: str, rebuilt: str
+    ) -> tuple[str, ...]:
+        """Optional: what replacing `live` with its `rebuilt` copy would drop beyond the grants,
+        owner and comments a rebuild keeps, such as a security policy."""
+
+        del connection, live, rebuilt
+        return ()
 
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str

@@ -453,3 +453,15 @@ class ClickHouseRecallWithoutEnvFileTestCase:
     description: str
     command: tuple[str, ...]
     expected_stdout_fragment: str
+
+
+@dataclass(frozen=True)
+class ClickHouseDecimalWideningE2ETestCase:
+    """An appended decimal that needs more room, under a sorting key that may use it."""
+
+    description: str
+    order_by: str
+    expected_return_code: int
+    expected_fragment: str
+    expected_type: str
+    expected_rows: tuple[tuple[str, ...], ...]

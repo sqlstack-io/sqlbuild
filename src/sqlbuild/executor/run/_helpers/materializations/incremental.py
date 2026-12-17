@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -89,6 +90,7 @@ from sqlbuild.executor.run.constants import (
     RUN_ROWS_OUTSIDE_WINDOW_CODE,
     RUN_SCHEMA_CHANGE_FAILED_CODE,
     RUN_STAGING_FAILED_CODE,
+    STAGING_KEPT,
 )
 from sqlbuild.executor.run.exceptions import EmptyCursorInputsError
 from sqlbuild.executor.run.models import (
@@ -723,7 +725,10 @@ def _prepare_incremental_delta_types(
                     dialect=adapter.sql_analysis_dialect_name,
                 )
                 and _decimal_widening(
-                    adapter=adapter, stored=target_column, incoming=incoming_column
+                    adapter=adapter,
+                    model_name=entry.name,
+                    stored=target_column,
+                    incoming=incoming_column,
                 )
                 in (None, target_column)
             ):
@@ -822,6 +827,7 @@ def _apply_schema_change(
             adapter=adapter,
             target_map=target_map,
             type_changed=type_changed,
+            model_name=context.entry.name,
             declared_names=frozenset(
                 column_name_key(column.name)
                 for column in (declared_columns if context.entry.type_enforcement else ())
@@ -953,7 +959,7 @@ def _apply_schema_change(
 
 
 def _decimal_widening(
-    *, adapter: BaseAdapter, stored: ColumnInfo, incoming: ColumnInfo
+    *, adapter: BaseAdapter, model_name: str, stored: ColumnInfo, incoming: ColumnInfo
 ) -> ColumnInfo | None:
     """The decimal type `stored` widens to so it also holds `incoming`, or None when it is not two
     decimals. A stored decimal that already holds the incoming values is returned unchanged."""
@@ -970,7 +976,10 @@ def _decimal_widening(
             f"it would need {precision} digits with {scale} after the point, more than "
             f"{MAX_DECIMAL_PRECISION}",
             code=RUN_SCHEMA_CHANGE_FAILED_CODE,
-            help="cast the column in the model to the decimal type it should store",
+            help=(
+                "cast the column in the model to the decimal type it should store, or rebuild "
+                f"the table with `sqb build --full-refresh --select {model_name}`"
+            ),
         )
     if decimal_union(
         stored=stored.type, incoming=stored.type, dialect=adapter.sql_analysis_dialect_name
@@ -985,6 +994,7 @@ def _split_decimal_widenings(
     target_map: dict[str, str],
     type_changed: list[ColumnInfo],
     declared_names: frozenset[str],
+    model_name: str,
 ) -> tuple[list[ColumnInfo], list[ColumnInfo]]:
     """Type changes that are not decimal widenings, then the target columns to widen. A target
     decimal that already holds the incoming values is neither, so it is never narrowed."""
@@ -1000,7 +1010,7 @@ def _split_decimal_widenings(
             name=column.name, type=target_map[column_name_key(column.name)]
         )
         widening: ColumnInfo | None = _decimal_widening(
-            adapter=adapter, stored=stored, incoming=column
+            adapter=adapter, model_name=model_name, stored=stored, incoming=column
         )
         if widening is None:
             remaining.append(column)
@@ -1043,6 +1053,18 @@ def _widen_columns(
         ),
     ) as lifecycle:
         if in_place:
+            blockers: tuple[str, ...] = adapter.column_alter_blockers(
+                connection=context.connection,
+                destination=target_qualified,
+                column_names=tuple(c.name for c in columns),
+            )
+            if blockers:
+                raise ExecutorInputError(
+                    f"{_widening_subject(context=context, columns=columns)}, and the warehouse "
+                    f"cannot alter them in place: {'; '.join(blockers)}",
+                    code=RUN_SCHEMA_CHANGE_FAILED_CODE,
+                    help=_widening_help(context=context),
+                )
             with guard.transaction():
                 _ = guard.release()
                 adapter.alter_column_types(
@@ -1098,6 +1120,18 @@ def _rebuild_widened(
         statement_recorder=statement_recorder,
     )
     try:
+        losses: tuple[str, ...] = adapter.widened_rebuild_losses(
+            connection=context.connection,
+            live=targets.target_qualified,
+            rebuilt=targets.staging_qualified,
+        )
+        if losses:
+            raise ExecutorInputError(
+                f"{_widening_subject(context=context, columns=columns)}, which rebuilds the "
+                f"table, and the rebuild would drop {'; '.join(losses)}",
+                code=RUN_SCHEMA_CHANGE_FAILED_CODE,
+                help=_widening_help(context=context),
+            )
         promote_relation_to_destination(
             adapter=adapter,
             connection=context.connection,
@@ -1110,6 +1144,31 @@ def _rebuild_widened(
             bound_views=guard,
         )
     except Exception:
+        _discard_rebuilt_copy(
+            context=context, targets=targets, statement_recorder=statement_recorder
+        )
+        raise
+    write_model_comments(
+        context=context,
+        name=targets.target_table,
+        is_view=False,
+        created=True,
+        statement_recorder=statement_recorder,
+    )
+
+
+def _discard_rebuilt_copy(
+    *,
+    context: ModelMaterializationContext,
+    targets: TableTargets,
+    statement_recorder: StatementRecorder,
+) -> None:
+    """Drop the rebuilt copy beside a live table that remains, else say it is kept; a failure here
+    never replaces the error that stopped the rebuild."""
+
+    adapter: BaseAdapter = context.adapter
+    dropped: bool = False
+    with suppress(Exception):
         invalidate_cached_relations(adapter=adapter, qualified_names=(targets.target_qualified,))
         if cached_relation_exists(
             adapter=adapter,
@@ -1123,13 +1182,30 @@ def _rebuild_widened(
                 destination=targets.staging_qualified,
                 statement_recorder=statement_recorder,
             )
-        raise
-    write_model_comments(
-        context=context,
-        name=targets.target_table,
-        is_view=False,
-        created=True,
-        statement_recorder=statement_recorder,
+            dropped = True
+    if dropped:
+        return
+    statement_recorder.log(message=f"{STAGING_KEPT}: {targets.staging_qualified}")
+
+
+def _widening_subject(
+    *, context: ModelMaterializationContext, columns: tuple[ColumnInfo, ...]
+) -> str:
+    """The opening of an error refusing to widen `columns` of the model."""
+
+    return (
+        f"model '{context.entry.name}' needs wider types for "
+        f"{', '.join(f'{c.name} ({c.type})' for c in columns)}"
+    )
+
+
+def _widening_help(*, context: ModelMaterializationContext) -> str:
+    """How to get past a refused widening."""
+
+    return (
+        f"rebuild the table deliberately with `sqb build --full-refresh --select "
+        f"{context.entry.name}` and reapply anything it drops, or cast the column in the model "
+        "to the type it stores"
     )
 
 
