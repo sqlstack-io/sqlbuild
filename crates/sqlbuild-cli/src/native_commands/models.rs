@@ -368,6 +368,24 @@ pub(crate) struct PlanSlotClaims {
 pub(crate) struct PlanRuntimes {
     pub(crate) idle: std::sync::Mutex<Vec<PlanRuntime>>,
     pub(crate) returned: tokio::sync::Notify,
+    /// How many runtimes the pool holds, lent or idle: the location's plan slots.
+    pub(crate) slots: std::sync::atomic::AtomicUsize,
+    /// How many of its runtimes plan slots hold while they poll for work, each back in a moment unless the slot claims a plan.
+    pub(crate) polling: std::sync::atomic::AtomicUsize,
+}
+
+/// A plan slot's poll for work while it holds a runtime of `pool`, counted in its `polling` until this ends.
+#[derive(Debug)]
+pub(crate) struct PollingSlot<'a> {
+    pub(crate) pool: &'a PlanRuntimes,
+}
+
+impl Drop for PollingSlot<'_> {
+    fn drop(&mut self) {
+        self.pool
+            .polling
+            .fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 /// One of a location's plan runtimes: its slot and the channel it plans from.
@@ -415,6 +433,9 @@ impl Drop for HeldRuntimes<'_> {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clear();
+        self.pool
+            .slots
+            .store(0, std::sync::atomic::Ordering::SeqCst);
     }
 }
 

@@ -9,7 +9,7 @@ use sqlbuild_orchestration::platform::models::{
 use sqlbuild_orchestration::store::errors::ControlError;
 use tokio::sync::watch;
 
-use crate::native_commands::_helpers::location::plan_runtimes::lend_runtime;
+use crate::native_commands::_helpers::location::plan_runtimes::{lend_runtime, start_polling};
 use crate::native_commands::_helpers::location::work::poll_work;
 use crate::native_commands::constants::LOCATION_WORK_IDLE_POLL;
 use crate::native_commands::main::_location_work::run_location_work;
@@ -19,7 +19,7 @@ use crate::native_commands::models::{
 };
 use crate::native_commands::types::PlanInputsSender;
 
-/// Claim and plan one queued plan at a time while a generation is published, in a runtime of `runtimes` taken before claiming and given back after; a slot that finds no runtime idle, because a group plan borrowed them, waits and claims nothing. A claimed plan is checked against the inputs current once it is claimed, not those from before the wait, and is superseded when no generation serves them by then.
+/// Claim and plan one queued plan at a time while a generation is published, in a runtime of `runtimes` taken before claiming and given back after, counted as polling while it claims; a slot that finds no runtime idle, because a group plan borrowed them, waits and claims nothing. A claimed plan is checked against the inputs current once it is claimed, not those from before the wait, and is superseded when no generation serves them by then.
 pub(crate) async fn run_plan_slot(
     (options, script, runtimes): (&LocationServe, &Path, &PlanRuntimes),
     (client, poll, claims): (&LocationWorkClient, &LocationWorkPoll, &PlanSlotClaims),
@@ -31,6 +31,7 @@ pub(crate) async fn run_plan_slot(
         let claim = match started {
             Some(started) => {
                 let lent: LentRuntimes<'_> = lend_runtime(runtimes).await;
+                let _polling = start_polling(runtimes);
                 match claim_plan(client, poll, claims).await? {
                     Some(claim) => {
                         let latest: Option<Arc<PlanSlotInputs>> =

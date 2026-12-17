@@ -19,6 +19,14 @@ pub struct Observer<'py> {
     pub observed_at: Bound<'py, PyAny>,
 }
 
+/// The source freshness checks a group plan's members made, which it reports once for the group instead of once per check.
+#[derive(Debug, Default)]
+pub struct GroupFreshnessChecks {
+    pub checks: std::cell::Cell<usize>,
+    pub unknown: std::cell::Cell<usize>,
+    pub sources: std::cell::RefCell<std::collections::BTreeSet<String>>,
+}
+
 /// The callbacks and location one latest-state read uses.
 #[derive(Debug)]
 pub struct StateRead<'py> {
