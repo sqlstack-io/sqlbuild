@@ -18,6 +18,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
     AdhocGroupRefusalTestCase,
     CompiledVarsTestCase,
     FrozenJobSelectorsTestCase,
+    GroupAloneTestCase,
     GroupPreviewTestCase,
     InheritedSettingsTestCase,
     JobPreviewRunTestCase,
@@ -480,9 +481,14 @@ def test_given_a_job_edited_after_its_run_froze_when_the_run_builds_then_its_sna
     assert (run["status"], refreshed) == ("success", test_case.expected_refreshed), run
 
 
-SHARED_ONCE: dict[str, int] = {"migration_discoveries": 1, "project_shape_builds": 0}
-"""A group plan's shared work when its members plan: one migration discovery, and no source, so no
-shapes to build."""
+SHARED_ONCE: dict[str, int] = {
+    "migration_discoveries": 1,
+    "project_shape_builds": 0,
+    "scope_graph_builds": 1,
+    "scope_order_builds": 1,
+}
+"""A group plan's shared work when its members plan: one migration discovery, one build of the
+project's execution graph and order, and no source, so no shapes to build."""
 
 
 @pytest.mark.parametrize(
@@ -614,6 +620,35 @@ def test_given_a_group_whose_members_set_different_warehouses_when_previewed_the
             shared[name] += counts.get(name, 0)
     expected: dict[str, int] = test_case.expected_shared_work
     assert all(expected[name] <= shared[name] <= runtimes * expected[name] for name in shared), work
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        GroupAloneTestCase(
+            description="members sharing the project's graph plan as their jobs do alone",
+            command=("build", "--select", "job_group:nightly_job_group"),
+            expected_jobs=["seeds_job", "orders_job", "refunds_job", "reports_job"],
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_group_preview_when_its_members_share_work_then_each_plans_as_its_job_alone(
+    test_case: GroupAloneTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    location: JobSettingsLocation
+    with job_settings_location(tmp_path, monkeypatch, GROUP_PROJECT_FILES, unbuilt={}) as location:
+        group: dict[str, Any] = preview(location, list(test_case.command))
+        alone: list[dict[str, Any]] = [
+            preview(location, ["build", "--select", f"job:{job}"])
+            for job in test_case.expected_jobs
+        ]
+    assert [member["job"] for member in group["members"]] == test_case.expected_jobs, group
+    in_group: list[dict[str, Any]] = [member["document"] for member in group["members"]]
+    document: dict[str, Any]
+    for document in [*in_group, *alone]:
+        _ = document.pop("timings", None)
+    assert in_group == alone
 
 
 TWO_GROUP_FILES: dict[str, str] = {
