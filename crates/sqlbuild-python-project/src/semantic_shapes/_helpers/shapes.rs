@@ -10,7 +10,7 @@ use crate::analysis::constants::CASE_SENSITIVE_BINDING_DIALECTS;
 use crate::analysis::main::normalize_analysis_sql::normalize_analysis_sql;
 use crate::analysis::models::BindingCatalog;
 use crate::analysis::models::CatalogKey;
-use crate::analysis_session::main::infer_native_expression_source_shapes::infer_native_expression_source_shapes;
+use crate::analysis_session::_helpers::stage_functions::expression_source_shapes;
 use crate::compiled_project::models::ReferenceTuple;
 use crate::compiled_views::main::compiled_models::declared_rows::declared_rows;
 use crate::compiled_views::main::compiled_models::dynamic_columns_declared::dynamic_columns_declared;
@@ -276,11 +276,8 @@ pub(crate) fn project_shapes<'py>(
             }
         }
     }
-    let arguments: Bound<'py, PyDict> = PyDict::new(py);
-    arguments.set_item("expressions", PyTuple::new(py, expressions)?)?;
-    arguments.set_item("profile", &profile)?;
     let source_shapes: Bound<'py, PyAny> =
-        infer_native_expression_source_shapes(Some(&arguments))?.into_any();
+        expression_source_shapes(PyTuple::new(py, expressions)?.as_any(), &profile)?.into_any();
     for (name, shape) in expression_names.iter().zip(source_shapes.try_iter()?) {
         let shape: Bound<'py, PyAny> = shape?;
         if !shape.is_none() {

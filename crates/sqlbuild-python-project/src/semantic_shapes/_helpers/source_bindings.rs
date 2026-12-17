@@ -71,20 +71,35 @@ struct HeldOrder {
 
 /// `source_binding_diagnostics(*, project, columns, profile, selected_keys)`.
 #[pyfunction]
-#[pyo3(signature = (**request))]
-pub(crate) fn source_binding_diagnostics<'py>(
+#[pyo3(name = "source_binding_diagnostics", signature = (**request))]
+pub(crate) fn source_binding_diagnostics_keywords<'py>(
     request: Option<&Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let request = Request::new("source_binding_diagnostics", request)?;
-    let py: Python<'py> = request.py();
-    let project: Object<'py> = request.get("project")?;
-    let columns: Object<'py> = request.get("columns")?;
+    source_binding_diagnostics(
+        &request.get("project")?,
+        &request.get("columns")?,
+        &request.get("profile")?,
+        &request.get("selected_keys")?,
+    )
+}
+
+/// `source_binding_diagnostics(*, project, columns, profile, selected_keys)`.
+pub(crate) fn source_binding_diagnostics<'py>(
+    project: &Bound<'py, PyAny>,
+    columns: &Bound<'py, PyAny>,
+    profile: &Bound<'py, PyAny>,
+    selected_keys: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let py: Python<'py> = project.py();
+    let project: Object<'py> = project.clone();
+    let columns: Object<'py> = columns.clone();
     if !native_field(&native_field(&project, "settings")?, "sql_analysis")?.is_truthy()?
         || !columns.is_truthy()?
     {
         return Ok(PyTuple::empty(py));
     }
-    let profile: Object<'py> = request.get("profile")?;
+    let profile: Object<'py> = profile.clone();
     let raw_dialect: Object<'py> = native_field(&profile, "sql_analysis_dialect")?;
     let key: Object<'py> = if raw_dialect.is_truthy()? {
         raw_dialect.clone()
@@ -172,7 +187,7 @@ pub(crate) fn source_binding_diagnostics<'py>(
         replaced(&profile, &[("binding_catalog", physical_catalog.clone())])?;
     let models: Vec<Object<'py>> = rebound_models(
         &project,
-        &request.get("selected_keys")?,
+        selected_keys,
         (&changed, &shapes),
         (&profile, &comparison),
     )?;

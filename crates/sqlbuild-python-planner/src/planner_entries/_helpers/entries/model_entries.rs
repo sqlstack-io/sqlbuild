@@ -42,7 +42,6 @@ use crate::planner_strategy::main::values::text::text;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::native_host::types::Syntax;
@@ -269,23 +268,14 @@ fn check_binding_diagnostics<'py>(
     }
     let bound = object(
         py,
-        source_binding_diagnostics(Some(&keywords(
-            py,
-            &[
-                ("project", project.clone()),
-                (
-                    "columns",
-                    class_field(relations, |context: &PlannerRelationsContext| {
-                        &context.source_warehouse_columns
-                    })?,
-                ),
-                (
-                    "profile",
-                    dialect.syntax("expression_inference_profile")?.call0()?,
-                ),
-                ("selected_keys", selected_keys.clone()),
-            ],
-        )?))?,
+        source_binding_diagnostics(
+            &project,
+            &class_field(relations, |context: &PlannerRelationsContext| {
+                &context.source_warehouse_columns
+            })?,
+            &dialect.syntax("expression_inference_profile")?.call0()?,
+            &selected_keys,
+        )?,
     )?;
     for diagnostic in bound.try_iter()? {
         let diagnostic = diagnostic?;

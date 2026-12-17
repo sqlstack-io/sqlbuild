@@ -15,19 +15,42 @@ use sqlbuild_python_base::boundary::models::Request;
 
 /// Render audit SQL from unresolved markers, applying relation overrides first.
 #[pyfunction]
-#[pyo3(signature = (**request))]
-pub fn render_audit_sql(request: Option<&Bound<'_, PyDict>>) -> PyResult<String> {
+#[pyo3(name = "render_audit_sql", signature = (**request))]
+pub(crate) fn render_audit_sql_keywords<'py>(
+    request: Option<&Bound<'py, PyDict>>,
+) -> PyResult<String> {
     let request = Request::new("render_audit_sql", request)?;
-    let sql: String = request.get("unresolved_sql")?.extract()?;
-    let models: Bound<'_, PyAny> = request.get("model_locations")?;
-    let seeds: Bound<'_, PyAny> = request.get("seed_locations")?;
-    let sources: Bound<'_, PyAny> = request.get("source_map")?;
-    let adapter: Option<Bound<'_, PyAny>> = request
-        .optional("adapter")?
-        .filter(|adapter| !adapter.is_none());
-    let overrides: Option<Bound<'_, PyAny>> = request
-        .optional("relation_overrides")?
-        .filter(|overrides| !overrides.is_none());
+    render_audit_sql(
+        &request.get("unresolved_sql")?,
+        (
+            &request.get("model_locations")?,
+            &request.get("seed_locations")?,
+            &request.get("source_map")?,
+        ),
+        request.optional("adapter")?,
+        request.optional("relation_overrides")?,
+    )
+}
+
+/// Render audit SQL from unresolved markers over the model, seed and source locations,
+/// applying relation overrides first and reading sources through `adapter` when given.
+pub fn render_audit_sql<'py>(
+    unresolved_sql: &Bound<'py, PyAny>,
+    (model_locations, seed_locations, source_map): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
+    adapter: Option<Bound<'py, PyAny>>,
+    relation_overrides: Option<Bound<'py, PyAny>>,
+) -> PyResult<String> {
+    let sql: String = unresolved_sql.clone().extract()?;
+    let models: Bound<'_, PyAny> = model_locations.clone();
+    let seeds: Bound<'_, PyAny> = seed_locations.clone();
+    let sources: Bound<'_, PyAny> = source_map.clone();
+    let adapter: Option<Bound<'_, PyAny>> = adapter.filter(|adapter| !adapter.is_none());
+    let overrides: Option<Bound<'_, PyAny>> =
+        relation_overrides.filter(|overrides| !overrides.is_none());
     let resolved: String = replace_reference_calls(&sql, REF_FUNCTION, |name| {
         if let Some(overrides) = &overrides
             && let Some(relation) = lookup(overrides, name)?
