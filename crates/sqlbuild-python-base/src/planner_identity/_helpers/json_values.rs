@@ -42,19 +42,17 @@ pub(crate) fn unicode_sorted_dumps(
 
 /// The C encoder's type dispatch, with dictionaries ordered as `sorted(dict.items())`.
 struct Encoder<'py> {
+    py: Python<'py>,
     default_str: bool,
-    int_repr: Bound<'py, PyAny>,
-    sorted: Bound<'py, PyAny>,
 }
 
 impl<'py> Encoder<'py> {
     fn new(py: Python<'py>, default_str: bool) -> PyResult<Self> {
-        let builtins = py.import(BUILTINS_MODULE)?;
-        Ok(Self {
-            default_str,
-            int_repr: native_field(&builtins, "int")?.getattr("__repr__")?,
-            sorted: native_field(&builtins, "sorted")?,
-        })
+        Ok(Self { py, default_str })
+    }
+
+    fn builtin(&self, name: &str) -> PyResult<Bound<'py, PyAny>> {
+        native_field(self.py.import(BUILTINS_MODULE)?.as_any(), name)
     }
 
     fn encode(&self, value: &Bound<'py, PyAny>) -> PyResult<JsonValue> {
@@ -94,7 +92,14 @@ impl<'py> Encoder<'py> {
     }
 
     fn integer(&self, value: &Bound<'py, PyAny>) -> PyResult<JsonInteger> {
-        let decimal: String = self.int_repr.call1((value,))?.extract()?;
+        let decimal: String = match value.extract::<i64>() {
+            Ok(number) => number.to_string(),
+            Err(_) => self
+                .builtin("int")?
+                .getattr("__repr__")?
+                .call1((value,))?
+                .extract()?,
+        };
         JsonInteger::parse(&decimal)
             .ok_or_else(|| PyValueError::new_err(format!("invalid integer text {decimal}")))
     }
@@ -110,7 +115,7 @@ impl<'py> Encoder<'py> {
             keys = texts.into_iter().map(|(_, key)| key).collect();
         } else {
             keys = self
-                .sorted
+                .builtin("sorted")?
                 .call1((mapping.keys(),))?
                 .try_iter()?
                 .collect::<PyResult<_>>()?;
