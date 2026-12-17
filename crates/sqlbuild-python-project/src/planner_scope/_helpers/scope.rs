@@ -41,6 +41,9 @@ use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 use std::collections::{BTreeSet, HashSet};
 use uuid::Uuid;
 
+/// Each node with the nodes on one side of it.
+type ScopeEdges = Vec<(ObjectKey, Vec<ObjectKey>)>;
+
 /// A project's execution dependencies before any loader expansion, by its lineage graph.
 #[derive(Debug)]
 struct HeldUpstream {
@@ -171,34 +174,7 @@ pub(crate) fn build_planner_scope<'py>(
         .filter(|key| key.0 == SOURCE && (!auto_load || named_sources.contains(key)))
         .cloned()
         .collect();
-    let origins = group_shared(
-        |held: &HeldOrigins| held.graph == graph,
-        || {
-            Ok(HeldOrigins {
-                graph,
-                origins: execution_origins_with(&project, &gates)?,
-            })
-        },
-    )?;
-    let (order, downstream) = if upstream == base.upstream {
-        let held = group_shared(
-            |held: &HeldOrder| held.graph == graph,
-            || {
-                count_stage(py, SCOPE_ORDER_BUILDS, 1)?;
-                Ok(HeldOrder {
-                    graph,
-                    order: execution_order(py, &upstream, &origins.origins)?,
-                    downstream: downstream_edges(&upstream),
-                })
-            },
-        )?;
-        (held.order.clone(), held.downstream.clone())
-    } else {
-        (
-            execution_order(py, &upstream, &origins.origins)?,
-            downstream_edges(&upstream),
-        )
-    };
+    let (order, downstream) = ordered_scope(py, (&project, &gates), graph, (&upstream, &base))?;
     let selected: HashSet<_> = selected.into_iter().collect();
     let mut models: std::collections::HashMap<String, ModelHandle> =
         std::collections::HashMap::new();
@@ -235,6 +211,43 @@ pub(crate) fn build_planner_scope<'py>(
         audits: audits.into_iter().collect(),
     }
     .object(py)
+}
+
+/// The execution order and downstream edges of `upstream`, shared across a group plan while they are the project's unexpanded dependencies, else built for this scope alone.
+fn ordered_scope<'py>(
+    py: Python<'py>,
+    (project, gates): (&Bound<'py, PyAny>, &ExecutionGates),
+    graph: Uuid,
+    (upstream, base): (&[(ObjectKey, Vec<ObjectKey>)], &HeldUpstream),
+) -> PyResult<(Vec<ObjectKey>, ScopeEdges)> {
+    let origins = group_shared(
+        |held: &HeldOrigins| held.graph == graph,
+        || {
+            Ok(HeldOrigins {
+                graph,
+                origins: execution_origins_with(project, gates)?,
+            })
+        },
+    )?;
+    if upstream != base.upstream.as_slice() {
+        count_stage(py, SCOPE_ORDER_BUILDS, 1)?;
+        return Ok((
+            execution_order(py, upstream, &origins.origins)?,
+            downstream_edges(upstream),
+        ));
+    }
+    let held = group_shared(
+        |held: &HeldOrder| held.graph == graph,
+        || {
+            count_stage(py, SCOPE_ORDER_BUILDS, 1)?;
+            Ok(HeldOrder {
+                graph,
+                order: execution_order(py, upstream, &origins.origins)?,
+                downstream: downstream_edges(upstream),
+            })
+        },
+    )?;
+    Ok((held.order.clone(), held.downstream.clone()))
 }
 
 /// The selectors in `texts` that can select an audit: `audit:` and the past-run selectors, unless intersected with Python nodes, which no audit is; the rest select only nodes.
