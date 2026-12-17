@@ -494,7 +494,12 @@ fn evaluated_sql_rules(
                 }
             }
         }
-        project_files = Some(files);
+        project_files = Some(
+            crate::compile_delta::main::lint_hooks::selected_files::selected_files(
+                files,
+                &selected_paths,
+            )?,
+        );
     }
     let violations: Vec<(PathBuf, LintViolationRow)> = if selected_paths.is_empty() {
         Vec::new()

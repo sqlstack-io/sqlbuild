@@ -1202,6 +1202,8 @@ class DeltaCompileVerifyTestCase:
     env: dict[str, str]
     expected_stderr_line: str
     stored_edits: tuple[tuple[str, str, str], ...] = ()
+    # Files removed after the stored compile, such as a cache the user deleted.
+    removed: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

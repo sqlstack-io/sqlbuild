@@ -131,6 +131,34 @@ def orders_feed(ctx: AssetContext):
     return ctx.result(materialized=True)
 ''',
 )
+_SAMPLED_TEST_PATH: str = (
+    "tests/unit/sales000/intermediate/clean/batch00000/"
+    "test_sales000_int_clean_orders_00002__preserves_order_id.sql"
+)
+# The fixture samples one row without an order and from an inline query, two Rule findings.
+_SAMPLED_TEST_FIXTURE: tuple[str, str, str] = (
+    _SAMPLED_TEST_PATH,
+    "AS (SELECT CAST(1 AS INTEGER) AS id, CAST(1 AS DOUBLE) AS amount)",
+    "AS (SELECT CAST(s.x AS INTEGER) AS id, CAST(1 AS DOUBLE) AS amount "
+    "FROM (SELECT 1 AS x) AS s LIMIT 1)",
+)
+_SAMPLED_TEST_EXCEPTIONS: tuple[str, str, str] = (
+    "sqlbuild_project.toml",
+    'domains = ["sales000"]',
+    f"""domains = ["sales000"]
+
+[[rules.rule_exceptions]]
+rule = "SQLCLEAN004"
+path = "{_SAMPLED_TEST_PATH}"
+reason = "The fixture needs one sample row."
+
+[[rules.rule_exceptions]]
+rule = "SQLCLEAN039"
+path = "{_SAMPLED_TEST_PATH}"
+reason = "The fixture needs one sample row."
+""",
+)
+_SQL_RULES_CACHE: str = "target/rules-cache-native-v1/bulk/sql.json"
 _RANKING_RULE_ONLY: tuple[str, str, str] = (
     "sqlbuild_project.toml",
     'select = ["SQBR", "SQLCLEAN", "XSQBR"]',
@@ -625,6 +653,15 @@ def test_given_project_shape_when_compiling_an_edit_then_it_prints_what_a_full_c
             expected_stderr_line=DELTA_VERIFIED_LINE,
         ),
         DeltaCompileVerifyTestCase(
+            description="a deleted SQL Rules cache keeps the delta and the excepted test findings",
+            files=(),
+            stored_edits=(_SAMPLED_TEST_FIXTURE, _SAMPLED_TEST_EXCEPTIONS),
+            edits=(_BODY_EDIT,),
+            env={DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
+            expected_stderr_line=DELTA_VERIFIED_LINE,
+            removed=(_SQL_RULES_CACHE,),
+        ),
+        DeltaCompileVerifyTestCase(
             description="an edit to dynamic column families names why it fell back",
             files=(_CATEGORY_AMOUNTS, _CATEGORY_PIVOT),
             stored_edits=(_BUILT_IN_RULES_OFF,),
@@ -673,6 +710,8 @@ def test_given_verified_edit_when_compiling_then_it_verifies_or_names_why_it_fel
     store_shaped_project(
         project_dir=project_dir, files=test_case.files, stored_edits=test_case.stored_edits
     )
+    for relative_path in test_case.removed:
+        (project_dir / relative_path).unlink()
     for relative_path, old, new in test_case.edits:
         replace_project_text(project_dir, relative_path, old, new)
 
