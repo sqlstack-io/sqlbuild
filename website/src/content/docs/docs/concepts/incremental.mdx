@@ -337,7 +337,7 @@ it holds both. A column stored as `DECIMAL(10,2)` that receives `DECIMAL(9,4)` v
 | Snowflake | `ALTER` in place when the scale stays the same; otherwise the table is rebuilt |
 | Databricks | `ALTER` in place when the table sets `delta.enableTypeWidening`; otherwise the table is rebuilt |
 | ClickHouse | `ALTER` in place; fails when the table's sorting, primary, partition or sampling key uses the column |
-| SQL Server | `ALTER` in place; fails when an index other than a clustered columnstore index, user statistics, a computed column or a schema-bound object uses the column |
+| SQL Server | `ALTER` in place; fails when an index other than a clustered columnstore index, a partition scheme, user statistics, a foreign key, a computed column or a schema-bound object uses the column |
 | Other warehouses | `ALTER` in place |
 
 A rebuild copies the table with the wider column and replaces it the way a table build does, so the

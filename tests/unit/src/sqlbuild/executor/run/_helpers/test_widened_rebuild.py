@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,7 @@ from sqlbuild.executor.run._helpers.materializations.incremental import _apply_s
 from sqlbuild.executor.run.models import ModelMaterializationContext
 from tests.unit.src.sqlbuild.executor.run._helpers._test_types import (
     WidenedRebuildFailureTestCase,
+    WidenedRebuildLossTestCase,
 )
 
 
@@ -120,24 +122,57 @@ def test_given_failed_promotion_when_rebuilding_a_widened_table_then_copy_is_dro
 
 
 class _PolicyGuardedDuckDbAdapter(_RebuildingDuckDbAdapter):
-    """A rebuilding DuckDB whose live table carries a policy the rebuild would drop."""
+    """A rebuilding DuckDB whose live table carries what the rebuild would drop."""
+
+    def __init__(self, test_case: WidenedRebuildLossTestCase) -> None:
+        super().__init__()
+        self.test_case: WidenedRebuildLossTestCase = test_case
+
+    def table_rebuild_losses(self, **_: Any) -> tuple[str, ...]:
+        return self.test_case.live_losses
 
     def widened_rebuild_losses(self, **_: Any) -> tuple[str, ...]:
-        return ("masking policy GUARD on column amount",)
+        return self.test_case.compared_losses
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WidenedRebuildLossTestCase(
+            description="a loss the live table shows is refused before any copy is made",
+            live_losses=("masking policy GUARD on column amount",),
+            compared_losses=(),
+            expected_copies=0,
+        ),
+        WidenedRebuildLossTestCase(
+            description="a loss only the copy shows is refused and the copy dropped",
+            live_losses=(),
+            compared_losses=("masking policy GUARD on column amount",),
+            expected_copies=1,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_rebuild_that_would_drop_a_policy_when_widening_then_it_is_refused_and_copy_dropped(
-    monkeypatch: pytest.MonkeyPatch,
+    test_case: WidenedRebuildLossTestCase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    adapter: _PolicyGuardedDuckDbAdapter = _PolicyGuardedDuckDbAdapter()
+    adapter: _PolicyGuardedDuckDbAdapter = _PolicyGuardedDuckDbAdapter(test_case)
     connection: Any = adapter.connect({"database": ":memory:"})
     connection.execute("CREATE TABLE main.arrivals AS SELECT CAST(1.5 AS DECIMAL(2,1)) AS amount")
     promoted: list[object] = []
+    copies: list[object] = []
     monkeypatch.setattr(
         incremental_module,
         "promote_relation_to_destination",
         lambda **kwargs: promoted.append(kwargs),
     )
+    create_copy: Callable[..., object] = incremental_module.create_intermediate_table
+
+    def counted_copy(**kwargs: Any) -> object:
+        copies.append(kwargs["destination"])
+        return create_copy(**kwargs)
+
+    monkeypatch.setattr(incremental_module, "create_intermediate_table", counted_copy)
     entry: ModelPlanEntry = ModelPlanEntry(
         key=CompiledObjectKey(resource_type=CompiledResourceType.MODEL, name="arrivals"),
         name="arrivals",
@@ -179,7 +214,7 @@ def test_given_rebuild_that_would_drop_a_policy_when_widening_then_it_is_refused
 
     assert "the rebuild would drop masking policy GUARD on column amount" in str(raised.value)
     assert "sqb build --full-refresh --select arrivals" in str(raised.value.help)
-    assert promoted == []
+    assert (promoted, len(copies)) == ([], test_case.expected_copies)
     assert connection.execute(
         "SELECT table_name, data_type FROM information_schema.columns ORDER BY 1"
     ).fetchall() == [("arrivals", "DECIMAL(2,1)")]

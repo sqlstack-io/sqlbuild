@@ -2761,11 +2761,9 @@ class DatabricksAdapter(
             cursor.close()
         return any(str(row[1]).lower() == "true" for row in rows)
 
-    def widened_rebuild_losses(
-        self, *, connection: Any, live: str, rebuilt: str
-    ) -> tuple[str, ...]:
-        """A clone cannot replace a table that has a column mask or row filter, and keeps none of
-        the live table's own properties; Unity Catalog tags stay with the table."""
+    def table_rebuild_losses(self, *, connection: Any, live: str) -> tuple[str, ...]:
+        """A clone cannot replace a table that has a column mask or row filter; Unity Catalog tags
+        stay with the table."""
 
         catalog: str | None
         schema: str
@@ -2786,6 +2784,16 @@ class DatabricksAdapter(
             connection=connection,
             sql=f"SELECT filter_name FROM {information_schema}.row_filters {where}",
         ).fetchall()
+        return (
+            *(f"column mask {row[1]} on column {row[0]}" for row in masks),
+            *(f"row filter {row[0]}" for row in filters),
+        )
+
+    def widened_rebuild_losses(
+        self, *, connection: Any, live: str, rebuilt: str
+    ) -> tuple[str, ...]:
+        """A clone keeps none of the live table's own properties."""
+
         properties: tuple[dict[str, str], ...] = tuple(
             {
                 str(row[0]): str(row[1])
@@ -2795,11 +2803,7 @@ class DatabricksAdapter(
             }
             for relation in (live, rebuilt)
         )
-        return (
-            *(f"column mask {row[1]} on column {row[0]}" for row in masks),
-            *(f"row filter {row[0]}" for row in filters),
-            *property_losses(live=properties[0], rebuilt=properties[1]),
-        )
+        return property_losses(live=properties[0], rebuilt=properties[1])
 
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str

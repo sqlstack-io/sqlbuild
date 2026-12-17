@@ -175,8 +175,9 @@ def test_given_live_delta_table_when_widening_rebuilds_it_then_names_what_the_cl
     adapter: DatabricksAdapter = DatabricksAdapter()
     monkeypatch.setattr(adapter, "execute", execute)
 
-    losses: tuple[str, ...] = adapter.widened_rebuild_losses(
-        connection=object(), live=test_case.live, rebuilt=rebuilt
+    losses: tuple[str, ...] = (
+        *adapter.table_rebuild_losses(connection=object(), live=test_case.live),
+        *adapter.widened_rebuild_losses(connection=object(), live=test_case.live, rebuilt=rebuilt),
     )
 
     assert (losses, executed[0]) == (test_case.expected_losses, test_case.expected_mask_sql)

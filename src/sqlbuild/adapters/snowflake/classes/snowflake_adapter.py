@@ -1518,13 +1518,10 @@ class SnowflakeAdapter(
             for stored, column in changes
         )
 
-    def widened_rebuild_losses(
-        self, *, connection: Any, live: str, rebuilt: str
-    ) -> tuple[str, ...]:
+    def table_rebuild_losses(self, *, connection: Any, live: str) -> tuple[str, ...]:
         """Policies and tags set on the table or its columns stay with it when a rebuild swaps it
         out; tags inherited from its schema or database apply to the rebuild too."""
 
-        del rebuilt
         ddl: object = self.execute(
             connection=connection, sql=f"SELECT GET_DDL('TABLE', {self._quote_sql_string(live)})"
         ).fetchone()[0]

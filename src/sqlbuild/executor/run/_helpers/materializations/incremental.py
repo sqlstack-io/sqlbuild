@@ -1111,6 +1111,13 @@ def _rebuild_widened(
         else adapter.render_identifier(c.name)
         for c in target_columns
     )
+    _refuse_rebuild_losses(
+        context=context,
+        columns=columns,
+        losses=adapter.table_rebuild_losses(
+            connection=context.connection, live=targets.target_qualified
+        ),
+    )
     create_intermediate_table(
         adapter=adapter,
         connection=context.connection,
@@ -1120,18 +1127,15 @@ def _rebuild_widened(
         statement_recorder=statement_recorder,
     )
     try:
-        losses: tuple[str, ...] = adapter.widened_rebuild_losses(
-            connection=context.connection,
-            live=targets.target_qualified,
-            rebuilt=targets.staging_qualified,
+        _refuse_rebuild_losses(
+            context=context,
+            columns=columns,
+            losses=adapter.widened_rebuild_losses(
+                connection=context.connection,
+                live=targets.target_qualified,
+                rebuilt=targets.staging_qualified,
+            ),
         )
-        if losses:
-            raise ExecutorInputError(
-                f"{_widening_subject(context=context, columns=columns)}, which rebuilds the "
-                f"table, and the rebuild would drop {'; '.join(losses)}",
-                code=RUN_SCHEMA_CHANGE_FAILED_CODE,
-                help=_widening_help(context=context),
-            )
         promote_relation_to_destination(
             adapter=adapter,
             connection=context.connection,
@@ -1155,6 +1159,23 @@ def _rebuild_widened(
         created=True,
         statement_recorder=statement_recorder,
     )
+
+
+def _refuse_rebuild_losses(
+    *,
+    context: ModelMaterializationContext,
+    columns: tuple[ColumnInfo, ...],
+    losses: tuple[str, ...],
+) -> None:
+    """Refuse a widening whose rebuild would drop `losses` from the live table."""
+
+    if losses:
+        raise ExecutorInputError(
+            f"{_widening_subject(context=context, columns=columns)}, which rebuilds the table, "
+            f"and the rebuild would drop {'; '.join(losses)}",
+            code=RUN_SCHEMA_CHANGE_FAILED_CODE,
+            help=_widening_help(context=context),
+        )
 
 
 def _discard_rebuilt_copy(

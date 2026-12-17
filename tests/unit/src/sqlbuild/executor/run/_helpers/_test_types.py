@@ -575,3 +575,13 @@ class WidenedRebuildFailureTestCase:
     description: str
     promotion_drops_live: bool
     expected_tables: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class WidenedRebuildLossTestCase:
+    """A loss read from the live table alone or from its copy, and whether a copy was made."""
+
+    description: str
+    live_losses: tuple[str, ...]
+    compared_losses: tuple[str, ...]
+    expected_copies: int
