@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from '$control/schema.d.ts';
-import { findNode, nodeDetailOf, nodeJobsOf, toCatalogNodes, toColumnLineage, toMicrobatchCoverage, toNodeRuns, toNodeStates } from './http-catalog';
+import { findNode, nodeDetailOf, nodeJobsOf, toCatalogNodes, toColumnLineage, toMicrobatchCoverage, toNodeRuns, toNodeState, toNodeStates } from './http-catalog';
 import { toCheck } from './http-checks';
 import type { NodeBuildCost } from './types/operate';
 import type { MigrationEvent } from './types/platform';
@@ -361,5 +361,14 @@ describe('node states mapping', () => {
 		const failed = { ...build, changed: [], downstream: [], failing: 'Model orders cannot plan a full rebuild' };
 		expect(toNodeStates({ ...record, changed_build: failed }).changedBuild?.failing).toBe('Model orders cannot plan a full rebuild');
 		expect(toNodeStates(record).changedBuild).toBeNull();
+	});
+
+	it('names the scheduler run and job of the attempt that made the last build, and none for a build it did not make', () => {
+		const last_build = { observed_at: '2026-11-07T06:00:00Z', run_id: 'sqb-run-1', version_hash: 'v1' };
+		const built = (status: string, at: string) => toNodeState({ definition_changed: false, checks: { total: 0, passing: 0, warning: 0, failing: 0 }, last_build, last_outcome: { status, at, run_id: 'run-9', job_key: 'nightly' } }).lastBuild;
+		expect(built('success', '2026-11-07T06:00:05Z')).toMatchObject({ fingerprintRunId: 'sqb-run-1', runId: 'run-9', jobKey: 'nightly' });
+		// A failed attempt built nothing, and an attempt older than the build is not the one that made it.
+		expect(built('failed', '2026-11-07T07:00:00Z')).toMatchObject({ runId: null, jobKey: null });
+		expect(built('success', '2026-11-07T05:00:00Z')).toMatchObject({ runId: null, jobKey: null });
 	});
 });

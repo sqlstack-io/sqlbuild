@@ -2608,6 +2608,8 @@ export interface components {
         CatalogNodeOutcome: {
             /** Format: date-time */
             at: string;
+            /** @description The job the scheduler run ran; null for a run of no job and a build outside the scheduler. */
+            job_key?: string | null;
             /** Format: uuid */
             run_id?: string | null;
             status: string;

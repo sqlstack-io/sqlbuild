@@ -327,7 +327,7 @@ pub(crate) async fn node_status_reads(
     );
     assert_eq!(
         orders["last_outcome"],
-        json!({"status": "success", "at": changed.records[0]["ts"], "run_id": null}),
+        json!({"status": "success", "at": changed.records[0]["ts"], "run_id": null, "job_key": null}),
         "a build outside the scheduler is a success"
     );
     assert_eq!(
@@ -579,7 +579,7 @@ async fn assert_seeks_latest_build(
     transaction
 }
 
-/// A failed scheduler attempt replaces the outcome only when it ended after the newest build, and stays after quicker runs.
+/// A failed scheduler attempt replaces the outcome, with its run's job, only when it ended after the newest build, and stays after quicker runs.
 async fn listing_reports_scheduler_attempts(
     store: &ControlStore,
     credentials: (&AuditContext, Uuid),
@@ -605,13 +605,13 @@ async fn listing_reports_scheduler_attempts(
         (
             0x0f01,
             built_at - chrono::Duration::hours(1),
-            json!({"status": "success", "at": built_at, "run_id": null}),
+            json!({"status": "success", "at": built_at, "run_id": null, "job_key": null}),
         ),
         (
             0x0f02,
             built_at + chrono::Duration::hours(1),
             json!({"status": "failed", "at": built_at + chrono::Duration::hours(1),
-                "run_id": Uuid::from_u128(0x0f02)}),
+                "run_id": Uuid::from_u128(0x0f02), "job_key": "nightly_orders"}),
         ),
     ] {
         let run = request((location, snapshot_id), id, 0, &["model:orders"]);
@@ -631,7 +631,7 @@ async fn listing_reports_scheduler_attempts(
         .expect("finish attempt");
         let (transaction, _) = query(
             transaction,
-            "UPDATE sqb_runs SET status='failed' WHERE run_id=$1",
+            "UPDATE sqb_runs SET status='failed',job_key='nightly_orders' WHERE run_id=$1",
             vec![Parameter::Id(run.run_id)],
         )
         .await
@@ -650,7 +650,7 @@ async fn listing_reports_scheduler_attempts(
     assert_eq!(
         outcome().await,
         json!({"status": "failed", "at": built_at + chrono::Duration::hours(1),
-            "run_id": Uuid::from_u128(0x0f02)}),
+            "run_id": Uuid::from_u128(0x0f02), "job_key": "nightly_orders"}),
         "a failure stays reported after more than 25 newer runs"
     );
 }
