@@ -31,7 +31,7 @@
 	import { shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import { VERBS } from '$lib/run/command-table';
-	import { commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, PLAIN_WINDOW_FLAGS, settledJobCommand, shellQuote, windowOf, withVerb } from '$lib/run/command';
+	import { commandJob, commandTokens, isJobClone, jobBuildTokens, jobCommandTokens, jobRunProblem, parseCommand, PLAIN_WINDOW_FLAGS, rangeProblem, settledJobCommand, shellQuote, windowOf, withVerb } from '$lib/run/command';
 	import { applyItem, assist, refusedRange, spans, type Item } from '$lib/run/assist';
 	import { refusalOf, type Refusal } from '$lib/run/refusal';
 	import AssistList from '$lib/run/assist/list.svelte';
@@ -189,7 +189,9 @@
 	const cursorType = $derived(namedDetail?.cursorType ?? null);
 	/** Checked once the job's detail is in, so a plain pair isn't refused for want of its cursor type; if the detail fails, a plain pair can't be typed, so that failure holds Run. */
 	const plainWindow = $derived(PLAIN_WINDOW_FLAGS.some((f) => f in parts.flags));
-	const jobProblem = $derived(jobRun ? (namedDetail ? jobRunProblem(parts, cursorType) : jobDetail.error ? (plainWindow ? jobDetail.error : jobRunProblem(parts)) : null) : null);
+	/** A range that builds nothing, as `sqb` refuses it: refused here, on its end flag, before anything is checked or planned. */
+	const rangeRefused = $derived(rangeProblem(parts));
+	const jobProblem = $derived((jobRun ? (namedDetail ? jobRunProblem(parts, cursorType) : jobDetail.error ? (plainWindow ? jobDetail.error : jobRunProblem(parts)) : null) : null) ?? rangeRefused?.text ?? null);
 	/** The server refuses to narrow a job group, so Run stays off and says why; picking one of its jobs offers that job's own command. */
 	const request = $derived<AdhocRunRequest>({ command: jobRun ? jobBuildTokens(jobRun.job, jobRun.narrowing, jobRun.jobGroup) : commandTokens(planText), priority: 0 });
 	const requestKey = $derived(JSON.stringify(request));
@@ -256,6 +258,8 @@
 		const scope = app.scope;
 		if (!scope || jobWork || kindPending || blank) return;
 		const mine = ++seq;
+		// The page already says why this range builds nothing, and the server would only say it again; with no check, no plan is asked for.
+		if (rangeRefused) return void (checking = false);
 		checking = true;
 		const timer = setTimeout(async () => {
 			try {
@@ -609,7 +613,17 @@
 		acIndex = i;
 		acMoved = true;
 	}
+	/** The focus left the date list's calendar for somewhere other than the command box, as a blur of the box would. */
+	function calendarLeft(to: EventTarget | null) {
+		// Leaving the window keeps the list, as leaving it from the command box does.
+		if (to === cmdEl || !document.hasFocus()) return;
+		cmdFocused = false;
+		overWord = false;
+		settle();
+		acOpen = false;
+	}
 
+	let datesList = $state<ReturnType<typeof AssistDates>>();
 	function onKeydown(e: KeyboardEvent) {
 		const items = assisted?.items ?? [];
 		const open = acOpen && items.length > 0;
@@ -621,6 +635,13 @@
 		if (e.key === 'Enter' && !open) {
 			settle();
 			if (wholeAsk) wholeOk = true;
+		}
+		// Beside a calendar, Down from the last row, or with no row to move to, goes into it: on the day already typed
+		// for that end, or yesterday when none is.
+		if (e.key === 'ArrowDown' && acOpen && assisted?.dates && (!items.length || assistIndex === items.length - 1) && datesList) {
+			e.preventDefault();
+			void datesList.enterCalendar();
+			return;
 		}
 		if (!open) return;
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -636,6 +657,7 @@
 			pick(items[0]);
 		} else if (e.key === 'Enter') {
 			settle();
+			if (assisted?.done) acOpen = false;
 		}
 	}
 
@@ -728,6 +750,10 @@
 	const refusal = $derived.by((): Refusal | null => {
 		if (!problem) return null;
 		if (strayVerb && !jobRun) return { text: `No command \`sqb ${strayVerb.value}\` here`, code: null, word: { start: strayVerb.start, end: strayVerb.end }, full: null };
+		if (rangeRefused && problem === rangeRefused.text) {
+			const flag = spans(cmd).findLast((s) => s.value === rangeRefused.flag);
+			return { text: rangeRefused.text, code: null, word: flag ? { start: flag.start, end: flag.end } : null, full: null };
+		}
 		return refusalOf(shownError(problem) ?? problem, refusedWord, refusedWord ? cmd.slice(refusedWord.start, refusedWord.end) : undefined);
 	});
 	/** When a refusal shows. Nothing is judged at once; the word still being typed is judged last. */
@@ -927,7 +953,9 @@
 				onkeyup={(e) => ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) && ((typingHere = false), track())}
 				onkeydown={onKeydown}
 				onfocus={() => (cmdFocused = true)}
-				onblur={() => {
+				onblur={(e) => {
+					// In the date list's calendar the focus still stands for the command; `calendarLeft` ends that.
+					if (e.relatedTarget instanceof HTMLElement && e.relatedTarget.closest('[data-testid=assist-dates]')) return;
 					cmdFocused = false;
 					overWord = false;
 					settle();
@@ -951,7 +979,7 @@
 				{#if assisted.kind === 'var-name' || assisted.kind === 'var-value'}
 					<AssistDetail result={assisted} index={assistIndex} target={app.target?.name ?? ''} room={lineWidth} onpick={pick} onhover={hover} />
 				{:else if assisted.kind === 'date' && assisted.dates}
-					<AssistDates result={assisted} index={assistIndex} target={app.target?.name ?? ''} room={lineWidth} moved={acMoved} onpick={pick} onhover={hover} />
+					<AssistDates bind:this={datesList} result={assisted} index={assistIndex} target={app.target?.name ?? ''} room={lineWidth} moved={acMoved} onpick={pick} onhover={hover} onreturn={() => document.activeElement !== cmdEl && cmdEl?.focus()} onleave={calendarLeft} />
 				{:else}
 					<AssistList result={assisted} index={assistIndex} target={app.target?.name ?? ''} room={lineWidth} onpick={pick} onhover={hover} />
 				{/if}
@@ -1351,6 +1379,10 @@
 		gap: 6px;
 		color: color-mix(in srgb, var(--sb-error) 82%, var(--foreground));
 		font-size: 12px;
+	}
+	/* The icon keeps its width beside a message of any length. */
+	.run-why :global(svg) {
+		flex: none;
 	}
 	.no-plan {
 		display: flex;

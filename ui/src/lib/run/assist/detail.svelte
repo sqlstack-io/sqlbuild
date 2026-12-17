@@ -9,7 +9,10 @@
 	import Foot from './foot.svelte';
 	import Head from './head.svelte';
 
-	/** `room` is the command line's width: narrower than the list, the list hangs from its right edge instead. */
+	/**
+	 * `room` is the command line's width. Narrower than the list, the list takes the command box's width; narrower
+	 * than its two columns, the details go under the variables.
+	 */
 	let { result, index, target, room, onpick, onhover }: { result: Assist; index: number; target: string; room: number; onpick: (item: Item) => void; onhover: (index: number) => void } = $props();
 
 	/** What the pane describes: the variable while its value is typed, else the highlighted row. */
@@ -23,7 +26,7 @@
 	const fragment = $derived(result.typed.toLowerCase());
 </script>
 
-<div class="ac" class:right={room < 780} role="listbox" aria-label={result.title} tabindex="-1" data-testid="assist-detail" onmousedown={(e) => e.preventDefault()} {@attach withinWindow}>
+<div class="ac" class:fit={room < 780} class:stack={room < 600} role="listbox" aria-label={result.title} tabindex="-1" data-testid="assist-detail" onmousedown={(e) => e.preventDefault()} {@attach withinWindow}>
 	<Head {result} />
 	<div class="body">
 		<div class="rows" bind:this={rowsEl}>
@@ -79,9 +82,11 @@
 		max-height: var(--assist-room, none);
 		flex-direction: column;
 	}
-	.ac.right {
+	.ac.fit {
 		right: -1px;
-		left: auto;
+		left: -1px;
+		width: auto;
+		max-width: none;
 	}
 	.body {
 		display: grid;
@@ -189,35 +194,26 @@
 		color: var(--sb-text-faint);
 		font-size: 11px;
 	}
-	/* Phones: the list takes the command box's width, and the details go under the variables, each scrolling on its own. */
-	@media (max-width: 767px) {
-		.ac,
-		.ac.right {
-			right: -1px;
-			left: -1px;
-			width: auto;
-			max-width: none;
-		}
-		.body {
-			display: flex;
-			min-height: 0;
-			flex-direction: column;
-		}
-		/* The variables show whole where the screen has room; the details give way first, scrolling down to a few lines. */
-		.rows {
-			max-height: none;
-			min-height: 72px;
-			flex: 0 1 auto;
-			border-right: 0;
-			border-bottom: 1px solid var(--border);
-		}
-		.pane {
-			min-height: 112px;
-			flex: 0 1000 auto;
-		}
-		dl {
-			grid-template-columns: 84px minmax(0, 1fr);
-		}
+	/* Too narrow for two columns, as on a phone: the details go under the variables, each scrolling on its own. */
+	.stack .body {
+		display: flex;
+		min-height: 0;
+		flex-direction: column;
+	}
+	/* The variables show whole where the screen has room; the details give way first, scrolling down to a few lines. */
+	.stack .rows {
+		max-height: none;
+		min-height: 72px;
+		flex: 0 1 auto;
+		border-right: 0;
+		border-bottom: 1px solid var(--border);
+	}
+	.stack .pane {
+		min-height: 112px;
+		flex: 0 1000 auto;
+	}
+	.stack dl {
+		grid-template-columns: 84px minmax(0, 1fr);
 	}
 	/* Touch: rows tall enough to tap. */
 	@media (pointer: coarse) {

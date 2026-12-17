@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EffectiveWarehouse, SelectionVariable, SelectionVocabulary, SnapshotNode } from '$lib/api';
 import { applyItem, assist, dayItem, refusedRange, type AssistData } from './assist';
-import { dateRows, numberText } from './dates';
+import { dateRows, numberText, windowText } from './dates';
 
 const node = (key: string, kind: SnapshotNode['kind']): SnapshotNode => ({ key, kind, group: '', tags: [], path: '', cursor: null, upstream: [] });
 const entries = (...pairs: [string, number][]) => pairs.map(([value, count]) => ({ value, count }));
@@ -194,7 +194,12 @@ describe('the days for a date range', () => {
 		const end = days('sqb build --start-cursor-ts 2026-12-10T00:00:00Z --end-cursor-ts 2026-12-1')!;
 		expect(end.items.map((i) => i.day)).toEqual(['2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15']);
 		expect(days('sqb build --start-cursor-ts 2026-12-10T00:00:00Z --end-cursor-ts 2026-12-0')!.miss).toBe('`2026-12-0` is before the start, 10 Dec');
-		expect(days('sqb build --end-cursor-ts 2026-12-16')!.miss).toBe("`2026-12-16` isn't over yet. A range ends with yesterday");
+		// A day not over yet is left as typed, to plan as sqb plans it: the usual days are listed, none suggested.
+		const later = days('sqb build --end-cursor-ts 2026-12-16')!;
+		expect([later.miss, later.unsure, later.items[0]?.day]).toEqual([null, true, '2026-12-15']);
+		expect(days('sqb build --start-cursor-ts 2027-01')!.dates?.typedDay).toBe('2027-01-01');
+		// A whole day not over yet is finished as typed, so it plans; part of one is still being typed.
+		expect([later.finished, days('sqb build --start-cursor-ts 2027-01-05')!.finished, days('sqb build --start-cursor-ts 2027-01')!.finished]).toEqual([true, true, false]);
 		const picked = dayItem(end, '2026-12-12');
 		expect(picked.insert).toBe('2026-12-13T00:00:00Z');
 		expect(picked.facts[1].text).toBe('3 days from 10 Dec');
@@ -218,14 +223,36 @@ describe('the days for a date range', () => {
 
 	it('says a whole-number cursor range in words, and nothing for a value that isn\'t one', () => {
 		expect([numberText('1200', 1300), numberText(1200, undefined), numberText(undefined, '1300')]).toEqual(['1200 – 1300', 'from 1200', 'up to 1300']);
+		// An integer end includes its value, so a range of one is the value alone.
+		expect(numberText('1200', 1200)).toBe('1200');
 		expect([numberText('12x', '1300'), numberText(undefined, undefined), numberText('2026-12-01T00:00:00Z', null)]).toEqual([null, null, null]);
+		// RFC 3339 takes a lower-case `t` and `z`, and so does the chip.
+		expect(windowText('2026-12-01t00:00:00z', undefined, '2026-12-16')).toBe('from 1 Dec');
+		// A date end includes its day; a midnight end stops before it.
+		expect(windowText('2026-12-10', '2026-12-10', '2026-12-16')).toBe('Thu 10 Dec · 1 day');
+		expect(windowText('2026-12-10T00:00:00Z', '2026-12-12', '2026-12-16')).toBe('10 Dec – 12 Dec · 3 days');
+		expect(windowText('2026-12-10', '2026-12-12T00:00:00Z', '2026-12-16')).toBe('10 Dec – 11 Dec · 2 days');
+	});
+
+	it('says which day the value already typed means, where the calendar’s keys start', () => {
+		const typed = (text: string) => days(text)?.dates?.typedDay;
+		// An end's midnight is the cutoff, so it means the day before; a start's means its own day.
+		expect(typed('sqb build --select orders --start-cursor-ts 2026-11-01T00:00:00Z --end-cursor-ts 2026-11-21T00:00:00Z')).toBe('2026-11-20');
+		expect(typed('sqb build --select orders --start-cursor-ts 2026-11-21T00:00:00Z')).toBe('2026-11-21');
+		expect(typed('sqb build --select orders --start-cursor-ts 2026-11-21T06:30:00Z')).toBe('2026-11-21');
+		expect(typed('sqb build --select orders --start-cursor-ts 2026-11-20')).toBe('2026-11-20');
+		// A month means yesterday when yesterday is in it, else its first day, with part of a day after it too.
+		expect(typed('sqb build --select orders --start-cursor-ts 2026-11')).toBe('2026-11-01');
+		expect(typed('sqb build --select orders --start-cursor-ts 2026-11-2')).toBe('2026-11-01');
+		expect(typed('sqb build --select orders --start-cursor-ts 2026-12')).toBe('2026-12-15');
+		expect(typed('sqb build --select orders --start-cursor-ts ')).toBeNull();
 	});
 
 	it('counts days from the other end, and back from today for a first day', () => {
 		const today = '2026-12-16';
 		expect(dateRows({ side: 'end', query: '14d', other: '2026-11-20', today }).rows.map((r) => r.day)).toEqual(['2026-12-03']);
 		expect(dateRows({ side: 'start', query: '-14', other: null, today }).rows.map((r) => r.day)).toEqual(['2026-12-02']);
-		expect(dateRows({ side: 'start', query: '2026-12-20', other: null, today }).miss).toBe('`2026-12-20` is in the future. A range ends with yesterday');
+		expect(dateRows({ side: 'start', query: '2026-12-20', other: null, today })).toMatchObject({ miss: null, later: true });
 		expect(dateRows({ side: 'start', query: '2026-12-12', other: '2026-12-08', today }).miss).toBe('`2026-12-12` is after the end, 8 Dec');
 	});
 });

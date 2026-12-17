@@ -479,7 +479,9 @@ export class MockApiClient implements ApiClient {
 
 	async listSnapshotNodes(scope: Scope): Promise<SnapshotNode[]> {
 		this.#location(scope);
-		return this.#operate.listSnapshotNodes(scope);
+		// A test can give some nodes integer cursors, which the mock's catalog doesn't have.
+		const integer = (globalThis as { __sqbIntegerCursors?: string[] }).__sqbIntegerCursors ?? [];
+		return (await this.#operate.listSnapshotNodes(scope)).map((n) => (integer.includes(n.key) ? { ...n, cursor: 'integer' as const } : n));
 	}
 
 	async evaluateSelection(scope: Scope, request: SelectionRequest): Promise<SelectionEvaluation> {
@@ -499,6 +501,7 @@ export class MockApiClient implements ApiClient {
 
 	async checkAdhocRun(scope: Scope, request: AdhocRunRequest): Promise<AdhocRunCheck> {
 		this.#location(scope);
+		await (globalThis as { __sqbHoldCheck?: Promise<void> }).__sqbHoldCheck;
 		// A recorded command selects the recorded project's models, which the mock's catalog doesn't have.
 		const models = recordedPlan(request.command)?.warnings.map((w) => w.model_name);
 		if (models) return { ...(await this.#operate.checkAdhocRun(scope, { ...request, command: ['build'] })), selection: models, writeSet: models };
