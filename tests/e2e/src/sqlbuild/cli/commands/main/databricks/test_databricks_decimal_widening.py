@@ -152,6 +152,7 @@ _GOVERNED_MODEL: str = (
                 "sqb build --full-refresh --select arrivals",
             ),
             expected_type="decimal(2,1)",
+            expected_tags=(),
         ),
         DatabricksWideningGovernanceE2ETestCase(
             description="a column mask or row filter refuses the rebuild and names each one",
@@ -170,6 +171,7 @@ _GOVERNED_MODEL: str = (
                 "sqb build --full-refresh --select arrivals",
             ),
             expected_type="decimal(2,1)",
+            expected_tags=(),
         ),
         DatabricksWideningGovernanceE2ETestCase(
             description="declared table properties and Unity Catalog tags stay, so it rebuilds",
@@ -181,6 +183,7 @@ _GOVERNED_MODEL: str = (
             expected_return_code=0,
             expected_fragments=("Completed successfully",),
             expected_type="decimal(4,2)",
+            expected_tags=(("domain", "sales"), ("pii", "amount")),
         ),
     ],
     ids=lambda case: case.description,
@@ -228,6 +231,18 @@ def test_given_governed_delta_table_when_a_widening_needs_a_rebuild_then_it_neve
             schema_name=schema_name, sql=f"DESCRIBE TABLE {table}"
         )
         assert ("amount", test_case.expected_type) in {row[:2] for row in described}
+        where: str = f"WHERE schema_name = '{schema_name}' AND table_name = 'arrivals'"
+        assert (
+            fetch_databricks_rows(
+                schema_name=schema_name,
+                sql=(
+                    f"SELECT tag_name, tag_value FROM information_schema.table_tags {where} "
+                    "UNION ALL SELECT tag_name, tag_value FROM information_schema.column_tags "
+                    f"{where} ORDER BY 1"
+                ),
+            )
+            == test_case.expected_tags
+        )
         assert "arrivals__staging" not in {
             str(row[1])
             for row in fetch_databricks_rows(

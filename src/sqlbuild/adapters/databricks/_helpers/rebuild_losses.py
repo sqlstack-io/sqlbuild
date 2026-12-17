@@ -5,8 +5,6 @@ from __future__ import annotations
 
 _MANAGED_PROPERTY_PREFIXES: tuple[str, ...] = (
     "delta.feature.",
-    "delta.checkpoint",
-    "delta.parquet.",
     "delta.rowTracking.",
     "delta.inCommitTimestamp",
     "io.unitycatalog.",
@@ -15,11 +13,10 @@ _MANAGED_PROPERTIES: frozenset[str] = frozenset(
     {
         "delta.minReaderVersion",
         "delta.minWriterVersion",
-        "delta.enableRowTracking",
-        "delta.enableInCommitTimestamps",
         "delta.columnMapping.maxColumnId",
         "delta.lastCommitTimestamp",
         "delta.lastUpdateVersion",
+        "delta.parquet.format.version.afe.internal",
         "clusterByAuto",
         "clusteringColumns",
     }
@@ -28,7 +25,7 @@ _MANAGED_PROPERTIES: frozenset[str] = frozenset(
 
 def property_losses(*, live: dict[str, str], rebuilt: dict[str, str]) -> tuple[str, ...]:
     """Each property set on the live table that the copy lacks or sets differently, skipping the
-    ones Delta and Unity Catalog manage for every new table."""
+    ones Delta and Unity Catalog write with a value of their own for each table."""
 
     return tuple(
         f"table property '{name}' = '{value}'"

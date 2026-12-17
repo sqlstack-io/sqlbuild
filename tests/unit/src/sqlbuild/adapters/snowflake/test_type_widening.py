@@ -72,6 +72,14 @@ def test_given_snowflake_number_when_widening_then_only_a_same_scale_change_alte
             ),
         ),
         SnowflakeRebuildLossesTestCase(
+            description="a policy kind beyond access control, such as storage lifecycle, is named",
+            ddl=(
+                "create or replace TABLE ARRIVALS (\n\tCREATED_AT TIMESTAMP_NTZ(9)\n"
+                ") WITH STORAGE LIFECYCLE POLICY DB.GOV.EXPIRE_OLD ON (CREATED_AT)\n;"
+            ),
+            expected_losses=("storage lifecycle policy DB.GOV.EXPIRE_OLD",),
+        ),
+        SnowflakeRebuildLossesTestCase(
             description="policies and tags the role cannot see are still reported",
             ddl=(
                 "create or replace TABLE ARRIVALS (\n"

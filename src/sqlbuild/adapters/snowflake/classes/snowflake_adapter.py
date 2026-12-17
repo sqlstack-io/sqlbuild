@@ -1526,7 +1526,7 @@ class SnowflakeAdapter(
 
         del rebuilt
         ddl: object = self.execute(
-            connection=connection, sql=f"SELECT GET_DDL('TABLE', '{live.replace("'", "''")}')"
+            connection=connection, sql=f"SELECT GET_DDL('TABLE', {self._quote_sql_string(live)})"
         ).fetchone()[0]
         return ddl_attachments(str(ddl))
 

@@ -120,6 +120,29 @@ _MANAGED: list[tuple[str, str]] = [
             expected_mask_sql=_MASK_SQL,
         ),
         DatabricksRebuildLossesTestCase(
+            description="storage settings a user chose are named when the copy differs",
+            live="`main`.`mart`.`orders`",
+            masks=[],
+            filters=[],
+            live_properties=[
+                ("delta.parquet.compression.codec", "gzip"),
+                ("delta.checkpointRetentionDuration", "interval 7 days"),
+                ("delta.enableRowTracking", "false"),
+                ("delta.checkpoint.writeStatsAsStruct", "true"),
+            ],
+            rebuilt_properties=[
+                ("delta.parquet.compression.codec", "zstd"),
+                ("delta.enableRowTracking", "true"),
+                ("delta.checkpoint.writeStatsAsStruct", "true"),
+            ],
+            expected_losses=(
+                "table property 'delta.checkpointRetentionDuration' = 'interval 7 days'",
+                "table property 'delta.enableRowTracking' = 'false'",
+                "table property 'delta.parquet.compression.codec' = 'gzip'",
+            ),
+            expected_mask_sql=_MASK_SQL,
+        ),
+        DatabricksRebuildLossesTestCase(
             description="a two-part name reads the current catalog",
             live="`mart`.`orders`",
             masks=[],

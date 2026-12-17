@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import re
 
-_POLICY: re.Pattern[str] = re.compile(
-    r"WITH (MASKING|ROW ACCESS|PROJECTION|AGGREGATION|JOIN) POLICY (\S+?)(?=[\s,;)]|$)"
-)
+_POLICY: re.Pattern[str] = re.compile(r"WITH ([A-Z]+(?: [A-Z]+)*?) POLICY (\S+?)(?=[\s,;)]|$)")
 _TAG: re.Pattern[str] = re.compile(r"WITH TAG \(((?:[^)']|'(?:[^']|'')*')*)\)")
 _HIDDEN_POLICY: str = "#unknown_policy"
 _HIDDEN_TAG: str = "#UNKNOWN_TAG"

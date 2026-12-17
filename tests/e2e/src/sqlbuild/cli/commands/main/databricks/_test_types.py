@@ -157,3 +157,4 @@ class DatabricksWideningGovernanceE2ETestCase:
     expected_return_code: int
     expected_fragments: tuple[str, ...]
     expected_type: str
+    expected_tags: tuple[tuple[object, ...], ...]

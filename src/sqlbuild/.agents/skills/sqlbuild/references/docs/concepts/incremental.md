@@ -348,17 +348,18 @@ it holds both. A column stored as `DECIMAL(10,2)` that receives `DECIMAL(9,4)` v
 | Snowflake | `ALTER` in place when the scale stays the same; otherwise the table is rebuilt |
 | Databricks | `ALTER` in place when the table sets `delta.enableTypeWidening`; otherwise the table is rebuilt |
 | ClickHouse | `ALTER` in place; fails when the table's sorting, primary, partition or sampling key uses the column |
-| SQL Server | `ALTER` in place; fails when an index, user statistics, a computed column or a schema-bound object uses the column |
+| SQL Server | `ALTER` in place; fails when an index other than a clustered columnstore index, user statistics, a computed column or a schema-bound object uses the column |
 | Other warehouses | `ALTER` in place |
 
-A rebuild copies the table with the wider column and replaces it, keeping the grants, owner and
-comments listed in [Access on rebuilt tables](models/materializations.md#access-on-rebuilt-tables).
+A rebuild copies the table with the wider column and replaces it the way a table build does, so the
+table keeps its grants, owner and comments; see
+[Access on rebuilt tables](models/materializations.md#access-on-rebuilt-tables).
 When the rebuild would drop something in the middle column below, the build fails with `R003`
 before it replaces the table, and names each one:
 
 | Warehouse | What refuses a rebuild | What a rebuild keeps |
 | --- | --- | --- |
-| Snowflake | Masking, row access, projection, aggregation and join policies, and tags set on the table or its columns | Tags inherited from the schema or database |
+| Snowflake | Any policy, such as a masking, row access or storage lifecycle policy, and tags set on the table or its columns | Tags inherited from the schema or database |
 | Databricks | Column masks, row filters, and table properties the model doesn't declare | Unity Catalog tags, and properties the model declares |
 
 To get past an `R003` widening error, cast the column in the model to the type it should store, or
