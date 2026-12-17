@@ -2763,9 +2763,12 @@ class SqlServerAdapter(
     def render_source_expression_cast(
         self, *, expression: str, target_type: str, alias: str
     ) -> str:
-        """Render a generic cast projection for source expression type enforcement."""
+        """Keep bare text comparable and avoid SQL Server's default CAST length."""
 
-        return f"CAST({expression} AS {target_type}) AS {alias}"
+        cast_type: str = stored_declared_type(
+            declared=target_type, bare_text_type=self.stored_bare_text_type, stored=None
+        )
+        return f"CAST({expression} AS {cast_type}) AS {alias}"
 
     def render_source_expression_cast_subquery(
         self, *, source_relation: str, projections: tuple[str, ...]
