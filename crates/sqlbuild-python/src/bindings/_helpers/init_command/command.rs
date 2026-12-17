@@ -15,9 +15,8 @@ use sqlbuild_core::init_command::main::init_project_toml::init_project_toml;
 use sqlbuild_core::init_command::main::render_init_summary::render_init_summary;
 
 use crate::bindings::_helpers::init_command::scaffold::scaffold_blank_project;
-use crate::bindings::_helpers::workspace_commands::commands::update_sqlbuild_skills;
+use crate::bindings::_helpers::workspace_commands::commands::{install, skill_request};
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
@@ -50,7 +49,7 @@ pub(crate) fn run_init_command(
         init_project_name(&native_field(&base_dir, "name")?.extract::<String>()?);
     let base_path: PathBuf = base_dir.extract()?;
     scaffold_blank_project(py, &base_path, &init_project_toml(&project_name))?;
-    update_sqlbuild_skills(py, Some(keywords(py, &[("project_dir", base_dir)])?))?;
+    install(py, &skill_request(py, base_path.clone())?)?;
     let style: CliStyle = CliStyle {
         use_color: stdout_supports_color(py)?,
     };

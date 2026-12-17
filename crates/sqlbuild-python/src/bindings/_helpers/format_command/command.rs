@@ -4,11 +4,8 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use pyo3::exceptions::PyException;
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyString};
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::format_command::main::render_format_status::render_format_status;
 use sqlbuild_core::format_command::main::render_lint_json::render_lint_json;
@@ -283,8 +280,6 @@ fn run_command(
 }
 
 /// Run one `sqb format` invocation.
-#[pyfunction]
-#[pyo3(signature = (**options))]
 pub(crate) fn run_format_command<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
@@ -327,9 +322,4 @@ pub(crate) fn run_format_command<'py>(
     let select: Vec<String> = string_tuple(&arguments.value("select")?)?;
     let exclude: Vec<String> = string_tuple(&arguments.value("exclude")?)?;
     run_command(py, &project_dir, (&select, &exclude), &flags)
-}
-
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_format_command, module)?)?;
-    Ok(())
 }

@@ -86,11 +86,11 @@ fn current_dir(py: Python<'_>) -> PyResult<PathBuf> {
         .extract()
 }
 
-fn install(py: Python<'_>, request: &SkillInstallRequest) -> PyResult<Vec<PathBuf>> {
+pub(crate) fn install(py: Python<'_>, request: &SkillInstallRequest) -> PyResult<Vec<PathBuf>> {
     install_skills(request).map_err(|error| raised(py, error))
 }
 
-fn skill_request(py: Python<'_>, project_dir: PathBuf) -> PyResult<SkillInstallRequest> {
+pub(crate) fn skill_request(py: Python<'_>, project_dir: PathBuf) -> PyResult<SkillInstallRequest> {
     Ok(SkillInstallRequest {
         project_dir,
         skills_root: package_dir(py)?.join(SKILLS_DIRECTORY),
@@ -149,8 +149,6 @@ fn load_packaged_skill_files(py: Python<'_>) -> PyResult<BTreeMap<String, String
 }
 
 /// `sqb skills`: install or update SQLBuild skill files.
-#[pyfunction]
-#[pyo3(signature = (**options))]
 pub(crate) fn run_skills_command(
     py: Python<'_>,
     options: Option<Bound<'_, PyDict>>,
@@ -218,6 +216,5 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(update_sqlbuild_skills, module)?)?;
     module.add_function(wrap_pyfunction!(maintain_sqlbuild_skills, module)?)?;
     module.add_function(wrap_pyfunction!(load_packaged_skill_files, module)?)?;
-    module.add_function(wrap_pyfunction!(run_skills_command, module)?)?;
     module.add_function(wrap_pyfunction!(run_playground_command, module)?)
 }

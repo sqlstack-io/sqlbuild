@@ -326,8 +326,6 @@ fn render(
 }
 
 /// Execute ad hoc SQL against the active project connection.
-#[pyfunction]
-#[pyo3(signature = (**options))]
 pub(crate) fn run_query_command(
     py: Python<'_>,
     options: Option<Bound<'_, PyDict>>,
@@ -351,11 +349,29 @@ pub(crate) fn run_query_command(
     } else {
         Some(DEFAULT_LIMIT)
     };
-    let sql: Bound<'_, PyAny> = query_sql(
-        py,
-        Some(arguments.value("sql")?),
-        Some(arguments.value("query_file")?),
-    )?;
+    execute_query(
+        &arguments.value("project_dir")?,
+        (&arguments.value("sql")?, &arguments.value("query_file")?),
+        &arguments.value("selected_target")?,
+        (output_format.as_deref(), limit),
+    )
+}
+
+/// Python entry for `run_query_command`.
+#[pyfunction]
+#[pyo3(name = "run_query_command", signature = (**options))]
+fn run_query_command_keywords(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> PyResult<i32> {
+    run_query_command(py, options)
+}
+/// Run `sql`, or the SQL in `query_file`, and print the rendered result.
+pub(crate) fn execute_query(
+    project_dir: &Bound<'_, PyAny>,
+    (sql, query_file): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
+    selected_target: &Bound<'_, PyAny>,
+    (output_format, limit): (Option<&str>, Option<i64>),
+) -> PyResult<i32> {
+    let py: Python<'_> = project_dir.py();
+    let sql: Bound<'_, PyAny> = query_sql(py, Some(sql.clone()), Some(query_file.clone()))?;
     if limit.is_some_and(|limit| limit < 0) {
         return Err(user_error(
             py,
@@ -364,18 +380,10 @@ pub(crate) fn run_query_command(
             Some("pass a non-negative integer or use --no-limit"),
         ));
     }
-    let project: ProjectAdapter<'_> = project_adapter(
-        py,
-        Some(arguments.value("project_dir")?),
-        ProjectInputs::Configuration,
-    )?;
-    let result: Bound<'_, PyAny> = run_sql(
-        &project,
-        Some(arguments.value("selected_target")?),
-        sql,
-        limit,
-    )?;
-    let rendered: String = render(&result, output_format.as_deref(), limit)?;
+    let project: ProjectAdapter<'_> =
+        project_adapter(py, Some(project_dir.clone()), ProjectInputs::Configuration)?;
+    let result: Bound<'_, PyAny> = run_sql(&project, Some(selected_target.clone()), sql, limit)?;
+    let rendered: String = render(&result, output_format, limit)?;
     let stdout: Bound<'_, PyAny> = py.import("sys")?.getattr("stdout")?;
     stdout.call_method1("write", (PyString::new(py, &rendered),))?;
     stdout.call_method0("flush")?;
@@ -394,7 +402,7 @@ fn render_query_result(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_query_command, module)?)?;
+    module.add_function(wrap_pyfunction!(run_query_command_keywords, module)?)?;
     module.add_function(wrap_pyfunction!(render_query_result, module)?)?;
     Ok(())
 }

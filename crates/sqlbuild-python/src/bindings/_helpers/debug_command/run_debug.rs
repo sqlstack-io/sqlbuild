@@ -465,15 +465,45 @@ fn build_report(
 }
 
 /// `sqb debug`: validate project config and the active connection; `1` when a check failed.
-#[pyfunction]
-#[pyo3(signature = (**options))]
 pub(crate) fn run_debug_command(
     py: Python<'_>,
     options: Option<Bound<'_, PyDict>>,
 ) -> PyResult<i32> {
     let arguments: KeywordArguments<'_> =
         KeywordArguments::read(py, "run_debug_command", options, DEBUG_OPTIONS)?;
-    let project_dir: Bound<'_, PyAny> = arguments.value("project_dir")?;
+    debug_command(
+        &arguments.value("project_dir")?,
+        &arguments.value("selected_target")?,
+        DebugFlags {
+            no_color: arguments.flag("no_color")?,
+            no_connection: arguments.flag("no_connection")?,
+            json_output: arguments.flag("json_output")?,
+            verbose: arguments.passed("verbose")? && arguments.flag("verbose")?,
+        },
+    )
+}
+
+/// Python entry for `run_debug_command`.
+#[pyfunction]
+#[pyo3(name = "run_debug_command", signature = (**options))]
+fn run_debug_command_keywords(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> PyResult<i32> {
+    run_debug_command(py, options)
+}
+/// The switches of one `sqb debug` run.
+pub(crate) struct DebugFlags {
+    pub(crate) no_color: bool,
+    pub(crate) no_connection: bool,
+    pub(crate) json_output: bool,
+    pub(crate) verbose: bool,
+}
+
+/// Validate project config and the active connection; `1` when a check failed.
+pub(crate) fn debug_command(
+    project_dir: &Bound<'_, PyAny>,
+    selected_target: &Bound<'_, PyAny>,
+    flags: DebugFlags,
+) -> PyResult<i32> {
+    let py: Python<'_> = project_dir.py();
     let project_dir: PathBuf = if project_dir.is_none() {
         imported(py, "pathlib", "Path")?
             .call_method0("cwd")?
@@ -481,16 +511,12 @@ pub(crate) fn run_debug_command(
     } else {
         project_dir.extract()?
     };
-    let json_output = arguments.flag("json_output")?;
+    let json_output: bool = flags.json_output;
     let build = || {
         build_report(
             py,
             &project_dir,
-            (
-                arguments.value("selected_target")?,
-                !arguments.flag("no_connection")?,
-                arguments.passed("verbose")? && arguments.flag("verbose")?,
-            ),
+            (selected_target.clone(), !flags.no_connection, flags.verbose),
         )
     };
     let report: DebugReport = if json_output {
@@ -501,7 +527,7 @@ pub(crate) fn run_debug_command(
     let text: String = if json_output {
         format_debug_json(&report) + "\n"
     } else {
-        let use_color: bool = !arguments.flag("no_color")? && stdout_supports_color(py)?;
+        let use_color: bool = !flags.no_color && stdout_supports_color(py)?;
         format_debug_text(&report, CliStyle { use_color })
     };
     match std::env::var_os(DEBUG_REPORT_VARIABLE).filter(|_| json_output) {
@@ -524,5 +550,5 @@ pub(crate) fn run_debug_command(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_debug_command, module)?)
+    module.add_function(wrap_pyfunction!(run_debug_command_keywords, module)?)
 }

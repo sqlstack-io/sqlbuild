@@ -26,8 +26,6 @@ fn array_length(document: &serde_json::Value, key: &str) -> PyResult<usize> {
 }
 
 /// Run one `sqb dag` invocation.
-#[pyfunction]
-#[pyo3(signature = (**options))]
 pub(crate) fn run_dag_command<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
@@ -85,7 +83,13 @@ pub(crate) fn run_dag_command<'py>(
     Ok(0)
 }
 
+/// Python entry for `run_dag_command`.
+#[pyfunction]
+#[pyo3(name = "run_dag_command", signature = (**options))]
+fn run_dag_command_keywords(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> PyResult<i32> {
+    run_dag_command(py, options)
+}
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_dag_command, module)?)?;
+    module.add_function(wrap_pyfunction!(run_dag_command_keywords, module)?)?;
     Ok(())
 }

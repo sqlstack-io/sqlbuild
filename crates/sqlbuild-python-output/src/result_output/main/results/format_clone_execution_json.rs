@@ -16,8 +16,6 @@ use sqlbuild_python_planner::plan_output::main::items::items;
 use sqlbuild_python_planner::plan_output::main::text::text;
 
 /// Format direct clone command execution results as JSON.
-#[pyfunction]
-#[pyo3(signature = (*, result, resource_types_by_name, phase_timings = None))]
 pub fn format_clone_execution_json<'py>(
     py: Python<'py>,
     result: Bound<'py, PyAny>,
@@ -64,4 +62,16 @@ pub fn format_clone_execution_json<'py>(
             ..Extras::default()
         },
     )
+}
+
+/// Format direct clone command execution results as JSON.
+#[pyfunction]
+#[pyo3(name = "format_clone_execution_json", signature = (*, result, resource_types_by_name, phase_timings = None))]
+pub(crate) fn format_clone_execution_json_keywords<'py>(
+    py: Python<'py>,
+    result: Bound<'py, PyAny>,
+    resource_types_by_name: Bound<'py, PyAny>,
+    phase_timings: Option<Bound<'py, PyDict>>,
+) -> PyResult<String> {
+    format_clone_execution_json(py, result, resource_types_by_name, phase_timings)
 }

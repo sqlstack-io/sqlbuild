@@ -150,8 +150,6 @@ fn run_execution(
 }
 
 /// Execute one `sqb dbt` interop command.
-#[pyfunction]
-#[pyo3(signature = (**options))]
 pub(crate) fn run_dbt_command(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> PyResult<i32> {
     let arguments: KeywordArguments<'_> = KeywordArguments::read(
         py,
@@ -180,7 +178,13 @@ pub(crate) fn run_dbt_command(py: Python<'_>, options: Option<Bound<'_, PyDict>>
     }
 }
 
+/// Python entry for `run_dbt_command`.
+#[pyfunction]
+#[pyo3(name = "run_dbt_command", signature = (**options))]
+fn run_dbt_command_keywords(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> PyResult<i32> {
+    run_dbt_command(py, options)
+}
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_dbt_command, module)?)?;
+    module.add_function(wrap_pyfunction!(run_dbt_command_keywords, module)?)?;
     Ok(())
 }
