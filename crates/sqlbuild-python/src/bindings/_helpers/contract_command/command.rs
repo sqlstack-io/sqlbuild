@@ -204,15 +204,12 @@ fn compare<'py>(
                 },
             ),),
         )?;
-        let evidence: Bound<'py, PyAny> = match compare_contracts(Some(&keywords(
-            py,
-            &[
-                ("adapter", adapter.clone()),
-                ("connection", connection.clone()),
-                ("models", selection.models.clone().into_any()),
-                ("sources", selection.sources.clone().into_any()),
-            ],
-        )?))
+        let evidence: Bound<'py, PyAny> = match compare_contracts(
+            &adapter,
+            connection.clone(),
+            selection.models.clone().into_any(),
+            selection.sources.clone().into_any(),
+        )
         .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))
         {
             Ok(evidence) => evidence,

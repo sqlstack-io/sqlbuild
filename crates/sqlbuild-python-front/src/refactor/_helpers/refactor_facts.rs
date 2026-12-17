@@ -246,26 +246,32 @@ pub(crate) fn python_locations(
 ) -> PyResult<Vec<ManualLocation>> {
     let py: Python<'_> = project.py();
     let old: &str = &request.model_name;
-    let options: Bound<'_, PyDict> = PyDict::new(py);
-    options.set_item("project_dir", native_field(project, "project_dir")?)?;
-    options.set_item("discovered", native_field(project, "discovered")?)?;
-    if request.operation == RefactorOperation::RenameColumn {
-        let column: &str = request.column_name.as_deref().unwrap_or_default();
-        options.set_item("names", PyTuple::new(py, [column])?)?;
-        options.set_item(
-            "reason",
-            format!("Python SQL may read column {column} of {old}; check it by hand"),
-        )?;
-        options.set_item("context", old)?;
-    } else {
-        options.set_item("names", PyTuple::new(py, [old])?)?;
-        options.set_item(
-            "reason",
-            format!("Python code names model {old}; update it by hand"),
-        )?;
-    }
+    let (names, reason, context): (Vec<String>, String, Option<String>) =
+        if request.operation == RefactorOperation::RenameColumn {
+            let column: &str = request.column_name.as_deref().unwrap_or_default();
+            (
+                vec![column.to_owned()],
+                format!("Python SQL may read column {column} of {old}; check it by hand"),
+                Some(old.to_owned()),
+            )
+        } else {
+            (
+                vec![old.to_owned()],
+                format!("Python code names model {old}; update it by hand"),
+                None,
+            )
+        };
+    let found: Bound<'_, PyTuple> = find_python_string_locations(
+        (
+            &native_field(project, "project_dir")?,
+            &native_field(project, "discovered")?,
+        ),
+        names,
+        PyString::new(py, &reason).into_any(),
+        context,
+    )?;
     let mut locations: Vec<ManualLocation> = Vec::new();
-    for location in find_python_string_locations(Some(&options))?.try_iter()? {
+    for location in found.try_iter()? {
         let location: Bound<'_, PyAny> = location?;
         locations.push(ManualLocation {
             path: native_field(&location, "path")?.extract()?,
