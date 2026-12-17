@@ -378,21 +378,25 @@ fn tracked_relation_keys(
             &lookup,
             (database.as_deref(), schema, FINGERPRINT_TABLE_NAME),
         );
-        let read: PyResult<Bound<'_, PyAny>> = read_latest_fingerprints(LatestFingerprintRead {
-            database: optional(py, database.as_deref())?,
-            schema: text(py, schema),
-            render_qualified_name: native_field(&warehouse.adapter, "render_qualified_name")?,
-            table_exists: Some(PyBool::new(py, exists).to_owned().into_any()),
-            require_table: None,
-            render_read_latest_sql: Some(native_field(
-                &warehouse.adapter,
-                "render_read_latest_fingerprints_sql",
-            )?),
-            node_names: None,
-            filtered_node_types: None,
-            connection: Some(warehouse.connection.clone()),
-            execute: Some(native_field(&warehouse.adapter, "execute")?),
-        });
+        let read: PyResult<Bound<'_, PyAny>> = read_latest_fingerprints(
+            &LatestFingerprintRead {
+                database: database.clone(),
+                schema: schema.clone(),
+                table_exists: exists,
+                require_table: false,
+                node_names: None,
+                filtered_node_types: Vec::new(),
+            },
+            &native_field(&warehouse.adapter, "render_qualified_name")?,
+            (
+                Some(native_field(
+                    &warehouse.adapter,
+                    "render_read_latest_fingerprints_sql",
+                )?),
+                Some(warehouse.connection.clone()),
+                Some(native_field(&warehouse.adapter, "execute")?),
+            ),
+        );
         let fingerprint_set: Bound<'_, PyAny> = match read {
             Ok(set) => set,
             Err(error) if error.is_instance_of::<PyException>(py) => {
