@@ -393,6 +393,63 @@ from tests.unit.src.sqlbuild.compiler.planner._helpers.changes._test_types impor
             ),
         ),
         DetectSchemaChangesTestCase(
+            description="sql server stores declared bare text as nvarchar, or keeps varchar",
+            yml_columns=(
+                ColumnInfo(name="tier", type="VARCHAR"),
+                ColumnInfo(name="code", type="STRING"),
+                ColumnInfo(name="note", type=" text "),
+                ColumnInfo(name="legacy", type="VARCHAR"),
+            ),
+            inferred_columns=None,
+            warehouse_columns=(
+                ColumnInfo(name="tier", type="nvarchar"),
+                ColumnInfo(name="code", type="NVARCHAR(MAX)"),
+                ColumnInfo(name="note", type="nvarchar"),
+                ColumnInfo(name="legacy", type="varchar"),
+            ),
+            type_enforcement=True,
+            dialect="tsql",
+            expected_findings=(),
+        ),
+        DetectSchemaChangesTestCase(
+            description="sql server still reports sized, non-text and inferred text changes",
+            yml_columns=(
+                ColumnInfo(name="tier", type="VARCHAR(8)"),
+                ColumnInfo(name="code", type="VARCHAR"),
+            ),
+            inferred_columns=(InferredColumn(name="label", type="VARCHAR"),),
+            warehouse_columns=(
+                ColumnInfo(name="tier", type="nvarchar"),
+                ColumnInfo(name="code", type="int"),
+                ColumnInfo(name="label", type="nvarchar"),
+            ),
+            type_enforcement=True,
+            dialect="tsql",
+            expected_findings=(
+                SchemaFinding(
+                    kind=SchemaChangeKind.COLUMN_TYPE_CHANGED,
+                    column_name="tier",
+                    source=SchemaColumnSource.YML,
+                    expected_type="VARCHAR(8)",
+                    actual_type="nvarchar",
+                ),
+                SchemaFinding(
+                    kind=SchemaChangeKind.COLUMN_TYPE_CHANGED,
+                    column_name="code",
+                    source=SchemaColumnSource.YML,
+                    expected_type="VARCHAR",
+                    actual_type="int",
+                ),
+                SchemaFinding(
+                    kind=SchemaChangeKind.COLUMN_TYPE_CHANGED,
+                    column_name="label",
+                    source=SchemaColumnSource.SQL_ANALYSIS,
+                    expected_type="VARCHAR",
+                    actual_type="nvarchar",
+                ),
+            ),
+        ),
+        DetectSchemaChangesTestCase(
             description="databricks still reports a string written into a bounded varchar",
             yml_columns=(),
             inferred_columns=(InferredColumn(name="status", type="STRING"),),

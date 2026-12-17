@@ -64,6 +64,24 @@ SQL Server has no supported first-class native array expression. Any list or set
 
 See [Collections and Rendering](/docs/concepts/constants/collections-and-rendering#native-array-rendering) for declarations, rendering precedence, and the cross-adapter matrix.
 
+## Declaring text columns
+
+A seed or model column declared as a bare `VARCHAR`, `STRING` or `TEXT` is stored as
+`NVARCHAR(MAX)`, so values of any length load. Declare a width to keep it.
+
+```yaml
+columns:
+  - {name: tier, type: VARCHAR}     # stored as nvarchar(max)
+  - {name: code, type: VARCHAR(8)}  # stored as varchar(8)
+```
+
+Details:
+
+- An existing incremental table whose column has another text type, such as `varchar`, keeps that
+  type until a `--full-refresh` rebuilds the table.
+- With `contract enforced`, the stored `nvarchar(max)` satisfies the bare declaration.
+- A source column's declared type is still cast as written.
+
 ## Shared connections across targets
 
 ```toml
