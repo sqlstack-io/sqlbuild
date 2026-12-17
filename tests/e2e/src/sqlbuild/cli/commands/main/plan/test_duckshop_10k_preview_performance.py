@@ -17,8 +17,6 @@ It runs in the 10,000-model cell of the dense compile job, after the compile gua
 """
 
 import json
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -26,8 +24,6 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.plan._test_types import PreviewPerformanceTestCase
 from tests.e2e.src.sqlbuild.cli.commands.main.plan.helpers import (
-    DUCKSHOP_10K_GENERATOR,
-    DUCKSHOP_10K_SETUP_SECONDS,
     DUCKSHOP_10K_TARGET,
     PREVIEW_DONE,
     LivePlan,
@@ -35,6 +31,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.plan.helpers import (
     mirror_synced_state,
     published_keys,
     served_duckshop_location,
+    synced_state_batches,
     timed_plan,
     wait_for_log_count,
 )
@@ -84,24 +81,9 @@ def test_given_a_synced_10k_model_warehouse_when_previewing_a_changed_build_then
     tmp_path: Path,
 ) -> None:
     project, capture, published = duckshop_10k
-    batches_path: Path = tmp_path / "synced_state.json"
-    written: subprocess.CompletedProcess[str] = subprocess.run(
-        (
-            sys.executable,
-            str(DUCKSHOP_10K_GENERATOR / "synced_state.py"),
-            str(published),
-            str(capture),
-            str(batches_path),
-            "--built-share",
-            str(test_case.built_share),
-        ),
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=DUCKSHOP_10K_SETUP_SECONDS,
+    batches: dict[str, list[dict[str, Any]]] = synced_state_batches(
+        (published, capture), tmp_path / "synced_state.json", test_case.built_share
     )
-    assert written.returncode == 0, written.stdout + written.stderr
-    batches: dict[str, list[dict[str, Any]]] = json.loads(batches_path.read_text())
     with served_duckshop_location(tmp_path / "served", project) as served:
         mirror_synced_state(served, batches)
         selection: list[str] = published_keys(served.control)

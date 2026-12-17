@@ -330,14 +330,18 @@ class ServedLocation:
 
 @contextmanager
 def served_duckshop_location(
-    directory: Path, project: Path, *, env: dict[str, str] | None = None
+    directory: Path,
+    project: Path,
+    *,
+    env: dict[str, str] | None = None,
+    server_arguments: tuple[str, ...] = ("--password-origin", "https://control.example.com"),
 ) -> Iterator[ServedLocation]:
-    """A control server and `sqb location serve` of the project, once the location has published."""
-    directory.mkdir(parents=True)
-    with snapshot_api(
-        directory / "control",
-        server_arguments=("--password-origin", "https://control.example.com"),
-    ) as api:
+    """A control server and `sqb location serve` of the project, once the location has published.
+
+    `directory/control` may already hold people the server's `server_arguments` config names.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    with snapshot_api(directory / "control", server_arguments=server_arguments) as api:
         log: Path = directory / "location.log"
         started: float = time.monotonic()
         with location_process(
@@ -362,6 +366,51 @@ def served_duckshop_location(
             publishing: ServedLocation = ServedLocation(api, control, log, process, 0.0)
             published: float = wait_for_log_count(publishing, PREVIEW_PUBLISHED, 1, 900.0)
             yield ServedLocation(api, control, log, process, published - started)
+
+
+@contextmanager
+def calibrated_duckshop_10k(root: Path) -> Iterator[tuple[Path, Path, Path]]:
+    """The generated project, a planner capture of one plan of it, and the snapshot it published."""
+    project: Path = root / "project"
+    generated: subprocess.CompletedProcess[str] = subprocess.run(
+        (sys.executable, str(DUCKSHOP_10K_GENERATOR / "generate.py"), "--out", str(project)),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=DUCKSHOP_10K_SETUP_SECONDS,
+    )
+    assert generated.returncode == 0, generated.stdout + generated.stderr
+    capture: Path = root / "capture"
+    with served_duckshop_location(
+        root / "calibration", project, env={"SQLBUILD_PLANNER_CAPTURE_DIR": str(capture)}
+    ) as served:
+        _ = timed_plan(served, [], {})
+        yield project, next(capture.glob("*plan_output.json")), served.control
+
+
+def synced_state_batches(
+    calibrated: tuple[Path, Path], written: Path, built_share: float
+) -> dict[str, list[dict[str, Any]]]:
+    """The synced copy of a warehouse that built `built_share` of the calibrated project."""
+    published, capture = calibrated
+    synced: subprocess.CompletedProcess[str] = subprocess.run(
+        (
+            sys.executable,
+            str(DUCKSHOP_10K_GENERATOR / "synced_state.py"),
+            str(published),
+            str(capture),
+            str(written),
+            "--built-share",
+            str(built_share),
+        ),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=DUCKSHOP_10K_SETUP_SECONDS,
+    )
+    assert synced.returncode == 0, synced.stdout + synced.stderr
+    batches: dict[str, list[dict[str, Any]]] = json.loads(written.read_text())
+    return batches
 
 
 def wait_for_log_count(served: ServedLocation, text: str, count: int, timeout: float) -> float:

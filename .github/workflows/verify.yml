@@ -1644,6 +1644,47 @@ jobs:
         env:
           SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=faults --reporter=line
+  preview_10k:
+    # The 10K-model DuckShop project's `sqb build --changed` on the Plan page, timed from the command
+    # to the plan's rows on screen, against a real `sqb server` and a location serving a synced copy
+    # of a warehouse that built it, using the wheel built from this commit. Warm, the plan must be on
+    # screen within 10 s. It runs with the 10K-model compile cells, nightly and on manual runs, on a
+    # runner of its own so nothing else builds on the machine while it measures.
+    name: Plan page timing (10000 models)
+    needs: [changes, lockfile, wheels]
+    if: needs.changes.outputs.wheels == 'true' && contains(fromJSON(needs.changes.outputs.dense_models), 10000)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-uv
+        with:
+          version: "0.12.3"
+          enable-cache: true
+      - name: Install Python dependencies without rebuilding the packages
+        run: |
+          uv python install 3.12
+          uv sync --locked --all-extras --no-install-package sqlbuild --no-install-package sqlbuild-cli
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-wheel-linux-x86_64
+          path: dist
+      - name: Install the wheel built from this commit
+        run: uv pip install --no-deps dist/*.whl
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Build the UI
+        working-directory: ui
+        run: |
+          npm ci
+          npm run build
+      - uses: ./.github/actions/setup-playwright
+      - name: Time the 10K-model changed build from the Plan page's command to its rows
+        working-directory: ui
+        run: SQB_PYTHON="${GITHUB_WORKSPACE}/.venv/bin/python" npx playwright test --project=preview-10k --reporter=line
   podman:
     name: Packaged Compose lifecycle on Podman
     needs: [changes, lockfile, wheels]
@@ -1917,6 +1958,7 @@ jobs:
         ui,
         ui_real,
         ui_faults,
+        preview_10k,
         load_gate,
         website,
       ]
@@ -1953,6 +1995,7 @@ jobs:
           UI_RESULT: ${{ needs.ui.result }}
           UI_REAL_RESULT: ${{ needs.ui_real.result }}
           UI_FAULTS_RESULT: ${{ needs.ui_faults.result }}
+          PREVIEW_10K_RESULT: ${{ needs.preview_10k.result }}
           LOAD_GATE_RESULT: ${{ needs.load_gate.result }}
           LABEL_ONLY: ${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'full-verify' }}
           CARRIED: ${{ needs.carry_verify.outputs.verified }}
@@ -2022,6 +2065,7 @@ jobs:
             "${COMPOSE_RESULT}" \
             "${UI_REAL_RESULT}" \
             "${UI_FAULTS_RESULT}" \
+            "${PREVIEW_10K_RESULT}" \
             "${LOAD_GATE_RESULT}" \
             "${PODMAN_RESULT}"; do
             if [[ "${result}" != "success" && "${result}" != "skipped" ]]; then
