@@ -1233,16 +1233,19 @@ class SqlServerAdapter(
     def column_alter_blockers(
         self, *, connection: Any, destination: str, column_names: tuple[str, ...]
     ) -> tuple[str, ...]:
-        """Indexes other than a clustered columnstore, user statistics, computed columns and
-        schema-bound objects on a column each refuse ALTER COLUMN."""
+        """Indexes other than a clustered columnstore, the partition scheme of a partitioned heap,
+        user statistics, foreign keys, computed columns and schema-bound objects on a column each
+        refuse ALTER COLUMN."""
 
         table: str = f"OBJECT_ID(N'{destination.replace("'", "''")}')"
         names: str = ", ".join(f"N'{name.replace("'", "''")}'" for name in column_names)
         rows: list[tuple[Any, ...]] = self.execute(
             connection=connection,
             sql=(
-                "SELECT N'index', i.name, c.name FROM sys.index_columns AS ic "
+                "SELECT CASE WHEN i.index_id = 0 THEN N'partition scheme' ELSE N'index' END, "
+                "COALESCE(i.name, ds.name), c.name FROM sys.index_columns AS ic "
                 "JOIN sys.indexes AS i ON i.object_id = ic.object_id AND i.index_id = ic.index_id "
+                "JOIN sys.data_spaces AS ds ON ds.data_space_id = i.data_space_id "
                 "JOIN sys.columns AS c ON c.object_id = ic.object_id "
                 "AND c.column_id = ic.column_id "
                 f"WHERE ic.object_id = {table} AND i.type <> 5 AND c.name IN ({names}) "
@@ -1252,6 +1255,12 @@ class SqlServerAdapter(
                 "JOIN sys.columns AS c ON c.object_id = sc.object_id "
                 "AND c.column_id = sc.column_id "
                 f"WHERE s.object_id = {table} AND s.user_created = 1 AND c.name IN ({names}) "
+                "UNION ALL SELECT N'foreign key', fk.name, c.name "
+                "FROM sys.foreign_key_columns AS fkc "
+                "JOIN sys.foreign_keys AS fk ON fk.object_id = fkc.constraint_object_id "
+                "JOIN sys.columns AS c ON c.object_id = fkc.parent_object_id "
+                "AND c.column_id = fkc.parent_column_id "
+                f"WHERE fkc.parent_object_id = {table} AND c.name IN ({names}) "
                 "UNION ALL SELECT CASE WHEN d.referencing_id = d.referenced_id "
                 "THEN N'computed column' "
                 "ELSE N'schema-bound ' + LOWER(REPLACE(o.type_desc, N'_', N' ')) END, "

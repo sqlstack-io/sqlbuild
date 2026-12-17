@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+from contextlib import suppress
 from decimal import Decimal
 from pathlib import Path
 
@@ -114,6 +115,45 @@ _COLUMN_SQL: str = (
             table_setup_sql=("CREATE INDEX ix_arrivals_amount ON {table} (amount)",),
         ),
         SqlServerDecimalWideningE2ETestCase(
+            description="a decimal a foreign key uses is refused, naming the key, not altered",
+            on_schema_change="append_new_columns",
+            first_value="1.5",
+            second_value="12.25",
+            expected_exit_code=1,
+            expected_column=("numeric", 2, 1, "NO"),
+            expected_rows=((Decimal("1.5"),),),
+            expected_fragment="cannot alter them in place: foreign key fk_arrivals_amount uses amount",
+            table_setup_sql=(
+                "CREATE TABLE [{schema}].[amounts] (amount NUMERIC(2,1) NOT NULL PRIMARY KEY)",
+                "INSERT INTO [{schema}].[amounts] VALUES (1.5)",
+                "ALTER TABLE {table} ADD CONSTRAINT fk_arrivals_amount FOREIGN KEY (amount) "
+                "REFERENCES [{schema}].[amounts] (amount)",
+            ),
+            cleanup_sql=("ALTER TABLE {table} DROP CONSTRAINT IF EXISTS fk_arrivals_amount",),
+        ),
+        SqlServerDecimalWideningE2ETestCase(
+            description="a heap partitioned on the decimal is refused, naming the scheme",
+            on_schema_change="append_new_columns",
+            first_value="1.5",
+            second_value="12.25",
+            expected_exit_code=1,
+            expected_column=("numeric", 2, 1, "NO"),
+            expected_rows=((Decimal("1.5"),),),
+            expected_fragment="cannot alter them in place: partition scheme ps_",
+            table_setup_sql=(
+                "CREATE PARTITION FUNCTION [pf_{schema}] (NUMERIC(2,1)) "
+                "AS RANGE LEFT FOR VALUES (1.0)",
+                "CREATE PARTITION SCHEME [ps_{schema}] AS PARTITION [pf_{schema}] ALL TO ([PRIMARY])",
+                "CREATE CLUSTERED INDEX cx_arrivals ON {table} (amount) ON [ps_{schema}] (amount)",
+                "DROP INDEX cx_arrivals ON {table} WITH (MOVE TO [ps_{schema}] (amount))",
+            ),
+            cleanup_sql=(
+                "DROP TABLE IF EXISTS {table}",
+                "DROP PARTITION SCHEME [ps_{schema}]",
+                "DROP PARTITION FUNCTION [pf_{schema}]",
+            ),
+        ),
+        SqlServerDecimalWideningE2ETestCase(
             description="a decimal under a clustered columnstore index widens in place",
             on_schema_change="append_new_columns",
             first_value="1.5",
@@ -132,6 +172,7 @@ def test_given_incremental_decimal_when_new_values_need_more_room_on_sqlserver_t
     config: dict[str, object] = build_sqlserver_config()
     schema_name: str = build_unique_schema_name(prefix="sqlbuild_decimal_widening")
     ensure_sqlserver_schema_ready(schema_name=schema_name, config=config)
+    names: dict[str, str] = {"table": f"[{schema_name}].[arrivals]", "schema": schema_name}
     project_dir: Path = prepare_inline_project(
         tmp_path=tmp_path,
         project_name="sqlserver_decimal_widening",
@@ -150,9 +191,7 @@ def test_given_incremental_decimal_when_new_values_need_more_room_on_sqlserver_t
         )
         assert first.returncode == 0, first.stdout + first.stderr
         for statement in test_case.table_setup_sql:
-            execute_sqlserver_sql(
-                sql=statement.format(table=f"[{schema_name}].[arrivals]"), config=config
-            )
+            execute_sqlserver_sql(sql=statement.format(**names), config=config)
         _ = (project_dir / "sql" / "models" / "arrivals.sql").write_text(
             _MODEL.format(
                 on_schema_change=test_case.on_schema_change, value=test_case.second_value
@@ -176,4 +215,7 @@ def test_given_incremental_decimal_when_new_values_need_more_room_on_sqlserver_t
             == test_case.expected_rows
         )
     finally:
+        for statement in test_case.cleanup_sql:
+            with suppress(Exception):
+                execute_sqlserver_sql(sql=statement.format(**names), config=config)
         cleanup_sqlserver_schema(schema_name=schema_name, config=config)
