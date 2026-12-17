@@ -23,7 +23,9 @@ page (or via `POST /api/control/locations/{location_id}/targets/{target}/plans`)
 
 The Plan page splits a command as a POSIX shell does, so a command pastes unchanged between a terminal
 and the page. Quote `--vars` JSON as one word (`--vars '{"day": 7}'`), or set variables one at a time
-with `--vars day=7`.
+with `--vars day=7`. After `--vars`, the page lists the project's variables with the value in force
+and where it comes from: the project's `[vars]`, the target, or a job's settings. People without
+`view.sql` on those nodes see the names without their values.
 
 Plans evaluate against the server's synced copy of warehouse metadata rather than connecting to the
 warehouse, so previewing never wakes a suspended warehouse. Items that require a live warehouse check

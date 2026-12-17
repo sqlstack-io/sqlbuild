@@ -263,6 +263,13 @@ class SnapshotProvidersTestCase:
 
 
 @dataclass(frozen=True)
+class SnapshotVariablesTestCase:
+    description: str
+    files: dict[str, str]
+    expected_variables: dict[str, object]
+
+
+@dataclass(frozen=True)
 class PythonJobSelectionTestCase:
     description: str
     select: str

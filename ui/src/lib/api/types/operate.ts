@@ -1005,7 +1005,7 @@ export type SelectionVariable = {
 	/** The only values it takes, when declared with them. */
 	allowed: string[] | null;
 	projectDefault: string | null;
-	/** Its value on this target, which overrides the project's. */
+	/** Its value on this target, which overrides the project's; the location's `sqlbuild_local.toml` vars included. */
 	targetValue: string | null;
 	/** Jobs whose settings set it, and to what. */
 	jobs: { job: string; value: string }[];
