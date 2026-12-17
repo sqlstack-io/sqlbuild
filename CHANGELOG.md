@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.378.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.377.0...v0.378.0) (2026-12-17)
+
+
+### Features
+
+* build on SQLBabel 0.99.0 and sqlclean 0.22.0 ([#2468](https://github.com/sqlstack-io/sqlbuild/issues/2468)) ([514066d](https://github.com/sqlstack-io/sqlbuild/commit/514066d6d152003c799fa7db647d54eb241e30e2))
+* sign in to Databricks with OAuth client credentials ([#2473](https://github.com/sqlstack-io/sqlbuild/issues/2473)) ([33e57ac](https://github.com/sqlstack-io/sqlbuild/commit/33e57acb1608ce8e79082ab7c148216474d1758b))
+
+
+### Bug Fixes
+
+* keep the grants and owner of a table a rebuild replaces ([#2467](https://github.com/sqlstack-io/sqlbuild/issues/2467)) ([9a4c549](https://github.com/sqlstack-io/sqlbuild/commit/9a4c5492bd9417e84c551a23fb4e2b5d02ce3a38))
+* refuse read_only on MotherDuck instead of opening a writable connection ([#2471](https://github.com/sqlstack-io/sqlbuild/issues/2471)) ([e08818b](https://github.com/sqlstack-io/sqlbuild/commit/e08818bd4e897820fe7c2fa7836008d527427494))
+* use the requested BigQuery service account and reject conflicting credentials ([#2472](https://github.com/sqlstack-io/sqlbuild/issues/2472)) ([b5961bc](https://github.com/sqlstack-io/sqlbuild/commit/b5961bc3a958b57df1dd3b5a69be25bb20330060))
+
 ## [0.377.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.376.0...v0.377.0) (2026-12-17)
 
 
