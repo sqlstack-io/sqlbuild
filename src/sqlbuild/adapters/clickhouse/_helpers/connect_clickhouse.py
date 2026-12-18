@@ -99,8 +99,9 @@ def _refuse_locked_settings(*, client_options: dict[str, Any], settings: dict[st
 
     import clickhouse_connect
 
+    bare_options: dict[str, Any] = {**client_options, "settings": {}}
     try:
-        bare: Any = clickhouse_connect.get_client(**{**client_options, "settings": {}})
+        bare: Any = clickhouse_connect.get_client(**bare_options)
     except Exception:
         return
     try:
