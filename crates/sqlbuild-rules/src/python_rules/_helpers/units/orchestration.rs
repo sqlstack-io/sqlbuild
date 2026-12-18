@@ -3,8 +3,8 @@
 use sqlbuild_core::constants::ORCHESTRATION_AUTHORING;
 use std::collections::BTreeSet;
 
+use dagnet_discovery::node_units::models::{UnitPosition, UnitStatementKind};
 use dagnet_discovery::orchestration_modules::main::orchestration_module_declarations::orchestration_module_declarations;
-use sqlbuild_pysource::node_units::models::{UnitPosition, UnitStatementKind};
 
 use crate::models::{Fault, PythonSource};
 use crate::python_rules::_helpers::engine::faults::catalogue_fault;

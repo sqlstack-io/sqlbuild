@@ -1,4 +1,4 @@
-//! The shape of a Python module under `python/`, as the node unit rules read it.
+//! The shape of a Python node module, as the node unit rules read it.
 
 /// A 1-based line and character column.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -2,9 +2,9 @@
 
 use ruff_python_ast::{Stmt, StmtFunctionDef};
 
+use crate::cpython_tree::main::parse_cpython_module::parse_cpython_module;
+use crate::cpython_tree::models::ParsedSource;
 use crate::definition_locations::_helpers::decorators::decorator_name;
-use dagnet_discovery::cpython_tree::main::parse_cpython_module::parse_cpython_module;
-use dagnet_discovery::cpython_tree::models::ParsedSource;
 
 /// Names of top-level functions with a decorator whose last name segment is in `decorators`; none when the module does not parse.
 #[must_use]

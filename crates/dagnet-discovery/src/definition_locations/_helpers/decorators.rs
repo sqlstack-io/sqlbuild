@@ -2,7 +2,7 @@
 
 use ruff_python_ast::Expr;
 
-/// The decorator's last name segment, looking through a call: `udf`, `sqlbuild.udf` and `udf(...)` all name `udf`.
+/// The decorator's last name segment, looking through a call: `udf`, `package.udf` and `udf(...)` all name `udf`.
 pub(crate) fn decorator_name(expression: &Expr) -> Option<&str> {
     let target: &Expr = match expression {
         Expr::Call(call) => &call.func,

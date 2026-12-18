@@ -7,7 +7,7 @@ fn given_module_when_locating_udf_decorator_then_matches_cpython_position() {
     let test_cases = [
         DecoratorLocationTestCase {
             description: "a call decorator",
-            contents: "import sqlbuild\n\n\n@sqlbuild.udf(returns=\"INTEGER\")\ndef add_one(value):\n    return value + 1\n",
+            contents: "import pipeline\n\n\n@pipeline.udf(returns=\"INTEGER\")\ndef add_one(value):\n    return value + 1\n",
             python_version: (3, 12),
             expected_location: (4, 1),
         },
