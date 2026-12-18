@@ -4,13 +4,12 @@ use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use std::time::Instant;
 
 use pyo3::exceptions::{PyException, PyValueError};
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{
     PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyString, PyTuple, PyTupleMethods,
 };
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::contract_command::main::contract_exit_code::contract_exit_code;
 use sqlbuild_core::contract_command::main::contract_progress_message::contract_progress_message;
 use sqlbuild_core::contract_command::main::render_contract_json::render_contract_json;
@@ -19,11 +18,7 @@ use sqlbuild_core::contract_command::models::{
     ContractFindingText, ContractProgress, ContractReport, ContractResourceText,
 };
 
-use sqlbuild_python_output::build_progress::models::ConnectionProgressReporter;
 use crate::bindings::_helpers::command_runtime::invocation::resolve_adapter_connection_context;
-use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
-use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph_from_compiled_project::build_project_graph_from_compiled_project;
-use sqlbuild_python_compile::compile_driver::main::setup::build_compiled_project::build_compiled_project;
 use crate::bindings::_helpers::contract_command::write::{ContractWrite, write_contracts};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
@@ -33,9 +28,16 @@ use sqlbuild_python_base::native_host::main::connection_failure::connection_fail
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
+use sqlbuild_python_compile::compile_driver::main::setup::build_compiled_project::build_compiled_project;
+use sqlbuild_python_compile::compile_driver::main::setup::project_graph::project_graph;
+use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::CompiledProjectRequest;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::refactor::main::compare_contracts::compare_contracts;
+use sqlbuild_python_output::build_progress::models::ConnectionProgressReporter;
 use sqlbuild_python_project::planner_selection::main::reject_unit_test_selectors::reject_unit_test_selectors;
 use sqlbuild_python_project::planner_selection::main::select_project_graph::select_project_graph;
 
@@ -87,25 +89,15 @@ fn select_resources<'py>(
     )?;
     let project: Bound<'py, PyAny> = build_compiled_project(
         py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("adapter", native_field(context, "adapter")?),
-                ("selected_target", native_field(request, "from_target")?),
-                ("cli_vars", native_field(request, "cli_vars")?),
-                (
-                    "resolved_connection",
-                    native_field(context, "connection_config")?,
-                ),
-                ("analysis_selection", analysis),
-            ],
-        )?),
+        CompiledProjectRequest {
+            selected_target: native_field(request, "from_target")?.extract()?,
+            cli_vars: native_field(request, "cli_vars")?.unbind(),
+            resolved_connection: native_field(context, "connection_config")?.unbind(),
+            analysis_selection: analysis.unbind(),
+            ..CompiledProjectRequest::of(discovered, &native_field(context, "adapter")?)?
+        },
     )?;
-    let graph: Bound<'py, PyAny> = build_project_graph_from_compiled_project(
-        py,
-        Some(keywords(py, &[("project", project)])?),
-    )?;
+    let graph: Bound<'py, PyAny> = project_graph(&project)?;
     let selected: Bound<'py, PyAny> = select_project_graph(
         &graph.clone(),
         &native_field(request, "select")?,
@@ -212,15 +204,12 @@ fn compare<'py>(
                 },
             ),),
         )?;
-        let evidence: Bound<'py, PyAny> = match compare_contracts(Some(&keywords(
-            py,
-            &[
-                ("adapter", adapter.clone()),
-                ("connection", connection.clone()),
-                ("models", selection.models.clone().into_any()),
-                ("sources", selection.sources.clone().into_any()),
-            ],
-        )?))
+        let evidence: Bound<'py, PyAny> = match compare_contracts(
+            &adapter,
+            connection.clone(),
+            selection.models.clone().into_any(),
+            selection.sources.clone().into_any(),
+        )
         .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))
         {
             Ok(evidence) => evidence,
@@ -376,10 +365,8 @@ pub(crate) fn run_contract_command(py: Python<'_>, request: &Bound<'_, PyAny>) -
     } else {
         imported(py, "pathlib", "Path")?.call_method0("cwd")?
     };
-    let discovered: Bound<'_, PyAny> = discover_project_inputs(
-        py,
-        Some(keywords(py, &[("project_dir", project_dir.clone())])?),
-    )?;
+    let discovered: Bound<'_, PyAny> =
+        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir)?)?;
     reject_unit_test_selectors(
         &native_field(request, "select")?,
         &native_field(request, "exclude")?,
@@ -432,6 +419,6 @@ pub(crate) fn run_contract_command(py: Python<'_>, request: &Bound<'_, PyAny>) -
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_contract_command, module)?)?;
+    add_functions(module, [wrap_pyfunction!(run_contract_command, module)?])?;
     Ok(())
 }

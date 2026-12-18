@@ -7,11 +7,10 @@ use std::time::Instant;
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 
 use pyo3::IntoPyObject;
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyString};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::cli_text::main::format_phase_line::format_phase_line;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::clone_text::errors::CloneTargetError;
@@ -22,17 +21,17 @@ use sqlbuild_core::clone_text::main::validate_clone_policy::validate_clone_polic
 use sqlbuild_core::clone_text::main::validate_clone_target_names::validate_clone_target_names;
 use sqlbuild_core::clone_text::models::CloneItemText;
 use sqlbuild_host::entries::models::ExecutorHost;
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 
 use crate::bindings::_helpers::clone::clone_execution::{
     clone_plan_nodes, destination_entry_count, execute_clone_plan, resource_types_by_name,
 };
 use crate::bindings::_helpers::clone::clone_pipeline::{ClonePipeline, timed_clone_pipeline};
 use crate::bindings::_helpers::clone::clone_progress::{clone_item_text, write_line};
-use crate::bindings::_helpers::command_runtime::connection::resolve_target_connection_config;
+use crate::bindings::_helpers::command_runtime::connection::project_connection_config;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
 use sqlbuild_python_base::invocation_phases::constants::{CONNECTED_PHASE, PLANNED_PHASE};
@@ -45,9 +44,11 @@ use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_i
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::contracts::main::configured_target_names::configured_target_names;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::contracts::main::resolve_target_config::resolve_target_config;
@@ -148,10 +149,7 @@ fn invocation<'py>(
     progress.get().start(py, "Discovering project...")?;
     let supplied: Bound<'py, PyAny> = native_field(request, "discovered_inputs")?;
     let discovered: Bound<'py, PyAny> = if supplied.is_none() {
-        discover_project_inputs(
-            py,
-            Some(keywords(py, &[("project_dir", project_dir.clone())])?),
-        )?
+        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir)?)?
     } else {
         supplied
     };
@@ -228,17 +226,11 @@ fn connect<'py>(
     invocation: &Invocation<'py>,
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
     let py: Python<'py> = request.py();
-    let config: Bound<'py, PyAny> = resolve_target_connection_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", invocation.discovered.clone()),
-                ("project_dir", invocation.project_dir.clone()),
-                ("target_name", text(py, &invocation.destination)),
-                ("cli_vars", native_field(request, "cli_vars")?),
-            ],
-        )?),
+    let config: Bound<'py, PyAny> = project_connection_config(
+        &invocation.discovered,
+        (&invocation.project_dir, &text(py, &invocation.destination)),
+        (&native_field(request, "cli_vars")?, true),
+        ConnectionRole::Writer,
     )?;
     let progress: Bound<'py, PlanningProgressReporter> =
         progress_reporter(&invocation.stream, invocation.style)?;
@@ -464,6 +456,6 @@ pub(crate) fn clone_plan_document(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_clone_command, module)?)?;
+    add_functions(module, [wrap_pyfunction!(run_clone_command, module)?])?;
     Ok(())
 }

@@ -4,10 +4,12 @@ use crate::compile_context::models::CompileInputRecording;
 use std::collections::BTreeSet;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use crate::records::main::registry::add_functions::add_functions;
 use pyo3::prelude::{Bound, Py, PyAny, PyModule, PyModuleMethods, PyResult, Python};
 use pyo3::sync::PyOnceLock;
 use pyo3::types::PyTuple;
-use pyo3::{pyclass, pyfunction, pymethods, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
+use pyo3::{pyclass, pyfunction, pymethods};
 
 const RUN_ID_KEY: &str = "run.id";
 
@@ -163,6 +165,12 @@ impl CompileInputReads {
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<CompileInputReads>()?;
     module.add_class::<CompileInputRecording>()?;
-    module.add_function(wrap_pyfunction!(record_settings_class_read, module)?)?;
-    module.add_function(wrap_pyfunction!(record_compile_input_reads, module)?)
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(record_settings_class_read, module)?,
+            wrap_pyfunction!(record_compile_input_reads, module)?,
+        ],
+    )?;
+    Ok(())
 }

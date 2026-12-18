@@ -2,25 +2,25 @@
 
 use std::path::PathBuf;
 
-use pyo3::prelude::{
-    Bound, IntoPyObject, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, IntoPyObject, PyAny, PyAnyMethods, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyBool, PyDict, PyDictMethods};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
 use sqlbuild_analysis::definition_changes::main::definition_snapshot_json::definition_snapshot_json;
 use sqlbuild_analysis::definition_changes::models::DefinitionSnapshot;
 
 use crate::bindings::_helpers::change_selection::definition_snapshot::definition_snapshot;
 use crate::bindings::_helpers::command_runtime::invocation::resolve_adapter_connection_context;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::run_compile_only_pipeline::run_compile_only_pipeline;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::compile_attachment::constants::UNCHECKED_DECLARATION;
 
 /// The extension of the file beside the snapshot that holds notes for the run's output.
@@ -89,7 +89,7 @@ fn write_base_definition_snapshot(
     let vars: Bound<'_, PyAny> = arguments.value("cli_vars")?;
     let discovered: Bound<'_, PyAny> = unchecked_declarations(&discover_project_inputs(
         py,
-        Some(keywords(py, &[("project_dir", directory.clone())])?),
+        &DiscoveryRequest::of(&directory)?,
     )?)?;
     let target: Bound<'_, PyAny> = if target_defined(&discovered, &target)? {
         target
@@ -128,16 +128,9 @@ fn write_base_definition_snapshot(
         ],
     )?;
     let pipeline: Bound<'_, PyAny> = run_compile_only_pipeline(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("adapter", native_field(&context, "adapter")?),
-                ("options", options),
-                ("on_progress", none()),
-            ],
-        )?),
+        (&discovered, &native_field(&context, "adapter")?),
+        &options,
+        &none(),
     )?;
     let snapshot: DefinitionSnapshot = definition_snapshot(
         &native_field(&pipeline, "project")?,
@@ -149,5 +142,9 @@ fn write_base_definition_snapshot(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(write_base_definition_snapshot, module)?)
+    add_functions(
+        module,
+        [wrap_pyfunction!(write_base_definition_snapshot, module)?],
+    )?;
+    Ok(())
 }

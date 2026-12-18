@@ -7,6 +7,7 @@ use sqlbuild_analysis::semantic_checks::main::complete_semantic_diagnostics::com
 use sqlbuild_analysis::semantic_checks::models::{
     CompletedDiagnostic, CompletionModel, CompletionRequest, SemanticDiagnostic, SemanticLocation,
 };
+use sqlbuild_python_base::records::types::RecordId;
 
 use crate::semantic_checks::_helpers::recovery::failures::semantic_error;
 use crate::semantic_checks::_helpers::recovery::type_recovery::StageShared;
@@ -24,6 +25,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::types::CompilerDetach;
 use sqlbuild_python_project::compiled_views::main::compiled_models::inferred_names::inferred_names;
 use sqlbuild_python_project::compiled_views::main::compiled_models::lineage_inputs::lineage_inputs;
+use sqlbuild_python_project::compiled_views::main::project::record_with::record_with;
 use sqlbuild_python_project::compiled_views::main::project::with_binding_diagnostics::with_binding_diagnostics;
 use sqlbuild_python_project::compiled_views::types::LineageInput;
 use sqlbuild_python_project::semantic_shapes::main::project_shapes::project_shapes;
@@ -120,11 +122,12 @@ pub(crate) fn completed_diagnostics<'py>(
             )?);
         }
     }
-    classes.project_with(
+    record_with(
         project,
+        RecordId::CompiledProject,
         &[
-            ("models", &models_value),
-            ("diagnostics", &PyTuple::new(py, ordered)?.into_any()),
+            ("models", models_value),
+            ("diagnostics", PyTuple::new(py, ordered)?.into_any()),
         ],
     )
 }

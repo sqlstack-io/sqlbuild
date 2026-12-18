@@ -47,7 +47,8 @@ pub(crate) async fn resolve_changes(
             | Change::NodeStatus(location_id, target)
             | Change::Attention(location_id, target)
             | Change::LocationHealth(location_id, target)
-            | Change::WarehouseSync(location_id, target) => ChangedScope {
+            | Change::WarehouseSync(location_id, target)
+            | Change::LocationWork(location_id, target) => ChangedScope {
                 location_id: *location_id,
                 target: target.clone(),
             },
@@ -79,6 +80,7 @@ pub(crate) async fn resolve_changes(
             Change::Attention(..) => vec![ChangeTopic::Runs],
             Change::LocationHealth(..) => vec![ChangeTopic::LocationHealth],
             Change::WarehouseSync(..) => vec![ChangeTopic::WarehouseSync],
+            Change::LocationWork(..) => vec![ChangeTopic::LocationWork],
             Change::Credentials => continue,
         };
         for topic in topics {

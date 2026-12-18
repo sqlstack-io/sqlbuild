@@ -30,7 +30,10 @@ pub fn check_compile_reuse(py: Python<'_>, check: ReuseCheckPy) -> PyResult<Nati
                     .collect(),
                 search_path: texts(&check.search_path),
             },
-            bypass_requested: check.bypass_requested,
+            bypass_requested: check
+                .bypass_requested
+                .as_deref()
+                .and_then(sqlbuild_core::full_compile::main::named_full_compile_reason::named_full_compile_reason),
             json_output: check.json_output,
             rules: &rules,
         };

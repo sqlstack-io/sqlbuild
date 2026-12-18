@@ -30,6 +30,9 @@ pub(crate) fn variables_document(
         .iter()
     {
         let declared: Bound<'_, PyDict> = declared.cast_into()?;
+        let Some(description) = declared.get_item("description")? else {
+            continue;
+        };
         let allowed = match declared.get_item("allowed")? {
             Some(values) if !values.is_none() => Some(
                 values
@@ -39,14 +42,10 @@ pub(crate) fn variables_document(
             ),
             _ => None,
         };
-        let description = match declared.get_item("description")? {
-            Some(text) if !text.is_none() => Some(text.extract()?),
-            _ => None,
-        };
         document.declarations.insert(
             name.extract()?,
             VariableDeclaration {
-                description,
+                description: description.extract()?,
                 allowed,
             },
         );

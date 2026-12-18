@@ -2,11 +2,11 @@
 
 use crate::semantic_shapes::main::declared_types::declared_types;
 use crate::semantic_shapes::main::function_names::function_names;
+use sqlbuild_python_base::python_entry;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::pyfunction;
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyString, PyTuple};
 
 use crate::analysis::constants::CASE_SENSITIVE_BINDING_DIALECTS;
@@ -25,7 +25,6 @@ use crate::semantic_shapes::_helpers::shapes::published_shape;
 use crate::semantic_shapes::constants::SOURCE_REBINDING_ANALYSES;
 use sqlbuild_analysis::analysis_route::main::same_listed_column_type::same_listed_column_type;
 use sqlbuild_analysis::source_drift::main::reads_added_columns::reads_added_columns;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::Request;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;
@@ -72,21 +71,34 @@ struct HeldOrder {
 }
 
 /// `source_binding_diagnostics(*, project, columns, profile, selected_keys)`.
-#[pyfunction]
-#[pyo3(signature = (**request))]
-pub(crate) fn source_binding_diagnostics<'py>(
-    request: Option<&Bound<'py, PyDict>>,
+#[python_entry("source_binding_diagnostics", request)]
+pub(crate) fn source_binding_diagnostics_keywords<'py>(
+    request: Request<'_, 'py>,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let request = Request::new("source_binding_diagnostics", request)?;
-    let py: Python<'py> = request.py();
-    let project: Object<'py> = request.get("project")?;
-    let columns: Object<'py> = request.get("columns")?;
+    source_binding_diagnostics(
+        &request.get("project")?,
+        &request.get("columns")?,
+        &request.get("profile")?,
+        &request.get("selected_keys")?,
+    )
+}
+
+/// `source_binding_diagnostics(*, project, columns, profile, selected_keys)`.
+pub(crate) fn source_binding_diagnostics<'py>(
+    project: &Bound<'py, PyAny>,
+    columns: &Bound<'py, PyAny>,
+    profile: &Bound<'py, PyAny>,
+    selected_keys: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let py: Python<'py> = project.py();
+    let project: Object<'py> = project.clone();
+    let columns: Object<'py> = columns.clone();
     if !native_field(&native_field(&project, "settings")?, "sql_analysis")?.is_truthy()?
         || !columns.is_truthy()?
     {
         return Ok(PyTuple::empty(py));
     }
-    let profile: Object<'py> = request.get("profile")?;
+    let profile: Object<'py> = profile.clone();
     let raw_dialect: Object<'py> = native_field(&profile, "sql_analysis_dialect")?;
     let key: Object<'py> = if raw_dialect.is_truthy()? {
         raw_dialect.clone()
@@ -174,7 +186,7 @@ pub(crate) fn source_binding_diagnostics<'py>(
         replaced(&profile, &[("binding_catalog", physical_catalog.clone())])?;
     let models: Vec<Object<'py>> = rebound_models(
         &project,
-        &request.get("selected_keys")?,
+        selected_keys,
         (&changed, &shapes),
         (&profile, &comparison),
     )?;
@@ -291,15 +303,11 @@ fn rebound_models<'py>(
             ],
         )?;
         count_stage(py, SOURCE_REBINDING_ANALYSES, 1)?;
-        let analysis: Object<'py> = infer_native_query_columns(Some(&keywords(
-            py,
-            &[
-                ("queries", PyTuple::new(py, [query])?.into_any()),
-                ("profile", profile.clone()),
-                ("column_types_by_table", inputs.clone().into_any()),
-                ("column_nullability_by_table", nullability.into_any()),
-            ],
-        )?))?
+        let analysis: Object<'py> = infer_native_query_columns(
+            PyTuple::new(py, [query])?.as_any(),
+            profile,
+            (inputs.as_any(), nullability.as_any()),
+        )?
         .get_item(0)?;
         let inferred: Object<'py> = native_field(&analysis, "columns")?;
         let mut all_inputs_closed: bool = true;

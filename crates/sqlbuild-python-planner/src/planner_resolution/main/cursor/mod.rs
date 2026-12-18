@@ -6,7 +6,6 @@ pub mod microbatch_range;
 pub mod model_cursor_overrides;
 pub mod normalize_cursor_snapshot_grain;
 pub mod plan_cursor_bounds;
-pub mod register_cursor_bounds;
 pub mod register_cursor_overrides;
 pub mod register_cursor_ranges;
 pub mod register_cursor_warnings;

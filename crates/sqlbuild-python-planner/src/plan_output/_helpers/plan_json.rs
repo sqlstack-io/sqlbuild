@@ -19,8 +19,13 @@ use crate::plan_output::_helpers::python_identity::{
 use crate::plan_output::_helpers::values::{
     enum_value, iso, list, mapped, optional_enum_value, relation_name,
 };
+use crate::plan_output::constants::CHANGED_KEY;
+use crate::plan_output::main::format_plan_json::format_plan_json;
+use sqlbuild_core::plan_display::constants::SYNCED_COPY_KEY;
 use sqlbuild_core::plan_display::main::diff_line_stats::diff_line_stats;
 use sqlbuild_core::plan_display::models::DiffStats;
+use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_front::cursor::main::scalars::sentinel_to_token::sentinel_to_token;
 
@@ -35,6 +40,11 @@ pub(crate) const IGNORE_AUDIT_FAILURES_KEY: &str = "ignore_audit_failures";
 /// The row action and reason of a model that can't be planned.
 pub(crate) const ERROR_ACTION: &str = "error";
 pub(crate) const PLANNING_ERROR_REASON: &str = "planning_error";
+
+const FORMAT_PLAN_JSON_OPTIONS: (&[&str], &[&str]) = (
+    &["plan"],
+    &["python_plan_entries", SYNCED_COPY_KEY, CHANGED_KEY],
+);
 
 fn token<'py>(bound: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     Ok(PyString::new(bound.py(), &sentinel_to_token(&bound)?).into_any())
@@ -869,4 +879,22 @@ pub(crate) fn plan_findings<'py>(plan: &Bound<'py, PyAny>) -> PyResult<Bound<'py
         }
     }
     Ok(findings.into_any())
+}
+
+/// Python entry for `format_plan_json`; options not passed take their defaults.
+#[python_entry("format_plan_json", keywords = FORMAT_PLAN_JSON_OPTIONS)]
+fn format_plan_json_keywords(arguments: KeywordArguments<'_>) -> PyResult<String> {
+    let passed = |name: &str| -> PyResult<Option<Bound<'_, PyAny>>> {
+        if arguments.passed(name)? {
+            arguments.value(name).map(Some)
+        } else {
+            Ok(None)
+        }
+    };
+    format_plan_json(
+        arguments.value("plan")?,
+        passed("python_plan_entries")?,
+        passed(SYNCED_COPY_KEY)?,
+        passed(CHANGED_KEY)?,
+    )
 }

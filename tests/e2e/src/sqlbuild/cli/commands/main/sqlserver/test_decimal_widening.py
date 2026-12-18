@@ -25,7 +25,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_pr
 
 _MODEL: str = (
     "MODEL (description 'Arrivals.', materialized incremental, incremental_strategy append,\n"
-    "  on_schema_change {on_schema_change});\n\n"
+    "  on_schema_change {on_schema_change}{model_settings});\n\n"
     "SELECT {value} AS amount\n"
 )
 _COLUMN_SQL: str = (
@@ -140,6 +140,7 @@ _COLUMN_SQL: str = (
             expected_column=("numeric", 2, 1, "NO"),
             expected_rows=((Decimal("1.5"),),),
             expected_fragment="cannot alter them in place: partition scheme ps_",
+            model_settings=", sqlserver (index 'heap')",
             table_setup_sql=(
                 "CREATE PARTITION FUNCTION [pf_{schema}] (NUMERIC(2,1)) "
                 "AS RANGE LEFT FOR VALUES (1.0)",
@@ -161,7 +162,7 @@ _COLUMN_SQL: str = (
             expected_exit_code=0,
             expected_column=("decimal", 4, 2, "NO"),
             expected_rows=((Decimal("1.50"),), (Decimal("12.25"),)),
-            table_setup_sql=("CREATE CLUSTERED COLUMNSTORE INDEX cci_arrivals ON {table}",),
+            model_settings=", sqlserver (index 'clustered_columnstore')",
         ),
     ],
     ids=lambda case: case.description,
@@ -181,7 +182,9 @@ def test_given_incremental_decimal_when_new_values_need_more_room_on_sqlserver_t
                 project_name="sqlserver_decimal_widening", schema_name=schema_name, config=config
             ),
             "sql/models/arrivals.sql": _MODEL.format(
-                on_schema_change=test_case.on_schema_change, value=test_case.first_value
+                on_schema_change=test_case.on_schema_change,
+                model_settings=test_case.model_settings,
+                value=test_case.first_value,
             ),
         },
     )
@@ -194,7 +197,9 @@ def test_given_incremental_decimal_when_new_values_need_more_room_on_sqlserver_t
             execute_sqlserver_sql(sql=statement.format(**names), config=config)
         _ = (project_dir / "sql" / "models" / "arrivals.sql").write_text(
             _MODEL.format(
-                on_schema_change=test_case.on_schema_change, value=test_case.second_value
+                on_schema_change=test_case.on_schema_change,
+                model_settings=test_case.model_settings,
+                value=test_case.second_value,
             ),
             encoding="utf-8",
         )

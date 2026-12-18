@@ -7,25 +7,27 @@ use crate::bindings::_helpers::dbt_interop::manifest::load_dbt_manifest_index;
 use crate::bindings::_helpers::dbt_interop::orchestration::plan_dbt_interop_command;
 use crate::bindings::_helpers::dbt_interop::plan_output::dbt_failure_detail;
 use crate::bindings::_helpers::dbt_interop::runner::DbtRunner;
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::types::PyDict;
+use pyo3::wrap_pyfunction;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_compile::compile_driver::main::setup::build_compiled_project::build_compiled_project;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::CompiledProjectRequest;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 
 use crate::bindings::_helpers::dbt_interop::reference_resolver::DbtCompileReferenceResolver;
 use crate::bindings::_helpers::dbt_interop::runtime_config::{
     interop_adapter, manifest_path, parse_dbt_execution_args, plan_options, vars_mapping,
 };
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::pyfunction;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use std::time::Instant;
@@ -89,10 +91,7 @@ pub(crate) fn resolve_dbt_execution_invocation<'py>(
     let parsed = parse_dbt_execution_args(&command, &native_field(request, "args")?)?;
     let routed = route_dbt_interop_args(py, &command, &parsed)?;
     let project_dir = native_field(request, "project_dir")?;
-    let discovered = discover_project_inputs(
-        py,
-        Some(keywords(py, &[("project_dir", project_dir.clone())])?),
-    )?;
+    let discovered = discover_project_inputs(py, &DiscoveryRequest::of(&project_dir)?)?;
     let dbt_args: Vec<String> = native_field(&routed, "dbt_args")?
         .try_iter()?
         .map(|arg| arg?.extract())
@@ -199,16 +198,12 @@ pub(crate) fn compile_dbt_interop_project<'py>(
     .into_any();
     let project = build_compiled_project(
         py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered),
-                ("adapter", adapter.clone()),
-                ("no_sql_validation", args.value("no_sql_validation")?),
-                ("cli_vars", args.value("dbt_vars")?),
-                ("external_sql_reference_resolver", resolver),
-            ],
-        )?),
+        CompiledProjectRequest {
+            no_sql_validation: args.value("no_sql_validation")?.is_truthy()?,
+            cli_vars: args.value("dbt_vars")?.unbind(),
+            external_sql_reference_resolver: resolver.unbind(),
+            ..CompiledProjectRequest::of(&discovered, &adapter)?
+        },
     )?;
     completed(&callback, "Compiled SQLBuild project.", start)?;
     new_record_with(
@@ -267,19 +262,12 @@ pub(crate) fn resolve_dbt_interop_plan<'py>(
         ],
     )?;
     let plan = plan_dbt_interop_command(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("command", args.value("command")?),
-                ("project", project),
-                ("manifest", args.value("manifest")?),
-                ("graph", graph.clone()),
-                ("dbt_runner", native_field(&invocation, "runner")?),
-                ("dbt_options", native_field(&invocation, "dbt_options")?),
-                ("command_args", command_args),
-            ],
-        )?),
+        (args.value("command")?, command_args),
+        (project, args.value("manifest")?, graph.clone()),
+        (
+            native_field(&invocation, "runner")?,
+            native_field(&invocation, "dbt_options")?,
+        ),
     )?;
     completed(&callback, "Resolved dbt and SQLBuild selection.", start)?;
     new_record_with(
@@ -290,8 +278,14 @@ pub(crate) fn resolve_dbt_interop_plan<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(resolve_dbt_execution_invocation, module)?)?;
-    module.add_function(wrap_pyfunction!(load_compiled_dbt_manifest, module)?)?;
-    module.add_function(wrap_pyfunction!(compile_dbt_interop_project, module)?)?;
-    module.add_function(wrap_pyfunction!(resolve_dbt_interop_plan, module)?)
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(resolve_dbt_execution_invocation, module)?,
+            wrap_pyfunction!(load_compiled_dbt_manifest, module)?,
+            wrap_pyfunction!(compile_dbt_interop_project, module)?,
+            wrap_pyfunction!(resolve_dbt_interop_plan, module)?,
+        ],
+    )?;
+    Ok(())
 }

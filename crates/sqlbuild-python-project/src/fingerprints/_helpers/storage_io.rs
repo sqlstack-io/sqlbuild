@@ -1,7 +1,7 @@
 //! Fingerprint table reads and append-only writes through the adapter's execute callable.
 
 use pyo3::IntoPyObject;
-use pyo3::exceptions::{PyException, PyValueError};
+use pyo3::exceptions::{PyException, PyTypeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyTuple, PyTupleMethods};
@@ -9,6 +9,7 @@ use sqlbuild_analysis::fingerprint_storage::main::create_table_sql::create_table
 use sqlbuild_analysis::fingerprint_storage::main::read_latest_sql::read_latest_sql;
 use sqlbuild_analysis::fingerprint_storage::main::relevant_read_sql::relevant_read_sql;
 use sqlbuild_analysis::fingerprint_storage::models::RelevantRead;
+use sqlbuild_python_base::python_entry;
 
 use sqlbuild_host::entries::models::AdapterHost;
 
@@ -16,6 +17,8 @@ use crate::fingerprints::_helpers::latest_rows::fingerprint_input_error;
 use crate::fingerprints::_helpers::latest_rows::fingerprint_set_from_rows;
 use crate::fingerprints::_helpers::storage_sql::fingerprint_insert_batches;
 use crate::fingerprints::_helpers::storage_sql::fingerprint_insert_sql;
+use crate::fingerprints::models::LatestFingerprintRead;
+use crate::fingerprints::types::FingerprintAccess;
 use sqlbuild_python_base::boundary::models::Request;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 
@@ -24,6 +27,7 @@ use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_base::warehouse_access::main::ensure_event_id_column::ensure_event_id_column;
+const READ_LATEST: &str = "read_latest_fingerprints";
 const TIME_MODULE: &str = "time";
 const LOGGING_MODULE: &str = "logging";
 const LOGGER_NAME: &str = "sqlbuild.fingerprints";
@@ -374,67 +378,98 @@ fn unreadable_table(py: Python<'_>, qualified_name: &str, error: PyErr) -> PyErr
 }
 
 /// The latest fingerprint per node identity, read with the adapter-rendered latest-row SQL.
-#[pyfunction]
-#[pyo3(signature = (**request))]
-pub(crate) fn read_latest_fingerprints<'py>(
-    request: Option<&Bound<'py, PyDict>>,
+#[python_entry("read_latest_fingerprints", request)]
+fn read_latest_fingerprints_keywords<'py>(
+    request: Request<'_, 'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let request = Request::new("read_latest_fingerprints", request)?;
-    let py: Python<'py> = request.py();
-    let database: Option<String> = request.get("database")?.extract()?;
-    let schema: String = request.get("schema")?.extract()?;
-    let render_qualified_name: Bound<'py, PyAny> = request.get("render_qualified_name")?;
-    let location = Location {
-        database: database.as_deref(),
-        schema: &schema,
-        render_qualified_name: &render_qualified_name,
+    let database: Bound<'py, PyAny> = request.get("database")?;
+    let schema: Bound<'py, PyAny> = request.get("schema")?;
+    let present = |name: &str| -> PyResult<Option<Bound<'py, PyAny>>> {
+        Ok(request.optional(name)?.filter(|value| !value.is_none()))
     };
-    let qualified_name: String = qualified_table_name(&location)?;
-    if !request.get("table_exists")?.extract::<bool>()? {
-        let require_table: bool = match present(&request, "require_table")? {
+    let read = LatestFingerprintRead {
+        database: database.extract()?,
+        schema: schema.extract()?,
+        table_exists: required(request.optional("table_exists")?, "table_exists")?.extract()?,
+        require_table: match present("require_table")? {
             Some(value) => value.is_truthy()?,
             None => false,
-        };
-        if require_table {
+        },
+        node_names: match present("node_names")? {
+            Some(names) => Some(names.extract()?),
+            None => None,
+        },
+        filtered_node_types: match present("filtered_node_types")? {
+            Some(types) => types.extract()?,
+            None => Vec::new(),
+        },
+    };
+    read_latest_fingerprints(
+        &read,
+        &request.get("render_qualified_name")?,
+        (
+            request.optional("render_read_latest_sql")?,
+            request.optional("connection")?,
+            request.optional("execute")?,
+        ),
+    )
+}
+
+/// The latest fingerprint per node identity of `read`.
+pub(crate) fn read_latest_fingerprints<'py>(
+    read: &LatestFingerprintRead,
+    render_qualified_name: &Bound<'py, PyAny>,
+    (render_read_latest_sql, connection, execute): FingerprintAccess<'py>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py: Python<'py> = render_qualified_name.py();
+    let database: Option<&str> = read.database.as_deref();
+    let schema: &str = &read.schema;
+    let location = Location {
+        database,
+        schema,
+        render_qualified_name,
+    };
+    let qualified_name: String = qualified_table_name(&location)?;
+    if !read.table_exists {
+        if read.require_table {
             return Err(fingerprint_input_error(
                 py,
                 &format!("Unable to read fingerprints from {qualified_name}"),
             ));
         }
-        return empty_set(py, &schema);
+        return empty_set(py, schema);
     }
-    let read_sql: String = request
-        .get("render_read_latest_sql")?
-        .call(
-            (),
-            Some(&location_keywords(py, database.as_deref(), &schema)?),
-        )?
+    let read_sql: String = required(render_read_latest_sql, "render_read_latest_sql")?
+        .call((), Some(&location_keywords(py, database, schema)?))?
         .extract()?;
-    let node_names: Option<Vec<String>> = match present(&request, "node_names")? {
-        Some(names) => Some(names.extract()?),
-        None => None,
+    let RelevantRead::Sql(relevant_sql) = relevant_read_sql(
+        &read_sql,
+        read.node_names.as_deref(),
+        &read.filtered_node_types,
+    ) else {
+        return empty_set(py, schema);
     };
-    let filtered_node_types: Vec<String> = match present(&request, "filtered_node_types")? {
-        Some(types) => types.extract()?,
-        None => Vec::new(),
-    };
-    let RelevantRead::Sql(relevant_sql) =
-        relevant_read_sql(&read_sql, node_names.as_deref(), &filtered_node_types)
-    else {
-        return empty_set(py, &schema);
-    };
-    let keywords: Bound<'py, PyDict> = PyDict::new(py);
-    keywords.set_item("connection", request.get("connection")?)?;
+    let keywords: Bound<'_, PyDict> = PyDict::new(py);
+    keywords.set_item("connection", required(connection, "connection")?)?;
     keywords.set_item("sql", relevant_sql)?;
-    let result: Bound<'py, PyAny> = match request.get("execute")?.call((), Some(&keywords)) {
+    let result: Bound<'_, PyAny> = match required(execute, "execute")?.call((), Some(&keywords)) {
         Ok(result) => result,
         Err(error) if error.is_instance_of::<PyException>(py) => {
             return Err(unreadable_table(py, &qualified_name, error));
         }
         Err(error) => return Err(error),
     };
-    let rows: Bound<'py, PyAny> = result.call_method0("fetchall")?;
-    fingerprint_set_from_rows(py, &schema, &qualified_name, &rows)
+    let rows: Bound<'_, PyAny> = result.call_method0("fetchall")?;
+    fingerprint_set_from_rows(py, schema, &qualified_name, &rows)
+}
+
+/// `value`, or the missing-argument error `read_latest_fingerprints` raised for `name`.
+fn required<'py>(value: Option<Bound<'py, PyAny>>, name: &str) -> PyResult<Bound<'py, PyAny>> {
+    value.ok_or_else(|| {
+        PyTypeError::new_err(format!(
+            "{READ_LATEST}() missing 1 required keyword-only argument: '{name}'"
+        ))
+    })
 }
 
 /// Append one fingerprint row, retrying transient concurrent-writer conflicts. With `ensure_table` false the table is assumed to exist and is set up only after the insert fails; returns whether the write set up the table.

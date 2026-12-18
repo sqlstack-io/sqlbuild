@@ -2,8 +2,9 @@ import type { components } from '$control/schema.d.ts';
 import { shortName } from '$lib/build-area/labels';
 import { cardStatus } from '$lib/lineage/catalog-graph';
 import { withBehind } from './node-states';
-import type { CatalogNode, CatalogNodeDetail, Check, CheckCounts, ColumnLens, ColumnLineage, ListedAudit, MicrobatchCoverage, NodeJob, NodeOutcome, NodeRunEntry, NodeState, NodeStates, NodeStatusDelta, WarehouseObject } from './types/build';
-import type { NodeKind } from './types/operate';
+import type { CatalogNode, CatalogNodeDetail, Check, CheckCounts, ColumnLens, ColumnLineage, ListedAudit, MicrobatchCoverage, NodeCost, NodeJob, NodeOutcome, NodeRunEntry, NodeState, NodeStates, NodeStatusDelta, WarehouseObject } from './types/build';
+import type { NodeBuildCost, NodeKind } from './types/operate';
+import type { MaintenanceHistory } from './types/platform';
 
 type Wire = components['schemas'];
 
@@ -224,10 +225,9 @@ export function toMicrobatchCoverage(wire: Wire['MicrobatchCoverage']): Microbat
 }
 
 /**
- * A listed node with its status, SQL, run history, jobs, checks and synced warehouse object. The
- * server keeps no cost or migrations per node, so those stay empty or null and the pages hide
- * them. `sql` is null when the person may not see SQL; `runs` and `jobs` are null when their
- * reads failed.
+ * A listed node with its status, SQL, run history, jobs, checks, build costs, synced warehouse
+ * object, and the renames and moves into it (`moves`). `sql` is null when the person may not see
+ * SQL; `runs`, `jobs` and `history` are null when their reads failed.
  */
 export function nodeDetailOf(
 	nodes: CatalogNode[],
@@ -235,7 +235,7 @@ export function nodeDetailOf(
 	status: Wire['NodeStatus'] | null,
 	sql: Wire['NodeSql'] | null,
 	checks: Check[] | null,
-	{ runs = null, jobs = null, statistics = [], microbatch = null }: { runs?: NodeRunEntry[] | null; jobs?: NodeJob[] | null; statistics?: Wire['WarehouseStatisticsRecord'][]; microbatch?: MicrobatchCoverage | null } = {}
+	{ runs = null, jobs = null, statistics = [], microbatch = null, costs = null, now = Date.now(), moves = null }: { runs?: NodeRunEntry[] | null; jobs?: NodeJob[] | null; statistics?: Wire['WarehouseStatisticsRecord'][]; microbatch?: MicrobatchCoverage | null; costs?: NodeBuildCost[] | null; now?: number; moves?: MaintenanceHistory | null } = {}
 ): CatalogNodeDetail {
 	// Checks name their node without its kind, so the attachment tells a source from a model of the same name. A
 	// singular audit's result may name no node, or only one of those it reads, so the listing's audits match it by key.
@@ -254,9 +254,9 @@ export function nodeDetailOf(
 		downstream: nodes.filter((n) => n.upstream.includes(node.key)).map((n) => n.key),
 		recentOutcomes: (runs ?? []).slice(0, 40).map((r) => r.outcome).reverse(),
 		lastRows: statistics.at(-1)?.row_count ?? null,
-		rowsDelta: null,
+		rowsDelta: rowsDeltaOf(statistics),
 		lastDurationMs: runs?.find((r) => r.durationMs !== null)?.durationMs ?? null,
-		cost: null,
+		cost: nodeCostOf(costs ?? [], now),
 		columns: (physical?.columns ?? []).map((c) => ({ name: c.name, type: c.data_type, description: '', audits: [] })),
 		sql: sql?.raw_sql ? { raw: sql.raw_sql, compiled: sql.compiled_sql ?? sql.raw_sql } : null,
 		code: null,
@@ -267,8 +267,35 @@ export function nodeDetailOf(
 		uncheckedAudits: checks === null ? [] : audits.filter((a) => !evaluated.has(a.key)),
 		warehouse: warehouseOf(node, status, statistics),
 		microbatch,
-		history: null
+		history: moves && {
+			// A move found in the warehouse names only its old table; one between schemas keeps the model's table name, which an alias makes differ from the model's.
+			formerNames: [
+				...new Set(
+					moves.migrations.flatMap((m) => {
+						const name = m.originModel ?? m.origin.name.toLowerCase();
+						return name === m.destinationModel || (!m.originModel && name === m.destination.name.toLowerCase()) ? [] : [name];
+					})
+				)
+			],
+			migrations: moves.migrations,
+			oldNameViews: moves.oldNameViews
+		}
 	};
+}
+
+/** The newest costed build's credits, and the sum over builds started in the 24 hours before `now`; null before any build is costed. */
+function nodeCostOf(costs: NodeBuildCost[], now: number): NodeCost | null {
+	const costed = costs.filter((c) => c.status === 'complete' || c.status === 'partial').sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+	if (!costed.length) return null;
+	const last24h = costed.filter((c) => now - Date.parse(c.startedAt) <= 86_400_000).reduce((sum, c) => sum + c.credits, 0);
+	return { perBuild: costed[0].credits, last24h, unit: 'credits' };
+}
+
+/** How the row count moved between the warehouse's two newest samples that counted rows; null until there are two, or when the newest counted none. */
+function rowsDeltaOf(statistics: Wire['WarehouseStatisticsRecord'][]): number | null {
+	if (statistics.at(-1)?.row_count == null) return null;
+	const counted = statistics.flatMap((s) => (s.row_count == null ? [] : [s.row_count]));
+	return counted.length >= 2 ? counted[counted.length - 1] - counted[counted.length - 2] : null;
 }
 
 /** A kept name through `direct` or `star` is a passthrough, a new name a rename; every other transform changes the value. */
@@ -284,10 +311,11 @@ function transformLabel(edge: Wire['ColumnLineageEdge']): string | undefined {
 }
 
 /**
- * Column lineage around one node, named and coloured from the catalog listing. The read carries no
- * SQL or expressions, so those stay empty; null before a snapshot publishes lineage for the node.
+ * Column lineage around one node, named and coloured from the catalog listing, with the compiled SQL
+ * of each model whose SQL was read (`sqls`) and each column's defining expression in it; null before
+ * a snapshot publishes lineage for the node.
  */
-export function toColumnLineage(read: Wire['ColumnLineageRead'], nodes: CatalogNode[]): ColumnLineage | null {
+export function toColumnLineage(read: Wire['ColumnLineageRead'], nodes: CatalogNode[], sqls: Wire['NodeSql'][] = []): ColumnLineage | null {
 	if (!read.edges.length) return null;
 	const listed = new Map(nodes.map((n) => [n.key, n]));
 	return {
@@ -297,7 +325,17 @@ export function toColumnLineage(read: Wire['ColumnLineageRead'], nodes: CatalogN
 			return node ? [{ id: n.node_key, name: shortName(n.node_key), kind: node.kind, status: cardStatus(node), columns }] : [];
 		}),
 		edges: read.edges.map((e) => [`${e.source_key}.${e.source_column}`, `${e.target_key}.${e.target_column}`, lensOf(e), transformLabel(e)]),
-		sql: {},
-		expressions: {}
+		sql: Object.fromEntries(sqls.flatMap((q) => (q.compiled_sql ? [[q.node_key, q.compiled_sql]] : []))),
+		expressions: Object.fromEntries(sqls.flatMap((q) => (q.compiled_sql ? [[q.node_key, expressionsOf(q.compiled_sql, q.expression_ranges ?? {})]] : [])))
 	};
+}
+
+/** Each column's defining expression, cut from the compiled SQL by the server's `[start, end)` UTF-8 byte ranges. */
+function expressionsOf(sql: string, ranges: Record<string, number[]>): Record<string, { text: string; at: number }> {
+	const bytes = new TextEncoder().encode(sql);
+	const text = new TextDecoder();
+	// The ranges count UTF-8 bytes; the UI slices the SQL by character, so the start is counted again in characters.
+	return Object.fromEntries(
+		Object.entries(ranges).flatMap(([column, [start, end]]) => (end > start && end <= bytes.length ? [[column, { text: text.decode(bytes.subarray(start, end)), at: text.decode(bytes.subarray(0, start)).length }]] : []))
+	);
 }

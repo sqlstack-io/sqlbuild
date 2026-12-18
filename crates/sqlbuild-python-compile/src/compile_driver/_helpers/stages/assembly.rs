@@ -1,5 +1,7 @@
 //! Planner-ready project assembly: diagnostics collection, the macro bridge and explicit references.
 
+use sqlbuild_python_base::python_entry;
+use sqlbuild_python_base::records::types::RecordId;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
@@ -11,15 +13,14 @@ use sqlbuild_host::entries::models::UserCodeHost;
 use sqlbuild_python_base::compile_context::main::diagnostic_collector::collect_compile_diagnostics::collect_compile_diagnostics;
 use crate::compile_driver::_helpers::assembly::assembly_project::assembled_project;
 use crate::compile_driver::_helpers::setup::project::lineage_mode;
-use sqlbuild_python_project::compiled_views::main::project::project_with::project_with;
 use sqlbuild_python_project::compiled_views::main::project::record_model_analyses::record_model_analyses;
 use sqlbuild_python_project::references::main::explicit_reference_report::explicit_reference_report;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_project::compiled_views::main::project::record_with::record_with;
 
 const STAGE_REACHED: &str = "assembly stopped before the requested stage";
 const EXPRESSION_SHAPES_STAGE: &str = "expression_shapes";
@@ -92,15 +93,12 @@ fn assembly_request(
 }
 
 /// Convert compile inputs into the planner-ready project view.
-#[pyfunction]
-#[pyo3(signature = (**options))]
-pub(crate) fn assemble_project<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+#[python_entry("assemble_project", keywords = (&["inputs"], &OPTIONAL))]
+pub(crate) fn assemble_project_keywords<'py>(
+    py: pyo3::Python<'py>,
+    arguments: KeywordArguments<'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let arguments: KeywordArguments<'py> =
-        KeywordArguments::read(py, "assemble_project", options, (&["inputs"], &OPTIONAL))?;
-    collected_project(py, assembly_request(&arguments, None)?)
+    assemble_project(py, assembly_request(&arguments, None)?)
 }
 
 /// Test support: assemble like `assemble_project` but stop before `stage`, returning its inputs or None.
@@ -133,7 +131,7 @@ pub(crate) fn assembly_stage_inputs<'py>(
         inputs: Arc::clone(&inputs),
     };
     let assembled: PyResult<Bound<'py, PyAny>> =
-        collected_project(py, assembly_request(&arguments, Some(stop))?);
+        assemble_project(py, assembly_request(&arguments, Some(stop))?);
     let captured: Option<Py<PyDict>> = inputs.lock().unwrap_or_else(PoisonError::into_inner).take();
     match (captured, assembled) {
         (Some(captured), _) => Ok(Some(captured.into_bound(py))),
@@ -143,7 +141,7 @@ pub(crate) fn assembly_stage_inputs<'py>(
 }
 
 /// `request`'s project, with diagnostics collected while assembling appended.
-fn collected_project<'py>(
+pub(crate) fn assemble_project<'py>(
     py: Python<'py>,
     request: AssemblyRequest,
 ) -> PyResult<Bound<'py, PyAny>> {
@@ -158,9 +156,10 @@ fn collected_project<'py>(
     }
     let diagnostics: Bound<'py, PyTuple> =
         chained(&native_field(&built, "diagnostics")?, &collected)?;
-    project_with(
+    record_with(
         &built,
-        Some(keywords(py, &[("diagnostics", diagnostics.into_any())])?),
+        RecordId::CompiledProject,
+        &[("diagnostics", diagnostics.into_any())],
     )
 }
 
@@ -220,15 +219,13 @@ fn referenced_project(py: Python<'_>, request: AssemblyRequest) -> PyResult<Boun
         &native_field(&project, "diagnostics")?,
         &reference_diagnostics,
     )?;
-    project_with(
+    record_with(
         &project,
-        Some(keywords(
-            py,
-            &[
-                ("diagnostics", diagnostics.into_any()),
-                ("unmatched_literal_sql_relations", unmatched),
-            ],
-        )?),
+        RecordId::CompiledProject,
+        &[
+            ("diagnostics", diagnostics.into_any()),
+            ("unmatched_literal_sql_relations", unmatched),
+        ],
     )
 }
 
@@ -237,7 +234,7 @@ fn with_native_project<'py>(
     project: &Bound<'py, PyAny>,
     native_project: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let py: Python<'py> = project.py();
+    let _py: Python<'py> = project.py();
     if native_project.is_none() {
         return Ok(project.clone());
     }
@@ -245,8 +242,9 @@ fn with_native_project<'py>(
     if native_field(project, "native_project")?.is(native_project) {
         return Ok(project.clone());
     }
-    project_with(
+    record_with(
         &project.clone(),
-        Some(keywords(py, &[("native_project", native_project.clone())])?),
+        RecordId::CompiledProject,
+        &[("native_project", native_project.clone())],
     )
 }

@@ -4,6 +4,10 @@
 pub const RENEW_INTERVAL_SECONDS: u64 = 5;
 /// A stopped holder cannot delay failover for more than this database-clock interval.
 pub const LEASE_TTL_SECONDS: i64 = 30;
+/// Stop renewing after two lease periods without a scheduler step completing.
+pub(crate) const STEP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+pub(crate) const RESTART_WINDOW: std::time::Duration = std::time::Duration::from_secs(600);
+pub(crate) const MAX_RESTARTS: usize = 3;
 /// A lease renewal that has waited this long logs what it waits on: half the renewal interval, before the next renewal is due and long before the lease can lapse.
 pub(crate) const SLOW_RENEWAL: std::time::Duration =
     std::time::Duration::from_millis(RENEW_INTERVAL_SECONDS * 500);

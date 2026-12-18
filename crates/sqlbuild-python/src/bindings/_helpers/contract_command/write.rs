@@ -6,7 +6,6 @@ use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods, PyTuple};
 
 use crate::bindings::_helpers::format_command::files::write_file_atomically;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -15,6 +14,8 @@ use sqlbuild_python_base::records::main::fields::replaced_keywords::replaced_key
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_compiled_project::build_compiled_project;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::CompiledProjectRequest;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::refactor::main::edit_contract_model::edit_contract_model;
 use sqlbuild_python_front::refactor::main::edit_contract_source::edit_contract_source;
 use sqlbuild_python_front::refactor::main::remaining_contract_findings::remaining_contract_findings;
@@ -134,10 +135,8 @@ fn applied<'py>(
 ) -> PyResult<()> {
     let py: Python<'py> = result.py();
     write_all(updates)?;
-    let discovered: Bound<'py, PyAny> = discover_project_inputs(
-        py,
-        Some(keywords(py, &[("project_dir", write.project_dir.clone())])?),
-    )?;
+    let discovered: Bound<'py, PyAny> =
+        discover_project_inputs(py, &DiscoveryRequest::of(&write.project_dir)?)?;
     if write.adapter.is_none() {
         return Ok(());
     }
@@ -151,17 +150,13 @@ fn applied<'py>(
     )?;
     build_compiled_project(
         py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered),
-                ("adapter", write.adapter.clone()),
-                ("selected_target", native_field(result, "from_target")?),
-                ("resolved_connection", write.resolved_connection.clone()),
-                ("cli_vars", write.cli_vars.clone()),
-                ("analysis_selection", selection),
-            ],
-        )?),
+        CompiledProjectRequest {
+            selected_target: native_field(result, "from_target")?.extract()?,
+            resolved_connection: write.resolved_connection.clone().unbind(),
+            cli_vars: write.cli_vars.clone().unbind(),
+            analysis_selection: selection.unbind(),
+            ..CompiledProjectRequest::of(&discovered, &write.adapter)?
+        },
     )?;
     Ok(())
 }

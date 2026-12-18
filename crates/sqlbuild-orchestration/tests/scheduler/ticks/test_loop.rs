@@ -17,13 +17,74 @@ use crate::credentials::tests::location_helpers::create_location;
 use crate::scheduler::tests::contracts::ticks::helpers::snapshot;
 use crate::scheduler::tests::contracts::ticks::test_types::{
     FencedLoopTestCase, FencingLauncher, IdleLauncher, RepeatedFenceLauncher,
-    RepeatedFenceTestCase, TickTransactionTestCase, TimedOutLoopTestCase, TimeoutStreakTestCase,
-    TimingOutLauncher,
+    RepeatedFenceTestCase, StalledLauncher, StalledLoopTestCase, TickTransactionTestCase,
+    TimedOutLoopTestCase, TimeoutStreakTestCase, TimingOutLauncher,
 };
 use crate::store::tests::lease_helpers::expire_lease;
 use crate::store::tests::replica_helpers::second_store;
 use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+
+#[test]
+fn given_a_stuck_launcher_when_it_stalls_repeatedly_then_old_epochs_are_fenced_and_health_names_the_step()
+ {
+    use crate::runs::main::execution::monitor_runs::monitor_runs;
+    let test_cases = [StalledLoopTestCase {
+        description: "three fresh elections before stopping a stuck launcher",
+        expected_epochs: [1, 2, 3, 4],
+        expected_step: "polling the worker launcher",
+    }];
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(Backend::Sqlite).await.expect("SQLite");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let health = ServerHealth::new("test", true);
+            let state = SchedulerState::new(Uuid::now_v7()).with_health(health.clone());
+            let (stop, shutdown) = tokio::sync::watch::channel(false);
+            let (sender, mut polls) = tokio::sync::mpsc::unbounded_channel();
+            let running = run_scheduler(store, state, shutdown, StalledLauncher(sender));
+            let observer = async {
+                let mut prior = Vec::new();
+                for epoch in test_case.expected_epochs {
+                    let lease = polls.recv().await.expect("poll");
+                    assert_eq!(lease.epoch, epoch, "{}", test_case.description);
+                    for old in &prior {
+                        assert!(
+                            matches!(monitor_runs(store, old).await, Err(ControlError::Fenced(_))),
+                            "{}",
+                            test_case.description
+                        );
+                    }
+                    prior.push(lease);
+                    tokio::time::pause();
+                    tokio::time::advance(Duration::from_secs(61)).await;
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    expire_lease(store).await;
+                    tokio::time::sleep(Duration::from_secs(31)).await;
+                    tokio::time::resume();
+                }
+                let state = health.state();
+                let scheduler = state.scheduler.as_ref().expect("scheduler");
+                assert!(scheduler.failing(), "{}", test_case.description);
+                assert!(
+                    scheduler
+                        .last_failure
+                        .as_ref()
+                        .expect("failure")
+                        .reason
+                        .contains(test_case.expected_step),
+                    "{}",
+                    test_case.description
+                );
+                stop.send(true).expect("shutdown");
+            };
+            let (result, ()) = tokio::join!(running, observer);
+            result.expect("scheduler stopped");
+            close_test_store(fixture).await;
+        });
+    }
+}
 
 #[test]
 fn given_embedded_and_standalone_schedulers_when_taking_over_then_only_one_drains_due_work_and_idle_shutdown_is_prompt()

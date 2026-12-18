@@ -1,5 +1,6 @@
 //! Build and evaluate the built-in rules request natively from compiled-project rows.
 
+use sqlbuild_python_base::python_entry;
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -9,10 +10,9 @@ use pyo3::exceptions::{PyOSError, PyTypeError, PyValueError};
 use pyo3::prelude::{
     Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
-use pyo3::types::{PyDict, PyStringMethods, PyTuple};
-use pyo3::{
-    FromPyObject, IntoPyObject, IntoPyObjectExt, pyclass, pyfunction, pymethods, wrap_pyfunction,
-};
+use pyo3::types::{PyStringMethods, PyTuple};
+use pyo3::wrap_pyfunction;
+use pyo3::{FromPyObject, IntoPyObject, IntoPyObjectExt, pyclass, pyfunction, pymethods};
 use serde_json::{Value, json};
 use sqlbuild_rules::constants::{API_VERSION, BUILT_IN_STAGES};
 use sqlbuild_rules::engine::main::build_models::build_models;
@@ -45,6 +45,7 @@ use sqlbuild_python_base::boundary::models::Request;
 use sqlbuild_python_base::cache::main::current_code_identity::current_code_identity;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_base::type_system::main::types_equal::types_equal;
 use sqlbuild_python_base::types::CompilerDetach;
@@ -121,28 +122,75 @@ impl NativeRulesRequest {
 }
 
 /// Build the built-in rules request natively from the compiled project's rows.
-#[pyfunction]
-#[pyo3(signature = (**options))]
-pub(crate) fn build_rules_request(
-    options: Option<&Bound<'_, PyDict>>,
+#[python_entry("build_rules_request", request)]
+pub(crate) fn build_rules_request_keywords(
+    options: Request<'_, '_>,
 ) -> PyResult<NativeRulesRequest> {
-    let request = Request::new("build_rules_request", options)?;
-    let py: Python<'_> = request.py();
+    let read = || -> PyResult<_> {
+        Ok((
+            (
+                options.get("project")?,
+                options.get("config")?,
+                options.get("project_dir")?,
+            ),
+            (
+                options.get("dialect")?,
+                options.get("custom_payloads")?,
+                options.get("initial_findings")?,
+            ),
+            (
+                match options.optional("cache_directory")? {
+                    Some(directory) if !directory.is_none() => Some(directory.extract()?),
+                    _ => None,
+                },
+                options.get("include_type_proof")?.is_truthy()?,
+            ),
+        ))
+    };
+    let (core, extras, flags) = as_rules_error(options.py(), read())?;
+    build_rules_request(core, extras, flags)
+}
+
+/// Build the built-in rules request natively from the compiled project's rows.
+pub(crate) fn build_rules_request<'py>(
+    (project, config, project_dir): (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (dialect, custom_payloads, initial_findings): (
+        Bound<'py, PyAny>,
+        Bound<'py, PyAny>,
+        Bound<'py, PyAny>,
+    ),
+    (cache_directory, include_type_proof): (Option<String>, bool),
+) -> PyResult<NativeRulesRequest> {
+    let py: Python<'py> = project.py();
     as_rules_error(
         py,
-        built_request(&request, None).map(|request| NativeRulesRequest {
+        built_request(
+            (project, config, project_dir),
+            (dialect, custom_payloads, initial_findings),
+            (cache_directory, include_type_proof),
+            None,
+        )
+        .map(|request| NativeRulesRequest {
             request: Mutex::new(Some(request)),
         }),
     )
 }
 
 /// `build_rules_request`'s request, reading model facts from `facts` instead of the project.
-pub(crate) fn rules_request_over(
-    options: &Bound<'_, PyDict>,
-    facts: &Bound<'_, NativeCompiledProject>,
+pub(crate) fn rules_request_over<'py>(
+    (project, config, project_dir): (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (dialect, custom_payloads, initial_findings): (
+        Bound<'py, PyAny>,
+        Bound<'py, PyAny>,
+        Bound<'py, PyAny>,
+    ),
+    (cache_directory, include_type_proof): (Option<String>, bool),
+    facts: &Bound<'py, NativeCompiledProject>,
 ) -> PyResult<RowsRequest> {
     built_request(
-        &Request::new("build_rules_request", Some(options))?,
+        (project, config, project_dir),
+        (dialect, custom_payloads, initial_findings),
+        (cache_directory, include_type_proof),
         Some(facts),
     )
 }
@@ -222,28 +270,22 @@ fn request_header(
     Ok(header)
 }
 
-fn built_request(
-    options: &Request<'_, '_>,
-    facts: Option<&Bound<'_, NativeCompiledProject>>,
+fn built_request<'py>(
+    (project, config, project_dir): (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (dialect, custom_payloads, initial_findings): (
+        Bound<'py, PyAny>,
+        Bound<'py, PyAny>,
+        Bound<'py, PyAny>,
+    ),
+    (cache_directory, include_type_proof): (Option<String>, bool),
+    facts: Option<&Bound<'py, NativeCompiledProject>>,
 ) -> PyResult<RowsRequest> {
-    let py: Python<'_> = options.py();
-    let project: Bound<'_, PyAny> = options.get("project")?;
-    let config: Bound<'_, PyAny> = options.get("config")?;
-    let project_dir: Bound<'_, PyAny> = options.get("project_dir")?;
-    let dialect: Bound<'_, PyAny> = options.get("dialect")?;
-    let cache_directory: Option<String> = match options.optional("cache_directory")? {
-        Some(directory) if !directory.is_none() => Some(directory.extract()?),
-        _ => None,
-    };
+    let py: Python<'py> = project.py();
     let header: Value = request_header(
         &config,
         &project_dir,
         &dialect,
-        (
-            Some(&project),
-            &options.get("custom_payloads")?,
-            cache_directory.as_deref(),
-        ),
+        (Some(&project), &custom_payloads, cache_directory.as_deref()),
     )?;
     let (public_enums, public_constants) = declaration_rows(
         PyTuple::new(
@@ -287,14 +329,11 @@ fn built_request(
         memo,
         sql_analysis_enabled: field(&project_attribute(&project, "settings")?, "sql_analysis")?
             .is_truthy()?,
-        include_type_proof: options.get("include_type_proof")?.is_truthy()?,
+        include_type_proof,
         attached_audit_targets,
         public_enums: public_enums.extract()?,
         public_constants: public_constants.extract()?,
-        initial_findings: options
-            .get("initial_findings")?
-            .try_iter()?
-            .collect::<PyResult<_>>()?,
+        initial_findings: initial_findings.try_iter()?.collect::<PyResult<_>>()?,
         dialect,
     };
     let facts: Bound<'_, NativeCompiledProject> = match facts {
@@ -606,11 +645,14 @@ fn fault_identity(fault: &Fault) -> FaultIdentity {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_class::<NativeRulesRequest>()?;
-    module.add_function(wrap_pyfunction!(build_rules_request, module)?)?;
-    module.add_function(wrap_pyfunction!(evaluate_rules_request, module)?)?;
-    module.add_function(wrap_pyfunction!(finalize_rule_findings_rows, module)?)?;
-    Ok(())
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(evaluate_rules_request, module)?,
+            wrap_pyfunction!(finalize_rule_findings_rows, module)?,
+        ],
+    )?;
+    module.add_class::<NativeRulesRequest>()
 }
 
 /// `(("project-wide rules", ms), ("per-model rules", ms), ("Python rules", ms))`.

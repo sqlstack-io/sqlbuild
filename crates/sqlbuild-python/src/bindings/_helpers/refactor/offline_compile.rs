@@ -5,12 +5,10 @@ use std::path::Path;
 use pyo3::IntoPyObject;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
-use pyo3::types::{PyBool, PyString, PyTuple};
+use pyo3::types::{PyString, PyTuple};
 
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
-use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
@@ -111,50 +109,13 @@ fn error_diagnostics<'py>(diagnostics: Bound<'py, PyAny>) -> PyResult<Vec<Bound<
     Ok(errors)
 }
 
-fn analyzed<'py>(
-    py: Python<'py>,
-    project_dir: &Path,
-    no_cache: bool,
-) -> PyResult<Bound<'py, PyAny>> {
-    let selection: Bound<'py, PyAny> = new_record_with(
-        py,
-        RecordId::CompileAnalysisSelection,
-        &[("no_cache", PyBool::new(py, no_cache).to_owned().into_any())],
-    )?;
-    analyze_compile_project(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("project_dir", project_dir.into_pyobject(py)?.into_any()),
-                (
-                    "no_sql_validation",
-                    PyBool::new(py, false).to_owned().into_any(),
-                ),
-                ("selected_target", py.None().into_bound(py)),
-                (
-                    "lineage_mode",
-                    enum_member(py, RecordId::CompileLineageMode, "NONE")?,
-                ),
-                ("cli_vars", py.None().into_bound(py)),
-                (
-                    "profile_flags",
-                    new_record(py, RecordId::CompileProfileFlags, (), None)?,
-                ),
-                ("analysis_selection", selection),
-                ("status", py.None().into_bound(py)),
-            ],
-        )?),
-    )
-}
-
 /// Compile a project the way `sqb compile` does and collect every error.
 pub(crate) fn compile_for_refactor<'py>(
     py: Python<'py>,
     project_dir: &Path,
     no_cache: bool,
 ) -> PyResult<OfflineCompile<'py>> {
-    let analysis: Bound<'py, PyAny> = match analyzed(py, project_dir, no_cache) {
+    let analysis: Bound<'py, PyAny> = match analyze_compile_project(py, project_dir, no_cache) {
         Ok(analysis) => analysis,
         Err(error)
             if error.is_instance_of::<PyValueError>(py)

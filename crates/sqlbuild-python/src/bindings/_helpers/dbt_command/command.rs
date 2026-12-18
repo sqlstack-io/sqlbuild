@@ -1,10 +1,10 @@
 //! `sqb dbt plan|run|build|debug`: dbt interop through the SQLBuild twin project.
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyInt};
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_core::dbt_command::main::dbt_output_options::dbt_output_options;
 use sqlbuild_core::dbt_command::models::DbtOutputOptions;
+use sqlbuild_python_base::python_entry;
 
 use crate::bindings::_helpers::dbt_command::auto_init::{args_tuple, ensure_twin_project};
 use crate::bindings::_helpers::dbt_command::debug::run_dbt_debug;
@@ -12,7 +12,6 @@ use crate::bindings::_helpers::dbt_command::support::{color_enabled, effective_d
 use crate::bindings::_helpers::dbt_interop::plan::render_dbt_interop_plan;
 use crate::bindings::_helpers::dbt_interop::runtime_config::validate_dbt_execution_args;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -97,20 +96,8 @@ fn run_plan(project_dir: &Bound<'_, PyAny>, args: &[String], no_color: bool) -> 
             },
         )],
     )?;
-    let rendered: String = render_dbt_interop_plan(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("plan", plan),
-                ("json_output", flag(py, options.json_output)),
-                ("use_color", flag(py, progress.use_color)),
-                ("display_options", display),
-            ],
-        )?),
-    )
-    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?
-    .extract()?;
+    let rendered: String =
+        render_dbt_interop_plan(&plan, (options.json_output, progress.use_color), display)?;
     stream(py, "stdout")?.call_method1("write", (format!("{rendered}\n"),))?;
     Ok(0)
 }
@@ -150,8 +137,7 @@ fn run_execution(
 }
 
 /// Execute one `sqb dbt` interop command.
-#[pyfunction]
-#[pyo3(signature = (**options))]
+#[python_entry("run_dbt_command", signature = (**options))]
 pub(crate) fn run_dbt_command(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> PyResult<i32> {
     let arguments: KeywordArguments<'_> = KeywordArguments::read(
         py,
@@ -178,9 +164,4 @@ pub(crate) fn run_dbt_command(py: Python<'_>, options: Option<Bound<'_, PyDict>>
         DEBUG_COMMAND => run_dbt_debug(&project_dir, &args, no_color),
         _ => run_execution(&command, &project_dir, &args, no_color),
     }
-}
-
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_dbt_command, module)?)?;
-    Ok(())
 }

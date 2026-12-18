@@ -1,20 +1,21 @@
 //! Public project pipelines for dbt plan, execution and debug.
 
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyTuple};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::dbt_cli::main::dbt_debug_args::dbt_debug_args;
+use sqlbuild_python_base::python_entry;
 use std::time::Instant;
 
 use crate::bindings::_helpers::dbt_interop::cli::resolve_dbt_config;
 use crate::bindings::_helpers::dbt_interop::execution::build_failed_sqlbuild_model_names;
 use crate::bindings::_helpers::dbt_interop::execution::build_merged_dbt_execution_argv;
+use crate::bindings::_helpers::dbt_interop::pipeline_phases::plan_environment;
 use crate::bindings::_helpers::dbt_interop::pipeline_phases::require_audit_history_place;
-use crate::bindings::_helpers::dbt_interop::pipeline_phases::resolve_dbt_connection_config;
 use crate::bindings::_helpers::dbt_interop::pipeline_phases::run_dbt_sqlbuild_work;
 use crate::bindings::_helpers::dbt_interop::pipeline_prologue::progress;
+use crate::bindings::_helpers::dbt_interop::plan_output::connection_config;
 use crate::bindings::_helpers::dbt_interop::runner::DbtRunner;
 use crate::bindings::_helpers::dbt_interop::runtime_config::config_overrides;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
@@ -28,12 +29,14 @@ use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::main::registry::native_attr::native_attr;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::NativeAttr;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::plan_has_executable_work::plan_has_executable_work;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_output::build_progress::models::ConnectionProgressReporter;
 
 const PLAN_OPTIONS: (&[&str], &[&str]) = (
@@ -137,19 +140,10 @@ fn execute_dbt_interop_from_project(request: &Bound<'_, PyAny>) -> PyResult<i64>
     let resolution = resolve_plan(request, &invocation, &compiled, &manifest)?;
     let plan = native_field(&resolution, "plan")?;
     let merged = build_merged_dbt_execution_argv(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("command", command),
-                ("options", native_field(&invocation, "dbt_options")?),
-                (
-                    "routed_args",
-                    native_field(&invocation, "routed")?.getattr("dbt_args")?,
-                ),
-                ("plan", plan.clone()),
-            ],
-        )?),
+        &plan,
+        &native_field(&invocation, "routed")?.getattr("dbt_args")?,
+        &command,
+        &native_field(&invocation, "dbt_options")?,
     )
     .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
     call_with(
@@ -205,7 +199,7 @@ fn execute_dbt_interop_from_project(request: &Bound<'_, PyAny>) -> PyResult<i64>
             return Ok(code);
         }
         Some("No SQLBuild work selected.")
-    } else if !plan_has_executable_work(py, Some(keywords(py, &[("plan", output.clone())])?))
+    } else if !plan_has_executable_work(&output, &py.None().into_bound(py))
         .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?
         .is_truthy()?
     {
@@ -224,30 +218,12 @@ fn execute_dbt_interop_from_project(request: &Bound<'_, PyAny>) -> PyResult<i64>
         )?;
         return Ok(code);
     }
-    let connection = resolve_dbt_connection_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("request", request.clone()),
-                ("invocation", invocation.clone()),
-                ("compiled", compiled.clone()),
-            ],
-        )?),
-    )?;
-    let result = run_dbt_sqlbuild_work(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("request", request.clone()),
-                ("invocation", invocation),
-                ("compiled", compiled),
-                ("plan_output", output),
-                ("connection_config", connection),
-            ],
-        )?),
-    )?;
+    let connection = connection_config(&plan_environment(
+        native_field(request, "project_dir")?,
+        native_field(&invocation, "discovered_inputs")?,
+        &compiled,
+    )?)?;
+    let result = run_dbt_sqlbuild_work((request, &invocation), (&compiled, &connection), &output)?;
     Ok(code.max(result.extract()?))
 }
 
@@ -338,44 +314,28 @@ pub(crate) fn plan_dbt_interop_from_project<'py>(
 }
 
 /// Run dbt debug using SQLBuild's resolved dbt configuration.
-#[pyfunction]
-#[pyo3(signature = (**options))]
+#[python_entry("debug_dbt_from_project", keywords = DEBUG_OPTIONS)]
 pub(crate) fn debug_dbt_from_project(
-    py: Python<'_>,
-    options: Option<Bound<'_, PyDict>>,
+    project_dir: &Bound<'_, PyAny>,
+    (dbt_runner, dbt_executable): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
+    args: &Bound<'_, PyAny>,
+    (stdout_stream, stderr_stream): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
 ) -> PyResult<i64> {
-    let args = KeywordArguments::read(py, "debug_dbt_from_project", options, DEBUG_OPTIONS)?;
-    let discovered = discover_project_inputs(
-        py,
-        Some(keywords(
-            py,
-            &[("project_dir", args.value("project_dir")?)],
-        )?),
-    )?;
+    let py: Python<'_> = project_dir.py();
+    let discovered = discover_project_inputs(py, &DiscoveryRequest::of(project_dir)?)?;
     let dbt_args: Vec<String> = args
-        .value("args")?
         .try_iter()?
         .map(|arg| arg?.extract())
         .collect::<PyResult<_>>()?;
     let overrides = config_overrides(py, &dbt_args)?;
     let resolved = resolve_dbt_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("project_root", args.value("project_dir")?),
-                (
-                    "config",
-                    native_field(&discovered, "project_config")?.getattr("dbt")?,
-                ),
-                (
-                    "local_config",
-                    native_field(&discovered, "local_config")?.getattr("dbt")?,
-                ),
-                ("overrides", overrides),
-                ("require_project_dir", boolean(py, true)),
-            ],
-        )?),
+        project_dir,
+        (
+            &native_field(&discovered, "project_config")?.getattr("dbt")?,
+            &native_field(&discovered, "local_config")?.getattr("dbt")?,
+            &overrides,
+        ),
+        true,
     )?;
     let dbt_options = new_record_with(
         py,
@@ -386,18 +346,15 @@ pub(crate) fn debug_dbt_from_project(
             ("target", native_field(&resolved, "target")?),
         ],
     )?;
-    let mut runner = args.value("dbt_runner")?;
+    let mut runner = dbt_runner.clone();
     if !runner.is_truthy()? {
         runner = pyo3::Bound::new(
             py,
-            DbtRunner::new(
-                args.value("dbt_executable")?.extract::<Option<String>>()?,
-                None,
-            ),
+            DbtRunner::new(dbt_executable.extract::<Option<String>>()?, None),
         )
         .map(pyo3::Bound::into_any)?;
     }
-    let argv: Vec<String> = args.value("args")?.extract()?;
+    let argv: Vec<String> = args.extract()?;
     let result = call_with(
         &native_field(&runner, "debug")?,
         &[
@@ -405,17 +362,21 @@ pub(crate) fn debug_dbt_from_project(
             ("args", PyTuple::new(py, dbt_debug_args(&argv))?.into_any()),
         ],
     )?;
-    let stdout = args.value("stdout_stream")?;
-    let stderr = args.value("stderr_stream")?;
-    stdout.call_method1("write", (native_field(&result, "stdout")?,))?;
-    stderr.call_method1("write", (native_field(&result, "stderr")?,))?;
-    stdout.call_method0("flush")?;
-    stderr.call_method0("flush")?;
+    stdout_stream.call_method1("write", (native_field(&result, "stdout")?,))?;
+    stderr_stream.call_method1("write", (native_field(&result, "stderr")?,))?;
+    stdout_stream.call_method0("flush")?;
+    stderr_stream.call_method0("flush")?;
     native_field(&result, "returncode")?.extract()
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(execute_dbt_interop_from_project, module)?)?;
-    module.add_function(wrap_pyfunction!(plan_dbt_interop_from_project, module)?)?;
-    module.add_function(wrap_pyfunction!(debug_dbt_from_project, module)?)
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(debug_dbt_from_project_entry, module)?,
+            wrap_pyfunction!(execute_dbt_interop_from_project, module)?,
+            wrap_pyfunction!(plan_dbt_interop_from_project, module)?,
+        ],
+    )?;
+    Ok(())
 }

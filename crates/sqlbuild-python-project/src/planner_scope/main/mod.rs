@@ -2,7 +2,6 @@ pub mod build_intermediate_source_map;
 pub mod build_intermediate_source_map_function;
 pub mod build_planner_scope;
 pub mod build_source_load_entries;
-pub mod build_source_load_entries_function;
 pub mod build_source_load_map_function;
 pub mod build_upstream_intermediate_source_map;
 pub mod edges;
