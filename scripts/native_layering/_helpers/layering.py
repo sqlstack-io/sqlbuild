@@ -55,7 +55,9 @@ def get_native_layering_errors(root: Path) -> tuple[str, ...]:
             )
         if layers.core_prefix and name.startswith(layers.core_prefix):
             errors.extend(_core_errors(name=name, reachable=reachable, layers=layers))
-            errors.extend(_feature_errors(name=name, manifest=manifests[name], layers=layers))
+            errors.extend(
+                _feature_errors(name=name, manifest=manifests[name], layers=layers, shared=shared)
+            )
     return tuple(errors)
 
 
@@ -69,17 +71,24 @@ def _core_errors(*, name: str, reachable: set[str], layers: NativeLayers) -> lis
     ]
 
 
-def _feature_errors(*, name: str, manifest: Path, layers: NativeLayers) -> list[str]:
-    """A core crate naming a product feature in its manifest or a `cfg(feature = ...)`."""
+def _feature_errors(
+    *, name: str, manifest: Path, layers: NativeLayers, shared: dict[str, Any]
+) -> list[str]:
+    """A core crate naming a product feature in its manifest, in a dependency's features, its own
+    or inherited from the workspace, or in a `cfg(feature = ...)`."""
     product: str = layers.product_prefix.rstrip("-")
     document: dict[str, Any] = _read_toml(manifest)
     features: list[str] = [
         flag for key, enabled in document.get("features", {}).items() for flag in (key, *enabled)
     ]
-    for table in DEPENDENCY_TABLES:
-        for spec in document.get(table, {}).values():
-            if isinstance(spec, dict):
-                features.extend(spec.get("features", ()))
+    for table in _dependency_tables(document):
+        for key, spec in table.items():
+            if not isinstance(spec, dict):
+                continue
+            features.extend(spec.get("features", ()))
+            inherited: Any = shared.get(key) if spec.get("workspace") is True else None
+            if isinstance(inherited, dict):
+                features.extend(inherited.get("features", ()))
     errors: list[str] = [
         f"{name} declares feature {flag!r}; {layers.core_prefix}* crates must not use "
         f"{product} features."
@@ -140,12 +149,17 @@ def _member_manifests(*, root: Path, workspace: dict[str, Any]) -> dict[str, Pat
     return manifests
 
 
-def _direct_dependencies(*, manifest: dict[str, Any], shared: dict[str, Any]) -> set[str]:
+def _dependency_tables(manifest: dict[str, Any]) -> list[dict[str, Any]]:
+    """Every dependency table of `manifest`, including the target-specific ones."""
     tables: list[dict[str, Any]] = [manifest.get(table, {}) for table in DEPENDENCY_TABLES]
     for target in manifest.get("target", {}).values():
         tables.extend(target.get(table, {}) for table in DEPENDENCY_TABLES)
+    return tables
+
+
+def _direct_dependencies(*, manifest: dict[str, Any], shared: dict[str, Any]) -> set[str]:
     names: set[str] = set()
-    for table in tables:
+    for table in _dependency_tables(manifest):
         for key, spec in table.items():
             names.add(_package_name(key=key, spec=spec, shared=shared))
     return names

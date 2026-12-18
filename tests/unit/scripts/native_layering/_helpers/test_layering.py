@@ -152,6 +152,33 @@ def test_given_layered_workspace_when_checking_then_returns_no_errors(
             ),
         ),
         NativeLayeringTestCase(
+            description="core crate enables a product feature on a target-specific dependency",
+            crate_dependencies=LAYERED,
+            external_dependencies=EXTERNAL,
+            order=ORDER,
+            manifest_extras={
+                "dagnet-graph": (
+                    "\n[target.'cfg(unix)'.dependencies]\n"
+                    'serde = { version = "1", features = ["sqlbuild"] }\n'
+                )
+            },
+            expected_errors=(
+                "dagnet-graph declares feature 'sqlbuild'; dagnet-* crates must not use "
+                "sqlbuild features.",
+            ),
+        ),
+        NativeLayeringTestCase(
+            description="core crate inherits a product feature from the workspace dependency",
+            crate_dependencies=LAYERED,
+            external_dependencies=EXTERNAL,
+            order=ORDER,
+            workspace_dependency_extras='serde = { version = "1", features = ["sqlbuild"] }\n',
+            expected_errors=(
+                "dagnet-graph declares feature 'sqlbuild'; dagnet-* crates must not use "
+                "sqlbuild features.",
+            ),
+        ),
+        NativeLayeringTestCase(
             description="core crate source tests a product feature",
             crate_dependencies=LAYERED,
             external_dependencies=EXTERNAL,

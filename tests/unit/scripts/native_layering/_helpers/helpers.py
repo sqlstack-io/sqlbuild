@@ -22,7 +22,7 @@ def write_workspace(root: Path, test_case: NativeLayeringTestCase) -> None:
         'python-boundary = ["sqlbuild-python-base", "sqlbuild-python"]\n'
         'polyglot-floor = "sqlbuild-analysis"\n'
         'core-prefix = "dagnet-"\nproduct-prefix = "sqlbuild-"\n\n'
-        f"[workspace.dependencies]\n{aliases}",
+        f"[workspace.dependencies]\n{aliases}{test_case.workspace_dependency_extras}",
         encoding="utf-8",
     )
     lock: list[str] = ["version = 4\n"]

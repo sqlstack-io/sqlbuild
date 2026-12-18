@@ -89,8 +89,9 @@ empty: every import points down, and a new upward import fails the check.
 
 ## Dagnet core
 
-The `dagnet-*` crates are the domain-agnostic orchestration core: graph and planning, execution,
-the control-plane store, the API and the operational CLI. SQLBuild is one host built on them; the
+The `dagnet-*` crates will hold the domain-agnostic orchestration core: graph and planning,
+execution, the control-plane store, the API and the operational CLI. None exists yet; this section
+sets the rules they are built to, and the layering check already enforces the first one. SQLBuild is one host built on them; the
 core knows nothing about SQL models, warehouses or SQLBuild names. Dependencies point one way:
 `sqlbuild-*` crates may use `dagnet-*` crates, and `make check-native-layering` refuses the
 reverse, including through a feature flag.
