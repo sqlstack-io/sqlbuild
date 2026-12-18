@@ -728,6 +728,9 @@ jobs:
         env:
           UV_NO_SYNC: "1"
           PYO3_PYTHON: ${{ github.workspace }}/.venv/bin/python
+          # Leave CPU time for PostgreSQL during timed writer turns. This limits independent
+          # tests, not the concurrent workers or connections each test starts.
+          RUST_TEST_THREADS: "2"
         run: make rust-check
 
   e2e_shards:
