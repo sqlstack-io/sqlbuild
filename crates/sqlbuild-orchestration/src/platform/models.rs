@@ -1,6 +1,5 @@
 //! Platform health is a typed stream of observations, independent of user code.
 
-use crate::api::models::ControlClient;
 use crate::declarations::models::TriggerDefinition;
 use crate::discovered_sets::models::DiscoveredSetStatus;
 use crate::group_outcomes::models::JobGroupRootFailure;
@@ -16,6 +15,7 @@ use crate::warehouse_metadata::models::{
     StatisticsRetention, WarehouseHistoryKind, WarehouseStateLocation,
 };
 use chrono::{DateTime, Utc};
+use dagnet_api::api::models::ControlClient;
 use dagnet_auth::credentials::models::AuditRetention;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

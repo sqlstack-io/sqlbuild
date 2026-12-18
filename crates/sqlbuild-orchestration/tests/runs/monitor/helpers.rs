@@ -37,7 +37,7 @@ pub(crate) async fn worker_heartbeat(
     )
     .await
     .expect("worker credential");
-    crate::tls::main::client_builder::client_builder()
+    dagnet_api::tls::main::client_builder::client_builder()
         .build()
         .expect("HTTP client")
         .post(format!("{url}/api/runs/{run_id}/heartbeat"))

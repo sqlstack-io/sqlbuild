@@ -7,7 +7,7 @@ use crate::test_types::{
     CommandTestCase, OpenApiTestCase, ServiceTestCase, StoreMigrationCommandTestCase,
     TriggerCursorTestCase,
 };
-use sqlbuild_orchestration::tls::main::client_builder::client_builder;
+use dagnet_api::tls::main::client_builder::client_builder;
 
 #[test]
 fn given_a_standalone_binary_when_printing_help_or_rejecting_invalid_input_then_python_and_database_access_are_not_required()

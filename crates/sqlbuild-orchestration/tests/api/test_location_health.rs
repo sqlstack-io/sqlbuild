@@ -28,7 +28,7 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::models::ServerPoolCaps;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::runs::tests::helpers::snapshot;
-use crate::tls::main::client_builder::client_builder;
+use dagnet_api::tls::main::client_builder::client_builder;
 
 #[test]
 fn given_scoped_location_observations_when_retried_or_read_then_history_and_authority_are_preserved()

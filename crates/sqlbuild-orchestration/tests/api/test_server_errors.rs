@@ -6,9 +6,9 @@ use axum::{Extension, Router, middleware};
 use uuid::Uuid;
 
 use crate::api::_helpers::resources::server_errors::generic_server_errors;
-use crate::api::errors::ApiError;
 use crate::api::tests::test_types::ServerErrorTestCase;
 use crate::control_store::tests::store_helpers::run;
+use dagnet_api::api::errors::ApiError;
 use dagnet_store::store::errors::ControlError;
 
 #[test]

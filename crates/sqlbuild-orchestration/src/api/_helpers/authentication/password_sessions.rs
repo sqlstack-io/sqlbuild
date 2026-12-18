@@ -10,13 +10,13 @@ use crate::api::_helpers::authentication::password_transport::{
     authenticate, deny, guard, session_cookies, set_cookie,
 };
 use crate::api::constants::{PASSWORD_BODY_BYTES, PASSWORD_COOKIE, PASSWORD_CSRF_COOKIE};
-use crate::api::errors::ApiError;
 use crate::api::main::parse_origin::parse_origin;
 use crate::api::models::{
     AuthenticationDenial, BrowserLoginMethod, BrowserOrigin, PasswordChangeRequest,
     PasswordLoginRequest, PasswordPersonRequest, PasswordSessionResponse, PersonCreated,
 };
 use crate::authorization::main::people::create_password_person::create_password_person;
+use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::constants::LOGIN_WINDOW_SECONDS;
 use dagnet_auth::credentials::main::audit::reserve_authentication_attempt::reserve_authentication_attempt;
 use dagnet_auth::credentials::main::sessions::login_password::login_password;
@@ -596,8 +596,8 @@ pub(crate) async fn change_password(
 #[utoipa::path(post, path = "/api/auth/password/people", operation_id = "createPasswordPerson",
     params(("x-sqb-csrf" = String, Header, description = "Session CSRF token")),
     request_body = PasswordPersonRequest,
-    responses((status = 200, body = PersonCreated), (status = 400, body = crate::api::models::ApiErrorBody),
-        (status = 401, body = AuthenticationDenial), (status = 403, body = crate::api::models::ApiErrorBody)),
+    responses((status = 200, body = PersonCreated), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 401, body = AuthenticationDenial), (status = 403, body = dagnet_api::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn create_person(
     State(store): State<ControlStore>,

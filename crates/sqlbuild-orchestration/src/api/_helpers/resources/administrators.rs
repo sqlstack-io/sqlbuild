@@ -4,7 +4,6 @@ use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::errors::ApiError;
 use crate::api::models::{
     LoginMode, MutationResponse, ServerFacts, ServerRetention, ServerSettings,
 };
@@ -21,6 +20,7 @@ use crate::platform::constants::{
     SENSOR_EVALUATION_RETENTION_DAYS,
 };
 use crate::platform::main::installation::read_installation::read_installation;
+use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_auth::credentials::models::AuthenticatedPerson;
 use dagnet_store::store::models::ControlStore;
@@ -29,7 +29,7 @@ use dagnet_store::store::models::ControlStore;
     params(("principal_id" = Uuid, Path), ("x-sqb-csrf" = String, Header, description = "Session CSRF token")),
     request_body = AdministratorChange,
     responses((status = 200, body = MutationResponse), (status = 401, body = crate::api::models::AuthenticationDenial),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn change(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Path(principal_id): Path<Uuid>,
@@ -45,7 +45,7 @@ pub(crate) async fn change(
 #[utoipa::path(post, path = "/api/admin/roles", operation_id = "assignBuiltinRole",
     params(("x-sqb-csrf" = String, Header)), request_body = RoleAssignmentRequest,
     responses((status = 200, body = MutationResponse), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn assign(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
@@ -58,7 +58,7 @@ pub(crate) async fn assign(
 
 #[utoipa::path(get, path = "/api/admin/people", operation_id = "listPeople",
     responses((status = 200, body = Vec<PersonSummary>), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn people(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
@@ -70,7 +70,7 @@ pub(crate) async fn people(
 
 #[utoipa::path(get, path = "/api/admin/roles", operation_id = "listRoleHoldings",
     responses((status = 200, body = RoleHoldings), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn holdings(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
@@ -84,7 +84,7 @@ pub(crate) async fn holdings(
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = Vec<RoleOverview>, description = "Built-in roles, then the target's published custom roles"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn definitions(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Path((location_id, target)): Path<(Uuid, String)>,
@@ -97,7 +97,7 @@ pub(crate) async fn definitions(
 
 #[utoipa::path(get, path = "/api/admin/server", operation_id = "readServerSettings",
     responses((status = 200, body = ServerSettings), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn server(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     (Extension(facts), Extension(login_mode)): (Extension<ServerFacts>, Extension<LoginMode>),

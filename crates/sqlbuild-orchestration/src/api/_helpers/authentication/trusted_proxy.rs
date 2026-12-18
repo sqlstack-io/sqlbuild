@@ -14,13 +14,13 @@ use crate::api::_helpers::authentication::password_transport::{self, deny, guard
 use crate::api::_helpers::authentication::proxy_settings::{ProxySettings, canonical_username};
 use crate::api::_helpers::authentication::proxy_warnings::warn_plain_http_origin;
 use crate::api::_helpers::authentication::service_keys;
-use crate::api::constants::HTTP_SCHEME;
-use crate::api::errors::ApiError;
 use crate::api::models::{
     BrowserLoginMethod, BrowserOrigin, ProxyLogoutUrl, TrustedProxyAuthentication,
 };
 use crate::authorization::main::people::resolve_proxy_person::resolve_proxy_person;
 use crate::authorization::models::ProxyPerson;
+use dagnet_api::api::constants::HTTP_SCHEME;
+use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson, ServiceKeyIdentity};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;

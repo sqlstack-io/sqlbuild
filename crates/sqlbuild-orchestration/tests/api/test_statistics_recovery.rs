@@ -14,7 +14,7 @@ use crate::control_store::tests::store_test_types::Backend;
 use crate::health::models::ServerHealth;
 use crate::platform::main::installation::run_maintenance::run_maintenance;
 use crate::store_migrations::main::migrate_store::migrate_store;
-use crate::tls::main::client_builder::client_builder;
+use dagnet_api::tls::main::client_builder::client_builder;
 use dagnet_store::store::models::ControlStore;
 
 #[test]

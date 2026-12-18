@@ -7,7 +7,6 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::errors::ApiError;
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
 use crate::platform::main::person_reads::read_person_plan_diff::read_person_plan_diff;
 use crate::platform::main::person_reads::read_person_plan_rows::read_person_plan_rows;
@@ -20,6 +19,7 @@ use crate::runs::main::requests::leave_person_plan::leave_person_plan;
 use crate::runs::main::requests::request_person_plan::request_person_plan;
 use crate::runs::models::{PlanAccepted, PlanRequest};
 use crate::runs::types::CommandPlanner;
+use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_store::store::models::ControlStore;
 
@@ -27,8 +27,8 @@ use dagnet_store::store::models::ControlStore;
     operation_id = "requestPlan",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("x-sqb-csrf" = String, Header)),
     request_body = PlanRequest,
-    responses((status = 200, body = PlanAccepted, description = "The plan to read: a new one, or the person's unfinished plan of the same command"), (status = 400, body = crate::api::models::ApiErrorBody),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody)),
+    responses((status = 200, body = PlanAccepted, description = "The plan to read: a new one, or the person's unfinished plan of the same command"), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn request(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
@@ -53,7 +53,7 @@ pub(crate) async fn request(
     operation_id = "leavePlan",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("request_id" = Uuid, Path), ("x-sqb-csrf" = String, Header)),
     responses((status = 204, description = "Noted: the unfinished plan is cancelled unless it is read again within 30 seconds; nothing happens for a finished plan or anyone else's"),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody)),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn leave(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
@@ -73,7 +73,7 @@ pub(crate) async fn leave(
     operation_id = "cancelPlan",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("request_id" = Uuid, Path), ("x-sqb-csrf" = String, Header)),
     responses((status = 204, description = "The unfinished plan is cancelled: a waiting plan never runs and a running one stops at its next step; nothing happens for a finished plan or anyone else's"),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody)),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn cancel(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
@@ -93,7 +93,7 @@ pub(crate) async fn cancel(
     operation_id = "readPlan",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("request_id" = Uuid, Path)),
     responses((status = 200, body = Option<LocationWorkRecord>), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn read(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Path((location_id, target, request_id)): Path<(Uuid, String, Uuid)>,
@@ -113,7 +113,7 @@ pub(crate) async fn read(
     operation_id = "readPlanSummary",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("request_id" = Uuid, Path)),
     responses((status = 200, body = Option<PlanSummaryRead>), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn summary(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Path((location_id, target, request_id)): Path<(Uuid, String, Uuid)>,
@@ -138,7 +138,7 @@ pub(crate) async fn summary(
         ("name" = Option<String>, Query, description = "Only rows whose name contains this, ignoring case"),
         ("member" = Option<String>, Query, description = "The member whose plan to page; required for a group's plan, refused for any other")),
     responses((status = 200, body = Option<PlanRows>), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn rows(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     (Path((location_id, target, request_id)), Query(query)): (
@@ -164,7 +164,7 @@ pub(crate) async fn rows(
         ("model" = String, Query, description = "The planned model whose diff to read"),
         ("member" = Option<String>, Query, description = "The member the model was planned in; required for a group's plan, refused for any other")),
     responses((status = 200, body = PlanDiffRead), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "No diff of that model, or no view.sql on every current node")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn diff(

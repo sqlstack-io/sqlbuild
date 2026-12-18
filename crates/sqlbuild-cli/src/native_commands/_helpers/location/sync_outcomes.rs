@@ -3,8 +3,8 @@
 use std::future::Future;
 use std::time::Duration;
 
+use dagnet_api::api::errors::ClientError;
 use dagnet_store::store::errors::ControlError;
-use sqlbuild_orchestration::api::errors::ClientError;
 use sqlbuild_orchestration::platform::models::{
     LocationWorkClient, LocationWorkPoll, WarehouseSyncFailure,
 };
@@ -28,7 +28,7 @@ use crate::native_commands::_helpers::location::sync_report::{
 use crate::native_commands::_helpers::location::work::refuse_rejected_sign_in;
 use crate::native_commands::constants::{METADATA_FAILURE_LIMIT, METADATA_POLL_SECONDS};
 use crate::native_commands::models::{LocationMetadataSync, ReadFailure, ScanToken};
-use sqlbuild_orchestration::api::constants::API_REQUEST_TIMEOUT;
+use dagnet_api::api::constants::API_REQUEST_TIMEOUT;
 
 /// A failed server call keeps progress and the exact pending page for a retry; a rejected sign-in stops the location. `delivering` names the page and attempt when the call was a page delivery.
 pub(crate) fn retry_metadata(

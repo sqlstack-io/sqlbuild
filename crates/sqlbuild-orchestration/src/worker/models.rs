@@ -7,9 +7,9 @@ use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::api::models::ControlClient;
 use crate::runs::models::{RunExecution, RunStatus};
 use crate::worker::types::{KnownTakeovers, WaitingNodes};
+use dagnet_api::api::models::ControlClient;
 
 #[derive(Clone, Debug)]
 pub struct WorkerClient {
@@ -93,10 +93,10 @@ pub(crate) enum Admission {
 /// Why a worker gave up a request: the server refused it, or stayed unreachable past the grace period.
 #[derive(Debug)]
 pub(crate) enum Unsent {
-    Refused(crate::api::errors::ClientError),
+    Refused(dagnet_api::api::errors::ClientError),
     Outage {
         grace: std::time::Duration,
-        error: crate::api::errors::ClientError,
+        error: dagnet_api::api::errors::ClientError,
     },
 }
 

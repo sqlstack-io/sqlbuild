@@ -2,9 +2,6 @@
 
 use uuid::Uuid;
 
-use crate::api::errors::ClientError;
-use crate::api::main::client_refusal::client_refusal;
-use crate::api::main::client_response::client_response;
 use crate::api::models::{ChangeNotice, MutationResponse};
 use crate::node_states::models::ChangedBuildReport;
 use crate::platform::constants::{WORK_WAKE_STREAM, WORK_WAKE_TOPICS};
@@ -21,6 +18,9 @@ use crate::warehouse_metadata::models::{
     WarehouseScanTokenSave, WarehouseScanTokens, WarehouseSyncDue, WarehouseSyncDueRead,
     WarehouseSyncResponse, WarehouseWatermarkRead,
 };
+use dagnet_api::api::errors::ClientError;
+use dagnet_api::api::main::client_refusal::client_refusal;
+use dagnet_api::api::main::client_response::client_response;
 
 impl LocationWorkClient {
     /// Follows `target`'s change feed, calling `wake` each time the server says work was queued for this location or the feed may have missed it, until the feed ends or reaches its time limit. A change notice it cannot read wakes it too, since it may have been about work; keepalives never do.

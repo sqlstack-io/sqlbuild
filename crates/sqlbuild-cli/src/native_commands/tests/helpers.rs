@@ -352,7 +352,7 @@ pub(crate) fn answered(lookups: &mut crate::native_commands::models::GenerationL
 }
 
 /// The client error of a request to a local server that takes the connection and never answers, so the request times out after 100 ms.
-pub(super) fn timed_out_request() -> sqlbuild_orchestration::api::errors::ClientError {
+pub(super) fn timed_out_request() -> dagnet_api::api::errors::ClientError {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -366,7 +366,7 @@ pub(super) fn timed_out_request() -> sqlbuild_orchestration::api::errors::Client
             let (_connection, _) = listener.accept().await.expect("connection");
             std::future::pending::<()>().await;
         });
-        let error = sqlbuild_orchestration::tls::main::client_builder::client_builder()
+        let error = dagnet_api::tls::main::client_builder::client_builder()
             .timeout(std::time::Duration::from_millis(100))
             .build()
             .expect("client")
@@ -381,7 +381,7 @@ pub(super) fn timed_out_request() -> sqlbuild_orchestration::api::errors::Client
 }
 
 /// The client error of a request to a local port nothing listens on.
-pub(super) fn refused_connection() -> sqlbuild_orchestration::api::errors::ClientError {
+pub(super) fn refused_connection() -> dagnet_api::api::errors::ClientError {
     let port: u16 = std::net::TcpListener::bind("127.0.0.1:0")
         .and_then(|listener| listener.local_addr())
         .expect("free local port")
@@ -391,7 +391,7 @@ pub(super) fn refused_connection() -> sqlbuild_orchestration::api::errors::Clien
         .build()
         .expect("runtime")
         .block_on(
-            sqlbuild_orchestration::tls::main::client_builder::client_builder()
+            dagnet_api::tls::main::client_builder::client_builder()
                 .build()
                 .expect("client")
                 .get(format!("http://127.0.0.1:{port}"))
@@ -402,7 +402,7 @@ pub(super) fn refused_connection() -> sqlbuild_orchestration::api::errors::Clien
 }
 
 /// The client error of a request a local server answered 200 with an HTML page instead of JSON.
-pub(super) fn unreadable_answer() -> sqlbuild_orchestration::api::errors::ClientError {
+pub(super) fn unreadable_answer() -> dagnet_api::api::errors::ClientError {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -416,7 +416,7 @@ pub(super) fn unreadable_answer() -> sqlbuild_orchestration::api::errors::Client
             drop(tokio::spawn(async move {
                 axum::serve(listener, application).await
             }));
-            sqlbuild_orchestration::tls::main::client_builder::client_builder()
+            dagnet_api::tls::main::client_builder::client_builder()
                 .build()
                 .expect("client")
                 .get(url)
@@ -431,8 +431,8 @@ pub(super) fn unreadable_answer() -> sqlbuild_orchestration::api::errors::Client
 }
 
 /// The client error of a request a gateway refused with 502.
-pub(super) fn gateway_refused_request() -> sqlbuild_orchestration::api::errors::ClientError {
-    sqlbuild_orchestration::api::errors::ClientError::Rejected(reqwest::StatusCode::BAD_GATEWAY)
+pub(super) fn gateway_refused_request() -> dagnet_api::api::errors::ClientError {
+    dagnet_api::api::errors::ClientError::Rejected(reqwest::StatusCode::BAD_GATEWAY)
 }
 
 /// A work request refused for not being registered, at `now`; `Some(0)` when the location logs it.

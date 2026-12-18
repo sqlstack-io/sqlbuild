@@ -10,8 +10,7 @@ use sqlbuild_recall::records::models::OutputChunk;
 use sqlbuild_recall::store::models::InsertOutcome;
 use uuid::Uuid;
 
-use crate::api::errors::ApiError;
-use crate::api::models::{JsonBody, MutationResponse};
+use crate::api::models::MutationResponse;
 use crate::run_output::models::OutputPublication;
 use crate::run_output::models::RecallBatch;
 use crate::runs::constants::MAX_RUN_CHANGE_BATCH;
@@ -25,6 +24,8 @@ use crate::runs::models::{
     HeartbeatResponse, RunAuthority, RunChangeBatch, RunChangeBatchReceipt, RunChangeRequest,
     RunExecution,
 };
+use dagnet_api::api::errors::ApiError;
+use dagnet_api::api::models::JsonBody;
 use dagnet_auth::credentials::models::{CredentialScope, TokenIdentity};
 use dagnet_store::store::models::ControlStore;
 
@@ -52,7 +53,7 @@ pub(crate) async fn execution(
 
 #[utoipa::path(post, path = "/api/runs/{run_id}/events", operation_id = "report_run_event", params(("run_id" = Uuid, Path)),
     request_body = RunChangeRequest,
-    responses((status = 200, body = MutationResponse), (status = 400, body = crate::api::models::ApiErrorBody),
+    responses((status = 200, body = MutationResponse), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Run not authorized")),
     security(("bearer" = [])))]
 pub(crate) async fn report(
@@ -92,7 +93,7 @@ pub(crate) async fn report(
 
 #[utoipa::path(post, path = "/api/runs/{run_id}/events/batches", operation_id = "report_run_event_batch", params(("run_id" = Uuid, Path)),
     request_body = RunChangeBatch,
-    responses((status = 200, body = RunChangeBatchReceipt), (status = 400, body = crate::api::models::ApiErrorBody),
+    responses((status = 200, body = RunChangeBatchReceipt), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Run not authorized")),
     security(("bearer" = [])))]
 pub(crate) async fn report_batch(
@@ -154,7 +155,7 @@ pub(crate) async fn heartbeat(
 
 #[utoipa::path(post, path = "/api/runs/{run_id}/output", params(("run_id" = Uuid, Path)),
     request_body = Vec<OutputChunk>,
-    responses((status = 200, body = OutputPublication), (status = 400, body = crate::api::models::ApiErrorBody),
+    responses((status = 200, body = OutputPublication), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Run not authorized")),
     security(("bearer" = [])))]
 pub(crate) async fn output(
@@ -171,9 +172,9 @@ pub(crate) async fn output(
 
 #[utoipa::path(post, path = "/api/runs/{run_id}/output/batches", params(("run_id" = Uuid, Path)),
     request_body = OutputBatch,
-    responses((status = 200, body = OutputBatchReceipt), (status = 400, body = crate::api::models::ApiErrorBody),
+    responses((status = 200, body = OutputBatchReceipt), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Run not authorized"),
-        (status = 503, body = crate::api::models::ApiErrorBody, description = "The server keeps no run output")),
+        (status = 503, body = dagnet_api::api::models::ApiErrorBody, description = "The server keeps no run output")),
     security(("bearer" = [])))]
 pub(crate) async fn output_batch(
     (State(store), Extension(facts)): (State<ControlStore>, Extension<ServerFacts>),
@@ -202,7 +203,7 @@ pub(crate) fn no_output_store() -> ApiError {
 
 #[utoipa::path(post, path = "/api/runs/{run_id}/recall", params(("run_id" = Uuid, Path)),
     request_body = RecallBatch,
-    responses((status = 200, body = InsertOutcome), (status = 400, body = crate::api::models::ApiErrorBody),
+    responses((status = 200, body = InsertOutcome), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Run not authorized")),
     security(("bearer" = [])))]
 pub(crate) async fn recall(

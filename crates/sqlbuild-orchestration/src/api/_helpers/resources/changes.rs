@@ -18,7 +18,6 @@ use crate::api::constants::{
     CHANGE_PROBE_CHANNEL_PREFIX, CHANGE_RELISTEN_LONGEST, STREAM_BUFFERING_HEADER,
     STREAM_CACHE_CONTROL,
 };
-use crate::api::errors::ApiError;
 use crate::api::models::{ChangeFeed, ChangeNotice, ChangeStream, ChangeSubscriber};
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::decisions::person_holds_target::person_holds_target;
@@ -27,6 +26,7 @@ use crate::changes::models::{ChangeMessage, ChangeTopic};
 use crate::health::main::control_outage::control_outage;
 use crate::node_states::main::watch_node_states::watch_node_states;
 use crate::node_states::models::NodeStateCache;
+use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::main::sessions::authenticate_session::authenticate_session;
 use dagnet_auth::credentials::main::tokens::authenticate_token::authenticate_token;
 use dagnet_auth::credentials::models::{
