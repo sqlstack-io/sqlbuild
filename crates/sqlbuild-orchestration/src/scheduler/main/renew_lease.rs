@@ -38,7 +38,7 @@ async fn renewed(
         std::time::Duration::from_secs(RENEW_INTERVAL_SECONDS),
     ) {
         #[cfg(test)]
-        let now: Option<DateTime<Utc>> = crate::store::tests::clock_helpers::database_clock();
+        let now: Option<DateTime<Utc>> = crate::store::_helpers::test_hooks::database_clock();
         #[cfg(not(test))]
         let now: Option<DateTime<Utc>> = None;
         let holder = lease.holder;

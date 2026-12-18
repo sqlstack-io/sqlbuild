@@ -24,10 +24,10 @@ use crate::runs::models::PlanRequest;
 use crate::runs::tests::helpers::{json_column, rows};
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::scheduler::tests::contracts::helpers::execute_with;
+use crate::store::_helpers::test_hooks::set_database_clock;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
-use crate::store::tests::clock_helpers::set_database_clock;
 
 pub(crate) fn plan_request(tokens: &[&str]) -> PlanRequest {
     PlanRequest {

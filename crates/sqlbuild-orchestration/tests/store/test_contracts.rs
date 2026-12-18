@@ -4,8 +4,6 @@
 mod answer_deadline;
 #[path = "answer_deadline/helpers.rs"]
 pub(crate) mod answer_deadline_helpers;
-#[path = "clock/helpers.rs"]
-pub(crate) mod clock_helpers;
 #[path = "faults/helpers.rs"]
 pub(crate) mod fault_helpers;
 #[path = "faults/test_types.rs"]

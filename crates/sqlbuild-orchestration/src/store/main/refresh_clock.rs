@@ -10,7 +10,7 @@ pub(crate) async fn refresh_clock(
     transaction: ControlTransaction,
 ) -> Result<ControlTransaction, ControlError> {
     #[cfg(test)]
-    if let Some(now) = crate::store::tests::clock_helpers::database_clock() {
+    if let Some(now) = crate::store::_helpers::test_hooks::database_clock() {
         let mut transaction = transaction;
         transaction.now = now;
         return Ok(transaction);

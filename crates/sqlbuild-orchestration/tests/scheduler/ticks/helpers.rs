@@ -27,7 +27,7 @@ use crate::credentials::tests::location_helpers::create_location;
 use crate::scheduler::tests::contracts::ticks::test_types::{
     ClockCycleStep, CycleRecorder, FaultAnomalies, FaultStep, RecordedCycle, TransactionFault,
 };
-use crate::store::tests::clock_helpers::set_database_clock;
+use crate::store::_helpers::test_hooks::set_database_clock;
 use crate::store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::store::tests::lease_helpers::expire_lease;
 use crate::store::tests::replica_helpers::second_store;

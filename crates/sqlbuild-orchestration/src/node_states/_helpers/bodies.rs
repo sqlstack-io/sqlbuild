@@ -36,8 +36,8 @@ pub(crate) async fn states_json(view: &Arc<TargetView>) -> Result<CachedJson, Co
         .states_body
         .get_or_try_init(|| {
             #[cfg(test)]
-            crate::store::_helpers::copy_count::count_copy(
-                crate::store::_helpers::copy_count::STATES_BODY,
+            crate::snapshots::_helpers::copy_count::count_copy(
+                crate::snapshots::_helpers::copy_count::STATES_BODY,
             );
             serialized(move || serde_json::to_vec(&state_record(&held)))
         })

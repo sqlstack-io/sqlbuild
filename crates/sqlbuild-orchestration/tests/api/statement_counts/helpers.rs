@@ -38,9 +38,9 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
 use crate::store::_helpers::statement_count::STATEMENTS;
+use crate::store::_helpers::test_hooks::with_database_clock;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
-use crate::store::tests::clock_helpers::with_database_clock;
 use crate::warehouse_history::main::costs::read_person_cost_summary::read_person_cost_summary;
 use crate::warehouse_metadata::main::ingest::ingest_resource_costs::ingest_resource_costs;
 

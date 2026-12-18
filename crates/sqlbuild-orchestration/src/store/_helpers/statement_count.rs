@@ -12,8 +12,6 @@ tokio::task_local! {
     pub(crate) static TRANSACTIONS: RefCell<Vec<TransactionMode>>;
     /// The longest a writer of a task that records them held the writer lock before it committed.
     pub(crate) static LONGEST_HOLD: Cell<Duration>;
-    /// The node definitions decoded so far for a task that counts them, outside the shared whole-snapshot decode.
-    pub(crate) static DECODED: Cell<usize>;
     /// For a task that records them, the statements and SQLite VM steps of the writer turn it runs now, and the most of each any of its writer turns took.
     pub(crate) static WRITER_TURN: Cell<WriterTurnCount>;
     /// The rows a task's statements returned so far, when it counts them.
@@ -123,11 +121,6 @@ pub(crate) fn restore_rows<E>(counted: Result<usize, E>) {
         return;
     };
     let _ = ROWS.try_with(|count| count.set(counted));
-}
-
-/// Count `nodes` decoded definitions when the current task counts them.
-pub(crate) fn count_decoded(nodes: usize) {
-    let _ = DECODED.try_with(|count| count.set(count.get() + nodes));
 }
 
 /// Record one transaction when the current task records them.

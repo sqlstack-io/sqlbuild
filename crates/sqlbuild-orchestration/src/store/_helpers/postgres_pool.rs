@@ -96,7 +96,7 @@ pub(crate) fn within<T, E: Into<ControlError>>(
     request: impl Future<Output = Result<T, E>>,
 ) -> impl Future<Output = Result<T, ControlError>> {
     #[cfg(test)]
-    let limit = crate::store::tests::answer_deadline_helpers::answer_deadline().unwrap_or(limit);
+    let limit = crate::store::_helpers::test_hooks::answer_deadline().unwrap_or(limit);
     let request = Box::pin(request);
     async move {
         match tokio::time::timeout(limit, request).await {

@@ -87,9 +87,9 @@ pub(crate) fn record_abandoned_postgres(
         recorded
     };
     #[cfg(test)]
-    if let Some(now) = crate::store::tests::clock_helpers::database_clock() {
+    if let Some(now) = crate::store::_helpers::test_hooks::database_clock() {
         drop(
-            runtime.spawn(crate::store::tests::clock_helpers::with_database_clock(
+            runtime.spawn(crate::store::_helpers::test_hooks::with_database_clock(
                 now, task,
             )),
         );
@@ -105,7 +105,7 @@ fn long_hold(hold: Option<WriterHold>) -> Option<WriterHold> {
 /// When an abandoned hold ends on the database clock: its start there plus how long it held.
 fn abandoned_at(hold: WriterHold) -> DateTime<Utc> {
     #[cfg(test)]
-    if let Some(now) = crate::store::tests::clock_helpers::database_clock() {
+    if let Some(now) = crate::store::_helpers::test_hooks::database_clock() {
         return now;
     }
     hold.now + TimeDelta::from_std(hold.taken.elapsed()).unwrap_or_default()
