@@ -54,6 +54,7 @@ from sqlbuild.executor.auditing.main.publish_completed_audit_results import (
 )
 from sqlbuild.executor.auditing.models import AuditExecutionResult
 from sqlbuild.executor.build._helpers.end_audits import run_end_audits
+from sqlbuild.executor.build._helpers.hidden_upstreams import hidden_upstreams
 from sqlbuild.executor.build._helpers.indexes import build_execution_indexes, canonical_resource_id
 from sqlbuild.executor.build._helpers.load_node import (
     execute_build_load_node,
@@ -342,6 +343,7 @@ class BuildScheduler:
         )
 
         self._in_degree: dict[CompiledObjectKey, int] = {}
+        self._hidden_downstream: dict[CompiledObjectKey, list[CompiledObjectKey]] = {}
         self._selected_execution_keys: frozenset[CompiledObjectKey] = frozenset(
             (*plan.execution_order, *self._end_audits.gates)
         )
@@ -482,6 +484,17 @@ class BuildScheduler:
                 if dep in self._selected_execution_keys and dep not in self._completed_keys:
                     count += 1
             self._in_degree[key] = count
+        hidden: dict[CompiledObjectKey, frozenset[CompiledObjectKey]] = hidden_upstreams(
+            keys=(*self._plan.execution_order, *self._end_audits.gates),
+            selected=self._selected_execution_keys,
+            upstream=self._plan.upstream_deps,
+        )
+        for key, ancestors in hidden.items():
+            if key in self._completed_keys:
+                continue
+            for dep in ancestors.difference(self._completed_keys):
+                self._in_degree[key] += 1
+                self._hidden_downstream.setdefault(dep, []).append(key)
 
     def _seed_ready_queue(self) -> None:
         key: CompiledObjectKey
@@ -1872,7 +1885,7 @@ class BuildScheduler:
             key=key, deps=self._plan.downstream_deps
         )
         neighbor: CompiledObjectKey
-        for neighbor in downstream:
+        for neighbor in (*downstream, *self._hidden_downstream.get(key, ())):
             if neighbor not in self._selected_execution_keys:
                 continue
             if neighbor in self._completed_keys:
