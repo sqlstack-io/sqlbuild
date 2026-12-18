@@ -164,7 +164,8 @@ await Promise.all(
 				const over = [document.documentElement.scrollWidth - innerWidth];
 				for (const body of document.querySelectorAll('.page-body, .asset-body'))
 					for (let el = body; el && el !== document.body; el = el.parentElement)
-						if (/auto|scroll/.test(getComputedStyle(el).overflowX)) over.push(el.scrollWidth - el.clientWidth);
+						// A box squeezed to no width, such as a run page behind a phone's full-width node panel, can't be scrolled.
+						if (el.clientWidth > 0 && /auto|scroll/.test(getComputedStyle(el).overflowX)) over.push(el.scrollWidth - el.clientWidth);
 				return Math.max(...over);
 			});
 			const cut = await phone.evaluate(clippedText);
