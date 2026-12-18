@@ -209,7 +209,7 @@ pub(crate) async fn page_context(
             transaction,
             &format!(
                 "SELECT r.run_id, r.job_key, {RUN_COLUMNS} FROM sqb_runs r \
-             WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} AND r.job_key IN ({})",
+             WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} AND r.job_key IN ({}) ORDER BY r.run_id",
                 Parameter::placeholders(2..=parameters.len())
             ),
             parameters,

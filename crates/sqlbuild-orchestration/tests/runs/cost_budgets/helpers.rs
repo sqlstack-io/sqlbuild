@@ -739,24 +739,66 @@ pub(crate) async fn retry_writer_cost(members: usize) -> (usize, Duration) {
         scope: RetryMemberScope::UnfinishedNodes,
         reason: "Retry the seed".into(),
     };
-    let attempt = measured(costliest_writer_turn(request_member_retry(
-        store,
-        (context, *person),
-        &retry,
-    )));
-    let load = async {
-        tokio::time::sleep(Duration::from_millis(5)).await;
-        crate::runs::main::execution::heartbeat_run::heartbeat_run(
-            store,
-            (worker.request.run_id, worker.claim_id),
-            Default::default(),
-        )
-        .await
-        .expect("heartbeat");
-        renew(store, &started).await;
+    let competing = RetryMemberRequest {
+        run_id: Uuid::now_v7(),
+        ..retry.clone()
     };
-    let (((result, (statements, _)), cost), ()) = tokio::join!(attempt, load);
-    assert!(result.expect("retry"));
+    let blocker = begin(store, TransactionMode::Write).await.expect("writer");
+    let activity = store
+        .writer_activity()
+        .expect("activity")
+        .expect("writer gate");
+    let attempt = |request| {
+        measured(costliest_writer_turn(request_member_retry(
+            store,
+            (context, *person),
+            request,
+        )))
+    };
+    let load = async {
+        for _ in 0..1000 {
+            let 0..=1 = activity.waiting.load(std::sync::atomic::Ordering::Relaxed) else {
+                break;
+            };
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(
+            activity.waiting.load(std::sync::atomic::Ordering::Relaxed),
+            2,
+            "both retries prepared against the same failed member"
+        );
+        tokio::time::timeout(Duration::from_secs(2), async {
+            crate::runs::main::execution::heartbeat_run::heartbeat_run(
+                store,
+                (worker.request.run_id, worker.claim_id),
+                Default::default(),
+            )
+            .await
+            .expect("heartbeat");
+            renew(store, &started).await;
+        })
+        .await
+        .expect("worker and scheduler stay live while both retries wait");
+        commit(blocker).await.expect("release the writer");
+    };
+    let (first, second, ()) = tokio::join!(attempt(&retry), attempt(&competing), load);
+    let mut results = [first, second];
+    results.sort_by_key(|((result, _), _)| result.is_err());
+    let [winner, loser] = results;
+    let ((result, (statements, _)), cost) = winner;
+    assert!(result.expect("one retry succeeds"));
+    assert!(
+        loser
+            .0
+            .0
+            .expect_err("the stale retry must not publish")
+            .to_string()
+            .contains("hasn't started yet")
+    );
+    assert_eq!(
+        members_ended(store, started.group, "running").await,
+        members
+    );
     assert_eq!(
         members_ended(store, started.group, "queued").await,
         members + 1

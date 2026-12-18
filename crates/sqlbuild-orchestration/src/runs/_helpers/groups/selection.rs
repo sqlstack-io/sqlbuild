@@ -241,10 +241,7 @@ pub(crate) async fn group_upstream_outcomes(
         .filter_map(|run| Some((run.run_id, run.rerun_of_run_id?)))
         .collect();
     let mut ids: BTreeSet<Uuid> = BTreeSet::new();
-    let mut visible: Vec<(
-        (&RunRequest, &str, BTreeSet<&str>),
-        Vec<(String, Uuid, RunStatus)>,
-    )> = Vec::new();
+    let mut visible: Vec<_> = Vec::new();
     for (request, name, upstream) in needed {
         let cutoff = history
             .iter()

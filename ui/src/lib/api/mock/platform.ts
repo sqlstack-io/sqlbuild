@@ -656,6 +656,7 @@ export class MockPlatformApi implements PlatformApi {
 		return this.#ctx.reply({
 			status: 'healthy',
 			checkedAt: at,
+			leaseAgeMs: 2400,
 			retrySeconds: 10,
 			server: { version: this.#ctx.serverVersion, startedAt: started, uptimeSeconds: 2 * 86_400 },
 			components: [
@@ -668,7 +669,10 @@ export class MockPlatformApi implements PlatformApi {
 	}
 
 	async readHealthDetails(): Promise<HealthComponentDetails[]> {
-		return this.#ctx.reply([{ component: 'control_database', locationId: null, host: 'control-db.internal:5432', errorChain: [], requestIds: [], writerHold: null }]);
+		return this.#ctx.reply([{
+			component: 'control_database', locationId: null, host: 'control-db.internal:5432', errorChain: [], requestIds: [], writerHold: null,
+			writerBudget: { overToday: 1, longestMs: 2800, operation: 'retry-member', endedAt: new Date(this.#ctx.now - 8 * MIN).toISOString() }
+		}]);
 	}
 
 	async platformHealth(): Promise<PlatformHealth> {
@@ -1197,5 +1201,4 @@ export class MockPlatformApi implements PlatformApi {
 		if (!this.#can(capability)) throw new ApiError(`Missing permission: ${capability}`, 403);
 	}
 }
-
 

@@ -117,6 +117,20 @@ pub(crate) async fn resolve_changes(
             });
         }
     }
+    if transaction.is_postgres() && !messages.is_empty() {
+        let payloads = messages
+            .iter()
+            .map(serde_json::to_string)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        (transaction, _) = query(
+            transaction,
+            "SELECT COUNT(pg_notify('sqb_changes_' || md5(current_schema()), payload)) AS notified \
+             FROM jsonb_array_elements_text(CAST($1 AS JSONB)) AS changes(payload)",
+            vec![Parameter::Json(json!(payloads))],
+        )
+        .await?;
+    }
     Ok((transaction, messages))
 }
 
