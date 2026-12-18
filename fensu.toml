@@ -2482,6 +2482,7 @@ crate_names = [
     "dagnet-discovery",
     "dagnet-cursor",
     "dagnet-history",
+    "dagnet-planner",
     "dagnet-process",
     "dagnet-selector-syntax",
     "sqlbuild-analysis",
