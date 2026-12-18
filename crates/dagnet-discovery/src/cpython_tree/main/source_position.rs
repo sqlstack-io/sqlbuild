@@ -5,7 +5,7 @@ use ruff_text_size::TextSize;
 use crate::cpython_tree::models::SourceLines;
 
 /// The 1-based line and the UTF-8 byte column of `offset`, as CPython reports a node start.
-pub(crate) fn source_position(lines: &SourceLines, offset: TextSize) -> (usize, usize) {
+pub fn source_position(lines: &SourceLines, offset: TextSize) -> (usize, usize) {
     let offset: usize = offset.to_usize();
     let line: usize = lines.starts.partition_point(|start| *start <= offset);
     let start: usize = lines

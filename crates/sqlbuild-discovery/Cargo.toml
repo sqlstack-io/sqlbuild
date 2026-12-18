@@ -18,7 +18,6 @@ sqlbuild-cache.workspace = true
 sqlbuild-config.workspace = true
 sqlbuild-core.workspace = true
 sqlbuild-model-config.workspace = true
-sqlbuild-pysource.workspace = true
 sqlbuild-sqltext.workspace = true
 toml.workspace = true
 

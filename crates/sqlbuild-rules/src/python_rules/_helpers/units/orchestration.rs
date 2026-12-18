@@ -1,9 +1,10 @@
 //! Sensor and calendar modules under orchestration/: where they sit, what they hold and what they import.
 
+use sqlbuild_core::constants::ORCHESTRATION_AUTHORING;
 use std::collections::BTreeSet;
 
+use dagnet_discovery::orchestration_modules::main::orchestration_module_declarations::orchestration_module_declarations;
 use sqlbuild_pysource::node_units::models::{UnitPosition, UnitStatementKind};
-use sqlbuild_pysource::orchestration_modules::main::orchestration_module_declarations::orchestration_module_declarations;
 
 use crate::models::{Fault, PythonSource};
 use crate::python_rules::_helpers::engine::faults::catalogue_fault;
@@ -127,7 +128,7 @@ fn layout_fault(source: &PythonSource) -> Option<Fault> {
 /// A declaration module's statements beyond imports, private constants and the declaration, and its docstring.
 fn surface_faults(file: &ParsedFile<'_>, python_version: (u8, u8)) -> Vec<Fault> {
     let declaration_lines: Vec<usize> =
-        orchestration_module_declarations(file.text, python_version)
+        orchestration_module_declarations(file.text, python_version, &ORCHESTRATION_AUTHORING)
             .map(|module| module.declarations)
             .unwrap_or_default()
             .iter()

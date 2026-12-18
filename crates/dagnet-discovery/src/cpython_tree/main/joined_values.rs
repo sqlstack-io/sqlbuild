@@ -6,7 +6,7 @@ use crate::cpython_tree::_helpers::joined::{JoinedPiece, element_pieces, merged_
 use crate::cpython_tree::models::CpythonNode;
 
 /// The merged constants and interpolations of an f-string or t-string; empty for other nodes.
-pub(crate) fn joined_values(expression: &Expr) -> Vec<CpythonNode<'_>> {
+pub fn joined_values(expression: &Expr) -> Vec<CpythonNode<'_>> {
     let pieces: Vec<JoinedPiece<'_>> = match expression {
         Expr::FString(fstring) => fstring
             .value

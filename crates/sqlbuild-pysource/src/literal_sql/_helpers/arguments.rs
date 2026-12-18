@@ -2,9 +2,9 @@
 
 use ruff_python_ast::{Expr, ExprCall, Parameters};
 
-use crate::cpython_tree::main::joined_values::joined_values;
-use crate::cpython_tree::models::CpythonNode;
 use crate::literal_sql::constants::{CONTEXT_PARAMETER_NAMES, SQL_PARAMETER_NAME};
+use dagnet_discovery::cpython_tree::main::joined_values::joined_values;
+use dagnet_discovery::cpython_tree::models::CpythonNode;
 
 /// The first well-known context parameter name, else the first parameter, ignoring `*args` and `**kwargs`.
 pub(crate) fn context_name(parameters: &Parameters) -> Option<&str> {

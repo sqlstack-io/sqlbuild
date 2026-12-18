@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use sqlbuild_pysource::orchestration_modules::models::ConditionSource;
+use dagnet_discovery::orchestration_modules::models::ConditionSource;
 
 use crate::models::DiscoveryFailure;
 use crate::project_validation::models::OrchestrationNameFact;
