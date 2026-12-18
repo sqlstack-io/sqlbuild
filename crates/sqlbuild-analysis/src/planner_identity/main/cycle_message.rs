@@ -3,15 +3,10 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::planner_identity::models::GraphKey;
-
-/// Upstream edges and the origins of injected edges.
-type CycleEdges<'a> = (
-    &'a [(GraphKey, Vec<GraphKey>)],
-    &'a HashMap<(GraphKey, GraphKey), String>,
-);
+use crate::planner_identity::types::CycleEdges;
 
 /// The message for the keys, ascending, that Kahn's algorithm could not order.
-pub(crate) fn cycle_message(
+pub fn cycle_message(
     cycle_keys: &[GraphKey],
     (upstream, injected_edge_origins): CycleEdges<'_>,
 ) -> String {

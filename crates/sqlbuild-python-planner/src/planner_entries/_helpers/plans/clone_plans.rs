@@ -50,7 +50,7 @@ use sqlbuild_python_project::graph::models::KeyCache;
 use sqlbuild_python_project::graph::models::NativeProjectGraph;
 use sqlbuild_python_project::graph::models::PyNodeSet;
 use sqlbuild_python_project::planner_identity::main::execution_deps::execution_deps;
-use sqlbuild_python_project::planner_identity::main::execution_order::execution_order;
+use sqlbuild_python_project::planner_identity::main::execution_plan::execution_plan;
 use sqlbuild_python_project::planner_phases::main::object::object;
 use sqlbuild_python_project::planner_selection::main::select_with_past_runs::select_with_past_runs;
 use sqlbuild_python_project::resource_views::main::seed_reads::schema_entry::schema_entry;
@@ -97,7 +97,7 @@ fn clone_plan_output<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = project.py();
     let upstream = execution_deps(project)?;
-    let order = execution_order(py, &upstream, &[])?;
+    let order = execution_plan(py, &upstream, &[])?.order;
     let cache = KeyCache::new(py)?;
     let downstream = edge_dict(&cache, &downstream_edges(&upstream))?.into_any();
     let upstream = edge_dict(&cache, &upstream)?.into_any();

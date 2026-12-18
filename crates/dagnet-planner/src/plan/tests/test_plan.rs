@@ -1,10 +1,11 @@
+use crate::plan::main::core_plan::core_plan;
 use crate::plan::main::dependency_order::dependency_order;
 use crate::plan::main::finalize_waves::finalize_waves;
 use crate::plan::main::propagate_invalidation::propagate_invalidation;
-use crate::plan::models::Cycle;
+use crate::plan::models::{CorePlan, Cycle};
 use crate::plan::tests::helpers::{PROJECT, graph};
 use crate::plan::tests::test_types::{
-    GraphTestCase, InvalidationTestCase, OrderTestCase, WavesTestCase,
+    CorePlanTestCase, GraphTestCase, InvalidationTestCase, OrderTestCase, WavesTestCase,
 };
 
 #[test]
@@ -128,6 +129,44 @@ fn given_upstream_rows_when_ordering_then_takes_the_smallest_ready_key_or_report
         assert_eq!(
             dependency_order(&upstream),
             test_case.expected_order,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_upstream_rows_when_planning_then_returns_the_order_and_each_nodes_readers() {
+    let test_cases = [
+        CorePlanTestCase {
+            description: "readers follow row order then unkeyed dependencies, each list ascending",
+            upstream: &[("d", &["c", "a", "a"]), ("b", &["c"]), ("a", &[])],
+            expected_plan: Ok(CorePlan {
+                order: vec!["a", "c", "b", "d"],
+                downstream: vec![
+                    ("d", vec![]),
+                    ("b", vec![]),
+                    ("a", vec!["d", "d"]),
+                    ("c", vec!["b", "d"]),
+                ],
+            }),
+        },
+        CorePlanTestCase {
+            description: "a cycle returns the keys it leaves unordered instead of a plan",
+            upstream: &[("b", &["a"]), ("a", &["b"]), ("c", &[])],
+            expected_plan: Err(vec!["a", "b"]),
+        },
+    ];
+    for test_case in test_cases {
+        let upstream: Vec<(&str, Vec<&str>)> = test_case
+            .upstream
+            .iter()
+            .map(|(key, deps)| (*key, deps.to_vec()))
+            .collect();
+
+        assert_eq!(
+            core_plan(&upstream),
+            test_case.expected_plan,
             "{}",
             test_case.description
         );
