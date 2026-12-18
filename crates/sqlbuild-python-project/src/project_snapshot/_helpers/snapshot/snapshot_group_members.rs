@@ -1,14 +1,17 @@
-//! Find job group members that wait on each other, from the same waits publication derives, or that build the same node.
+//! Find job group members that wait on each other or exclude waits the lineage doesn't allow, from the same waits publication derives, or that build the same node.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use sqlbuild_analysis::graph::models::ProjectGraph;
 use sqlbuild_analysis::python_selection::main::group_member_overlaps::group_member_overlaps;
 use sqlbuild_discovery::orchestration_files::models::{FilePosition, OrchestrationInventory};
-use sqlbuild_orchestration::declarations::main::group_wait_graph::group_wait_graph;
+use sqlbuild_orchestration::declarations::main::group_waits::group_waits;
+use sqlbuild_orchestration::store::errors::ControlError;
 
 use crate::graph::models::ProjectSelection;
-use crate::project_snapshot::_helpers::snapshot::snapshot_declarations::declared_for;
+use crate::project_snapshot::_helpers::snapshot::snapshot_declarations::{
+    declared_for, member_exclusions,
+};
 
 /// Whether any group declared for `target` lists two or more jobs, so its members could wait on each other.
 pub(crate) fn has_groups(inventory: &OrchestrationInventory, target: &str) -> bool {
@@ -43,7 +46,7 @@ fn node_deps(
     deps
 }
 
-/// One `path:line:column: message` per group declared for `target` whose members build the same node or wait on each other; jobs whose selector fails are left out.
+/// One `path:line:column: message` per group declared for `target` whose members build the same node, wait on each other or exclude a wait the lineage doesn't allow; jobs whose selector fails are left out.
 pub(crate) fn group_member_failures(
     inventory: &OrchestrationInventory,
     target: &str,
@@ -98,6 +101,8 @@ pub(crate) fn group_member_failures(
             })
             .collect();
         let name: &str = &group.run.name.value;
+        let member_names: BTreeSet<String> = selections.keys().cloned().collect();
+        let exclusions = member_exclusions(&group.dependencies, &member_names);
         let messages = [
             group_member_overlaps(
                 (selected.sql(graph), &selected.nodes),
@@ -105,7 +110,11 @@ pub(crate) fn group_member_failures(
                 &members,
                 inherited,
             ),
-            group_wait_graph(&selections, &deps).cycle_message(name),
+            match group_waits(name, (&selections, &deps), &exclusions) {
+                Ok(_) => None,
+                Err(ControlError::Invalid(message)) => Some(message),
+                Err(error) => Some(error.to_string()),
+            },
         ];
         let FilePosition { line, column } = group.run.name.position;
         for message in messages.into_iter().flatten() {

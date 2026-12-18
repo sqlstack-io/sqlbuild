@@ -484,7 +484,7 @@ pub(crate) fn compile_declarations(
 }
 
 /// Each of `members`' own members `wait_for = { exclude }` names; members declared only for other targets drop out.
-fn member_exclusions(
+pub(crate) fn member_exclusions(
     dependencies: &JobGroupDependencies,
     members: &BTreeSet<String>,
 ) -> BTreeMap<String, BTreeSet<String>> {

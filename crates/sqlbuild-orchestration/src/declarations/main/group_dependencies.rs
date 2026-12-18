@@ -2,8 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::declarations::_helpers::group_waits::{excluded_waits, upstream_keys};
-use crate::declarations::main::group_wait_graph::group_wait_graph;
+use crate::declarations::_helpers::group_waits::upstream_keys;
+use crate::declarations::main::group_waits::group_waits;
 use crate::declarations::models::{GroupWaits, JobDefinition};
 use crate::snapshots::models::SnapshotInput;
 use crate::store::errors::ControlError;
@@ -32,9 +32,5 @@ pub fn group_dependencies(
             (key.clone(), upstream)
         })
         .collect();
-    let waits = group_wait_graph(&selections, &deps);
-    if let Some(message) = waits.cycle_message(group) {
-        return Err(ControlError::Invalid(message));
-    }
-    excluded_waits(group, waits.edges, exclusions)
+    group_waits(group, (&selections, &deps), exclusions)
 }

@@ -10,6 +10,8 @@ pub mod group_dependencies;
 
 pub mod group_wait_graph;
 
+pub mod group_waits;
+
 pub mod job_resources;
 
 pub mod list_person_jobs;
