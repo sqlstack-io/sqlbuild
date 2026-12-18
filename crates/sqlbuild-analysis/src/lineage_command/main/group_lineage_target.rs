@@ -1,6 +1,6 @@
 //! The job group a `sqb lineage` request names, through a `job_group:` target or `--within`.
 
-use sqlbuild_selector_syntax::selector::constants::{JOB_GROUP_KIND, JOB_KIND};
+use dagnet_selector_syntax::selector::constants::{JOB_GROUP_KIND, JOB_KIND};
 
 use crate::lineage_command::constants::KIND_SEPARATOR;
 use crate::lineage_command::errors::LineageError;
