@@ -69,6 +69,12 @@ def show_like_pattern(stored_name: str) -> str:
     return stored_name.replace("'", "''")
 
 
+def show_like_exact_pattern(stored_name: str) -> str:
+    """Quote a stored name as a SHOW LIKE literal whose ``_`` and ``%`` match only themselves."""
+
+    return show_like_pattern(stored_name).replace("_", "\\\\_").replace("%", "\\\\%")
+
+
 def _listed_relation(
     *,
     row: Mapping[str, object],

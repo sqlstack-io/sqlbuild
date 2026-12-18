@@ -1,6 +1,7 @@
 //! Public records of resource costs.
 
 use crate::native_host::constants::ROWS_PER_STATEMENT;
+use crate::native_host::main::ensure_schema::ensure_schema;
 use crate::native_host::main::execute::execute;
 use crate::native_host::models::Location;
 use crate::resource_costs::_helpers::resource_costs_state::observation_cells;
@@ -80,14 +81,7 @@ impl<'py> ResourceCostStore<'py> {
     pub fn append(&self, run: (&CostRunIdentity<'_>, i64), summary: &CostSummary) -> PyResult<()> {
         let py: Python<'py> = self.adapter.py();
         let keywords = self.location.keywords(py);
-        for statement in call_with(
-            &native_field(&self.adapter, "render_create_schema")?,
-            &keywords,
-        )?
-        .try_iter()?
-        {
-            self.execute(&statement?.extract::<String>()?)?;
-        }
+        ensure_schema(&self.adapter, &self.connection, &self.location)?;
         let create: String = call_with(
             &native_field(&self.adapter, CREATE_TABLE_METHOD)?,
             &keywords,

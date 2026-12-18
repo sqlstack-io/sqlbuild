@@ -44,10 +44,9 @@ def pause_table_name(*, adapter: BaseAdapter, location: StateLocation) -> str:
 
 
 def setup_statements(*, adapter: BaseAdapter, location: StateLocation) -> tuple[str, ...]:
-    """Create the schema and the pause table when they are missing."""
+    """Create the pause table when it is missing; its schema is ensured beforehand."""
 
     return (
-        *adapter.render_create_schema(database=location[0], schema=location[1]),
         adapter.render_state_ddl(
             schema=location[1],
             table=DYNAMIC_PAUSES_TABLE_NAME,

@@ -34,6 +34,7 @@ from sqlbuild.runtime.query_tags.main.invocation_tags_scope import invocation_ta
 from sqlbuild.runtime.query_tags.main.user_query_tag_scope import user_query_tag_scope
 from tests.unit.src.sqlbuild.adapters.snowflake._test_types import (
     SnowflakeConnectConfigTestCase,
+    SnowflakeEnsureSchemaTestCase,
     SnowflakeExpiredLoginTestCase,
     SnowflakeExpressionInferenceProfileTestCase,
     SnowflakeInformationSchemaFilterTestCase,
@@ -1753,18 +1754,46 @@ def test_given_snowflake_relation_timestamps_when_listing_then_exposes_utc_age_m
     "test_case",
     [
         SnowflakeSchemaExistsTestCase(
-            description="SHOW SCHEMAS finds a schema stored in another case",
+            description="an unquoted name finds the schema Snowflake stores in upper case",
             schema="staging",
-            cursor=FakeSnowflakeQueryCursor((("name",),), [("Staging",)]),
+            cursor=FakeSnowflakeQueryCursor((("name",),), [("STAGING",)]),
             expected_exists=True,
             expected_sql_fragment="SHOW SCHEMAS LIKE 'STAGING' IN DATABASE",
         ),
         SnowflakeSchemaExistsTestCase(
-            description="a neighbour matched by the LIKE wildcard is not the schema",
+            description="a quoted mixed-case name is not the upper-case schema LIKE also lists",
+            schema='"Staging"',
+            cursor=FakeSnowflakeQueryCursor((("name",),), [("STAGING",)]),
+            expected_exists=False,
+            expected_sql_fragment="SHOW SCHEMAS LIKE 'Staging' IN DATABASE",
+        ),
+        SnowflakeSchemaExistsTestCase(
+            description="a quoted mixed-case name finds itself beside its upper-case neighbour",
+            schema='"Staging"',
+            cursor=FakeSnowflakeQueryCursor((("name",),), [("STAGING",), ("Staging",)]),
+            expected_exists=True,
+            expected_sql_fragment="SHOW SCHEMAS LIKE 'Staging' IN DATABASE",
+        ),
+        SnowflakeSchemaExistsTestCase(
+            description="an underscore is escaped, and a neighbour it would match is not the schema",
             schema="stg_a",
             cursor=FakeSnowflakeQueryCursor((("name",),), [("STGXA",)]),
             expected_exists=False,
-            expected_sql_fragment="SHOW SCHEMAS LIKE 'STG_A' IN DATABASE",
+            expected_sql_fragment="SHOW SCHEMAS LIKE 'STG\\\\_A' IN DATABASE",
+        ),
+        SnowflakeSchemaExistsTestCase(
+            description="an underscore schema finds itself",
+            schema="stg_a",
+            cursor=FakeSnowflakeQueryCursor((("name",),), [("STG_A",)]),
+            expected_exists=True,
+            expected_sql_fragment="SHOW SCHEMAS LIKE 'STG\\\\_A' IN DATABASE",
+        ),
+        SnowflakeSchemaExistsTestCase(
+            description="a percent sign is escaped",
+            schema='"p%q"',
+            cursor=FakeSnowflakeQueryCursor((("name",),), [("pZq",)]),
+            expected_exists=False,
+            expected_sql_fragment="SHOW SCHEMAS LIKE 'p\\\\%q' IN DATABASE",
         ),
         SnowflakeSchemaExistsTestCase(
             description="a missing database holds no schema",
@@ -1796,6 +1825,47 @@ def test_given_schema_when_checking_existence_then_show_needs_no_running_warehou
 
     assert exists is test_case.expected_exists
     assert test_case.expected_sql_fragment in str(cast(Any, test_case.cursor).executed_sql)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SnowflakeEnsureSchemaTestCase(
+            description="an existing schema is not created, so its owner needs no CREATE SCHEMA",
+            schema="stg_a",
+            listed=[("STG_A",)],
+            expected_statements=(),
+        ),
+        SnowflakeEnsureSchemaTestCase(
+            description="a schema only a LIKE neighbour matches is created",
+            schema="stg_a",
+            listed=[("STGXA",)],
+            expected_statements=("CREATE SCHEMA IF NOT EXISTS ANALYTICS.stg_a",),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_schema_when_ensuring_it_then_only_a_missing_one_is_created(
+    test_case: SnowflakeEnsureSchemaTestCase,
+) -> None:
+    adapter: SnowflakeAdapter = SnowflakeAdapter()
+    connection: FakeSnowflakeDescribeConnection = FakeSnowflakeDescribeConnection(
+        FakeSnowflakeQueryCursor((("name",),), test_case.listed)
+    )
+    recorder: StatementRecorder = StatementRecorder()
+    executed: list[str] = []
+
+    with patch.object(
+        adapter, "execute", side_effect=lambda *, connection, sql: executed.append(sql)
+    ):
+        adapter.ensure_schema(
+            connection=connection,
+            database="ANALYTICS",
+            schema=test_case.schema,
+            statement_recorder=recorder,
+        )
+
+    assert tuple(executed) == test_case.expected_statements
 
 
 @pytest.mark.parametrize(
