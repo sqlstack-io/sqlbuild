@@ -191,12 +191,12 @@ test.describe('a write claim', () => {
 		await replace();
 		const lease = server.lease();
 		expect(lease).not.toBeNull();
-		// PostgreSQL replaces in one transaction. Block inside it, after the old rows have gone.
+		// Wait until DELETE has returned so a premature commit before INSERT would lose the old rows.
 		warehouse(`DELETE FROM ${table} WHERE order_id > 3;
 			CREATE TABLE ${schema}.gate (id int);
 			CREATE FUNCTION ${schema}.pause() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
 				LOCK TABLE ${schema}.gate IN ACCESS SHARE MODE; RETURN NULL; END $$;
-			CREATE TRIGGER pause AFTER DELETE ON ${table} FOR EACH STATEMENT EXECUTE FUNCTION ${schema}.pause()`);
+			CREATE TRIGGER pause BEFORE INSERT ON ${table} FOR EACH STATEMENT EXECUTE FUNCTION ${schema}.pause()`);
 		const lock = spawn('psql', [pg.toString(), '-XAtq', '-v', 'ON_ERROR_STOP=1']);
 		try {
 			lock.stdin.write(`BEGIN; LOCK TABLE ${schema}.gate IN ACCESS EXCLUSIVE MODE; SELECT 1;\n`);
