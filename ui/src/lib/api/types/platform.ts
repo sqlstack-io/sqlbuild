@@ -40,33 +40,8 @@ export type SchedulerStatus = {
 	instances: SchedulerInstance[];
 };
 
-export type HeartbeatStatus = {
-	intervalSeconds: number;
-	lastEmittedAt: Iso | null;
-};
-
-export type SinkKind = 'webhook' | 'kafka';
-/** The server-side platform-event sink. Server config; read-only in the UI. */
-export type SinkStatus = {
-	kind: SinkKind;
-	/** Where the destination comes from, never the value, e.g. `env: SQB_EVENT_SINK_URL`. */
-	destinationSource: string;
-	/** Platform event kinds forwarded; empty means all. */
-	eventKinds: PlatformEvent['kind'][];
-	lastDeliveredAt: Iso | null;
-	lastAttemptAt: Iso | null;
-	/** Events recorded but not yet delivered (the sink's cursor lag). */
-	pendingEvents: number;
-	consecutiveFailures: number;
-	lastError: string | null;
-};
-
 export type PlatformHealth = {
 	scheduler: SchedulerStatus;
-	/** Null when the server doesn't report its heartbeat. */
-	heartbeat: HeartbeatStatus | null;
-	/** Null when no server-side sink is configured; absent when the server doesn't report forwarding. */
-	sink?: SinkStatus | null;
 };
 
 export type PlatformEventLink =

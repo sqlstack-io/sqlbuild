@@ -643,10 +643,7 @@ export class MockPlatformApi implements PlatformApi {
 		const { now, events } = this.#ctx;
 		const ago = (minutes: number) => new Date(now - minutes * MIN).toISOString();
 		const ahead = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
-		// The heartbeat fires every minute; the mock reports the latest one.
-		const beat = new Date(Date.now() - ((Date.now() - now + 37_000) % 60_000)).toISOString();
 		const noLeader = events === 'all';
-		const failing = events === 'all';
 		return this.#ctx.reply({
 			scheduler: {
 				lease: noLeader ? null : { holder: '019a3c4e-0000-7000-8000-00000000a1b2', epoch: 3, expiresAt: ahead(26) },
@@ -655,17 +652,6 @@ export class MockPlatformApi implements PlatformApi {
 					{ instanceId: '019a3c4e-0000-7000-8000-00000000c3d4', version: this.#ctx.serverVersion, schedulerEnabled: true, lastSeenAt: ago(0.1) },
 					{ instanceId: '019a3c4e-0000-7000-8000-00000000e5f6', version: this.#ctx.serverVersion, schedulerEnabled: false, lastSeenAt: ago(0.1) }
 				]
-			},
-			heartbeat: { intervalSeconds: 60, lastEmittedAt: beat },
-			sink: {
-				kind: 'webhook',
-				destinationSource: 'env: SQB_EVENT_SINK_URL',
-				eventKinds: [],
-				lastDeliveredAt: failing ? ago(7) : beat,
-				lastAttemptAt: beat,
-				pendingEvents: failing ? 6 : 0,
-				consecutiveFailures: failing ? 4 : 0,
-				lastError: failing ? 'HTTP 503 Service Unavailable from the sink endpoint' : null
 			}
 		});
 	}

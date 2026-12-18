@@ -323,8 +323,7 @@ export function toPlatformHealth(problems: Wire['PlatformProblems']): PlatformHe
 		scheduler: {
 			lease: problems.scheduler_leader && expiresAt && holder && epoch != null ? { holder, epoch, expiresAt } : null,
 			instances: (problems.servers ?? []).map((s) => ({ instanceId: s.server_id, version: s.version ?? null, schedulerEnabled: s.scheduler ?? null, lastSeenAt: s.last_seen_at }))
-		},
-		heartbeat: null
+		}
 	};
 }
 
