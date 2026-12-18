@@ -502,8 +502,8 @@ export const DEPLOYS: DeploySpec[] = [
 			node('activity_report', 'changed', 'Compiled SQL changed: macro pct now rounds to one decimal place', { compiledOnly: true })
 		],
 		roles: [
-			{ role: 'finance_operator', op: 'changed', detail: 'Adds run.rewrite_history and widens view.evidence to tag:finance; drops run.adhoc' },
-			{ role: 'reporting_operator', op: 'changed', detail: 'Adds trigger.toggle on group:reporting' }
+			{ role: 'finance_operator', op: 'changed' },
+			{ role: 'reporting_operator', op: 'changed' }
 		],
 		environment: null
 	},
@@ -530,7 +530,7 @@ export const DEPLOYS: DeploySpec[] = [
 			node('daily_activity_rollup', 'added', 'New incremental microbatch model'),
 			node('customer_status', 'changed', 'Config changed: materialization table → incremental · merge')
 		],
-		roles: [{ role: 'reporting_operator', op: 'added', detail: 'Operates the reporting group' }],
+		roles: [{ role: 'reporting_operator', op: 'added' }],
 		environment: null
 	},
 	{

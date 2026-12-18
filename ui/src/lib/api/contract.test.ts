@@ -21,9 +21,12 @@ const FIXED = [
 ];
 
 const isFixed = (e: ts.Expression) =>
-	e.kind === ts.SyntaxKind.NullKeyword || e.kind === ts.SyntaxKind.TrueKeyword || e.kind === ts.SyntaxKind.FalseKeyword || (ts.isArrayLiteralExpression(e) && !e.elements.length) || (ts.isObjectLiteralExpression(e) && !e.properties.length);
+	(ts.isStringLiteral(e) && e.text === '') || e.kind === ts.SyntaxKind.NullKeyword || e.kind === ts.SyntaxKind.TrueKeyword || e.kind === ts.SyntaxKind.FalseKeyword || (ts.isArrayLiteralExpression(e) && !e.elements.length) || (ts.isObjectLiteralExpression(e) && !e.properties.length);
 
-/** Property names every HTTP mapper sets only to one fixed literal, never from what the server sent. */
+/**
+ * Property names every HTTP mapper sets only to one fixed literal, never from what the server sent. A coarse check:
+ * names are pooled across mappers, so a placeholder whose name is mapped from the server elsewhere goes unseen.
+ */
 function fixedFields(): string[] {
 	const dir = new URL('.', import.meta.url);
 	const values = new Map<string, Set<string>>();

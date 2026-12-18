@@ -131,7 +131,6 @@
 								{#if !r.role}<span class="faint" title="Only people who can give roles see which role changed">a role</span>
 								{:else if app.client.supports('getRole')}<a class="key" href={to(`/settings/roles/${encodeURIComponent(r.role)}`)}>{r.role}</a>
 								{:else}<code>{r.role}</code>{/if}
-								<span class="detail">{r.detail}</span>
 							</div>
 						{/each}
 					</section>

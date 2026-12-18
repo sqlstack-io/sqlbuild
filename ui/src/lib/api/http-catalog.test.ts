@@ -209,7 +209,7 @@ describe('catalog node detail', () => {
 
 	it('leaves refused SQL out and unreported history unknown rather than empty', () => {
 		const refused = nodeDetailOf(nodes, nodes[0], null, null, []);
-		expect([refused.sql, refused.runs, refused.jobs]).toEqual([null, null, null]);
+		expect([refused.sql, refused.runs, refused.jobs, refused.history]).toEqual([null, null, null, null]);
 		const withSql = nodeDetailOf(nodes, nodes[0], null, { node_key: 'model:orders', snapshot_id: 'snap', raw_sql: 'select {{ x }}', compiled_sql: null }, []);
 		expect(withSql.sql).toEqual({ raw: 'select {{ x }}', compiled: 'select {{ x }}' });
 	});

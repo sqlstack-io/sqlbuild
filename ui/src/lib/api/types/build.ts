@@ -9,7 +9,7 @@
 
 import type { Iso, PlatformEvent } from '../types';
 import type { NodeKind, NodeWait, QueueWait, Run, RunStatus, SensorFailing } from './operate';
-import type { RelationName } from './platform';
+import type { MigrationEvent, OldNameView, RelationName } from './platform';
 
 // ---- node build state ----
 
@@ -219,6 +219,13 @@ export type NodeJob = { key: string; kind: 'job' | 'job_group'; triggerIds: stri
 /** An audit as the node listing names it: its key, and its name and column as their own fields, since either may hold the `:` its key joins them with. */
 export type ListedAudit = { key: string; name: string; column: string | null };
 
+/** Renames and moves recorded in `_sqlbuild_migrations`, with any old-name views. */
+export type NodeHistory = {
+	formerNames: string[];
+	migrations: MigrationEvent[];
+	oldNameViews: OldNameView[];
+};
+
 export type CatalogNodeDetail = Omit<CatalogNode, 'stale' | 'checks'> & {
 	stale: StaleReason[];
 	checks: CheckCounts;
@@ -245,6 +252,8 @@ export type CatalogNodeDetail = Omit<CatalogNode, 'stale' | 'checks'> & {
 	uncheckedAudits: ListedAudit[];
 	warehouse: WarehouseObject | null;
 	microbatch: MicrobatchCoverage | null;
+	/** Null when the server does not report renames and moves. */
+	history: NodeHistory | null;
 };
 
 // ---- column lineage ----
@@ -353,7 +362,6 @@ export type NodeChange = {
 export type RoleChange = {
 	role: string;
 	op: ChangeOp;
-	detail: string;
 };
 
 /** The environment fingerprint (lock file, Python and `sqb` versions) changed. */
@@ -418,7 +426,6 @@ export type AttentionItem =
 	/** A started run waiting to write nodes other runs hold. */
 	| { kind: 'run_waiting'; run: AttentionRun; waitingFor: NodeWait[]; condition?: AttentionCondition }
 	| { kind: 'queue_blocked'; runId: string; jobKey: string | null; queuedAt: Iso; waits: QueueWait[]; condition?: AttentionCondition }
-	| { kind: 'calendar_low'; triggerId: string; triggerName: string; detail: string; condition?: AttentionCondition }
 	/** A sensor whose latest ticks failed; it leaves the list with the next good tick. */
 	| { kind: 'sensor_failing'; triggerId: string; triggerName: string; failing: SensorFailing; condition?: AttentionCondition };
 

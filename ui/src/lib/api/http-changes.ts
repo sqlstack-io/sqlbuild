@@ -27,7 +27,7 @@ function nodeChange(change: Wire['PublishedChange']): NodeChange {
 }
 
 function roleChange(change: Wire['PublishedChange']): RoleChange {
-	return { role: change.subject_key.slice('role:'.length), op: opOf(change.change_kind), detail: '' };
+	return { role: change.subject_key.slice('role:'.length), op: opOf(change.change_kind) };
 }
 
 /**

@@ -2,7 +2,7 @@
 
 import type { CatalogNodeDetail } from '$lib/api';
 
-export type Tab = 'overview' | 'columns' | 'sql' | 'drift' | 'lineage' | 'collineage' | 'runs' | 'checks' | 'warehouse';
+export type Tab = 'overview' | 'columns' | 'sql' | 'drift' | 'lineage' | 'collineage' | 'runs' | 'checks' | 'warehouse' | 'history';
 
 export type DriftKind = 'direct' | 'compiled' | 'upstream';
 

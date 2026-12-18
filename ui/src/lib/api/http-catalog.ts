@@ -260,7 +260,8 @@ export function nodeDetailOf(
 		checkResults: own,
 		uncheckedAudits: checks === null ? [] : audits.filter((a) => !evaluated.has(a.key)),
 		warehouse: warehouseOf(node, status, statistics),
-		microbatch
+		microbatch,
+		history: null
 	};
 }
 

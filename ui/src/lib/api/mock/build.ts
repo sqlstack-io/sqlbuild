@@ -115,6 +115,8 @@ export class MockBuild {
 		const costed = this.#hasCost(scope);
 		const perBuild = (e: NodeRunEntry) => ((e.durationMs ?? 0) / 1000) * CREDITS_PER_SECOND;
 		const recent = builtEntries.filter((e) => Date.parse(e.startedAt) >= Date.now() - DAY);
+		const maintenance = await this.#ctx.platform.maintenanceHistory(scope);
+		const migrations = maintenance.migrations.filter((m) => m.destinationModel === key);
 		const raw = rawSql(sn);
 		const detail: CatalogNodeDetail = {
 			...this.#catalogNode(state, checks),
@@ -133,7 +135,12 @@ export class MockBuild {
 			checkResults: checks.filter((c) => c.node === key),
 			uncheckedAudits: [],
 			warehouse: this.#warehouse(state),
-			microbatch: this.#microbatch(state)
+			microbatch: this.#microbatch(state),
+			history: {
+				formerNames: [...new Set(migrations.map((m) => m.originModel ?? m.origin.name.toLowerCase()).filter((name) => name !== key))],
+				migrations,
+				oldNameViews: maintenance.oldNameViews.filter((v) => v.destinationModel === key)
+			}
 		};
 		return structuredClone(detail);
 	}
@@ -275,11 +282,6 @@ export class MockBuild {
 		const queue = await this.#ctx.operate.listQueue(scope);
 		for (const entry of queue.filter((q) => q.waits.length && Date.parse(q.run.queuedAt) < now - 10 * MIN && !q.run.parentRunId)) {
 			attention.push({ kind: 'queue_blocked', runId: entry.run.id, jobKey: entry.run.jobKey, queuedAt: entry.run.queuedAt, waits: entry.waits });
-		}
-		const triggers = await this.#ctx.operate.listTriggers(scope);
-		for (const t of triggers.filter((t) => t.kind === 'calendar_schedule')) {
-			const calendar = (await this.#ctx.operate.getTrigger(scope, t.id))?.calendar;
-			if (calendar?.low) attention.push({ kind: 'calendar_low', triggerId: t.id, triggerName: t.name, detail: calendar.storedUntil ? `The calendar only has dates until ${calendar.storedUntil.slice(0, 10)}` : 'The calendar has no dates left' });
 		}
 
 		const latest = runs.find((r) => r.endedAt);
