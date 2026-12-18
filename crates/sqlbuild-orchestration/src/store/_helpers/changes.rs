@@ -53,9 +53,9 @@ pub(crate) async fn resolve_changes(
             },
             Change::Run(id) | Change::RunProgress(id) | Change::Trigger(id) => {
                 let sql = if matches!(change, Change::Trigger(_)) {
-                    "SELECT location_id, target FROM sqb_triggers WHERE trigger_id=$1"
+                    "SELECT location_id, target FROM {prefix}triggers WHERE trigger_id=$1"
                 } else {
-                    "SELECT location_id, target FROM sqb_runs WHERE run_id=$1"
+                    "SELECT location_id, target FROM {prefix}runs WHERE run_id=$1"
                 };
                 let rows;
                 (transaction, rows) = query(transaction, sql, vec![Parameter::Id(*id)]).await?;

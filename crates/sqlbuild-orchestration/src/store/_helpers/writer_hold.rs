@@ -6,7 +6,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use sqlx_core::executor::Executor;
 
 use crate::platform::constants::WORK_PROGRESS_INTERVAL;
-use crate::store::_helpers::database::{postgres_query, sqlite_query};
+use crate::store::_helpers::database::{postgres_query, prefixed, sqlite_query};
 use crate::store::_helpers::postgres_pool::{answer_deadline, within};
 use crate::store::_helpers::writer_gate::postgres_writer_turn;
 use crate::store::constants::{RECORD_HOLD_SQL, WRITER_LOCK_KEYS, WRITER_SAVEPOINT};
@@ -116,7 +116,7 @@ fn rollback_and_record_sqlite(
     connection: &rusqlite::Connection,
     ended_at: DateTime<Utc>,
 ) -> Result<(), ControlError> {
-    connection.execute_batch(&format!("ROLLBACK TO {WRITER_SAVEPOINT}"))?;
+    connection.execute_batch(&prefixed(&format!("ROLLBACK TO {WRITER_SAVEPOINT}")))?;
     sqlite_query(connection, RECORD_HOLD_SQL, &[Parameter::Time(ended_at)])?;
     connection.execute_batch("COMMIT")?;
     Ok(())
@@ -127,9 +127,11 @@ async fn rollback_and_record_postgres(
     mut transaction: sqlx_core::transaction::Transaction<'static, sqlx_postgres::Postgres>,
     hold: WriterHold,
 ) -> Result<(), ControlError> {
-    sqlx_core::query::query(&format!("ROLLBACK TO SAVEPOINT {WRITER_SAVEPOINT}"))
-        .execute(&mut *transaction)
-        .await?;
+    sqlx_core::query::query(&prefixed(&format!(
+        "ROLLBACK TO SAVEPOINT {WRITER_SAVEPOINT}"
+    )))
+    .execute(&mut *transaction)
+    .await?;
     postgres_query(
         &mut transaction,
         RECORD_HOLD_SQL,
@@ -175,7 +177,11 @@ async fn open_transaction(
         };
         let statement: String =
             format!("SELECT pg_advisory_xact_lock({class}, {object}){savepoint}");
-        Executor::execute(&mut *transaction, sqlx_core::raw_sql::raw_sql(&statement)).await?;
+        Executor::execute(
+            &mut *transaction,
+            sqlx_core::raw_sql::raw_sql(&prefixed(&statement)),
+        )
+        .await?;
     }
     Ok(transaction)
 }

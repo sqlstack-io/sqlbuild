@@ -1,6 +1,7 @@
 //! Commit facts and their projections together.
 
 use crate::store::_helpers::changes::resolve_changes;
+use crate::store::_helpers::database::prefixed;
 use crate::store::_helpers::postgres_pool::{answer_deadline, connection_lost, within};
 use crate::store::_helpers::writer_hold::record_long_hold;
 use crate::store::constants::LARGE_WAL_BYTES;
@@ -41,9 +42,9 @@ pub(crate) async fn commit(transaction: ControlTransaction) -> Result<(), Contro
                     .map_err(|error| ControlError::Invalid(error.to_string()))?;
                 let notified = within(
                     deadline,
-                    sqlx_core::query::query(
-                        "SELECT pg_notify('sqb_changes_' || md5(current_schema()), $1)",
-                    )
+                    sqlx_core::query::query(&prefixed(
+                        "SELECT pg_notify('{prefix}changes_' || md5(current_schema()), $1)",
+                    ))
                     .bind(payload)
                     .execute(&mut **session.transaction()?),
                 )

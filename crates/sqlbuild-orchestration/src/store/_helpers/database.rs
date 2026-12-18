@@ -7,6 +7,7 @@ use sqlbuild_recall::schema::models::ColumnType;
 use sqlx_core::{column::Column, row::Row as _, type_info::TypeInfo, value::ValueRef as _};
 use uuid::Uuid;
 
+use crate::store::constants::TABLE_PREFIX;
 use crate::store::errors::ControlError;
 use crate::store::models::Parameter;
 use crate::store::types::Row;
@@ -42,7 +43,7 @@ pub(crate) fn sqlite_query(
     parameters: &[Parameter],
 ) -> Result<Vec<Row>, ControlError> {
     let values: Vec<SqliteValue> = parameters.iter().map(sqlite_value).collect();
-    let mut statement = connection.prepare(sql)?;
+    let mut statement = connection.prepare(&prefixed(sql))?;
     let columns: Vec<String> = statement
         .column_names()
         .into_iter()
@@ -105,7 +106,8 @@ pub(crate) async fn postgres_query(
     sql: &str,
     parameters: Vec<Parameter>,
 ) -> Result<Vec<Row>, ControlError> {
-    let mut query = sqlx_core::query::query(sql);
+    let sql = prefixed(sql);
+    let mut query = sqlx_core::query::query(&sql);
     for parameter in parameters {
         query = match parameter {
             Parameter::Null(kind) => match kind {
@@ -158,4 +160,13 @@ pub(crate) async fn postgres_query(
         result.push(mapped);
     }
     Ok(result)
+}
+
+/// `sql` with every `{prefix}` replaced by the store's table prefix; statements without one are passed through unchanged.
+pub(crate) fn prefixed(sql: &str) -> std::borrow::Cow<'_, str> {
+    if sql.contains("{prefix}") {
+        std::borrow::Cow::Owned(sql.replace("{prefix}", TABLE_PREFIX))
+    } else {
+        std::borrow::Cow::Borrowed(sql)
+    }
 }

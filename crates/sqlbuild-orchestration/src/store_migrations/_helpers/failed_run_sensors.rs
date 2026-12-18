@@ -28,7 +28,7 @@ async fn rewrite_sensors(
     let transaction = rewrite_documents(transaction).await?;
     let (mut transaction, rows) = query(
         transaction,
-        "SELECT trigger_id, definition_json FROM sqb_triggers WHERE kind='sensor'",
+        "SELECT trigger_id, definition_json FROM {prefix}triggers WHERE kind='sensor'",
         Vec::new(),
     )
     .await?;
@@ -41,7 +41,7 @@ async fn rewrite_sensors(
             .map_err(|error| ControlError::Schema(format!("stored trigger ID: {error}")))?;
         (transaction, _) = query(
             transaction,
-            "UPDATE sqb_triggers SET definition_json=$2 WHERE trigger_id=$1",
+            "UPDATE {prefix}triggers SET definition_json=$2 WHERE trigger_id=$1",
             vec![Parameter::Id(trigger_id), Parameter::Json(definition)],
         )
         .await?;

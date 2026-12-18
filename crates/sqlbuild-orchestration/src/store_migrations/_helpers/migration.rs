@@ -265,10 +265,10 @@ pub(crate) async fn recorded_schema(
     transaction: ControlTransaction,
 ) -> Result<(ControlTransaction, Option<(String, Option<i64>)>), ControlError> {
     let columns = match store {
-        ControlStore::Sqlite(_) => "SELECT name FROM pragma_table_info('sqb_schema_version')",
+        ControlStore::Sqlite(_) => "SELECT name FROM pragma_table_info('{prefix}schema_version')",
         ControlStore::Postgres(_) => {
             "SELECT column_name AS name FROM information_schema.columns \
-             WHERE table_schema = current_schema() AND table_name = 'sqb_schema_version'"
+             WHERE table_schema = current_schema() AND table_name = '{prefix}schema_version'"
         }
     };
     let (transaction, columns) = query(transaction, columns, vec![]).await?;
@@ -277,9 +277,9 @@ pub(crate) async fn recorded_schema(
         return Ok((transaction, None));
     }
     let select = if has("version") {
-        "SELECT checksum, version FROM sqb_schema_version"
+        "SELECT checksum, version FROM {prefix}schema_version"
     } else {
-        "SELECT checksum, NULL AS version FROM sqb_schema_version"
+        "SELECT checksum, NULL AS version FROM {prefix}schema_version"
     };
     let (transaction, rows) = query(transaction, select, vec![]).await?;
     let recorded = rows.first().map(|row| {

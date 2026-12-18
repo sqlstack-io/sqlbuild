@@ -7,6 +7,7 @@ use rusqlite::OpenFlags;
 use rusqlite::config::DbConfig;
 
 use crate::store::_helpers::changes::sqlite_changes;
+use crate::store::_helpers::database::prefixed;
 use crate::store::constants::{SQLITE_BUSY_WAIT, WAL_SWITCH_PAUSE, WRITER_SAVEPOINT};
 use crate::store::errors::ControlError;
 use crate::store::models::{
@@ -99,7 +100,7 @@ pub(crate) fn sqlite_session(
     )?;
     connection.busy_timeout(SQLITE_BUSY_WAIT)?;
     connection.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
-    connection.execute_batch(&match mode {
+    connection.execute_batch(&prefixed(&match mode {
         TransactionMode::Write | TransactionMode::Publish => format!(
             "PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; BEGIN IMMEDIATE; \
              SAVEPOINT {WRITER_SAVEPOINT}"
@@ -108,7 +109,7 @@ pub(crate) fn sqlite_session(
             "PRAGMA synchronous=FULL; PRAGMA foreign_keys=OFF; BEGIN IMMEDIATE".into()
         }
         TransactionMode::Read => "PRAGMA foreign_keys=ON; PRAGMA query_only=ON; BEGIN".into(),
-    })?;
+    }))?;
     let notifications = if mode != TransactionMode::Read {
         Some(sqlite_changes(path)?)
     } else {
