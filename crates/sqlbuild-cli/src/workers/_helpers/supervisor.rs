@@ -126,11 +126,11 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                     ));
                     child.terminate().await?;
                     worker.stopping = Some((Instant::now(), cause));
-                    record_signal(
+                    Box::pin(record_signal(
                         (store, lease),
                         (&worker.claim, &state),
                         WorkerSignal::Terminate,
-                    )
+                    ))
                     .await;
                 }
                 let stopping_left: Duration =
@@ -148,8 +148,12 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                     child.kill().await?;
                     if !worker.killed {
                         worker.killed = true;
-                        record_signal((store, lease), (&worker.claim, &state), WorkerSignal::Kill)
-                            .await;
+                        Box::pin(record_signal(
+                            (store, lease),
+                            (&worker.claim, &state),
+                            WorkerSignal::Kill,
+                        ))
+                        .await;
                     }
                     let exit = child.try_wait().await?;
                     worker.record_exit(exit);
