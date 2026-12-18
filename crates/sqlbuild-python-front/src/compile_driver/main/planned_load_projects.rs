@@ -26,10 +26,7 @@ pub fn planned_load_projects<'py>(
     if planned.is_empty() {
         return Ok(projects);
     }
-    let stage: Option<String> = stage_connection(match loader_connection_config.is_none() {
-        true => connection_config,
-        false => loader_connection_config,
-    })?;
+    let stage: Option<String> = stage_connection((connection_config, loader_connection_config))?;
     let effective_vars: Bound<'py, PyAny> = native_field(project, "effective_vars")?;
     let (project_dir, project_config, local_config) = (
         native_field(discovered, "project_dir")?,
