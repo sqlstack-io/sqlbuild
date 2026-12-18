@@ -44,6 +44,7 @@ BASE_GENERATOR_ENTRY: str = (
 PYTHONPATH_KEY: str = "PYTHONPATH"
 PHASE_NOISE_FLOOR_MS: float = 50.0
 COMPILE_TIMINGS_KEY: str = "compile_timings"
+FULL_COMPILE_REASON_KEY: str = "full_compile_reason"
 TARGET_DIRECTORY: str = "target"
 COMPILED_TREES: tuple[str, ...] = ("compiled", "compiled-failed")
 UNCACHED_MODE: str = "uncached"

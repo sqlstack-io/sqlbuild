@@ -1,6 +1,7 @@
 //! The stored compile, the facts it is checked against, and one invocation's reuse state.
 
 use crate::project_reuse::types::ImageSections;
+use sqlbuild_core::full_compile::models::FullCompileReason;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -93,7 +94,7 @@ pub enum DeltaCandidate {
     /// Only project file contents differ from the stored compile.
     Files(ProjectFileChanges),
     /// Why the stored compile cannot be the base of a delta compile.
-    Unavailable(&'static str),
+    Unavailable(FullCompileReason),
 }
 
 /// The command output of one stored compile.
@@ -142,8 +143,8 @@ pub struct ReuseCheck<'a> {
     pub project_dir: PathBuf,
     pub store_path: PathBuf,
     pub identity: HostIdentity,
-    /// The command line turns reuse off (no cache, manifest, profiling or debug).
-    pub bypass_requested: bool,
+    /// Why the command line turns reuse off (no cache, manifest, profiling or debug), if it does.
+    pub bypass_requested: Option<FullCompileReason>,
     pub json_output: bool,
     pub rules: &'a ReuseRules,
 }

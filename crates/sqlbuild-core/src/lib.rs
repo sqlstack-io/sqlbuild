@@ -31,6 +31,7 @@ pub mod execution_graph;
 pub mod fingerprint_identity;
 pub mod format_command;
 pub mod freshness_text;
+pub mod full_compile;
 pub mod git_revisions;
 pub mod graph_walk;
 pub mod identifier_text;

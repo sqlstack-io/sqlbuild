@@ -12,12 +12,15 @@ use sqlbuild_analysis::assembly::analysis_session::models::{
     DynamicFamily, RelationTables, SessionRequest,
 };
 use sqlbuild_cache::project_reuse::types::ImageSections;
+use sqlbuild_core::full_compile::constants::{COLUMN_FAMILIES_CHANGED, EDIT_REPORTS_ERRORS};
+use sqlbuild_core::full_compile::main::full_compile_text::full_compile_text;
+use sqlbuild_core::full_compile::models::FullCompile;
 
 static CAPTURE: Mutex<Option<ImageCapture>> = Mutex::new(None);
 static INJECTION: Mutex<Option<Arc<DeltaInjection>>> = Mutex::new(None);
 
 /// Why the running delta compile cannot continue, once something ruled it out.
-static UNSUPPORTED: Mutex<Option<String>> = Mutex::new(None);
+static UNSUPPORTED: Mutex<Option<FullCompile>> = Mutex::new(None);
 static PENDING_IMAGE: Mutex<Option<ImageSections>> = Mutex::new(None);
 static RECORD_MERGE: Mutex<Option<RecordMerge>> = Mutex::new(None);
 
@@ -109,25 +112,27 @@ pub(crate) fn injection() -> Option<Arc<DeltaInjection>> {
 }
 
 /// Rule out the running delta compile: returns the error that unwinds to its fallback.
-pub(crate) fn delta_unsupported(reason: &str) -> pyo3::PyErr {
+pub(crate) fn delta_unsupported(reason: impl Into<FullCompile>) -> pyo3::PyErr {
+    let full: FullCompile = reason.into();
+    let text: String = full_compile_text(&full);
     let mut slot = locked(&UNSUPPORTED);
     if slot.is_none() {
-        *slot = Some(reason.to_owned());
+        *slot = Some(full);
     }
-    pyo3::exceptions::PyRuntimeError::new_err(format!("delta compile unsupported: {reason}"))
+    pyo3::exceptions::PyRuntimeError::new_err(format!("delta compile unsupported: {text}"))
 }
 
 /// In a delta compile that leaves errors to full compiles, stop once `failed` reports one.
 pub(crate) fn stop_on_errors(failed: bool) -> pyo3::PyResult<()> {
     let errors_on_delta_path: bool = ERRORS_ON_DELTA_PATH;
     if failed && !errors_on_delta_path && injection().is_some() {
-        return Err(delta_unsupported("the edit reports errors"));
+        return Err(delta_unsupported(EDIT_REPORTS_ERRORS));
     }
     Ok(())
 }
 
 /// Take the reason the delta compile was ruled out, if any.
-pub(crate) fn take_delta_unsupported() -> Option<String> {
+pub(crate) fn take_delta_unsupported() -> Option<FullCompile> {
     locked(&UNSUPPORTED).take()
 }
 
@@ -202,9 +207,7 @@ fn injected_families(
             .iter()
             .any(|name| families_of(current, name) != families_of(stored, name));
     if changed {
-        return Err(delta_unsupported(
-            "a model's dynamic column families changed",
-        ));
+        return Err(delta_unsupported(COLUMN_FAMILIES_CHANGED));
     }
     Ok(stored.to_vec())
 }

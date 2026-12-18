@@ -144,6 +144,13 @@ fn given_report_when_replaying_then_only_a_flat_top_level_timings_object_is_repl
             ),
         },
         TimingsSpanTestCase {
+            description: "the full compile reason after the timings replays as null",
+            stdout: "{\n  \"compile_timings\": {\n    \"total_ms\": 900\n  },\n  \"full_compile_reason\": \"project_file_changed\",\n  \"models\": []\n}\n",
+            expected_replayed: Some(
+                "{\n  \"compile_timings\": {\n    \"project_reuse_hits\": 1,\n    \"total_ms\": 4\n  },\n  \"full_compile_reason\": null,\n  \"models\": []\n}\n",
+            ),
+        },
+        TimingsSpanTestCase {
             description: "nested timings object",
             stdout: "{\n  \"compile_timings\": {\n    \"phases\": {}\n  }\n}\n",
             expected_replayed: None,
