@@ -4,9 +4,10 @@ use std::time::Duration;
 
 use tokio::sync::watch;
 
-use crate::health::_helpers::writer_summary::{contended_lines, writer_summary};
-use crate::health::constants::WRITER_SUMMARY_SECONDS;
-use dagnet_store::store::models::WriterActivity;
+use crate::store::models::WriterActivity;
+use crate::writer_summary::_helpers::contended_lines::contended_lines;
+use crate::writer_summary::constants::WRITER_SUMMARY_SECONDS;
+use crate::writer_summary::main::writer_summary::writer_summary;
 
 /// Until `stopped` turns true, each minute log every store's writer summary in which some writer waited a second or longer for its turn.
 pub async fn writer_summaries(mut stopped: watch::Receiver<bool>) {

@@ -215,3 +215,9 @@ pub async fn listen_changes(
 ) -> Result<sqlx_postgres::PgListener, ControlError> {
     crate::store::_helpers::listen_changes::listen_changes((pool, prefix)).await
 }
+
+/// The server log lines of `summary` when its writers were contended, as the minute's writer log writes them.
+#[must_use]
+pub fn contended_lines(summary: &crate::writer_summary::models::WriterSummary) -> Vec<String> {
+    crate::writer_summary::_helpers::contended_lines::contended_lines(summary)
+}

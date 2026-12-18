@@ -8,3 +8,5 @@ pub mod store;
 pub mod store_notes;
 
 pub mod migrations;
+
+pub mod writer_summary;

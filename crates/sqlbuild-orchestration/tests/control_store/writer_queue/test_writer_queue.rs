@@ -11,7 +11,6 @@ use crate::control_store::tests::writer_queue::test_types::{
     WriterWaitTestCase, WriterWaitingForLockTestCase,
 };
 use crate::health::_helpers::details::health_details;
-use crate::health::_helpers::writer_summary::{contended_lines, writer_summary};
 use crate::health::main::within_request::within_request;
 use crate::health::models::{RequestRecording, RequestTimings, ServerHealth, TimedRequest};
 use crate::health::tests::helpers::with_server_log;
@@ -19,6 +18,8 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::testing::contended_lines;
+use dagnet_store::writer_summary::main::writer_summary::writer_summary;
 
 #[test]
 fn given_writes_around_midnight_when_the_hour_passes_then_the_next_longest_remains_and_only_today_counts()
