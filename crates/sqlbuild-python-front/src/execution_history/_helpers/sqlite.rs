@@ -5,11 +5,11 @@ use std::fs::DirBuilder;
 use std::io::ErrorKind;
 use std::path::Path;
 
+use dagnet_history::execution_history::constants::MEMORY_PATH;
+use dagnet_history::execution_history::models::RunRow;
+use dagnet_history::execution_history::types::UtcTime;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use sqlbuild_host::entries::models::ExecutorHost;
-use sqlbuild_state::execution_history::constants::MEMORY_PATH;
-use sqlbuild_state::execution_history::models::RunRow;
-use sqlbuild_state::execution_history::types::UtcTime;
 
 use crate::execution_history::_helpers::conversion::parsed_status;
 use crate::execution_history::_helpers::conversion::storage_error;
@@ -52,7 +52,7 @@ pub(crate) fn prepare_history_directory(path: &str) -> std::io::Result<()> {
 fn private_directory_builder() -> DirBuilder {
     use std::os::unix::fs::DirBuilderExt;
     let mut builder: DirBuilder = DirBuilder::new();
-    builder.mode(sqlbuild_state::execution_history::constants::SQLITE_DIRECTORY_MODE);
+    builder.mode(dagnet_history::execution_history::constants::SQLITE_DIRECTORY_MODE);
     builder
 }
 
@@ -76,7 +76,7 @@ fn set_owner_only(path: &str) -> std::io::Result<()> {
     std::fs::set_permissions(
         path,
         std::fs::Permissions::from_mode(
-            sqlbuild_state::execution_history::constants::SQLITE_FILE_MODE,
+            dagnet_history::execution_history::constants::SQLITE_FILE_MODE,
         ),
     )
 }

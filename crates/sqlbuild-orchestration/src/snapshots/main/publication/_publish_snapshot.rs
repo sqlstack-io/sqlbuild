@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::declarations::main::publish_definitions::publish_definitions;
-use crate::declarations::main::snapshot_definitions::snapshot_definitions;
+use crate::declarations::main::definitions::publish_definitions::publish_definitions;
+use crate::declarations::main::definitions::snapshot_definitions::snapshot_definitions;
 use crate::snapshots::_helpers::preparation::prepare_snapshot;
 use crate::snapshots::_helpers::publication::{snapshot_bodies, store_contents};
 use crate::snapshots::_helpers::staging::{insert_missing_bodies, stage_bodies};

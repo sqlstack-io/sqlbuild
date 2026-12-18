@@ -1,6 +1,6 @@
 //! The structured JSON diff document, before serialization.
 
-use sqlbuild_core::json::models::{JsonInteger, JsonValue};
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 
 use crate::diff_report::_helpers::evidence::render_example_pair;
 use crate::diff_report::_helpers::findings::resolved_outcome;

@@ -1,6 +1,6 @@
 [package]
 name = "sqlbuild-cli"
-version = "0.382.0"
+version = "0.382.1"
 description = "The native `sqb` executable: reused compiles and Python-free commands served without Python, every other command handed to the Python CLI."
 edition.workspace = true
 license-file = "LICENSE"
@@ -19,7 +19,8 @@ path = "src/bin/sqlbuild.rs"
 ui = ["sqlbuild-orchestration/ui"]
 
 [dependencies]
-sqlbuild-selector-syntax.workspace = true
+dagnet-core.workspace = true
+dagnet-selector-syntax.workspace = true
 blake3.workspace = true
 chrono.workspace = true
 getrandom.workspace = true
@@ -34,10 +35,10 @@ sqlbuild-build-identity.workspace = true
 sqlbuild-cache.workspace = true
 sqlbuild-config.workspace = true
 sqlbuild-core.workspace = true
-sqlbuild-cursor.workspace = true
+dagnet-cursor.workspace = true
 sqlbuild-model-config.workspace = true
 sqlbuild-orchestration.workspace = true
-sqlbuild-process-ownership.workspace = true
+dagnet-process.workspace = true
 sqlbuild-recall.workspace = true
 sqlbuild-rules.workspace = true
 futures-util.workspace = true

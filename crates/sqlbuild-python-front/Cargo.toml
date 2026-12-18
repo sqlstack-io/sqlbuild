@@ -8,7 +8,9 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-sqlbuild-selector-syntax.workspace = true
+dagnet-history.workspace = true
+dagnet-core.workspace = true
+dagnet-selector-syntax.workspace = true
 chrono.workspace = true
 chrono-tz.workspace = true
 pyo3.workspace = true
@@ -20,7 +22,7 @@ sqlbuild-cache.workspace = true
 sqlbuild-cli.workspace = true
 sqlbuild-config.workspace = true
 sqlbuild-core.workspace = true
-sqlbuild-cursor.workspace = true
+dagnet-cursor.workspace = true
 sqlbuild-discovery.workspace = true
 sqlbuild-host.workspace = true
 sqlbuild-load.workspace = true

@@ -5559,6 +5559,12 @@ export interface components {
             message: string;
             node_key: string;
         } | {
+            /** Format: int32 */
+            grace_seconds: number;
+            /** @enum {string} */
+            kind: "node_stopping";
+            node_key: string;
+        } | {
             action?: null | components["schemas"]["NodeAction"];
             error_code?: string | null;
             /** @description Redacted and bounded on the way in, whoever sends it; absent from older workers. */
@@ -6173,6 +6179,11 @@ export interface components {
             started_at?: string | null;
             status: components["schemas"]["RunStatus"];
             status_reason?: string | null;
+            /**
+             * Format: date-time
+             * @description When the last Python step the run's worker reported stopping reaches the end of its cancel grace; null unless a cancelled run's steps are running their cancel callbacks.
+             */
+            stopping_until?: string | null;
             target: string;
             /** Format: uuid */
             tick_id?: string | null;

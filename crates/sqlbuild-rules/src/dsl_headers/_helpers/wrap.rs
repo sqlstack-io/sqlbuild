@@ -1,6 +1,6 @@
 //! Description prose wrapped as Python's `textwrap.TextWrapper` wraps it, without breaking words.
 
-use sqlbuild_core::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_isspace::python_isspace;
 
 use crate::dsl_headers::_helpers::text::{chars, strip};
 

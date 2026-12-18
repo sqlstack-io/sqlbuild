@@ -1,6 +1,6 @@
 //! `scope_metadata_projection`: deterministic, value-free scope metadata of one index.
 
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 use crate::scope_report::_helpers::projection::projection;
 use crate::scope_report::models::ProjectionIndex;

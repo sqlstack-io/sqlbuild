@@ -1,6 +1,6 @@
 //! Header descriptions that escape or double their double quotes, and their `"""` rewrites.
 
-use sqlbuild_core::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_isspace::python_isspace;
 use sqlbuild_sqltext::header_strings::constants::{LONGEST_CLOSING_RUN, TRIPLE_QUOTE};
 use sqlbuild_sqltext::header_strings::main::closes_inside_text::closes_inside_text;
 use sqlbuild_sqltext::header_strings::main::fold_prose::fold_prose;

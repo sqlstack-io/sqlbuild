@@ -1,7 +1,7 @@
 //! Single-unit minute, hour or day durations, as `Duration.parse` and `fixed_seconds` read them.
 
-use sqlbuild_cursor::algebra::main::parse_duration::parse_duration;
-use sqlbuild_cursor::algebra::models::DurationDigits;
+use dagnet_cursor::algebra::main::parse_duration::parse_duration;
+use dagnet_cursor::algebra::models::DurationDigits;
 
 use crate::freshness::constants::{SECONDS_PER_DAY, SECONDS_PER_HOUR, SECONDS_PER_MINUTE};
 

@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use sqlbuild_core::text::main::python_casefold::python_casefold;
+use dagnet_core::text::main::python_casefold::python_casefold;
 
 use crate::explicit_references::_helpers::relations::{
     ProjectRelation, matched, project_relations,

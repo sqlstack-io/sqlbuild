@@ -6,7 +6,7 @@ use crate::cli_text::_helpers::layout::tree_connector;
 use crate::cli_text::_helpers::summary_text::overflow_line;
 use crate::cli_text::constants::DBT_RESOURCE_FALLBACK_TYPE;
 use crate::cli_text::models::{CliStyle, DbtInteropPlanText, DbtLsNodeText, DisplayLimit};
-use crate::text::main::python_splitlines::python_splitlines;
+use dagnet_core::text::main::python_splitlines::python_splitlines;
 
 const STYLE: CliStyle = CliStyle { use_color: true };
 

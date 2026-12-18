@@ -1,10 +1,10 @@
 //! `value` when it is a string, else `null`.
 
 use crate::result_output::_helpers::integration_values;
+use dagnet_core::json::models::JsonValue;
 use pyo3::prelude::Bound;
 use pyo3::prelude::PyAny;
 use pyo3::prelude::PyResult;
-use sqlbuild_core::json::models::JsonValue;
 
 /// `value` when it is a string, else `null`.
 #[inline]

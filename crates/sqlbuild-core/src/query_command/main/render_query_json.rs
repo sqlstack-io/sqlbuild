@@ -1,8 +1,8 @@
 //! Query rows as a JSON array of objects.
 
-use crate::json::errors::JsonEmitError;
-use crate::json::main::dumps::dumps;
-use crate::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::errors::JsonEmitError;
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 
 fn row_object(columns: &[String], row: Vec<JsonValue>) -> JsonValue {
     let mut entries: Vec<(String, JsonValue)> = Vec::new();

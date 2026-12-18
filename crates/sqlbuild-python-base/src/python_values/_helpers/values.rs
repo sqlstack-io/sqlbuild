@@ -1,13 +1,13 @@
 //! Python values as `json.dumps` would encode them, optionally after `dataclasses.asdict`.
 
 use crate::boundary::main::utf16_units::utf16_units;
+use dagnet_core::json::models::JsonInteger;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{
     PyBool, PyBoolMethods, PyDict, PyDictMethods, PyFloat, PyInt, PyList, PyString,
     PyStringMethods, PyTuple, PyTypeMethods,
 };
 use sqlbuild_analysis::python_values::models::{PythonKey, PythonValue};
-use sqlbuild_core::json::models::JsonInteger;
 
 use crate::boundary::main::native_compiler_error::native_compiler_error;
 use crate::compile_outputs::main::float_key::float_key;

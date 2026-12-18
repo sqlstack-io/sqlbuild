@@ -1,6 +1,6 @@
 //! Python's `_location` and the authored text a resource SQL finding quotes.
 
-use sqlbuild_core::text::main::ignorecase_key::ignorecase_key;
+use dagnet_core::text::main::ignorecase_key::ignorecase_key;
 
 use crate::semantic_checks::_helpers::resource_sql::resources::{ResourceSql, find_code_points};
 use crate::semantic_checks::_helpers::resource_sql::scanning::word_at;

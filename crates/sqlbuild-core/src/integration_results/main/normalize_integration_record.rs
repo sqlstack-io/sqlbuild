@@ -5,7 +5,7 @@ use crate::integration_results::_helpers::decoding::{
 };
 use crate::integration_results::_helpers::records::{completed, envelope, envelope_fields};
 use crate::integration_results::errors::IntegrationRecordError;
-use crate::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 /// `IntegrationResultEnvelope.from_json` after JSON parsing: the record with every field, in order.
 pub fn normalize_integration_record(

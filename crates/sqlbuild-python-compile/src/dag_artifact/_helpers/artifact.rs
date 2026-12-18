@@ -1,9 +1,9 @@
 //! `build_dag_json`: the static DAG artifact of a compiled project graph.
 
+use dagnet_core::json::errors::JsonEmitError;
 use pyo3::exceptions::{PyKeyError, PyRecursionError, PyTypeError, PyValueError};
 use pyo3::prelude::{PyAnyMethods, PyErr};
 use sqlbuild_analysis::dag_artifact::errors::DagArtifactError;
-use sqlbuild_core::json::errors::JsonEmitError;
 
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::types::ErrorId;

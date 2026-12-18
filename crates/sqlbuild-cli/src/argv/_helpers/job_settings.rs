@@ -4,8 +4,8 @@ use sqlbuild_analysis::job_settings::main::setting_scope::setting_scope;
 use sqlbuild_analysis::job_settings::models::SettingScope;
 use std::collections::BTreeMap;
 
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 use serde_json::Value as Json;
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
 
 use crate::argv::_helpers::table::root_parser;
 use crate::argv::constants::CONCURRENCY_DEST;

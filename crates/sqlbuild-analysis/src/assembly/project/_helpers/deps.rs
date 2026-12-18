@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 
 use crate::assembly::project::constants::{
     ATTACHED_AUDIT_KINDS, AUDIT_TARGET_KIND_ENUM, DBT_REF_KIND, KIND_RESOURCES, MODEL_RESOURCE,

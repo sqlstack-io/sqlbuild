@@ -2,7 +2,7 @@
 
 use crate::screen_text::_helpers::rows::{pad, row_width, wrap_words};
 use crate::screen_text::constants::SEPARATOR;
-use crate::text::main::cell_len::cell_len;
+use dagnet_core::text::main::cell_len::cell_len;
 
 /// `  warehouse  a · b`, continuing under the first part when the parts do not fit.
 #[must_use]

@@ -1,6 +1,6 @@
 //! Sizes, payloads and replacement commands of the full-diff size guard.
 
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 use crate::diff_report::_helpers::numbers::grouped;
 use crate::diff_report::_helpers::payload::{integer, object, text};

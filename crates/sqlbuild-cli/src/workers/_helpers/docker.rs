@@ -4,7 +4,7 @@ use std::path::Path;
 
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
-use sqlbuild_orchestration::declarations::main::job_resources::job_resources;
+use sqlbuild_orchestration::declarations::main::jobs::job_resources::job_resources;
 use sqlbuild_orchestration::declarations::models::RunResources;
 use sqlbuild_orchestration::runs::models::{RunClaim, RunKind};
 use sqlbuild_orchestration::store::errors::ControlError;

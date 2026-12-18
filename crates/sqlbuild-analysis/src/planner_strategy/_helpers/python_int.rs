@@ -1,6 +1,6 @@
 //! Python's `int(text)` for batch sizes.
 
-use sqlbuild_core::text::main::decimal_digit_value::decimal_digit_value;
+use dagnet_core::text::main::decimal_digit_value::decimal_digit_value;
 
 /// Base-10 `int(text)`: surrounding whitespace, a sign, decimal digits and single underscores between them; `None` where Python raises or the value leaves `i128`.
 pub(crate) fn python_int(text: &str) -> Option<i128> {

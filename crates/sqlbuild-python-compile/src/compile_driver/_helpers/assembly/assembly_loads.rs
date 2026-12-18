@@ -3,6 +3,7 @@
 use sqlbuild_core::full_compile::constants::LOAD_READS_PROJECT;
 use std::collections::HashSet;
 
+use dagnet_selector_syntax::selector::errors::SelectorError;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple};
@@ -25,7 +26,6 @@ use sqlbuild_python_front::compile_driver::main::discovered_loads::discovered_lo
 use sqlbuild_python_front::compile_driver::main::project_load_warehouse::project_load_warehouse;
 use sqlbuild_python_front::compile_driver::models::ProjectConfiguration;
 use sqlbuild_python_project::graph::main::python_nodes::resolve_load_sets::resolve_load_sets;
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
 use sqlload::column_types::models::Warehouse;
 
 /// The `depends_on` kind naming a source, whose existence a compile with filtered sources can't check.

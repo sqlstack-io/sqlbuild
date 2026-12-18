@@ -3,11 +3,11 @@
 use crate::compile_context::models::DocumentStore;
 use std::path::PathBuf;
 
+use dagnet_core::text::main::decode_text::decode_text;
 use sqlbuild_cache::digest::main::bytes_digest::bytes_digest;
 use sqlbuild_cache::digest::types::ContentDigest;
 use sqlbuild_cache::store::models::NativeStore;
 use sqlbuild_config::models::{ConfigDate, ConfigDateTime, ConfigTime, ConfigValue};
-use sqlbuild_core::text::main::decode_text::decode_text;
 use sqlbuild_discovery::yaml_files::models::YamlFileOutcome;
 
 use crate::compile_context::_helpers::delta::injection;

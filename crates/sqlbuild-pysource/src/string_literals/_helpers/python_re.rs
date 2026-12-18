@@ -1,6 +1,6 @@
 //! Python `re` with `re.IGNORECASE` and `str.lower` for the refactoring string checks.
 
-use sqlbuild_core::text::main::python_isalnum::python_isalnum;
+use dagnet_core::text::main::python_isalnum::python_isalnum;
 
 use crate::string_literals::constants::{
     EXTRA_CASES, IDENTIFIER_PUNCTUATION, SQL_KEYWORDS, UNCASED_IN_PYTHON,

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use sqlbuild_core::text::main::python_casefold::python_casefold;
+use dagnet_core::text::main::python_casefold::python_casefold;
 
 use crate::ddl_effects::_helpers::matching::{
     bounded_phrase, only_whitespace, skip_whitespace, whitespace, word,

@@ -7,8 +7,8 @@ use crate::screen_text::constants::{
     TENTHS_PER_MINUTE,
 };
 use crate::screen_text::models::{ScreenFacts, Segment, Tone};
-use crate::text::main::cell_len::cell_len;
-use crate::text::main::char_cells::char_cells;
+use dagnet_core::text::main::cell_len::cell_len;
+use dagnet_core::text::main::char_cells::char_cells;
 
 /// A span of `text` in `tone`.
 pub(crate) fn span(text: impl Into<String>, tone: Tone) -> Segment {

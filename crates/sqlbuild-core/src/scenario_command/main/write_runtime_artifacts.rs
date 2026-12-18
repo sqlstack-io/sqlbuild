@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::scenario_command::models::RuntimeArtifact;
-use crate::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_isspace::python_isspace;
 
 /// Remove `root`, then write each artifact's SQL without trailing whitespace and with one newline.
 pub fn write_runtime_artifacts(root: &Path, artifacts: &[RuntimeArtifact]) -> io::Result<()> {

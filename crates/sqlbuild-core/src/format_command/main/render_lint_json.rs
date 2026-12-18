@@ -2,9 +2,9 @@
 
 use crate::format_command::_helpers::json_objects::{count, finding_object, fix_object, text};
 use crate::format_command::models::LintReport;
-use crate::json::errors::JsonEmitError;
-use crate::json::main::dumps::dumps;
-use crate::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::errors::JsonEmitError;
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 
 /// The report with sorted keys and compact separators, followed by a newline.
 pub fn render_lint_json(report: &LintReport) -> Result<String, JsonEmitError> {

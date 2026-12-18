@@ -1,8 +1,8 @@
 //! Python's `build_sql_test_case_fingerprint`: the version identity of one expanded test case.
 
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions};
 use sha2::{Digest, Sha256};
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions};
 
 use crate::compiler::models::{SqlTestAssemblyTest, SqlTestParameterValue};
 

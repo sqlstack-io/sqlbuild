@@ -8,7 +8,7 @@ use crate::api::tests::test_types::UpcomingTestCase;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
-use crate::declarations::main::list_person_triggers::list_person_triggers;
+use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
 use crate::scheduler::tests::contracts::ticks::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::migrate_store::migrate_store;

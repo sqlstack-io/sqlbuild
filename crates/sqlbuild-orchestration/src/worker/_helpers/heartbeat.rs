@@ -9,12 +9,12 @@ use crate::worker::_helpers::session::observe;
 use crate::worker::constants::HEARTBEAT_INTERVAL;
 use crate::worker::errors::WorkerError;
 use crate::worker::models::{WorkerClient, WorkerSession};
-use crate::worker::types::SessionSignals;
+use crate::worker::types::{LostContact, SessionSignals};
 
 /// Heartbeat every interval. Once none has reached the server for `grace`, mark control lost and cancel the session, so the build cancels its statements and starts nothing more before the server's silence limit.
 async fn heartbeat_loop(
     client: WorkerClient,
-    (cancelled, (waiting, takeovers), lost): SessionSignals,
+    (cancelled, (waiting, takeovers), (lost, lost_contact)): SessionSignals,
     (mut stop, grace): (tokio::sync::watch::Receiver<bool>, Duration),
 ) {
     let mut interval = tokio::time::interval(HEARTBEAT_INTERVAL);
@@ -44,6 +44,7 @@ async fn heartbeat_loop(
             }
             Err(_) if contact.elapsed() >= grace => {
                 if !cancelled.swap(true, Ordering::AcqRel) {
+                    let _ = lost_contact.set(contact);
                     lost.store(true, Ordering::Release);
                 }
                 return;
@@ -67,10 +68,11 @@ pub(crate) async fn start_session(
             .collect(),
     ));
     let control_lost = Arc::new(AtomicBool::new(false));
+    let lost_contact = Arc::new(LostContact::new());
     let signal: SessionSignals = (
         Arc::clone(&cancelled),
         (Arc::clone(&waiting_nodes), Arc::clone(&takeovers)),
-        Arc::clone(&control_lost),
+        (Arc::clone(&control_lost), Arc::clone(&lost_contact)),
     );
     let (stop, stopping) = tokio::sync::watch::channel(false);
     let (ready, started) = tokio::sync::oneshot::channel();
@@ -109,6 +111,7 @@ pub(crate) async fn start_session(
         waiting_nodes,
         takeovers,
         control_lost,
+        lost_contact,
         grace,
         stop,
         thread: Some(thread),

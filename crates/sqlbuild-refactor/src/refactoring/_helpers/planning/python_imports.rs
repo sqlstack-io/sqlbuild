@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use sqlbuild_core::text::errors::TextDecodeError;
+use dagnet_core::text::errors::TextDecodeError;
 use sqlbuild_pysource::import_rewrites::main::python_import_rewrites::python_import_rewrites;
 use sqlbuild_pysource::import_rewrites::models::{ImportRewrites, ModuleMove, PythonSource};
 

@@ -1,6 +1,6 @@
 //! Looking a warehouse name up in a target's `[targets.<target>.warehouses]`.
 
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 
 use crate::command_connection::constants::{SETTING_SNIPPET_INDENT, WAREHOUSE_ERROR_CODE};
 use crate::command_connection::errors::CommandConnectionError;

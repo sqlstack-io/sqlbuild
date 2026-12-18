@@ -4,6 +4,9 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
+use dagnet_selector_syntax::selector::constants::JOBPATH_KIND;
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 use pyo3::IntoPyObject;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{PyResult, Python};
@@ -16,9 +19,6 @@ use sqlbuild_core::thread_scope::main::with_thread_value::with_thread_value;
 use sqlbuild_discovery::orchestration_files::models::{
     JobWorkFile, OrchestrationInventory, RunFile,
 };
-use sqlbuild_selector_syntax::selector::constants::JOBPATH_KIND;
-use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
-use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 
 use crate::compiled_project::constants::JOB_SELECTOR_KINDS;
 use crate::compiled_project::constants::SELECTOR_INTERSECTION;
