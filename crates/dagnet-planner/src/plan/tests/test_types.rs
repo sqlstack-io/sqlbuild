@@ -1,0 +1,25 @@
+use crate::plan::models::Cycle;
+
+/// Each node's upstream nodes.
+pub(crate) type Upstream = &'static [&'static [usize]];
+
+pub(crate) struct GraphTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) upstream: Upstream,
+    pub(crate) expected_upstream: Vec<Vec<usize>>,
+    pub(crate) expected_downstream: Vec<Vec<usize>>,
+}
+
+pub(crate) struct WavesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) upstream: Upstream,
+    pub(crate) selected: &'static [bool],
+    pub(crate) expected_waves: Result<Vec<Vec<usize>>, Cycle>,
+}
+
+pub(crate) struct InvalidationTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) upstream: Upstream,
+    pub(crate) changed: &'static [usize],
+    pub(crate) expected_invalidated: Vec<bool>,
+}
