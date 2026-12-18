@@ -125,6 +125,22 @@ fn given_authored_values_when_normalizing_then_python_canonical_values_and_error
             )),
         },
         NormalizeTestCase {
+            description: "a 60th second is refused, as Python and the warehouses refuse it",
+            raw: RawSqlValue::Str("2025-01-01 09:30:60".to_owned()),
+            explicit_type: Some("timestamp"),
+            expected_value: Err(SqlValueFailure::Invalid(
+                "constant 'x' is not a valid date and time: '2025-01-01 09:30:60'".to_owned(),
+            )),
+        },
+        NormalizeTestCase {
+            description: "an offset written in non-ASCII digits is not ISO text",
+            raw: RawSqlValue::Str("2025-01-01 09:30:00+\u{966}\u{96b}".to_owned()),
+            explicit_type: Some("timestamptz"),
+            expected_value: Err(SqlValueFailure::Invalid(
+                "constant 'x' is not an ISO timestamptz such as \"2025-01-01 09:30:00+00:00\"".to_owned(),
+            )),
+        },
+        NormalizeTestCase {
             description: "a non-finite float is rejected with its repr",
             raw: RawSqlValue::Float(f64::INFINITY),
             explicit_type: None,

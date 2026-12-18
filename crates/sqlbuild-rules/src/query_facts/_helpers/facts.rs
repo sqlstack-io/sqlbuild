@@ -436,6 +436,8 @@ impl Builder<'_> {
         let mut string_tokens: Vec<(usize, usize, &str)> = span.map_or_else(Vec::new, |span| {
             self.tokens.string_tokens(span.start, span.end)
         });
+        let operand_tokens: Vec<(usize, usize, &str)> = string_tokens.clone();
+        let mut next_token: usize = 0;
         let units = date_part_arguments(node, self.dialect);
         for value in node.dfs() {
             match value {
@@ -470,7 +472,18 @@ impl Builder<'_> {
             }
         }
         for operand in operands.iter().copied() {
-            if let Some(literal) = operand_literal(operand) {
+            let first: usize = next_token;
+            next_token += operand
+                .dfs()
+                .filter(|value| quoted_token_literal(value))
+                .count();
+            if let Some(mut literal) = operand_literal(operand) {
+                literal.range = operand_tokens
+                    .get(first..next_token)
+                    .unwrap_or_default()
+                    .iter()
+                    .find(|(_, _, text)| *text == literal.quoted)
+                    .map(|(start, end, _)| (*start, *end));
                 fact.operand_literals.push(literal);
             }
             if let Some(number) = numeric_value(operand) {
@@ -844,6 +857,21 @@ fn direct_string_literal(expression: &Expression) -> Option<String> {
     }
 }
 
+/// Whether `value` is a literal written as one quoted string token, such as `'x'` or `DATE 'x'`.
+fn quoted_token_literal(value: &Expression) -> bool {
+    match value {
+        Expression::Literal(literal) => {
+            let literal: &Literal = literal;
+            string_literal(literal).is_some()
+                || matches!(
+                    literal,
+                    Literal::Date(_) | Literal::Timestamp(_) | Literal::Datetime(_)
+                )
+        }
+        _ => false,
+    }
+}
+
 /// `expression` as a literal value: a quoted string, a typed date or timestamp, or a quoted string cast to one.
 fn operand_literal(expression: &Expression) -> Option<OperandLiteral> {
     match unwrap_paren(expression) {
@@ -855,6 +883,7 @@ fn operand_literal(expression: &Expression) -> Option<OperandLiteral> {
                         quoted: format!("'{}'", value.replace('\'', "''")),
                         value: value.clone(),
                         typed_date: true,
+                        range: None,
                     })
                 }
                 Literal::String(value)
@@ -863,6 +892,7 @@ fn operand_literal(expression: &Expression) -> Option<OperandLiteral> {
                     quoted: string_literal(literal)?,
                     value: value.clone(),
                     typed_date: false,
+                    range: None,
                 }),
                 _ => None,
             }

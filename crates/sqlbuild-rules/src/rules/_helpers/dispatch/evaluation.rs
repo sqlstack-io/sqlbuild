@@ -899,6 +899,23 @@ fn evaluate_literal_rules(
     Ok(())
 }
 
+/// Whether the author wrote the literal at `range` (spelled `spelled`) rather than a macro or `@const`.
+fn authored_literal(
+    parsed: &ParsedModel<'_>,
+    range: Option<(usize, usize)>,
+    spelled: &str,
+) -> bool {
+    let Some((start, end)) = range else {
+        return parsed.model.authored_sql.contains(spelled);
+    };
+    parsed.source.authored_at(start).unwrap_or_else(|| {
+        parsed
+            .model
+            .authored_sql
+            .contains(parsed.source.text(start, end))
+    })
+}
+
 /// SQBRDECLARATION103 and SQBRDECLARATION104: quoted strings and fixed dates the query compares with a column.
 fn evaluate_named_value_rules(
     parsed: &ParsedModel<'_>,
@@ -917,7 +934,7 @@ fn evaluate_named_value_rules(
     let authored: Vec<(&OperandLiteral, Option<&str>)> = comparison
         .operand_literals
         .iter()
-        .filter(|literal| parsed.model.authored_sql.contains(&literal.quoted))
+        .filter(|literal| authored_literal(parsed, literal.range, &literal.quoted))
         .map(|literal| Ok((literal, date_decisions::fixed_date_kind(&literal.value)?)))
         .collect::<Result<_, String>>()?;
     let first_date: Option<&(&OperandLiteral, Option<&str>)> = authored
@@ -989,14 +1006,10 @@ fn evaluate_comparison(
             .columns
             .iter()
             .any(|name| parsed.model.enum_columns.contains(name));
-        let bare_string = comparison.string_literals.iter().any(|literal| {
-            let text = literal
-                .range
-                .map_or(literal.generated.as_str(), |(start, end)| {
-                    parsed.source.text(start, end)
-                });
-            parsed.model.authored_sql.contains(text)
-        });
+        let bare_string = comparison
+            .string_literals
+            .iter()
+            .any(|literal| authored_literal(parsed, literal.range, &literal.generated));
         let modified_controlled_column =
             comparison
                 .modified_columns

@@ -177,6 +177,8 @@ pub(crate) struct OperandLiteral {
     pub(crate) value: String,
     /// Written as a date or timestamp: a typed literal, or a quoted string cast to a date type.
     pub(crate) typed_date: bool,
+    /// Its token's normalized range, found among the quoted tokens of its own operand.
+    pub(crate) range: Option<(usize, usize)>,
 }
 
 impl QueryFacts {
@@ -379,6 +381,13 @@ impl<'a> ModelSource<'a> {
             line as u64 + authored.map.line_offset,
             column as u64 + shifted,
         ))
+    }
+
+    /// Whether normalized character `offset` is authored rather than expanded, or `None` without a map.
+    pub(crate) fn authored_at(&self, offset: usize) -> Option<bool> {
+        let authored: &AuthoredText<'_> = self.authored.as_ref()?;
+        let character: i64 = i64::try_from(self.original(offset)).unwrap_or(i64::MAX);
+        Some(!map_expanded_offset(character, &authored.map.passes).1)
     }
 
     fn original(&self, offset: usize) -> usize {

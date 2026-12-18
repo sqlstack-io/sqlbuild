@@ -2,13 +2,13 @@
 
 use std::sync::LazyLock;
 
-use chrono::{DateTime, NaiveDate, NaiveDateTime, ParseError};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, Timelike};
 use regex::{Captures, Regex};
 use sqlbuild_core::constants::DATETIME_SHAPE;
 use sqlbuild_core::models::SqlValue;
 
 use crate::sql_values::constants::{
-    DATE_KIND, HOURS_OFFSET_LENGTH, MINUTES_TIME_LENGTH, TIMESTAMP_KIND,
+    DATE_KIND, HOURS_OFFSET_LENGTH, MINUTES_TIME_LENGTH, NANOS_PER_SECOND, TIMESTAMP_KIND,
 };
 
 static SHAPE: LazyLock<Result<Regex, String>> =
@@ -53,6 +53,7 @@ pub(crate) fn datetime_value(kind: &str, text: &str) -> Result<SqlValue, String>
                         &format!("{} {offset}", moment.format("%Y-%m-%d %H:%M:%S%.f")),
                         "%Y-%m-%d %H:%M:%S%.f %:z",
                     )
+                    .map_err(|error| error.to_string())
                 })
                 .map(|moment| {
                     SqlValue::TimestampTz(moment.format("%Y-%m-%d %H:%M:%S%.f%:z").to_string())
@@ -62,14 +63,20 @@ pub(crate) fn datetime_value(kind: &str, text: &str) -> Result<SqlValue, String>
     }
 }
 
-/// `date` and `time` as one naive date and time, seconds defaulting to zero.
-fn naive(date: &str, time: &str) -> Result<NaiveDateTime, ParseError> {
+/// `date` and `time` as one naive date and time, seconds defaulting to zero; a 60th second is refused.
+fn naive(date: &str, time: &str) -> Result<NaiveDateTime, String> {
     let seconds: &str = if time.len() == MINUTES_TIME_LENGTH {
         ":00"
     } else {
         ""
     };
-    NaiveDateTime::parse_from_str(&format!("{date} {time}{seconds}"), "%Y-%m-%d %H:%M:%S%.f")
+    let moment: NaiveDateTime =
+        NaiveDateTime::parse_from_str(&format!("{date} {time}{seconds}"), "%Y-%m-%d %H:%M:%S%.f")
+            .map_err(|error| error.to_string())?;
+    if moment.nanosecond() >= NANOS_PER_SECOND {
+        return Err(format!("{time} is a leap second"));
+    }
+    Ok(moment)
 }
 
 /// `offset` as `+HH:MM`, from `Z`, `+HH`, `+HHMM` or `+HH:MM`.

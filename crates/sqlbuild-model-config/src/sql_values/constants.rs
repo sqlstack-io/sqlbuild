@@ -34,5 +34,7 @@ pub(crate) const TIMESTAMPTZ_KIND: &str = "timestamptz";
 pub(crate) const MINUTES_TIME_LENGTH: usize = 5;
 /// Length of an offset written as `+HH`, which reads as zero minutes.
 pub(crate) const HOURS_OFFSET_LENGTH: usize = 3;
+/// Nanoseconds in one second: chrono stores a leap second as the 60th second's nanoseconds past this.
+pub(crate) const NANOS_PER_SECOND: u32 = 1_000_000_000;
 /// `0.0`, which also stands in for a normalized `-0.0`.
 pub(crate) const POSITIVE_ZERO: f64 = 0.0;
