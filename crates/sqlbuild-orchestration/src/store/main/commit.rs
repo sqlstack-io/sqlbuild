@@ -10,7 +10,7 @@ use crate::store_notes::main::note_session_cut_off::note_session_cut_off;
 
 pub(crate) async fn commit(mut transaction: ControlTransaction) -> Result<(), ControlError> {
     let keys = std::mem::take(&mut transaction.changes.0);
-    let (transaction, resolved) = (transaction.store.resolver())(transaction, keys).await?;
+    let (transaction, resolved) = (transaction.store.host().resolve)(transaction, keys).await?;
     let mut transaction = record_long_hold(transaction).await?;
     let store = transaction.store.clone();
     let deadline = answer_deadline(transaction.mode);

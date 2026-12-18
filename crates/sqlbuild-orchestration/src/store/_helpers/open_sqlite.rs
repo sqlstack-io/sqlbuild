@@ -10,9 +10,8 @@ use crate::store::_helpers::database::prefixed;
 use crate::store::constants::{SQLITE_BUSY_WAIT, WAL_SWITCH_PAUSE, WRITER_SAVEPOINT};
 use crate::store::errors::ControlError;
 use crate::store::models::{
-    Connection, ControlStore, SqliteSession, SqliteStore, TransactionMode, WriterTurn,
+    Connection, ControlStore, SqliteSession, SqliteStore, StoreHost, TransactionMode, WriterTurn,
 };
-use crate::store::types::ResolveChanges;
 
 pub(crate) fn sqlite_path(url: &str) -> Result<PathBuf, ControlError> {
     let path = Path::new(url.strip_prefix("sqlite://").unwrap_or(url)).to_path_buf();
@@ -27,10 +26,7 @@ pub(crate) fn sqlite_path(url: &str) -> Result<PathBuf, ControlError> {
     Ok(path)
 }
 
-pub(crate) fn open_sqlite(
-    path: PathBuf,
-    resolve: ResolveChanges,
-) -> Result<ControlStore, ControlError> {
+pub(crate) fn open_sqlite(path: PathBuf, host: StoreHost) -> Result<ControlStore, ControlError> {
     if let Some(parent) = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -63,7 +59,7 @@ pub(crate) fn open_sqlite(
     Ok(ControlStore::Sqlite(SqliteStore {
         path,
         _keeper: Arc::new(Mutex::new(connection)),
-        resolve,
+        host,
     }))
 }
 

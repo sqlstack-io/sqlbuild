@@ -7,7 +7,10 @@ use std::time::{Duration, Instant};
 
 use crate::store::constants::STATEMENT_TIMEOUT;
 use crate::store::errors::ControlError;
-use crate::store::models::{ControlStore, WriterActivity, WriterHolder, WriterTurn, WriterWait};
+use crate::store::models::{
+    ControlStore, PostgresStore, SqliteStore, WriterActivity, WriterHolder, WriterTurn, WriterWait,
+};
+use crate::store::types::LogLongHold;
 use crate::store_notes::main::note_store_request::note_store_request;
 
 /// How long a writer waits for its turn; the same bound SQLite's busy handler gives it.
@@ -29,28 +32,34 @@ struct Gate {
 }
 
 /// Wait for this process's turn to write `path`; the turn ends when it drops.
-pub(crate) async fn writer_turn(path: &Path) -> Result<WriterTurn, ControlError> {
-    let gate: Gate = gate(GateKey::Sqlite(path.canonicalize()?));
-    taken(gate, WRITER_WAIT).await.map_err(|holder| {
-        ControlError::Sqlite(rusqlite::Error::SqliteFailure(
-            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_BUSY),
-            Some(format!(
-                "another writer in this process held the control store{}",
-                holding_writer(holder.as_ref())
-            )),
-        ))
-    })
+pub(crate) async fn writer_turn(sqlite: &SqliteStore) -> Result<WriterTurn, ControlError> {
+    let gate: Gate = gate(GateKey::Sqlite(sqlite.path.canonicalize()?));
+    taken(gate, WRITER_WAIT, sqlite.host.log_long_hold)
+        .await
+        .map_err(|holder| {
+            ControlError::Sqlite(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_BUSY),
+                Some(format!(
+                    "another writer in this process held the control store{}",
+                    holding_writer(holder.as_ref())
+                )),
+            ))
+        })
 }
 
 /// Wait for this process's turn to write `pool`'s database (its user's database when unnamed), as long as a statement may wait for the writer lock; the turn ends when it drops.
 pub(crate) async fn postgres_writer_turn(
-    pool: &sqlx_postgres::PgPool,
+    postgres: &PostgresStore,
 ) -> Result<WriterTurn, ControlError> {
-    taken(gate(postgres_key(pool)), STATEMENT_TIMEOUT)
-        .await
-        .map_err(|holder| {
-            ControlError::WriterTurnTimedOut(STATEMENT_TIMEOUT, holding_writer(holder.as_ref()))
-        })
+    taken(
+        gate(postgres_key(&postgres.pool)),
+        STATEMENT_TIMEOUT,
+        postgres.host.log_long_hold,
+    )
+    .await
+    .map_err(|holder| {
+        ControlError::WriterTurnTimedOut(STATEMENT_TIMEOUT, holding_writer(holder.as_ref()))
+    })
 }
 
 /// The gate key of `pool`'s database, its user's database when unnamed.
@@ -65,7 +74,11 @@ fn postgres_key(pool: &sqlx_postgres::PgPool) -> GateKey {
 }
 
 /// `gate`'s turn once the writers before it have had theirs, held for the operation the current task serves; after `wait`, the writer that still held it, if any.
-async fn taken(gate: Gate, wait: Duration) -> Result<WriterTurn, Option<Arc<WriterHolder>>> {
+async fn taken(
+    gate: Gate,
+    wait: Duration,
+    log_long_hold: LogLongHold,
+) -> Result<WriterTurn, Option<Arc<WriterHolder>>> {
     let mut route: Option<String> = None;
     note_store_request(|request| {
         route.clone_from(
@@ -87,6 +100,7 @@ async fn taken(gate: Gate, wait: Duration) -> Result<WriterTurn, Option<Arc<Writ
         taken: Instant::now(),
         locked: std::sync::OnceLock::new(),
         activity: Arc::clone(&gate.activity),
+        log_long_hold,
     });
     *gate
         .holder

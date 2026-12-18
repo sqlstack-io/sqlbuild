@@ -23,6 +23,9 @@ pub(crate) type ResolveChanges = fn(
     std::collections::BTreeSet<crate::store::models::ChangeKey>,
 ) -> Resolution;
 
+/// How a host logs a writer hold longer than `LONG_WRITER_HOLD`: the operation that held it, and for how long.
+pub(crate) type LogLongHold = fn(&str, std::time::Duration);
+
 /// What a host delivers in this process once a SQLite commit succeeds.
 pub(crate) trait AfterCommit: std::fmt::Debug + Send {
     fn deliver(self: Box<Self>);

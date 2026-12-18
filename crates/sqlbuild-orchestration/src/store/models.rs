@@ -15,7 +15,7 @@ use crate::store::_helpers::recall_rows::append_events;
 use crate::store::_helpers::writer_hold::{record_abandoned_postgres, record_abandoned_sqlite};
 use crate::store::constants::JSON_STATEMENT_BYTES;
 use crate::store::errors::ControlError;
-use crate::store::types::{AfterCommit, ResolveChanges};
+use crate::store::types::{AfterCommit, LogLongHold, ResolveChanges};
 
 /// An installation's control store. Workers and locations never receive this handle.
 #[derive(Clone, Debug)]
@@ -113,15 +113,21 @@ impl ControlPool {
 pub struct SqliteStore {
     pub(crate) path: PathBuf,
     pub(crate) _keeper: Arc<Mutex<rusqlite::Connection>>,
-    /// The host's resolution of each transaction's changes at commit.
-    pub(crate) resolve: ResolveChanges,
+    pub(crate) host: StoreHost,
 }
 
-/// A PostgreSQL store's pool, and the host's resolution of each transaction's changes at commit.
+/// A PostgreSQL store's pool, and its host's hooks.
 #[derive(Clone, Debug)]
 pub struct PostgresStore {
     pub(crate) pool: sqlx_postgres::PgPool,
+    pub(crate) host: StoreHost,
+}
+
+/// What the host that opened a store installs on it: the resolution of each transaction's changes at commit, and the log line for a long writer hold.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct StoreHost {
     pub(crate) resolve: ResolveChanges,
+    pub(crate) log_long_hold: LogLongHold,
 }
 
 impl std::ops::Deref for PostgresStore {
@@ -221,6 +227,8 @@ pub(crate) struct WriterHolder {
     /// Set once the writer has the database's writer lock, which another process may hold while this one has the turn.
     pub(crate) locked: std::sync::OnceLock<std::time::Instant>,
     pub(crate) activity: Arc<WriterActivity>,
+    /// How the store's host logs a hold longer than `LONG_WRITER_HOLD`.
+    pub(crate) log_long_hold: LogLongHold,
 }
 
 impl Drop for WriterHolder {
@@ -229,7 +237,7 @@ impl Drop for WriterHolder {
             return;
         };
         if held > crate::store::constants::LONG_WRITER_HOLD {
-            crate::health::_helpers::writer_summary::log_long_writer_hold(&self.operation, held);
+            (self.log_long_hold)(&self.operation, held);
         }
         self.activity.record(WriterSample {
             at: std::time::Instant::now(),
@@ -420,11 +428,11 @@ impl Connection {
 }
 
 impl ControlStore {
-    /// The host's resolution of this store's transactions' changes.
-    pub(crate) fn resolver(&self) -> ResolveChanges {
+    /// The hooks the host that opened this store installed.
+    pub(crate) fn host(&self) -> StoreHost {
         match self {
-            Self::Sqlite(sqlite) => sqlite.resolve,
-            Self::Postgres(postgres) => postgres.resolve,
+            Self::Sqlite(sqlite) => sqlite.host,
+            Self::Postgres(postgres) => postgres.host,
         }
     }
 

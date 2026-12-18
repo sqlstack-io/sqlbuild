@@ -30,7 +30,7 @@ pub(crate) async fn silenceable_store() -> Option<(TestStore, ControlStore, Sile
     let proxy = silencing_proxy(&fixture.store).await;
     let silenceable = ControlStore::Postgres(crate::store::models::PostgresStore {
         pool: proxy.pool.clone(),
-        resolve: crate::changes::main::resolve_changes::resolve_changes,
+        host: crate::changes::constants::SQLBUILD_STORE_HOST,
     });
     Some((fixture, silenceable, proxy))
 }

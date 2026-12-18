@@ -15,8 +15,8 @@ use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::main::refresh_clock::refresh_clock;
 use crate::store::models::{
-    Connection, ControlTransaction, Parameter, PostgresSession, TransactionMode, WriterHold,
-    WriterTurn,
+    Connection, ControlTransaction, Parameter, PostgresSession, PostgresStore, TransactionMode,
+    WriterHold, WriterTurn,
 };
 
 /// Record when this transaction's long hold ends, on the database clock, just before it commits.
@@ -145,7 +145,7 @@ async fn rollback_and_record_postgres(
 
 /// Open a PostgreSQL transaction in `mode`; a writer first waits for this process's turn without a connection, then takes the writer lock and, unless migrating, sets the writer savepoint in the same simple-query batch, so the savepoint costs no round trip. Opening fails as an unreachable database once it hasn't finished by the statement limit and margin.
 pub(crate) async fn postgres_session(
-    pool: &sqlx_postgres::PgPool,
+    pool: &PostgresStore,
     mode: TransactionMode,
 ) -> Result<Connection, ControlError> {
     let turn: Option<WriterTurn> = match mode {

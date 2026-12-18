@@ -12,7 +12,9 @@ use crate::store::_helpers::writer_gate::{writer_held_for, writer_turn};
 use crate::store::_helpers::writer_hold::{holding, postgres_session};
 use crate::store::errors::ControlError;
 use crate::store::main::refresh_clock::refresh_clock;
-use crate::store::models::{Connection, ControlStore, ControlTransaction, TransactionMode};
+use crate::store::models::{
+    Connection, ControlStore, ControlTransaction, PostgresStore, TransactionMode,
+};
 use crate::store_notes::main::note_store_request::note_store_request;
 
 pub(crate) async fn begin(
@@ -80,7 +82,7 @@ fn note_writer_wait(waited: Duration) {
 
 /// A session from `pool`; when PostgreSQL rejects the login and the pool's URL file now names another URL, one more try with it.
 async fn postgres_session_after_rotation(
-    pool: &sqlx_postgres::PgPool,
+    pool: &PostgresStore,
     mode: TransactionMode,
 ) -> Result<Connection, ControlError> {
     let rejected = pool.connect_options();

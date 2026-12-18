@@ -1,6 +1,6 @@
 //! Open a server's control database with the pool its installation sized.
 
-use crate::changes::main::resolve_changes::resolve_changes;
+use crate::changes::constants::SQLBUILD_STORE_HOST;
 use crate::store::_helpers::postgres_pool::{available_connections, postgres_pool};
 use crate::store::errors::ControlError;
 use crate::store::main::open_store::open_store;
@@ -23,6 +23,6 @@ pub async fn open_server_store(url: &str, pool: ControlPool) -> Result<ControlSt
     let connections: u32 = pool.connections.min(available).max(1);
     Ok(ControlStore::Postgres(PostgresStore {
         pool: postgres_pool(url, connections).await?,
-        resolve: resolve_changes,
+        host: SQLBUILD_STORE_HOST,
     }))
 }
