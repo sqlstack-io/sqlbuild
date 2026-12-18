@@ -4,6 +4,7 @@ import type { Iso } from './types';
 import { variablesOf } from './types/operate';
 import type { CursorWindow, Job, JobDetail, JobGroupMember, Run, RunRef, SensorEvaluation, SensorEvaluationOutcome, SensorFailing, Tick, Trigger, TriggerDetail, TriggerKind, TriggerStateEvent, TriggerStateEventKind } from './types/operate';
 import { plural } from '$lib/format/plural';
+import { shortName } from '$lib/build-area/labels';
 
 type Wire = components['schemas'];
 
@@ -201,7 +202,7 @@ export function triggerDetailOf(
 			: {
 					condition: trigger.cadence,
 					action: `${d.function}()`,
-					nodeConditions: [],
+					nodeConditions: d.when?.kind === 'run_event' ? (d.when.executed_successfully ?? []).map((node) => `${shortName(node)} executed successfully in that run`) : [],
 					minimumIntervalSeconds: d.minimum_interval_seconds,
 					timeoutSeconds: d.timeout_seconds,
 					failing: toSensorFailing(state?.failing),
