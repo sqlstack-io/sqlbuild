@@ -3,8 +3,8 @@
 use ruff_python_ast::PythonVersion;
 use ruff_python_parser::{Mode, ParseOptions, Parsed};
 
+use crate::constants::BYTE_ORDER_MARK;
 use crate::cpython_tree::_helpers::lines::source_lines;
-use crate::cpython_tree::constants::BYTE_ORDER_MARK;
 use crate::cpython_tree::models::ParsedSource;
 
 /// `source` parsed for the `(major, minor)` Python with CPython's newline translation, if valid.
