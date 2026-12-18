@@ -103,7 +103,6 @@ use dagnet_history::execution_history::main::event_cursor::event_cursor;
 use dagnet_history::execution_history::main::event_cursor_position::event_cursor_position;
 use dagnet_history::execution_history::main::event_insert_query::event_insert_query;
 use dagnet_history::execution_history::main::event_page_query::event_page_query;
-use dagnet_history::execution_history::main::named_sql::named_sql;
 use dagnet_history::execution_history::main::project_runs::project_runs;
 use dagnet_history::execution_history::main::run_cursor::run_cursor;
 use dagnet_history::execution_history::main::run_insert_query::run_insert_query;
@@ -276,17 +275,14 @@ impl PostgresExecutionHistory {
         let py: Python<'py> = slf.py();
         Self::with_cursor(slf, cursor, |active| {
             let read = (|| -> PyResult<i64> {
-                execute_plain(
-                    active,
-                    &named_sql(POSTGRES_MIGRATIONS_EXIST, &HISTORY_NAMES),
-                )?;
+                execute_plain(active, &HISTORY_NAMES.named(POSTGRES_MIGRATIONS_EXIST))?;
                 let Some(exists) = fetch_one(active)? else {
                     return Ok(0);
                 };
                 if exists.get_item("table_name")?.is_none() {
                     return Ok(0);
                 }
-                execute_plain(active, &named_sql(POSTGRES_SCHEMA_VERSION, &HISTORY_NAMES))?;
+                execute_plain(active, &HISTORY_NAMES.named(POSTGRES_SCHEMA_VERSION))?;
                 let row = fetch_one(active)?;
                 let value = row.map(|row| row.get_item("schema_version")).transpose()?;
                 value
@@ -318,7 +314,7 @@ impl PostgresExecutionHistory {
     ) -> PyResult<String> {
         let py: Python<'py> = slf.py();
         Self::with_cursor(slf, cursor, |active| {
-            execute_plain(active, &named_sql(POSTGRES_NAMESPACE, &HISTORY_NAMES))?;
+            execute_plain(active, &HISTORY_NAMES.named(POSTGRES_NAMESPACE))?;
             let row = fetch_one(active)?;
             let namespace = match row {
                 Some(row) => optional_text(&row.get_item("storage_namespace")?)?,
@@ -373,7 +369,7 @@ impl PostgresExecutionHistory {
     }
 
     pub(crate) fn read_all_runs(cursor: &Bound<'_, PyAny>) -> PyResult<Vec<RunRow>> {
-        execute_plain(cursor, &named_sql(POSTGRES_ALL_RUNS, &HISTORY_NAMES))?;
+        execute_plain(cursor, &HISTORY_NAMES.named(POSTGRES_ALL_RUNS))?;
         fetch_all(cursor)?
             .iter()
             .map(crate::execution_history::_helpers::postgres::stored_run)
@@ -435,11 +431,11 @@ impl PostgresExecutionHistory {
                     return Ok(());
                 }
                 for statement in POSTGRES_SCHEMA {
-                    execute_plain(cursor, &named_sql(statement, &HISTORY_NAMES))?;
+                    execute_plain(cursor, &HISTORY_NAMES.named(statement))?;
                 }
                 execute(
                     cursor,
-                    &named_sql(POSTGRES_RECORD_MIGRATION, &HISTORY_NAMES),
+                    &HISTORY_NAMES.named(POSTGRES_RECORD_MIGRATION),
                     &[
                         SqlParam::Integer(SCHEMA_VERSION),
                         SqlParam::Text(new_namespace(py)?),
@@ -479,7 +475,7 @@ impl PostgresExecutionHistory {
         let rows = Self::read_rows(
             slf,
             &Query {
-                sql: named_sql(POSTGRES_RUN_EXISTS, &HISTORY_NAMES),
+                sql: HISTORY_NAMES.named(POSTGRES_RUN_EXISTS),
                 params: vec![
                     SqlParam::Timestamp(created_at),
                     SqlParam::Text(decoded.run_id.clone()),
@@ -695,7 +691,7 @@ impl PostgresExecutionHistory {
                 let rows = Self::read_rows(
                     slf,
                     &Query {
-                        sql: named_sql(POSTGRES_EVENT_EXISTS, &HISTORY_NAMES),
+                        sql: HISTORY_NAMES.named(POSTGRES_EVENT_EXISTS),
                         params: vec![SqlParam::Integer(position)],
                     },
                 )?;
@@ -712,7 +708,7 @@ impl PostgresExecutionHistory {
         let spec = event_filter_spec(event_filter)?;
         let rows = Self::read_rows(
             slf,
-            &event_page_query(Dialect::Postgres, &HISTORY_NAMES, after, &spec, limit),
+            &event_page_query((Dialect::Postgres, &HISTORY_NAMES), after, &spec, limit),
         )?;
         let has_more: bool = rows.len() as i64 > limit;
         let page: Vec<Bound<'py, PyAny>> = rows.into_iter().take(limit as usize).collect();
@@ -743,7 +739,7 @@ impl PostgresExecutionHistory {
         let rows = Self::read_rows(
             slf,
             &Query {
-                sql: named_sql(POSTGRES_RUN_BY_ID, &HISTORY_NAMES),
+                sql: HISTORY_NAMES.named(POSTGRES_RUN_BY_ID),
                 params,
             },
         )?;
@@ -774,8 +770,7 @@ impl PostgresExecutionHistory {
         let rows = Self::read_rows(
             slf,
             &run_page_query(
-                Dialect::Postgres,
-                &HISTORY_NAMES,
+                (Dialect::Postgres, &HISTORY_NAMES),
                 after.as_ref(),
                 &spec,
                 limit,
@@ -991,7 +986,7 @@ impl PostgresExecutionHistory {
             if row.is_none() {
                 execute(
                     cursor,
-                    &named_sql(POSTGRES_EVENT_BY_ID, &HISTORY_NAMES),
+                    &HISTORY_NAMES.named(POSTGRES_EVENT_BY_ID),
                     &[SqlParam::Text(event.event_id.clone())],
                 )?;
                 row = fetch_one(cursor)?;
@@ -1025,7 +1020,7 @@ impl PostgresExecutionHistory {
         cursor: &Bound<'_, PyAny>,
         projected: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
-        execute_plain(cursor, &named_sql(POSTGRES_DELETE_RUNS, &HISTORY_NAMES))?;
+        execute_plain(cursor, &HISTORY_NAMES.named(POSTGRES_DELETE_RUNS))?;
         for run in run_rows(projected)? {
             execute_query(
                 cursor,
@@ -1041,7 +1036,7 @@ impl PostgresExecutionHistory {
         cursor: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyTuple>> {
         let py: Python<'py> = slf.py();
-        execute_plain(cursor, &named_sql(POSTGRES_ALL_EVENTS, &HISTORY_NAMES))?;
+        execute_plain(cursor, &HISTORY_NAMES.named(POSTGRES_ALL_EVENTS))?;
         let rows: Vec<Bound<'py, PyAny>> = fetch_all(cursor)?;
         let stored: Vec<Bound<'py, PyAny>> = if rows.is_empty() {
             Vec::new()
@@ -1517,7 +1512,7 @@ impl SqliteExecutionHistory {
             let connection: Bound<'py, PyAny> = native_field(slf, "_connection")?;
             let after: i64 = Self::event_position(&connection, after_cursor)?;
             let spec = event_filter_spec(event_filter)?;
-            let query = event_page_query(Dialect::Sqlite, &HISTORY_NAMES, after, &spec, limit);
+            let query = event_page_query((Dialect::Sqlite, &HISTORY_NAMES), after, &spec, limit);
             let rows: Vec<Bound<'py, PyAny>> = wrapped(
                 py,
                 execute_query(&connection, &query)
@@ -1589,8 +1584,7 @@ impl SqliteExecutionHistory {
             let after = Self::run_cursor_key(&connection, after_cursor.unwrap_or(&none))?;
             let spec = run_filter_spec(run_filter)?;
             let query = run_page_query(
-                Dialect::Sqlite,
-                &HISTORY_NAMES,
+                (Dialect::Sqlite, &HISTORY_NAMES),
                 after.as_ref(),
                 &spec,
                 limit,

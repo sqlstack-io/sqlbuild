@@ -7,8 +7,7 @@ use crate::execution_history::constants::{MEMORY_PATH, MIN_TIMEOUT, SQLITE_FILE_
 use crate::execution_history::errors::{HistoryError, HistoryErrorKind};
 use crate::execution_history::models::{HistoryNames, SqliteLocation};
 
-/// `:memory:`, the normalised explicit path, or `<state dir>/<directory_name>/history.sqlite3`; the
-/// busy timeout must be positive. `location.project_dir` is the state directory the host resolved.
+/// `:memory:`, the explicit path, or `<host state dir>/<directory_name>/history.sqlite3`.
 pub fn sqlite_database_path(
     location: &SqliteLocation,
     names: &HistoryNames,

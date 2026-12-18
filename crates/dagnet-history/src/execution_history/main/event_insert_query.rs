@@ -4,7 +4,6 @@ use crate::execution_history::_helpers::dialects::{
     optional_text_param, optional_timestamp_param, timestamp_param,
 };
 use crate::execution_history::constants::{POSTGRES_EVENT_INSERT, SQLITE_EVENT_INSERT};
-use crate::execution_history::main::named_sql::named_sql;
 use crate::execution_history::models::{Dialect, HistoryNames, PreparedEvent, Query, SqlParam};
 use crate::execution_history::types::UtcTime;
 
@@ -42,7 +41,7 @@ pub fn event_insert_query(
     params.push(SqlParam::Text(event.digest.clone()));
     let sql: String = match dialect {
         Dialect::Sqlite => SQLITE_EVENT_INSERT.to_owned(),
-        Dialect::Postgres => named_sql(POSTGRES_EVENT_INSERT, names),
+        Dialect::Postgres => names.named(POSTGRES_EVENT_INSERT),
     };
     Query { sql, params }
 }

@@ -7,8 +7,7 @@ use crate::execution_history::models::{
 
 /// `SELECT *` of runs after `after` matching the filter, one row past `limit`.
 pub fn run_page_query(
-    dialect: Dialect,
-    names: &HistoryNames,
+    (dialect, names): (Dialect, &HistoryNames),
     after: Option<&RunCursorKey>,
     run_filter: &RunFilterSpec,
     limit: i64,

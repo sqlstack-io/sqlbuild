@@ -5,8 +5,7 @@ use crate::execution_history::models::{Dialect, EventFilterSpec, HistoryNames, Q
 
 /// `SELECT *` of events after `after_storage_id` matching the filter, one row past `limit`.
 pub fn event_page_query(
-    dialect: Dialect,
-    names: &HistoryNames,
+    (dialect, names): (Dialect, &HistoryNames),
     after_storage_id: i64,
     event_filter: &EventFilterSpec,
     limit: i64,

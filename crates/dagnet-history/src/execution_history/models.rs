@@ -1,5 +1,6 @@
 //! Execution history facts, projected runs, filters and the parameterised SQL backends run.
 
+use crate::execution_history::constants::TABLE_PREFIX_PLACEHOLDER;
 use crate::execution_history::types::UtcTime;
 
 /// Which backend's SQL placeholders, cursors and column types to use.
@@ -167,12 +168,19 @@ pub struct PostgresSettings {
     pub max_transaction_retries: Option<i64>,
 }
 
-/// The names a host gives its history storage: the prefix of every PostgreSQL table and index,
-/// and the directory under the project's state directory that holds the SQLite file.
+/// A host's history names: its PostgreSQL table prefix and its SQLite state directory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HistoryNames {
     pub table_prefix: &'static str,
     pub directory_name: &'static str,
+}
+
+impl HistoryNames {
+    /// `sql` with every `{prefix}` replaced by the host's PostgreSQL table prefix.
+    #[must_use]
+    pub fn named(&self, sql: &str) -> String {
+        sql.replace(TABLE_PREFIX_PLACEHOLDER, self.table_prefix)
+    }
 }
 
 /// Where a SQLite history lives: an explicit `path`, a `project_dir`, or the working directory.

@@ -1,5 +1,4 @@
-//! Execution history: lifecycle event batches, run projection, event and run cursors, filter and
-//! page validation, and the SQLite and PostgreSQL statements a host's history backends run.
+//! Execution history: event batches, run projection, cursors and the SQLite and PostgreSQL statements.
 
 #![forbid(unsafe_code)]
 
