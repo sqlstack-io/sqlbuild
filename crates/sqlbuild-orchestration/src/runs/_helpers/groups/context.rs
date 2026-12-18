@@ -151,14 +151,12 @@ pub(crate) async fn with_members(
     ))
 }
 
-/// Read one extra member so an exactly full skip page doesn't advance the parent again in the same pass.
+/// Skip pages advance by run ID. Cancellation signals workers first and excludes members already notified.
 pub(crate) async fn member_page(
     transaction: ControlTransaction,
     (parent_id, after): (Uuid, Option<Uuid>),
     cancelling: bool,
 ) -> Result<(ControlTransaction, Vec<Row>, Option<Uuid>), ControlError> {
-    // Signal workers first so they stop while the queue drains. Each request removes its
-    // member from the next cancellation page, so no run-ID cursor can skip a queued member.
     let (columns, status, order, cursor) = if cancelling {
         (
             "r.run_id".to_owned(),
