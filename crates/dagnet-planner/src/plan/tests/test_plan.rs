@@ -1,11 +1,8 @@
-use crate::plan::main::core_plan::core_plan;
 use crate::plan::main::finalize_waves::finalize_waves;
 use crate::plan::main::propagate_invalidation::propagate_invalidation;
-use crate::plan::models::{CorePlan, Cycle};
+use crate::plan::models::Cycle;
 use crate::plan::tests::helpers::{PROJECT, graph};
-use crate::plan::tests::test_types::{
-    CorePlanTestCase, GraphTestCase, InvalidationTestCase, WavesTestCase,
-};
+use crate::plan::tests::test_types::{GraphTestCase, InvalidationTestCase, WavesTestCase};
 
 #[test]
 fn given_upstream_rows_when_building_a_graph_then_keeps_distinct_inner_edges_both_ways() {
@@ -96,28 +93,5 @@ fn given_changed_nodes_when_propagating_then_invalidates_them_and_everything_dow
             "{}",
             test_case.description
         );
-    }
-}
-
-#[test]
-fn given_a_selection_and_changes_when_planning_then_invalidates_through_unselected_nodes() {
-    let test_cases = [CorePlanTestCase {
-        description: "a change two hops up reaches a selected node",
-        upstream: &[&[], &[0], &[1], &[]],
-        selected: &[false, false, true, true],
-        changed: &[0],
-        expected_plan: Ok(CorePlan {
-            invalidated: vec![true, true, true, false],
-            waves: vec![vec![2, 3]],
-        }),
-    }];
-    for test_case in test_cases {
-        let plan = core_plan(
-            &graph(test_case.upstream),
-            test_case.selected,
-            test_case.changed,
-        );
-
-        assert_eq!(plan, test_case.expected_plan, "{}", test_case.description);
     }
 }

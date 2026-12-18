@@ -1,4 +1,4 @@
-use crate::plan::models::{CorePlan, Cycle};
+use crate::plan::models::Cycle;
 
 /// Each node's upstream nodes.
 pub(crate) type Upstream = &'static [&'static [usize]];
@@ -22,12 +22,4 @@ pub(crate) struct InvalidationTestCase {
     pub(crate) upstream: Upstream,
     pub(crate) changed: &'static [usize],
     pub(crate) expected_invalidated: Vec<bool>,
-}
-
-pub(crate) struct CorePlanTestCase {
-    pub(crate) description: &'static str,
-    pub(crate) upstream: Upstream,
-    pub(crate) selected: &'static [bool],
-    pub(crate) changed: &'static [usize],
-    pub(crate) expected_plan: Result<CorePlan, Cycle>,
 }

@@ -1,4 +1,4 @@
-//! The graph a host hands the planner, the pure walks over it, and the core plan they produce.
+//! The graph a host hands the planner, and the pure walks over it.
 
 pub mod main;
 pub mod models;
