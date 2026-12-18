@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use uuid::Uuid;
 
-use crate::api::errors::ClientError;
 use crate::platform::constants::{WORK_PROGRESS_INTERVAL, WORK_PROGRESS_REQUEST_TIMEOUT};
 use crate::platform::models::{LocationWorkClient, LocationWorkProgress, WorkProgressPings};
+use dagnet_api::api::errors::ClientError;
 
 /// Report `step` on the claimed `request_id` now and every interval, until the returned pings drop or the server refuses them.
 pub fn start_work_progress(

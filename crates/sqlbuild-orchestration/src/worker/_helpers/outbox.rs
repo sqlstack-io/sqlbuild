@@ -6,7 +6,6 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use crate::api::errors::ClientError;
 use crate::runs::models::RunChangeRequest;
 use crate::worker::constants::{
     CHANGE_OPENING_CHARS, OUTBOX_BATCH_CHANGES, OUTBOX_BATCH_WINDOW, OUTBOX_QUEUED_CHANGES,
@@ -16,6 +15,7 @@ use crate::worker::main::retry_through_outage::retry_through_outage;
 use crate::worker::models::{
     Admission, EmittedChange, OutboxShared, OutboxState, RunOutbox, Unsent, WorkerClient,
 };
+use dagnet_api::api::errors::ClientError;
 
 impl OutboxShared {
     pub(crate) fn locked(&self) -> MutexGuard<'_, OutboxState> {

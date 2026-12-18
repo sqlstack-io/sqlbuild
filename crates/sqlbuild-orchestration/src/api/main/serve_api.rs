@@ -106,7 +106,7 @@ fn background_roles(
                     &reporting, &health,
                 )
                 .await
-                && let Some(cause) = crate::health::main::control_cause::control_cause(
+                && let Some(cause) = dagnet_store::causes::main::control_cause::control_cause(
                     &error,
                     (&Default::default(), false),
                 )

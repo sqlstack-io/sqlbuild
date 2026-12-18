@@ -1,7 +1,5 @@
 use std::collections::BTreeMap;
 
-use crate::api::errors::ClientError;
-use crate::api::models::ApiErrorCode;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
@@ -19,6 +17,8 @@ use axum::Router;
 use axum::response::Redirect;
 use axum::routing::get;
 use chrono::Utc;
+use dagnet_api::api::errors::ClientError;
+use dagnet_api::api::models::ApiErrorCode;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_store::store::errors::ControlError;
@@ -245,7 +245,7 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                 "{}",
                 test_case.description
             );
-            let body: crate::api::models::ApiErrorBody =
+            let body: dagnet_api::api::models::ApiErrorBody =
                 wrong_shape.json().await.expect("structured refusal");
             assert_eq!(
                 (
@@ -294,7 +294,7 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
             );
             assert_eq!(
                 trailing
-                    .json::<crate::api::models::ApiErrorBody>()
+                    .json::<dagnet_api::api::models::ApiErrorBody>()
                     .await
                     .expect("structured refusal")
                     .code,

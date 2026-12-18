@@ -5,7 +5,6 @@ use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::api::_helpers::authentication::bearer::require_location;
-use crate::api::errors::ApiError;
 use crate::api::models::MutationResponse;
 use crate::health::models::ServerHealth;
 use crate::platform::main::health::location_health::location_health;
@@ -13,12 +12,13 @@ use crate::platform::main::health::report_location_health::report_location_healt
 use crate::platform::models::{
     LocationHealthObservation, LocationHealthQuery, LocationHealthReport,
 };
+use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::TokenIdentity;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/health", operation_id = "report_location_health",
     params(("location_id" = Uuid, Path)), request_body = LocationHealthReport,
-    responses((status = 200, body = MutationResponse), (status = 400, body = crate::api::models::ApiErrorBody),
+    responses((status = 200, body = MutationResponse), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized")),
     security(("bearer" = [])))]
 pub(crate) async fn report(

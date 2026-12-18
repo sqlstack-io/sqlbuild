@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 
-use crate::health::models::{ControlCauseCase, HealthStatus};
+use crate::health::models::HealthStatus;
+use dagnet_store::causes::models::ControlCauseCase;
 use dagnet_store::store::errors::ControlError;
 
 pub(crate) struct CauseResponseTestCase {

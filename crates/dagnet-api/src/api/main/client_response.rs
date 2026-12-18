@@ -5,7 +5,7 @@ use serde::de::DeserializeOwned;
 use crate::api::errors::ClientError;
 use crate::api::main::client_refusal::client_refusal;
 
-pub(crate) async fn client_response<T: DeserializeOwned>(
+pub async fn client_response<T: DeserializeOwned>(
     request: reqwest::RequestBuilder,
 ) -> Result<T, ClientError> {
     let response = request.send().await.map_err(reqwest::Error::without_url)?;
