@@ -11,6 +11,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.postgres._test_types import (
     PostgresMigrationKeptGrantsE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.postgres.helpers import (
+    archive_names,
     build_ok,
     build_unique_schema_name,
     cleanup_postgres_schema,
@@ -95,6 +96,14 @@ def test_given_granted_table_when_a_forced_migration_replaces_it_then_grants_and
 
         assert migrated.returncode == 0, migrated.stdout + migrated.stderr
         assert "forced_replace" in migrated.stdout + migrated.stderr, migrated.stdout
+        assert (
+            len(
+                archive_names(
+                    schema_name=schema_name, kind="migration_previous", config=postgres_e2e_config
+                )
+            )
+            == 1
+        )
         assert postgres_table_access(
             schema_name=schema_name, name="orders_v2", config=postgres_e2e_config
         ) == (
