@@ -51,7 +51,7 @@ sqlbuild-python -> sqlbuild-python-output -> sqlbuild-python-compile -> sqlbuild
   -> sqlbuild-project -> sqlbuild-refactor -> sqlbuild-rules -> sqlbuild-analysis -> sqlbuild-attachments
   -> sqlbuild-model-config -> sqlbuild-scopes -> sqlbuild-render -> sqlbuild-discovery -> sqlbuild-host
   -> sqlbuild-config -> sqlbuild-sqltext -> sqlbuild-cache -> sqlbuild-pysource -> sqlbuild-state -> sqlbuild-core
-  -> dagnet-history -> dagnet-discovery -> dagnet-cursor -> dagnet-process -> dagnet-selector-syntax -> dagnet-core
+  -> dagnet-discovery -> dagnet-history -> dagnet-cursor -> dagnet-process -> dagnet-selector-syntax -> dagnet-core
 sqlbuild-cli -> sqlbuild-cache, sqlbuild-core, sqlbuild-build-features, dagnet-process
 sqlbuild-python, sqlbuild-cli -> sqlbuild-build-identity
 sqlbuild-analysis -> dagnet-selector-syntax
