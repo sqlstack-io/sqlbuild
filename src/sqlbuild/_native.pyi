@@ -7645,7 +7645,6 @@ class CliEntrypointHandlers(NativeRecord):
     run_clone: Callable[..., int]
     run_diff: Callable[..., int]
     run_query: QueryCommandHandler
-    run_preview: Callable[..., int] | None
     run_debug: DebugCommandHandler
     run_lineage: LineageCommandHandler
     run_janitor: Callable[..., int]
@@ -7656,6 +7655,7 @@ class CliEntrypointHandlers(NativeRecord):
     run_scenario: Callable[..., int]
     run_rules: Callable[..., int]
     run_scope: ScopeCommandHandler
+    run_preview: Callable[..., int] | None
     run_contract: Callable[..., int] | None
     run_refactor: Callable[..., int] | None
     run_recall: Callable[..., int] | None
@@ -7682,7 +7682,6 @@ class CliEntrypointHandlers(NativeRecord):
         run_clone: Callable[..., int],
         run_diff: Callable[..., int],
         run_query: QueryCommandHandler,
-        run_preview: Callable[..., int] | None = ...,
         run_debug: DebugCommandHandler,
         run_lineage: LineageCommandHandler,
         run_janitor: Callable[..., int],
@@ -7693,6 +7692,7 @@ class CliEntrypointHandlers(NativeRecord):
         run_scenario: Callable[..., int],
         run_rules: Callable[..., int],
         run_scope: ScopeCommandHandler,
+        run_preview: Callable[..., int] | None = None,
         run_contract: Callable[..., int] | None = None,
         run_refactor: Callable[..., int] | None = None,
         run_recall: Callable[..., int] | None = None,
