@@ -115,9 +115,10 @@ def test_given_rules_enabled_project_when_compiling_cold_and_warm_then_lint_wait
             model_count=8,
             macro_source=STUCK_LINT_MACRO,
             macro_seconds=3.0,
-            expected_max_stop_seconds=40.0,
+            expected_max_stop_seconds=90.0,
             expected_lines=(
-                "error: sqb did not stop after Ctrl+C",
+                "error: sqb made no progress for 60 s after Ctrl+C and is ending without cleanup.",
+                "external work such as warehouse statements may still be running.",
                 "line 16 in slow_total",
                 "error: interrupted (Ctrl+C)",
             ),

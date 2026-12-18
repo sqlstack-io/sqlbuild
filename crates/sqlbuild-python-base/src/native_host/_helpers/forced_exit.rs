@@ -137,7 +137,7 @@ fn end_stuck(watch: &InterruptWatch) -> ! {
     let mut stderr: std::io::Stderr = std::io::stderr();
     drop(writeln!(
         stderr,
-        "{STUCK_LINE} ({} s after the last progress)",
+        "error: sqb made no progress for {} s after Ctrl+C {STUCK_LINE}",
         STUCK_AFTER.as_secs()
     ));
     write_threads(&mut stderr);
