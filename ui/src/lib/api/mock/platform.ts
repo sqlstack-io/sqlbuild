@@ -273,53 +273,47 @@ function createPlatformFixtures(now: number, role: BuiltInRole) {
 	});
 	const loadError =
 		"ImportError: cannot import name 'campaign_touches' from 'models.attribution' (orchestration/jobs.py, line 12)";
-	type LocationExtras = Pick<LocationDetail, 'createdAt' | 'brokenDeployPolicy' | 'failedDeploy' | 'lastLoadError' | 'instances' | 'imageId' | 'warehouseConnection' | 'connectionTest' | 'poolCapWarnings' | 'missingSecrets' | 'verdict'>;
+	type LocationExtras = Pick<LocationDetail, 'health' | 'failedDeploy' | 'lastLoadError' | 'instances' | 'imageId' | 'connectionTest' | 'poolCapWarnings' | 'missingSecrets' | 'verdict'>;
 	const locationExtras: Record<string, LocationExtras> = {
 		[LOCATION_SHOP]: {
 			// What the server's verdict says of this location's mock state.
 			verdict: { fact: 'schedule_overdue', stopsRuns: false },
-			createdAt: ago(days(210)),
-			brokenDeployPolicy: 'fallback',
+			health: 'healthy',
 			failedDeploy: null,
 			lastLoadError: null,
 			imageId: 'sha256:4be1c07d9a52',
-			warehouseConnection: 'prod',
 			// This mock server caps a pool below what a group asks for.
 			poolCapWarnings: poolCapWarnings(),
 			missingSecrets: [],
 			connectionTest: publishTest(190, 820, 'Connected as TRANSFORMER to WAFFLE_SHOP; warehouse TRANSFORMING_WH available'),
 			instances: [
-				{ id: 'location-waffle-shop-7c2d', imageId: 'sha256:4be1c07d9a52', gitRevision: '7d2e41a', startedAt: ago(192), lastSeenAt: ago(0.2), state: 'live' },
-				{ id: 'location-waffle-shop-1b90', imageId: 'sha256:ad37e9015b64', gitRevision: '5c1a9e2', startedAt: ago(days(3)), lastSeenAt: ago(193), state: 'gone' }
+				{ id: 'location-waffle-shop-7c2d', lastSeenAt: ago(0.2), state: 'live' },
+				{ id: 'location-waffle-shop-1b90', lastSeenAt: ago(193), state: 'gone' }
 			]
 		},
 		// A deploy in progress: the new process is loading while the old one keeps running.
 		[LOCATION_SHOP_STAGING]: {
 			// What the server's verdict says of this location's mock state.
 			verdict: { fact: 'cant_connect', stopsRuns: true },
-			createdAt: ago(days(180)),
-			brokenDeployPolicy: 'fallback',
+			health: 'degraded',
 			failedDeploy: null,
 			lastLoadError: null,
 			imageId: 'sha256:9f02b6e4c1a8',
-			warehouseConnection: 'staging',
 			poolCapWarnings: [],
 			missingSecrets: [],
 			connectionTest: publishTest(35, 760, 'Connected as TRANSFORMER to WAFFLE_SHOP_STAGING'),
 			instances: [
-				{ id: 'location-waffle-shop-staging-c7e3', imageId: 'sha256:61d0a4f7b2e9', gitRevision: 'e09a6c3', startedAt: ago(1), lastSeenAt: ago(0.1), state: 'live' },
-				{ id: 'location-waffle-shop-staging-5a1f', imageId: 'sha256:9f02b6e4c1a8', gitRevision: 'b81c09e', startedAt: ago(36), lastSeenAt: ago(0.1), state: 'live' }
+				{ id: 'location-waffle-shop-staging-c7e3', lastSeenAt: ago(0.1), state: 'live' },
+				{ id: 'location-waffle-shop-staging-5a1f', lastSeenAt: ago(0.1), state: 'live' }
 			]
 		},
 		[LOCATION_SHOP_DEV]: {
 			// What the server's verdict says of this location's mock state.
 			verdict: { fact: 'healthy', stopsRuns: false },
-			createdAt: ago(days(14)),
-			brokenDeployPolicy: 'queue',
+			health: 'healthy',
 			failedDeploy: null,
 			lastLoadError: null,
 			imageId: null,
-			warehouseConnection: 'dev',
 			poolCapWarnings: [],
 			// The dev target lists export_bucket in allow_missing_secrets: nobody exports from a laptop.
 			missingSecrets: [
@@ -332,23 +326,21 @@ function createPlatformFixtures(now: number, role: BuiltInRole) {
 				}
 			],
 			connectionTest: publishTest(2, 12, 'Opened warehouse.duckdb'),
-			instances: [{ id: 'location-waffle-shop-dev-local', imageId: 'local', gitRevision: 'b81c09e', startedAt: ago(30), lastSeenAt: ago(0.3), state: 'live' }]
+			instances: [{ id: 'location-waffle-shop-dev-local', lastSeenAt: ago(0.3), state: 'live' }]
 		},
 		[LOCATION_MARKETING]: {
 			// What the server's verdict says of this location's mock state.
 			verdict: { fact: 'not_checking_in', stopsRuns: true },
-			createdAt: ago(days(120)),
-			brokenDeployPolicy: 'fallback',
+			health: 'falling_back',
 			failedDeploy: { gitRevision: '9c4b2d1', imageId: 'sha256:9c4b2d18e07f', attemptedAt: ago(48), error: loadError },
 			lastLoadError: loadError,
 			imageId: 'sha256:3e5f7aa20c19',
-			warehouseConnection: 'prod',
 			poolCapWarnings: [],
 			missingSecrets: [],
 			connectionTest: publishTest(1440, 140, 'Connected to analytics as sqb_builder'),
 			instances: [
-				{ id: 'location-marketing-analytics-03f6', imageId: 'sha256:3e5f7aa20c19', gitRevision: '3e5f7aa', startedAt: ago(days(1) + 30), lastSeenAt: ago(0.5), state: 'live' },
-				{ id: 'location-marketing-analytics-e41a', imageId: 'sha256:9c4b2d18e07f', gitRevision: '9c4b2d1', startedAt: ago(48), lastSeenAt: ago(47), state: 'gone' }
+				{ id: 'location-marketing-analytics-03f6', lastSeenAt: ago(0.5), state: 'live' },
+				{ id: 'location-marketing-analytics-e41a', lastSeenAt: ago(47), state: 'gone' }
 			]
 		}
 	};
@@ -720,7 +712,6 @@ export class MockPlatformApi implements PlatformApi {
 				id: d.id,
 				name: d.name,
 				health: d.health,
-				brokenDeployPolicy: d.brokenDeployPolicy,
 				failedDeploy: d.failedDeploy,
 				activeProblems: this.#ctx.platformEvents().filter((e) => e.active && e.locationId === d.id && e.kind !== 'heartbeat').length,
 				liveInstances: d.instances.filter((i) => i.state === 'live').length,
@@ -1091,15 +1082,14 @@ export class MockPlatformApi implements PlatformApi {
 
 	#locationDetail(location: Location): LocationDetail {
 		const extras = this.#data.locationExtras[location.id];
-		const conn = this.#warehouse({ locationId: location.id }).find((c) => c.name === extras.warehouseConnection);
+		const conn = this.#warehouse({ locationId: location.id }).find((c) => c.purpose === 'target' && c.target === location.target.name);
 		return structuredClone({
 			id: location.id,
 			name: location.name,
-			health: location.health ?? 'healthy',
 			...extras,
 			target: location.target,
 			snapshot: location.snapshot ?? null,
-			connectionTest: this.#connectionTests.get(`${location.id}/${extras.warehouseConnection}`) ?? extras.connectionTest,
+			connectionTest: this.#connectionTests.get(`${location.id}/${conn?.name}`) ?? extras.connectionTest,
 			warehouses: conn ? mockConnectionDetails(conn).warehouses : [],
 			warehouseNames: conn ? mockConnectionDetails(conn).names : {}
 		});

@@ -117,8 +117,6 @@ export type PlatformEventQuery = {
 
 export type TestOutcome = 'ok' | 'failed';
 
-export type BrokenDeployPolicy = 'fallback' | 'queue';
-
 export type FailedDeploy = {
 	gitRevision: string;
 	imageId: string;
@@ -142,10 +140,6 @@ export type ConnectionTest = {
 
 export type LocationInstance = {
 	id: string;
-	/** Null when the server doesn't report what the process runs or when it started. */
-	imageId: string | null;
-	gitRevision: string | null;
-	startedAt: Iso | null;
 	lastSeenAt: Iso;
 	/** `stale` once heartbeats stop; `gone` after deregistering. */
 	state: 'live' | 'stale' | 'gone';
@@ -155,10 +149,6 @@ export type LocationDetail = {
 	id: string;
 	name: string;
 	health: LocationHealth;
-	/** Null when the server doesn't report it. */
-	createdAt: Iso | null;
-	/** Null when the server doesn't report it. */
-	brokenDeployPolicy: BrokenDeployPolicy | null;
 	/** The latest deploy that never published; null when the latest deploy is current. */
 	failedDeploy: FailedDeploy | null;
 	lastLoadError: string | null;
@@ -167,8 +157,6 @@ export type LocationDetail = {
 	snapshot: Snapshot | null;
 	/** Image the current snapshot was published from; runs start from it. Null for local processes; absent when the server doesn't report it. */
 	imageId?: string | null;
-	/** Null when the server doesn't name it. */
-	warehouseConnection: string | null;
 	/** The newest publication's effective warehouses and where each came from; empty without session warehouses. */
 	warehouses: EffectiveWarehouse[];
 	/** The target's warehouse names and the warehouse each means, such as `large` for `LARGE_WH`; empty without session warehouses. */
@@ -208,8 +196,6 @@ export type PoolCapWarning = { jobKey: string; kind: 'job' | 'job_group'; pool: 
 export type LocationSummary = Pick<LocationDetail, 'id' | 'name' | 'failedDeploy' | 'target' | 'snapshot' | 'connectionTest' | 'verdict'> & {
 	/** Null when the server can't report it to this person. */
 	health: LocationHealth | null;
-	/** Null when the server doesn't report the policy. */
-	brokenDeployPolicy: BrokenDeployPolicy | null;
 	/** Unresolved platform events of this location. */
 	activeProblems: number;
 	liveInstances: number;

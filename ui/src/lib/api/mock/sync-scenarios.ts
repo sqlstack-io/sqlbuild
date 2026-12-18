@@ -206,11 +206,8 @@ export function syncScenario(client: ApiClient, scenario: SyncScenario): ApiClie
 		activeProblems: 0,
 		verdict: l.verdict?.stopsRuns ? verdict('healthy') : l.verdict
 	});
-	/** The failed deploy the scenario names, and whether a previous version runs instead. */
-	const deployOf = (base: Pick<LocationDetail, 'failedDeploy' | 'brokenDeployPolicy'>) =>
-		state.deploy
-			? { failedDeploy: { gitRevision: '9e1d7c2', imageId: 'sha256:77c0a1d2e4f9', attemptedAt: iso(Date.now() - 5 * 60_000), error: LOAD_ERROR }, brokenDeployPolicy: state.deploy.fallback ? ('fallback' as const) : ('queue' as const) }
-			: { failedDeploy: null, brokenDeployPolicy: base.brokenDeployPolicy };
+	/** The failed deploy the scenario names. */
+	const deployOf = () => ({ failedDeploy: state.deploy ? { gitRevision: '9e1d7c2', imageId: 'sha256:77c0a1d2e4f9', attemptedAt: iso(Date.now() - 5 * 60_000), error: LOAD_ERROR } : null });
 	const overrides: Partial<Record<keyof ApiClient, unknown>> = {
 		async getWarehouseSync(scope: Scope): Promise<WarehouseSync | null> {
 			if (!shop(scope)) return client.getWarehouseSync(scope);
@@ -255,13 +252,13 @@ export function syncScenario(client: ApiClient, scenario: SyncScenario): ApiClie
 			const detail = await client.getLocation(id);
 			if (!detail || !shop(id)) return detail;
 			const instances = state.live ? detail.instances : detail.instances.map((i) => ({ ...i, state: 'stale' as const, lastSeenAt: lastSeen() }));
-			return { ...detail, health: state.live ? (state.deploy?.fallback ? 'falling_back' : detail.health) : 'broken', instances, connectionTest: state.test, verdict: state.verdict, ...deployOf(detail) };
+			return { ...detail, health: state.live ? (state.deploy?.fallback ? 'falling_back' : detail.health) : 'broken', instances, connectionTest: state.test, verdict: state.verdict, ...deployOf() };
 		},
 		async listLocations(): Promise<LocationSummary[]> {
 			const locations = await client.listLocations();
 			return locations.map((l) =>
 				shop(l.id)
-					? { ...l, connectionTest: state.test, verdict: state.verdict, activeProblems: state.events.length, ...deployOf(l), ...(state.live ? {} : { health: 'broken' as const, liveInstances: 0, lastSeenAt: lastSeen() }) }
+					? { ...l, connectionTest: state.test, verdict: state.verdict, activeProblems: state.events.length, ...deployOf(), ...(state.live ? {} : { health: 'broken' as const, liveInstances: 0, lastSeenAt: lastSeen() }) }
 					: calmOther(l)
 			);
 		},

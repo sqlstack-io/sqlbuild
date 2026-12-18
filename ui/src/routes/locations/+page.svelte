@@ -12,7 +12,7 @@
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import { hasCapability, type ConnectionTest } from '$lib/api';
 	import { formatAgo, formatStamp } from '$lib/format/time';
-	import { actionTone, errorMessage, locationVerdict, targetWords, testOrigin, testWords, verdictTone, brokenDeployPolicyHelp, brokenDeployPolicyLabel } from '$lib/platform/labels';
+	import { actionTone, errorMessage, locationVerdict, targetWords, testOrigin, testWords, verdictTone } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import ServerStatus from './server-status.svelte';
@@ -27,7 +27,6 @@
 	const unhealthy = $derived(all.filter((l) => l.health !== null && verdictOf(l).tone !== 'ok').length);
 	const opensDetail = $derived(app.client.supports('getLocation'));
 	const showsServer = $derived(app.client.supports('platformHealth'));
-	const knowsPolicy = $derived(all.some((l) => l.brokenDeployPolicy));
 	const partialTitle = 'You need view on every node of this location to see its health, deploys and processes';
 
 	// Connection tests run per location, so each row checks that location's own permission.
@@ -56,8 +55,7 @@
 		{ id: 'health', label: 'Health', width: '170px' },
 		{ id: 'version', label: 'Deployed version', width: '160px' },
 		{ id: 'warehouse', label: 'Warehouse', width: '200px' },
-		{ id: 'processes', label: 'Location processes', width: '180px' },
-		...(knowsPolicy ? [{ id: 'policy', label: 'If a deploy fails', width: '220px', title: 'What happens when a deploy fails to load' }] : [])
+		{ id: 'processes', label: 'Location processes', width: '180px' }
 	]);
 </script>
 
@@ -136,7 +134,6 @@
 							{#if l.lastSeenAt}<div class="cell-desc"><RelativeTime value="checked in {formatAgo(l.lastSeenAt, app.now)}" exact={formatStamp(l.lastSeenAt)} /></div>{/if}
 						{/if}
 					</td>
-					{#if knowsPolicy}<td class="muted" title={l.brokenDeployPolicy ? brokenDeployPolicyHelp[l.brokenDeployPolicy === 'fallback' ? 'fallback' : 'hold'] : undefined}>{l.brokenDeployPolicy ? brokenDeployPolicyLabel[l.brokenDeployPolicy === 'fallback' ? 'fallback' : 'hold'] : '—'}</td>{/if}
 				</tr>
 	{/snippet}
 </DataTable>

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
-	import { healthLabel, healthTone, targetWords } from '$lib/platform/labels';
+	import { targetWords } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';
 
 	const locations = $derived(app.bootstrap?.locations ?? []);
@@ -15,9 +15,6 @@
 				<span class="value">{app.location?.name ?? '—'}</span>
 				<small>{app.location ? targetWords(app.location.target) : 'Location'}</small>
 			</span>
-			{#if app.location?.health && app.location.health !== 'healthy'}
-				<i class="dot" style:background={healthTone[app.location.health]} title={healthLabel[app.location.health]}></i>
-			{/if}
 			<ChevronsUpDownIcon size={13} class="chev" />
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content class="w-64">
@@ -25,9 +22,6 @@
 			<DropdownMenu.RadioGroup value={app.locationId} onValueChange={(id) => app.selectLocation(id)}>
 				{#each locations as location (location.id)}
 					<DropdownMenu.RadioItem value={location.id}>
-						{#if location.health}
-							<i class="dot" style:background={healthTone[location.health]} title={healthLabel[location.health]}></i>
-						{/if}
 						<span class="flex min-w-0 flex-col">
 							<span class="truncate">{location.name}</span>
 							<small class="text-muted-foreground text-[11px]">
@@ -95,12 +89,5 @@
 		font-weight: 500;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-	.dot {
-		display: inline-block;
-		width: 7px;
-		height: 7px;
-		flex-shrink: 0;
-		border-radius: 50%;
 	}
 </style>

@@ -89,8 +89,6 @@ export function toBootstrap(wire: Wire['ControlBootstrap']): Bootstrap {
 			(location): Location => ({
 				id: locationKey(location.location_id, location.target),
 				name: location.name,
-				health: null,
-				lastSeenAt: null,
 				target: { name: location.target, adapter: location.adapter ?? null, connectionSummary: null },
 				warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false },
 				capabilities: location.actions as Capability[]

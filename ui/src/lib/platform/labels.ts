@@ -11,7 +11,6 @@ import type {
 	RepublishResult,
 	LocationHealth,
 	Location,
-	LocationSummary,
 	LocationTarget,
 	LocationVerdictFact,
 	PlatformEvent,
@@ -23,18 +22,6 @@ import type {
 	RelationName,
 	TestOutcome
 } from '$lib/api';
-
-export const healthTone: Record<LocationHealth, string> = {
-	starting: 'var(--sb-running)',
-	publishing: 'var(--sb-running)',
-	healthy: 'var(--sb-success)',
-	degraded: 'var(--sb-error)',
-	missing_secrets: 'var(--sb-error)',
-	change_plan_failed: 'var(--sb-error)',
-	discovery_failed: 'var(--sb-error)',
-	falling_back: 'var(--sb-error)',
-	broken: 'var(--sb-error)'
-};
 
 export const healthLabel: Record<LocationHealth, string> = {
 	starting: 'Starting',
@@ -60,20 +47,6 @@ export const healthHelp: Record<LocationHealth, string> = {
 	falling_back: 'The last deploy failed to load; the previous version keeps running',
 	broken: 'Not starting scheduled runs'
 };
-
-/** What a location does when a deploy fails to load, as a short fact; `brokenDeployPolicyHelp` explains it. */
-export const brokenDeployPolicyLabel = { fallback: 'Keep previous', hold: 'Hold runs' } as const;
-export const brokenDeployPolicyHelp = { fallback: 'Keep running the previous version', hold: 'Hold scheduled runs until a deploy works' } as const;
-
-/** A location's health in words, e.g. "Deploy failed — running previous version 17". */
-export function healthWords(location: Pick<LocationSummary, 'health' | 'failedDeploy' | 'brokenDeployPolicy' | 'snapshot'>): string {
-	const version = location.snapshot?.generation;
-	if (location.failedDeploy) {
-		if (location.brokenDeployPolicy === 'fallback') return `Deploy failed · on version${version != null ? ` ${version}` : ' before'}`;
-		return 'Deploy failed · runs held';
-	}
-	return location.health ? healthLabel[location.health] : 'Unknown';
-}
 
 export const eventKindLabel: Record<PlatformEventKind, string> = {
 	tick_overdue: 'Schedule overdue',
