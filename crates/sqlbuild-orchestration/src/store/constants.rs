@@ -31,6 +31,8 @@ pub(crate) const WRITER_SAVEPOINT: &str = "{prefix}writer";
 /// Records when the last writer hold longer than a location's progress ping interval ended.
 pub(crate) const RECORD_HOLD_SQL: &str = "INSERT INTO {prefix}writer_holds (singleton, ended_at) VALUES (1, $1) \
      ON CONFLICT (singleton) DO UPDATE SET ended_at=excluded.ended_at";
+/// A writer hold longer than this is recorded and logged; locations report progress this often, so a longer hold can stall them.
+pub(crate) const LONG_WRITER_HOLD: std::time::Duration = std::time::Duration::from_secs(5);
 /// The SQLSTATE of a session PostgreSQL ended for sitting idle in a transaction.
 pub(crate) const IDLE_IN_TRANSACTION_CODE: &str = "25P03";
 /// The SQLSTATE of a statement PostgreSQL cancelled, which a statement timeout raises.

@@ -213,7 +213,7 @@ impl Drop for WriterHolder {
         let Some(held) = self.locked.get().map(std::time::Instant::elapsed) else {
             return;
         };
-        if held > crate::platform::constants::WORK_PROGRESS_INTERVAL {
+        if held > crate::store::constants::LONG_WRITER_HOLD {
             crate::health::_helpers::writer_summary::log_long_writer_hold(&self.operation, held);
         }
         self.activity.record(WriterSample {

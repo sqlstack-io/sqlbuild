@@ -5,11 +5,12 @@ use std::time::Instant;
 use chrono::{DateTime, TimeDelta, Utc};
 use sqlx_core::executor::Executor;
 
-use crate::platform::constants::WORK_PROGRESS_INTERVAL;
 use crate::store::_helpers::database::{postgres_query, prefixed, sqlite_query};
 use crate::store::_helpers::postgres_pool::{answer_deadline, within};
 use crate::store::_helpers::writer_gate::postgres_writer_turn;
-use crate::store::constants::{RECORD_HOLD_SQL, WRITER_LOCK_KEYS, WRITER_SAVEPOINT};
+use crate::store::constants::{
+    LONG_WRITER_HOLD, RECORD_HOLD_SQL, WRITER_LOCK_KEYS, WRITER_SAVEPOINT,
+};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::main::refresh_clock::refresh_clock;
@@ -31,7 +32,7 @@ pub(crate) async fn record_long_hold(
     if let Some(held) = held {
         crate::store::_helpers::statement_count::note_hold(held);
     }
-    let long = held.is_some_and(|held| held > WORK_PROGRESS_INTERVAL);
+    let long = held.is_some_and(|held| held > LONG_WRITER_HOLD);
     if !long {
         return Ok(transaction);
     }
@@ -100,7 +101,7 @@ pub(crate) fn record_abandoned_postgres(
 }
 
 fn long_hold(hold: Option<WriterHold>) -> Option<WriterHold> {
-    hold.filter(|hold| hold.taken.elapsed() > WORK_PROGRESS_INTERVAL)
+    hold.filter(|hold| hold.taken.elapsed() > LONG_WRITER_HOLD)
 }
 
 /// When an abandoned hold ends on the database clock: its start there plus how long it held.
