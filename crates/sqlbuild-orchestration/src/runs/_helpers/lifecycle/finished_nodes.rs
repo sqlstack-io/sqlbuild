@@ -4,7 +4,6 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::runs::_helpers::lifecycle::events::append_run_progresses;
-use crate::runs::_helpers::lifecycle::projection::count_nodes;
 use crate::runs::_helpers::lifecycle::publish_change::change_payload;
 use crate::runs::constants::{NODE_PENDING, NODE_RUNNING};
 use crate::runs::models::{NodeAction, RunChange, RunChangeRequest};
@@ -26,7 +25,7 @@ const FINISH_COLUMNS: [(&str, &str); 10] = [
     ("storage_id", "BIGINT"),
 ];
 
-/// Publish `changes`, each a `NodeFinished` of run `run_id`, as `publish_change` publishes each one to a node that queues no retry, such as a group's node or a skipped member's: one event per node, the node rows, and the run's counts. Each node must be pending or running. On SQLite the finishes are a materialized table, so each one's node is looked up by key; inlined, SQLite would rescan every finish for each node.
+/// Publish `changes`, each a `NodeFinished` of run `run_id`, as `publish_change` publishes each one to a node that queues no retry, such as a group's node or a skipped member's: one event per node, and the node rows. Both callers finish the run in this transaction, which publishes its counts and final cursor. Each node must be pending or running. On SQLite the finishes are a materialized table, so each one's node is looked up by key; inlined, SQLite would rescan every finish for each node.
 pub(crate) async fn publish_node_finishes(
     transaction: ControlTransaction,
     run_id: Uuid,
@@ -117,17 +116,6 @@ pub(crate) async fn publish_node_finishes(
             "node change is inconsistent with its current outcome".into(),
         ));
     }
-    let (transaction, counts) = count_nodes(transaction, run_id).await?;
-    let (transaction, _) = query(
-        transaction,
-        "UPDATE sqb_runs SET node_counts_json=$1, last_event_storage_id=$2 WHERE run_id=$3",
-        vec![
-            Parameter::Json(json!(counts)),
-            Parameter::Integer(cursors.iter().copied().max().unwrap_or_default()),
-            Parameter::Id(run_id),
-        ],
-    )
-    .await?;
     Ok(transaction)
 }
 

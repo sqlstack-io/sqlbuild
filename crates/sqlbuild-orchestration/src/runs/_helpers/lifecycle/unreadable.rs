@@ -255,12 +255,12 @@ pub(crate) async fn fail_unreadable_group_page(
          AND status IN ('queued','launched','running','unresponsive') ORDER BY run_id LIMIT $2",
         vec![
             Parameter::Id(group_id),
-            Parameter::Integer(MEMBER_CHANGES_PER_TURN as i64 + 1),
+            Parameter::Integer(MEMBER_CHANGES_PER_TURN as i64),
         ],
     )
     .await?;
-    let more = members.len() > MEMBER_CHANGES_PER_TURN;
-    for member in members.into_iter().take(MEMBER_CHANGES_PER_TURN) {
+    let more = !members.is_empty();
+    for member in members {
         let member_id: Uuid = serde_json::from_value(member["run_id"].clone())
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
         transaction = group_change(
