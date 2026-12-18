@@ -18,9 +18,9 @@ use sqlbuild_discovery::orchestration_files::models::{
     FilePosition, InitialStatus, JobGroupDependencies, JobWorkFile, NamedModule,
     OrchestrationInventory, RunFile, ScheduleSource,
 };
+use sqlbuild_orchestration::declarations::main::definitions::snapshot_definitions::snapshot_definitions;
 use sqlbuild_orchestration::declarations::main::groups::group_dependencies::group_dependencies;
 use sqlbuild_orchestration::declarations::main::groups::group_wait_reasons::group_wait_reasons;
-use sqlbuild_orchestration::declarations::main::definitions::snapshot_definitions::snapshot_definitions;
 use sqlbuild_orchestration::declarations::models::{
     DeclaredAt, Definitions, GroupWaits, JanitorOptions, JobDefinition, JobGroupDefinition,
     JobWork, PoolSlots, ResolvedConcurrency, StartBy, TriggerDeclaration, TriggerDefinition,

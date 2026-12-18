@@ -19,10 +19,10 @@ use crate::api::models::{
 };
 use crate::authorization::models::DefaultRole;
 use crate::declarations::main::jobs::list_person_jobs::list_person_jobs;
-use crate::declarations::main::triggers::list_person_trigger_changes::list_person_trigger_changes;
-use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
 use crate::declarations::main::jobs::read_person_job::read_person_job;
 use crate::declarations::main::jobs::read_person_providers::read_person_providers;
+use crate::declarations::main::triggers::list_person_trigger_changes::list_person_trigger_changes;
+use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
 use crate::declarations::models::{
     JobDetailRecord, JobRecord, PersonTriggerChange, PersonTriggerRecord, ProvidersRead,
 };

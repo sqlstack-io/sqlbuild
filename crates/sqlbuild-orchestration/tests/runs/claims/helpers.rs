@@ -360,11 +360,14 @@ pub(crate) async fn queue_start_by_group(
     )
     .await
     .expect("request group");
-    let trigger =
-        crate::declarations::main::triggers::list_triggers::list_triggers(store, location, "development")
-            .await
-            .expect("triggers")[0]
-            .trigger_id;
+    let trigger = crate::declarations::main::triggers::list_triggers::list_triggers(
+        store,
+        location,
+        "development",
+    )
+    .await
+    .expect("triggers")[0]
+        .trigger_id;
     dagnet_store::store::main::write::write(store, |transaction| async move {
         let due = transaction.now - chrono::TimeDelta::minutes(due_minutes_ago);
         let (mut transaction, rows) = dagnet_store::store::main::query::query(

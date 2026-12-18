@@ -1187,11 +1187,14 @@ pub(crate) async fn trigger_rows_read(
     crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes(store, published.snapshot_id)
         .await
         .expect("decode the snapshot once, as the publication's background decode would");
-    let trigger =
-        crate::declarations::main::triggers::list_triggers::list_triggers(store, location, "development")
-            .await
-            .expect("trigger")[0]
-            .trigger_id;
+    let trigger = crate::declarations::main::triggers::list_triggers::list_triggers(
+        store,
+        location,
+        "development",
+    )
+    .await
+    .expect("trigger")[0]
+        .trigger_id;
     let lease =
         crate::scheduler::tests::contracts::helpers::acquire_lease(store, (Uuid::now_v7(), None))
             .await

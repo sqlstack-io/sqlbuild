@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::declarations::main::groups::group_wait_reasons::group_wait_reasons;
 use crate::declarations::main::definitions::snapshot_definitions::snapshot_definitions;
+use crate::declarations::main::groups::group_wait_reasons::group_wait_reasons;
 use crate::declarations::models::JobDefinition;
 use crate::runs::tests::helpers::snapshot;
 use crate::runs::tests::test_types::{DeclarationCheckTestCase, WaitReasonTestCase};

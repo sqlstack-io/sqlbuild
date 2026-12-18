@@ -5,8 +5,8 @@ use uuid::Uuid;
 use crate::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin, ServerFacts};
 use crate::authorization::main::people::development_person::development_person;
 use crate::declarations::main::{
-    change_trigger::change_trigger, list_triggers::list_triggers,
-    pause_development_triggers::pause_development_triggers,
+    triggers::change_trigger::change_trigger, triggers::list_triggers::list_triggers,
+    triggers::pause_development_triggers::pause_development_triggers,
 };
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest, TriggerStatus};
 use crate::snapshots::main::{

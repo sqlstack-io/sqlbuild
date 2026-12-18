@@ -10,8 +10,8 @@ use crate::control_store::tests::store_helpers::{close_test_store, open_test_sto
 use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::_helpers::operator_change::change_trigger_in;
 use crate::declarations::main::{
-    change_trigger::change_trigger, list_trigger_events::list_trigger_events,
-    list_triggers::list_triggers,
+    triggers::change_trigger::change_trigger, triggers::list_trigger_events::list_trigger_events,
+    triggers::list_triggers::list_triggers,
 };
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
 use crate::scheduler::main::_evaluate_trigger::evaluate_trigger;
