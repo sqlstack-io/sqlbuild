@@ -1108,6 +1108,70 @@ fn given_every_pair_of_node_facts_when_a_worker_finishes_a_retry_of_a_whole_memb
 }
 
 #[test]
+fn given_a_writer_held_past_startup_when_a_worker_starts_then_it_reports_and_keeps_beating() {
+    use crate::runs::main::execution::observe_run::observe_run;
+    use crate::store::main::{begin::begin, commit::commit};
+    use crate::store::models::TransactionMode;
+    use std::time::Duration;
+
+    let test_cases = [ApiContractTestCase {
+        description: "PostgreSQL: start and heartbeat during a writer hold longer than two minutes",
+        backend: Backend::Postgres,
+        expected_status: RunStatus::Running,
+    }];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            let launched = launched_run(store).await;
+            let api = start_api(store).await;
+            let worker = connect_worker(&api.url, &launched.bearer, launched.identity)
+                .expect("worker client");
+            let writer = begin(store, TransactionMode::Write).await.expect("writer");
+            let (started, writer) = tokio::join!(
+                tokio::time::timeout(
+                    Duration::from_secs(10),
+                    start_worker(&worker, &launched.baseline)
+                ),
+                async {
+                    tokio::time::sleep(Duration::from_secs(61)).await;
+                    let active = crate::store::main::refresh_clock::refresh_clock(writer)
+                        .await
+                        .expect("keep the transaction active past the idle limit");
+                    tokio::time::sleep(Duration::from_secs(61)).await;
+                    active
+                },
+            );
+            let state = observe_run(store, launched.identity.0).await.expect("run");
+            commit(writer).await.expect("release writer");
+            assert_eq!(
+                state.status, test_case.expected_status,
+                "{}",
+                test_case.description
+            );
+            assert!(
+                state
+                    .last_heartbeat_at
+                    .is_some_and(|last| state.observed_at - last < chrono::Duration::seconds(20)),
+                "{}",
+                test_case.description
+            );
+            assert!(
+                !started
+                    .expect("start before release")
+                    .expect("session")
+                    .cancel_requested()
+            );
+            launched.holder.abort();
+            stop_api(api).await;
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
 fn given_a_worker_launched_while_its_control_server_restarts_when_it_starts_then_it_waits_for_the_server_and_the_run_starts()
  {
     let test_cases = [
