@@ -1,4 +1,4 @@
 [[allowance]]
 cap = "crates/sqlbuild-python/Cargo.toml"
-lines = 28
+lines = 34
 reason = "Tell post_run a group member another member's failure blocked that its run failed, and keep a post_run error that follows the build's own on the run's record."
