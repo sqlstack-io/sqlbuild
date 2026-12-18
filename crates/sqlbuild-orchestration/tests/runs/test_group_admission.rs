@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::claim_helpers::{slot_counts, succeed};
+use crate::runs::tests::group_finish_helpers::cancel_run;
 use crate::runs::tests::helpers::{one_slot_each, pool_slots, queue, request, snapshot};
 use crate::runs::tests::test_types::{
     AdmissionParent, GroupAdmissionTestCase, GroupChildLimitTestCase, GroupDatabaseFileTestCase,
@@ -910,6 +911,23 @@ fn given_a_large_healthy_project_with_blocked_groups_when_claiming_then_unrelate
                 test_case.description
             );
             succeed(store, &claim).await;
+            let parent = Uuid::from_u128(1000);
+            cancel_run(store, Uuid::new_v5(&parent, b"job_0")).await;
+            tokio::time::timeout(
+                std::time::Duration::from_secs(30),
+                advance_groups(store, &lease, (&limits, scope)),
+            )
+            .await
+            .expect("a settled parent cannot spin while its pool is occupied")
+            .expect("advance after member cancellation");
+            assert!(
+                list_runs(store, scope, 500)
+                    .await
+                    .expect("runs")
+                    .runs
+                    .iter()
+                    .any(|run| run.run_id == parent && run.status.is_terminal())
+            );
             succeed(store, &blocker).await;
             close_test_store(fixture).await;
         });
