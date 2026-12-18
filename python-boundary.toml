@@ -15,7 +15,7 @@
 # leaves also cross intentionally. Native-owned graph walks and model lookups use retained scope
 # data instead of projecting those public containers and immediately reading them back.
 remaining_lines = 0
-native_functions = 883
+native_functions = 884
 
 [[stays]]
 path = "orchestration.py"
