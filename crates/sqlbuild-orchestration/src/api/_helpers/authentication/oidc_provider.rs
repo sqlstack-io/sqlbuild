@@ -2,12 +2,12 @@
 
 use std::time::Duration;
 
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use openidconnect::core::{CoreClient, CoreProviderMetadata};
 use openidconnect::{
     AccessTokenHash, AuthorizationCode, ClientId, ClientSecret, IssuerUrl, OAuth2TokenResponse,
     RedirectUrl, TokenResponse,
 };
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 
 use crate::api::constants::{HTTPS_SCHEME, OIDC_RESPONSE_BYTES};
 use crate::api::main::parse_origin::parse_origin;

@@ -26,7 +26,7 @@ pub(crate) async fn read_audit_events(
     parameters.extend(before.map(Parameter::Integer));
     let (transaction, rows) = query(transaction,
         &format!("SELECT storage_id,event_id,occurred_at,actor,action,granting_role,request_id,ip_address,scope_json,before_json,after_json \
-         FROM sqb_security_audit WHERE {window} ORDER BY storage_id {order} LIMIT $2"),
+         FROM {{prefix}}security_audit WHERE {window} ORDER BY storage_id {order} LIMIT $2"),
         parameters).await?;
     Ok((
         transaction,

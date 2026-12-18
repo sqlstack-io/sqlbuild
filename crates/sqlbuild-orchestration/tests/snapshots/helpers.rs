@@ -3,7 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 
 use crate::control_store::main::open_store::open_store;
 use crate::snapshots::_helpers::preparation::prepare_snapshot;

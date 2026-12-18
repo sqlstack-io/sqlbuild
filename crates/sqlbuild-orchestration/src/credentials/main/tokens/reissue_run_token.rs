@@ -22,7 +22,7 @@ pub async fn reissue_run_token(
     let live;
     (transaction, live) = query(
         transaction,
-        "SELECT token_id FROM sqb_access_tokens WHERE run_id=$1 AND revoked_at IS NULL ORDER BY token_id",
+        "SELECT token_id FROM {prefix}access_tokens WHERE run_id=$1 AND revoked_at IS NULL ORDER BY token_id",
         vec![Parameter::Id(run_id)],
     )
     .await?;

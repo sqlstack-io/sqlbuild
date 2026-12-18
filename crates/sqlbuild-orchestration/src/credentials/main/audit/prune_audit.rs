@@ -28,7 +28,7 @@ pub(crate) async fn prune_audit(
     let cutoff = retention.cutoff(transaction.now);
     let (transaction, rows) = query(
         transaction,
-        "SELECT COUNT(*) AS retained FROM sqb_security_audit WHERE occurred_at<$1",
+        "SELECT COUNT(*) AS retained FROM {prefix}security_audit WHERE occurred_at<$1",
         vec![Parameter::Time(cutoff)],
     )
     .await?;

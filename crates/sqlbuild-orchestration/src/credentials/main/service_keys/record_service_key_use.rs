@@ -25,7 +25,7 @@ pub(crate) async fn record_service_key_use(
     }
     let (transaction, _) = query(
         begin(store, TransactionMode::Write).await?,
-        "UPDATE sqb_service_account_keys SET last_used_at=$1 WHERE key_id=$2 \
+        "UPDATE {prefix}service_account_keys SET last_used_at=$1 WHERE key_id=$2 \
          AND (last_used_at IS NULL OR last_used_at<$3)",
         vec![
             Parameter::Time(now),

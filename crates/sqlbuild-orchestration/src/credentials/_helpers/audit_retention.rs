@@ -21,7 +21,7 @@ pub(crate) async fn prune_audit_batch(
     let acknowledged: String = (0..sinks.len())
         .map(|index| {
             format!(
-                " AND EXISTS (SELECT 1 FROM sqb_security_audit_deliveries d \
+                " AND EXISTS (SELECT 1 FROM {{prefix}}security_audit_deliveries d \
                  WHERE d.sink_id=${} AND d.storage_id=a.storage_id)",
                 index + 4
             )
@@ -36,9 +36,9 @@ pub(crate) async fn prune_audit_batch(
     let (transaction, rows) = query(
         transaction,
         &format!(
-            "SELECT a.storage_id FROM sqb_security_audit a \
+            "SELECT a.storage_id FROM {{prefix}}security_audit a \
              WHERE a.occurred_at<$1 AND a.storage_id>$2 \
-             AND a.storage_id<(SELECT MAX(storage_id) FROM sqb_security_audit){acknowledged} \
+             AND a.storage_id<(SELECT MAX(storage_id) FROM {{prefix}}security_audit){acknowledged} \
              ORDER BY a.storage_id LIMIT $3"
         ),
         parameters,
@@ -55,7 +55,10 @@ pub(crate) async fn prune_audit_batch(
     let mut transaction = transaction;
     if !expired.is_empty() {
         let placeholders = Parameter::placeholders(1..=expired.len());
-        for table in ["sqb_security_audit_deliveries", "sqb_security_audit"] {
+        for table in [
+            "{prefix}security_audit_deliveries",
+            "{prefix}security_audit",
+        ] {
             (transaction, _) = query(
                 transaction,
                 &format!("DELETE FROM {table} WHERE storage_id IN ({placeholders})"),

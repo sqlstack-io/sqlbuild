@@ -1,6 +1,6 @@
 //! The digest that says whether a discover function's result changed.
 
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 
 use crate::discovered_sets::models::DiscoveredResult;
 use crate::snapshots::main::publication::canonical_json_bytes::canonical_json_bytes;

@@ -1,7 +1,7 @@
 //! A snapshot document as it is stored: its content hash and gzip body.
 
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use serde_json::Value;
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 
 use crate::snapshots::_helpers::content::json_bytes;
 use dagnet_store::store::errors::ControlError;

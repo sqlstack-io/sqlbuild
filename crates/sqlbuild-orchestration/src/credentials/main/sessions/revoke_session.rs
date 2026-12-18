@@ -3,9 +3,9 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::changes::models::Change;
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::AuditContext;
+use crate::credentials::models::CredentialChange;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
@@ -27,7 +27,7 @@ pub(crate) async fn revoke_session(
     };
     let (mut transaction, rows) = query(
         transaction,
-        &format!("UPDATE sqb_sessions SET revoked_at=$1 WHERE principal_id=$2 {predicate} AND revoked_at IS NULL RETURNING session_id"),
+        &format!("UPDATE {{prefix}}sessions SET revoked_at=$1 WHERE principal_id=$2 {predicate} AND revoked_at IS NULL RETURNING session_id"),
         parameters,
     )
     .await?;
@@ -48,6 +48,6 @@ pub(crate) async fn revoke_session(
         )
         .await?;
     }
-    transaction.changes.insert(Change::Credentials);
+    transaction.changes.insert(CredentialChange::Credentials);
     Ok((transaction, revoked))
 }

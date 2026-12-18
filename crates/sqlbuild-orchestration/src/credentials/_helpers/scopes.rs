@@ -22,11 +22,11 @@ pub(crate) async fn scope_is_active(
 ) -> Result<(ControlTransaction, bool), ControlError> {
     let (sql, parameters) = match scope {
         CredentialScope::Location { location_id } => (
-            "SELECT location_id FROM sqb_locations WHERE location_id=$1 AND archived_at IS NULL",
+            "SELECT location_id FROM {prefix}locations WHERE location_id=$1 AND archived_at IS NULL",
             vec![Parameter::Id(location_id)],
         ),
         CredentialScope::Run { run_id, claim_id } => (
-            "SELECT run_id FROM sqb_runs WHERE run_id=$1 AND worker_instance=$2",
+            "SELECT run_id FROM {prefix}runs WHERE run_id=$1 AND worker_instance=$2",
             vec![Parameter::Id(run_id), Parameter::Id(claim_id)],
         ),
     };

@@ -23,8 +23,8 @@ pub async fn verify_password(
     let transaction = begin(store, TransactionMode::Read).await?;
     let (transaction, rows) = query(
         transaction,
-        "SELECT credential_id, password_hash FROM sqb_password_credentials c \
-         JOIN sqb_principals p ON p.principal_id=c.principal_id \
+        "SELECT credential_id, password_hash FROM {prefix}password_credentials c \
+         JOIN {prefix}principals p ON p.principal_id=c.principal_id \
          WHERE p.principal_id=$1 AND p.disabled_at IS NULL",
         vec![Parameter::Id(principal_id)],
     )

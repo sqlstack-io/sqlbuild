@@ -5,9 +5,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use reqwest::header;
 use serde_json::{Value, json};
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use sqlx_postgres::{PgConnectOptions, PgPoolOptions};
 use tokio::time::MissedTickBehavior;
 use uuid::Uuid;

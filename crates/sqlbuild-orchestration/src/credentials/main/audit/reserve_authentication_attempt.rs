@@ -33,12 +33,12 @@ pub async fn reserve_authentication_attempt(
     let transaction = begin(store, TransactionMode::Write).await?;
     let now = transaction.now;
     let (transaction, _) = query(transaction,
-        "DELETE FROM sqb_password_login_attempts WHERE attempt_id IN \
-         (SELECT attempt_id FROM sqb_password_login_attempts WHERE attempted_at<$1 ORDER BY attempted_at LIMIT 1000)",
+        "DELETE FROM {prefix}password_login_attempts WHERE attempt_id IN \
+         (SELECT attempt_id FROM {prefix}password_login_attempts WHERE attempted_at<$1 ORDER BY attempted_at LIMIT 1000)",
         vec![Parameter::Time(now - Duration::hours(1))]).await?;
     let (mut transaction, rows) = query(transaction,
-        "SELECT (SELECT COUNT(*) FROM sqb_password_login_attempts WHERE identity_key=$1 AND attempted_at>$3) AS user_count, \
-         (SELECT COUNT(*) FROM sqb_password_login_attempts WHERE peer_address=$2 AND attempted_at>$3) AS peer_count",
+        "SELECT (SELECT COUNT(*) FROM {prefix}password_login_attempts WHERE identity_key=$1 AND attempted_at>$3) AS user_count, \
+         (SELECT COUNT(*) FROM {prefix}password_login_attempts WHERE peer_address=$2 AND attempted_at>$3) AS peer_count",
         vec![Parameter::Text(identity_key.clone()), Parameter::Text(peer.clone()), Parameter::Time(now - Duration::seconds(LOGIN_WINDOW_SECONDS))]).await?;
     let allowed = rows[0]["user_count"]
         .as_u64()
@@ -49,7 +49,7 @@ pub async fn reserve_authentication_attempt(
     let id = Uuid::now_v7();
     if allowed {
         (transaction, _) = query(transaction,
-            "INSERT INTO sqb_password_login_attempts (attempt_id, identity_key, peer_address, attempted_at) VALUES ($1,$2,$3,$4)",
+            "INSERT INTO {prefix}password_login_attempts (attempt_id, identity_key, peer_address, attempted_at) VALUES ($1,$2,$3,$4)",
             vec![Parameter::Id(id), Parameter::Text(identity_key.clone()), Parameter::Text(peer), Parameter::Time(now)]).await?;
     }
     commit(transaction).await?;

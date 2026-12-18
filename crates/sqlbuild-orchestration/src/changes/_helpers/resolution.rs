@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use tokio::sync::broadcast;
 
 use crate::changes::models::{Change, ChangeMessage, ChangeTopic, ChangedScope};

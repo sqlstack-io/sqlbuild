@@ -14,8 +14,8 @@ pub(crate) async fn active_session(
     let now = transaction.now;
     let (transaction, records) = query_records(transaction,
         "SELECT s.session_id,s.principal_id,s.expires_at,s.secret_hash,s.csrf_hash \
-         FROM sqb_sessions s JOIN sqb_principals p ON p.principal_id=s.principal_id \
-         LEFT JOIN sqb_password_credentials c ON c.principal_id=s.principal_id AND c.credential_id=s.credential_id \
+         FROM {prefix}sessions s JOIN {prefix}principals p ON p.principal_id=s.principal_id \
+         LEFT JOIN {prefix}password_credentials c ON c.principal_id=s.principal_id AND c.credential_id=s.credential_id \
          WHERE s.session_id=$1 AND s.revoked_at IS NULL AND s.expires_at>$2 \
          AND p.disabled_at IS NULL AND (s.credential_id IS NULL OR c.credential_id IS NOT NULL)",
         vec![Parameter::Id(id), Parameter::Time(now)]).await?;

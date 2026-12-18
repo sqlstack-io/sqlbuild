@@ -1,14 +1,14 @@
 //! Token mutations compose within the caller's single audited write transaction.
 
 use chrono::{DateTime, SubsecRound, Utc};
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use serde_json::json;
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
-use crate::changes::models::Change;
 use crate::credentials::_helpers::scopes::{scope_is_active, scope_parameters};
 use crate::credentials::_helpers::secrets::new_bearer;
 use crate::credentials::main::audit::append_audit::append_audit;
+use crate::credentials::models::CredentialChange;
 use crate::credentials::models::{AuditContext, CredentialScope, IssuedToken, TokenIdentity};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
@@ -44,7 +44,7 @@ pub(crate) async fn issue(
         Parameter::Time(expires_at),
     ]);
     let (transaction, _) = query(transaction,
-        "INSERT INTO sqb_access_tokens (token_id, secret_hash, location_id, run_id, scope_json, created_at, expires_at) \
+        "INSERT INTO {prefix}access_tokens (token_id, secret_hash, location_id, run_id, scope_json, created_at, expires_at) \
          VALUES ($1,$2,$3,$4,$5,$6,$7)", parameters).await?;
     let identity = TokenIdentity {
         token_id,
@@ -68,7 +68,7 @@ pub(crate) async fn revoke(
 ) -> Result<(ControlTransaction, bool), ControlError> {
     let now = transaction.now;
     let (transaction, rows) = query(transaction,
-        "UPDATE sqb_access_tokens SET revoked_at=$1 WHERE token_id=$2 AND (revoked_at IS NULL OR revoked_at>$1) RETURNING scope_json",
+        "UPDATE {prefix}access_tokens SET revoked_at=$1 WHERE token_id=$2 AND (revoked_at IS NULL OR revoked_at>$1) RETURNING scope_json",
         vec![Parameter::Time(now), Parameter::Id(token_id)]).await?;
     let Some(row) = rows.into_iter().next() else {
         return Ok((transaction, false));
@@ -88,6 +88,6 @@ pub(crate) async fn revoke(
         ),
     )
     .await?;
-    transaction.changes.insert(Change::Credentials);
+    transaction.changes.insert(CredentialChange::Credentials);
     Ok((transaction, true))
 }

@@ -10,8 +10,8 @@ use dagnet_store::store::models::{ControlStore, Parameter};
 pub async fn recorded_name(store: &ControlStore, id: Uuid) -> Result<Option<String>, ControlError> {
     let named: Vec<serde_json::Value> = read_records(
         store,
-        "SELECT name FROM sqb_locations WHERE location_id=$1 \
-         UNION ALL SELECT name FROM sqb_principals WHERE principal_id=$1",
+        "SELECT name FROM {prefix}locations WHERE location_id=$1 \
+         UNION ALL SELECT name FROM {prefix}principals WHERE principal_id=$1",
         vec![Parameter::Id(id)],
     )
     .await?;

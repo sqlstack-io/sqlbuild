@@ -1,8 +1,8 @@
 //! Issue the same bounded, hashed browser credentials after the caller verifies a person.
 
 use chrono::{Duration, SubsecRound};
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use serde_json::json;
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
 use crate::credentials::_helpers::secrets::new_bearer;
@@ -21,10 +21,10 @@ pub(crate) async fn issue_live_session(
     granting_role: &str,
 ) -> Result<(ControlTransaction, Option<(AuditContext, IssuedSession)>), ControlError> {
     let (transaction, rows) = query(transaction,
-        "SELECT p.principal_id FROM sqb_principals p LEFT JOIN sqb_password_credentials c \
+        "SELECT p.principal_id FROM {prefix}principals p LEFT JOIN {prefix}password_credentials c \
          ON c.principal_id=p.principal_id AND c.credential_id=$2 \
          WHERE p.principal_id=$1 AND p.disabled_at IS NULL AND ($2 IS NULL OR c.credential_id IS NOT NULL) \
-         AND NOT EXISTS (SELECT 1 FROM sqb_service_accounts s WHERE s.principal_id=p.principal_id)",
+         AND NOT EXISTS (SELECT 1 FROM {prefix}service_accounts s WHERE s.principal_id=p.principal_id)",
         vec![Parameter::Id(principal_id), Parameter::OptionalId(credential_id)]).await?;
     if rows.is_empty() {
         return Ok((transaction, None));
@@ -46,7 +46,7 @@ pub(crate) async fn issue_session(
 ) -> Result<(ControlTransaction, IssuedSession), ControlError> {
     let (transaction, service) = query(
         transaction,
-        "SELECT principal_id FROM sqb_service_accounts WHERE principal_id=$1",
+        "SELECT principal_id FROM {prefix}service_accounts WHERE principal_id=$1",
         vec![Parameter::Id(principal_id)],
     )
     .await?;
@@ -65,7 +65,7 @@ pub(crate) async fn issue_session(
         expires_at: (now + Duration::seconds(PASSWORD_SESSION_SECONDS)).trunc_subsecs(6),
     };
     let (transaction, _) = query(transaction,
-        "INSERT INTO sqb_sessions (session_id,principal_id,secret_hash,csrf_hash,created_at,expires_at,credential_id) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+        "INSERT INTO {prefix}sessions (session_id,principal_id,secret_hash,csrf_hash,created_at,expires_at,credential_id) VALUES ($1,$2,$3,$4,$5,$6,$7)",
         vec![
             Parameter::Id(session_id),
             Parameter::Id(principal_id),

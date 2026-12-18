@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 
 use crate::snapshots::_helpers::content::{json_bytes, prepare_node};
 use crate::snapshots::constants::SNAPSHOT_DOCUMENT_KINDS;

@@ -18,7 +18,7 @@ pub async fn development_location(
 ) -> Result<Uuid, ControlError> {
     let (transaction, rows) = query(
         begin(store, TransactionMode::Write).await?,
-        "SELECT location_id FROM sqb_development_locations WHERE project_path=$1 AND target=$2",
+        "SELECT location_id FROM {prefix}development_locations WHERE project_path=$1 AND target=$2",
         vec![
             Parameter::Text(project_path.into()),
             Parameter::Text(target.into()),
@@ -40,7 +40,7 @@ pub async fn development_location(
         let rows;
         (transaction, rows) = query(
             transaction,
-            "SELECT 1 AS taken FROM sqb_locations WHERE name=$1",
+            "SELECT 1 AS taken FROM {prefix}locations WHERE name=$1",
             vec![Parameter::Text(name.clone())],
         )
         .await?;
@@ -52,7 +52,7 @@ pub async fn development_location(
     let (transaction, id) = create_location_in(transaction, &name, context).await?;
     let (transaction, _) = query(
         transaction,
-        "INSERT INTO sqb_development_locations (project_path,target,location_id) VALUES ($1,$2,$3)",
+        "INSERT INTO {prefix}development_locations (project_path,target,location_id) VALUES ($1,$2,$3)",
         vec![
             Parameter::Text(project_path.into()),
             Parameter::Text(target.into()),

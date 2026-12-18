@@ -1,7 +1,7 @@
 //! An authenticated browser person approves or rejects one pending CLI login.
 
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use serde_json::json;
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
 use crate::credentials::_helpers::secrets::bearer_id;
@@ -25,7 +25,7 @@ pub(crate) async fn approve_login(
     let transaction = begin(store, TransactionMode::Write).await?;
     let now = transaction.now;
     let (transaction, rows) = query(transaction,
-        "SELECT flow_id FROM sqb_cli_login_flows WHERE flow_id=$1 AND browser_hash=$2 AND expires_at>$3 AND principal_id IS NULL",
+        "SELECT flow_id FROM {prefix}cli_login_flows WHERE flow_id=$1 AND browser_hash=$2 AND expires_at>$3 AND principal_id IS NULL",
         vec![Parameter::Id(id), Parameter::Text(sha256_hex(browser_code.as_bytes())), Parameter::Time(now)]).await?;
     if rows.is_empty() {
         return Ok(false);
@@ -33,7 +33,7 @@ pub(crate) async fn approve_login(
     let (transaction, _) = if approve {
         query(
             transaction,
-            "UPDATE sqb_cli_login_flows SET principal_id=$2,session_id=$3 WHERE flow_id=$1",
+            "UPDATE {prefix}cli_login_flows SET principal_id=$2,session_id=$3 WHERE flow_id=$1",
             vec![
                 Parameter::Id(id),
                 Parameter::Id(principal_id),
@@ -44,7 +44,7 @@ pub(crate) async fn approve_login(
     } else {
         query(
             transaction,
-            "DELETE FROM sqb_cli_login_flows WHERE flow_id=$1",
+            "DELETE FROM {prefix}cli_login_flows WHERE flow_id=$1",
             vec![Parameter::Id(id)],
         )
         .await?

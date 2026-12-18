@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
 use crate::node_states::constants::CHECKS_TAG_DIGEST_CHARS;

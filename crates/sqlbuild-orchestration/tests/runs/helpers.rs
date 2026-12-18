@@ -22,6 +22,7 @@ use crate::runs::types::RunsListing;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::{ConnectionDetails, SnapshotInput, SnapshotNode};
 use chrono::TimeDelta;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -31,7 +32,6 @@ use serde_json::{Value, json};
 use sqlbuild_recall::records::main::artifact_rows::artifact_rows;
 use sqlbuild_recall::records::main::event_object_row::event_object_row;
 use sqlbuild_recall::records::main::output_row::output_row;
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use sqlbuild_recall::records::models::{
     ArtifactInput, OutputChunk, OutputStream, RecallRow, RowEnvelope,
 };

@@ -1,7 +1,7 @@
 //! Atomically consume browser-bound flow state before any identity-provider exchange.
 
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use serde_json::json;
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
 use crate::credentials::_helpers::secrets::secret_matches;
@@ -24,7 +24,7 @@ pub(crate) async fn claim_oidc_flow(
     let now = transaction.now;
     let (transaction, rows) = query(
         transaction,
-        "SELECT flow_id, browser_hash, nonce, pkce_verifier FROM sqb_oidc_login_flows \
+        "SELECT flow_id, browser_hash, nonce, pkce_verifier FROM {prefix}oidc_login_flows \
          WHERE state_hash=$1 AND configuration_id=$2 AND expires_at>$3",
         vec![
             Parameter::Text(sha256_hex(state.as_bytes())),
@@ -44,7 +44,7 @@ pub(crate) async fn claim_oidc_flow(
     }
     let (transaction, _) = query(
         transaction,
-        "DELETE FROM sqb_oidc_login_flows WHERE flow_id=$1",
+        "DELETE FROM {prefix}oidc_login_flows WHERE flow_id=$1",
         vec![Parameter::Id(flow.flow_id)],
     )
     .await?;

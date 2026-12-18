@@ -2,9 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use serde_json::{Value, json};
 use sqlbuild_core::constants::FINGERPRINT_TABLE_NAME;
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
 use crate::warehouse_metadata::_helpers::ingestion::{

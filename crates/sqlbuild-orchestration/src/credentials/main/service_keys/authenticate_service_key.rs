@@ -20,8 +20,8 @@ pub(crate) async fn authenticate_service_key(
     let (transaction, rows) = query(
         begin(store, TransactionMode::Read).await?,
         "SELECT k.key_id, k.principal_id, k.expires_at, k.revoked_at, k.last_used_at, p.disabled_at \
-         FROM sqb_service_account_keys k JOIN sqb_principals p ON p.principal_id=k.principal_id \
-         JOIN sqb_service_accounts s ON s.principal_id=k.principal_id WHERE k.secret_hash=$1",
+         FROM {prefix}service_account_keys k JOIN {prefix}principals p ON p.principal_id=k.principal_id \
+         JOIN {prefix}service_accounts s ON s.principal_id=k.principal_id WHERE k.secret_hash=$1",
         vec![Parameter::Text(key_hash(key))],
     )
     .await?;

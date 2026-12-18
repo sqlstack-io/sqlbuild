@@ -15,7 +15,7 @@ pub async fn location_named(
 ) -> Result<Option<Uuid>, ControlError> {
     let (transaction, rows) = query(
         begin(store, TransactionMode::Read).await?,
-        "SELECT location_id FROM sqb_locations WHERE name=$1 AND archived_at IS NULL",
+        "SELECT location_id FROM {prefix}locations WHERE name=$1 AND archived_at IS NULL",
         vec![Parameter::Text(name.into())],
     )
     .await?;

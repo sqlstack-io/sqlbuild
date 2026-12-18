@@ -3,9 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
 use crate::authorization::models::CurrentSnapshotId;

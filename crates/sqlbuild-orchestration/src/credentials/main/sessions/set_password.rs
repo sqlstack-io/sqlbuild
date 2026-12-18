@@ -29,9 +29,9 @@ pub async fn set_password(
     let transaction = begin(store, TransactionMode::Write).await?;
     let (mut transaction, rows) = query(
         transaction,
-        "SELECT c.credential_id FROM sqb_principals p \
-         LEFT JOIN sqb_password_credentials c ON c.principal_id=p.principal_id \
-         WHERE p.principal_id=$1 AND p.disabled_at IS NULL AND NOT EXISTS (SELECT 1 FROM sqb_service_accounts s WHERE s.principal_id=p.principal_id)",
+        "SELECT c.credential_id FROM {prefix}principals p \
+         LEFT JOIN {prefix}password_credentials c ON c.principal_id=p.principal_id \
+         WHERE p.principal_id=$1 AND p.disabled_at IS NULL AND NOT EXISTS (SELECT 1 FROM {prefix}service_accounts s WHERE s.principal_id=p.principal_id)",
         vec![Parameter::Id(principal_id)],
     )
     .await?;
@@ -45,7 +45,7 @@ pub async fn set_password(
         let sessions;
         (transaction, sessions) = query(
             transaction,
-            "SELECT session_id FROM sqb_sessions WHERE session_id=$1 AND principal_id=$2 \
+            "SELECT session_id FROM {prefix}sessions WHERE session_id=$1 AND principal_id=$2 \
              AND credential_id=$3 AND revoked_at IS NULL AND expires_at>$4",
             vec![
                 Parameter::Id(session_id),

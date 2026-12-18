@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use chrono::{DateTime, NaiveDateTime, TimeDelta, Utc};
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 
 use crate::sensors::_helpers::ticks::facts::record_delivered;
 use crate::sensors::constants::{RECENT_EVENT_PAGES, TIMESTAMP_VALUE_KIND};

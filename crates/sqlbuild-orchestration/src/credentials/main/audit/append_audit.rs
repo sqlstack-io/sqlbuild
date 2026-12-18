@@ -31,7 +31,7 @@ pub(crate) async fn append_audit(
     };
     let (transaction, rows) = query(
         transaction,
-        "SELECT COALESCE(MAX(storage_id),0) AS last_storage_id FROM sqb_security_audit",
+        "SELECT COALESCE(MAX(storage_id),0) AS last_storage_id FROM {prefix}security_audit",
         vec![],
     )
     .await?;
@@ -42,7 +42,7 @@ pub(crate) async fn append_audit(
         .ok_or_else(|| ControlError::Invalid("audit storage order is exhausted".into()))?;
     let now = transaction.now;
     let (transaction, _) = query(transaction,
-        "INSERT INTO sqb_security_audit (event_id, occurred_at, actor, action, granting_role, request_id, ip_address, scope_json, before_json, after_json, storage_id) \
+        "INSERT INTO {prefix}security_audit (event_id, occurred_at, actor, action, granting_role, request_id, ip_address, scope_json, before_json, after_json, storage_id) \
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
         vec![Parameter::Id(event_id), Parameter::Time(now), Parameter::Text(context.actor.clone()),
             Parameter::Text(action.into()), Parameter::Text(context.granting_role.clone()), Parameter::Id(context.request_id),

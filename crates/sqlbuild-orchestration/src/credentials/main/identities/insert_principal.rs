@@ -21,7 +21,7 @@ pub(crate) async fn insert_principal(
     let now = transaction.now;
     let (transaction, _) = query(
         transaction,
-        "INSERT INTO sqb_principals (principal_id, name, created_at) VALUES ($1,$2,$3)",
+        "INSERT INTO {prefix}principals (principal_id, name, created_at) VALUES ($1,$2,$3)",
         vec![
             Parameter::Id(id),
             Parameter::Text(name.into()),

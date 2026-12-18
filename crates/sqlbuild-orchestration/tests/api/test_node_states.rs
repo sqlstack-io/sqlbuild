@@ -32,8 +32,8 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::tls::main::client_builder::client_builder;
 use crate::warehouse_metadata::main::ingest::ingest_fingerprints::ingest_fingerprints;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use dagnet_store::store::errors::ControlError;
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 
 #[test]
 fn given_held_node_states_when_people_revalidate_and_builds_land_then_only_changes_are_pushed_and_snapshots_reset()

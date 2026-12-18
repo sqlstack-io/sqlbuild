@@ -1,6 +1,6 @@
 //! Service account keys: made from 256 random bits, recognised by their prefix, stored only as a hash.
 
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 
 use crate::credentials::constants::{
     MAX_SERVICE_KEY_BYTES, MIN_IMPORTED_KEY_CHARACTERS, SERVICE_KEY_CHARACTERS, SERVICE_KEY_PREFIX,

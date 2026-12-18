@@ -1,7 +1,7 @@
 //! Mirror consumed input versions; rows carry no event identity, so their identity columns derive one.
 
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use serde_json::json;
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
 use crate::warehouse_metadata::_helpers::events::ingest_events;

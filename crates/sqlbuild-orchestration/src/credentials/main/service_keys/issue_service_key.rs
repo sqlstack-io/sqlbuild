@@ -2,10 +2,10 @@
 
 use uuid::Uuid;
 
-use crate::changes::models::Change;
 use crate::credentials::_helpers::service_keys::{
     check_imported_key, key_hash, key_prefix, new_service_key,
 };
+use crate::credentials::models::CredentialChange;
 use crate::credentials::models::{AuditContext, NewServiceKey, ServiceKeyOrigin};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
@@ -27,7 +27,7 @@ pub(crate) async fn issue_service_key(
     let hash = key_hash(&key);
     let (transaction, taken) = query(
         transaction,
-        "SELECT key_id FROM sqb_service_account_keys WHERE secret_hash=$1",
+        "SELECT key_id FROM {prefix}service_account_keys WHERE secret_hash=$1",
         vec![Parameter::Text(hash.clone())],
     )
     .await?;
@@ -40,7 +40,7 @@ pub(crate) async fn issue_service_key(
     let now = transaction.now;
     let (mut transaction, _) = query(
         transaction,
-        "INSERT INTO sqb_service_account_keys (key_id, principal_id, secret_hash, prefix, origin, created_at, created_by) \
+        "INSERT INTO {prefix}service_account_keys (key_id, principal_id, secret_hash, prefix, origin, created_at, created_by) \
          VALUES ($1,$2,$3,$4,$5,$6,$7)",
         vec![
             Parameter::Id(Uuid::now_v7()),
@@ -53,7 +53,7 @@ pub(crate) async fn issue_service_key(
         ],
     )
     .await?;
-    transaction.changes.insert(Change::Credentials);
+    transaction.changes.insert(CredentialChange::Credentials);
     Ok((
         transaction,
         NewServiceKey {

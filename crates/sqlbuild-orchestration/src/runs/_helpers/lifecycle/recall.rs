@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use sqlbuild_recall::records::models::{RecallRow, RecallValue, RowEnvelope};
 use sqlbuild_recall::schema::models::Table;
 use sqlbuild_recall::store::models::InsertOutcome;

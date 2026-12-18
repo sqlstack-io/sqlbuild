@@ -24,7 +24,7 @@ pub(crate) async fn claim_login(
     let now = transaction.now;
     let (transaction, rows) = query(
         transaction,
-        "SELECT client_hash,principal_id,session_id FROM sqb_cli_login_flows WHERE flow_id=$1 AND expires_at>$2",
+        "SELECT client_hash,principal_id,session_id FROM {prefix}cli_login_flows WHERE flow_id=$1 AND expires_at>$2",
         vec![Parameter::Id(id), Parameter::Time(now)],
     )
     .await?;
@@ -47,7 +47,7 @@ pub(crate) async fn claim_login(
     }
     let (transaction, people) = query(
         transaction,
-        "SELECT c.credential_id FROM sqb_principals p LEFT JOIN sqb_password_credentials c \
+        "SELECT c.credential_id FROM {prefix}principals p LEFT JOIN {prefix}password_credentials c \
          ON c.principal_id=p.principal_id WHERE p.principal_id=$1 AND p.disabled_at IS NULL",
         vec![Parameter::Id(principal_id)],
     )
@@ -59,7 +59,7 @@ pub(crate) async fn claim_login(
         .map_err(|error| ControlError::Schema(error.to_string()))?;
     let (transaction, _) = query(
         transaction,
-        "DELETE FROM sqb_cli_login_flows WHERE flow_id=$1",
+        "DELETE FROM {prefix}cli_login_flows WHERE flow_id=$1",
         vec![Parameter::Id(id)],
     )
     .await?;

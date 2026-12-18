@@ -20,7 +20,7 @@ pub(crate) async fn create_location_in(
     let id = Uuid::now_v7();
     let now = transaction.now;
     (transaction, _) = query(transaction,
-        "INSERT INTO sqb_locations (location_id, name, created_by, created_at) VALUES ($1, $2, $3, $4)",
+        "INSERT INTO {prefix}locations (location_id, name, created_by, created_at) VALUES ($1, $2, $3, $4)",
         vec![Parameter::Id(id), Parameter::Text(name.into()), Parameter::Text(context.actor.clone()), Parameter::Time(now)]).await?;
     let transaction = append_audit(
         transaction,

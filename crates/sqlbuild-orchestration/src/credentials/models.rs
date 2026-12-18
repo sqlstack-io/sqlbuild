@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use crate::credentials::constants::DEFAULT_AUDIT_RETENTION_DAYS;
 use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ChangeKey;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -301,4 +302,16 @@ impl std::fmt::Debug for NewServiceKey {
 pub enum PrincipalKind {
     Person,
     Service,
+}
+
+/// What credentials change, as a store change key; it encodes as `"Credentials"`, the key every host's change resolver reads as a credentials change.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub enum CredentialChange {
+    Credentials,
+}
+
+impl From<CredentialChange> for ChangeKey {
+    fn from(change: CredentialChange) -> Self {
+        Self(serde_json::to_string(&change).unwrap_or_default())
+    }
 }

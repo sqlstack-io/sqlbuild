@@ -2,12 +2,12 @@ use crate::records::main::artifact_rows::artifact_rows;
 use crate::records::main::delivery_row::delivery_row;
 use crate::records::main::heartbeat_row::heartbeat_row;
 use crate::records::main::invocation_row::invocation_row;
-use crate::records::main::sha256_hex::sha256_hex;
 use crate::records::models::{ArtifactInput, InvocationContext, OutputStream, RecallValue};
 use crate::store::tests::helpers::{
     NOW, artifact, chunk, chunks, delivered, envelope, event, integer, projected, text, wall_clock,
 };
 use crate::store::tests::test_types::{PayloadTestCase, ProjectionTestCase};
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 
 const BINARY_PIECES: [(OutputStream, &[u8]); 4] = [
     (OutputStream::Stdout, b"line one\n\x00\xff"),

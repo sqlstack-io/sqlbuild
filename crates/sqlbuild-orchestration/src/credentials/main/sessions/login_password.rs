@@ -30,7 +30,7 @@ pub async fn login_password(
         let transaction = begin(store, TransactionMode::Read).await?;
         let (transaction, rows) = query(
             transaction,
-            "SELECT principal_id FROM sqb_principals WHERE name=$1",
+            "SELECT principal_id FROM {prefix}principals WHERE name=$1",
             vec![Parameter::Text(username.into())],
         )
         .await?;

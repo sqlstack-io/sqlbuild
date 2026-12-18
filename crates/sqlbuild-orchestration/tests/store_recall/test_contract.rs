@@ -7,7 +7,7 @@ use crate::store_recall::tests::test_types::RecallTestCase;
 
 use std::time::Duration;
 
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
 use crate::changes::main::subscribe_changes::subscribe_changes;

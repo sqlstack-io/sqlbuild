@@ -30,7 +30,7 @@ pub async fn rotate_token(
     let now = transaction.now;
     let (transaction, rows) = query(
         transaction,
-        "SELECT token_id, scope_json AS scope, expires_at FROM sqb_access_tokens \
+        "SELECT token_id, scope_json AS scope, expires_at FROM {prefix}access_tokens \
          WHERE token_id=$1 AND revoked_at IS NULL AND expires_at>$2",
         vec![Parameter::Id(token_id), Parameter::Time(now)],
     )
@@ -46,7 +46,7 @@ pub async fn rotate_token(
         None => revoke(transaction, context, token_id).await?.0,
         Some(stops_at) => query(
             transaction,
-            "UPDATE sqb_access_tokens SET revoked_at=$1 WHERE token_id=$2 AND revoked_at IS NULL",
+            "UPDATE {prefix}access_tokens SET revoked_at=$1 WHERE token_id=$2 AND revoked_at IS NULL",
             vec![Parameter::Time(stops_at), Parameter::Id(token_id)],
         )
         .await?
