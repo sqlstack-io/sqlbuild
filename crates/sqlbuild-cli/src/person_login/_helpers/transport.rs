@@ -359,7 +359,11 @@ pub(crate) async fn rejection(response: reqwest::Response, action: &str) -> std:
         return std::io::Error::other("CLI session is unavailable or revoked; run sqb login again");
     }
     match response.json::<ApiErrorBody>().await {
-        Ok(body) if status == reqwest::StatusCode::CONFLICT => {
+        // A refusal's text says why, and a permission refusal's names the decision it was audited under.
+        Ok(body)
+            if status == reqwest::StatusCode::CONFLICT
+                || status == reqwest::StatusCode::FORBIDDEN =>
+        {
             std::io::Error::other(format!("{action} refused: {}", body.error))
         }
         Ok(body) => std::io::Error::other(format!(
