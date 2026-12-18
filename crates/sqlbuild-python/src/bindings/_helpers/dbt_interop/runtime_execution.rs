@@ -4,14 +4,13 @@ use crate::bindings::_helpers::dbt_interop::cli::parse_dbt_ls_json_lines;
 use crate::bindings::_helpers::dbt_interop::event_stream::execute_dbt_json_event_stream;
 use crate::bindings::_helpers::dbt_interop::execution::dbt_execution_ls_argv;
 use crate::bindings::_helpers::dbt_interop::runtime_results::{append_missing, result_ids};
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
-use pyo3::types::{PyDict, PyInt, PyString, PyTuple};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
+use pyo3::types::{PyInt, PyString, PyTuple};
+use sqlbuild_core::dbt_events::models::DbtRowPosition;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::build_progress::models::TransientStatusReporter;
 use sqlbuild_python_base::presentation_text::models::PythonCliStyle;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
@@ -43,7 +42,8 @@ fn write(stream: &Bound<'_, PyAny>, text: &str) -> PyResult<()> {
 }
 
 fn expected_total<'py>(
-    arguments: &KeywordArguments<'py>,
+    (runner, options): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (progress_stream, use_color): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     argv: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = argv.py();
@@ -54,24 +54,20 @@ fn expected_total<'py>(
     if ls.is_none() {
         return Ok(py.None().into_bound(py));
     }
-    let status = TransientStatusReporter::new(
-        py,
-        &arguments.value("progress_stream")?,
-        arguments.value("use_color")?.extract::<bool>()?,
-        true,
-    )
-    .and_then(|value| pyo3::Bound::new(py, value))
-    .map(pyo3::Bound::into_any)?;
+    let status =
+        TransientStatusReporter::new(py, progress_stream, use_color.extract::<bool>()?, true)
+            .and_then(|value| pyo3::Bound::new(py, value))
+            .map(pyo3::Bound::into_any)?;
     status.call_method1("start", ("Resolving dbt execution selection...",))?;
     let start = Instant::now();
     let result = call_with(
-        &arguments.value("runner")?.getattr("invoke")?,
+        &runner.getattr("invoke")?,
         &[
             (
                 "argv",
                 py.import("builtins")?.getattr("tuple")?.call1((ls,))?,
             ),
-            ("cwd", arguments.value("options")?.getattr("project_dir")?),
+            ("cwd", options.getattr("project_dir")?),
         ],
     );
     call_with(
@@ -97,8 +93,7 @@ fn expected_total<'py>(
     Ok(PyInt::new(py, nodes.len()?).into_any())
 }
 
-fn progress(arguments: &KeywordArguments<'_>, message: &str) -> PyResult<()> {
-    let callback = arguments.value("on_progress")?;
+fn progress(callback: &Bound<'_, PyAny>, message: &str) -> PyResult<()> {
     if !callback.is_none() {
         callback.call1((message,))?;
     }
@@ -106,19 +101,23 @@ fn progress(arguments: &KeywordArguments<'_>, message: &str) -> PyResult<()> {
 }
 
 /// Execute selected dbt work and backfill results absent from its JSON event stream.
-#[pyfunction]
-#[pyo3(signature = (**options))]
+#[python_entry("execute_dbt_commands", keywords = OPTIONS)]
 pub(crate) fn execute_dbt_commands<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    (runner, options, merged_argv): (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (progress_stream, stdout_stream, use_color): (
+        Bound<'py, PyAny>,
+        Bound<'py, PyAny>,
+        Bound<'py, PyAny>,
+    ),
+    (skip_message, expected_nodes): (Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (on_node_result, on_progress): (Bound<'py, PyAny>, Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyAny>> {
-    let arguments = KeywordArguments::read(py, "execute_dbt_commands", options, OPTIONS)?;
-    let argv = arguments.value("merged_argv")?;
-    let output = arguments.value("progress_stream")?;
-    let style = Bound::new(py, PythonCliStyle::new(&arguments.value("use_color")?)?)
-        .map(Bound::into_any)?;
+    let py: Python<'py> = progress_stream.py();
+    let argv = merged_argv.clone();
+    let output = progress_stream.clone();
+    let style = Bound::new(py, PythonCliStyle::new(&use_color)?).map(Bound::into_any)?;
     if argv.is_none() {
-        let message = arguments.value("skip_message")?;
+        let message = skip_message.clone();
         let message = if message.is_none() {
             PyString::new(py, "Skipping dbt: no dbt work selected.").into_any()
         } else {
@@ -162,7 +161,7 @@ pub(crate) fn execute_dbt_commands<'py>(
                 .extract::<String>()?
         ),
     )?;
-    let expected_nodes = arguments.value("expected_nodes")?;
+    let expected_nodes = expected_nodes.clone();
     let expected: Option<HashSet<String>> = if expected_nodes.is_none() {
         None
     } else {
@@ -171,9 +170,9 @@ pub(crate) fn execute_dbt_commands<'py>(
     let total = if let Some(ids) = &expected {
         PyInt::new(py, ids.len()).into_any()
     } else {
-        expected_total(&arguments, &argv)?
+        expected_total((&runner, &options), (&progress_stream, &use_color), &argv)?
     };
-    let dbt_options = arguments.value("options")?;
+    let dbt_options = options.clone();
     let mut target = native_field(&dbt_options, "target_path")?;
     let project_dir = native_field(&dbt_options, "project_dir")?;
     if target.is_none() && !project_dir.is_none() {
@@ -181,23 +180,13 @@ pub(crate) fn execute_dbt_commands<'py>(
     }
     let (returncode, streamed): (Bound<'py, PyAny>, Bound<'py, PyAny>) =
         execute_dbt_json_event_stream(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("argv", argv),
-                    ("cwd", project_dir),
-                    ("stream", arguments.value("stdout_stream")?),
-                    ("use_color", arguments.value("use_color")?),
-                    ("target_path", target.clone()),
-                    ("display_total", total.clone()),
-                    ("on_node_result", arguments.value("on_node_result")?),
-                ],
-            )?),
-        )
-        .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?
+            (argv.clone(), project_dir, target.clone()),
+            (stdout_stream.clone(), use_color.is_truthy()?, true),
+            (total.clone(), py.None().into_bound(py)),
+            on_node_result.clone(),
+        )?
         .extract()?;
-    progress(&arguments, "Finalizing dbt run...")?;
+    progress(&on_progress, "Finalizing dbt run...")?;
     let streamed_ids = result_ids(&streamed)?;
     let mut filtered: Vec<Bound<'py, PyAny>> = Vec::new();
     for result in streamed.try_iter()? {
@@ -221,46 +210,29 @@ pub(crate) fn execute_dbt_commands<'py>(
     }
     let count = results.len()? - appended.len();
     for (offset, result) in appended.into_iter().enumerate() {
-        let rendered = render_dbt_node_result(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("result", result.clone()),
-                    ("use_color", native_field(&style, "use_color")?),
-                    (
-                        "display_index",
-                        PyInt::new(py, count + offset + 1).into_any(),
-                    ),
-                    (
-                        "display_total",
-                        if total.is_none() {
-                            PyInt::new(py, results.len()?).into_any()
-                        } else {
-                            total.clone()
-                        },
-                    ),
-                ],
-            )?),
-        )
-        .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
-        write(
-            &arguments.value("stdout_stream")?,
-            &rendered.extract::<String>()?,
+        let rendered: String = render_dbt_node_result(
+            &result,
+            DbtRowPosition {
+                display_index: Some(i64::try_from(count + offset + 1)?),
+                display_total: Some(if total.is_none() {
+                    i64::try_from(results.len()?)?
+                } else {
+                    total.extract()?
+                }),
+            },
+            None,
+            native_field(&style, "use_color")?.extract()?,
         )?;
-        let callback = arguments.value("on_node_result")?;
+        write(&stdout_stream, &rendered)?;
+        let callback = on_node_result.clone();
         if !callback.is_none() {
             callback.call1((result,))?;
         }
     }
-    progress(&arguments, "Finalized dbt run.")?;
+    progress(&on_progress, "Finalized dbt run.")?;
     new_record_with(
         py,
         RecordId::DbtCommandExecutionResult,
         &[("returncode", returncode), ("node_results", results)],
     )
-}
-
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(execute_dbt_commands, module)?)
 }

@@ -1,9 +1,10 @@
 //! Digests, project fingerprints and store files of the shared native store, with the GIL released.
 
 use pyo3::exceptions::{PyOSError, PyRuntimeError};
-use pyo3::prelude::{Bound, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAnyMethods, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::sync::PyOnceLock;
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
 use sqlbuild_cache::digest::main::compiled_code_identity::compiled_code_identity as compiled;
 use sqlbuild_cache::digest::main::content_digest::content_digest as digest;
 use sqlbuild_cache::digest::main::digest_files::digest_files as digest_each;
@@ -19,6 +20,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crate::native_host::main::host_entry::host_entry;
+use crate::records::main::registry::add_functions::add_functions;
 use crate::records::main::registry::native_attr::native_attr;
 use crate::records::types::NativeAttr;
 use crate::types::CompilerDetach;
@@ -148,9 +150,14 @@ fn installed_identity(py: Python<'_>) -> PyResult<String> {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(compiled_code_identity, module)?)?;
-    module.add_function(wrap_pyfunction!(content_digest, module)?)?;
-    module.add_function(wrap_pyfunction!(fingerprint_project_files, module)?)?;
-    module.add_function(wrap_pyfunction!(digest_files, module)?)?;
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(compiled_code_identity, module)?,
+            wrap_pyfunction!(content_digest, module)?,
+            wrap_pyfunction!(fingerprint_project_files, module)?,
+            wrap_pyfunction!(digest_files, module)?,
+        ],
+    )?;
     Ok(())
 }

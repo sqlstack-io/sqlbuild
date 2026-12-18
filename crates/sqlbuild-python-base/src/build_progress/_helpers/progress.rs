@@ -3,9 +3,10 @@
 use crate::build_progress::models::NativeProgressProjector;
 
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyMapping, PyString};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::progress::main::machine_output_mode::machine_output_mode as output_mode;
 use sqlbuild_core::progress::models::{OutputModeFacts, ProgressEvent, ProgressPayload};
 use sqlbuild_core::terminal_events::models::TerminalRequest;
@@ -15,6 +16,7 @@ use crate::build_progress::_helpers::transient_lines::shared_transient_line_coor
 use crate::records::main::fields::field::field as native_field;
 use crate::records::main::fields::mapping_get::mapping_get;
 use crate::records::main::fields::mapping_get_or::mapping_get_or;
+use crate::records::main::registry::add_functions::add_functions;
 
 /// The module attribute holding the `ContextVar` of the installed projector.
 const CONTEXT_ATTRIBUTE: &str = "_native_progress_projector_context";
@@ -210,12 +212,21 @@ pub(crate) fn machine_output_mode(args: &Bound<'_, PyAny>) -> PyResult<bool> {
     }))
 }
 
+/// Install this module's context variable, before `register` adds the functions that read it.
+pub(crate) fn install_context(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add(CONTEXT_ATTRIBUTE, context_variable(module.py())?)
+}
+
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    let py: Python<'_> = module.py();
-    module.add(CONTEXT_ATTRIBUTE, context_variable(py)?)?;
     module.add_class::<NativeProgressProjector>()?;
-    module.add_function(wrap_pyfunction!(machine_output_mode, module)?)?;
-    module.add_function(wrap_pyfunction!(current_native_progress_projector, module)?)
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(machine_output_mode, module)?,
+            wrap_pyfunction!(current_native_progress_projector, module)?,
+        ],
+    )?;
+    Ok(())
 }
 
 /// The projector installed for this invocation, when there is one.

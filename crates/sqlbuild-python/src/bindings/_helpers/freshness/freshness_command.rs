@@ -13,11 +13,12 @@ use sqlbuild_core::freshness_text::main::freshness_exit_code::freshness_exit_cod
 use sqlbuild_core::freshness_text::main::freshness_json::freshness_json;
 use sqlbuild_core::freshness_text::main::render_freshness_text::render_freshness_text;
 use sqlbuild_core::freshness_text::models::{FreshnessSourceResult, FreshnessStatus};
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 
 use sqlbuild_host::entries::models::AdapterHost;
 use sqlbuild_orchestration::runs::models::NodeOutcome;
 
-use crate::bindings::_helpers::command_runtime::connection::resolve_project_connection_config;
+use crate::bindings::_helpers::command_runtime::connection::project_connection_config;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
 use sqlbuild_python_base::native_host::main::connection_failure::connection_failure;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
@@ -25,6 +26,7 @@ use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph::build_project_graph;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_output::result_output::main::results::write_execution_json_output::write_execution_json_output;
 use sqlbuild_python_planner::freshness::main::observe_freshness::observe_freshness;
@@ -42,6 +44,7 @@ use sqlbuild_core::constants::SOURCE_FRESHNESS_TABLE_NAME as STATE_TABLE_NAME;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
+use sqlbuild_python_compile::compile_driver::models::CompiledProjectRequest;
 const STALE_REQUIRES_STATE_MESSAGE: &str = "freshness --fail-on-stale requires --state";
 const STALE_REQUIRES_STATE_CODE: &str = "C238";
 
@@ -210,20 +213,11 @@ fn observe(
     names: &[String],
 ) -> PyResult<Vec<FreshnessSourceResult>> {
     let py: Python<'_> = adapter.py();
-    let connection_config: Bound<'_, PyAny> = resolve_project_connection_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered),
-                ("project_dir", project_dir),
-                (
-                    "selected_target",
-                    &native_field(request, "selected_target")?,
-                ),
-                ("cli_vars", &native_field(request, "cli_vars")?),
-            ],
-        )?),
+    let connection_config: Bound<'_, PyAny> = project_connection_config(
+        discovered,
+        (project_dir, &native_field(request, "selected_target")?),
+        (&native_field(request, "cli_vars")?, true),
+        ConnectionRole::Writer,
     )?;
     let connection: Bound<'_, PyAny> = adapter
         .call_method1("connect", (connection_config,))
@@ -303,7 +297,7 @@ pub(crate) fn run_freshness_command<'py>(
     };
     let discovered: Bound<'_, PyAny> = match verified_inputs {
         Some(discovered) => discovered.clone(),
-        None => discover_project_inputs(py, Some(keywords(py, &[("project_dir", &project_dir)])?))?,
+        None => discover_project_inputs(py, &DiscoveryRequest::of(&project_dir)?)?,
     };
     let select: Bound<'_, PyAny> = native_field(request, "select")?;
     let exclude: Bound<'_, PyAny> = native_field(request, "exclude")?;
@@ -315,22 +309,12 @@ pub(crate) fn run_freshness_command<'py>(
     let adapter: Bound<'_, PyAny> = resolve_cli_adapter(&adapter_name, &project_dir)?;
     let graph: Bound<'_, PyAny> = build_project_graph(
         py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", &discovered),
-                ("adapter", &adapter),
-                (
-                    "selected_target",
-                    &native_field(request, "selected_target")?,
-                ),
-                (
-                    "no_sql_validation",
-                    &native_field(request, "no_sql_validation")?,
-                ),
-                ("cli_vars", &native_field(request, "cli_vars")?),
-            ],
-        )?),
+        CompiledProjectRequest {
+            selected_target: native_field(request, "selected_target")?.extract()?,
+            no_sql_validation: native_field(request, "no_sql_validation")?.is_truthy()?,
+            cli_vars: native_field(request, "cli_vars")?.unbind(),
+            ..CompiledProjectRequest::of(&discovered, &adapter)?
+        },
     )?;
     let names: Vec<String> = selected_source_names(&graph, (&select, &exclude))?;
     if let Some(worker) = &worker {

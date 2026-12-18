@@ -1,11 +1,10 @@
 //! `--since` and `--until` as UTC datetimes, parsed with Python's ISO rules.
 
 use pyo3::exceptions::PyValueError;
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyInt};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::cost_command::constants::ISO_DATE_LENGTH;
 use sqlbuild_core::cost_command::errors::CostCommandError;
 use sqlbuild_core::cost_command::main::is_zero_cost_duration::is_zero_cost_duration;
@@ -14,6 +13,7 @@ use crate::bindings::_helpers::cost_command::refusal::cost_error;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 
 const DATETIME_MODULE: &str = "datetime";
@@ -138,6 +138,6 @@ fn parse_cost_since_bound<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(parse_cost_since_bound, module)?)?;
+    add_functions(module, [wrap_pyfunction!(parse_cost_since_bound, module)?])?;
     Ok(())
 }

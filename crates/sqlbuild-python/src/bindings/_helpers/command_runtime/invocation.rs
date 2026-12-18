@@ -2,8 +2,9 @@
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyBool;
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 
-use crate::bindings::_helpers::command_runtime::connection::resolve_project_connection_config;
+use crate::bindings::_helpers::command_runtime::connection::project_connection_config;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -13,6 +14,7 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::discovery::models::SecretPolicy;
 use sqlbuild_python_output::build_progress::models::ConnectionProgressReporter;
@@ -44,18 +46,11 @@ pub(crate) fn resolve_adapter_connection_context<'py>(
         &native_field(discovered, "local_config")?,
     )?;
     let adapter: Bound<'py, PyAny> = resolve_cli_adapter(&adapter_name, project_dir)?;
-    let connection_config: Bound<'py, PyAny> = resolve_project_connection_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("project_dir", project_dir.clone()),
-                ("selected_target", selected_target),
-                ("cli_vars", cli_vars),
-                ("require_connection", boolean(py, require_connection)),
-            ],
-        )?),
+    let connection_config: Bound<'py, PyAny> = project_connection_config(
+        discovered,
+        (project_dir, &selected_target),
+        (&cli_vars, require_connection),
+        ConnectionRole::Writer,
     )?;
     new_record_with(
         py,
@@ -83,16 +78,10 @@ fn invocation_context<'py>(
         Some(discovered) => discovered.clone(),
         None => discover_project_inputs(
             py,
-            Some(keywords(
-                py,
-                &[
-                    ("project_dir", project_dir.clone()),
-                    (
-                        "secret_policy",
-                        pyo3::types::PyString::new(py, SecretPolicy::Defer.name()).into_any(),
-                    ),
-                ],
-            )?),
+            &DiscoveryRequest {
+                secret_policy: SecretPolicy::Defer,
+                ..DiscoveryRequest::of(&project_dir)?
+            },
         )?,
     };
     let adapter_context: Bound<'py, PyAny> = resolve_adapter_connection_context(

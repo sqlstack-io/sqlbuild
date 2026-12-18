@@ -33,7 +33,6 @@ use sqlbuild_analysis::planner_warehouse::main::cursor_query_sql::cursor_query_s
 use sqlbuild_analysis::planner_warehouse::models::{CursorTagRequest, PhysicalCursorQuery};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::native_host::types::Syntax;
@@ -829,16 +828,10 @@ fn eligible_target_maxes<'py>(
         let allowed = text(
             py,
             &maximum_allowed_start(
-                py,
-                Some(keywords(
-                    py,
-                    &[
-                        ("discovered_value", render(target_max)?),
-                        ("cursor_grain", info.effective_grain.clone()),
-                        ("invocation_time", invocation_time.clone()),
-                        ("max_ahead", native_field(config, "max_ahead")?),
-                    ],
-                )?),
+                &render(target_max)?,
+                &info.effective_grain,
+                invocation_time,
+                &native_field(config, "max_ahead")?,
             )?,
         );
         let horizon = parse(py, &allowed, CURSOR_TYPE_TIMESTAMP)?;

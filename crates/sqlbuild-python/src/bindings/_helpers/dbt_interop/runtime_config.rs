@@ -1,11 +1,10 @@
 //! `sqb dbt` execution flags, routed dbt config overrides, vars, plan options and the adapter.
 
 use pyo3::exceptions::PySystemExit;
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyString, PyTuple};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
 use sqlbuild_cli::argv::main::parse_dbt_execution_arguments::parse_dbt_execution_arguments;
 use sqlbuild_cli::argv::models::{ArgvSettings, DbtExecutionFailure, DbtExecutionOutcome, Stream};
 use sqlbuild_core::dbt_cli::errors::DbtCliError;
@@ -16,10 +15,10 @@ use sqlbuild_host::entries::models::AdapterHost;
 use crate::bindings::_helpers::dbt_interop::cli::resolve_dbt_config;
 use crate::bindings::_helpers::dbt_interop::cli::{raised, resolved_path};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 
@@ -282,17 +281,9 @@ pub(crate) fn plan_options<'py>(
     let local_config: Bound<'py, PyAny> =
         native_field(discovered_inputs, "local_config")?.getattr("dbt")?;
     let resolved: Bound<'py, PyAny> = resolve_dbt_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("project_root", project_dir.clone()),
-                ("config", project_config.clone()),
-                ("local_config", local_config.clone()),
-                ("overrides", config_overrides(py, args)?),
-                ("require_project_dir", flag(py, true)),
-            ],
-        )?),
+        project_dir,
+        (&project_config, &local_config, &config_overrides(py, args)?),
+        true,
     )?;
     let values: Bound<'py, PyDict> = vars_mapping(&project_config, &local_config, args)?;
     let vars: Bound<'py, PyAny> = if values.is_empty() {
@@ -382,6 +373,12 @@ pub(crate) fn interop_adapter<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(parse_dbt_execution_args, module)?)?;
-    module.add_function(wrap_pyfunction!(resolve_dbt_vars_mapping, module)?)
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(parse_dbt_execution_args, module)?,
+            wrap_pyfunction!(resolve_dbt_vars_mapping, module)?,
+        ],
+    )?;
+    Ok(())
 }

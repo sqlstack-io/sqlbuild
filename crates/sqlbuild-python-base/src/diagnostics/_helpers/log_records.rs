@@ -1,11 +1,12 @@
 //! Structured diagnostic record fields, destination routing and compute log retention.
 
 use pyo3::exceptions::PyException;
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{
     PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyString, PyStringMethods, PyTuple,
 };
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::diagnostic_routing::constants::{
     DIAGNOSTIC_PRODUCER, DIAGNOSTIC_SOURCE, FIELD_PREFIX, FORMATTER_RECORD_FIELDS, IDENTITY_FIELDS,
     INVOCATION_ID_FIELD, LOGGER_PREFIX, LOGGER_ROOT_NAME, REDACTED_SQL_LOG_MESSAGE, SAFE_FIELDS,
@@ -31,6 +32,7 @@ use crate::diagnostics::_helpers::redaction::redacted_value;
 use crate::native_host::main::host_entry::host_entry;
 use crate::records::main::fields::field::field as native_field;
 use crate::records::main::fields::mapping_items::mapping_items;
+use crate::records::main::registry::add_functions::add_functions;
 
 const PRIVATE_SQL_MARKER: ExecutorHost = ExecutorHost::SqlPrivateRecordMarker;
 
@@ -421,9 +423,15 @@ fn compute_diagnostic_log_fields<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(sql_log_record, module)?)?;
-    module.add_function(wrap_pyfunction!(debug_event_record_fields, module)?)?;
-    module.add_function(wrap_pyfunction!(route_diagnostic_log_record, module)?)?;
-    module.add_function(wrap_pyfunction!(safe_diagnostic_extra_fields, module)?)?;
-    module.add_function(wrap_pyfunction!(compute_diagnostic_log_fields, module)?)
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(sql_log_record, module)?,
+            wrap_pyfunction!(debug_event_record_fields, module)?,
+            wrap_pyfunction!(route_diagnostic_log_record, module)?,
+            wrap_pyfunction!(safe_diagnostic_extra_fields, module)?,
+            wrap_pyfunction!(compute_diagnostic_log_fields, module)?,
+        ],
+    )?;
+    Ok(())
 }

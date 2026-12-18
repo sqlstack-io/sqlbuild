@@ -4,50 +4,23 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::pyfunction;
-use pyo3::types::PyDict;
 use sqlbuild_rules::custom_rule_cache::main::custom_rule_cache_text::custom_rule_cache_text;
 use sqlbuild_rules::custom_rule_cache::main::lookup_custom_rule_cache::lookup_custom_rule_cache;
 use sqlbuild_rules::custom_rule_cache::main::ordered_custom_findings::ordered_custom_findings;
 use sqlbuild_rules::custom_rule_cache::main::parse_custom_rule_cache::parse_custom_rule_cache;
 use sqlbuild_rules::custom_rule_cache::main::pending_readsets::pending_readsets;
-use sqlbuild_rules::custom_rule_cache::main::rule_identity::rule_identity;
 use sqlbuild_rules::custom_rule_cache::main::rule_subjects::rule_subjects;
 use sqlbuild_rules::custom_rule_cache::main::store_custom_results::store_custom_results;
 use sqlbuild_rules::custom_rule_cache::main::validate_custom_findings::validate_custom_findings;
 use sqlbuild_rules::custom_rule_cache::models::{
-    CustomCacheLookup, CustomEvaluation, CustomRule, ModelSubjectInput, RuleIdentityInput,
-    SubjectsInput,
+    CustomCacheLookup, CustomEvaluation, CustomRule, ModelSubjectInput, SubjectsInput,
 };
 use sqlbuild_rules::custom_rule_cache::types::{ReadSet, StoredRules, SubjectResults};
 
 use crate::rules::_helpers::checking::findings::FindingClasses;
 use crate::rules::_helpers::checking::findings::invalid_finding;
-use sqlbuild_python_base::boundary::models::Request;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::types::ErrorId;
-use sqlbuild_python_project::compiled_project::main::plain_value::plain_value;
-
-/// One custom rule's cache identity from its metadata, source fingerprint and settings.
-#[pyfunction]
-#[pyo3(signature = (**request))]
-pub(crate) fn custom_rule_identity(request: Option<&Bound<'_, PyDict>>) -> PyResult<String> {
-    let request = Request::new("custom_rule_identity", request)?;
-    Ok(rule_identity(&RuleIdentityInput {
-        code_identity: request.get("code_identity")?.extract()?,
-        runtime_version: request.get("runtime_version")?.extract()?,
-        code: request.get("code")?.extract()?,
-        family: request.get("family")?.extract()?,
-        slug: request.get("slug")?.extract()?,
-        message: request.get("message")?.extract()?,
-        remediation: request.get("remediation")?.extract()?,
-        subject: request.get("subject")?.extract()?,
-        implementation_fingerprint: request.get("implementation_fingerprint")?.extract()?,
-        config_json: plain_value(&request.get("config")?)?.to_string(),
-        dialect: request.get("dialect")?.extract()?,
-        project_dir: request.get("project_dir")?.extract()?,
-    }))
-}
 
 fn rules_error(py: Python<'_>, message: String) -> PyResult<pyo3::PyErr> {
     let class: Bound<'_, PyAny> = error_class(py, ErrorId::Rules)?;
