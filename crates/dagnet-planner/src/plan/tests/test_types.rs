@@ -23,3 +23,9 @@ pub(crate) struct InvalidationTestCase {
     pub(crate) changed: &'static [usize],
     pub(crate) expected_invalidated: Vec<bool>,
 }
+
+pub(crate) struct OrderTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) upstream: &'static [(&'static str, &'static [&'static str])],
+    pub(crate) expected_order: Result<Vec<&'static str>, Vec<&'static str>>,
+}

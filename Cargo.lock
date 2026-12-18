@@ -1475,6 +1475,9 @@ dependencies = [
 [[package]]
 name = "dagnet-planner"
 version = "0.0.0"
+dependencies = [
+ "dagnet-discovery",
+]
 
 [[package]]
 name = "dagnet-process"
