@@ -1,12 +1,15 @@
 use sqlbuild_core::cli_text::models::CliStyle;
 
+use crate::lineage_command::main::group_lineage_target::group_lineage_target;
 use crate::lineage_command::main::lineage_stdout::lineage_stdout;
 use crate::lineage_command::main::normalize_lineage_target::normalize_lineage_target;
 use crate::lineage_command::main::render_lineage_graph::render_lineage_graph;
 use crate::lineage_command::main::select_target_lineage::select_target_lineage;
-use crate::lineage_command::models::{LineageIndex, LineageKey};
+use crate::lineage_command::models::{GroupLineageTarget, LineageIndex, LineageKey};
 use crate::lineage_command::tests::helpers::orders_index;
-use crate::lineage_command::tests::test_types::{ResolveTargetTestCase, TargetLineageTestCase};
+use crate::lineage_command::tests::test_types::{
+    GroupTargetTestCase, ResolveTargetTestCase, TargetLineageTestCase,
+};
 
 #[test]
 fn given_targets_when_selecting_lineage_then_stdout_matches() {
@@ -126,6 +129,74 @@ fn given_prefixed_target_when_normalizing_then_kind_must_match() {
         assert_eq!(
             normalize_lineage_target(test_case.target, &lookup).map_err(|error| error.code),
             test_case.expected_name.map(str::to_owned),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_job_targets_when_reading_the_group_then_group_and_member_match() {
+    let group = |group: &str, member: Option<&str>| GroupLineageTarget::Group {
+        group: group.to_owned(),
+        member: member.map(str::to_owned),
+    };
+    let test_cases = [
+        GroupTargetTestCase {
+            description: "a job_group: target shows every member",
+            targets: &["job_group:nightly"],
+            within: None,
+            expected_output: Ok(Some(group("nightly", None))),
+        },
+        GroupTargetTestCase {
+            description: "--within narrows the group to one job: member",
+            targets: &["job:orders"],
+            within: Some("job_group:nightly"),
+            expected_output: Ok(Some(group("nightly", Some("orders")))),
+        },
+        GroupTargetTestCase {
+            description: "a lone job: target is checked against group names",
+            targets: &["job:nightly"],
+            within: None,
+            expected_output: Ok(Some(GroupLineageTarget::Job("nightly".to_owned()))),
+        },
+        GroupTargetTestCase {
+            description: "a job_group: prefix is not read as job:",
+            targets: &["job_groups:nightly"],
+            within: None,
+            expected_output: Ok(None),
+        },
+        GroupTargetTestCase {
+            description: "relation targets stay relation lineage",
+            targets: &["fact_orders", "job:orders"],
+            within: None,
+            expected_output: Ok(None),
+        },
+        GroupTargetTestCase {
+            description: "--within needs a job_group:",
+            targets: &["job:orders"],
+            within: Some("nightly"),
+            expected_output: Err("C306"),
+        },
+        GroupTargetTestCase {
+            description: "--within needs a job: member target",
+            targets: &["model:orders"],
+            within: Some("job_group:nightly"),
+            expected_output: Err("C307"),
+        },
+        GroupTargetTestCase {
+            description: "a job_group: target is shown on its own",
+            targets: &["fact_orders", "job_group:nightly"],
+            within: None,
+            expected_output: Err("C308"),
+        },
+    ];
+
+    for test_case in test_cases {
+        let targets: Vec<String> = test_case.targets.iter().map(|t| (*t).to_owned()).collect();
+        assert_eq!(
+            group_lineage_target(&targets, test_case.within).map_err(|error| error.code),
+            test_case.expected_output,
             "{}",
             test_case.description
         );

@@ -44,6 +44,8 @@ fix an overlap, give each node one job-selecting tag, add the node to the other 
 A member job waits for another member when it reads a node that member builds, directly or through
 unselected nodes (such as a source between a loader job and models). It waits only for the nearest
 upstream member(s). Dependency cycles between members fail `sqb compile` with `D017`.
+`sqb lineage job_group:<group>` lists what each member waits for and why, offline; see
+[sqb lineage](../../cli/lineage.md#job-group-lineage).
 
 In a scheduled or triggered group run, each member runs as its own build, so members can differ
 on node-scoped settings such as `warehouse`. All members declared together on a target must agree on `vars` and `changed`

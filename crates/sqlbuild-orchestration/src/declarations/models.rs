@@ -629,6 +629,9 @@ pub struct JobMember {
     pub not_before: Option<StartBy>,
     /// Members upstream of it by lineage that it does not wait for, by `wait_for = { exclude }`; `reasons` names their links too.
     pub not_waited_for: BTreeSet<String>,
+    /// What it does when a member it waits for fails; `None` for the default, `partial`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_failure: Option<DependencyFailure>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -918,4 +921,36 @@ pub struct ShownVariable {
     /// Absent for a reader without view.sql on every current node of the target.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<serde_json::Value>,
+}
+
+/// A member another group member waits for or feeds, and each node path linking them, upstream first.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct MemberLink {
+    pub job: String,
+    pub via: Vec<Vec<String>>,
+}
+
+/// A member another waits for only through `through`, a member it waits for directly.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct IndirectWait {
+    pub job: String,
+    pub through: String,
+}
+
+/// What one job group member waits for, directly and through others, and the members waiting for it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct MemberLineage {
+    pub job: String,
+    pub waits_for: Vec<MemberLink>,
+    pub indirectly_waits_for: Vec<IndirectWait>,
+    pub feeds: Vec<MemberLink>,
+    /// Members upstream by lineage that `wait_for = { exclude }` keeps it from waiting for.
+    pub not_waited_for: Vec<MemberLink>,
+}
+
+/// A job group's members in run order, each with its waits and the members it feeds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct GroupLineage {
+    pub group: String,
+    pub members: Vec<MemberLineage>,
 }

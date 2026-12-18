@@ -19,7 +19,8 @@
 	import Button from '$lib/components/ui/button/button.svelte';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
-	import { memberReach } from '$lib/lineage/member-graph';
+	import { memberReach, waitLinks } from '$lib/lineage/member-graph';
+	import MemberLineage from '$lib/components/lineage/member-lineage.svelte';
 	import { latestAttempts } from './utils/members';
 
 	// A group run's job in the right-hand panel: how it went in this run (its nodes as a bar, what builds
@@ -100,6 +101,18 @@
 	const versionTitle = (generation: number | null) => {
 		const at = view.publishedAt(generation);
 		return generation === null ? '' : `Project version ${generation}${at ? `, published ${formatStamp(at)}` : ''}`;
+	};
+	// The group's members, for what this job waits for and feeds; null outside a group run or while being read.
+	const groupKey = $derived(view.detail?.run.jobKey ?? null);
+	const groupJob = createResource((client, scope) => (groupKey ? client.getJob(scope, groupKey) : Promise.resolve(null)), ['jobs', 'snapshot']);
+	const groupMembers = $derived(groupJob.data?.groupMembers ?? null);
+	const memberDef = $derived(groupMembers?.find((m) => m.jobKey === jobKey) ?? null);
+	const memberLinks = $derived(groupMembers ? waitLinks(groupMembers, new Map(), []) : new Map());
+	const memberStatus = $derived(new Map(latestAttempts(view.detail?.children ?? []).flatMap((r) => (r.jobKey ? [[r.jobKey, r.status] as const] : []))));
+	const ON_FAILURE: Record<'partial' | 'skip' | 'run', string> = {
+		partial: 'builds what it still can when a job it waits for fails',
+		skip: 'skips its nodes when a job it waits for fails',
+		run: 'runs every node even when a job it waits for fails'
 	};
 	const thisTook = $derived(run?.startedAt ? (ms(run.endedAt) ?? app.now) - Date.parse(run.startedAt) : null);
 
@@ -289,6 +302,16 @@
 		</div>
 		<div class="counts">{countsText(job.counts, view.active) || `${job.counts.total} nodes`}</div>
 	</InspectorSection>
+	{#if groupMembers && memberDef}
+		<InspectorSection title="In the group">
+			<MemberLineage {jobKey} members={groupMembers} links={memberLinks} status={(k) => memberStatus.get(k) ?? null} />
+			<dl class="settings" data-testid="job-member-settings">
+				<div><dt>on_failure</dt><dd>{memberDef.onFailure ?? 'partial'} <span class="faint">· {ON_FAILURE[memberDef.onFailure ?? 'partial']}</span></dd></div>
+				{#if memberDef.notWaitedFor?.length}<div><dt>wait_for</dt><dd>exclude {memberDef.notWaitedFor.join(', ')}</dd></div>{/if}
+				{#if memberDef.startBy}<div><dt>start_by</dt><dd>{memberDef.startBy.time} {memberDef.startBy.timezone} <span class="faint">· in runs a schedule or sensor starts</span></dd></div>{/if}
+			</dl>
+		</InspectorSection>
+	{/if}
 	{#if attempts.length > 1}
 		<InspectorSection title="Attempts">
 			<ul class="attempts" data-testid="job-attempts">
@@ -539,6 +562,23 @@
 	}
 	.chain .from {
 		font-family: var(--font-mono);
+	}
+	.settings {
+		margin-top: 12px;
+		padding-top: 10px;
+		border-top: 1px solid var(--border);
+		font-size: 12.5px;
+	}
+	.settings div {
+		display: flex;
+		gap: 8px;
+		padding: 2px 0;
+	}
+	.settings dt {
+		flex: none;
+		width: 88px;
+		font-family: var(--font-mono);
+		color: var(--muted-foreground);
 	}
 	.faint {
 		color: var(--sb-text-faint);

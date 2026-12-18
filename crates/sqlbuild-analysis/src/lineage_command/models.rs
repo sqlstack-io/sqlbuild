@@ -111,6 +111,18 @@ pub struct LineageRequestShape {
     pub exclude: Vec<String>,
 }
 
+/// A lineage request about a job group rather than relations.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GroupLineageTarget {
+    /// `job_group:<group>`, or `job:<member> --within job_group:<group>` for one member.
+    Group {
+        group: String,
+        member: Option<String>,
+    },
+    /// A lone `job:<name>` target, which names a group by mistake when a group has that name.
+    Job(String),
+}
+
 /// Rendered lineage before printing: JSON stays a value so semantic uses can join it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum LineageRendering {

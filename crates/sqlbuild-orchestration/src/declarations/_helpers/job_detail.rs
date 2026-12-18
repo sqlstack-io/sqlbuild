@@ -58,6 +58,7 @@ pub(crate) fn members_in_order(group: &JobGroupDefinition) -> Vec<JobMember> {
                 start_by: group.start_by.get(name).cloned(),
                 not_before: group.not_before.get(name).cloned(),
                 not_waited_for: group.not_waited_for.get(name).cloned().unwrap_or_default(),
+                on_failure: group.dependency_failure.get(name).copied(),
             });
         }
     }

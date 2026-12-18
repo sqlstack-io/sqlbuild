@@ -3600,6 +3600,7 @@ module_layers = [
     "janitor=commands",
     "lifecycle_events=registry",
     "lineage=compile",
+    "lineage/group_lineage=commands",
     "lineage/lineage_command=commands",
     "load=commands",
     "location_command=commands",

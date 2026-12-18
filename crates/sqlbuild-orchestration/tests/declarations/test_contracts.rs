@@ -11,3 +11,6 @@ pub(crate) mod test_types;
 
 #[path = "test_group_dependencies.rs"]
 mod test_group_dependencies;
+
+#[path = "test_group_lineage.rs"]
+mod test_group_lineage;

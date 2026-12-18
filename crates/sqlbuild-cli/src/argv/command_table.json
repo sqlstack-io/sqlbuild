@@ -6865,7 +6865,7 @@
         "dest": "lineage_targets",
         "nargs": "*",
         "default": [],
-        "help": "models, sources or seeds (optionally kind-prefixed, e.g. model:orders), or one model.column",
+        "help": "models, sources or seeds (optionally kind-prefixed, e.g. model:orders), one model.column, or one job_group:<group>",
         "metavar": "target",
         "group": 0
        },
@@ -6919,6 +6919,16 @@
         "const": true,
         "default": false,
         "help": "include direct filter, join, grouping, window, and ordering column uses",
+        "group": 1
+       },
+       {
+        "kind": "store",
+        "options": [
+         "--within"
+        ],
+        "dest": "lineage_within",
+        "help": "with a job:<member> target, the job_group:<group> whose waits to show",
+        "metavar": "job_group:GROUP",
         "group": 1
        },
        {
