@@ -62,7 +62,7 @@ pub(crate) fn text<'a>(row: &'a RecallRow, name: &str) -> Result<&'a str, Contro
     }
 }
 
-/// Insert new Recall events in one statement however many there are, as `write_row` stores each, and return each one's storage ID by event ID. An event the store already holds is left out of the answer.
+/// Insert new Recall events in one statement, omitting columns that default to NULL and are NULL throughout. Return storage IDs by event ID for new events only.
 pub(crate) async fn write_events(
     transaction: ControlTransaction,
     rows: &[RecallRow],
@@ -72,8 +72,6 @@ pub(crate) async fn write_events(
     if stored.is_empty() {
         return Ok((transaction, BTreeMap::new()));
     }
-    // Recall promotes many optional fields. A column absent or NULL throughout the
-    // batch already defaults to NULL, so neither store needs to extract it per row.
     let populated: HashSet<&str> = stored
         .iter()
         .flat_map(|row| &row.values)
