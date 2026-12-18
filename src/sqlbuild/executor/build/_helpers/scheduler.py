@@ -60,9 +60,9 @@ from sqlbuild.executor.python_nodes.constants import (
     ABANDONED_STEPS_NOTICE,
     CANCEL_GRACE_SECONDS,
     CANCEL_REPEAT_SECONDS,
-    STEP_SETTLE_SECONDS,
 )
 from sqlbuild.executor.python_nodes.exceptions import StepCancelled
+from sqlbuild.executor.python_nodes.main._callbacks_deadline import callbacks_deadline
 from sqlbuild.executor.python_nodes.models import PythonNodeExecutionResult
 from sqlbuild.executor.run.main._execute import (
     execute_custom_entry,
@@ -430,7 +430,7 @@ def settle_python_steps(
     deadline: float = started + CANCEL_GRACE_SECONDS
     while _running_python_steps(in_flight):
         cancel_running_statements()
-        deadline = max(deadline, _callbacks_deadline(_running_python_steps(in_flight)))
+        deadline = max(deadline, callbacks_deadline(_running_python_steps(in_flight)))
         if time.monotonic() >= deadline:
             break
         try:
@@ -477,19 +477,6 @@ def completion_wait_seconds(
     if deadline is not None and _running_python_steps(in_flight):
         waits.append(deadline.remaining_seconds)
     return min(waits, default=None)
-
-
-def _callbacks_deadline(steps: tuple[str, ...]) -> float:
-    """When the steps' started cancel callbacks run out of grace; never if none did."""
-
-    ends: list[float] = [
-        end
-        for step in steps
-        if (scope := running_step(node=step)) is not None
-        and scope.ran_callbacks
-        and (end := scope.deadline()) is not None
-    ]
-    return max(ends) + STEP_SETTLE_SECONDS if ends else float("-inf")
 
 
 def _stopping_note(step: str) -> str | None:

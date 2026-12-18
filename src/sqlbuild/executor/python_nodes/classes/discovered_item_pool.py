@@ -21,9 +21,9 @@ from sqlbuild.executor.python_nodes.constants import (
     ABANDONED_STEPS_NOTICE,
     CANCEL_GRACE_SECONDS,
     CANCEL_REPEAT_SECONDS,
-    STEP_SETTLE_SECONDS,
 )
 from sqlbuild.executor.python_nodes.exceptions import StepCancelled
+from sqlbuild.executor.python_nodes.main._callbacks_deadline import callbacks_deadline
 from sqlbuild.executor.python_nodes.main._raise_if_stopped import raise_if_stopped
 from sqlbuild.executor.python_nodes.main._ready import run_ready_python_node
 from sqlbuild.executor.python_nodes.main._wait_for_ended import wait_for_ended
@@ -39,7 +39,6 @@ from sqlbuild.executor.python_nodes.types import ExecutablePythonNode
 from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
     cancel_running_statements,
 )
-from sqlbuild.runtime.execution_limits.main.running_step import running_step
 
 
 class DiscoveredItemPool:
@@ -216,14 +215,7 @@ class DiscoveredItemPool:
     def _callbacks_deadline(self) -> float:
         """When the running steps' started cancel callbacks run out of grace; never if none did."""
 
-        ends: list[float] = [
-            end
-            for item in self._running.values()
-            if (scope := running_step(node=item.node.name)) is not None
-            and scope.ran_callbacks
-            and (end := scope.deadline()) is not None
-        ]
-        return max(ends) + STEP_SETTLE_SECONDS if ends else float("-inf")
+        return callbacks_deadline(item.node.name for item in self._running.values())
 
     def _report_until(self, deadline: float) -> None:
         """Report each item as it ends, those already done at `deadline` too, then the rest."""
