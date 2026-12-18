@@ -30,6 +30,7 @@ use crate::runs::tests::retry_helpers::{
 };
 use crate::runs::tests::test_types::{
     GroupMemberRetryTestCase, GroupRetrySweepTestCase, MemberRetryBudgetTestCase,
+    RetryWriterCostTestCase,
 };
 use crate::runs::types::RunsListing;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -722,4 +723,32 @@ fn given_a_member_with_one_retry_in_a_group_run_when_it_fails_once_then_only_its
         });
     }
     assert_eq!(completed, 6, "both backends run");
+}
+
+#[test]
+fn given_many_failed_members_when_retrying_the_seed_then_retry_writer_cost_is_bounded() {
+    use crate::runs::tests::cost_budget_helpers::retry_writer_cost;
+
+    let test_cases = [RetryWriterCostTestCase {
+        description: "PostgreSQL, skipped and active members share the failed seed",
+        members: (10, 64),
+        expected_max_statements: 50,
+        expected_max_hold: std::time::Duration::from_secs(2),
+    }];
+    for test_case in test_cases {
+        let (small, large) = run(async {
+            (
+                Box::pin(retry_writer_cost(test_case.members.0)).await,
+                Box::pin(retry_writer_cost(test_case.members.1)).await,
+            )
+        });
+        eprintln!("{}: {small:?} vs {large:?}", test_case.description);
+        assert!(
+            large.0 == small.0
+                && large.0 <= test_case.expected_max_statements
+                && large.1.max(small.1) <= test_case.expected_max_hold,
+            "{}: writer statements and hold: {small:?} vs {large:?}",
+            test_case.description
+        );
+    }
 }

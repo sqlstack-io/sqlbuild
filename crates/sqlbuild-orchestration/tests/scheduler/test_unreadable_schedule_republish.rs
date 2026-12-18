@@ -16,7 +16,7 @@ use crate::scheduler::tests::contracts::helpers::{
     operator, scheduler_cycle, skipped_triggers, upgrade_snapshot,
 };
 use crate::scheduler::tests::contracts::test_types::{
-    CoveredTickTestCase, UnreadableScheduleRepublishTestCase,
+    CalendarBatchTestCase, CoveredTickTestCase, UnreadableScheduleRepublishTestCase,
 };
 use crate::scheduler::tests::contracts::ticks::helpers::calendar_text;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -176,6 +176,64 @@ fn given_a_schedule_an_earlier_release_stored_unreadable_when_its_location_publi
                     test_case.expected_problems.clone(),
                 ),
                 "{}: the operator status and cursor survive the republish, and only dropped calendar times are reported",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_twenty_unreadable_calendars_when_republished_then_each_drop_is_reported_once() {
+    let mut reports: Vec<String> = (0..20)
+        .map(|index| format!("orders_{index}: {}", calendar_text(0)))
+        .collect();
+    reports.sort();
+    let test_cases = [
+        CalendarBatchTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_reports: reports.clone(),
+        },
+        CalendarBatchTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_reports: reports.clone(),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend)
+                .await
+                .expect("required backend");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let roles = role_fixture(store).await;
+            let mut calendars = json!({});
+            for index in 0..20 {
+                calendars[format!("orders_{index}")] =
+                    nightly_calendar(&[0, 1, 2])["nightly_orders"].clone();
+            }
+            let mut input = upgrade_snapshot(roles.location_id, calendars);
+            input.generation = 2;
+            publish_snapshot(store, &input).await.expect("publish");
+            let old =
+                json!({"schedule":{"kind":"calendar","retired":true,"times":[calendar_text(0)]}});
+            execute(
+                store,
+                &format!("UPDATE sqb_triggers SET definition_json='{old}' WHERE kind='schedule'"),
+            )
+            .await;
+            input.generation = 3;
+            publish_snapshot(store, &input)
+                .await
+                .expect("republish calendars");
+            let mut problems =
+                dropped_calendar_times(store, credentials(&roles.administrator)).await;
+            problems.sort();
+            assert_eq!(
+                problems, test_case.expected_reports,
+                "{}: every calendar reports its pending time",
                 test_case.description
             );
             close_test_store(fixture).await;

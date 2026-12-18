@@ -1,5 +1,6 @@
 import type { components } from '$control/schema.d.ts';
 import { isActiveRun, isUnfinishedNode, UNFINISHED_NODE_STATUSES } from '$lib/status';
+import { shellQuote } from '$lib/run/command';
 import type { Capability, Principal } from './types';
 import type { AdhocRunCheck, GroupPlanMember, GroupPlanWaits, GroupRootFailure, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlannedNode, PlanResult, PlanWarning, WorkPlan, QueueEntry, QueueWait, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRow, RunRowPage, RunRowQuery, RunTabCounts, UnreadableRun, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
 import { RECALL_EVENT_TYPES, SCHEDULER_FACTS, variablesOf } from './types/operate';
@@ -204,6 +205,13 @@ export function toAdhocCheck(wire: Wire['AdhocCheck']): AdhocRunCheck {
 	};
 }
 
+/** The person who asked to cancel a run, by display name and principal ID; other actors aren't named. */
+function cancellerOf(wire: Wire['RunRecord']): Principal | null {
+	if (!wire.cancelled_by?.startsWith(PERSON)) return null;
+	const id = wire.cancelled_by.slice(PERSON.length);
+	return { kind: 'user', name: id, displayName: wire.canceller_name ?? id };
+}
+
 /** Who requested a run: a person by display name and principal ID, otherwise the trigger or system actor. */
 export function requesterOf(wire: Wire['RunRecord']): Principal {
 	if (wire.requested_by.startsWith(PERSON)) {
@@ -251,7 +259,6 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		triggerName: wire.trigger_name ?? null,
 		tickId: wire.tick_id ?? null,
 		tickScheduledFor: null,
-		runKey: null,
 		rerunOfRunId: wire.rerun_of_run_id ?? null,
 		memberAttempt: wire.member_attempt ?? null,
 		narrowing: wire.narrowing ?? null,
@@ -275,7 +282,6 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		endedAt: wire.ended_at ?? null,
 		lastHeartbeatAt: wire.last_heartbeat_at ?? null,
 		nodeCounts: countsOf(wire),
-		cost: null,
 		ignoredAuditFailures: wire.ignored_audit_failures ?? 0,
 		versionPolicy: wire.version_policy ?? null,
 		skippedVersions: (wire.skipped_versions ?? []).map((s) => ({ generation: s.generation, job: s.job_key ?? '', reason: s.reason_code, message: s.message })),
@@ -493,9 +499,8 @@ export function runDetailOf(run: Run, wire: Wire['RunRecord'], listed: Run[], no
 		parent: run.parentRunId ? (byId.get(run.parentRunId) ?? null) : null,
 		children: listed.filter((r) => r.parentRunId === run.id).sort((a, b) => a.queuedAt.localeCompare(b.queuedAt)),
 		nodes,
-		invocations: [],
-		// The server reports when a cancel was requested, not by whom or how far it got; a run that has ended says so itself.
-		cancel: isActiveRun(run.status) && wire.cancel_requested_at ? { requestedAt: wire.cancel_requested_at, requestedBy: null, sigtermAt: null, graceSeconds: 0, sigkillAt: null, exitCode: null, terminatedAt: null } : null,
+		// The server reports when a cancel was requested, by whom, and how long the run may take to stop, not how far it got; a run that has ended says so itself.
+		cancel: isActiveRun(run.status) && wire.cancel_requested_at ? { requestedAt: wire.cancel_requested_at, requestedBy: cancellerOf(wire), sigtermAt: null, graceSeconds: 0, stoppingUntil: wire.stopping_until ?? null, sigkillAt: null, exitCode: null, terminatedAt: null } : null,
 		provenance:
 			wire.snapshot_generation != null
 				? {
@@ -506,8 +511,8 @@ export function runDetailOf(run: Run, wire: Wire['RunRecord'], listed: Run[], no
 						imageId: wire.image_id ?? null,
 						sqbVersion: wire.sqb_version ?? '',
 						selection,
-						exclude: [],
-						command: null
+						exclude: wire.narrowing?.exclude ?? [],
+						command: run.command ? `sqb ${run.command.map(shellQuote).join(' ')}` : null
 					}
 				: null,
 		selection,

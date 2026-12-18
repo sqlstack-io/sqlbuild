@@ -152,6 +152,8 @@ pub(crate) struct SeenLocation {
 pub(crate) struct HealthState {
     pub(crate) target: ControlTarget,
     pub(crate) store: Option<ControlStore>,
+    pub(crate) lease_renewed_at: Option<tokio::time::Instant>,
+    pub(crate) cut_off_since_probe: bool,
     pub(crate) control_database: ComponentState,
     /// `None` when this server runs no scheduler.
     pub(crate) scheduler: Option<ComponentState>,
@@ -208,6 +210,12 @@ pub struct ComponentHealth {
 /// `GET /api/health`: every component's state, readable without signing in and without the control database.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct HealthReport {
+    /// Milliseconds since this scheduler acquired or renewed leadership.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lease_age_ms: Option<u64>,
+    /// Elapsed milliseconds of the current local writer turn, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub writer_held_ms: Option<u64>,
     /// The worst component's: unavailable when the control database is, degraded when anything else isn't healthy.
     pub status: HealthStatus,
     pub checked_at: DateTime<Utc>,
@@ -239,6 +247,13 @@ pub struct ComponentDetails {
 /// One server's control database writes over the last minute: how many writers wait for a turn, and how long writers waited for their turn and held the writer lock, overall and by operation.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct WriterSummary {
+    /// This server's over-budget writes since midnight UTC or server start, whichever came later.
+    #[serde(default)]
+    pub over_budget_today: u64,
+    /// Longest completed hold in the past hour, in milliseconds.
+    pub longest_hour_ms: Option<u64>,
+    pub longest_hour_operation: Option<String>,
+    pub longest_hour_ended_at: Option<DateTime<Utc>>,
     /// How far back the summary looks, in seconds.
     pub window_seconds: u64,
     /// Writers waiting for a turn now.
@@ -386,6 +401,14 @@ impl ServerHealth {
         state.pool_wait_cause = cause.map(|cause| cause.at(&target, false));
     }
 
+    /// A session lost between probes must remain visible for one full round.
+    pub(crate) fn probe_succeeded(&self, at: DateTime<Utc>) {
+        let mut state = self.state();
+        if !std::mem::take(&mut state.cut_off_since_probe) {
+            state.control_database.succeed(at);
+        }
+    }
+
     pub fn control_succeeded(&self, at: DateTime<Utc>) {
         let mut state = self.state();
         state.pool_wait_cause = None;
@@ -398,7 +421,9 @@ impl ServerHealth {
         cause: &ControlCause,
         (at, request_id): (DateTime<Utc>, Option<Uuid>),
     ) -> DateTime<Utc> {
-        self.state().control_database.fail(ComponentFailure {
+        let mut state = self.state();
+        state.cut_off_since_probe |= matches!(cause.case, ControlCauseCase::SessionCutOff);
+        state.control_database.fail(ComponentFailure {
             at,
             since: at,
             reason: cause.message.clone(),

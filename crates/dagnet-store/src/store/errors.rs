@@ -16,6 +16,8 @@ pub enum ControlError {
     /// Other writers in this process held the PostgreSQL writer lock for longer than a statement may wait for it; the text names the writer that still held it.
     #[error("control store: other writers held the writer lock for over {} s{}", .0.as_secs(), .1)]
     WriterTurnTimedOut(std::time::Duration, String),
+    #[error("the job group kept changing while preparing the member retry; retry the request")]
+    GroupChanged,
     #[error("control-store worker failed: {0}")]
     Worker(#[from] tokio::task::JoinError),
     #[error("control-store filesystem: {0}")]
@@ -103,7 +105,7 @@ impl ControlError {
     pub fn transient(&self) -> bool {
         match self {
             Self::Database(error) => Self::transient_database(error),
-            Self::WriterTurnTimedOut(..) => true,
+            Self::WriterTurnTimedOut(..) | Self::GroupChanged => true,
             Self::Sqlite(rusqlite::Error::SqliteFailure(error, _)) => matches!(
                 error.code,
                 rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked

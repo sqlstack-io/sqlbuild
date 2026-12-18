@@ -33,5 +33,6 @@ pub(crate) fn open_development_workers(
         control_variable: "SQLBUILD_CONTROL_DATABASE_URL".into(),
         recovered_epoch: None,
         snapshot_files: (DEFAULT_SNAPSHOT_FILES_DAYS, None),
+        max_cancel_grace: sqlbuild_orchestration::worker::constants::DEFAULT_MAX_CANCEL_GRACE,
     })
 }

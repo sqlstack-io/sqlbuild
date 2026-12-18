@@ -4,7 +4,7 @@ use chrono::TimeDelta;
 use uuid::Uuid;
 
 use crate::platform::_helpers::health::failing_locations::failing_locations;
-use crate::platform::_helpers::health::observations::observe;
+use crate::platform::_helpers::health::observations::observe_batch;
 use crate::platform::constants::{FAILING_LOCATION_PAGE, LOCATION_SILENCE_SECONDS};
 use crate::platform::models::{LastCheckIn, PlatformEvent, WatchdogLocation};
 use dagnet_store::store::errors::ControlError;
@@ -30,7 +30,7 @@ pub(crate) async fn scan_location_page(
     } else {
         ""
     };
-    let (mut transaction, rows) = query(
+    let (transaction, rows) = query(
         transaction,
         &format!(
             "SELECT i.location_id, i.target, MAX(i.last_seen_at) AS last_seen_at \
@@ -46,22 +46,19 @@ pub(crate) async fn scan_location_page(
     let next = locations
         .last()
         .map(|row| (row.location_id, row.target.clone()));
+    let mut reports: Vec<_> = Vec::new();
     for location in locations {
-        transaction = observe(
-            transaction,
-            installation_id,
-            (
-                PlatformEvent::LocationBroken {
-                    location_id: location.location_id,
-                    target: location.target,
-                    last_seen_at: location.last_seen_at,
-                },
-                None,
-            ),
-        )
-        .await?;
+        reports.push((
+            PlatformEvent::LocationBroken {
+                location_id: location.location_id,
+                target: location.target,
+                last_seen_at: location.last_seen_at,
+            },
+            None::<PlatformEvent>,
+            None,
+        ));
     }
-    commit(transaction).await?;
+    commit(observe_batch(transaction, installation_id, reports).await?).await?;
     Ok(next)
 }
 
@@ -75,27 +72,24 @@ pub(crate) async fn observe_failing_locations(
     commit(transaction).await?;
     let mut locations = failing.locations.into_iter().peekable();
     while locations.peek().is_some() {
-        let mut transaction = begin(store, TransactionMode::Write).await?;
+        let transaction = begin(store, TransactionMode::Write).await?;
+        let mut reports: Vec<_> = Vec::new();
         for location in locations.by_ref().take(FAILING_LOCATION_PAGE) {
             let incident = Some(location.failed_at);
-            transaction = observe(
-                transaction,
-                installation_id,
-                (
-                    PlatformEvent::LocationFailing {
-                        location_id: location.location_id,
-                        target: location.target,
-                        state: location.state,
-                        failed_at: location.failed_at,
-                        error: location.error,
-                        serving_generation: location.serving.map(|snapshot| snapshot.generation),
-                    },
-                    incident,
-                ),
-            )
-            .await?;
+            reports.push((
+                PlatformEvent::LocationFailing {
+                    location_id: location.location_id,
+                    target: location.target,
+                    state: location.state,
+                    failed_at: location.failed_at,
+                    error: location.error,
+                    serving_generation: location.serving.map(|snapshot| snapshot.generation),
+                },
+                None::<PlatformEvent>,
+                incident,
+            ));
         }
-        commit(transaction).await?;
+        commit(observe_batch(transaction, installation_id, reports).await?).await?;
     }
     Ok(())
 }

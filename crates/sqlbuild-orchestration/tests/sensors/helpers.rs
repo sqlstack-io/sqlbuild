@@ -20,7 +20,6 @@ use crate::sensors::models::{
     SensorResume,
 };
 use crate::snapshots::models::SnapshotInput;
-use crate::store_recall::main::append_control_event::append_control_event;
 use crate::store_recall::models::ControlEvent;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
@@ -31,6 +30,7 @@ use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 use crate::runs::tests::helpers::snapshot as base_snapshot;
 use crate::runs::tests::helpers::{json_column, rows};
+use crate::store_recall::main::append_control_events::append_control_events;
 
 /// Ticks a drain runs: more than any test has events, so each is delivered and the cursor reaches the end.
 pub(crate) const DRAIN_TICKS: usize = 160;
@@ -61,7 +61,7 @@ pub(crate) async fn append_events(
     indices: std::ops::Range<u128>,
     occurred_at: DateTime<Utc>,
 ) {
-    let mut transaction = begin(store, TransactionMode::Write)
+    let transaction = begin(store, TransactionMode::Write)
         .await
         .expect("event transaction");
     let payloads = [
@@ -98,10 +98,9 @@ pub(crate) async fn append_events(
             version: None,
         },
     ];
-    for index in indices {
-        let platform = &payloads[(index % 6) as usize];
-        let (next, appended) = append_control_event(
-            transaction,
+    let events = indices
+        .map(|index| {
+            let platform = &payloads[(index % 6) as usize];
             ControlEvent {
                 event_id: Uuid::from_u128(1000 + index),
                 invocation_id: "platform/test-health".into(),
@@ -110,13 +109,12 @@ pub(crate) async fn append_events(
                 occurred_at,
                 run_id: None,
                 payload: json!({"platform": platform}),
-            },
-        )
+            }
+        })
+        .collect();
+    let (transaction, _) = append_control_events(transaction, ("platform/test-health", events))
         .await
         .expect("append platform observation");
-        assert!(appended.inserted);
-        transaction = next;
-    }
     commit(transaction).await.expect("commit observations");
 }
 

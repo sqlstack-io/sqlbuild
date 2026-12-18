@@ -169,3 +169,24 @@ pub struct TickRecord {
     #[serde(default)]
     pub last_missed_at: Option<DateTime<Utc>>,
 }
+
+/// The scheduler step a task is in, since when, and the lease it holds, if any; a watchdog renews that lease while the step makes progress.
+#[derive(Clone, Debug)]
+pub struct SchedulerProgress {
+    /// What the step does, as a phrase after "while", such as "advancing a job group run".
+    pub step: &'static str,
+    pub since: tokio::time::Instant,
+    pub lease: Option<SchedulerLease>,
+}
+
+impl SchedulerProgress {
+    /// Entering `step` now, holding `lease`.
+    #[must_use]
+    pub fn new(step: &'static str, lease: Option<&SchedulerLease>) -> Self {
+        Self {
+            step,
+            since: tokio::time::Instant::now(),
+            lease: lease.cloned(),
+        }
+    }
+}

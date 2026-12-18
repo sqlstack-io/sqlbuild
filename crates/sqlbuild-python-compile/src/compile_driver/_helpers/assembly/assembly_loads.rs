@@ -1,5 +1,6 @@
 //! The loads a project compiles, one per sources file that declares one.
 
+use sqlbuild_core::full_compile::constants::LOAD_READS_PROJECT;
 use std::collections::HashSet;
 
 use dagnet_selector_syntax::selector::errors::SelectorError;
@@ -187,9 +188,7 @@ pub(crate) fn compiled_loads<'py>(
         .collect();
     let mut set_ends = if set_loads.iter().any(|(_, sets)| !sets.is_empty()) {
         if injection().is_some() {
-            return Err(delta_unsupported(
-                "a load's job: or tag: depends_on needs the whole project's nodes",
-            ));
+            return Err(delta_unsupported(LOAD_READS_PROJECT));
         }
         resolve_load_sets((discovered, fields), &set_loads)?
     } else {

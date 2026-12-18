@@ -29,6 +29,7 @@ pub(crate) fn read_compile_reuse_attempt<'py>(
         "native" => (&this.native).into_bound_py_any(py),
         "selected_target" => (&this.selected_target).into_bound_py_any(py),
         "json_output" => (&this.json_output).into_bound_py_any(py),
+        "bypass_reason" => (&this.bypass_reason).into_bound_py_any(py),
         _ => return None,
     })
 }

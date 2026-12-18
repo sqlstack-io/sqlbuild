@@ -167,7 +167,7 @@ pub(super) struct DockerWorker {
 pub(super) struct ClaimedWorker {
     pub(super) claim: RunClaim,
     pub(super) child: Option<WorkerChild>,
-    pub(super) stopping: Option<Instant>,
+    pub(super) stopping: Option<(Instant, &'static str)>,
     pub(super) exit: Option<WorkerExit>,
     pub(super) launch_failure: Option<&'static str>,
     /// Supervision resumed after a scheduler restart rather than from this scheduler's launch.
@@ -191,4 +191,6 @@ pub(crate) struct Workers {
     pub(super) recovered_epoch: Option<i64>,
     /// Days a local location keeps an older snapshot's file copy, and when this owner last pruned them.
     pub(super) snapshot_files: (u16, Option<std::time::Instant>),
+    /// `[server] max_cancel_grace`: the latest a stopping worker is killed, whatever grace its steps report.
+    pub(super) max_cancel_grace: std::time::Duration,
 }

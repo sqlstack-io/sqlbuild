@@ -4,13 +4,13 @@
 	import { lockedHint, sourceChip } from '$lib/platform/access';
 
 	// Where an assignment comes from. Derived ones (SSO, policy file, built-in) are locked.
-	let { assignment }: { assignment: Pick<RoleAssignment, 'source' | 'ssoGroup' | 'definedIn'> } = $props();
+	let { assignment }: { assignment: Pick<RoleAssignment, 'source' | 'ssoGroup'> } = $props();
 	const hint = $derived(lockedHint(assignment));
 </script>
 
 <span class="chip {assignment.source}" title={hint ?? 'Given in this UI; can be removed here'}>
 	{#if hint}<LockIcon size={10} />{/if}
-	<span class="text">{sourceChip(assignment)}{#if assignment.source === 'policy' && assignment.definedIn}{' '}<code>{assignment.definedIn}</code>{/if}</span>
+	<span class="text">{sourceChip(assignment)}</span>
 </span>
 
 <style>
@@ -40,9 +40,5 @@
 	}
 	.chip.sso {
 		background: color-mix(in srgb, var(--primary) 10%, transparent);
-	}
-	code {
-		font-family: var(--font-mono);
-		font-size: 11px;
 	}
 </style>

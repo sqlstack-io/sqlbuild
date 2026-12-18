@@ -6,5 +6,7 @@ mod invocation_context;
 mod record_exit;
 #[path = "tests/test_types.rs"]
 mod test_types;
+#[path = "tests/test_watchdog.rs"]
+mod watchdog;
 #[path = "tests/test_worker_environment.rs"]
 mod worker_environment;

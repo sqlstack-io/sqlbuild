@@ -37,19 +37,6 @@ import { newRequestId } from '$lib/browser/request-id';
 
 type Wire = components['schemas'];
 
-/**
- * Client methods the server has no endpoint for yet. The shell hides what needs them, and each rejects with a 501
- * naming itself. The type checker holds every other `ApiClient` method to a real implementation below.
- */
-export const UNAVAILABLE = [
-	'effectiveAccess',
-	'explainAccess',
-	'lookupDecision'
-] as const satisfies readonly (keyof ApiClient)[];
-type Unavailable = (typeof UNAVAILABLE)[number];
-const isUnavailable = (method: keyof ApiClient): method is Unavailable => (UNAVAILABLE as readonly string[]).includes(method);
-
-
 /** How often a connection test asks for the location's answer, and the longest it waits. */
 const CONNECTION_TEST_POLL_MS = 1000;
 /** How long one republish poll holds open; the server ends the wait once the request expires. */
@@ -102,8 +89,6 @@ export function toBootstrap(wire: Wire['ControlBootstrap']): Bootstrap {
 			(location): Location => ({
 				id: locationKey(location.location_id, location.target),
 				name: location.name,
-				health: null,
-				lastSeenAt: null,
 				target: { name: location.target, adapter: location.adapter ?? null, connectionSummary: null },
 				warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false },
 				capabilities: location.actions as Capability[]
@@ -275,10 +260,7 @@ export type HttpClientOptions = {
 	changes?: ChangeSubscription;
 };
 
-/**
- * The server-backed client. Methods without an endpoint throw, and `supports`
- * reports them so the shell never shows a page it cannot load.
- */
+/** The server-backed client: every `ApiClient` method reads or writes through the server. */
 export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, fetch: answer, changes }: HttpClientOptions): ApiClient {
 	const http = createFetch<paths>({ baseUrl, credentials: 'same-origin', fetch: answer });
 	if (onUnavailable)
@@ -364,7 +346,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 	}
 
 	const implemented = {
-		supports: (method: keyof ApiClient) => !isUnavailable(method),
+		supports: () => true,
 		changes: followedFeed(changes ?? new HttpChangeFeed(baseUrl, (scope) => feedAllowed(baseUrl, scope, onUnauthorized))),
 		async bootstrap(): Promise<Bootstrap> {
 			const { data, error, response } = await http.GET('/api/control/bootstrap');
@@ -385,7 +367,9 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		},
 		async listRunRows(scope: Scope, query: RunRowQuery = {}): Promise<RunRowPage> {
 			const enough = (w: Wire['RunListing'][]) => w.length > parseRunCursor(query.cursor).older;
-			return runRowPageOver(await runWindows(scope, enough, filteredNode(query)), scope.locationId, query);
+			const page = runRowPageOver(await runWindows(scope, enough, filteredNode(query)), scope.locationId, query);
+			const runs = await withTickTimes(scope, page.rows.map((r) => r.run));
+			return { ...page, rows: page.rows.map((row, i) => (row.run === runs[i] ? row : { ...row, run: runs[i] })) };
 		},
 		async cancelMatchingRuns(scope: Scope, query: RunRowQuery): Promise<BulkRunResult> {
 			const { rows } = runRowPageOver([await newestRuns(scope, filteredNode(query))], scope.locationId, { ...query, cursor: null, limit: RUN_WINDOW });
@@ -419,6 +403,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			};
 			const [own, ...children] = owners.map(nodesOf);
 			const detail = runDetailOf(run, wire, listed, groupRunNodes(own, children.flat()));
+			[detail.run] = await withTickTimes(scope, [detail.run]);
 			if (detail.children.some((c) => c.status === 'failed')) detail.rootFailures = await rootFailures(scope, owners);
 			if (run.status === 'queued') detail.waits = (await queueEntries(scope)).find((q) => q.run.id === run.id)?.waits ?? [];
 			return detail;
@@ -879,7 +864,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			});
 			if (response.status === 401) onUnauthorized();
 			if (!data) throw new ApiError(errorText(error, response), response.status);
-			return data.map((s) => ({ generation: s.generation, publishedAt: s.published_at, publishedBy: null }));
+			return data.map((s) => ({ generation: s.generation, publishedAt: s.published_at }));
 		},
 		/** Newest first, reading at most `AUDIT_PAGES` server pages to find `limit` matching entries. */
 		async listAuditEntries(query: AuditQuery = {}): Promise<AuditEntry[]> {
@@ -1176,7 +1161,16 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			});
 			if (response.status === 401) onUnauthorized();
 			if (!data) throw new ApiError(errorText(error, response), response.status);
-			return toColumnLineage(data, nodes);
+			// The node's own compiled SQL for the pane that shows a column's expression. Each SQL read is audited, so the
+			// neighbours' SQL isn't read for a pane the person may never open; a refused or failed read leaves the pane out.
+			const refusal = `${scope.locationId}|${node.key}`;
+			const read =
+				node.kind !== 'source' && sqlLocations.has(scope.locationId) && !sqlRefused.has(refusal)
+					? await http.GET('/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/sql', { params: { path: { location_id: locationId, target, node_key: node.key } } }).catch(() => null)
+					: null;
+			if (read?.response.status === 401) onUnauthorized();
+			if (read?.response.status === 403) sqlRefused.add(refusal);
+			return toColumnLineage(data, nodes, read?.data ? [read.data] : []);
 		},
 		async getCatalogNode(scope: Scope, ref: string, listing?: CatalogNode[], checkList?: Check[]): Promise<CatalogNodeDetail | null> {
 			const nodes = listing ?? (await listingWithStates(scope));
@@ -1184,7 +1178,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			if (!node) return null;
 			const { locationId, target } = parseLocationKey(scope.locationId);
 			const path = { location_id: locationId, target };
-			const [status, sql, checks, runs, jobs, statistics, coverage] = await Promise.all([
+			const [status, sql, checks, runs, jobs, statistics, coverage, costs, moves] = await Promise.all([
 				http.GET('/api/control/locations/{location_id}/targets/{target}/node-status', { params: { path, query: { node_key: node.key } } }),
 				sqlLocations.has(scope.locationId) && !sqlRefused.has(`${scope.locationId}|${node.key}`)
 					? http.GET('/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/sql', { params: { path: { ...path, node_key: node.key } } })
@@ -1200,7 +1194,19 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				node.relation ? relationStatistics(scope, node.relation) : [],
 				node.materialization?.includes('microbatch')
 					? http.GET('/api/control/locations/{location_id}/targets/{target}/microbatches/{model}', { params: { path: { ...path, model: shortName(node.key) } } })
-					: null
+					: null,
+				// A month finds the newest costed build of a node built less often than daily.
+				http
+					.GET('/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/cost', { params: { path: { ...path, node_key: node.key }, query: { days: 30, limit: 1000 } } })
+					.then(({ data }) => (data ? toNodeBuildCosts(data) : null))
+					.catch((): null => null),
+				// The server records a move under the bare model name it moved into.
+				node.kind === 'source'
+					? null
+					: http
+							.GET('/api/control/locations/{location_id}/targets/{target}/maintenance', { params: { path, query: { node: shortName(node.key) } } })
+							.then(({ data }) => (data ? toMaintenanceHistory(data) : null))
+							.catch((): null => null)
 			]);
 			if (status.response.status === 401 || sql?.response.status === 401 || runs?.response.status === 401) onUnauthorized();
 			if (sql?.response.status === 403) sqlRefused.add(`${scope.locationId}|${node.key}`);
@@ -1209,7 +1215,9 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				runs: runs?.data ? toNodeRuns(runs.data) : null,
 				jobs,
 				statistics,
-				microbatch: coverage?.data ? toMicrobatchCoverage(coverage.data) : null
+				microbatch: coverage?.data ? toMicrobatchCoverage(coverage.data) : null,
+				costs,
+				moves
 			});
 		},
 		async overview(scope: Scope, listing?: CatalogNode[], notBefore?: number): Promise<Overview | null> {
@@ -1455,11 +1463,39 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		return data;
 	}
 
-	/** Each schedule's newest 200 ticks scheduled since `since`, newest first, so a busy schedule never crowds out another's markers. */
-	async function targetTicksOf(scope: Scope, since: string) {
+	// A run names only its tick. A tick's due time never changes, so each listed run's is read once, in one read of the
+	// target's ticks since the oldest of them; one the read doesn't hold is remembered as unknown. A location that refuses
+	// the read isn't asked again.
+	const tickTimes = new Map<string, string | null>();
+	const ticksRefused = new Set<string>();
+	async function withTickTimes(scope: Scope, runs: Run[]): Promise<Run[]> {
+		const unknown = runs.filter((r) => r.tickId && !tickTimes.has(r.tickId));
+		if (unknown.length && !ticksRefused.has(scope.locationId)) {
+			// A tick is due before the run it queued; a day's margin covers a scheduler catching up late.
+			const since = new Date(Math.min(...unknown.map((r) => Date.parse(r.queuedAt))) - 86_400_000).toISOString();
+			const ticks = await targetTicksOf(scope, since, 1000).catch((error: unknown) => {
+				if (error instanceof ApiError && error.status === 403) ticksRefused.add(scope.locationId);
+				return null;
+			});
+			if (ticks) {
+				const due = new Map(ticks.map((t) => [t.tick_id, t.scheduled_for]));
+				for (const r of unknown) tickTimes.set(r.tickId!, due.get(r.tickId!) ?? null);
+			}
+		}
+		return runs.map((r) => {
+			const at = r.tickId ? tickTimes.get(r.tickId) : null;
+			return at ? { ...r, tickScheduledFor: at } : r;
+		});
+	}
+
+	/**
+	 * Each schedule's newest `limit` ticks scheduled since `since`, newest first, so a busy schedule never crowds out another's
+	 * markers. A run's due time reads up to the server's cap, so a schedule every few minutes still reaches a day back.
+	 */
+	async function targetTicksOf(scope: Scope, since: string, limit = 200) {
 		const { locationId, target } = parseLocationKey(scope.locationId);
 		const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/ticks', {
-			params: { path: { location_id: locationId, target }, query: { since, limit: 200 } }
+			params: { path: { location_id: locationId, target }, query: { since, limit } }
 		});
 		if (response.status === 401) onUnauthorized();
 		if (!data) throw new ApiError(errorText(error, response), response.status);
@@ -1924,13 +1960,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		forgetKept(signal.channel);
 		inFlight.clear();
 	});
-	const unavailable = Object.fromEntries(
-		UNAVAILABLE.map((method) => [method, () => Promise.reject(new ApiError(`${method} is not available on this server yet`, 501))])
-	) as { [M in Unavailable]: () => Promise<never> };
-	// A method is either implemented or named unavailable, never both.
-	const exclusive: Extract<keyof typeof implemented, Unavailable> extends never ? true : never = true;
-	void exclusive;
-	return Object.assign(implemented, unavailable) satisfies Required<ApiClient>;
+	return implemented satisfies Required<ApiClient>;
 }
 
 /** A lost run's block as the server sends it. */

@@ -24,3 +24,9 @@ pub(crate) const LAUNCHER_RETRY_CEILING: std::time::Duration =
     std::time::Duration::from_secs(dagnet_control::scheduler::constants::RENEW_INTERVAL_SECONDS);
 /// How many times the launcher retry wait doubles from one second before the ceiling caps it.
 pub(crate) const LAUNCHER_BACKOFF_DOUBLINGS: u32 = 3;
+/// Stop renewing after two lease periods without a scheduler step completing.
+pub(crate) const STEP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+/// Stalls inside this window count toward `MAX_RESTARTS`.
+pub(crate) const RESTART_WINDOW: std::time::Duration = std::time::Duration::from_secs(600);
+/// Stalls within `RESTART_WINDOW` after which the scheduler fails health instead of restarting again.
+pub(crate) const MAX_RESTARTS: usize = 3;

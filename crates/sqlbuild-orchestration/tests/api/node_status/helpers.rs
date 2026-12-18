@@ -413,8 +413,8 @@ async fn listing_ignores_build_history(
     credentials: (&AuditContext, Uuid),
     (location, listed): (Uuid, &[Value]),
 ) {
-    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
-    let (mut transaction, rows) = query(
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+    let (transaction, rows) = query(
         transaction,
         "SELECT event_id FROM sqb_warehouse_fingerprints WHERE location_id=$1 AND target='development'",
         vec![Parameter::Id(location)],
@@ -425,12 +425,11 @@ async fn listing_ignores_build_history(
         .iter()
         .map(|row| serde_json::from_value(row["event_id"].clone()).expect("event id"))
         .collect();
+    commit(transaction).await.expect("read templates");
     let copies = 200_000 / templates.len();
     for template in &templates {
-        transaction =
-            seed_older_builds(transaction, *template, ("development", None), copies).await;
+        seed_older_builds(store, *template, ("development", None), copies).await;
     }
-    commit(transaction).await.expect("commit history");
     let relisted: Vec<Value> = list_person_catalog_nodes(
         store,
         credentials,
@@ -443,8 +442,8 @@ async fn listing_ignores_build_history(
     .map(|node| json!(node))
     .collect();
     assert_eq!(relisted, listed, "older builds never replace the newest");
-    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
-    let (mut transaction, rows) = query(
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+    let (transaction, rows) = query(
         transaction,
         "SELECT node_type,node_name,target_database,target_schema,target_name \
          FROM sqb_warehouse_fingerprints WHERE event_id=$1",
@@ -466,15 +465,17 @@ async fn listing_ignores_build_history(
             ..node.clone()
         })
         .collect();
+    commit(transaction).await.expect("read current build");
     for chunk_node in &chunk {
-        transaction = seed_older_builds(
-            transaction,
+        seed_older_builds(
+            store,
             templates[0],
             (CHUNK_TARGET, Some(&chunk_node.node_name)),
             200_000 / CHUNK_NODES,
         )
         .await;
     }
+    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
     let (transaction, _) = query(transaction, "ANALYZE", vec![])
         .await
         .expect("statistics");
@@ -501,15 +502,16 @@ async fn listing_ignores_build_history(
 
 /// Copies the build `template` `copies` times as older builds a second apart from 2025, at `target` and under `node_name`, or the template's own node name.
 async fn seed_older_builds(
-    mut transaction: ControlTransaction,
+    store: &ControlStore,
     template: Uuid,
     (target, node_name): (&str, Option<&str>),
     copies: usize,
-) -> ControlTransaction {
+) {
     let oldest = chrono::DateTime::parse_from_rfc3339("2025-01-01T00:00:00Z")
         .expect("history start")
         .to_utc();
     for first in (0..copies).step_by(1_000) {
+        let transaction = begin(store, TransactionMode::Write).await.expect("begin");
         let mut parameters = vec![
             Parameter::Id(template),
             Parameter::Text(target.into()),
@@ -532,7 +534,7 @@ async fn seed_older_builds(
                 oldest + chrono::Duration::seconds(i64::try_from(copy).expect("seconds")),
             ));
         }
-        (transaction, _) = query(
+        let (transaction, _) = query(
             transaction,
             &format!(
                 "INSERT INTO sqb_warehouse_fingerprints (event_id,source_event_id,observed_at,location_id,target, \
@@ -548,8 +550,8 @@ async fn seed_older_builds(
         )
         .await
         .expect("older build history");
+        commit(transaction).await.expect("commit older builds");
     }
-    transaction
 }
 
 /// Plans a newest-build `statement` and asserts it seeks the latest-build index in build order, never scanning or sorting the build history.

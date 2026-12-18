@@ -1,5 +1,6 @@
 //! Run dbt with JSON logs and render SQLBuild-styled node rows and progress while it runs.
 
+use sqlbuild_python_base::python_entry;
 use std::io::{self, BufReader, PipeReader};
 use std::path::PathBuf;
 use std::process::Child;
@@ -8,13 +9,11 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::PyRuntimeError;
-use pyo3::prelude::{
-    Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::sync::MutexExt;
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
-use pyo3::{IntoPyObjectExt, pyfunction, wrap_pyfunction};
 use sqlbuild_core::dbt_events::main::format_dbt_active_nodes::format_dbt_active_nodes;
 use sqlbuild_core::dbt_process::main::dbt_process_returncode::dbt_process_returncode;
 use sqlbuild_core::dbt_process::main::read_dbt_output_line::read_dbt_output_line;
@@ -76,37 +75,56 @@ struct Output<'py> {
 }
 
 /// Run dbt and render SQLBuild-styled rows from JSON events; returns the exit code and results.
-#[pyfunction]
-#[pyo3(signature = (**options))]
-pub(crate) fn execute_dbt_json_event_stream<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+#[python_entry("execute_dbt_json_event_stream", keywords = STREAM_OPTIONS)]
+pub(crate) fn execute_dbt_json_event_stream_keywords<'py>(
+    arguments: KeywordArguments<'py>,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let arguments: KeywordArguments<'py> =
-        KeywordArguments::read(py, "execute_dbt_json_event_stream", options, STREAM_OPTIONS)?;
-    let enable_status: bool =
-        !arguments.passed("enable_status")? || arguments.flag("enable_status")?;
+    execute_dbt_json_event_stream(
+        (
+            arguments.value("argv")?,
+            arguments.value("cwd")?,
+            arguments.value("target_path")?,
+        ),
+        (
+            arguments.value("stream")?,
+            arguments.flag("use_color")?,
+            !arguments.passed("enable_status")? || arguments.flag("enable_status")?,
+        ),
+        (
+            arguments.value("display_total")?,
+            arguments.value("detail_by_unique_id")?,
+        ),
+        arguments.value("on_node_result")?,
+    )
+}
+
+/// Run dbt and render SQLBuild-styled rows from JSON events; returns the exit code and results.
+pub(crate) fn execute_dbt_json_event_stream<'py>(
+    (argv, cwd, target_path): (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (stream, use_color, enable_status): (Bound<'py, PyAny>, bool, bool),
+    (display_total, detail_by_unique_id): (Bound<'py, PyAny>, Bound<'py, PyAny>),
+    on_node_result: Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let py: Python<'py> = stream.py();
+    let enable_status: bool = enable_status;
     let output: Output<'py> = Output {
-        stream: arguments.value("stream")?,
-        use_color: arguments.flag("use_color")?,
+        stream: stream.clone(),
+        use_color,
         enable_status,
     };
     let events: Bound<'py, PyAny> = {
         let keywords: Bound<'py, PyDict> = PyDict::new(py);
-        keywords.set_item("display_total", arguments.value("display_total")?)?;
-        keywords.set_item(
-            "detail_by_unique_id",
-            arguments.value("detail_by_unique_id")?,
-        )?;
+        keywords.set_item("display_total", &display_total)?;
+        keywords.set_item("detail_by_unique_id", &detail_by_unique_id)?;
         keywords.set_item("use_color", output.use_color)?;
         DbtEventStream::new(py, Some(keywords.clone()))
             .and_then(|value| pyo3::Bound::new(py, value))
             .map(pyo3::Bound::into_any)?
     };
-    let argv: Vec<String> = arguments.value("argv")?.extract()?;
-    let cwd: Option<PathBuf> = arguments.value("cwd")?.extract()?;
-    let target_path: Option<PathBuf> = arguments.value("target_path")?.extract()?;
-    let on_node_result: Bound<'py, PyAny> = arguments.value("on_node_result")?;
+    let argv: Vec<String> = argv.extract()?;
+    let cwd: Option<PathBuf> = cwd.extract()?;
+    let target_path: Option<PathBuf> = target_path.extract()?;
+    let on_node_result: Bound<'py, PyAny> = on_node_result.clone();
     let lifecycle: Bound<'py, PyAny> = dbt_command_lifecycle(py)?;
     let (returncode, results) = within(&lifecycle, |lifecycle| {
         let (returncode, results, process_id) = streamed(
@@ -436,8 +454,4 @@ fn terminate(process_id: u32) {
         imported(py, "os", "kill")?.call1((process_id, signal))?;
         Ok(())
     });
-}
-
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(execute_dbt_json_event_stream, module)?)
 }

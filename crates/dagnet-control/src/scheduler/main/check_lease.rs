@@ -17,6 +17,10 @@ pub async fn check_lease(
     lease: &SchedulerLease,
     step: LeaseStep,
 ) -> Result<ControlTransaction, ControlError> {
+    crate::scheduler::main::entering::entering(step.name, Some(lease));
+    if let Some(writer) = transaction.writer() {
+        writer.step.get_or_init(|| step);
+    }
     let transaction = refresh_clock(transaction).await?;
     let now = transaction.now;
     let host = transaction.store.host();

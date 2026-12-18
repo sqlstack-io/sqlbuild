@@ -3,7 +3,6 @@
 	import type { TableColumn } from '$lib/components/list/table-columns';
 	import { to } from '$lib/paths';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
-	import RelativeTime from '$lib/components/list/relative-time.svelte';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import GatedButton from '$lib/components/platform/gated-button.svelte';
 	import ConfirmDialog from '$lib/components/platform/confirm-dialog.svelte';
@@ -11,7 +10,6 @@
 	import { buttonVariants } from '$lib/components/ui/button/button.svelte';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import type { Principal, RoleAssignment, RoleDefinition } from '$lib/api';
-	import { formatAgo, formatStamp } from '$lib/format/time';
 	import { lockedHint, rankAssignments, roleHref, roleSummary, scopeWords } from '$lib/platform/access';
 	import { errorMessage } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';
@@ -30,7 +28,7 @@
 	const locations = $derived(app.bootstrap?.locations ?? []);
 	const allRoles = $derived([...new Map([...rolesByLocation.values()].flat().map((r) => [r.name, r])).values()]);
 	const mine = $derived(rankAssignments(assignments.filter((a) => a.principal.name === principal.name), allRoles));
-	const ownAdmin = $derived(assignments.filter((a) => a.principal.name === app.user?.name && a.role === 'admin' && !a.stale));
+	const ownAdmin = $derived(assignments.filter((a) => a.principal.name === app.user?.name && a.role === 'admin'));
 	const isOwnLastAdmin = (a: RoleAssignment) => ownAdmin.length === 1 && ownAdmin[0].id === a.id;
 
 	let busy = $state<string | null>(null);
@@ -96,7 +94,6 @@
 		{ id: 'role', label: 'Role', minWidth: 220, truncate: false },
 		{ id: 'where', label: 'Where', width: '140px' },
 		{ id: 'from', label: 'From', width: '160px' },
-		{ id: 'since', label: 'Since', width: '120px' },
 		{ id: 'action', label: '', width: '120px', align: 'right', truncate: false }
 	];
 </script>
@@ -106,19 +103,14 @@
 		{#snippet row(a)}
 				{@const role = roleOf(a.role)}
 				{@const hint = lockedHint(a)}
-				<tr class:sb-row-off={a.stale}>
+				<tr>
 					<td>
 						{#if role}<a class="link" href={to(roleHref(a.role))}>{a.role}</a>{:else}<span>{a.role}</span>{/if}
 						{#if role}<div class="cell-desc">{roleSummary(role)}</div>{/if}
-						{#if a.stale}<div class="cell-desc cell-warning" title="Grants nothing">Removed from code</div>{/if}
 						{#if isOwnLastAdmin(a)}<div class="cell-desc cell-warning"><TriangleAlertIcon size={11} /> Your last admin role: removing it locks you out of administration</div>{/if}
 					</td>
 					<td class="muted">{scopeWords(a.scope.locationId, locations)}</td>
 					<td><SourceChip assignment={a} /></td>
-					<td>
-						<RelativeTime value={formatAgo(a.assignedAt, app.now)} exact={formatStamp(a.assignedAt)} />
-						{#if a.assignedBy}<div class="cell-desc">by {a.assignedBy.name}</div>{/if}
-					</td>
 					<td class="num">
 						{#if a.source === 'manual'}
 							{#if app.can('role.assign')}
@@ -130,7 +122,7 @@
 								</DropdownMenu.Root>
 							{/if}
 						{:else}
-							<span class="locked" title={hint}>{a.source === 'sso' ? 'Set by SSO' : a.source === 'policy' ? `Change in ${a.definedIn}` : 'Default role'}</span>
+							<span class="locked" title={hint}>{a.source === 'sso' ? 'Set by SSO' : a.source === 'policy' ? 'Set in server config' : 'Default role'}</span>
 						{/if}
 					</td>
 				</tr>

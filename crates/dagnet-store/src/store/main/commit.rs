@@ -5,7 +5,9 @@ use crate::store::_helpers::postgres_pool::{answer_deadline, connection_lost, wi
 use crate::store::_helpers::writer_hold::record_long_hold;
 use crate::store::constants::LARGE_WAL_BYTES;
 use crate::store::errors::ControlError;
-use crate::store::models::{Connection, ControlTransaction, TransactionMode};
+use crate::store::models::{
+    Connection, ControlStore, ControlTransaction, PostgresSession, TransactionMode,
+};
 use crate::store_notes::main::note_session_cut_off::note_session_cut_off;
 
 pub async fn commit(mut transaction: ControlTransaction) -> Result<(), ControlError> {
@@ -35,26 +37,8 @@ pub async fn commit(mut transaction: ControlTransaction) -> Result<(), ControlEr
             .await??;
         }
         Connection::Postgres(mut session) => {
-            for payload in resolved.notices {
-                let notified = within(
-                    deadline,
-                    sqlx_core::query::query(&prefixed(
-                        "SELECT pg_notify('{prefix}changes_' || md5(current_schema()), $1)",
-                        store.host().prefix,
-                    ))
-                    .bind(payload)
-                    .execute(&mut **session.transaction()?),
-                )
-                .await;
-                if let Err(error) = notified {
-                    if let ControlError::Database(cause) = &error {
-                        note_session_cut_off(&store, cause);
-                    }
-                    if connection_lost(&error) {
-                        session.hold = None;
-                    }
-                    return Err(error);
-                }
+            if !resolved.notices.is_empty() {
+                session = notify(session, &store, &resolved.notices, deadline).await?;
             }
             session.hold = None;
             let transaction = session
@@ -70,6 +54,36 @@ pub async fn commit(mut transaction: ControlTransaction) -> Result<(), ControlEr
         }
     }
     Ok(())
+}
+
+/// Send every change notice of the transaction in one `pg_notify` statement before it commits.
+async fn notify(
+    mut session: PostgresSession,
+    store: &ControlStore,
+    notices: &[String],
+    deadline: std::time::Duration,
+) -> Result<PostgresSession, ControlError> {
+    let notified = within(
+        deadline,
+        sqlx_core::query::query(&prefixed(
+            "SELECT COUNT(pg_notify('{prefix}changes_' || md5(current_schema()), payload)) \
+             FROM jsonb_array_elements_text(CAST($1 AS JSONB)) AS changes(payload)",
+            store.host().prefix,
+        ))
+        .bind(serde_json::json!(notices))
+        .execute(&mut **session.transaction()?),
+    )
+    .await;
+    if let Err(error) = notified {
+        if let ControlError::Database(cause) = &error {
+            note_session_cut_off(store, cause);
+        }
+        if connection_lost(&error) {
+            session.hold = None;
+        }
+        return Err(error);
+    }
+    Ok(session)
 }
 
 /// Reset a WAL a large transaction left, which slows reads, unless readers hold it; best effort.

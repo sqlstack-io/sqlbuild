@@ -181,15 +181,10 @@ pub(crate) async fn rerun_scope(
         return Ok((transaction, (selection.clone(), source.write_set.clone())));
     }
     let (transaction, allowed) = rerun_allowed(transaction, source).await?;
-    let selection: BTreeSet<String> = if source.command == RunCommand::Build {
-        needed_functions(
-            &transaction.store,
-            source.snapshot_id,
-            (selection, &allowed),
-        )
-        .await?
+    let (transaction, selection) = if source.command == RunCommand::Build {
+        needed_functions(transaction, source.snapshot_id, (selection, &allowed)).await?
     } else {
-        selection.clone()
+        (transaction, selection.clone())
     };
     let settings = build_settings((&source.settings, &source.job_settings));
     let (transaction, writers) =

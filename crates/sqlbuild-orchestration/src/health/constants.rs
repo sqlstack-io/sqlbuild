@@ -63,3 +63,5 @@ pub(crate) const CONTENDED_WRITER_WAIT: std::time::Duration = std::time::Duratio
 pub(crate) const WRITER_SUMMARY_SECONDS: u64 = 60;
 /// The operations a logged writer summary lists, those that waited and held longest.
 pub(crate) const WRITER_SUMMARY_LOGGED_OPERATIONS: usize = 5;
+/// Set to `1` to stop and roll back a control-store writer over its budget.
+pub(crate) const WRITER_CUTOFF_VARIABLE: &str = "SQLBUILD_WRITER_CUTOFF";

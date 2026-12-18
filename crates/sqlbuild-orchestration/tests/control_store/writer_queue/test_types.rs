@@ -3,6 +3,14 @@
 use crate::control_store::tests::store_test_types::Backend;
 
 #[derive(Debug)]
+pub(super) struct WriterBudgetTestCase {
+    pub(super) description: &'static str,
+    pub(super) held_ms: u64,
+    pub(super) statements: u64,
+    pub(super) expected_over: bool,
+}
+
+#[derive(Debug)]
 pub(super) struct WriterQueueTestCase {
     pub(super) description: &'static str,
     pub(super) backend: Backend,

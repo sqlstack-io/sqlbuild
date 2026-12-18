@@ -1,7 +1,10 @@
 //! Real-database setup shared by storage, scheduling, and queue contracts.
 
 use crate::control_store::main::open_store::open_store;
-use dagnet_store::store::models::ControlStore;
+use dagnet_store::store::models::{
+    Connection, ControlStore, ControlTransaction, PostgresSession, TransactionMode,
+};
+use dagnet_store::store::testing::{database_clock, holding, writer_fault};
 use uuid::Uuid;
 
 use crate::control_store::tests::store_test_types::{Backend, TestStore};
@@ -10,6 +13,60 @@ use crate::control_store::tests::store_test_types::{Backend, TestStore};
 const OWN_PROCESS_CHILD: &str = "SQLBUILD_TEST_OWN_PROCESS_CHILD";
 /// Marks the child's measurement on its standard output.
 const MEASUREMENT_MARKER: &str = "own-process-measurement: ";
+
+/// Hand a stalled session to the ordinary commit or abandonment path once the injected delay ends.
+pub(crate) async fn stalled_publication(
+    store: &ControlStore,
+    delay: std::time::Duration,
+) -> ControlTransaction {
+    let connection = writer_fault(store).await;
+    let now = database_clock().expect("fixture clock");
+    let taken = std::time::Instant::now();
+    tokio::time::sleep(delay).await;
+    connection
+        .turn()
+        .expect("writer gate")
+        .holder
+        .locked
+        .set(std::time::Instant::now())
+        .expect("start release");
+    let transaction = ControlTransaction {
+        connection: Some(connection),
+        store: store.clone(),
+        now,
+        mode: TransactionMode::Publish,
+        changes: Default::default(),
+        seen_hold: Default::default(),
+    };
+    holding(transaction, taken)
+}
+
+/// Inject contention at the PostgreSQL session layer without opening a control write operation.
+pub(crate) async fn hold_writer(store: &ControlStore) -> PostgresSession {
+    let Connection::Postgres(session) = writer_fault(store).await else {
+        panic!("expected a PostgreSQL session");
+    };
+    session
+        .turn
+        .as_ref()
+        .expect("writer gate")
+        .holder
+        .locked
+        .set(std::time::Instant::now())
+        .expect("report the fault to health");
+    session
+}
+
+/// Release the injected locks before returning the gate to waiting writers.
+pub(crate) async fn release_writer(mut session: PostgresSession) {
+    session
+        .transaction
+        .take()
+        .expect("transaction")
+        .commit()
+        .await
+        .expect("release locks");
+}
 
 /// `measure` run in a child process running only `test`, a test's full path, so no other test touches the process-wide state it measures; `None` without PostgreSQL. The child runs `measure` itself and prints its result for the parent. The calling test must have exactly one case, because the parent reads the child's first result.
 pub(crate) fn in_own_process<T: serde::Serialize + serde::de::DeserializeOwned>(

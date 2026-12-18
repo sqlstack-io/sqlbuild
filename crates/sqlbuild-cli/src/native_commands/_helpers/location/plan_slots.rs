@@ -11,7 +11,7 @@ use tokio::sync::watch;
 
 use crate::native_commands::_helpers::location::plan_runtimes::{lend_runtime, start_polling};
 use crate::native_commands::_helpers::location::work::poll_work;
-use crate::native_commands::constants::LOCATION_WORK_IDLE_POLL;
+use crate::native_commands::constants::{LOCATION_WORK_IDLE_POLL, WORK_WAKE_RETRY};
 use crate::native_commands::main::_location_work::run_location_work;
 use crate::native_commands::models::{
     LentRuntimes, LocationServe, LocationWatch, PlanRuntimes, PlanSlotClaims, PlanSlotInputs,
@@ -26,6 +26,7 @@ pub(crate) async fn run_plan_slot(
     mut inputs: watch::Receiver<Option<Arc<PlanSlotInputs>>>,
 ) -> Result<(), ControlError> {
     let mut reports = WorkRefusals::default();
+    let mut wakes = claims.wakes.subscribe();
     loop {
         let started: Option<Arc<PlanSlotInputs>> = inputs.borrow_and_update().clone();
         let claim = match started {
@@ -49,6 +50,7 @@ pub(crate) async fn run_plan_slot(
             tokio::select! {
                 changed = inputs.changed() => changed.map_err(|_| ControlError::Invalid("location watcher stopped".into()))?,
                 () = tokio::time::sleep_until(next_poll(claims)) => {},
+                _ = wakes.changed() => {},
             }
             continue;
         };
@@ -78,6 +80,27 @@ pub(crate) async fn run_plan_slot(
     }
 }
 
+/// Wakes idle plan slots each time the server says work was queued for this location, following its change feed again once it ends; a notice the feed misses leaves the plan to the slots' idle poll.
+pub(crate) async fn follow_plan_wakes(
+    client: &LocationWorkClient,
+    target: &str,
+    claims: &PlanSlotClaims,
+) -> Result<(), ControlError> {
+    let wake = || {
+        let mut idle_until = claims
+            .idle_until
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        *idle_until = None;
+        claims.wakes.send_modify(|count| *count += 1);
+    };
+    loop {
+        if client.follow_work_wakes(target, wake).await.is_err() {
+            tokio::time::sleep(WORK_WAKE_RETRY).await;
+        }
+    }
+}
+
 /// When a slot that claimed nothing asks again: once the slots' shared idle deadline passes, or an idle interval from now when none is pending.
 fn next_poll(claims: &PlanSlotClaims) -> tokio::time::Instant {
     let now = tokio::time::Instant::now();
@@ -89,7 +112,7 @@ fn next_poll(claims: &PlanSlotClaims) -> tokio::time::Instant {
         .unwrap_or(now + LOCATION_WORK_IDLE_POLL)
 }
 
-/// The next queued plan no other slot holds, which this slot then holds; slots take turns, so two never claim one plan. A slot asks nothing within the idle interval after any slot's poll found no plan.
+/// The next queued plan no other slot holds, which this slot then holds; slots take turns, so two never claim one plan. A slot asks nothing within the idle interval after any slot's poll found no plan, unless the location was woken while that poll was under way.
 async fn claim_plan(
     client: &LocationWorkClient,
     poll: &LocationWorkPoll,
@@ -112,14 +135,16 @@ async fn claim_plan(
         held,
         ..poll.clone()
     };
+    let woken: u64 = *claims.wakes.borrow();
     let (claim, counted) = poll_work(client, &poll, *refusals).await?;
     *refusals = counted;
-    *claims
+    let mut idle_until = claims
         .idle_until
         .lock()
-        .unwrap_or_else(PoisonError::into_inner) = claim
-        .is_none()
+        .unwrap_or_else(PoisonError::into_inner);
+    *idle_until = (claim.is_none() && *claims.wakes.borrow() == woken)
         .then(|| tokio::time::Instant::now() + LOCATION_WORK_IDLE_POLL);
+    drop(idle_until);
     if let Some(claim) = &claim {
         claims
             .held

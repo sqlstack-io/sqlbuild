@@ -210,15 +210,15 @@ async fn version_fit(
             ),
         ));
     }
-    let selection: BTreeSet<String> = if request.command == RunCommand::Build {
+    let (transaction, selection) = if request.command == RunCommand::Build {
         needed_functions(
-            &transaction.store,
+            transaction,
             snapshot_id,
             (&request.selection, &job.selection),
         )
         .await?
     } else {
-        request.selection.clone()
+        (transaction, request.selection.clone())
     };
     let mut settings: BTreeMap<String, serde_json::Value> = job.settings.clone();
     if let Some(full_refresh) = request.settings.get(FULL_REFRESH_SETTING) {

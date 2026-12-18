@@ -613,12 +613,13 @@ fn given_a_large_audit_log_when_listing_condition_acknowledgements_then_the_atte
             };
             let store = &fixture.store;
             migrate_store(store).await.expect("migrate");
-            let mut transaction = begin(store, TransactionMode::Write).await.expect("begin");
             let location = Uuid::now_v7();
-            for index in 0..2_000_i64 {
-                let action =
-                    ["run.requested", ATTENTION_EVENTS.acknowledged][usize::from(index % 400 == 0)];
-                (transaction, _) = query(
+            for first in (0..2_000_i64).step_by(40) {
+                let mut transaction = begin(store, TransactionMode::Write).await.expect("begin");
+                for index in first..first + 40 {
+                    let action = ["run.requested", ATTENTION_EVENTS.acknowledged]
+                        [usize::from(index % 400 == 0)];
+                    (transaction, _) = query(
                     transaction,
                     "INSERT INTO sqb_security_audit (event_id, occurred_at, actor, action, granting_role, request_id, ip_address, scope_json, before_json, after_json, storage_id) \
                      VALUES ($1, $2, 'principal:someone', $3, 'admin', $4, NULL, $5, $6, $6, $7)",
@@ -634,8 +635,11 @@ fn given_a_large_audit_log_when_listing_condition_acknowledgements_then_the_atte
                 )
                 .await
                 .expect("audit event");
+                }
+                commit(transaction).await.expect("commit audit page");
             }
-            (transaction, _) = query(transaction, "ANALYZE", vec![])
+            let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+            let (transaction, _) = query(transaction, "ANALYZE", vec![])
                 .await
                 .expect("statistics");
             let (transaction, plan) = query(

@@ -2,8 +2,9 @@
 
 use uuid::Uuid;
 
+use crate::runs::_helpers::lifecycle::cancellations::stopping_until;
 use crate::runs::constants::FORCE_CANCEL_REQUESTED_EVENT;
-use crate::runs::models::RunObservation;
+use crate::worker::models::RunObservation;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -42,6 +43,8 @@ pub async fn observe_run(
     } else {
         transaction
     };
+    let (transaction, mut stopping) = stopping_until(transaction, &[run_id]).await?;
+    state.stopping_until = stopping.remove(&run_id);
     commit(transaction).await?;
     Ok(state)
 }

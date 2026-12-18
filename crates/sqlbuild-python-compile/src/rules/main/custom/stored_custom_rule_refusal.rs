@@ -17,7 +17,7 @@ pub fn stored_custom_rule_refusal(
     project_dir: &Path,
     (model_paths, changed): (&BTreeSet<String>, &BTreeSet<String>),
     all_sources: bool,
-) -> Option<&'static str> {
+) -> Option<sqlbuild_core::full_compile::models::FullCompileReason> {
     let stored = stored_rules(&rules_bulk_cache_path(
         project_dir.to_path_buf(),
         CUSTOM_RULES_CACHE_FILE,

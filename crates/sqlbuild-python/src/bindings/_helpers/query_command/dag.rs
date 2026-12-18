@@ -1,19 +1,19 @@
 //! `sqb dag`: build the project graph and print its JSON or a one-line summary.
 
 use pyo3::exceptions::PyValueError;
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
-use pyo3::types::{PyBool, PyDict};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
+use pyo3::types::PyDict;
 use sqlbuild_core::query_command::main::render_dag_summary::render_dag_summary;
+use sqlbuild_python_base::python_entry;
 
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
 use crate::bindings::_helpers::query_command::project::{
     ProjectAdapter, ProjectInputs, project_adapter,
 };
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph::build_project_graph;
+use sqlbuild_python_compile::compile_driver::models::CompiledProjectRequest;
 use sqlbuild_python_compile::dag_artifact::main::build_dag_json::build_dag_json;
 use sqlbuild_python_project::graph::main::python_nodes::python_node_graph::python_node_graph;
 
@@ -26,8 +26,7 @@ fn array_length(document: &serde_json::Value, key: &str) -> PyResult<usize> {
 }
 
 /// Run one `sqb dag` invocation.
-#[pyfunction]
-#[pyo3(signature = (**options))]
+#[python_entry("run_dag_command", signature = (**options))]
 pub(crate) fn run_dag_command<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
@@ -54,19 +53,12 @@ pub(crate) fn run_dag_command<'py>(
         resolve_external_sql_reference_resolver(project_dir, discovered.clone())?;
     let graph: Bound<'py, PyAny> = build_project_graph(
         py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("adapter", adapter),
-                (
-                    "no_sql_validation",
-                    PyBool::new(py, no_sql_validation).to_owned().into_any(),
-                ),
-                ("cli_vars", cli_vars),
-                ("external_sql_reference_resolver", resolver),
-            ],
-        )?),
+        CompiledProjectRequest {
+            no_sql_validation,
+            cli_vars: cli_vars.unbind(),
+            external_sql_reference_resolver: resolver.unbind(),
+            ..CompiledProjectRequest::of(&discovered, &adapter)?
+        },
     )?;
     let python_graph: Bound<'py, PyAny> = python_node_graph(&discovered)?;
     let dag_json: String = build_dag_json(
@@ -90,9 +82,4 @@ pub(crate) fn run_dag_command<'py>(
         .getattr("stdout")?
         .call_method1("write", (rendered,))?;
     Ok(0)
-}
-
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_dag_command, module)?)?;
-    Ok(())
 }

@@ -3,11 +3,10 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-use pyo3::prelude::{
-    Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::types::{PyCFunction, PyDict, PyFrozenSet, PyString, PyTuple, PyTupleMethods};
-use pyo3::{IntoPyObject, IntoPyObjectExt, pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
+use pyo3::{IntoPyObject, pyfunction};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_core::build_command::constants::EXECUTION_LIMIT_BUILD_NOTE;
 use sqlbuild_core::graph_walk::main::clone_ancestors::clone_ancestors;
@@ -21,9 +20,11 @@ use crate::bindings::_helpers::build_command::completion::{
 };
 use crate::bindings::_helpers::build_command::invocation::BuildContext;
 use crate::bindings::_helpers::build_command::policies::build_command_error;
-use crate::bindings::_helpers::build_command::policies::enforce_model_execution_limit_binding;
+use crate::bindings::_helpers::build_command::policies::{
+    enforce_model_execution_limit, model_limit,
+};
 use crate::bindings::_helpers::clone::clone_execution::forget_replaced_consumption;
-use crate::bindings::_helpers::clone::clone_pipeline::run_clone_pipeline_with_options;
+use crate::bindings::_helpers::clone::clone_pipeline::{ClonePipeline, prepared_clone_pipeline};
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -32,9 +33,11 @@ use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_compiled_project::build_compiled_project;
 use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
+use sqlbuild_python_compile::compile_driver::models::CompiledProjectRequest;
 use sqlbuild_python_front::contracts::main::resolve_target_config::resolve_target_config;
 use sqlbuild_python_project::planner_scope::main::build_planner_scope::build_planner_scope;
 use sqlbuild_python_project::planner_scope::main::scope_data::scope_data;
@@ -395,49 +398,38 @@ fn clone_boundaries<'py>(
         native_field(&context.invocation, "planning_progress")?.getattr("on_progress")?;
     let start: Instant = Instant::now();
     let request: &Bound<'py, PyAny> = &context.request;
-    let pipeline: Bound<'py, PyAny> = run_clone_pipeline_with_options(Some(&keywords(
-        py,
-        &[
-            ("discovered_inputs", prephase.discovered.clone()),
-            ("adapter", prephase.adapter.clone()),
-            ("origin_target_name", prephase.origin.clone()),
-            ("destination_target_name", prephase.destination.clone()),
-            (
-                "destination_connection",
-                new_record_with(
-                    py,
-                    RecordId::ClonePipelineConnection,
-                    &[
-                        (
-                            "config",
-                            native_field(&context.invocation, "connection_config")?,
-                        ),
-                        ("handle", connection.clone()),
-                    ],
-                )?,
-            ),
-            (
-                "options",
-                new_record_with(
-                    py,
-                    RecordId::ClonePipelineOptions,
-                    &[
-                        (
-                            "no_sql_validation",
-                            native_field(request, "no_sql_validation")?,
-                        ),
-                        ("no_cache", native_field(request, "no_cache")?),
-                        ("select", PyTuple::new(py, &prephase.select)?.into_any()),
-                        ("cli_vars", native_field(request, "cli_vars")?),
-                    ],
-                )?,
-            ),
-            (
-                "external_sql_reference_resolver",
-                external_resolver(&prephase.project_dir, &prephase.discovered)?,
-            ),
-        ],
-    )?))?;
+    let pipeline: Bound<'py, PyAny> = prepared_clone_pipeline(
+        &ClonePipeline {
+            discovered: prephase.discovered.clone(),
+            adapter: prephase.adapter.clone(),
+            connection: new_record_with(
+                py,
+                RecordId::ClonePipelineConnection,
+                &[
+                    (
+                        "config",
+                        native_field(&context.invocation, "connection_config")?,
+                    ),
+                    ("handle", connection.clone()),
+                ],
+            )?,
+            options: new_record_with(
+                py,
+                RecordId::ClonePipelineOptions,
+                &[
+                    (
+                        "no_sql_validation",
+                        native_field(request, "no_sql_validation")?,
+                    ),
+                    ("no_cache", native_field(request, "no_cache")?),
+                    ("select", PyTuple::new(py, &prephase.select)?.into_any()),
+                    ("cli_vars", native_field(request, "cli_vars")?),
+                ],
+            )?,
+            resolver: external_resolver(&prephase.project_dir, &prephase.discovered)?,
+        },
+        (&prephase.origin, &prephase.destination),
+    )?;
     progress(
         &on_progress,
         &format!(
@@ -567,31 +559,19 @@ pub(crate) fn run_defer_clone_boundary_prephase(
     let project_dir: Bound<'_, PyAny> = native_field(invocation, "effective_project_dir")?;
     let project: Bound<'_, PyAny> = build_compiled_project(
         py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("adapter", adapter.clone()),
-                ("selected_target", native_field(request, "selected_target")?),
-                (
-                    "no_sql_validation",
-                    native_field(request, "no_sql_validation")?,
-                ),
-                (
-                    "analysis_selection",
-                    new_record_with(
-                        py,
-                        RecordId::CompileAnalysisSelection,
-                        &[("no_cache", native_field(request, "no_cache")?)],
-                    )?,
-                ),
-                ("cli_vars", native_field(request, "cli_vars")?),
-                (
-                    "external_sql_reference_resolver",
-                    external_resolver(&project_dir, &discovered)?,
-                ),
-            ],
-        )?),
+        CompiledProjectRequest {
+            selected_target: native_field(request, "selected_target")?.extract()?,
+            no_sql_validation: native_field(request, "no_sql_validation")?.is_truthy()?,
+            analysis_selection: new_record_with(
+                py,
+                RecordId::CompileAnalysisSelection,
+                &[("no_cache", native_field(request, "no_cache")?)],
+            )?
+            .unbind(),
+            cli_vars: native_field(request, "cli_vars")?.unbind(),
+            external_sql_reference_resolver: external_resolver(&project_dir, &discovered)?.unbind(),
+            ..CompiledProjectRequest::of(&discovered, &adapter)?
+        },
     )?;
     let scope: Bound<'_, PyAny> = build_planner_scope(
         py,
@@ -610,25 +590,15 @@ pub(crate) fn run_defer_clone_boundary_prephase(
     )?;
     let (boundary, view_chain, model_count): (Vec<String>, Vec<String>, usize) =
         defer_clone_selection(&scope)?;
-    enforce_model_execution_limit_binding(
+    enforce_model_execution_limit(
         py,
-        Some(keywords(
-            py,
-            &[
-                ("model_count", model_count.into_pyobject(py)?.into_any()),
-                (
-                    "target_name",
-                    native_field(invocation, "effective_target_name")?,
-                ),
-                ("limits", native_field(invocation, "execution_limits")?),
-                (
-                    "refusal_note",
-                    EXECUTION_LIMIT_BUILD_NOTE.into_bound_py_any(py)?,
-                ),
-            ],
-        )?),
-    )
-    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
+        model_count,
+        &model_limit(
+            &native_field(invocation, "effective_target_name")?,
+            &native_field(invocation, "execution_limits")?,
+        )?,
+        EXECUTION_LIMIT_BUILD_NOTE,
+    )?;
     let audited: bool = native_field(request, "run_audits")?.extract::<bool>()? && {
         let data = scope_data(&scope)?;
         selects_audits(&project, (&data.selected, &data.audits))?
@@ -652,5 +622,9 @@ pub(crate) fn run_defer_clone_boundary_prephase(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(resolve_defer_clone_selection, module)?)
+    add_functions(
+        module,
+        [wrap_pyfunction!(resolve_defer_clone_selection, module)?],
+    )?;
+    Ok(())
 }

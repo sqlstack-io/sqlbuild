@@ -6,8 +6,9 @@ use std::num::NonZeroU32;
 use chrono::{DateTime, NaiveDateTime, TimeDelta, Utc};
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
 
-use crate::sensors::_helpers::ticks::facts::record_delivered;
-use crate::sensors::constants::{RECENT_EVENT_PAGES, TIMESTAMP_VALUE_KIND};
+use crate::sensors::constants::{
+    RECENT_EVENT_PAGES, SOURCE_BASELINE_BATCH_SIZE, TIMESTAMP_VALUE_KIND,
+};
 use crate::sensors::models::{EventScope, NextEvent, SensorCondition, SensorCursor, SensorEvent};
 use crate::sensors::types::SourcePage;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
@@ -15,6 +16,10 @@ use crate::warehouse_metadata::models::WarehouseFreshnessRecord;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::types::Row;
+use serde_json::Value;
+use serde_json::json;
+use uuid::Uuid;
 
 /// The oldest source event on the cursor's page the sensor has not handled, or the next page to read.
 pub(crate) async fn next_source_event(
@@ -81,21 +86,58 @@ pub(crate) async fn pending_source_events(
 pub(crate) async fn deliver_current_source_events(
     mut transaction: ControlTransaction,
     scope: EventScope<'_>,
-    condition: &SensorCondition,
+    conditions: &[(Uuid, &SensorCondition)],
 ) -> Result<ControlTransaction, ControlError> {
-    let mut start: Option<String> = None;
-    loop {
-        let (page, next);
-        (transaction, (page, next)) =
-            page_events(transaction, scope, (condition, start.as_deref())).await?;
-        for event in page {
-            transaction = record_delivered(transaction, scope.trigger_id, event.id()).await?;
+    let mut deliveries: Vec<Value> = Vec::new();
+    for stale in [false, true] {
+        let mut watchers: BTreeMap<&str, Vec<(Uuid, Option<NonZeroU32>)>> = BTreeMap::new();
+        for (id, condition) in conditions {
+            let (keys, after) = match condition {
+                SensorCondition::SourceNewData { selection } if !stale => (selection, None),
+                SensorCondition::SourceStale {
+                    selection,
+                    after_seconds,
+                } if stale => (selection, Some(*after_seconds)),
+                _ => continue,
+            };
+            for key in keys {
+                watchers.entry(key).or_default().push((*id, after));
+            }
         }
-        if next.is_none() {
-            return Ok(transaction);
+        let keys: Vec<_> = watchers.keys().copied().collect();
+        for batch in keys.chunks(SOURCE_BASELINE_BATCH_SIZE) {
+            let selection: BTreeSet<String> = batch.iter().map(|key| (*key).to_owned()).collect();
+            let nodes;
+            (transaction, nodes) =
+                read_snapshot_nodes(transaction, scope.snapshot_id, &selection).await?;
+            let definitions: Vec<_> = nodes
+                .into_iter()
+                .map(|(key, node)| (key, node.definition))
+                .collect();
+            let rows;
+            (transaction, rows) =
+                read_observations(transaction, scope, (definitions, stale)).await?;
+            for row in rows {
+                let key = row["node_key"].as_str().unwrap_or_default();
+                let record = freshness_record(&row)?;
+                for (id, after) in &watchers[key] {
+                    let event_id = match after {
+                        Some(delay) if stale_version(&record, transaction.now, *delay)? => {
+                            version_id(("stale", key), &record, *delay)?
+                        }
+                        Some(_) => continue,
+                        None => version_id(("source", key), &record, &row["streak_start"])?,
+                    };
+                    deliveries.push(json!({"trigger_id":id,"event_id":event_id}));
+                }
+            }
         }
-        start = next;
     }
+    let source = transaction.json_rows("$1", &[("trigger_id", "uuid"), ("event_id", "text")]);
+    for chunk in ControlTransaction::json_chunks(deliveries) {
+        (transaction, _) = query(transaction, &format!("INSERT INTO sqb_sensor_deliveries (trigger_id,event_id) SELECT j.trigger_id,j.event_id FROM {source} WHERE true ON CONFLICT (trigger_id,event_id) DO NOTHING"), vec![Parameter::Json(Value::Array(chunk))]).await?;
+    }
+    Ok(transaction)
 }
 
 /// Up to `limit` of the selected sources' current events, newest first, whether or not the sensor handled them.
@@ -139,93 +181,110 @@ async fn page_events(
             ));
         }
     };
-    let (mut transaction, (nodes, next)) =
-        source_page(transaction, (scope, start), selection).await?;
+    let (transaction, (nodes, next)) = source_page(transaction, (scope, start), selection).await?;
+    let (transaction, rows) =
+        read_observations(transaction, scope, (nodes, stale_after.is_some())).await?;
     let mut events: Vec<SensorEvent> = Vec::new();
-    for (key, definition) in nodes {
-        let event;
-        (transaction, event) = match stale_after {
-            None => new_data_event(transaction, scope, (&key, &definition)).await?,
+    for row in rows {
+        let key = row["node_key"].as_str().unwrap_or_default();
+        let record = freshness_record(&row)?;
+        let event = match stale_after {
+            None => SensorEvent::SourceNewData {
+                id: version_id(("source", key), &record, &row["streak_start"])?,
+                occurred_at: record.observed_at,
+                source: key.into(),
+                data_version: record.data_version,
+                target: scope.target.into(),
+            },
             Some(after_seconds) => {
-                stale_event(transaction, scope, (&key, &definition), after_seconds).await?
+                if !stale_version(&record, transaction.now, after_seconds)? {
+                    continue;
+                }
+                SensorEvent::SourceStale {
+                    id: version_id(("stale", key), &record, after_seconds)?,
+                    occurred_at: record.observed_at,
+                    source: key.into(),
+                    data_version: record.data_version,
+                    after_seconds: after_seconds.get(),
+                    target: scope.target.into(),
+                }
             }
         };
-        events.extend(event);
+        events.push(event);
     }
     Ok((transaction, (events, next)))
 }
 
-/// The source's newest version as one event per streak, keyed on the streak's first row so pruning never reuses it.
-async fn new_data_event(
-    transaction: ControlTransaction,
+async fn read_observations(
+    mut transaction: ControlTransaction,
     scope: EventScope<'_>,
-    (key, definition): (&str, &serde_json::Value),
-) -> Result<(ControlTransaction, Option<SensorEvent>), ControlError> {
-    let (parameters, predicate) = source_scope(scope, key, definition);
-    let (transaction, rows) = query(transaction, &format!(
-        "SELECT latest.record_json, (SELECT streak.event_id FROM sqb_warehouse_freshness streak \
-         WHERE streak.location_id=$1 AND streak.target=$2 AND streak.record_json ->> 'source_name'=$3{streak} \
-         AND streak.record_json ->> 'data_version' IS NOT NULL \
-         AND streak.record_json ->> 'data_version_hash'=latest.record_json ->> 'data_version_hash' \
-         AND NOT EXISTS (SELECT 1 FROM sqb_warehouse_freshness other \
-           WHERE other.location_id=$1 AND other.target=$2 AND other.record_json ->> 'source_name'=$3{other} \
-           AND other.record_json ->> 'data_version' IS NOT NULL \
-           AND other.record_json ->> 'data_version_hash'<>latest.record_json ->> 'data_version_hash' \
-           AND (other.received_at,other.observed_at,other.event_id)>(streak.received_at,streak.observed_at,streak.event_id)) \
-         ORDER BY streak.received_at,streak.observed_at,streak.event_id LIMIT 1) AS streak_start \
-         FROM sqb_warehouse_freshness latest WHERE latest.location_id=$1 AND latest.target=$2 \
-         AND latest.record_json ->> 'source_name'=$3{latest} AND latest.record_json ->> 'data_version' IS NOT NULL \
-         ORDER BY latest.received_at DESC,latest.observed_at DESC,latest.event_id DESC LIMIT 1",
-        streak = predicate.replace("record_json", "streak.record_json"),
-        other = predicate.replace("record_json", "other.record_json"),
-        latest = predicate.replace("record_json", "latest.record_json"),
-    ), parameters).await?;
-    let Some(row) = rows.first() else {
-        return Ok((transaction, None));
-    };
-    let record = freshness_record(row)?;
-    Ok((
-        transaction,
-        Some(SensorEvent::SourceNewData {
-            id: version_id(("source", key), &record, &row["streak_start"])?,
-            occurred_at: record.observed_at,
-            source: key.into(),
-            data_version: record.data_version,
-            target: scope.target.into(),
-        }),
-    ))
+    (nodes, stale): (Vec<(String, Value)>, bool),
+) -> Result<(ControlTransaction, Vec<Row>), ControlError> {
+    let selected: Vec<Value> = nodes.into_iter().map(|(key, definition)| json!({
+        "node_key":key, "source_name":key.replacen("source:", "", 1),
+        "db_name":definition["namespace"].get(0).unwrap_or(&definition["database"]).as_str(),
+        "schema_name":definition["namespace"].get(1).unwrap_or(&definition["schema"]).as_str(),
+        "table_name":definition["table"].as_str()
+    })).collect();
+    let sql = observations(&transaction, stale);
+    let mut rows: Vec<Row> = Vec::new();
+    for chunk in ControlTransaction::json_chunks(selected) {
+        let found;
+        (transaction, found) = query(
+            transaction,
+            &sql,
+            vec![
+                Parameter::Id(scope.location_id),
+                Parameter::Text(scope.target.to_owned()),
+                Parameter::Json(Value::Array(chunk)),
+            ],
+        )
+        .await?;
+        rows.extend(found);
+    }
+    Ok((transaction, rows))
 }
 
-/// The source's latest timestamp version, as one event per version, when it is older than `after_seconds` now.
-async fn stale_event(
-    transaction: ControlTransaction,
-    scope: EventScope<'_>,
-    (key, definition): (&str, &serde_json::Value),
-    after_seconds: NonZeroU32,
-) -> Result<(ControlTransaction, Option<SensorEvent>), ControlError> {
-    let (parameters, predicate) = source_scope(scope, key, definition);
-    let (transaction, rows) = query(transaction, &format!(
-        "SELECT record_json FROM sqb_warehouse_freshness WHERE location_id=$1 AND target=$2 \
-         AND record_json ->> 'source_name'=$3{predicate} ORDER BY observed_at DESC,event_id DESC LIMIT 1"
-    ), parameters).await?;
-    let Some(row) = rows.first() else {
-        return Ok((transaction, None));
+/// Select one observation per physical relation. A returning version starts a new streak after the last different version.
+fn observations(transaction: &ControlTransaction, stale: bool) -> String {
+    let selected = transaction.json_rows(
+        "$3",
+        &[
+            ("node_key", "text"),
+            ("source_name", "text"),
+            ("db_name", "text"),
+            ("schema_name", "text"),
+            ("table_name", "text"),
+        ],
+    );
+    let order = transaction.byte_order("j.node_key");
+    let scope = |alias: &str| {
+        format!(
+            "{alias}.location_id=$1 AND {alias}.target=$2 AND {alias}.record_json->>'source_name'=j.source_name \
+      AND ({alias}.record_json->>'target_database') IS NOT DISTINCT FROM j.db_name \
+      AND ({alias}.record_json->>'target_schema') IS NOT DISTINCT FROM j.schema_name \
+      AND ({alias}.record_json->>'target_name') IS NOT DISTINCT FROM j.table_name"
+        )
     };
-    let record = freshness_record(row)?;
-    if !stale_version(&record, transaction.now, after_seconds)? {
-        return Ok((transaction, None));
+    let latest = scope("f");
+    if stale {
+        return format!(
+            "SELECT j.node_key, latest.record_json FROM {selected} JOIN sqb_warehouse_freshness latest \
+            ON latest.event_id=(SELECT f.event_id FROM sqb_warehouse_freshness f WHERE {latest} ORDER BY f.observed_at DESC,f.event_id DESC LIMIT 1) ORDER BY {order}"
+        );
     }
-    Ok((
-        transaction,
-        Some(SensorEvent::SourceStale {
-            id: version_id(("stale", key), &record, after_seconds)?,
-            occurred_at: record.observed_at,
-            source: key.into(),
-            data_version: record.data_version,
-            after_seconds: after_seconds.get(),
-            target: scope.target.into(),
-        }),
-    ))
+    let streak = scope("s");
+    let other = scope("o");
+    format!(
+        "SELECT j.node_key, latest.record_json, (SELECT s.event_id FROM sqb_warehouse_freshness s WHERE {streak} \
+        AND s.record_json->>'data_version' IS NOT NULL AND s.record_json->>'data_version_hash'=latest.record_json->>'data_version_hash' \
+        AND NOT EXISTS (SELECT 1 FROM sqb_warehouse_freshness o WHERE {other} AND o.record_json->>'data_version' IS NOT NULL \
+        AND o.record_json->>'data_version_hash'<>latest.record_json->>'data_version_hash' \
+        AND (o.received_at,o.observed_at,o.event_id)>(s.received_at,s.observed_at,s.event_id)) \
+        ORDER BY s.received_at,s.observed_at,s.event_id LIMIT 1) AS streak_start \
+        FROM {selected} JOIN sqb_warehouse_freshness latest ON latest.event_id=(SELECT f.event_id FROM sqb_warehouse_freshness f \
+        WHERE {latest} AND f.record_json->>'data_version' IS NOT NULL ORDER BY f.received_at DESC,f.observed_at DESC,f.event_id DESC LIMIT 1) ORDER BY {order}"
+    )
 }
 
 /// The freshness record a row holds.
@@ -295,46 +354,6 @@ async fn source_page(
             next,
         ),
     ))
-}
-
-/// Parameters $1-$3 and a predicate matching the declared source's physical relation.
-fn source_scope(
-    scope: EventScope<'_>,
-    key: &str,
-    definition: &serde_json::Value,
-) -> (Vec<Parameter>, String) {
-    let mut parameters = vec![
-        Parameter::Id(scope.location_id),
-        Parameter::Text(scope.target.into()),
-        Parameter::Text(key.replacen("source:", "", 1)),
-    ];
-    let mut predicate = String::new();
-    for (column, value) in [
-        (
-            "target_database",
-            definition["namespace"]
-                .get(0)
-                .unwrap_or(&definition["database"]),
-        ),
-        (
-            "target_schema",
-            definition["namespace"]
-                .get(1)
-                .unwrap_or(&definition["schema"]),
-        ),
-        ("target_name", &definition["table"]),
-    ] {
-        if let Some(value) = value.as_str() {
-            parameters.push(Parameter::Text(value.into()));
-            predicate.push_str(&format!(
-                " AND record_json ->> '{column}'=${}",
-                parameters.len()
-            ));
-        } else {
-            predicate.push_str(&format!(" AND record_json ->> '{column}' IS NULL"));
-        }
-    }
-    (parameters, predicate)
 }
 
 fn stale_version(

@@ -19,6 +19,38 @@ pub(crate) struct TriggerControlsTestCase {
 
 pub(crate) struct IdleLauncher;
 
+pub(crate) struct StalledLoopTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) expected_epochs: [i64; 4],
+    pub(crate) expected_step: &'static str,
+}
+
+pub(crate) struct StalledLauncher(
+    pub(crate) tokio::sync::mpsc::UnboundedSender<dagnet_control::scheduler::models::SchedulerLease>,
+);
+
+impl crate::scheduler::types::RunLauncher for StalledLauncher {
+    async fn poll(
+        &mut self,
+        _store: &dagnet_store::store::models::ControlStore,
+        lease: Option<&dagnet_control::scheduler::models::SchedulerLease>,
+    ) -> Result<(), dagnet_store::store::errors::ControlError> {
+        self.0
+            .send(lease.expect("leader").clone())
+            .expect("observe poll");
+        std::future::pending().await
+    }
+
+    async fn shutdown(
+        &mut self,
+        _store: &dagnet_store::store::models::ControlStore,
+        lease: Option<&dagnet_control::scheduler::models::SchedulerLease>,
+    ) -> Result<(), dagnet_store::store::errors::ControlError> {
+        assert!(lease.is_none(), "no lease after the last stall");
+        Ok(())
+    }
+}
+
 impl crate::scheduler::types::RunLauncher for IdleLauncher {
     async fn poll(
         &mut self,

@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::changes::models::Change;
 use crate::run_output::models::OutputPublication;
 use crate::runs::_helpers::lifecycle::output::{claim_envelope, output_rows};
-use crate::store_recall::main::append_recall::append_recall;
+use crate::store_recall::main::append_worker_records::append_worker_records;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -19,11 +19,11 @@ pub async fn publish_run_output(
     chunks: &[OutputChunk],
 ) -> Result<OutputPublication, ControlError> {
     let transaction = begin(store, TransactionMode::Write).await?;
-    let (mut transaction, envelope) = claim_envelope(transaction, (run_id, claim_id)).await?;
+    let (transaction, envelope) = claim_envelope(transaction, (run_id, claim_id)).await?;
+    let rows = output_rows(&envelope, chunks)?;
+    let (mut transaction, outcomes) = append_worker_records(transaction, &envelope, &rows).await?;
     let mut published = OutputPublication::default();
-    for row in output_rows(&envelope, chunks)? {
-        let outcome;
-        (transaction, outcome) = append_recall(transaction, &row).await?;
+    for outcome in outcomes {
         if outcome.inserted {
             published.inserted += 1;
         } else if outcome.conflict.is_some() {

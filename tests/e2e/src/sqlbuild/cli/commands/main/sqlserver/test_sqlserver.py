@@ -20,6 +20,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver.helpers import (
     assert_current_sqlserver_snapshot_rows_from_case,
     assert_sqlserver_snapshot_apply_rows,
     assert_sqlserver_snapshot_matrix_rows,
+    build_dbt_server,
     build_sqlserver_config,
     build_sqlserver_project_toml,
     build_unique_schema_name,
@@ -250,7 +251,7 @@ def test_given_sqlserver_dbt_profile_when_running_dbt_init_then_builds_profile_l
                 "    dev:\n"
                 "      type: sqlserver\n"
                 "      driver: ODBC Driver 18 for SQL Server\n"
-                f"      server: {config['host']}\n"
+                f"      server: {build_dbt_server()}\n"
                 f"      port: {config['port']}\n"
                 f"      database: {config['database']}\n"
                 f"      user: {config['user']}\n"

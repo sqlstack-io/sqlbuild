@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
-use pyo3::types::{PyDict, PyDictMethods, PyStringMethods};
+use pyo3::types::{PyDict, PyStringMethods};
 use sqlbuild_recall::records::models::OutputStream;
 use sqlbuild_recall::schema::constants::VIEW_NAMES;
 use sqlbuild_recall::schema::main::ddl_statements::ddl_statements;
@@ -26,7 +26,7 @@ use sqlbuild_recall::store::main::resolve_invocation::resolve_invocation;
 use sqlbuild_recall::store::models::{OpenMode, SqliteStore};
 use sqlbuild_recall::transcript::main::output_note::output_note;
 
-use crate::bindings::_helpers::query_command::query::run_query_command;
+use crate::bindings::_helpers::query_command::query::execute_query;
 use crate::bindings::_helpers::recall::rendering::{QueryContext, render_result, render_schema};
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
@@ -270,13 +270,15 @@ fn warehouse_query(
     project_dir: &std::path::Path,
     (sql, limit): (&str, Option<i64>),
 ) -> PyResult<i32> {
-    let options = PyDict::new(py);
-    options.set_item("project_dir", project_dir)?;
-    options.set_item("sql", sql)?;
-    options.set_item("selected_target", recall.selected_target.as_deref())?;
-    options.set_item("output_format", &recall.format)?;
-    options.set_item("limit", limit)?;
-    run_query_command(py, Some(options))
+    execute_query(
+        &pyo3::IntoPyObjectExt::into_bound_py_any(project_dir, py)?,
+        (
+            &pyo3::types::PyString::new(py, sql).into_any(),
+            &py.None().into_bound(py),
+        ),
+        &pyo3::IntoPyObjectExt::into_bound_py_any(recall.selected_target.as_deref(), py)?,
+        (recall.format.as_deref(), limit),
+    )
 }
 
 fn limit(recall: &RecallRequest) -> Option<i64> {

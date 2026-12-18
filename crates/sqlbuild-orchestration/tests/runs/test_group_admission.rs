@@ -18,11 +18,13 @@ use uuid::Uuid;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::lease_helpers::extend_lease_through_test;
 use crate::control_store::tests::replica_helpers::second_store;
+use crate::control_store::tests::store_helpers::costliest_writer_turn;
 use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, open_test_store, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::tests::claim_helpers::{slot_counts, succeed};
+use crate::runs::tests::group_finish_helpers::cancel_run;
 use crate::runs::tests::helpers::{one_slot_each, pool_slots, queue, request, snapshot};
 use crate::runs::tests::test_types::{
     AdmissionParent, GroupAdmissionTestCase, GroupChildLimitTestCase, GroupDatabaseFileTestCase,
@@ -792,14 +794,16 @@ fn given_a_large_healthy_project_with_blocked_groups_when_claiming_then_unrelate
             backend: Backend::Sqlite,
             group_count: 105,
             node_count: 3000,
-            expected_max_claim_millis: 5000,
+            expected_max_claim_millis: 2000,
+            expected_max_claim_statements: 50,
         },
         GroupQueueTestCase {
             description: "PostgreSQL scans a full blocked group page without expanding unrelated bodies",
             backend: Backend::Postgres,
             group_count: 105,
             node_count: 3000,
-            expected_max_claim_millis: 5000,
+            expected_max_claim_millis: 2000,
+            expected_max_claim_statements: 50,
         },
     ];
     for test_case in test_cases {
@@ -834,9 +838,10 @@ fn given_a_large_healthy_project_with_blocked_groups_when_claiming_then_unrelate
                 "columns".into(),
                 json!({"orders": "unused display metadata ".repeat(100000)}),
             );
-            let published = publish_snapshot(store, &input)
-                .await
-                .expect("publish large project");
+            let (published, (statements, _)) =
+                costliest_writer_turn(publish_snapshot(store, &input)).await;
+            let published = published.expect("publish large project");
+            assert!(statements <= 50, "publishing took {statements} statements");
             let elected = acquire_lease(store, (Uuid::now_v7(), None))
                 .await
                 .expect("elect")
@@ -886,13 +891,14 @@ fn given_a_large_healthy_project_with_blocked_groups_when_claiming_then_unrelate
             let unrelated = request((location, published.snapshot_id), 2, -1, &["customers"]);
             queue(store, &unrelated).await;
             let started = std::time::Instant::now();
-            let claim = claim_next_run(store, &lease, &limits, Some(scope))
-                .await
+            let (claim, (statements, _)) =
+                costliest_writer_turn(claim_next_run(store, &lease, &limits, Some(scope))).await;
+            let claim = claim
                 .expect("scan blocked children")
                 .expect("unrelated work");
             let elapsed = started.elapsed();
             eprintln!(
-                "{:?}: {} groups / {} nodes, claim transaction {:?}",
+                "{:?}: {} groups / {} nodes, claim transaction {:?}, {statements} statements",
                 test_case.backend, test_case.group_count, test_case.node_count, elapsed
             );
             assert_eq!(
@@ -901,11 +907,29 @@ fn given_a_large_healthy_project_with_blocked_groups_when_claiming_then_unrelate
                 test_case.description
             );
             assert!(
-                elapsed.as_millis() < test_case.expected_max_claim_millis,
-                "{}: {elapsed:?}",
+                elapsed.as_millis() <= test_case.expected_max_claim_millis
+                    && statements <= test_case.expected_max_claim_statements,
+                "{}: {elapsed:?}, {statements} statements",
                 test_case.description
             );
             succeed(store, &claim).await;
+            let parent = Uuid::from_u128(1000);
+            cancel_run(store, Uuid::new_v5(&parent, b"job_0")).await;
+            tokio::time::timeout(
+                std::time::Duration::from_secs(30),
+                advance_groups(store, &lease, (&limits, scope)),
+            )
+            .await
+            .expect("a settled parent cannot spin while its pool is occupied")
+            .expect("advance after member cancellation");
+            assert!(
+                list_runs(store, scope, 500)
+                    .await
+                    .expect("runs")
+                    .runs
+                    .iter()
+                    .any(|run| run.run_id == parent && run.status.is_terminal())
+            );
             succeed(store, &blocker).await;
             close_test_store(fixture).await;
         });

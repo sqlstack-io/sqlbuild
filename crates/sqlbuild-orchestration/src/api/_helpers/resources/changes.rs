@@ -41,7 +41,7 @@ use dagnet_store::store::models::{ControlStore, TransactionMode};
 #[utoipa::path(get, path = "/api/locations/{location_id}/targets/{target}/changes",
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = ChangeNotice, content_type = "text/event-stream",
-        description = "changed events: all, runs, run:<id>, ticks, snapshot:<location>, node_status:<target>, and a keepalive event every 15 s. Refetch REST on all/reconnect; no durable cursor. node_status carries version, previous_version and the changed states (empty when none changed), or full: refetch node states when full is set or previous_version is not the version held."),
+        description = "changed events: all, runs, run:<id>, ticks, snapshot:<location>, node_status:<target>, location_work (work was queued for this location), and a keepalive event every 15 s. Refetch REST on all/reconnect; no durable cursor. node_status carries version, previous_version and the changed states (empty when none changed), or full: refetch node states when full is set or previous_version is not the version held."),
         (status = 401, description = "Invalid credential"),
         (status = 403, description = "Location not authorized")), security(("bearer" = [])))]
 pub(crate) async fn subscribe(
@@ -224,12 +224,12 @@ async fn next_event(
                     continue;
                 }
                 let person = matches!(state.subscriber, ChangeSubscriber::Person { .. });
-                if !person
-                    && matches!(
-                        topic,
-                        ChangeTopic::LocationHealth | ChangeTopic::WarehouseSync
-                    )
-                {
+                let people_only = matches!(
+                    topic,
+                    ChangeTopic::LocationHealth | ChangeTopic::WarehouseSync
+                );
+                let locations_only = topic == ChangeTopic::LocationWork;
+                if (person && locations_only) || (!person && people_only) {
                     continue;
                 }
                 match topic {
@@ -243,6 +243,7 @@ async fn next_event(
                     ChangeTopic::WarehouseSync => {
                         Some(format!("warehouse_sync:{}", state.location_id))
                     }
+                    ChangeTopic::LocationWork => Some("location_work".into()),
                     ChangeTopic::NodeStatus => continue,
                 }
             }

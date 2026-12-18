@@ -183,17 +183,19 @@ pub(crate) const POPULATED_TABLES: [&str; 10] = [
     "sqb_runs",
 ];
 
-/// Run `statements` (separated by blank lines) in one write transaction.
+/// Run `statements` (separated by blank lines) in bounded fixture writes.
 async fn execute_all(store: &ControlStore, statements: &[&str]) {
-    let mut transaction = begin(store, TransactionMode::Write)
-        .await
-        .expect("begin write");
-    for statement in statements {
-        (transaction, _) = query(transaction, statement, vec![])
+    for batch in statements.chunks(40) {
+        let mut transaction = begin(store, TransactionMode::Write)
             .await
-            .unwrap_or_else(|error| panic!("{statement}: {error}"));
+            .expect("begin write");
+        for statement in batch {
+            (transaction, _) = query(transaction, statement, vec![])
+                .await
+                .unwrap_or_else(|error| panic!("{statement}: {error}"));
+        }
+        commit(transaction).await.expect("commit");
     }
-    commit(transaction).await.expect("commit");
 }
 
 fn blank_line_statements(sql: &str) -> Vec<&str> {

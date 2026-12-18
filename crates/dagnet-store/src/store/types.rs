@@ -23,8 +23,11 @@ pub type ResolveChanges = fn(
     std::collections::BTreeSet<crate::store::models::ChangeKey>,
 ) -> Resolution;
 
-/// How a host logs a writer hold longer than `LONG_WRITER_HOLD`: the operation that held it, and for how long.
-pub type LogLongHold = fn(&str, std::time::Duration);
+/// How a host logs a writer hold over the writer budget: the writer, how long it held the lock and how many statements it ran.
+pub type LogLongHold = fn(&crate::store::models::WriterHolder, std::time::Duration, u64);
+
+/// Whether a host stops a writer over its budget between statements or before commit, rolling its transaction back.
+pub type StopOverBudget = fn(&crate::store::models::WriterHolder) -> bool;
 
 /// How a host writes one line to its server log.
 pub type LogLine = fn(&str);

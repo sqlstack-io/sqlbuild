@@ -175,3 +175,36 @@ pub fn answer_deadline() -> Option<Duration> {
 pub fn connection_lost(error: &ControlError) -> bool {
     crate::store::_helpers::postgres_pool::connection_lost(error)
 }
+
+/// Hold the database's writer lock and this process's writer gate without starting a store operation, so a test can inject contention.
+pub async fn writer_fault(
+    store: &crate::store::models::ControlStore,
+) -> crate::store::models::Connection {
+    use crate::store::models::{ControlStore, TransactionMode};
+    let ControlStore::Postgres(postgres) = store else {
+        let ControlStore::Sqlite(sqlite) = store else {
+            unreachable!()
+        };
+        let turn = crate::store::_helpers::writer_gate::writer_turn(sqlite)
+            .await
+            .expect("writer gate");
+        return crate::store::_helpers::open_sqlite::sqlite_session(
+            &sqlite.path,
+            (TransactionMode::Write, sqlite.host.prefix),
+            Some(turn),
+        )
+        .expect("writer lock");
+    };
+    crate::store::_helpers::writer_hold::postgres_session(postgres, TransactionMode::Write)
+        .await
+        .expect("writer lock")
+}
+
+/// `transaction` as one that has held the writer lock since `taken`, as a stalled operation would hand it to commit or abandonment.
+#[must_use]
+pub fn holding(
+    transaction: crate::store::models::ControlTransaction,
+    taken: std::time::Instant,
+) -> crate::store::models::ControlTransaction {
+    crate::store::_helpers::writer_hold::holding(transaction, taken)
+}

@@ -1,6 +1,9 @@
 use crate::header_changes::models::HeaderChange;
-use crate::header_changes::tests::helpers::{edited_change, keys};
+use crate::header_changes::tests::helpers::{edited_change, keys, unsupported};
 use crate::header_changes::tests::test_types::HeaderChangeTestCase;
+use sqlbuild_core::full_compile::constants::{
+    HEADER_CHANGED, NO_RECORDED_HEADER, REFERENCES_CHANGED,
+};
 
 const STORED: &str =
     "MODEL (materialized view, description 'orders');\nSELECT id FROM __ref(\"customers\")";
@@ -13,9 +16,7 @@ fn given_an_edited_model_header_when_compared_then_the_change_is_classified() {
             stored_contents: STORED,
             edited_contents: Some(STORED),
             recorded: false,
-            expected_change: HeaderChange::Unsupported(
-                "sql/models/orders.sql has no recorded header".to_owned(),
-            ),
+            expected_change: unsupported(NO_RECORDED_HEADER, "sql/models/orders.sql"),
         },
         HeaderChangeTestCase {
             description: "an unreadable file is unparsed",
@@ -47,9 +48,9 @@ fn given_an_edited_model_header_when_compared_then_the_change_is_classified() {
                 "MODEL (materialized incremental, description 'orders');\nSELECT id FROM __ref(\"customers\")",
             ),
             recorded: true,
-            expected_change: HeaderChange::Unsupported(
-                "sql/models/orders.sql changed its materialization beyond views and tables"
-                    .to_owned(),
+            expected_change: unsupported(
+                HEADER_CHANGED,
+                "sql/models/orders.sql changed its materialization beyond views and tables",
             ),
         },
         HeaderChangeTestCase {
@@ -59,8 +60,9 @@ fn given_an_edited_model_header_when_compared_then_the_change_is_classified() {
                 "MODEL (materialized view, description 'orders', unique_key id);\nSELECT id FROM __ref(\"customers\")",
             ),
             recorded: true,
-            expected_change: HeaderChange::Unsupported(
-                "sql/models/orders.sql changed its unique_key header key".to_owned(),
+            expected_change: unsupported(
+                HEADER_CHANGED,
+                "sql/models/orders.sql changed its unique_key header key",
             ),
         },
         HeaderChangeTestCase {
@@ -70,9 +72,7 @@ fn given_an_edited_model_header_when_compared_then_the_change_is_classified() {
                 "MODEL (materialized view, description 'orders');\nSELECT id FROM __ref(\"products\")",
             ),
             recorded: true,
-            expected_change: HeaderChange::Unsupported(
-                "sql/models/orders.sql changed what it references".to_owned(),
-            ),
+            expected_change: unsupported(REFERENCES_CHANGED, "sql/models/orders.sql"),
         },
     ];
     for test_case in test_cases {

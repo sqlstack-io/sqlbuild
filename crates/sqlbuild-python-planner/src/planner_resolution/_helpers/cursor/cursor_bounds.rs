@@ -1,6 +1,8 @@
 //! Snapshot conversion and cursor window policy boundary.
 
+use crate::planner_resolution::types::ReplayValues;
 use sqlbuild_host::entries::models::ExecutorHost;
+use sqlbuild_python_base::python_entry;
 
 use crate::planner_resolution::_helpers::references::values::string;
 use crate::planner_resolution::_helpers::safety::maximum_safety::apply_maximum_start_policy;
@@ -10,9 +12,6 @@ use dagnet_cursor::planner::main::raw_bounds::raw_bounds;
 use dagnet_cursor::planner::main::replay_start::replay_start;
 use dagnet_cursor::planner::models::{CursorKind, CursorSnapshot, ReplayPolicy};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::types::PyDict;
-use pyo3::{IntoPyObject, pyfunction};
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
@@ -23,6 +22,32 @@ use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::cursor::main::conversion::algebra_error::algebra_error;
 use sqlbuild_python_front::cursor::main::scalars::try_parse::try_parse;
 use sqlbuild_python_front::cursor::models::CursorSession;
+
+const APPLY_TYPED_CURSOR_REPLAY_POLICY_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "start",
+        "end",
+        "cursor_start",
+        "cursor_type",
+        "lookback",
+        "backfill_duration",
+        "has_start_override",
+    ],
+    &[],
+);
+const COMPUTE_CURSOR_BOUNDS_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "cursor_snapshot",
+        "cursor_type",
+        "cursor_start",
+        "lookback",
+        "backfill_duration",
+        "start_cursor_override",
+        "end_cursor_override",
+        "is_microbatch",
+    ],
+    &["cursor_grain", "maximum_start_policy"],
+);
 
 pub(crate) fn optional_scalar<'py>(
     session: &CursorSession<'py>,
@@ -96,57 +121,64 @@ pub(crate) fn duration(value: &Bound<'_, PyAny>) -> PyResult<Option<DurationSpan
 
 fn read_policy<'py>(
     session: &CursorSession<'py>,
-    args: &KeywordArguments<'py>,
+    (floor, replay, cursor_type): (&Bound<'py, PyAny>, ReplayValues<'_, 'py>, Option<&str>),
+    has_start_override: bool,
 ) -> PyResult<ReplayPolicy> {
-    let floor = args.value("cursor_start")?;
-    let cursor_type = args.value("cursor_type")?;
-    let floor =
-        if floor.is_none() || !(cursor_type.eq("timestamp")? || cursor_type.eq("integer")?) {
-            None
-        } else if session.scalar_typed(&floor)? {
-            Some(session.scalar(&floor)?)
-        } else {
-            try_parse(&floor, &cursor_type)?
-                .map(|value| session.scalar(&value))
-                .transpose()?
-        };
+    let floor = if floor.is_none() || !matches!(cursor_type, Some("timestamp" | "integer")) {
+        None
+    } else if session.scalar_typed(floor)? {
+        Some(session.scalar(floor)?)
+    } else {
+        try_parse(floor, &string(floor.py(), cursor_type.unwrap_or_default()))?
+            .map(|value| session.scalar(&value))
+            .transpose()?
+    };
     Ok(ReplayPolicy {
         floor,
-        lookback: duration(&args.value("lookback")?)?,
-        backfill: duration(&args.value("backfill_duration")?)?,
-        has_backfill: !args.value("backfill_duration")?.is_none(),
-        has_start_override: args.flag("has_start_override")?,
+        lookback: duration(replay.1)?,
+        backfill: duration(replay.2)?,
+        has_backfill: !replay.2.is_none(),
+        has_start_override,
     })
 }
 
-#[pyfunction]
-#[pyo3(signature = (**kwargs))]
-pub(crate) fn apply_typed_cursor_replay_policy<'py>(
-    py: Python<'py>,
-    kwargs: Option<Bound<'py, PyDict>>,
+#[python_entry("apply_typed_cursor_replay_policy", keywords = APPLY_TYPED_CURSOR_REPLAY_POLICY_OPTIONS)]
+pub(crate) fn apply_typed_cursor_replay_policy_keywords<'py>(
+    args: KeywordArguments<'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let args = KeywordArguments::read(
-        py,
-        "apply_typed_cursor_replay_policy",
-        kwargs,
+    let start = args.value("start")?;
+    let end = args.value("end")?;
+    let (cursor_type, lookback, backfill_duration) = (
+        args.value("cursor_type")?,
+        args.value("lookback")?,
+        args.value("backfill_duration")?,
+    );
+    apply_typed_cursor_replay_policy(
+        (&start, &end),
         (
-            &[
-                "start",
-                "end",
-                "cursor_start",
-                "cursor_type",
-                "lookback",
-                "backfill_duration",
-                "has_start_override",
-            ],
-            &[],
+            &args.value("cursor_start")?,
+            (&cursor_type, &lookback, &backfill_duration),
         ),
-    )?;
+        args.flag("has_start_override")?,
+    )
+}
+
+/// The start of `start`..`end` after `replay`'s lookback, backfill and floor.
+pub(crate) fn apply_typed_cursor_replay_policy<'py>(
+    (start, end): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (floor, replay): (&Bound<'py, PyAny>, ReplayValues<'_, 'py>),
+    has_start_override: bool,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py: Python<'py> = start.py();
     let session = CursorSession::new(py)?;
-    let cursor_type: Option<String> = args.value("cursor_type")?.extract()?;
-    let start = session.scalar(&args.value("start")?)?;
-    let end = session.scalar(&args.value("end")?)?;
-    let policy = read_policy(&session, &args)?;
+    let start = session.scalar(start)?;
+    let end = session.scalar(end)?;
+    let cursor_type: Option<String> = replay.0.extract()?;
+    let policy = read_policy(
+        &session,
+        (floor, replay, cursor_type.as_deref()),
+        has_start_override,
+    )?;
     let result = session.checked(replay_start(
         (&start, &end),
         &policy,
@@ -173,31 +205,25 @@ pub(crate) fn required_scalar<'py>(
     session.scalar(&value)
 }
 
-#[pyfunction]
-#[pyo3(signature = (**kwargs))]
+/// The cursor bounds of one snapshot under its replay settings and the start and end overrides (None when not given), or None when the snapshot has no watermarks.
+#[python_entry("compute_cursor_bounds", keywords = COMPUTE_CURSOR_BOUNDS_OPTIONS)]
 pub(crate) fn compute_cursor_bounds<'py>(
-    py: Python<'py>,
-    kwargs: Option<Bound<'py, PyDict>>,
+    (cursor_snapshot, maximum_start_policy): (Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (cursor_start, cursor_grain): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (cursor_type, lookback, backfill_duration): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
+    (start_cursor_override, end_cursor_override, is_microbatch): (
+        Bound<'py, PyAny>,
+        Bound<'py, PyAny>,
+        bool,
+    ),
 ) -> PyResult<Bound<'py, PyAny>> {
-    let args = KeywordArguments::read(
-        py,
-        "compute_cursor_bounds",
-        kwargs,
-        (
-            &[
-                "cursor_snapshot",
-                "cursor_type",
-                "cursor_start",
-                "lookback",
-                "backfill_duration",
-                "start_cursor_override",
-                "end_cursor_override",
-                "is_microbatch",
-            ],
-            &["cursor_grain", "maximum_start_policy"],
-        ),
-    )?;
-    if args.flag("is_microbatch")? {
+    let py: Python<'py> = cursor_snapshot.py();
+    let replay: ReplayValues<'_, 'py> = (cursor_type, lookback, backfill_duration);
+    if is_microbatch {
         let sentinel = host_entry(py, ExecutorHost::BoundSentinel)?;
         return new_record_with(
             py,
@@ -208,87 +234,55 @@ pub(crate) fn compute_cursor_bounds<'py>(
             ],
         );
     }
-    let snapshot = args.value("cursor_snapshot")?;
-    if !native_field(&snapshot, "watermarks_available")?.is_truthy()? {
+    if !native_field(&cursor_snapshot, "watermarks_available")?.is_truthy()? {
         return Ok(py.None().into_bound(py));
     }
     let session = CursorSession::new(py)?;
-    let cursor_type: Option<String> = args.value("cursor_type")?.extract()?;
-    let grain = session.grain(&args.value("cursor_grain")?)?;
+    let cursor_type: Option<String> = replay.0.extract()?;
+    let type_name: Option<&str> = cursor_type.as_deref();
+    let grain = session.grain(cursor_grain)?;
     let kind = CursorKind {
-        cursor_type: cursor_type.as_deref(),
+        cursor_type: type_name,
         grain,
     };
     let Some((mut start, mut end)) = session.checked(raw_bounds(
-        &read_snapshot(&session, &snapshot)?,
+        &read_snapshot(&session, &cursor_snapshot)?,
         &kind,
         &session,
     ))?
     else {
         return Ok(py.None().into_bound(py));
     };
-    let parse_type = string(py, cursor_type.as_deref().unwrap_or("timestamp"));
-    let start_override = args.value("start_cursor_override")?;
-    let end_override = args.value("end_cursor_override")?;
-    if !start_override.is_none() {
-        start = required_scalar(&session, &start_override, &parse_type)?;
+    let parse_type = string(py, type_name.unwrap_or("timestamp"));
+    if !start_cursor_override.is_none() {
+        start = required_scalar(&session, &start_cursor_override, &parse_type)?;
     }
-    if !end_override.is_none() {
-        let value = required_scalar(&session, &end_override, &parse_type)?;
+    if !end_cursor_override.is_none() {
+        let value = required_scalar(&session, &end_cursor_override, &parse_type)?;
         end = session.checked(exclusive_end_override(&value))?;
     }
-    let mut replay_args: Vec<(&str, Bound<'py, PyAny>)> = Vec::new();
-    for key in [
-        "cursor_start",
-        "cursor_type",
-        "lookback",
-        "backfill_duration",
-    ] {
-        replay_args.push((key, args.value(key)?));
-    }
-    replay_args.extend([
-        ("start", session.python_scalar(&start)?),
-        ("end", session.python_scalar(&end)?),
+    let replayed = apply_typed_cursor_replay_policy(
         (
-            "has_start_override",
-            (!start_override.is_none())
-                .into_pyobject(py)?
-                .to_owned()
-                .into_any(),
+            &session.python_scalar(&start)?,
+            &session.python_scalar(&end)?,
         ),
-    ]);
-    let replayed = apply_typed_cursor_replay_policy(py, Some(keywords(py, &replay_args)?))?;
+        (cursor_start, replay),
+        !start_cursor_override.is_none(),
+    )?;
     let bounds = new_record_with(
         py,
         RecordId::CursorBounds,
         &[("start", replayed), ("end", session.python_scalar(&end)?)],
     )?;
-    let policy = args.value("maximum_start_policy")?;
-    let policy = if policy.is_truthy()? {
-        policy
+    let policy = if maximum_start_policy.is_truthy()? {
+        maximum_start_policy
     } else {
         new_record(py, RecordId::MaximumStartPolicyInputs, (), None)?
     };
-    let mut policy_args = vec![
-        ("bounds", bounds),
-        ("snapshot", snapshot),
-        ("policy", policy),
-        (
-            "has_start_override",
-            (!start_override.is_none())
-                .into_pyobject(py)?
-                .to_owned()
-                .into_any(),
-        ),
-    ];
-    for key in [
-        "cursor_type",
-        "cursor_grain",
-        "cursor_start",
-        "lookback",
-        "backfill_duration",
-    ] {
-        policy_args.push((key, args.value(key)?));
-    }
-    apply_maximum_start_policy(py, Some(keywords(py, &policy_args)?))
+    apply_maximum_start_policy(
+        (bounds, cursor_snapshot, policy),
+        (cursor_start, cursor_grain),
+        replay,
+        !start_cursor_override.is_none(),
+    )
 }

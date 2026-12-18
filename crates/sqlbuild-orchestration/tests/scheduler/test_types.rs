@@ -2,6 +2,12 @@
 
 use crate::control_store::tests::store_test_types::Backend;
 
+pub(crate) struct CalendarBatchTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_reports: Vec<String>,
+}
+
 #[derive(Debug)]
 pub(crate) struct LeadershipTestCase {
     pub(crate) description: &'static str,

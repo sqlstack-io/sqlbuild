@@ -11,9 +11,11 @@ pub(crate) const BUILT_NODE_STATUSES: &str = "'success','warn'";
 pub(crate) const NODES_PER_STATEMENT: usize = 500;
 /// Who requests a run's automatic `[retry]` follow-ups.
 pub(crate) const RETRY_ACTOR: &str = "system:retry";
+/// A busy group must not keep a retry request planning indefinitely.
+pub(crate) const MEMBER_RETRY_PLANS: usize = 3;
 
 /// The most group members one scheduler writer turn cancels or skips. The scheduler takes another turn for the rest, so a large group never holds the writer for a turn that grows with its members.
-pub(crate) const MEMBER_CHANGES_PER_TURN: usize = 10;
+pub(crate) const MEMBER_CHANGES_PER_TURN: usize = 1;
 
 pub(crate) const HEARTBEAT_TIMEOUT_SECONDS: i64 = 45;
 pub(crate) const MONITOR_BATCH_SIZE: usize = 100;
@@ -96,6 +98,8 @@ pub(crate) const RETRY_NARROWED_EVENT: &str = "run_retry_narrowed";
 pub(crate) const CANCEL_REQUESTED_EVENT: &str = "run_cancel_requested";
 /// A person forced a cancel already in progress.
 pub(crate) const FORCE_CANCEL_REQUESTED_EVENT: &str = "run_force_cancel_requested";
+/// A Python step whose cancel callbacks are running, with the grace its worker may take to stop it.
+pub(crate) const NODE_STOPPING_EVENT: &str = "run_node_stopping";
 /// The scheduler's launch fact, which names the container a worker started in, if any.
 pub(crate) const RUN_LAUNCHED_EVENT: &str = "run_launched";
 /// The event a run's end is recorded as, holding its outcome, reason and reason code.
@@ -163,6 +167,8 @@ pub(crate) const REPEATED_READ_AUDIT: std::time::Duration = std::time::Duration:
 
 /// The code a node fails with when its worker stopped or vanished while building it; the worker's own execution codes are `R001` to `R012`, `R014` and `R015`.
 pub(crate) const WORKER_LOST_ERROR_CODE: &str = "R013";
+/// The code a cancelled Python step ends with when its cleanup failed or overran its grace, or its worker was lost while it ran: external work it started may still be running.
+pub const EXTERNAL_WORK_ERROR_CODE: &str = "R016";
 /// The code a node fails with when a lost run's statements may still write it and the block hasn't reached its age limit.
 pub const LOST_RUN_STATEMENTS_ERROR_CODE: &str = "R015";
 
@@ -187,8 +193,8 @@ pub(crate) const NOT_RUN_STATUS: &str = "not_run";
 pub(crate) const CHECK_KIND: &str = "check";
 /// The most changes a worker sends in one batch; the server refuses a larger one.
 pub(crate) const MAX_RUN_CHANGE_BATCH: usize = 500;
-/// The most of a batch's changes one control-store writer turn applies; the rest take further turns, so a full batch never holds the writer for a turn that grows with its size.
-pub(crate) const RUN_CHANGES_PER_TURN: usize = 25;
+/// Keep a lost worker and its terminal change atomic while leaving room for both changes' projections and notifications.
+pub(crate) const RUN_CHANGES_PER_TURN: usize = 2;
 /// Runs one statement looks up by ID: a full page of runs, well inside every store's bound-parameter limit.
 pub(crate) const RUNS_PER_STATEMENT: usize = 1_000;
 
@@ -210,3 +216,8 @@ pub const WINDOW_CURSOR_SETTINGS: [&str; 6] = [
     "start_cursor_int",
     "end_cursor_int",
 ];
+
+/// The kinds of event queuing a run appends, in order; the last one's storage cursor is the run's.
+pub(crate) const QUEUED_EVENT_KINDS: [&str; 2] = ["run_requested", "run_queued"];
+/// The lease step a group member retry runs as, which names it in writer-budget logs.
+pub(crate) const MEMBER_RETRY_OPERATION: &str = "retry-member";

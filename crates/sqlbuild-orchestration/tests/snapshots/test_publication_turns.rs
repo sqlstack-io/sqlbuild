@@ -51,6 +51,7 @@ fn given_projects_of_different_sizes_when_they_publish_then_bodies_stage_one_chu
                 },
             ],
         },
+        // PostgreSQL also issues one counted pg_notify batch before each final commit.
         PublicationTurnsTestCase {
             description: "30 models",
             backend: Backend::Postgres,
@@ -59,12 +60,12 @@ fn given_projects_of_different_sizes_when_they_publish_then_bodies_stage_one_chu
                 PublicationTurns {
                     staging_turns: 3,
                     largest_staging_turn: 2,
-                    final_turn_statements: 16,
+                    final_turn_statements: 17,
                 },
                 PublicationTurns {
                     staging_turns: 0,
                     largest_staging_turn: 0,
-                    final_turn_statements: 15,
+                    final_turn_statements: 16,
                 },
             ],
         },
@@ -76,12 +77,12 @@ fn given_projects_of_different_sizes_when_they_publish_then_bodies_stage_one_chu
                 PublicationTurns {
                     staging_turns: 5,
                     largest_staging_turn: 2,
-                    final_turn_statements: 16,
+                    final_turn_statements: 17,
                 },
                 PublicationTurns {
                     staging_turns: 0,
                     largest_staging_turn: 0,
-                    final_turn_statements: 15,
+                    final_turn_statements: 16,
                 },
             ],
         },

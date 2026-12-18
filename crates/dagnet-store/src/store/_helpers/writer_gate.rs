@@ -8,9 +8,9 @@ use std::time::{Duration, Instant};
 use crate::store::constants::STATEMENT_TIMEOUT;
 use crate::store::errors::ControlError;
 use crate::store::models::{
-    ControlStore, PostgresStore, SqliteStore, WriterActivity, WriterHolder, WriterTurn, WriterWait,
+    ControlStore, PostgresStore, SqliteStore, StoreHost, WriterActivity, WriterHolder, WriterTurn,
+    WriterWait,
 };
-use crate::store::types::LogLongHold;
 use crate::store_notes::main::note_store_request::note_store_request;
 
 /// How long a writer waits for its turn; the same bound SQLite's busy handler gives it.
@@ -34,7 +34,7 @@ struct Gate {
 /// Wait for this process's turn to write `path`; the turn ends when it drops.
 pub(crate) async fn writer_turn(sqlite: &SqliteStore) -> Result<WriterTurn, ControlError> {
     let gate: Gate = gate(GateKey::Sqlite(sqlite.path.canonicalize()?));
-    taken(gate, WRITER_WAIT, sqlite.host.log_long_hold)
+    taken(gate, WRITER_WAIT, sqlite.host)
         .await
         .map_err(|holder| {
             ControlError::Sqlite(rusqlite::Error::SqliteFailure(
@@ -54,7 +54,7 @@ pub(crate) async fn postgres_writer_turn(
     taken(
         gate(postgres_key(&postgres.pool)),
         STATEMENT_TIMEOUT,
-        postgres.host.log_long_hold,
+        postgres.host,
     )
     .await
     .map_err(|holder| {
@@ -77,7 +77,7 @@ fn postgres_key(pool: &sqlx_postgres::PgPool) -> GateKey {
 async fn taken(
     gate: Gate,
     wait: Duration,
-    log_long_hold: LogLongHold,
+    host: StoreHost,
 ) -> Result<WriterTurn, Option<Arc<WriterHolder>>> {
     let mut route: Option<String> = None;
     note_store_request(|request| {
@@ -99,8 +99,13 @@ async fn taken(
         operation,
         taken: Instant::now(),
         locked: std::sync::OnceLock::new(),
+        statements: Default::default(),
+        step: Default::default(),
+        group: Default::default(),
+        principal: Default::default(),
         activity: Arc::clone(&gate.activity),
-        log_long_hold,
+        log_long_hold: host.log_long_hold,
+        stop_over_budget: host.stop_over_budget,
     });
     *gate
         .holder

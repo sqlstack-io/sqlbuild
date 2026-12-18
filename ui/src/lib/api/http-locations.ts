@@ -133,9 +133,8 @@ export function toLocationSummary(
 	return {
 		id: location.id,
 		name: location.name,
-		target: location.target,
+		target: { ...location.target, connectionSummary: connectionSummaryOf(published) },
 		...known,
-		brokenDeployPolicy: null,
 		failedDeploy: null,
 		connectionTest: observations ? connectionTestOf(observations) : null,
 		verdict: read ? verdictOf(read.verdict) : null,
@@ -144,7 +143,7 @@ export function toLocationSummary(
 	};
 }
 
-/** One process per reporting session, newest check-in first; the server keeps no image, commit or start time for them, and its own pool-cap warning is no process. */
+/** One process per reporting session, newest check-in first; the server's own pool-cap warning is no process. */
 export function instancesOf(observations: Wire['LocationHealthObservation'][], now: number): LocationInstance[] {
 	const lastSeen = new Map<string, string>();
 	for (const o of observations) {
@@ -154,7 +153,7 @@ export function instancesOf(observations: Wire['LocationHealthObservation'][], n
 	}
 	return [...lastSeen]
 		.sort(([, a], [, b]) => b.localeCompare(a))
-		.map(([id, lastSeenAt]) => ({ id, imageId: null, gitRevision: null, startedAt: null, lastSeenAt, state: now - Date.parse(lastSeenAt) <= LIVE_WINDOW_MS ? 'live' : 'stale' }));
+		.map(([id, lastSeenAt]) => ({ id, lastSeenAt, state: now - Date.parse(lastSeenAt) <= LIVE_WINDOW_MS ? 'live' : 'stale' }));
 }
 
 /** The server's newest pool-cap warning: each job or group asking a pool for more than this server's cap. */
@@ -180,16 +179,13 @@ export function toLocationDetail(location: Location, read: Wire['PersonLocationH
 		id: location.id,
 		name: location.name,
 		health,
-		createdAt: null,
-		brokenDeployPolicy: null,
 		failedDeploy: null,
 		lastLoadError: loadErrorOf(observations, health),
 		poolCapWarnings: poolCapWarningsOf(observations),
 		missingSecrets: missingSecretsOf(observations),
 		instances: instancesOf(observations, now),
-		target: location.target,
+		target: { ...location.target, connectionSummary: connectionSummaryOf(published) },
 		snapshot: snapshotOf(published),
-		warehouseConnection: null,
 		warehouses: details?.warehouses ?? [],
 		warehouseNames: details?.names ?? {},
 		connectionTest: connectionTestOf(observations),
@@ -260,6 +256,13 @@ export function connectionDetailsOf(published: Wire['PublishedSnapshot'] | null)
 				names: c.names ?? {}
 			}
 		: null;
+}
+
+/** Where the published connection points, such as `ANALYTICS on acme-eu`: its database on its account or host, whichever it names. */
+function connectionSummaryOf(published: Wire['PublishedSnapshot'] | null): string | null {
+	const c = published?.connection;
+	const where = c?.account ?? c?.host ?? null;
+	return c?.database && where ? `${c.database} on ${where}` : (c?.database ?? where);
 }
 
 /** One effective warehouse as the server sends it. */

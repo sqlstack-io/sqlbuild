@@ -7,12 +7,13 @@ use crate::control_store::tests::store_helpers::run;
 use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::constants::WORK_PROGRESS_INTERVAL;
 use crate::runs::tests::cost_budget_helpers::{
-    batch_turn_costs, interrupted_unreadable_group, member_turn_costs, publication_statements,
-    step_costs, unreadable_group_turn,
+    batch_turn_costs, group_request_statements, interrupted_unreadable_group, member_turn_costs,
+    publication_statements, step_costs, unreadable_group_turn,
 };
 use crate::runs::tests::test_types::{
-    BatchTurnCostTestCase, CostBudgetTestCase, InterruptedUnreadableGroupTestCase, MemberTurnCost,
-    MemberTurnCostTestCase, PublicationBytesTestCase, StepCost, UnreadableGroupCostTestCase,
+    BatchTurnCostTestCase, CostBudgetTestCase, GroupQueueCostTestCase,
+    InterruptedUnreadableGroupTestCase, MemberTurnCost, MemberTurnCostTestCase,
+    PublicationBytesTestCase, StepCost, UnreadableGroupCostTestCase,
 };
 
 /// The steps held to a budget. A step that grows with the group joins with the change that makes it flat.
@@ -182,6 +183,11 @@ fn given_a_group_of_10_or_100_queued_members_when_its_snapshot_becomes_unreadabl
                 unreadable_group_turn(test_case.backend, test_case.members.1).await,
             )
         });
+        assert!(
+            few.max(many) <= 50,
+            "{}: {few}, {many}",
+            test_case.description
+        );
         assert_eq!(
             many.saturating_sub(few),
             test_case.expected_added_statements,
@@ -220,8 +226,8 @@ fn given_an_unreadable_group_of_100_members_when_the_scheduler_stops_after_one_p
             expected_more: true,
             expected_stopped: &[
                 ("group running", 1),
-                ("job cancelled", 10),
-                ("job queued", 90),
+                ("job cancelled", 1),
+                ("job queued", 99),
             ],
             expected_resumed: &[("group failed", 1), ("job cancelled", 100)],
             expected_claimed: false,
@@ -233,8 +239,8 @@ fn given_an_unreadable_group_of_100_members_when_the_scheduler_stops_after_one_p
             expected_more: true,
             expected_stopped: &[
                 ("group running", 1),
-                ("job cancelled", 10),
-                ("job queued", 90),
+                ("job cancelled", 1),
+                ("job queued", 99),
             ],
             expected_resumed: &[("group failed", 1), ("job cancelled", 100)],
             expected_claimed: false,
@@ -280,7 +286,7 @@ fn given_an_unreadable_group_of_100_members_when_the_scheduler_stops_after_one_p
 }
 
 #[test]
-fn given_a_group_of_10_or_100_members_when_a_cancel_or_a_failed_seed_ends_them_then_each_writer_turn_costs_the_same_and_one_pass_ends_every_member()
+fn given_a_group_of_10_or_100_members_when_a_cancel_or_a_failed_seed_ends_them_then_each_writer_turn_reads_the_same_rows_and_one_pass_ends_every_member()
  {
     let test_cases = [
         MemberTurnCostTestCase {
@@ -304,17 +310,26 @@ fn given_a_group_of_10_or_100_members_when_a_cancel_or_a_failed_seed_ends_them_t
                 member_turn_costs(test_case.backend, test_case.members.1).await,
             )
         });
-        let statements =
-            |costs: &BTreeMap<&'static str, MemberTurnCost>| -> BTreeMap<&'static str, usize> {
-                costs
-                    .iter()
-                    .map(|(step, cost)| (*step, cost.statements))
-                    .collect()
-            };
+        for (step, cost) in &many {
+            assert!(
+                cost.statements <= 50,
+                "{step}: {} statements",
+                cost.statements
+            );
+        }
+        let reads = |costs: &BTreeMap<&'static str, MemberTurnCost>| -> BTreeMap<
+            &'static str,
+            (usize, usize),
+        > {
+            costs
+                .iter()
+                .map(|(step, cost)| (*step, (cost.statements, cost.rows)))
+                .collect()
+        };
         assert_eq!(
-            statements(&many),
-            statements(&few),
-            "{}: a writer turn issues the statements with 100 members it issues with 10",
+            reads(&many),
+            reads(&few),
+            "{}: a writer turn issues the statements and reads the rows with 100 members it does with 10",
             test_case.description
         );
         let ended = |costs: &BTreeMap<&'static str, MemberTurnCost>| -> Vec<(&'static str, bool)> {
@@ -382,4 +397,42 @@ fn given_bodies_larger_than_one_statement_takes_when_published_then_they_split_a
             bulky.0
         );
     }
+}
+
+#[test]
+fn given_a_group_of_10_or_100_member_jobs_when_a_person_requests_its_run_then_queuing_it_issues_the_same_statements()
+ {
+    let test_cases = [
+        GroupQueueCostTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            members: (10, 100),
+            expected_added_statements: 0,
+        },
+        GroupQueueCostTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            members: (10, 100),
+            expected_added_statements: 0,
+        },
+    ];
+    let mut completed = 0;
+    for test_case in test_cases {
+        let (few, many) = run(async {
+            (
+                group_request_statements(test_case.backend, test_case.members.0).await,
+                group_request_statements(test_case.backend, test_case.members.1).await,
+            )
+        });
+        assert_eq!(
+            many,
+            few + test_case.expected_added_statements,
+            "{}: queuing a group of {} members issues the statements one of {} does",
+            test_case.description,
+            test_case.members.1,
+            test_case.members.0
+        );
+        completed += 1;
+    }
+    assert_eq!(completed, 2, "every case runs on both backends");
 }

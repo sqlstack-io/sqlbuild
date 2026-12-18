@@ -2,28 +2,22 @@
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
+use std::ops::ControlFlow;
 
 use uuid::Uuid;
 
-use crate::runs::_helpers::groups::admission::{
-    admission_limits, earlier_waiter_blocks, limit_waiters,
-};
+use crate::runs::_helpers::groups::admission::{admission_limits, earlier_waiter_blocks};
 use crate::runs::_helpers::groups::selection::child_ready;
 use crate::runs::_helpers::groups::versions::member_on_newest;
-use crate::runs::_helpers::lifecycle::claims::{committed_claim, readable_page, reserve_claims};
-use crate::runs::_helpers::lifecycle::unreadable::{
-    fail_other_release, fail_unreadable_run, logged_unreadable_records,
+use crate::runs::_helpers::lifecycle::claims::{
+    begin_scan, committed_claim, end_scan, queued_page, reserve_claims,
 };
+use crate::runs::_helpers::lifecycle::unreadable::{fail_other_release, fail_unreadable_run};
 use crate::runs::models::{JobGroupContext, QueueCandidate, RunClaim, RunDispatch, RunRequest};
-use dagnet_control::scheduler::main::check_lease::check_lease;
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::main::begin::begin;
-use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
-use dagnet_store::store::models::{
-    Connection, ControlStore, ControlTransaction, LeaseStep, TransactionMode,
-};
+use dagnet_store::store::models::{ControlStore, ControlTransaction};
 
 /// Limits come from one installation configuration, never from competing per-job declarations. A run whose snapshot another SQLBuild release published fails before launch. A queued run whose own stored record doesn't decode fails with its decode error in the claim's transaction, and the claim moves on past it. A group member whose readiness needs its group's snapshot, and that snapshot can't be read, fails on its own and the claim moves on; a plain run reads no snapshot here. A run frozen again from a newer version gets a new node set, which a run page holding an older version reads whole.
 pub async fn claim_next_run<'a>(
@@ -39,7 +33,9 @@ pub async fn claim_next_run<'a>(
                 run_id: Some(run_id),
                 ..
             }) => fail_unreadable_run(store, lease, run_id).await?,
-            claimed => return claimed.map(logged_unreadable_records),
+            Ok(ControlFlow::Continue(())) => continue,
+            Ok(ControlFlow::Break(claim)) => return Ok(claim),
+            Err(error) => return Err(error),
         }
     }
 }
@@ -49,54 +45,26 @@ async fn claim_once(
     lease: &SchedulerLease,
     limits: &BTreeMap<String, NonZeroU32>,
     dispatch: RunDispatch<'_>,
-) -> Result<(Option<RunClaim>, Vec<(Uuid, String)>), ControlError> {
-    let (mut transaction, waiters) = limit_waiters(
-        check_lease(
-            begin(store, TransactionMode::Write).await?,
-            lease,
-            LeaseStep {
-                name: "claiming the next run",
-                run_id: None,
-            },
-        )
-        .await?,
-        dispatch.eligible,
-    )
-    .await?;
-    let locking = if matches!(transaction.connection, Some(Connection::Postgres(_))) {
-        " FOR UPDATE OF r SKIP LOCKED"
-    } else {
-        ""
-    };
+) -> Result<ControlFlow<Option<RunClaim>>, ControlError> {
+    let (mut transaction, waiters) = begin_scan(store, lease, dispatch).await?;
     let mut after: Option<QueueCandidate> = None;
-    let mut failed: Vec<(Uuid, String)> = Vec::new();
     let mut groups: BTreeMap<Uuid, JobGroupContext> = BTreeMap::new();
     loop {
-        let page: Vec<(QueueCandidate, Option<String>)>;
-        (transaction, ((page, failed), groups)) = readable_page(
-            transaction,
-            (lease, (after.as_ref(), dispatch, locking)),
-            (failed, groups),
-        )
-        .await?;
+        let (page, unreadable);
+        (transaction, (page, unreadable)) =
+            queued_page(transaction, after.as_ref(), dispatch).await?;
         if page.is_empty() {
-            commit(
-                check_lease(
-                    transaction,
-                    lease,
-                    LeaseStep {
-                        name: "claiming the next run",
-                        run_id: None,
-                    },
-                )
-                .await?,
-            )
-            .await?;
-            return Ok((None, failed));
+            let retry = unreadable.is_some();
+            end_scan(transaction, lease, unreadable).await?;
+            return Ok(if retry {
+                ControlFlow::Continue(())
+            } else {
+                ControlFlow::Break(None)
+            });
         }
-        for (candidate, file) in page {
+        for (candidate, file, waiting_parent) in page {
             let file: Option<&str> = file.as_deref();
-            if !candidate.request_json.due(transaction.now) {
+            if waiting_parent || !candidate.request_json.due(transaction.now) {
                 after = Some(candidate);
                 continue;
             }
@@ -116,37 +84,32 @@ async fn claim_once(
                 continue;
             }
             let starting;
-            (transaction, (starting, groups)) = reserved_start(
-                transaction,
-                (&candidate.request_json, lease),
-                (limits, file),
-                groups,
-            )
-            .await?;
+            (transaction, starting) =
+                reserved_start(transaction, &candidate.request_json, (limits, file)).await?;
             let Some(starting) = starting else {
                 after = Some(candidate);
                 continue;
             };
+            let other_release;
+            (transaction, other_release) =
+                fail_other_release(transaction, lease, (run_id, starting.snapshot_id)).await?;
+            if other_release {
+                end_scan(transaction, lease, None).await?;
+                return Ok(ControlFlow::Continue(()));
+            }
             let claim =
                 committed_claim(transaction, (&candidate.request_json, starting), lease).await?;
-            return Ok((Some(claim), failed));
+            return Ok(ControlFlow::Break(Some(claim)));
         }
     }
 }
 
-/// Under the savepoint `candidate_claim`, the request `request` starts with once its claims are reserved; none, with the savepoint rolled back and released, when they can't all be reserved or when the snapshot it starts on was published by another SQLBuild release, which fails the run before launch and drops the claim's reads of `groups`, as the failed run may be a member another member waits for. The claims come first: they depend only on the run's job, parent, pools and database file, which the version a member moves to keeps, and a member waiting for them then does no version work.
+/// Reserve claims before version work so a waiting member does not change its snapshot.
 async fn reserved_start(
     transaction: ControlTransaction,
-    (request, lease): (&RunRequest, &SchedulerLease),
+    request: &RunRequest,
     (limits, file): (&BTreeMap<String, NonZeroU32>, Option<&str>),
-    mut groups: BTreeMap<Uuid, JobGroupContext>,
-) -> Result<
-    (
-        ControlTransaction,
-        (Option<RunRequest>, BTreeMap<Uuid, JobGroupContext>),
-    ),
-    ControlError,
-> {
+) -> Result<(ControlTransaction, Option<RunRequest>), ControlError> {
     let (transaction, _) = query(transaction, "SAVEPOINT candidate_claim", vec![]).await?;
     let (transaction, reserved) = reserve_claims(transaction, request, limits, file).await?;
     if !reserved {
@@ -154,15 +117,10 @@ async fn reserved_start(
             query(transaction, "ROLLBACK TO SAVEPOINT candidate_claim", vec![]).await?;
         let (transaction, _) =
             query(transaction, "RELEASE SAVEPOINT candidate_claim", vec![]).await?;
-        return Ok((transaction, (None, groups)));
+        return Ok((transaction, None));
     }
     let (transaction, starting) = member_on_newest(transaction, request)
         .await
         .map_err(|error| error.for_run(request.run_id))?;
-    let (transaction, other_release) =
-        fail_other_release(transaction, lease, (request.run_id, starting.snapshot_id)).await?;
-    if other_release {
-        groups.clear();
-    }
-    Ok((transaction, ((!other_release).then_some(starting), groups)))
+    Ok((transaction, Some(starting)))
 }

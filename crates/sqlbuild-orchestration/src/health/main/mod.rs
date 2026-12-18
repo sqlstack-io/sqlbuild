@@ -15,5 +15,6 @@ pub(crate) mod note_request;
 pub mod probe_control_database;
 pub mod read_health_details;
 pub(crate) mod record_server_requests;
+pub(crate) mod stop_writer_over_budget;
 pub(crate) mod within_request;
 pub mod writer_summaries;

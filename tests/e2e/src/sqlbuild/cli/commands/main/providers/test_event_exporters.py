@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import subprocess
+from itertools import groupby
+from operator import itemgetter
 from pathlib import Path
 from textwrap import dedent
 
@@ -210,10 +212,18 @@ def test_given_command_output_sink_when_compiling_then_multiline_chunks_reconstr
     records: list[dict[str, object]] = [
         json.loads(line) for line in output_path.read_text(encoding="utf-8").splitlines()
     ]
-    stdout_records: list[dict[str, object]] = records
-    assert all(record["stream"] == "stdout" for record in stdout_records)
+    by_stream: dict[str, list[dict[str, object]]] = {
+        str(stream): list(group)
+        for stream, group in groupby(
+            sorted(records, key=itemgetter("stream")), key=itemgetter("stream")
+        )
+    }
+    # A first compile runs in full and names its reason on stderr.
+    assert sorted(by_stream) == ["stderr", "stdout"]
+    stdout_records: list[dict[str, object]] = by_stream["stdout"]
     transcript: str = "".join(str(record["message"]) for record in stdout_records)
     assert result.stdout.endswith(transcript)
+    assert result.stderr.endswith("".join(str(record["message"]) for record in by_stream["stderr"]))
     assert len(stdout_records) < len(result.stdout.splitlines())
     assert any(str(record["message"]).count("\n") > 1 for record in stdout_records)
     assert all(record["external_context"] == test_case.expected_context for record in records)

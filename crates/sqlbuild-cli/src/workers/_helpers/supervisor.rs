@@ -23,12 +23,13 @@ use sqlbuild_orchestration::runs::main::execution::change_run_batch::change_run_
 use sqlbuild_orchestration::runs::main::execution::claim_next_run::claim_next_run;
 use sqlbuild_orchestration::runs::main::execution::observe_run::observe_run;
 use sqlbuild_orchestration::runs::models::{
-    RunAuthority, RunChange, RunChangeRequest, RunClaim, RunDispatch, RunObservation, RunOutcome,
-    RunReasonCode, RunStatus,
+    RunAuthority, RunChange, RunChangeRequest, RunClaim, RunDispatch, RunOutcome, RunReasonCode,
+    RunStatus,
 };
 use sqlbuild_orchestration::scheduler::models::SchedulerCycle;
 use sqlbuild_orchestration::snapshots::main::reads::current_snapshot_record::current_snapshot_record;
-use sqlbuild_orchestration::worker::constants::WORKER_SILENCE_LIMIT;
+use sqlbuild_orchestration::worker::main::kill_due::kill_due;
+use sqlbuild_orchestration::worker::models::RunObservation;
 use tokio::process::Command;
 use uuid::Uuid;
 
@@ -51,6 +52,7 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
         if let Some(lease) = lease {
             let eligible = self.configuration.dispatch_scopes();
             for location in self.configuration.locations() {
+                self.entering("advancing job groups", Some(lease));
                 let scope = location.scope();
                 advance_groups(
                     store,
@@ -66,10 +68,11 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                 .await?;
             }
             self.recover(store, lease).await?;
-            self.prune_snapshot_files(store).await?;
+            self.prune_snapshot_files(store, lease).await?;
         }
         let mut renewed = Instant::now();
         for index in (0..self.active.len()).rev() {
+            self.entering("inspecting a worker", lease);
             if renewed.elapsed() >= Duration::from_secs(RENEW_INTERVAL_SECONDS)
                 && let Some(lease) = lease
             {
@@ -114,34 +117,27 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
             if worker.exit.is_none()
                 && let Some(child) = worker.child.as_mut()
             {
-                let now = state.observed_at;
-                let not_started = matches!(state.status, RunStatus::Queued | RunStatus::Launched)
-                    && worker.relaunched_at.map_or_else(
-                        || {
-                            state
-                                .claimed_at
-                                .max(state.launch_interrupted_at)
-                                .is_some_and(|launched| now - launched > TimeDelta::minutes(2))
-                        },
-                        |launched| launched.elapsed() > Duration::from_secs(120),
-                    );
-                let silent = state.last_heartbeat_at.is_some_and(|last| {
-                    (now - last)
-                        .to_std()
-                        .is_ok_and(|silent| silent > WORKER_SILENCE_LIMIT)
-                }) && worker
-                    .relaunched_at
-                    .is_none_or(|launched| launched.elapsed() > WORKER_SILENCE_LIMIT);
-                if (state.cancel_requested_at.is_some() || not_started || silent)
-                    && worker.stopping.is_none()
+                if worker.stopping.is_none()
+                    && let Some(cause) = super::watchdog::stop_reason(&state, worker.relaunched_at)
                 {
+                    drop(writeln!(
+                        std::io::stderr().lock(),
+                        "Stopping worker for run {}: {cause}",
+                        worker.claim.request.run_id
+                    ));
                     child.terminate().await?;
-                    worker.stopping = Some(Instant::now());
+                    worker.stopping = Some((Instant::now(), cause));
                 }
+                let stopping_left: Duration =
+                    state.stopping_until.map_or(Duration::ZERO, |until| {
+                        (until - state.observed_at)
+                            .to_std()
+                            .unwrap_or(Duration::ZERO)
+                    });
                 if state.force_cancel_requested
-                    || worker
-                        .stopping
-                        .is_some_and(|at| at.elapsed() >= Duration::from_secs(60))
+                    || worker.stopping.is_some_and(|(at, _)| {
+                        kill_due(at.elapsed(), stopping_left, self.max_cancel_grace)
+                    })
                 {
                     worker.forced |= state.force_cancel_requested;
                     child.kill().await?;
@@ -155,47 +151,10 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                     let Some(lease) = lease else {
                         continue;
                     };
-                    let outcome = if state.cancel_requested_at.is_some() {
-                        RunOutcome::Cancelled
-                    } else {
-                        RunOutcome::Failed
-                    };
                     worker.publish_launch_failure(store, lease).await?;
-                    let lost = (worker.child.is_some() && outcome == RunOutcome::Failed)
-                        .then_some((&state, worker.exit));
-                    let reason: String = if worker.child.is_none() {
-                        "worker launch preparation failed before a child started".into()
-                    } else if worker.forced {
-                        "the cancel was forced, so the worker was killed without waiting for it to stop".into()
-                    } else if worker.recovered
-                        && worker.stopping.is_none()
-                        && state.cancel_requested_at.is_none()
-                    {
-                        "the control service restarted during this run, and its worker stopped without reporting a result".into()
-                    } else {
-                        unreported_exit(worker.exit)
-                    };
-                    publish_end(
-                        (store, lease, &worker.claim),
-                        lost,
-                        (
-                            UNREPORTED_END_KEYS[0],
-                            RunChange::Finished {
-                                outcome,
-                                reason,
-                                reason_code: Some(if outcome == RunOutcome::Cancelled {
-                                    RunReasonCode::Cancelled
-                                } else if worker.child.is_none() {
-                                    RunReasonCode::LaunchFailed
-                                } else {
-                                    RunReasonCode::WorkerLost
-                                }),
-                                exit_code: worker.exit.and_then(WorkerExit::code),
-                                help: None,
-                            },
-                        ),
-                    )
-                    .await?;
+                    worker
+                        .finish_unreported((store, lease), &state, UNREPORTED_END_KEYS[0])
+                        .await?;
                 }
                 self.active.swap_remove(index);
             }
@@ -279,6 +238,11 @@ impl Workers {
                 docker.reachable().await?;
             }
             for _ in running..scope.max_workers.get() {
+                sqlbuild_orchestration::scheduler::types::RunLauncher::entering(
+                    self,
+                    "dispatching a worker",
+                    Some(lease),
+                );
                 if renewed.elapsed() >= Duration::from_secs(RENEW_INTERVAL_SECONDS) {
                     renew_lease(store, lease).await?;
                     renewed = Instant::now();

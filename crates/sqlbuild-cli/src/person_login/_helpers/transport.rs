@@ -353,13 +353,17 @@ pub(crate) fn target_path(
     Ok(url.path().to_owned())
 }
 
+/// A conflict or permission refusal prints the server's own text, which says why and names the decision it was audited under.
 pub(crate) async fn rejection(response: reqwest::Response, action: &str) -> std::io::Error {
     let status = response.status();
     if status == reqwest::StatusCode::UNAUTHORIZED {
         return std::io::Error::other("CLI session is unavailable or revoked; run sqb login again");
     }
     match response.json::<ApiErrorBody>().await {
-        Ok(body) if status == reqwest::StatusCode::CONFLICT => {
+        Ok(body)
+            if status == reqwest::StatusCode::CONFLICT
+                || status == reqwest::StatusCode::FORBIDDEN =>
+        {
             std::io::Error::other(format!("{action} refused: {}", body.error))
         }
         Ok(body) => std::io::Error::other(format!(

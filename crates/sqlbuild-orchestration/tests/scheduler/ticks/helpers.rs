@@ -372,21 +372,30 @@ pub(crate) async fn shift_schedule(store: &ControlStore, trigger_id: Uuid, days:
     )
     .await
     .expect("ticks");
-    let mut transaction = transaction;
-    for tick in ticks {
-        let mut time = tick["scheduled_for"].clone();
-        shift(&mut time);
-        (transaction, _) = query(
-            transaction,
-            "UPDATE sqb_ticks SET scheduled_for=$1 WHERE tick_id=$2",
-            vec![
-                Parameter::Time(serde_json::from_value(time).expect("tick time")),
-                Parameter::Id(serde_json::from_value(tick["tick_id"].clone()).expect("tick")),
-            ],
-        )
-        .await
-        .expect("shift tick");
+    commit(transaction).await.expect("read ticks");
+    for batch in ticks.chunks(40) {
+        let mut transaction = begin(store, TransactionMode::Write)
+            .await
+            .expect("begin shift");
+        for tick in batch {
+            let mut time = tick["scheduled_for"].clone();
+            shift(&mut time);
+            (transaction, _) = query(
+                transaction,
+                "UPDATE sqb_ticks SET scheduled_for=$1 WHERE tick_id=$2",
+                vec![
+                    Parameter::Time(serde_json::from_value(time).expect("tick time")),
+                    Parameter::Id(serde_json::from_value(tick["tick_id"].clone()).expect("tick")),
+                ],
+            )
+            .await
+            .expect("shift tick");
+        }
+        commit(transaction).await.expect("commit tick shifts");
     }
+    let transaction = begin(store, TransactionMode::Write)
+        .await
+        .expect("begin state shift");
     let (transaction, state) = query(
         transaction,
         "SELECT started_at, last_tick_for FROM sqb_trigger_state WHERE trigger_id=$1",
@@ -418,11 +427,12 @@ pub(crate) async fn append_covered_ticks(
     trigger_id: Uuid,
     scheduled_for: &[DateTime<Utc>],
 ) {
-    let mut transaction = begin(store, TransactionMode::Write)
-        .await
-        .expect("covered ticks");
-    for time in scheduled_for {
-        (transaction, _) = query(
+    for batch in scheduled_for.chunks(40) {
+        let mut transaction = begin(store, TransactionMode::Write)
+            .await
+            .expect("covered ticks");
+        for time in batch {
+            (transaction, _) = query(
             transaction,
             "INSERT INTO sqb_ticks (tick_id, trigger_id, scheduled_for, evaluated_at, epoch, outcome, \
              run_id, covered_by_run_id) SELECT $1, trigger_id, $2, evaluated_at, epoch, \
@@ -435,8 +445,9 @@ pub(crate) async fn append_covered_ticks(
         )
         .await
         .expect("append covered tick");
+        }
+        commit(transaction).await.expect("commit covered ticks");
     }
-    commit(transaction).await.expect("commit covered ticks");
 }
 
 /// Rewrite one trigger-state column the way an earlier build or a past start would have left it.

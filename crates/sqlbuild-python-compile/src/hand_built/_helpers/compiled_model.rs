@@ -41,11 +41,7 @@ pub(crate) fn compiled_model<'py>(
     let session: Object<'py> = native_field(analysis, "session")?;
     if !session.is_none() {
         let (session, position): (Object<'py>, Object<'py>) = session.extract()?;
-        let arguments: Bound<'py, PyDict> = PyDict::new(py);
-        arguments.set_item("session", session)?;
-        arguments.set_item("position", position)?;
-        arguments.set_item("placeholders", &none)?;
-        let outcome: Object<'py> = session_outcome_analysis(Some(&arguments))?;
+        let outcome: Object<'py> = session_outcome_analysis(&session, &position, none.clone())?;
         let result: Object<'py> = native_field(&outcome, "polyglot_analysis")?;
         if native_field(&result, "analysis_succeeded")?.is_truthy()? {
             inferred = native_field(&result, "columns")?;

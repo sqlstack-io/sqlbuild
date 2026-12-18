@@ -58,6 +58,7 @@ rcgen.workspace = true
 rusqlite = { workspace = true, features = ["functions"] }
 stacker.workspace = true
 tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

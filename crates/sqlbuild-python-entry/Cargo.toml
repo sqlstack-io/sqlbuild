@@ -1,0 +1,19 @@
+[package]
+name = "sqlbuild-python-entry"
+description = "The #[python_entry] attribute: the keyword, request or signature Python entry point of a binding function."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+proc-macro2.workspace = true
+quote.workspace = true
+syn.workspace = true
+
+[lints]
+workspace = true

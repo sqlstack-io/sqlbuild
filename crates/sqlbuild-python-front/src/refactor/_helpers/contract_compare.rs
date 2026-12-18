@@ -8,7 +8,6 @@ use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple};
 use sqlbuild_host::entries::models::AdapterHost;
 
 use crate::contracts::main::matching_dynamic_families::matching_dynamic_families;
-use sqlbuild_python_base::boundary::models::Request;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
@@ -458,17 +457,13 @@ fn relation_info<'py>(item: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
 }
 
 /// Selected declarations compared with one bulk read of physical columns.
-#[pyfunction]
-#[pyo3(signature = (**request))]
 pub(crate) fn compare_contracts<'py>(
-    request: Option<&Bound<'py, PyDict>>,
+    adapter: &Bound<'py, PyAny>,
+    connection: Bound<'py, PyAny>,
+    models: Bound<'py, PyAny>,
+    sources: Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let request = Request::new("compare_contracts", request)?;
-    let py: Python<'py> = request.py();
-    let adapter: &Bound<'py, PyAny> = &request.get("adapter")?;
-    let connection: Bound<'py, PyAny> = request.get("connection")?;
-    let models: Bound<'py, PyAny> = request.get("models")?;
-    let sources: Bound<'py, PyAny> = request.get("sources")?;
+    let py: Python<'py> = adapter.py();
     let vocabulary: Vocabulary<'py> = Vocabulary::new(py)?;
     let mut inspectable: Vec<Bound<'py, PyAny>> = Vec::new();
     let mut evidence: Vec<Bound<'py, PyAny>> = Vec::new();

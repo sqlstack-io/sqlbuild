@@ -22,6 +22,8 @@ pub(crate) enum Change {
     LocationHealth(Uuid, String),
     /// A location target reported how its warehouse sync is going.
     WarehouseSync(Uuid, String),
+    /// Work was queued for a location target, such as a person's plan.
+    LocationWork(Uuid, String),
     Credentials,
 }
 
@@ -36,6 +38,8 @@ pub(crate) enum ChangeTopic {
     LocationHealth,
     /// Only people's feeds carry it, like `LocationHealth`.
     WarehouseSync,
+    /// Only locations' feeds carry it, so a location claims new work without waiting for its next poll.
+    LocationWork,
 }
 
 /// Fixed-size routing payloads fit PostgreSQL NOTIFY even with long target labels.

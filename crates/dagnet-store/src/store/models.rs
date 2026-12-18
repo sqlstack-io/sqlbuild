@@ -13,7 +13,7 @@ use crate::store::_helpers::postgres_pool::{dedicated_session, open_dedicated_se
 use crate::store::_helpers::writer_hold::{record_abandoned_postgres, record_abandoned_sqlite};
 use crate::store::constants::JSON_STATEMENT_BYTES;
 use crate::store::errors::ControlError;
-use crate::store::types::{AfterCommit, LogLine, LogLongHold, ResolveChanges};
+use crate::store::types::{AfterCommit, LogLine, LogLongHold, ResolveChanges, StopOverBudget};
 
 /// An installation's control store. Workers and locations never receive this handle.
 #[derive(Clone, Debug)]
@@ -103,7 +103,7 @@ pub struct PostgresStore {
     pub host: StoreHost,
 }
 
-/// What the host that opened a store installs on it: its table prefix and writer lock, the resolution of each transaction's changes at commit, the log line for a long writer hold, and how it writes its server log.
+/// What the host that opened a store installs on it: its table prefix and writer lock, the resolution of each transaction's changes at commit, the log line for a writer hold over budget, whether such a writer stops, and how it writes its server log.
 #[derive(Clone, Copy, Debug)]
 pub struct StoreHost {
     /// What every table and index name starts with, in place of `{prefix}` in the host's statements.
@@ -112,6 +112,7 @@ pub struct StoreHost {
     pub writer_lock: (i32, i32),
     pub resolve: ResolveChanges,
     pub log_long_hold: LogLongHold,
+    pub stop_over_budget: StopOverBudget,
     /// Writes one line to the host's server log.
     pub log_line: LogLine,
 }
@@ -177,7 +178,7 @@ pub struct WriterTurn {
     pub holder: std::sync::Arc<WriterHolder>,
 }
 
-/// What holds a turn on the writer gate, since when, and since when it has held the database's writer lock; a lock hold longer than a location's progress ping interval is logged with the operation when the turn ends, and every lock hold is kept in the gate's `activity`.
+/// What holds the writer gate, when it took the database lock, and the work done under that lock.
 #[derive(Debug)]
 pub struct WriterHolder {
     /// The API route the writer serves, or `background work`.
@@ -185,9 +186,47 @@ pub struct WriterHolder {
     pub taken: std::time::Instant,
     /// Set once the writer has the database's writer lock, which another process may hold while this one has the turn.
     pub locked: std::sync::OnceLock<std::time::Instant>,
+    /// Statements run under the database's writer lock.
+    pub statements: std::sync::atomic::AtomicU64,
+    /// The lease step a background writer performs, which names it in place of `operation`.
+    pub step: std::sync::OnceLock<LeaseStep>,
+    /// The host's job group and principal the writer serves, where it names them.
+    pub group: std::sync::OnceLock<Uuid>,
+    pub principal: std::sync::OnceLock<Uuid>,
     pub activity: Arc<WriterActivity>,
-    /// How the store's host logs a hold longer than `LONG_WRITER_HOLD`.
+    /// How the store's host logs a hold over the writer budget.
     pub log_long_hold: LogLongHold,
+    /// Whether the store's host stops a writer over its budget.
+    pub stop_over_budget: StopOverBudget,
+}
+
+impl WriterHolder {
+    /// The lease step the writer performs, or the operation it serves.
+    pub fn operation_name(&self) -> &str {
+        self.step.get().map_or(&self.operation, |step| step.name)
+    }
+
+    /// Whether a lock hold this long, running this many statements, is over the writer budget.
+    #[must_use]
+    pub fn over_budget(held: std::time::Duration, statements: u64) -> bool {
+        held > crate::store::constants::WRITER_HOLD_BUDGET
+            || statements > crate::store::constants::WRITER_STATEMENT_BUDGET
+    }
+
+    /// Stop between statements or before commit, while dropping the transaction can still roll it back.
+    pub fn check_budget(&self) -> Result<(), ControlError> {
+        let Some(locked) = self.locked.get() else {
+            return Ok(());
+        };
+        let statements = self.statements.load(std::sync::atomic::Ordering::Relaxed);
+        if Self::over_budget(locked.elapsed(), statements) && (self.stop_over_budget)(self) {
+            return Err(ControlError::Invalid(format!(
+                "writer budget exceeded while performing {}",
+                self.operation_name()
+            )));
+        }
+        Ok(())
+    }
 }
 
 impl Drop for WriterHolder {
@@ -195,9 +234,16 @@ impl Drop for WriterHolder {
         let Some(held) = self.locked.get().map(std::time::Instant::elapsed) else {
             return;
         };
-        if held > crate::store::constants::LONG_WRITER_HOLD {
-            (self.log_long_hold)(&self.operation, held);
+        let statements = self.statements.load(std::sync::atomic::Ordering::Relaxed);
+        let over = Self::over_budget(held, statements);
+        if over {
+            (self.log_long_hold)(self, held, statements);
         }
+        self.activity
+            .budget
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .record(Utc::now(), held, self.operation_name(), over);
         self.activity.record(WriterSample {
             at: std::time::Instant::now(),
             operation: std::mem::take(&mut self.operation),
@@ -251,6 +297,61 @@ impl Drop for WriterWait {
 pub struct WriterActivity {
     pub waiting: std::sync::atomic::AtomicU64,
     samples: Mutex<std::collections::VecDeque<WriterSample>>,
+    /// The writer holds over budget today and the longest of the last hour.
+    pub budget: Mutex<WriterBudget>,
+}
+
+/// Only holds that can still become the longest as earlier ones age out, plus today's count.
+#[derive(Debug, Default)]
+pub struct WriterBudget {
+    longest: std::collections::VecDeque<(DateTime<Utc>, std::time::Duration, String)>,
+    today: Option<chrono::NaiveDate>,
+    over: u64,
+}
+
+impl WriterBudget {
+    fn expire(&mut self, now: DateTime<Utc>) {
+        if self.today != Some(now.date_naive()) {
+            self.today = Some(now.date_naive());
+            self.over = 0;
+        }
+        while self
+            .longest
+            .front()
+            .is_some_and(|(at, _, _)| now - *at >= chrono::TimeDelta::hours(1))
+        {
+            self.longest.pop_front();
+        }
+    }
+
+    /// Keep a lock hold of `held` by `operation`, ending at `now`, and whether it went over budget.
+    pub fn record(
+        &mut self,
+        now: DateTime<Utc>,
+        held: std::time::Duration,
+        operation: &str,
+        over: bool,
+    ) {
+        self.expire(now);
+        self.over += u64::from(over);
+        while self
+            .longest
+            .back()
+            .is_some_and(|(_, duration, _)| *duration <= held)
+        {
+            self.longest.pop_back();
+        }
+        self.longest.push_back((now, held, operation.to_owned()));
+    }
+
+    /// Today's count of holds over budget, and the longest hold of the last hour: when it ended, how long, by what.
+    pub fn summary(
+        &mut self,
+        now: DateTime<Utc>,
+    ) -> (u64, Option<(DateTime<Utc>, std::time::Duration, String)>) {
+        self.expire(now);
+        (self.over, self.longest.front().cloned())
+    }
 }
 
 /// One writer's wait for its turn, with how many writers were waiting once it joined them, or one writer's hold of the writer lock.
@@ -457,6 +558,18 @@ impl ControlStore {
 }
 
 impl ControlTransaction {
+    /// What holds this transaction's writer turn, unless it migrates or holds none.
+    #[must_use]
+    pub fn writer(&self) -> Option<&WriterHolder> {
+        if self.mode == TransactionMode::Migrate {
+            return None;
+        }
+        self.connection
+            .as_ref()?
+            .turn()
+            .map(|turn| turn.holder.as_ref())
+    }
+
     /// Whether the store is PostgreSQL, for the few reads written differently there.
     pub fn is_postgres(&self) -> bool {
         matches!(self.connection, Some(Connection::Postgres(_)))

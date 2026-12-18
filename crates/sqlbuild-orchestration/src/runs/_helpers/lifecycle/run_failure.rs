@@ -38,7 +38,7 @@ pub(crate) async fn publish_run_failure(
     let invalid = |error: serde_json::Error| ControlError::Invalid(error.to_string());
     let (transaction, runs) = query(
         transaction,
-        "SELECT r.kind, r.job_key, r.location_id, r.target, r.snapshot_id, r.origin, t.name AS trigger_name, \
+        "SELECT r.node_counts_json, r.kind, r.job_key, r.location_id, r.target, r.snapshot_id, r.origin, t.name AS trigger_name, \
          p.name AS requester_name, s.principal_id AS service_account, r.status_reason, r.launched_at, r.started_at, r.ended_at \
          FROM sqb_runs r LEFT JOIN sqb_triggers t ON t.trigger_id=r.trigger_id \
          LEFT JOIN sqb_principals p ON 'principal:' || CAST(p.principal_id AS TEXT)=r.requested_by \
@@ -50,17 +50,10 @@ pub(crate) async fn publish_run_failure(
         .into_iter()
         .next()
         .ok_or_else(|| ControlError::Invalid("finished run is missing".into()))?;
-    let (transaction, counts) = query(
-        transaction,
-        "SELECT status, COUNT(*) AS count FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' GROUP BY status",
-        vec![Parameter::Id(request.run_id)],
-    )
-    .await?;
     let counted = |statuses: &[&str]| -> i64 {
-        counts
+        statuses
             .iter()
-            .filter(|row| statuses.contains(&row["status"].as_str().unwrap_or_default()))
-            .filter_map(|row| row["count"].as_i64())
+            .filter_map(|status| run["node_counts_json"][*status].as_i64())
             .sum()
     };
     let (failed_order, skipped_order) = (

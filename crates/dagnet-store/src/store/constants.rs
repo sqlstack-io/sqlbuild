@@ -51,3 +51,7 @@ pub const JSON_STATEMENT_BYTES: usize = 4 * 1024 * 1024;
 pub const WRITER_ACTIVITY_WINDOW: std::time::Duration = std::time::Duration::from_secs(60);
 /// The most writer waits and holds a store's summary keeps; past it, the oldest drop first.
 pub const WRITER_ACTIVITY_SAMPLES: usize = 20_000;
+/// A writer holding the database's writer lock longer than this is over budget.
+pub const WRITER_HOLD_BUDGET: std::time::Duration = std::time::Duration::from_secs(2);
+/// A writer running more statements than this under the writer lock is over budget.
+pub const WRITER_STATEMENT_BUDGET: u64 = 50;

@@ -4,6 +4,7 @@ use chrono::Duration;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::changes::models::Change;
 use crate::platform::models::LocationWorkRequest;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
@@ -32,13 +33,17 @@ pub(crate) async fn enqueue_location_work(
         .as_i64()
         .ok_or_else(|| ControlError::Invalid("invalid snapshot generation".into()))?;
     let now = transaction.now;
-    let (transaction, _) = query(transaction,
+    let (mut transaction, _) = query(transaction,
         "INSERT INTO sqb_location_work \
          (request_id,location_id,target,snapshot_id,generation,request_json,requested_by,requested_at,expires_at) \
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
         vec![Parameter::Id(request.request_id), Parameter::Id(request.location_id), Parameter::Text(request.target.clone()),
             Parameter::Id(snapshot_id), Parameter::Integer(generation), Parameter::Json(json!(request)),
             Parameter::Text(context.actor.clone()), Parameter::Time(now), Parameter::Time(now + lifetime)]).await?;
+    transaction.changes.insert(Change::LocationWork(
+        request.location_id,
+        request.target.clone(),
+    ));
     append_audit(
         transaction,
         context,

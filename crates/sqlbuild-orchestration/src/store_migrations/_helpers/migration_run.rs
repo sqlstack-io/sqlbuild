@@ -141,6 +141,14 @@ pub(crate) async fn migrate_with(
         )
         .await?;
     }
+    if transaction.is_postgres() {
+        (transaction, _) = query(
+            transaction,
+            "CREATE INDEX IF NOT EXISTS {prefix}recall_storage ON recall_events(storage_id)",
+            vec![],
+        )
+        .await?;
+    }
     for statement in statements(INDEXES) {
         (transaction, _) = query(transaction, &render(store, statement), vec![]).await?;
     }

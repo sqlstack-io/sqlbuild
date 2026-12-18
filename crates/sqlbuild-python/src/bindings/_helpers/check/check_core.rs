@@ -4,15 +4,13 @@ use sqlbuild_host::entries::models::{AdapterHost, ExecutorHost, UserCodeHost};
 use sqlbuild_python_compile::compile_driver::models::TargetSettingsValues;
 
 use pyo3::IntoPyObject;
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyFrozenSetMethods, PyTuple};
-use pyo3::{pyfunction, wrap_pyfunction};
-use sqlbuild_python_base::boundary::main::keywords::keywords;
-use sqlbuild_python_compile::compile_driver::main::setup::build_python_relation_targets::build_python_relation_targets;
+use pyo3::wrap_pyfunction;
 use sqlbuild_cli::run_selectors::main::names_audits_or_runs::names_audits_or_runs;
-use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph_from_compiled_project::build_project_graph_from_compiled_project;
+use sqlbuild_python_compile::compile_driver::main::setup::build_python_relation_targets::build_python_relation_targets;
+use sqlbuild_python_compile::compile_driver::main::setup::project_graph::project_graph;
 use sqlbuild_python_project::graph::main::python_nodes::python_sql_nodes::python_sql_nodes;
 use sqlbuild_python_project::graph::main::python_nodes::resolve_python_check_excludes::resolve_python_check_excludes;
 use sqlbuild_python_project::planner_phases::main::object::object;
@@ -28,6 +26,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::main::fields::mapping_get_or::mapping_get_or;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_front::declared_targets::main::pipeline_target::pipeline_target;
 
 const MISSING_RELATION_CODE: &str = "C682";
@@ -175,16 +174,10 @@ pub(crate) fn build_check_relation_targets<'py>(
     object(
         py,
         build_python_relation_targets(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("adapter", adapter.clone()),
-                    ("project", native_field(pipeline_result, "project")?),
-                    ("plan_output", native_field(pipeline_result, "plan_output")?),
-                    ("required_refs", required),
-                ],
-            )?),
+            adapter,
+            &native_field(pipeline_result, "project")?,
+            &native_field(pipeline_result, "plan_output")?,
+            &required,
         )?,
     )
 }
@@ -198,10 +191,7 @@ fn excluded_python_nodes<'py>(
     if !names_audits_or_runs(&exclude) {
         return object(py, resolve_python_check_excludes(python_graph, exclude)?);
     }
-    let project_graph: Bound<'py, PyAny> = build_project_graph_from_compiled_project(
-        py,
-        Some(keywords(py, &[("project", project.clone())])?),
-    )?;
+    let project_graph: Bound<'py, PyAny> = project_graph(project)?;
     let names: Vec<String> =
         python_sql_nodes(&project_graph, python_graph, (&exclude, &[]))?.python_node_names;
     object(py, PyFrozenSet::new(py, names)?)
@@ -577,5 +567,9 @@ fn run_check_read_side_dependencies<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_check_read_side_dependencies, module)?)
+    add_functions(
+        module,
+        [wrap_pyfunction!(run_check_read_side_dependencies, module)?],
+    )?;
+    Ok(())
 }

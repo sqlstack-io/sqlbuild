@@ -28,8 +28,12 @@ sqlbuild-discovery.workspace = true
 sqlbuild-host.workspace = true
 sqlbuild-model-config.workspace = true
 sqlbuild-orchestration.workspace = true
+sqlbuild-python-entry.workspace = true
 sqlbuild-rules.workspace = true
 sqlbuild-state.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+nix = { workspace = true, features = ["signal"] }
 
 [lints]
 workspace = true

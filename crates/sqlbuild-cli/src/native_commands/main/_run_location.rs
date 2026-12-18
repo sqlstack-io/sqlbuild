@@ -28,7 +28,7 @@ use crate::native_commands::_helpers::location::execution::{
 use crate::native_commands::_helpers::location::plan_compiler::run_plan_compiler;
 use crate::native_commands::_helpers::location::plan_runtimes::{PLAN_RUNTIMES, hold_runtimes};
 use crate::native_commands::_helpers::location::plan_slots::{
-    poll_counted, run_plan_slot, share_plan_inputs,
+    follow_plan_wakes, poll_counted, run_plan_slot, share_plan_inputs,
 };
 use crate::native_commands::_helpers::location::recall_delivery::location_recall_deliveries;
 use crate::native_commands::_helpers::location::republish::start_republish;
@@ -85,6 +85,7 @@ pub(super) async fn run_location(
                 (&client, &slot_poll, &claims),
                 slot_inputs.clone(),
             ))) => result.map(drop),
+            result = follow_plan_wakes(&client, &options.target, &claims) => result,
             result = location_heartbeats(&options, bearer, session_id) => result,
             result = location_recall_deliveries(&options, script, (bearer, session_id)) => result,
         }

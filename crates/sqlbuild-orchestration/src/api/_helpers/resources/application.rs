@@ -2,6 +2,8 @@
 
 use std::sync::Arc;
 
+use axum::Json;
+use axum::routing::get;
 use axum::{Extension, Router, middleware};
 use sqlbuild_recall::records::models::ServerRequestFacts;
 use tokio::sync::{broadcast, mpsc, watch};
@@ -16,9 +18,11 @@ use crate::api::_helpers::resources::server_errors::generic_server_errors;
 use crate::api::_helpers::resources::server_health::health_routes;
 use crate::api::_helpers::resources::slow_requests::time_request;
 use crate::api::_helpers::resources::ui_assets::{UI_ASSETS, serve_ui};
+use crate::api::main::openapi_document::openapi_document;
 use crate::api::models::{ChangeFeed, DevelopmentScope, ServerFacts};
 use crate::changes::models::ChangeMessage;
 use crate::health::models::{RequestRecording, ServerHealth};
+use crate::liveness::models::Liveness;
 use crate::node_states::models::NodeStateCache;
 use crate::runs::types::RunHandoff;
 use dagnet_store::store::models::ControlStore;
@@ -29,7 +33,7 @@ pub(crate) fn application_router(
     (sender, stopped): (broadcast::Sender<ChangeMessage>, watch::Receiver<bool>),
     (authentication_routes, recorded): (Router<ControlStore>, mpsc::Sender<ServerRequestFacts>),
     (node_states, (images, planner), facts): (NodeStateCache, RunHandoff, ServerFacts),
-) -> Router {
+) -> (Router, Liveness) {
     let feed = ChangeFeed { sender, stopped };
     let recording = RequestRecording {
         slow: facts.slow_request.0,
@@ -38,17 +42,24 @@ pub(crate) fn application_router(
         queue: recorded,
         dropped: Arc::clone(&facts.health.dropped_requests),
     };
-    router(store, feed.clone())
+    let liveness = Liveness::server(store);
+    let application = router(store, feed.clone())
         .merge(health_routes())
         .merge(authentication_routes.layer(Extension(feed)))
         .route_layer(middleware::from_fn_with_state(recording, time_request))
         .layer(Extension(facts.health.clone()))
         .layer(Extension(node_states))
+        .layer(Extension(liveness.clone()))
         .layer(Extension(Arc::new(images)))
         .layer(Extension(planner))
         .layer(Extension(facts.statistics))
         .layer(Extension(facts))
         .with_state(store.clone())
+        .route(
+            "/api/openapi.json",
+            get(|| async { Json(openapi_document()) }),
+        );
+    (application, liveness)
 }
 
 /// The development UI, the Host and Origin guard of a development scope, and the response layers.

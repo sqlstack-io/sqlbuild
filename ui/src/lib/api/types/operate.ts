@@ -52,14 +52,6 @@ export type NodeCounts = {
 	pending: number;
 };
 
-/** Compute estimate for a finished run; null where the adapter reports no cost. */
-export type RunCost = {
-	value: number;
-	unit: 'credits';
-	/** Where the figure comes from, e.g. busy-compute estimates per statement. */
-	source: string;
-};
-
 /** Where a run that failed outside any node stopped: launching it, starting its worker, loading the project, planning, or building. */
 export type RunFailurePhase = 'launch' | 'worker_start' | 'load' | 'planning' | 'build';
 /** Why a run failed when no failed node or check of its own says why: where, the error's type or code, and the server's words. */
@@ -93,8 +85,6 @@ export type Run = {
 	tickId: string | null;
 	/** The scheduled time of the tick that requested this run. */
 	tickScheduledFor: Iso | null;
-	/** Sensor run requests are de-duplicated by run key. */
-	runKey: string | null;
 	rerunOfRunId: string | null;
 	/** A group member's attempt once its group retried it, from 2; null for a first attempt and every other run. */
 	memberAttempt: number | null;
@@ -130,7 +120,6 @@ export type Run = {
 	/** When the server last heard from the run's worker, while one holds the run; null before a worker claims it and once it ends. */
 	lastHeartbeatAt: Iso | null;
 	nodeCounts: NodeCounts;
-	cost: RunCost | null;
 	/** Error-severity audit failures the run let through instead of stopping (`ignore_audit_failures`); a group sums its members'. */
 	ignoredAuditFailures: number;
 	/** A group run's: its jobs take the newest published version when each starts, or all keep the run's own (`pin_version`). Null on other runs. */
@@ -734,16 +723,6 @@ export type NodeOutputSearch = {
 /** Lines of a node's output that match, counted from a line on for a bounded part: how many, and where to count on (null at the end). */
 export type NodeOutputMatches = { count: number; continueFrom: number | null };
 
-export type RunInvocation = {
-	invocationId: string;
-	runId: string;
-	attempt: number;
-	command: string;
-	startedAt: Iso;
-	endedAt: Iso | null;
-	exitCode: number | null;
-};
-
 /** cancel_requested → SIGTERM (statements cancelled, exit 143) → SIGKILL after the grace period. */
 export type CancelProgress = {
 	requestedAt: Iso;
@@ -751,6 +730,8 @@ export type CancelProgress = {
 	requestedBy: Principal | null;
 	sigtermAt: Iso | null;
 	graceSeconds: number;
+	/** When the last Python step reported stopping runs out of time for its cancel callbacks; null when none reported stopping. */
+	stoppingUntil: Iso | null;
 	sigkillAt: Iso | null;
 	exitCode: number | null;
 	terminatedAt: Iso | null;
@@ -777,7 +758,6 @@ export type RunDetail = {
 	parent: Run | null;
 	children: Run[];
 	nodes: RunNode[];
-	invocations: RunInvocation[];
 	cancel: CancelProgress | null;
 	/** Null where the server does not report how the run was built. */
 	provenance: RunProvenance | null;
@@ -864,7 +844,6 @@ export type TimelineTickMarker = {
 	scheduledFor: Iso;
 	outcome: 'covered' | 'skipped';
 	coveredByRunId: string | null;
-	reason: string | null;
 };
 
 export type Timeline = {
@@ -1343,12 +1322,10 @@ export type Job = {
 	description: string;
 	/** Selector for jobs; null for groups. */
 	select: string | null;
-	/** Member jobs for groups; null when the server doesn't say. */
-	members: string[] | null;
 	nodeCount: number;
 	/** The nodes the job selects, by catalog key; a group's are its members' together. */
 	nodes: string[];
-	/** Null where the server doesn't report it (also `onFailure`, `priority`, `sourceFile`). */
+	/** Null where the server doesn't report it (also `onFailure`, `sourceFile`). */
 	overlap: OverlapPolicy | null;
 	onFailure: OnFailure | null;
 	/** Each pool the job takes: its slots, the pool's limit and the other jobs and groups taking it, as published. */
@@ -1359,7 +1336,6 @@ export type Job = {
 	resolvedConcurrency: ResolvedConcurrency | null;
 	/** The job's own `ignore_audit_failures` setting: failing audits don't stop its runs; null uses the target's, then the project's. */
 	ignoreAuditFailures: boolean | null;
-	priority: number | null;
 	owner: string | null;
 	sourceFile: string | null;
 	triggerIds: string[];
@@ -1390,13 +1366,6 @@ export type ResolvedConcurrency = { limit: number };
 /** One reason a member waits: `fromNode` of `upstreamJob` feeds its `toNode`, directly or through nodes no member selects. */
 export type WaitReason = { upstreamJob: string; fromNode: string; toNode: string };
 
-export type PoolHolders = {
-	pool: string;
-	limit: number;
-	/** Active runs holding its slots. */
-	holders: string[];
-};
-
 export type JobGroupMember = {
 	jobKey: string;
 	/** Jobs this member waits for, from lineage; null where the cause isn't reported. */
@@ -1416,7 +1385,9 @@ export type JobGroupMember = {
 export type JobDetail = Job & {
 	/** The publication this definition is from; a plan of the job is that publication's. */
 	snapshotId: string;
-	/** Null where the server doesn't report it, as for `declaration`, `poolHolders` and `targets`. */
+	/** Member jobs for groups, in run order; null for a job. */
+	members: string[] | null;
+	/** Null where the server doesn't report it, as for `declaration` and `targets`. */
 	declaration: { sourceFile: string; line: number; code: string } | null;
 	exclude: string[];
 	/** Settings are CLI flags validated against the command table, without the variables. */
@@ -1424,7 +1395,6 @@ export type JobDetail = Job & {
 	/** The variables the job sets, by name. */
 	variables: RunVariable[];
 	resolvedNodes: string[];
-	poolHolders: PoolHolders[] | null;
 	/** Null when the job applies to every target. */
 	targets: string[] | null;
 	groupMembers: JobGroupMember[] | null;
@@ -1464,7 +1434,6 @@ export type Tick = {
 	coveredByRunId: string | null;
 	/** The run a `skipped` tick yielded to, because the job's overlap is `skip`. */
 	activeRunId: string | null;
-	reason: string | null;
 	/** Evaluated after the grace period (scheduler down or behind). */
 	lateBySeconds: number;
 	/** Recorded during catch-up after downtime. */
@@ -1503,8 +1472,6 @@ export type Trigger = {
 	sourceFile: string | null;
 	/** Code changed since the last evaluation (sensors). */
 	definitionChanged: boolean;
-	/** The watchdog's warning, e.g. an overdue tick or a low calendar horizon. */
-	warning: string | null;
 };
 
 export type TriggerStateEventKind = 'enabled' | 'paused' | 'reset_to_default' | 'cursor_set' | 'cursor_reset' | 'event_skipped';
@@ -1598,11 +1565,8 @@ export type TriggerDetail = Trigger & {
 	upcoming: Iso[] | null;
 	/** Calendar schedules: times are computed ahead and stored up to `storedUntil`. */
 	calendar: {
-		/** Null where the server doesn't report it. */
-		horizon: string | null;
 		/** The last stored time; null when none is stored. */
 		storedUntil: Iso | null;
-		lastRefreshedAt: Iso | null;
 		/** When the location next works out the calendar; absent where the server doesn't report it. */
 		nextRefreshAt?: Iso | null;
 		lowHorizonWarningBelow: string | null;

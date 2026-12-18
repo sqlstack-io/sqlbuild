@@ -125,3 +125,11 @@ class ParseAuditInstancesErrorTestCase:
     raw_audits: object | None
     null_as_empty: bool
     expected_message: str
+
+
+@dataclass(frozen=True)
+class KeywordCallErrorTestCase:
+    description: str
+    arguments: tuple[object, ...]
+    keywords: dict[str, object]
+    expected_message: str

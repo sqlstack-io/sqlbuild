@@ -48,6 +48,10 @@ async fn monitor_turn(
     )
     .await?;
     let cutoff = transaction.now - TimeDelta::seconds(HEARTBEAT_TIMEOUT_SECONDS);
+    let lock = match store {
+        ControlStore::Postgres(_) => " FOR UPDATE",
+        ControlStore::Sqlite(_) => "",
+    };
     let mut rows;
     (transaction, rows) = query(
         transaction,
@@ -55,7 +59,7 @@ async fn monitor_turn(
             "SELECT r.run_id, r.status, r.cancel_requested_at, r.node_counts_json, \
          r.last_event_storage_id, r.worker_instance FROM sqb_runs r \
          WHERE r.status='running' AND r.last_heartbeat_at<$1 \
-         ORDER BY r.last_heartbeat_at, r.run_id LIMIT {}",
+         ORDER BY r.last_heartbeat_at, r.run_id LIMIT {}{lock}",
             turn + 1
         ),
         vec![Parameter::Time(cutoff)],

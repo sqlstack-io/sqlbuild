@@ -1,16 +1,16 @@
 //! Resolve the per-test and per-scenario time limit a run applies from CLI, target and settings.
 
 use pyo3::exceptions::PyValueError;
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
 use sqlbuild_model_config::execution_limits::main::parse_execution_limit::parse_execution_limit;
 use sqlbuild_model_config::execution_limits::models::ExecutionLimit;
 
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_front::contracts::main::resolve_target_config::resolve_target_config;
 
@@ -153,6 +153,31 @@ pub(crate) fn resolve_run_timeout(
     })
 }
 
+/// The run's default `cancel_grace` in seconds: the target's `execution_limits`, else `[settings]`, else `None` for the built-in 5 seconds.
+pub(crate) fn resolve_cancel_grace(
+    (project, discovered): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
+) -> PyResult<Option<u64>> {
+    let py: Python<'_> = project.py();
+    let target_name: Bound<'_, PyAny> = native_field(project, "effective_target_name")?;
+    if !target_name.is_none() {
+        let target: Bound<'_, PyAny> = resolve_target_config(
+            py,
+            &native_field(discovered, "project_config")?,
+            &native_field(discovered, "local_config")?,
+            &target_name,
+        )?;
+        let seconds: Option<u64> = native_field(
+            &native_field(&target, "execution_limits")?,
+            "cancel_grace_seconds",
+        )?
+        .extract()?;
+        if seconds.is_some() {
+            return Ok(seconds);
+        }
+    }
+    native_field(&native_field(project, "settings")?, "cancel_grace_seconds")?.extract()
+}
+
 /// Whole seconds of an execution limit such as `30s`, or `None` for `disabled`.
 #[pyfunction]
 fn execution_limit_seconds(text: &str) -> PyResult<Option<u64>> {
@@ -164,5 +189,6 @@ fn execution_limit_seconds(text: &str) -> PyResult<Option<u64>> {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(execution_limit_seconds, module)?)
+    add_functions(module, [wrap_pyfunction!(execution_limit_seconds, module)?])?;
+    Ok(())
 }

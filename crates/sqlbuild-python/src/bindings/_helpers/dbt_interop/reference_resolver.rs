@@ -4,7 +4,8 @@ use pyo3::prelude::{
     Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
 use pyo3::types::{PyDict, PySet, PySetMethods, PyString, PyTuple, PyTupleMethods};
-use pyo3::{pyclass, pyfunction, pymethods, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
+use pyo3::{pyclass, pyfunction, pymethods};
 use sqlbuild_host::entries::models::ExecutorHost;
 use std::collections::HashSet;
 
@@ -21,6 +22,7 @@ use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 
@@ -285,16 +287,10 @@ impl DbtCompileReferenceResolver {
         ref_package: Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
         resolve_dbt_reference_relation(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("manifest", self.manifest_or_none(py)),
-                    ("ref_kind", ref_kind),
-                    ("ref_name", ref_name),
-                    ("ref_package", ref_package),
-                ],
-            )?),
+            &self.manifest_or_none(py),
+            &ref_kind,
+            &ref_name,
+            &ref_package,
         )
     }
 }
@@ -372,9 +368,12 @@ pub(crate) fn resolve_external_sql_reference_resolver<'py>(
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<DbtCompileReferenceResolver>()?;
-    module.add_function(wrap_pyfunction!(build_compile_reference_resolver, module)?)?;
-    module.add_function(wrap_pyfunction!(
-        resolve_external_sql_reference_resolver,
-        module
-    )?)
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(build_compile_reference_resolver, module)?,
+            wrap_pyfunction!(resolve_external_sql_reference_resolver, module)?,
+        ],
+    )?;
+    Ok(())
 }

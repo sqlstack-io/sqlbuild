@@ -14,8 +14,9 @@ use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
 use sqlbuild_orchestration::runs::main::execution::observe_run::observe_run;
 use sqlbuild_orchestration::runs::models::{
-    RunAuthority, RunChange, RunChangeRequest, RunObservation, RunOutcome, RunReasonCode, RunStatus,
+    RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode, RunStatus,
 };
+use sqlbuild_orchestration::worker::models::RunObservation;
 use uuid::Uuid;
 
 use crate::workers::_helpers::supervisor::{publish, publish_end};
@@ -92,7 +93,7 @@ impl ClaimedWorker {
                 "Worker launch for run {run_id} failed: the container API didn't answer {failed_attempts} attempts"
             ));
             if unconfirmed {
-                self.stopping = Some(Instant::now());
+                self.stopping = Some((Instant::now(), "the launcher could not confirm startup"));
                 self.hand_over();
                 return Ok(false);
             }

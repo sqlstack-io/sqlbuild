@@ -123,6 +123,12 @@ pub(crate) struct RerunExecutionTestCase {
     pub(crate) expected_jobs: &'static [&'static str],
 }
 
+pub(crate) struct LiveWorkerTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) expected_status: RunStatus,
+    pub(crate) expected_max_age_ms: u64,
+}
+
 pub(crate) struct RunMonitorTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -200,6 +206,7 @@ pub(crate) struct GroupQueueTestCase {
     pub(crate) group_count: usize,
     pub(crate) node_count: usize,
     pub(crate) expected_max_claim_millis: u128,
+    pub(crate) expected_max_claim_statements: usize,
 }
 
 pub(crate) struct MixedAdmissionTestCase {
@@ -1579,6 +1586,8 @@ pub(crate) struct TakeoverTestCase {
     pub(crate) rebuilt: &'static [&'static str],
     /// The takeover's warehouse user and untagged statements; `None` when there is none.
     pub(crate) expected_takeover: Option<(&'static str, u32)>,
+    /// The code the ended run's `orders` failed with, if any.
+    pub(crate) expected_error_code: Option<&'static str>,
 }
 
 /// A lost run whose worker reported a warehouse deadline this many seconds from now, or none, and the server's `stale_claim_timeout`.
@@ -1690,10 +1699,11 @@ pub(crate) struct MemberTurnCostTestCase {
     pub(crate) expected_every_member_ended: bool,
 }
 
-/// One scheduler writer turn that ends a group's members, and whether the scheduler's next pass ended every member that was left.
+/// One scheduler writer turn that ends a group's members: its statements and the rows they returned, and whether the scheduler's next pass ended every member that was left.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct MemberTurnCost {
     pub(crate) statements: usize,
+    pub(crate) rows: usize,
     pub(crate) every_member_ended: bool,
 }
 
@@ -1925,4 +1935,19 @@ pub(crate) struct NotWaitedForTestCase {
     pub(crate) backend: Backend,
     /// The member orders_job records it read without waiting for, and that member's status when it started.
     pub(crate) expected_not_waited_for: (&'static str, RunStatus),
+}
+
+/// A person requests a run of a group of each of `members` member jobs, on a fresh store each; the larger group issues `expected_added_statements` more than the smaller.
+pub(crate) struct GroupQueueCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) members: (usize, usize),
+    pub(crate) expected_added_statements: usize,
+}
+
+pub(crate) struct RetryWriterCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) members: (usize, usize),
+    pub(crate) expected_max_statements: usize,
+    pub(crate) expected_max_hold: std::time::Duration,
 }

@@ -12,6 +12,42 @@ use uuid::Uuid;
 
 use crate::runs::tests::helpers::queue;
 
+/// A real worker credential and HTTP request for a running claim.
+pub(crate) async fn worker_heartbeat(
+    store: &ControlStore,
+    url: &str,
+    claim: &RunClaim,
+) -> reqwest::RequestBuilder {
+    use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+    use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+    let run_id = claim.request.run_id;
+    let worker = issue_token(
+        store,
+        &AuditContext {
+            actor: "test-admin".into(),
+            granting_role: "admin".into(),
+            request_id: Uuid::now_v7(),
+            ip_address: None,
+        },
+        CredentialScope::Run {
+            run_id,
+            claim_id: claim.claim_id,
+        },
+        Utc::now() + TimeDelta::hours(1),
+    )
+    .await
+    .expect("worker credential");
+    crate::tls::main::client_builder::client_builder()
+        .build()
+        .expect("HTTP client")
+        .post(format!("{url}/api/runs/{run_id}/heartbeat"))
+        .bearer_auth(worker.bearer)
+        .header(
+            crate::api::constants::VERSION_HEADER,
+            crate::releases::constants::TEST_RELEASE,
+        )
+}
+
 pub(crate) async fn start_run(
     store: &ControlStore,
     lease: &SchedulerLease,

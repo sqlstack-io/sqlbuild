@@ -3,7 +3,6 @@ pub mod discover_audit_files;
 pub mod discover_constant_files;
 pub mod discover_enum_files;
 pub mod discover_macro_files;
-pub mod discover_model_files;
 pub mod discover_model_schema_files;
 pub mod discover_scenario_files;
 pub mod discover_schema_files;

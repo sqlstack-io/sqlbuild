@@ -1,6 +1,6 @@
 //! Namespace Recall facts and validate artifact ownership before publication.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use sqlbuild_recall::records::models::{RecallRow, RecallValue, RowEnvelope};
@@ -9,7 +9,7 @@ use sqlbuild_recall::store::models::InsertOutcome;
 
 use crate::run_output::models::RecallRecord;
 use crate::runs::constants::NAMESPACED_ID_HEX;
-use crate::store_recall::main::append_recall::append_recall;
+use crate::store_recall::main::append_worker_records::append_worker_records;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
@@ -70,6 +70,7 @@ pub(crate) async fn append_records(
 ) -> Result<(ControlTransaction, InsertOutcome), ControlError> {
     let mut result = InsertOutcome::default();
     let mut delivered: BTreeMap<Table, u64> = BTreeMap::new();
+    let mut missing: BTreeSet<String> = BTreeSet::new();
     for row in rows {
         if row.table == Table::ArtifactRefs
             && !rows.iter().any(|candidate| {
@@ -82,18 +83,28 @@ pub(crate) async fn append_records(
                     "Recall artifact digest must be text".into(),
                 ));
             };
-            let references;
-            (transaction, references) = query(transaction,
-                "SELECT 1 AS present FROM recall_artifact_refs WHERE invocation_id=$1 AND digest=$2 LIMIT 1",
-                vec![Parameter::Text(envelope.invocation_id.clone()), Parameter::Text(digest.clone())]).await?;
-            if references.is_empty() {
-                return Err(ControlError::Invalid(
-                    "Recall artifact reference has no invocation-owned content".into(),
-                ));
-            }
+            missing.insert(digest.clone());
         }
-        let outcome;
-        (transaction, outcome) = append_recall(transaction, row).await?;
+    }
+    if !missing.is_empty() {
+        let count = missing.len();
+        let names = (2..=count + 1)
+            .map(|index| format!("${index}"))
+            .collect::<Vec<_>>()
+            .join(",");
+        let mut parameters = vec![Parameter::Text(envelope.invocation_id.clone())];
+        parameters.extend(missing.into_iter().map(Parameter::Text));
+        let references;
+        (transaction, references) = query(transaction,
+            &format!("SELECT DISTINCT digest FROM recall_artifact_refs WHERE invocation_id=$1 AND digest IN ({names})"), parameters).await?;
+        if references.len() != count {
+            return Err(ControlError::Invalid(
+                "Recall artifact reference has no invocation-owned content".into(),
+            ));
+        }
+    }
+    let (transaction, outcomes) = append_worker_records(transaction, envelope, rows).await?;
+    for (row, outcome) in rows.iter().zip(outcomes) {
         if let Some(conflict) = outcome.conflict {
             result.conflicts.push(conflict);
         } else {

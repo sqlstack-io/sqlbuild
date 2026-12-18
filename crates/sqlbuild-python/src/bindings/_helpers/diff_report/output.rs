@@ -31,8 +31,6 @@ const TEXT_OPTIONS: (&[&str], &[&str]) = (
     ],
     &["max_value_length", "suppress_example_values", "outcome"],
 );
-const ERROR_OPTIONS: (&[&str], &[&str]) =
-    (&["status", "code", "message"], &["help_text", "size_guard"]);
 
 fn optional_string(value: Bound<'_, PyAny>) -> PyResult<Option<String>> {
     if value.is_none() {
@@ -114,25 +112,21 @@ pub(crate) fn render_diff_output(
 }
 
 /// Render a machine-readable incomplete or execution-failure outcome.
-#[pyfunction]
-#[pyo3(signature = (**options))]
-pub(crate) fn render_diff_error_json(
-    py: Python<'_>,
-    options: Option<Bound<'_, PyDict>>,
+pub(crate) fn render_diff_error_json<'py>(
+    (status, code, message): (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),
+    help_text: Option<Bound<'py, PyAny>>,
+    size_guard: Option<Bound<'py, PyAny>>,
 ) -> PyResult<String> {
-    let arguments: KeywordArguments<'_> =
-        KeywordArguments::read(py, "render_diff_error_json", options, ERROR_OPTIONS)?;
-    let size_guard: Bound<'_, PyAny> = arguments.value("size_guard")?;
+    let size_guard: Option<Bound<'py, PyAny>> = size_guard.filter(|guard| !guard.is_none());
     error_document(&DiffErrorFacts {
-        status: arguments.value("status")?.extract()?,
-        code: arguments.value("code")?.extract()?,
-        message: arguments.value("message")?.extract()?,
-        help: optional_string(arguments.value("help_text")?)?,
-        size_guard: if size_guard.is_none() {
-            None
-        } else {
-            Some(json_of(&size_guard)?)
+        status: status.extract()?,
+        code: code.extract()?,
+        message: message.extract()?,
+        help: match help_text {
+            Some(help) => optional_string(help)?,
+            None => None,
         },
+        size_guard: size_guard.as_ref().map(json_of).transpose()?,
     })
     .map_err(emit_error)
 }

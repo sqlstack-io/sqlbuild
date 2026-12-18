@@ -6,7 +6,7 @@ use crate::runs::_helpers::requests::member_retry::member_retry_in;
 use crate::runs::models::RetryMemberRequest;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::main::write::write;
+use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::ControlStore;
 
 /// Whether the retry was new; replaying the same request returns false.
@@ -15,8 +15,7 @@ pub async fn request_member_retry(
     credentials: (&AuditContext, Uuid),
     request: &RetryMemberRequest,
 ) -> Result<bool, ControlError> {
-    write(store, |transaction| {
-        member_retry_in(transaction, credentials, request)
-    })
-    .await
+    let (transaction, created) = member_retry_in(store, credentials, request).await?;
+    commit(transaction).await?;
+    Ok(created)
 }

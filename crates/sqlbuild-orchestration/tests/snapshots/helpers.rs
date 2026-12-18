@@ -621,8 +621,8 @@ pub(super) async fn needed_functions_on_snapshot(
     let snapshot = function_snapshot(location);
     let published = publish_snapshot(store, &snapshot).await.expect("publish");
     let allowed: BTreeSet<String> = allowed.iter().map(|key| (*key).to_owned()).collect();
-    let needed = needed_functions(
-        store,
+    let (transaction, needed) = needed_functions(
+        begin(store, TransactionMode::Read).await.expect("read"),
         published.snapshot_id,
         (
             &selection.iter().map(|key| (*key).to_owned()).collect(),
@@ -631,6 +631,7 @@ pub(super) async fn needed_functions_on_snapshot(
     )
     .await
     .expect("needed functions");
+    commit(transaction).await.expect("commit");
     close_test_store(test_store).await;
     Some(needed.into_iter().collect())
 }

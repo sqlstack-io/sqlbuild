@@ -158,6 +158,8 @@ pub struct CompileReuseAttempt {
     pub native: Py<PyAny>,
     pub selected_target: Py<PyAny>,
     pub json_output: Py<PyAny>,
+    /// On a bypass, the name of the reason reuse is off.
+    pub bypass_reason: Option<String>,
 }
 
 #[pymethods]
@@ -182,6 +184,7 @@ impl CompileReuseAttempt {
             native: field("native")?,
             selected_target: field("selected_target")?,
             json_output: fields.value_or_false("json_output")?.unbind(),
+            bypass_reason: fields.value("bypass_reason")?.extract()?,
         })
     }
 }
@@ -369,7 +372,7 @@ pub struct CompileFacts<'py> {
     pub(crate) artifact_writes: Bound<'py, PyAny>,
     pub(crate) compile_cache_enabled: bool,
     pub(crate) artifacts_written: bool,
-    pub(crate) dag_artifact_path: Bound<'py, PyAny>,
+    pub(crate) dag_artifact_path: Option<std::path::PathBuf>,
     pub(crate) json_output: Bound<'py, PyAny>,
 }
 
@@ -379,4 +382,12 @@ pub struct Prepared<'a, 'py> {
     /// `planned_tests()` hands over the background plan, when one was started.
     pub planned_tests: Option<&'a Bound<'py, PyAny>>,
     pub recorder: ArtifactRecorder<'a>,
+}
+
+/// The text compile report's own options.
+#[derive(Debug)]
+pub struct CompileTextOptions {
+    pub use_color: bool,
+    pub default_rules_notice: Option<String>,
+    pub verbose: bool,
 }

@@ -96,7 +96,7 @@ cpSync(build, destination, { recursive: true });
 cpSync(recordingPath, join(destination, 'demo-recording.json.gz'));
 const app = readFileSync(join(build, 'index.html'));
 // Old addresses that redirect under Settings need a page too, or the host 404s before the app can redirect.
-const MOVED = ['admin/people', 'admin/roles', 'admin/audit', 'admin/check-access'];
+const MOVED = ['admin/people', 'admin/roles', 'admin/audit'];
 const pages = [...staticPages(routes).filter((page) => page !== 'login' && !page.startsWith('dev/')), ...MOVED, ...items];
 // Hosts differ on whether `/runs` reads `runs.html` or `runs/index.html`, so both are written.
 for (const page of pages) {
