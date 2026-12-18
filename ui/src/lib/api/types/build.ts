@@ -41,7 +41,8 @@ export type NodeBuild = {
 
 /** The latest `_sqlbuild_source_freshness` result for a source. */
 export type SourceFreshness = {
-	status: 'pass' | 'warn' | 'error';
+	/** The data's age when observed against the age policy; null without a policy or a timestamp to judge. */
+	status: 'pass' | 'warn' | 'error' | null;
 	/** Newest loaded-at value observed in the source. */
 	loadedAt: Iso | null;
 	checkedAt: Iso;
@@ -124,6 +125,8 @@ export type NodeState = {
 	status: NodeBuildStatus | null;
 	/** When the status was reached: the last build, or the last run for a node without a table. */
 	statusAt: Iso | null;
+	/** A source's newest freshness observation; null for other nodes, before one, and from an older server. */
+	sourceFreshness: SourceFreshness | null;
 };
 
 /** Where a node stands, as the server works it out once for every page. */

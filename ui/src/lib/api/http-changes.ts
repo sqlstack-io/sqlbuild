@@ -20,9 +20,9 @@ function nodeChange(change: Wire['PublishedChange']): NodeChange {
 		kind: NODE_KINDS[prefix] ?? null,
 		op: opOf(change.change_kind),
 		formerKey: null,
-		compiledOnly: false,
-		detail: '',
-		columns: []
+		compiledOnly: change.compiled_only ?? false,
+		detail: change.detail ?? '',
+		columns: (change.columns ?? []).map((c) => ({ name: c.name, op: opOf(c.change_kind), detail: c.detail }))
 	};
 }
 
@@ -32,8 +32,8 @@ function roleChange(change: Wire['PublishedChange']): RoleChange {
 
 /**
  * Publications newest first, as the change feed shows them. The server records which nodes and
- * roles changed, not job, trigger, column or cost changes, so those stay empty. Each deploy's runs
- * are the listed runs pinned to its snapshot, oldest first.
+ * roles changed, and what changed in each changed node, but not job, trigger or cost changes, so
+ * those stay empty. Each deploy's runs are the listed runs pinned to its snapshot, oldest first.
  */
 export function toSnapshotChanges(wire: Wire['PublishedSnapshot'][], runs: Run[]): SnapshotChange[] {
 	return wire.map((snapshot, index): SnapshotChange => {

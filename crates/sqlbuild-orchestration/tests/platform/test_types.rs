@@ -72,7 +72,16 @@ pub(crate) struct CompileFailureTestCase {
     pub(crate) message_chars: usize,
     /// The load error's length.
     pub(crate) error_chars: usize,
+    /// The reported image's length.
+    pub(crate) image_chars: usize,
     pub(crate) expected_accepted: bool,
+}
+
+pub(crate) struct FailedDeployTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    /// The failed deploy before and after a later generation publishes.
+    pub(crate) expected_failed: serde_json::Value,
 }
 
 pub(crate) struct ProviderSecretsHealthTestCase {
