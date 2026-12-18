@@ -1,6 +1,7 @@
 //! Write compiled project output to `target/`: models, functions, audits, SQL tests, manifest.
 
 use crate::compile_command::models::Prepared;
+use sqlbuild_core::full_compile::constants::STORED_SQL_UNREADABLE;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -907,7 +908,7 @@ fn models_not_rerun(
         let Ok(text) = std::fs::read_to_string(&path) else {
             return Err(
                 sqlbuild_python_base::compile_context::main::delta::delta_unsupported::delta_unsupported(
-                    "the stored compile's SQL for a model it did not rerun is unreadable",
+                    STORED_SQL_UNREADABLE,
                 ),
             );
         };

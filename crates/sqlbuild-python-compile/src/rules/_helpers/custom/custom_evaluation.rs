@@ -1,5 +1,10 @@
 //! Incremental custom-rule evaluation keyed on the compiler facts each invocation read.
 
+use sqlbuild_core::full_compile::constants::{
+    CUSTOM_RULE_OUTSIDE_EDIT, CUSTOM_RULE_PROJECT_WIDE, CUSTOM_RULE_READS_MORE,
+    CUSTOM_RULE_SUBJECTS_NOT_RECORDED, RULES_CACHE_OFF,
+};
+use sqlbuild_core::full_compile::models::FullCompileReason;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -43,10 +48,9 @@ use sqlbuild_python_base::records::types::RecordId;
 
 const PROJECT_SUBJECT: &str = "project";
 /// Why a delta compile cannot rerun a custom rule that reads facts of models it does not compile.
-pub(crate) const READ_MORE: &str = "a custom rule read more than the changed models";
-pub(crate) const PROJECT_WIDE: &str = "a project-wide custom rule must run again";
-pub(crate) const OUTSIDE_DELTA: &str =
-    "a custom rule must run again for a model the delta does not compile";
+pub(crate) const READ_MORE: FullCompileReason = CUSTOM_RULE_READS_MORE;
+pub(crate) const PROJECT_WIDE: FullCompileReason = CUSTOM_RULE_PROJECT_WIDE;
+pub(crate) const OUTSIDE_DELTA: FullCompileReason = CUSTOM_RULE_OUTSIDE_EDIT;
 /// The custom-rule cache's subject key of project-wide rules.
 pub(crate) const PROJECT_SUBJECT_KEY: &str = "";
 const MODEL_SUBJECT: &str = "model";
@@ -117,7 +121,7 @@ pub(crate) fn evaluate_custom_rules_cached<'py>(
                 let Some(mut rows) = injection.model_subjects.clone() else {
                     return Err(
                         sqlbuild_python_base::compile_context::main::delta::delta_unsupported::delta_unsupported(
-                            "the custom rules' subjects were not recorded",
+                            CUSTOM_RULE_SUBJECTS_NOT_RECORDED,
                         ),
                     );
                 };
@@ -153,6 +157,9 @@ pub(crate) fn evaluate_custom_rules_cached<'py>(
     let plan: HostPlan = cache.plan(readset_digests);
     let mut host_timings: HostTimings = HostTimings::default();
     let delta: Option<std::sync::Arc<DeltaInjection>> = injection();
+    if delta.is_some() && !enabled {
+        return Err(delta_unsupported(RULES_CACHE_OFF));
+    }
     if let Some(injection) = &delta
         && let Some(reason) = delta_plan_refusal(&plan, &cache, injection)
     {
@@ -213,7 +220,7 @@ fn delta_plan_refusal(
     plan: &HostPlan,
     cache: &CustomRuleCache,
     injection: &DeltaInjection,
-) -> Option<&'static str> {
+) -> Option<FullCompileReason> {
     let all_sources: bool = injection.source_names.is_none();
     for (code, subjects) in plan {
         let Some(subjects) = subjects else {

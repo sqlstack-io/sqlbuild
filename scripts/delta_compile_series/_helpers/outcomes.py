@@ -17,6 +17,8 @@ from scripts.delta_compile_series.constants import (
     DELTA_MISMATCH_PATTERN,
     DELTA_VERIFIED_LINE,
     DURATION_PATTERN,
+    FULL_COMPILE_LINE_PREFIXES,
+    FULL_COMPILE_REASON_PATTERN,
     LOG_DIAGNOSTICS_FILE,
     LOG_RUNS_GLOB,
     MAX_CACHE_LOG_LINES,
@@ -67,11 +69,16 @@ def judged(
 
 
 def _seen(*, outcome: DeltaCompileOutcome, project_dir: Path, other_dir: Path) -> tuple[str, ...]:
-    """What a user sees of a compile, without durations, timings and the delta's own line."""
+    """What a user sees of a compile, without durations, timings and the line naming its kind."""
 
     def shown(text: str) -> str:
         text = COMPILE_TIMINGS_PATTERN.sub("", text.replace(str(other_dir), str(project_dir)))
-        kept: list[str] = [line for line in text.splitlines() if DELTA_COMPILE_LINE not in line]
+        text = FULL_COMPILE_REASON_PATTERN.sub("", text)
+        kept: list[str] = [
+            line
+            for line in text.splitlines()
+            if DELTA_COMPILE_LINE not in line and not line.startswith(FULL_COMPILE_LINE_PREFIXES)
+        ]
         return DURATION_PATTERN.sub("", "\n".join(kept))
 
     return (str(outcome.returncode), shown(outcome.stdout), shown(outcome.stderr))

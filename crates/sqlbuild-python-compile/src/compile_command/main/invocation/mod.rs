@@ -13,4 +13,5 @@ pub mod register_runtime_identity;
 pub mod register_startup_inputs;
 pub mod reuse_debug;
 pub mod run_compile;
+pub mod settle_full_compile;
 pub mod write_reusable_compile;

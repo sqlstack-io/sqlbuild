@@ -11,7 +11,10 @@ EDIT_ROOTS: dict[EditTarget, str] = {EditTarget.MODELS: "sql/models", EditTarget
 
 DELTA_COMPILE_LINE: str = "against the previous compile"
 DELTA_VERIFIED_LINE: str = "delta compile verified"
-DELTA_FALLBACK_PATTERN: str = r"^delta compile fell back: (.*)$"
+DELTA_FALLBACK_PATTERN: str = (
+    r"^(?:Full compile|Warning: full compile(?: after editing .*?)?): (.*)$"
+)
+FULL_COMPILE_LINE_PREFIXES: tuple[str, ...] = ("Full compile: ", "Warning: full compile")
 DELTA_MISMATCH_PATTERN: str = r"^delta compile mismatch: .*$"
 COMPILE_REUSE_HIT_LINE: str = "Inputs unchanged; reused the previous compile"
 MISMATCH_EXIT_CODE: int = 70
@@ -33,6 +36,7 @@ DURATION_PATTERN: re.Pattern[str] = re.compile(
     r"\s*\(\d+(?:\.\d+)?s\)|(?<=\S)\s+\d+\.\d{2}s(?=\s|$)", re.MULTILINE
 )
 COMPILE_TIMINGS_PATTERN: re.Pattern[str] = re.compile(r'\n  "compile_timings": \{[^{}]*\n  \}')
+FULL_COMPILE_REASON_PATTERN: re.Pattern[str] = re.compile(r'\n  "full_compile_reason": [^\n]*')
 MAX_FAILURES: int = 4
 MAX_STEP_BYTES: int = 4 * 1024 * 1024
 MAX_FILE_BYTES: int = 512 * 1024
@@ -94,7 +98,7 @@ EDITS: tuple[DeltaCompileEdit, ...] = (
         r"\Z",
         "\n# reviewed {value}\n",
         target=EditTarget.PROJECT_CONFIG,
-        fallback_reason="sqlbuild_project.toml is not a model or SQL test file",
+        fallback_reason="sqlbuild_project.toml changed",
     ),
 )
 BODY_EDIT: DeltaCompileEdit = EDITS[0]

@@ -1278,6 +1278,19 @@ class BenchmarkProjectCompileTestCase:
 
 
 @dataclass(frozen=True)
+class BenchmarkDeltaCompileTestCase:
+    """A benchmark project, one model whose body an edit changes, and the text it swaps."""
+
+    description: str
+    project_dir: Path
+    model_path: str
+    old_text: str
+    new_text: str
+    expected_full_compile_reason: str | None
+    expected_stderr_line: str
+
+
+@dataclass(frozen=True)
 class BenchmarkProjectTestPlanTestCase:
     """A benchmark project whose unit tests must plan without a warehouse connection."""
 

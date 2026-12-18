@@ -191,7 +191,7 @@ pub struct ReuseCheckPy {
     pub invocation: Vec<u8>,
     pub runtime: BTreeMap<String, OsString>,
     pub search_path: Vec<OsString>,
-    pub bypass_requested: bool,
+    pub bypass_requested: Option<String>,
     pub json_output: bool,
     pub rules: ReuseRulesPy,
 }

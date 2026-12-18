@@ -131,6 +131,21 @@ def orders_feed(ctx: AssetContext):
     return ctx.result(materialized=True)
 ''',
 )
+_ORDERS_JOB: tuple[str, str] = (
+    "orchestration/jobs/orders_job.toml",
+    """name = "orders_job"
+description = "Refresh the first cleaned orders."
+select = "sales000__int_clean__orders_00001"
+""",
+)
+_AUDIT_REMOVED: tuple[str, str, str] = (
+    _SMALL_EDITED_MODEL,
+    'amount (type DOUBLE, nullable false, description "Order quantity measure", audits [not_null])',
+    'amount (type DOUBLE, nullable false, description "Order quantity measure")',
+)
+_AUDITS_JOBS_SELECT: str = (
+    "Full compile: a model's audits changed in a project whose jobs or sensors select nodes"
+)
 _SAMPLED_TEST_PATH: str = (
     "tests/unit/sales000/intermediate/clean/batch00000/"
     "test_sales000_int_clean_orders_00002__preserves_order_id.sql"
@@ -160,7 +175,7 @@ reason = "The fixture needs one sample row."
 )
 _SQL_RULES_CACHE: str = "target/rules-cache-native-v1/bulk/sql.json"
 _UNCACHED_MODEL_FINDINGS: str = (
-    "delta compile fell back: the Rules cache holds no findings for an unchanged model"
+    "Full compile: the Rules cache holds no findings for an unchanged model"
 )
 _RANKING_RULE_ONLY: tuple[str, str, str] = (
     "sqlbuild_project.toml",
@@ -310,7 +325,7 @@ _BUILT_IN_RULES_OFF: tuple[str, str, str] = (
     'select = ["SQBR", "SQLCLEAN", "XSQBR"]',
     'select = ["XSQBR"]',
 )
-_RULE_READ_MORE: str = "delta compile fell back: a custom rule read more than the changed models"
+_RULE_READ_MORE: str = "Full compile: a custom rule read more than the changed models"
 _PERFORMANCE_RULES_ON: tuple[str, str, str] = (
     "sqlbuild_project.toml",
     'select = ["SQBR", "SQLCLEAN", "XSQBR"]',
@@ -322,14 +337,12 @@ _SNOWFLAKE_ADAPTER: tuple[str, str, str] = (
     'adapter = "snowflake"',
 )
 _JSON_GRAINS_READ_ACROSS: str = (
-    "delta compile fell back: SQBRPERFORMANCE102 compares keys and readers across models"
+    "Full compile: SQBRPERFORMANCE102 compares keys and readers across models"
 )
 _FAMILY_TYPE_EDIT: tuple[str, str, str] = (_CATEGORY_PIVOT_PATH, "type DOUBLE", "type VARCHAR")
-_FAMILIES_CHANGED: str = "delta compile fell back: a model's dynamic column families changed"
+_FAMILIES_CHANGED: str = "Full compile: a model's dynamic column families changed"
 _EXAMPLE_TRACKED_VARIABLE: str = "SQLBUILD_ORDERS_EXAMPLE"
-_TRACKED_VARIABLE_ADDED: str = (
-    "delta compile fell back: the set of tracked environment variables changed"
-)
+_TRACKED_VARIABLE_ADDED: str = "Full compile: the set of tracked environment variables changed"
 _EDITED_MODEL: str = (
     "sql/models/sales000/intermediate/clean/batch00000/sales000__int_clean__orders_00003.sql"
 )
@@ -654,6 +667,22 @@ def test_given_project_shape_when_compiling_an_edit_then_it_prints_what_a_full_c
             edits=(_BODY_EDIT,),
             env={DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
             expected_stderr_line=DELTA_VERIFIED_LINE,
+        ),
+        DeltaCompileVerifyTestCase(
+            description="a job selecting a model the edit leaves alone keeps the delta",
+            files=(_ORDERS_JOB,),
+            stored_edits=(_BUILT_IN_RULES_OFF,),
+            edits=(_BODY_EDIT,),
+            env={DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
+            expected_stderr_line=DELTA_VERIFIED_LINE,
+        ),
+        DeltaCompileVerifyTestCase(
+            description="an audit edit in a project with jobs names why it fell back",
+            files=(_ORDERS_JOB,),
+            stored_edits=(_BUILT_IN_RULES_OFF,),
+            edits=(_AUDIT_REMOVED,),
+            env={DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
+            expected_stderr_line=_AUDITS_JOBS_SELECT,
         ),
         DeltaCompileVerifyTestCase(
             description="a test missing from the SQL Rules cache keeps the delta and its exceptions",

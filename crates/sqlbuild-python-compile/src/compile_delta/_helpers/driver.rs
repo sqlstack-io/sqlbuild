@@ -3,7 +3,20 @@
 use crate::compile_delta::constants::DELTA_VERIFY_ENV_VAR;
 use crate::compile_delta::main::driver::env_enabled::env_enabled;
 use crate::compile_delta::models::DeltaOutcome;
+use crate::compile_delta::models::ElsewhereDiagnostics;
 use crate::compile_delta::models::Finished;
+use sqlbuild_core::full_compile::constants::{
+    ANALYSIS_ORDER_CHANGED, CUSTOM_RULE_MATERIALIZATION, CUSTOM_RULE_READS_HEADER, DAG_REQUESTED,
+    DECLARATIONS_CHANGED, DEFERRAL, EDIT_COMPILE_FAILED, EDIT_DOES_NOT_PARSE, EDIT_REPORTS_ERRORS,
+    EDIT_UNREADABLE, EXCLUSION, FILES_ADDED_OR_REMOVED, IMAGE_FACT_UNRECORDED, IMAGE_UNREADABLE,
+    INJECTION_IN_USE, MANIFEST_REQUESTED, NO_FILE_CHANGED, NO_MODELS_ANALYSED, NO_PROJECT_IMAGE,
+    NO_REPORT, NO_RULES_REQUEST, NOTHING_CAPTURED, OUTPUT_FORMAT_CHANGED, PREVIOUS_COMPILE_ERRORS,
+    PREVIOUS_RULES_FAILED, PROFILING_FLAG, PROJECT_FILE_CHANGED, REFERENCES_CHANGED,
+    REPORTS_DIFFER, REUSE_CHECK_SKIPPED, RICH_LINEAGE, SELECTION, SHAPES_REACH_TOO_FAR,
+    SQL_VALIDATION_OFF, STORED_PROBLEMS_ELSEWHERE, STORED_REPORT_CHANGED, TEST_CHAIN_CHANGED,
+    TEST_MODEL_MISSING, TOO_MANY_MODELS, UNCOMPILED_MODEL, UNDISCOVERED_SOURCE,
+};
+use sqlbuild_core::full_compile::models::{FullCompile, FullCompileReason};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
@@ -27,6 +40,7 @@ use crate::compile_driver::main::stages::unrecorded_compile::unrecorded_compile;
 use crate::compile_driver::types::PhasesOutcome;
 use crate::compile_outputs::models::NativeReuseAttempt;
 use crate::rules::main::custom::stored_custom_rule_refusal::stored_custom_rule_refusal;
+use sqlbuild_discovery::header_changes::constants::AUDIT_KEYS;
 use sqlbuild_discovery::header_changes::main::custom_rule_reads::custom_rule_reads;
 use sqlbuild_discovery::header_changes::main::header_change::header_change;
 use sqlbuild_discovery::header_changes::models::HeaderChange;
@@ -72,13 +86,10 @@ const CTE_PREFIX_MARK: &str = "__";
 const QUOTE: char = '\'';
 /// What errors for a reference to a model the project lacks say.
 const MISSING_MODEL_PHRASES: [&str; 2] = ["unknown model", "which does not exist"];
-const UNCOMPILED_MODEL: &str = "the delta compile reported a model it did not compile as missing";
 /// How many changed, added and removed paths the candidates debug line names.
 const CANDIDATES_LOGGED: usize = 5;
-const UNREADABLE_IMAGE: &str = "the project image cannot be read";
-const TOO_MANY_MODELS: &str = "too many models would compile again";
 /// A compile whose Rules failed writes no SQL tests, functions or audits, so the next compile is full.
-pub(crate) const AFTER_FAILED_RULES: &str = "the previous compile failed its Rules";
+pub(crate) const AFTER_FAILED_RULES: FullCompileReason = PREVIOUS_RULES_FAILED;
 /// The attribute holding a Python enum member's value.
 const ENUM_VALUE: &str = "value";
 /// The lineage mode a delta compile reproduces; richer modes compile in full.
@@ -87,23 +98,23 @@ const FAST_LINEAGE: &str = "fast";
 const VERIFY_REPORT_DIRECTORY: &str = "target/cache/compiler-native-v1";
 const VERIFY_REPORT_FILE: &str = "delta-report.out";
 
-pub(crate) fn fallback<'py>(reason: impl Into<String>) -> PyResult<DeltaOutcome<'py>> {
+pub(crate) fn fallback<'py>(reason: impl Into<FullCompile>) -> PyResult<DeltaOutcome<'py>> {
     Ok(DeltaOutcome::Fallback(reason.into()))
 }
 
 /// Whether the invocation asks for anything a delta compile does not reproduce.
-pub(crate) fn ineligible(request: &Bound<'_, PyAny>) -> PyResult<Option<&'static str>> {
+pub(crate) fn ineligible(request: &Bound<'_, PyAny>) -> PyResult<Option<FullCompileReason>> {
     let empty = |name: &str| -> PyResult<bool> {
         let value: Bound<'_, PyAny> = native_field(request, name)?;
         Ok(value.is_none() || !value.is_truthy()?)
     };
     for (name, reason) in [
-        ("select", "a selection was given"),
-        ("exclude", "an exclusion was given"),
-        ("dag_path", "a DAG artifact was requested"),
-        ("manifest", "a manifest was requested"),
-        ("defer_to", "deferral was requested"),
-        ("no_sql_validation", "SQL validation is off"),
+        ("select", SELECTION),
+        ("exclude", EXCLUSION),
+        ("dag_path", DAG_REQUESTED),
+        ("manifest", MANIFEST_REQUESTED),
+        ("defer_to", DEFERRAL),
+        ("no_sql_validation", SQL_VALIDATION_OFF),
     ] {
         if !empty(name)? {
             return Ok(Some(reason));
@@ -111,7 +122,7 @@ pub(crate) fn ineligible(request: &Bound<'_, PyAny>) -> PyResult<Option<&'static
     }
     let lineage: Bound<'_, PyAny> = native_field(request, "lineage_mode")?;
     if !lineage.is_none() && native_field(&lineage, ENUM_VALUE)?.str()?.to_str()? != FAST_LINEAGE {
-        return Ok(Some("rich lineage was requested"));
+        return Ok(Some(RICH_LINEAGE));
     }
     let flags: Bound<'_, PyAny> = native_field(request, "profile_flags")?;
     for name in [
@@ -121,7 +132,7 @@ pub(crate) fn ineligible(request: &Bound<'_, PyAny>) -> PyResult<Option<&'static
         "skip_write",
     ] {
         if native_field(&flags, name)?.is_truthy()? {
-            return Ok(Some("a profiling flag was given"));
+            return Ok(Some(PROFILING_FLAG));
         }
     }
     Ok(None)
@@ -145,17 +156,17 @@ pub(crate) struct Base {
 /// The project files the reuse check found changed, and the slot it checked.
 fn changes_of(
     attempt: &Bound<'_, PyAny>,
-) -> PyResult<Result<(ProjectFileChanges, PathBuf), String>> {
+) -> PyResult<Result<(ProjectFileChanges, PathBuf), FullCompile>> {
     let native: Bound<'_, PyAny> = native_field(attempt, "native")?;
     let Ok(native) = native.cast::<NativeReuseAttempt>() else {
-        return Ok(Err("the reuse check did not run".to_owned()));
+        return Ok(Err(REUSE_CHECK_SKIPPED.into()));
     };
     let (delta, store_path): (DeltaCandidate, PathBuf) = native
         .get()
         .with_attempt(|attempt| (attempt.delta.clone(), attempt.store_path.clone()))?;
     Ok(match delta {
         DeltaCandidate::Files(changes) => Ok((changes, store_path)),
-        DeltaCandidate::Unavailable(reason) => Err(reason.to_owned()),
+        DeltaCandidate::Unavailable(reason) => Err(reason.into()),
     })
 }
 
@@ -169,6 +180,8 @@ pub(crate) struct Rerun {
     model_paths: BTreeSet<String>,
     test_paths: BTreeSet<String>,
     tests: BTreeSet<String>,
+    /// Whether a rerun model's header changed the audits it attaches.
+    audits_changed: bool,
 }
 
 impl Rerun {
@@ -329,6 +342,7 @@ fn for_rerun(
     injection.rerun_names = rerun.names();
     injection.changed_paths = rerun.changed.clone();
     injection.source_names = sources_read;
+    injection.audits_changed = rerun.audits_changed;
     injection
 }
 
@@ -421,7 +435,7 @@ fn ran_round<'py>(
     )>,
     rerun: &Rerun,
 ) -> PyResult<RoundOutcome<'py>> {
-    let unsupported: Option<String> = take_delta_unsupported();
+    let unsupported: Option<FullCompile> = take_delta_unsupported();
     let capture: Option<ImageCapture> = take_capture();
     if let Some(reason) = unsupported {
         return Ok(RoundOutcome::Stop(DeltaOutcome::Fallback(reason)));
@@ -429,9 +443,10 @@ fn ran_round<'py>(
     let (_, output, phases) = match ran {
         Ok(ran) => ran,
         Err(error) => {
-            return Ok(RoundOutcome::Stop(DeltaOutcome::Fallback(format!(
-                "the delta compile failed: {error}"
-            ))));
+            return Ok(RoundOutcome::Stop(DeltaOutcome::Fallback(FullCompile {
+                reason: EDIT_COMPILE_FAILED,
+                detail: Some(error.to_string()),
+            })));
         }
     };
     let (stderr_lines, stdout): (Vec<String>, Option<String>) = output
@@ -448,24 +463,31 @@ fn ran_round<'py>(
                 .chain(&rerun.test_paths)
                 .any(|path| message.contains(path.as_str()));
             if rerun.sources.is_some() && message.contains(UNKNOWN_SOURCE) {
-                return Ok(RoundOutcome::Stop(DeltaOutcome::Fallback(format!(
-                    "the delta compile read a source it did not discover: {message}"
-                ))));
+                return Ok(RoundOutcome::Stop(DeltaOutcome::Fallback(FullCompile {
+                    reason: UNDISCOVERED_SOURCE,
+                    detail: Some(message),
+                })));
             }
             return Ok(RoundOutcome::Stop(if owned && ERRORS_ON_DELTA_PATH {
                 DeltaOutcome::Raised(error)
             } else {
-                DeltaOutcome::Fallback(format!("the delta compile raised: {message}"))
+                DeltaOutcome::Fallback(FullCompile {
+                    reason: EDIT_COMPILE_FAILED,
+                    detail: Some(message),
+                })
             }));
         }
     };
     let Some(capture) = capture else {
         return Ok(RoundOutcome::Stop(DeltaOutcome::Fallback(
-            "the delta compile captured nothing".to_owned(),
+            NOTHING_CAPTURED.into(),
         )));
     };
     if let Some(reason) = &capture.unsupported {
-        return Ok(RoundOutcome::Stop(DeltaOutcome::Fallback(reason.clone())));
+        return Ok(RoundOutcome::Stop(DeltaOutcome::Fallback(FullCompile {
+            reason: IMAGE_FACT_UNRECORDED,
+            detail: Some(reason.clone()),
+        })));
     }
     Ok(RoundOutcome::Ran(Box::new(Round {
         stdout,
@@ -490,25 +512,31 @@ fn first_paths(paths: &[String]) -> &[String] {
 }
 
 /// Why `changes` rule a delta out before anything is read, if they do.
-fn changes_ruled_out(changes: &ProjectFileChanges) -> Option<String> {
-    if !changes.added.is_empty() || !changes.removed.is_empty() {
-        return Some("files were added or removed".to_owned());
+fn changes_ruled_out(changes: &ProjectFileChanges) -> Option<FullCompile> {
+    if let Some(path) = changes.added.iter().chain(&changes.removed).next() {
+        return Some(FullCompile {
+            reason: FILES_ADDED_OR_REMOVED,
+            detail: Some(path.clone()),
+        });
     }
     if changes.changed.is_empty() {
-        return Some("no project file changed".to_owned());
+        return Some(NO_FILE_CHANGED.into());
     }
     changes
         .changed
         .iter()
         .find(|path| !resource_sql(path, MODELS_ROOT) && !resource_sql(path, TESTS_ROOT))
-        .map(|path| format!("{path} is not a model or SQL test file"))
+        .map(|path| FullCompile {
+            reason: PROJECT_FILE_CHANGED,
+            detail: Some(path.clone()),
+        })
 }
 
 /// The stored compile, its image and the first rerun set, or why the gate rules a delta out.
 pub(crate) fn prepared(
     request: &Bound<'_, PyAny>,
     attempt: &Bound<'_, PyAny>,
-) -> PyResult<Result<Prepared, String>> {
+) -> PyResult<Result<Prepared, FullCompile>> {
     let (changes, store_path): (ProjectFileChanges, PathBuf) = match changes_of(attempt)? {
         Ok(found) => found,
         Err(reason) => return Ok(Err(reason)),
@@ -526,18 +554,16 @@ pub(crate) fn prepared(
         return Ok(Err(reason));
     }
     let Some(mut stored) = read_delta_base(&store_path) else {
-        return Ok(Err("the stored compile has no project image".to_owned()));
+        return Ok(Err(NO_PROJECT_IMAGE.into()));
     };
     let Some(gate) = ImageGate::decode(&stored.image) else {
-        return Ok(Err(UNREADABLE_IMAGE.to_owned()));
+        return Ok(Err(IMAGE_UNREADABLE.into()));
     };
     if !ERRORS_ON_DELTA_PATH && gate.has_errors {
-        return Ok(Err("the stored compile reported errors".to_owned()));
+        return Ok(Err(PREVIOUS_COMPILE_ERRORS.into()));
     }
     if gate.json_output != native_field(request, "json_output")?.is_truthy()? {
-        return Ok(Err(
-            "the stored compile has the other output format".to_owned()
-        ));
+        return Ok(Err(OUTPUT_FORMAT_CHANGED.into()));
     }
     let project_dir: PathBuf = native_field(attempt, "project_dir")?.extract()?;
     let (rerun, changed_tests) = match first_rerun(&gate, &changes, &project_dir) {
@@ -553,14 +579,14 @@ pub(crate) fn prepared(
         (&rerun.model_paths, &rerun.changed),
         all_sources,
     ) {
-        return Ok(Err(reason.to_owned()));
+        return Ok(Err(reason.into()));
     }
     let limit: usize = MAX_RERUN_MODELS.max(gate.models.len() * MAX_RERUN_PERCENT / 100);
     if rerun.models.len() > limit {
-        return Ok(Err(TOO_MANY_MODELS.to_owned()));
+        return Ok(Err(TOO_MANY_MODELS.into()));
     }
     let Some(image) = ProjectImage::decode(std::mem::take(&mut stored.image), gate) else {
-        return Ok(Err(UNREADABLE_IMAGE.to_owned()));
+        return Ok(Err(IMAGE_UNREADABLE.into()));
     };
     Ok(Ok(Prepared {
         base: Base {
@@ -577,7 +603,9 @@ pub(crate) fn prepared(
 }
 
 /// A fallback that stops the rounds.
-pub(crate) fn stopped<'py, T>(reason: impl Into<String>) -> PyResult<Result<T, DeltaOutcome<'py>>> {
+pub(crate) fn stopped<'py, T>(
+    reason: impl Into<FullCompile>,
+) -> PyResult<Result<T, DeltaOutcome<'py>>> {
     Ok(Err(DeltaOutcome::Fallback(reason.into())))
 }
 
@@ -613,7 +641,7 @@ pub(crate) fn rounds<'py>(
             .iter()
             .any(|diagnostic| kept_only_by_full_compiles(&rerun, diagnostic))
         {
-            return stopped("the stored compile reports problems in files the edit leaves alone");
+            return stopped(STORED_PROBLEMS_ELSEWHERE);
         }
         rerun.sources = if reads_all_sources(&injection) {
             None
@@ -644,10 +672,13 @@ pub(crate) fn rounds<'py>(
             return stopped(UNCOMPILED_MODEL);
         }
         if let Some(path) = rechained_test(&ran.capture.test_chains, &image.tests, &changed_tests) {
-            return stopped(format!("{path} now covers other models"));
+            return stopped(FullCompile {
+                reason: TEST_CHAIN_CHANGED,
+                detail: Some(path.to_owned()),
+            });
         }
         let Some(back) = back else {
-            return stopped("the delta compile's injection is still in use");
+            return stopped(INJECTION_IN_USE);
         };
         injection = back;
         let added: Vec<String> = match reshaped_dependents(&ran, &image, &injection, &rerun) {
@@ -669,12 +700,12 @@ pub(crate) fn rounds<'py>(
             .as_ref()
             .and_then(|rules| BaseRules::decoded(&rules.retained));
         let Some(rules) = rules else {
-            return stopped("the delta compile retained no rules request");
+            return stopped(NO_RULES_REQUEST);
         };
         injection.rules = std::sync::Mutex::new(Some(PendingRules::Ready(Box::new(rules))));
         rerun = rerun.with_models(&image, added);
     }
-    stopped("changed shapes reach too far")
+    stopped(SHAPES_REACH_TOO_FAR)
 }
 
 /// Whether a custom rule read the project's whole source list, which a delta must then keep.
@@ -722,18 +753,18 @@ fn reshaped_dependents(
     image: &ProjectImage,
     injection: &DeltaInjection,
     rerun: &Rerun,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, FullCompile> {
     if rerun.models.is_empty() {
         return Ok(Vec::new());
     }
     let Some(relations) = ran.capture.relations.as_ref() else {
-        return Err("the delta compile analysed no models".to_owned());
+        return Err(NO_MODELS_ANALYSED.into());
     };
     let stored_relations: &RelationTables = &injection.relations;
     if relations.cyclic != stored_relations.cyclic
         || relations.dependency_ordered != stored_relations.dependency_ordered
     {
-        return Err("the project's analysis order changed".to_owned());
+        return Err(ANALYSIS_ORDER_CHANGED.into());
     }
     let stored_models: HashMap<&str, &CapturedModel> = image
         .models
@@ -746,14 +777,20 @@ fn reshaped_dependents(
         .iter()
         .find(|model| stored_models.get(model.name.as_str()) != Some(model))
     {
-        return Err(format!("{} changed its references", model.name));
+        return Err(FullCompile {
+            reason: REFERENCES_CHANGED,
+            detail: Some(model.name.clone()),
+        });
     }
     if let Some(path) = rerun
         .model_paths
         .iter()
         .find(|path| ran.capture.usages.get(*path) != image.usages.get(*path))
     {
-        return Err(format!("{path} changed the declarations it uses"));
+        return Err(FullCompile {
+            reason: DECLARATIONS_CHANGED,
+            detail: Some(path.clone()),
+        });
     }
     let reshaped: BTreeSet<String> = rerun
         .models
@@ -773,7 +810,7 @@ fn first_rerun(
     gate: &ImageGate,
     changes: &ProjectFileChanges,
     project_dir: &std::path::Path,
-) -> Result<(Rerun, BTreeSet<String>), String> {
+) -> Result<(Rerun, BTreeSet<String>), FullCompile> {
     let model_by_path: HashMap<&str, &str> = gate
         .models
         .iter()
@@ -798,7 +835,10 @@ fn first_rerun(
         } else if resource_sql(path, TESTS_ROOT) && test_files.contains(path.as_str()) {
             changed_tests.insert(path.clone());
         } else {
-            return Err(format!("{path} is not a model or SQL test file"));
+            return Err(FullCompile {
+                reason: PROJECT_FILE_CHANGED,
+                detail: Some(path.clone()),
+            });
         }
     }
     let upstream_by_path: HashMap<&str, &[(String, String)]> = gate
@@ -818,16 +858,23 @@ fn first_rerun(
         match header_change(project_dir, path, (gate.header_keys.get(path), upstream)) {
             HeaderChange::Unchanged => {}
             HeaderChange::Unparsed if !ERRORS_ON_DELTA_PATH => {
-                return Err(format!("{path} does not parse"));
+                return Err(FullCompile {
+                    reason: EDIT_DOES_NOT_PARSE,
+                    detail: Some(path.clone()),
+                });
             }
             HeaderChange::Unparsed => {}
             HeaderChange::Unsupported(reason) => return Err(reason),
             HeaderChange::Patched(keys) => {
+                rerun.audits_changed |= AUDIT_KEYS.iter().any(|key| keys.contains(*key));
                 if gate.has_model_subjects && keys.contains("materialized") {
-                    return Err("custom rules select models by their materialization".to_owned());
+                    return Err(CUSTOM_RULE_MATERIALIZATION.into());
                 }
                 if let Some(reason) = custom_rule_reads(&gate.fact_digests, (path, name), &keys) {
-                    return Err(reason);
+                    return Err(FullCompile {
+                        reason: CUSTOM_RULE_READS_HEADER,
+                        detail: Some(reason),
+                    });
                 }
             }
         }
@@ -857,7 +904,10 @@ fn first_rerun(
             test_model_references(project_dir, &test.relative_path, &path_by_model)?;
         for name in test.chain.iter().cloned().chain(ring).chain(named) {
             let Some(path) = path_by_model.get(name.as_str()) else {
-                return Err(format!("{} tests a model the image lacks", test.key));
+                return Err(FullCompile {
+                    reason: TEST_MODEL_MISSING,
+                    detail: Some(test.key.clone()),
+                });
             };
             rerun.model_paths.insert((*path).to_owned());
             rerun.models.insert(name);
@@ -889,9 +939,12 @@ fn test_model_references(
     project_dir: &std::path::Path,
     path: &str,
     path_by_model: &HashMap<&str, &str>,
-) -> Result<BTreeSet<String>, String> {
+) -> Result<BTreeSet<String>, FullCompile> {
     let Ok(text) = std::fs::read_to_string(project_dir.join(path)) else {
-        return Err(format!("{path} cannot be read"));
+        return Err(FullCompile {
+            reason: EDIT_UNREADABLE,
+            detail: Some(path.to_owned()),
+        });
     };
     let mut names: BTreeSet<String> = BTreeSet::new();
     for word in text.split(|character: char| !(character.is_alphanumeric() || character == '_')) {
@@ -979,7 +1032,10 @@ pub(crate) fn finished<'py>(
             .iter()
             .find(|diagnostic| diagnostic.error)
             .map_or("no error diagnostic", |diagnostic| diagnostic.json.as_str());
-        return fallback(format!("the edit reports errors: {first}"));
+        return fallback(FullCompile {
+            reason: EDIT_REPORTS_ERRORS,
+            detail: Some(first.to_owned()),
+        });
     }
     if rerun.sources.is_some()
         && ran
@@ -988,26 +1044,26 @@ pub(crate) fn finished<'py>(
             .iter()
             .any(|diagnostic| diagnostic.json.contains(UNKNOWN_SOURCE))
     {
-        return fallback("the delta compile read a source it did not discover");
+        return fallback(UNDISCOVERED_SOURCE);
     }
     let (stored, fresh) = (
         unowned(rerun, &base.image.diagnostics),
         unowned(rerun, &ran.capture.diagnostics),
     );
     if stored != fresh {
-        let only = |left: &[&str], right: &[&str]| {
+        let only = |left: &[&str], right: &[&str]| -> Vec<String> {
             left.iter()
-                .find(|item| !right.contains(item))
-                .map_or(String::new(), |item| (*item).to_owned())
+                .filter(|item| !right.contains(item))
+                .map(|item| (*item).to_owned())
+                .collect()
         };
-        return fallback(format!(
-            "diagnostics outside the changed files differ: stored {} / delta {}",
-            only(&stored, &fresh),
-            only(&fresh, &stored)
-        ));
+        return Ok(DeltaOutcome::Elsewhere(ElsewhereDiagnostics {
+            delta: only(&fresh, &stored),
+            stored: only(&stored, &fresh),
+        }));
     }
     let Some(delta_stdout) = ran.stdout else {
-        return fallback("the delta compile recorded no report");
+        return fallback(NO_REPORT);
     };
     if env_enabled(DELTA_VERIFY_ENV_VAR) {
         let directory: PathBuf = base.project_dir.join(VERIFY_REPORT_DIRECTORY);
@@ -1034,7 +1090,7 @@ pub(crate) fn finished<'py>(
         ..
     } = base;
     let capture: ImageCapture = ran.capture;
-    let (image, stdout): (Option<ImageSections>, Result<String, String>) = py.detach(|| {
+    let (image, stdout): (Option<ImageSections>, Result<String, FullCompile>) = py.detach(|| {
         rayon::join(
             || {
                 let Ok(sections) = patched_image(image, rerun, capture).encode() else {
@@ -1047,14 +1103,19 @@ pub(crate) fn finished<'py>(
                     return Ok(delta_stdout);
                 }
                 let Some(stored_output) = read_delta_output(&store_path, &stored) else {
-                    return Err("the stored report changed".to_owned());
+                    return Err(STORED_REPORT_CHANGED.into());
                 };
                 let scope: SpliceScope<'_> = SpliceScope {
                     models: &rerun.models,
                     tests: &rerun.tests,
                     sources: rerun.sources.as_ref(),
                 };
-                spliced_report(&stored_output.stdout, &delta_stdout, &scope)
+                spliced_report(&stored_output.stdout, &delta_stdout, &scope).map_err(|detail| {
+                    FullCompile {
+                        reason: REPORTS_DIFFER,
+                        detail: Some(detail),
+                    }
+                })
             },
         )
     });
