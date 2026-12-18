@@ -148,10 +148,10 @@ def _promote(
     guard: BoundViewGuard,
     statement_recorder: StatementRecorder,
 ) -> None:
-    """Move the staged ``origin`` into ``destination`` with the replaced table's access."""
+    """Move the staged ``origin`` into ``destination``; a swap carries the live table's access."""
 
     origin_relation, destination_relation = relations
-    if strategy in (PromotionStrategy.ATOMIC_SWAP, PromotionStrategy.ATOMIC_REPLACE):
+    if strategy == PromotionStrategy.ATOMIC_SWAP:
         carry_table_grants(
             adapter=adapter,
             connection=connection,
