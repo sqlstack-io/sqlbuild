@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 6
+reason = "Repeat warehouse cancellation after SIGTERM without signalling the main thread twice."

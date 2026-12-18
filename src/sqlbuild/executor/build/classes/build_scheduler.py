@@ -85,6 +85,7 @@ from sqlbuild.executor.build._helpers.scheduler import (
     execute_build_function_node,
     execute_build_test_node,
     settle_python_steps,
+    shutdown_workers,
     with_python_jobs,
 )
 from sqlbuild.executor.build._helpers.skipped_node import record_skip, skipped_node_result
@@ -529,9 +530,10 @@ class BuildScheduler:
     def _run_concurrent(self) -> None:
         escaped: BaseException | None = None
         abandoned: bool = False
+        kind: str = "sqlbuild-build" if self._python_nodes is None else ABANDONABLE_THREAD_PREFIX
+        prefix: str = f"{kind}-{id(self)}"
         pool: ThreadPoolExecutor = ThreadPoolExecutor(
-            max_workers=self._max_concurrency,
-            thread_name_prefix="" if self._python_nodes is None else ABANDONABLE_THREAD_PREFIX,
+            max_workers=self._max_concurrency, thread_name_prefix=prefix
         )
         try:
             self._report_scheduler_state()
@@ -551,7 +553,7 @@ class BuildScheduler:
                 raise
             self._report_scheduler_state()
         finally:
-            pool.shutdown(wait=not abandoned, cancel_futures=abandoned)
+            shutdown_workers(pool=pool, prefix=prefix, abandoned=abandoned)
         if escaped is not None:
             raise escaped
 
