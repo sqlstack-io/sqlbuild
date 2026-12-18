@@ -522,6 +522,24 @@ export class RealServer {
 		return this.serverChild !== null && alive(this.serverChild);
 	}
 
+	/** Linux memory accounting for the control server alone, excluding its location and workers. */
+	serverMemoryKiB(): { peak: number; anonymous: number } {
+		const status = readFileSync(`/proc/${this.serverChild!.pid}/status`, 'utf8');
+		return { peak: Number(status.match(/^VmHWM:\s+(\d+)/m)?.[1]), anonymous: Number(status.match(/^RssAnon:\s+(\d+)/m)?.[1]) };
+	}
+
+	/** Request a full copy as the registered location, without sending a cached version. */
+	async previewCopy(): Promise<Response> {
+		const session_id = this.query(`SELECT instance_id FROM sqb_location_instances WHERE location_id='${this.locationId}' AND target='${TARGET}'`).trim();
+		const version = spawnSync(SQB, ['--version'], { encoding: 'utf8' }).stdout.match(/\d+\.\d+\.\d+\S*/)?.[0];
+		if (!version) throw new Error('No SQLBuild version');
+		return fetch(`${this.apiBase}/api/locations/${this.locationId}/targets/${TARGET}/metadata/preview-copy`, {
+			method: 'POST',
+			headers: { authorization: `Bearer ${this.locationArgs!.token}`, 'x-sqlbuild-version': version, 'content-type': 'application/json' },
+			body: JSON.stringify({ session_id, generation: await this.generation() })
+		});
+	}
+
 	async startServerAgain(): Promise<void> {
 		await this.portFrees(this.serverUrl);
 		this.startServer();
