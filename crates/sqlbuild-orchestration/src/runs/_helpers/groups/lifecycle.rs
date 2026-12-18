@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::declarations::main::frozen_definitions::frozen_definitions;
+use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::runs::_helpers::groups::admission::{
     admission_limits, admitted, earlier_waiter_blocks, limit_waiters,
 };

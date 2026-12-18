@@ -1,7 +1,7 @@
 //! Commands on runs, triggers and location requests, each with what to say about it.
 
 use sqlbuild_orchestration::credentials::models::AuditContext;
-use sqlbuild_orchestration::declarations::main::change_trigger::change_trigger;
+use sqlbuild_orchestration::declarations::main::triggers::change_trigger::change_trigger;
 use sqlbuild_orchestration::declarations::models::TriggerChangeRequest;
 use sqlbuild_orchestration::lost_runs::models::{ConfirmStoppedRequest, ConfirmedFrom};
 use sqlbuild_orchestration::platform::main::work::location_work::location_work;

@@ -22,8 +22,8 @@ use crate::api::models::{
 };
 use crate::credentials::models::AuthenticatedPerson;
 use crate::credentials::models::{AuditContext, DefaultRole};
-use crate::declarations::main::change_person_trigger::change_person_trigger;
-use crate::declarations::main::change_person_triggers::change_person_triggers;
+use crate::declarations::main::triggers::change_person_trigger::change_person_trigger;
+use crate::declarations::main::triggers::change_person_triggers::change_person_triggers;
 use crate::declarations::models::{TriggerBatchOutcome, TriggerChangeBatch, TriggerChangeRequest};
 use crate::lost_runs::models::{ConfirmStoppedRequest, ConfirmedStopped};
 use crate::runs::main::listings::list_person_runs::list_person_runs;

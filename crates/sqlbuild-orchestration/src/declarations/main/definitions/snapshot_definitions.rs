@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use crate::declarations::_helpers::documents::{decode_definitions, limits_and_reasons};
-use crate::declarations::main::group_dependencies::group_dependencies;
+use crate::declarations::main::groups::group_dependencies::group_dependencies;
 use crate::declarations::models::{Definitions, JobWork, Schedule};
 use crate::scheduler::constants::MAX_TICKS_PER_BATCH;
 use crate::scheduler::main::parse_cron::parse_cron;
