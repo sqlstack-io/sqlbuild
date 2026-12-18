@@ -47,7 +47,13 @@ pub async fn commit(mut transaction: ControlTransaction) -> Result<(), ControlEr
         }
         Connection::Postgres(mut session) => {
             if !resolved.notices.is_empty() {
-                session = notify(session, &store, &resolved.notices, deadline).await?;
+                session = notify(
+                    session,
+                    &store,
+                    &resolved.notices,
+                    (transaction.mode, deadline),
+                )
+                .await?;
             }
             session.hold = None;
             let transaction = session
@@ -70,7 +76,7 @@ async fn notify(
     mut session: PostgresSession,
     store: &ControlStore,
     notices: &[String],
-    deadline: std::time::Duration,
+    (mode, deadline): (TransactionMode, std::time::Duration),
 ) -> Result<PostgresSession, ControlError> {
     let notified = within(
         deadline,
@@ -83,6 +89,16 @@ async fn notify(
         .execute(&mut **session.transaction()?),
     )
     .await;
+    #[cfg(any(test, feature = "test-support"))]
+    crate::store::testing::count_statement(
+        mode,
+        0,
+        &notified
+            .as_ref()
+            .map(|_| vec![crate::store::types::Row::new()]),
+    );
+    #[cfg(not(any(test, feature = "test-support")))]
+    let _ = mode;
     if let Err(error) = notified {
         if let ControlError::Database(cause) = &error {
             note_session_cut_off(store, cause);
