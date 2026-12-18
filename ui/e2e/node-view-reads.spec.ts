@@ -37,6 +37,7 @@ test('a first visit to a node reads its detail once', async ({ page }) => {
 test('signals reload the node detail at most once per read of the shared checks', async ({ page }) => {
 	test.setTimeout(60_000);
 	await openNode(page, 'mock', 'fact_orders');
+	await expect(page.locator('.overview-main .description')).toHaveText('One row per order with payment and customer attributes.');
 	// Start a build of the node, then come back to it in history, which keeps the in-memory mock's run going.
 	await page.getByRole('button', { name: 'Build' }).first().click();
 	// Run waits for the plan, so the click starts the planned run rather than asking to run without it.
