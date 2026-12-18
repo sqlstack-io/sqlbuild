@@ -14,6 +14,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     prepare_inline_project,
+    query_duckdb,
     run_sqb,
     table_exists,
 )
@@ -180,6 +181,13 @@ schema = "main"
 
 [targets.dev.execution_limits]
 max_duration = "{_BUILD_LIMIT}"
+
+[hooks]
+pre_run = ['inline_sql("CREATE TABLE IF NOT EXISTS hook_log (failed BOOLEAN)")']
+post_run = [
+  'inline_sql("INSERT INTO hook_log VALUES (__run_failed())")',
+  'inline_sql("SELECT * FROM missing_relation")',
+]
 """.strip(),
             "sql/models/orders.sql": "MODEL (description 'Orders.', materialized table);\n\nSELECT 1 AS id\n",
             "python/nodes/assets/export_orders/asset.py": _STUCK_EXPORT,
@@ -199,3 +207,8 @@ max_duration = "{_BUILD_LIMIT}"
     assert elapsed < _FAILS_WITHIN_SECONDS, (elapsed, output)
     assert "Stopped waiting for export_orders" in output, output
     assert table_exists(db_path=project_dir / "warehouse.duckdb", table_name="orders"), output
+    # The limit stops the build, not its post_run hooks, which still record the failure.
+    assert query_duckdb(
+        db_path=project_dir / "warehouse.duckdb", sql="SELECT failed FROM hook_log"
+    ) == [(True,)], output
+    assert "post_run failed:" in output, output

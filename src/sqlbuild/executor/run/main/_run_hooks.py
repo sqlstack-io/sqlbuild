@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
+from contextlib import nullcontext
 from typing import Any
 
 from sqlbuild._native import (
@@ -18,6 +19,9 @@ from sqlbuild.executor.run._helpers.execution.hooks import execute_hooks
 from sqlbuild.executor.run.models import HookRelationLookup, HookRunContext
 from sqlbuild.executor.run.types import HookPhase
 from sqlbuild.provider.main.runtime import ProviderContainer
+from sqlbuild.runtime.execution_limits.main.execution_deadlines_suspended import (
+    execution_deadlines_suspended,
+)
 
 
 def execute_run_hooks(
@@ -52,19 +56,21 @@ def execute_run_hooks(
         enforce_explicit_references=plan.enforce_explicit_references,
         warnings=warnings,
     )
-    connection: Any = adapter.connect(connection_config)
-    try:
-        _ = execute_hooks(
-            connection=connection,
-            adapter=adapter,
-            hooks=hooks,
-            phase=HookPhase(phase),
-            hook_functions=plan.hook_functions,
-            hook_run=context,
-        )
-    except Exception as exc:
-        raise ExecutorInputError(f"{phase} failed: {exc}") from exc
-    finally:
-        adapter.close(connection)
-        for warning in warnings:
-            logging.getLogger(__name__).warning("%s", warning)
+    # post_run still runs after `max_duration` stopped the build, like rollback and cleanup.
+    with execution_deadlines_suspended() if phase == "post_run" else nullcontext():
+        connection: Any = adapter.connect(connection_config)
+        try:
+            _ = execute_hooks(
+                connection=connection,
+                adapter=adapter,
+                hooks=hooks,
+                phase=HookPhase(phase),
+                hook_functions=plan.hook_functions,
+                hook_run=context,
+            )
+        except Exception as exc:
+            raise ExecutorInputError(f"{phase} failed: {exc}") from exc
+        finally:
+            adapter.close(connection)
+            for warning in warnings:
+                logging.getLogger(__name__).warning("%s", warning)

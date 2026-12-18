@@ -29,9 +29,10 @@ def alert_on_failure(ctx):
 ```
 
 `ctx.run_failed` in Python and `__run_failed()` in SQL are always false in `pre_run`. In
-`post_run` they are true if any node failed. A failed `pre_run` stops the build before any node
-runs. A failed `post_run` fails the build. Run hooks have no model or destination, so calling
-`ctx.skip()` raises an error.
+`post_run` they are true if any node failed. In SQL, `__run_failed()` becomes the warehouse's
+boolean literal, which is `1` or `0` on SQL Server. A failed `pre_run` stops the build before any
+node runs. `post_run` still runs when `max_duration` stops the build, and a failed `post_run`
+fails the build. Run hooks have no model or destination, so calling `ctx.skip()` raises an error.
 
 Preview the list with `sqb plan` or the Plan page. Neither executes hooks. After a build, check
 the Run page for each hook's result.

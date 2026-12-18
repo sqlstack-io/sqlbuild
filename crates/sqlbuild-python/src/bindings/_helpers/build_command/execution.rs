@@ -43,6 +43,7 @@ use sqlbuild_python_base::build_command::main::none::none;
 use sqlbuild_python_base::build_command::main::text::text;
 use sqlbuild_python_base::build_command::main::tuple::tuple;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
+use sqlbuild_python_base::native_host::main::write_console::write_console;
 use sqlbuild_python_base::native_host::types::ReadResult;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -985,7 +986,15 @@ pub(crate) fn execute_direct_build<'py>(
             Err(_) => true,
         };
         let post = run_hooks(context, pipeline, providers, ("post_run", failed));
-        let (preparation, mut outcome, checks) = execution?;
+        let (preparation, mut outcome, checks) = match (execution, &post) {
+            (Ok(ran), _) => ran,
+            (Err(error), Err(post)) => {
+                // The build's error is the one returned; post_run's is only shown.
+                let _ = write_console(py, "stderr", &format!("{}\n", post.value(py)));
+                return Err(error);
+            }
+            (Err(error), Ok(())) => return Err(error),
+        };
         if let Err(error) = post {
             outcome.result.status = BuildStatus::Failed;
             outcome.post_error = Some(error);
