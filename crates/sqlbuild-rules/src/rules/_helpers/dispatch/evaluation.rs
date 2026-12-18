@@ -905,10 +905,14 @@ fn evaluate_named_value_rules(
     (comparison, sql, position): (&ComparisonFacts, &str, Option<&Position>),
     faults: &FaultCollector,
 ) {
-    if comparison.columns.is_empty() {
+    let (date_rule, string_rule) = (
+        selected.get("SQBRDECLARATION104"),
+        selected.get("SQBRDECLARATION103"),
+    );
+    if comparison.columns.is_empty() || (date_rule.is_none() && string_rule.is_none()) {
         return;
     }
-    let shown: String = numeric_decisions::single_spaced(sql, parsed.quote_policy);
+    let shown = || numeric_decisions::single_spaced(sql, parsed.quote_policy);
     let authored: Vec<&OperandLiteral> = comparison
         .operand_literals
         .iter()
@@ -917,7 +921,7 @@ fn evaluate_named_value_rules(
     let first_date: Option<&&OperandLiteral> = authored
         .iter()
         .find(|literal| literal.typed_date || date_decisions::is_date_shaped(&literal.value));
-    if let (Some(rule), Some(first)) = (selected.get("SQBRDECLARATION104"), first_date) {
+    if let (Some(rule), Some(first)) = (date_rule, first_date) {
         let remediation: String = if comparison.value_list {
             DATE_VALUE_LIST_REMEDIATION.to_owned()
         } else {
@@ -931,7 +935,7 @@ fn evaluate_named_value_rules(
             parsed.model,
             rule,
             position,
-            format!("fixed date comparison: {shown}"),
+            format!("fixed date comparison: {}", shown()),
             Some(remediation),
         ));
     }
@@ -945,7 +949,7 @@ fn evaluate_named_value_rules(
             && !literal.value.is_empty()
             && !date_decisions::is_date_shaped(&literal.value)
     });
-    if let Some(rule) = selected.get("SQBRDECLARATION103")
+    if let Some(rule) = string_rule
         && !enum_compared
         && unnamed_string
     {
@@ -953,7 +957,7 @@ fn evaluate_named_value_rules(
             parsed.model,
             rule,
             position,
-            format!("unnamed string comparison: {shown}"),
+            format!("unnamed string comparison: {}", shown()),
             comparison
                 .value_list
                 .then(|| STRING_VALUE_LIST_REMEDIATION.to_owned()),
