@@ -155,6 +155,8 @@ from sqlbuild.adapters.postgres.constants import (
     DEFAULT_CONNECT_TIMEOUT_SECONDS,
     HIDDEN_BACKENDS_MESSAGE,
     LOGIN_ROLE_SQL,
+    ROLE_CASE_CODE,
+    ROLE_EXISTS_SQL,
     ROLE_KEY,
     ROW_COUNT_RELATION_KINDS,
     RUN_BACKENDS_SQL,
@@ -2497,9 +2499,26 @@ class PostgresAdapter(
 
             try:
                 raw_connection.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(str(role))))
-            except BaseException:
-                raw_connection.close()
-                raise
+            except BaseException as error:
+                lower_case_role: str | None = None
+                try:
+                    lower_case_role = _lower_case_role(
+                        raw_connection=raw_connection, role=str(role), error=error
+                    )
+                except Exception:
+                    lower_case_role = None
+                finally:
+                    raw_connection.close()
+                if lower_case_role is None:
+                    raise
+                raise AdapterUserError(
+                    message=(
+                        f'role "{role}" does not exist; Postgres role names are case-sensitive '
+                        f'here, did you mean "{lower_case_role}"?'
+                    ),
+                    code=ROLE_CASE_CODE,
+                    help=f'Set role = "{lower_case_role}" on the connection.',
+                ) from error
         return _PostgresConnection(raw_connection)
 
     def _execute(self, *, connection: _PostgresConnection, sql: str) -> Any:
@@ -3252,3 +3271,14 @@ def _stored_schema(schema: str) -> str:
 
 def _stored_schemas(schemas: tuple[str, ...] | None) -> tuple[str, ...] | None:
     return None if schemas is None else tuple(_stored_schema(schema) for schema in schemas)
+
+
+def _lower_case_role(*, raw_connection: Any, role: str, error: BaseException) -> str | None:
+    """`role` folded as Postgres folds unquoted names, when `SET ROLE` found only that form."""
+
+    from psycopg import errors
+
+    folded: str = _stored_schema(role)
+    if folded == role or not isinstance(error, errors.InvalidParameterValue):
+        return None
+    return folded if raw_connection.execute(ROLE_EXISTS_SQL, (folded,)).fetchone() else None

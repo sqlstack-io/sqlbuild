@@ -11,6 +11,7 @@ import pytest
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
+from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.contract.models import RunStatementsCancellation
 from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
 from tests.e2e.src.sqlbuild.cli.commands.main.postgres.helpers import (
@@ -54,6 +55,27 @@ def test_given_a_role_when_building_then_the_role_owns_the_table(
     assert fetch_postgres_rows(
         sql=f"SELECT tableowner FROM pg_tables WHERE schemaname = '{schema}'", config=config
     ) == ((_ROLE,),)
+
+
+def test_given_a_role_named_in_another_case_when_connecting_then_the_error_names_the_role(
+    role_config: tuple[str, dict[str, object], dict[str, object]],
+    postgres_e2e_config: dict[str, object],
+) -> None:
+    _, _, login = role_config
+    execute_postgres_sql(
+        sql="DO $$ BEGIN CREATE ROLE analyst NOLOGIN; "
+        "EXCEPTION WHEN duplicate_object THEN NULL; END $$",
+        config=postgres_e2e_config,
+    )
+
+    with pytest.raises(AdapterUserError) as raised:
+        PostgresAdapter().connect({**login, "role": "Analyst"})
+
+    assert (raised.value.code, raised.value.message) == (
+        "A404",
+        'role "Analyst" does not exist; Postgres role names are case-sensitive here, '
+        'did you mean "analyst"?',
+    )
 
 
 @pytest.mark.parametrize("login_default", [False, True], ids=["config_role", "login_default_role"])
