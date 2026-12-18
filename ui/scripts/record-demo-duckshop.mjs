@@ -17,7 +17,7 @@
 import { chromium } from '@playwright/test';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -34,6 +34,9 @@ if (flag !== -1 && !snowflake) throw new Error('--snowflake needs the path of a 
 const out = args[0] ?? join(ui, 'demo/recording.json.gz');
 const PROJECT_PATH = '/home/demo/duckshop';
 const RUNS = ['01a00000-0000-7000-8000-000000000001', '01a00000-0000-7000-8000-000000000002'];
+// The second group run's retry of staging_job, and the run of the job that sets a variable.
+const RETRY = '01a00000-0000-7000-8000-000000000003';
+const LOOKUP = ['01a00000-0000-7000-8000-000000000004', 'order_lookup_job'];
 // The mart `sqb mv` moves between the two group runs, and where to.
 const MOVE = ['rpt_stock_outs_weekly', 'sql/models/marts/inventory/rpt_stockouts_weekly.sql'];
 const SENSOR = 'nightly_done_sensor';
@@ -72,7 +75,10 @@ if (snowflake) {
 	// A build on Snowflake waits on each statement's round trip, so the jobs build 8 nodes at once,
 	// as many queries as an X-Small warehouse runs together. The DuckDB copy keeps one at a time.
 	for (const job of readdirSync(join(project, 'orchestration/jobs'))) {
-		appendFileSync(join(project, 'orchestration/jobs', job), '\n[settings]\nconcurrency = 8\n');
+		const path = join(project, 'orchestration/jobs', job);
+		const text = readFileSync(path, 'utf8');
+		// A job with its own [settings], such as marts_job's vars, gets the setting in that table.
+		writeFileSync(path, text.includes('\n[settings]\n') ? text.replace('\n[settings]\n', '\n[settings]\nconcurrency = 8\n') : `${text}\n[settings]\nconcurrency = 8\n`);
 	}
 }
 
@@ -122,8 +128,9 @@ try {
 		const found = (await listRuns()).find(test);
 		return found && found.ended_at ? found : null;
 	};
-	async function runJob(runId, job) {
+	async function runJob(runId, job, whileRunning = async () => {}) {
 		await api('/api/control/runs', { run_id: runId, location_id: location.location_id, target: location.target, job_key: job, priority: 0, reason: 'Started from the web UI' });
+		await whileRunning();
 		// A run always ends, as a success or a failure, so the wait has no time limit; it stops early
 		// only if sqb dev exits.
 		const { status } = await until(`run ${runId}`, ended((r) => r.run_id === runId), Infinity);
@@ -138,8 +145,19 @@ try {
 	run('sqb', ['mv', ...MOVE], project);
 	await until('sqb dev to publish the move', async () => (await snapshots()) > before);
 
-	console.log('Running the nightly group again, which migrates the move...');
-	await runJob(RUNS[1], 'nightly_job_group');
+	// Once staging_job has succeeded and the group is still going, it is retried, so the run page names its second attempt.
+	console.log('Running the nightly group again, which migrates the move, and retrying staging_job in it...');
+	await runJob(RUNS[1], 'nightly_job_group', async () => {
+		await until('staging_job to finish in the group run', async () => {
+			const rows = await listRuns();
+			if (rows.find((r) => r.run_id === RUNS[1])?.ended_at) throw new Error('The group run ended before staging_job could be retried.');
+			return rows.find((r) => r.job_key === 'staging_job' && r.parent_run_id === RUNS[1] && r.status === 'success');
+		});
+		await api('/api/control/runs/retry-member', { run_id: RETRY, job_group_run_id: RUNS[1], job_key: 'staging_job', scope: 'whole_job', reason: 'Rebuild staging once more' });
+	});
+
+	console.log(`Running ${LOOKUP[1]}, which sets a variable...`);
+	await runJob(...LOOKUP);
 
 	// Turned on to catch up, the sensor reads the events from while it was off, so it posts both group runs.
 	console.log(`Turning ${SENSOR} on...`);
