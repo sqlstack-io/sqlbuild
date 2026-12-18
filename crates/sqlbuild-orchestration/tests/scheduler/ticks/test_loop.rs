@@ -26,6 +26,41 @@ use crate::store::tests::store_helpers::{close_store, close_test_store, open_tes
 use crate::store::tests::store_test_types::Backend;
 
 #[test]
+fn given_a_postgres_writer_held_past_ttl_when_the_scheduler_blocks_then_the_same_epoch_stays_live()
+{
+    use crate::scheduler::constants::LEASE_TTL_SECONDS;
+    use crate::scheduler::main::renew_lease::renew_lease;
+    use crate::store::main::{begin::begin, commit::commit};
+    use crate::store::models::TransactionMode;
+
+    run(async {
+        let fixture = open_test_store(Backend::Postgres)
+            .await
+            .expect("PostgreSQL");
+        let store = &fixture.store;
+        migrate_store(store).await.expect("migrate");
+        let (state, _) = scheduler_cycle(store, SchedulerState::new(Uuid::now_v7()))
+            .await
+            .expect("elect");
+        let lease = state.lease.clone().expect("leader");
+        let writer = begin(store, TransactionMode::Write).await.expect("writer");
+        let (stop, shutdown) = tokio::sync::watch::channel(false);
+        let mut running = Box::pin(run_scheduler(store, state, shutdown, IdleLauncher));
+        let held = Duration::from_secs(LEASE_TTL_SECONDS.unsigned_abs() + 2);
+        tokio::select! {
+            result = &mut running => panic!("scheduler stopped: {result:?}"),
+            () = tokio::time::sleep(held) => {},
+        }
+        let renewed = renew_lease(store, &lease).await;
+        stop.send(true).expect("shutdown");
+        commit(writer).await.expect("release writer");
+        running.await.expect("stop scheduler");
+        close_test_store(fixture).await;
+        assert_eq!(renewed.expect("lease stayed live").epoch, lease.epoch);
+    });
+}
+
+#[test]
 fn given_embedded_and_standalone_schedulers_when_taking_over_then_only_one_drains_due_work_and_idle_shutdown_is_prompt()
  {
     let test_cases = [

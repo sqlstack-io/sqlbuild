@@ -456,3 +456,52 @@ fn given_10_or_100_silent_workers_when_monitoring_then_each_writer_turn_issues_t
     }
     assert_eq!(completed, 2, "every case runs on both backends");
 }
+
+#[test]
+fn given_a_postgres_writer_held_past_ttl_when_a_worker_heartbeats_then_it_answers_before_release() {
+    use crate::scheduler::constants::{LEASE_TTL_SECONDS, RENEW_INTERVAL_SECONDS};
+    use crate::store::main::{begin::begin, commit::commit};
+    use crate::store::models::TransactionMode;
+
+    run(async {
+        let fixture = open_test_store(Backend::Postgres)
+            .await
+            .expect("PostgreSQL");
+        let store = &fixture.store;
+        migrate_store(store).await.expect("migrate");
+        let location = create_location(store, "orders", "test-admin")
+            .await
+            .expect("location");
+        let published = publish_snapshot(store, &snapshot(location))
+            .await
+            .expect("snapshot");
+        let lease = acquire_lease(store, (Uuid::now_v7(), None))
+            .await
+            .expect("elect")
+            .expect("leader");
+        let scope = (location, published.snapshot_id);
+        let claim = start_run(store, &lease, &request(scope, 1, 0, &["orders"])).await;
+        let writer = begin(store, TransactionMode::Write).await.expect("writer");
+        let held = Duration::from_secs(LEASE_TTL_SECONDS.unsigned_abs() + 2);
+        let heartbeat = async {
+            let start = std::time::Instant::now();
+            heartbeat_run(
+                store,
+                (claim.request.run_id, claim.claim_id),
+                StaleClaimTimeout::default(),
+            )
+            .await
+            .expect("heartbeat");
+            start.elapsed()
+        };
+        let (elapsed, ()) = tokio::join!(heartbeat, async {
+            tokio::time::sleep(held).await;
+            commit(writer).await.expect("release writer");
+        });
+        close_test_store(fixture).await;
+        assert!(
+            elapsed < Duration::from_secs(RENEW_INTERVAL_SECONDS),
+            "heartbeat took {elapsed:?}"
+        );
+    });
+}

@@ -720,3 +720,17 @@ fn given_a_member_with_one_retry_in_a_group_run_when_it_fails_once_then_only_its
     }
     assert_eq!(completed, 6, "both backends run");
 }
+
+#[test]
+fn given_many_failed_members_when_retrying_the_seed_then_retry_writer_cost_is_bounded() {
+    use crate::runs::tests::cost_budget_helpers::retry_writer_cost;
+
+    run(async {
+        let small = Box::pin(retry_writer_cost(10)).await;
+        let large = Box::pin(retry_writer_cost(64)).await;
+        assert!(
+            large.0 <= small.0,
+            "writer statements and hold: {small:?} vs {large:?}"
+        );
+    });
+}

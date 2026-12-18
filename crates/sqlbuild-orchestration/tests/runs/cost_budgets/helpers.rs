@@ -683,6 +683,79 @@ async fn one_turn_then_a_pass(store: &ControlStore, started: &Started) -> usize 
     cost.statements
 }
 
+/// Retry a failed seed with many skipped dependents, while another worker is still active.
+pub(crate) async fn retry_writer_cost(members: usize) -> (usize, Duration) {
+    let fixture = fresh(Backend::Postgres).await;
+    let store = &fixture.store;
+    let snapshot = |location| {
+        let mut input = seeded_member_group_snapshot(location, members);
+        for index in 0..=members {
+            let node = format!("other_{index:03}");
+            input
+                .nodes
+                .insert(node.clone(), input.nodes["customers"].clone());
+            let job = format!("other_job_{index:03}");
+            input.documents.get_mut("jobs").expect("jobs")[&job] =
+                json!({"description": "Build another product", "selection": [node]});
+            let group = &mut input.documents.get_mut("groups").expect("groups")[MEMBER_GROUP];
+            group["jobs"][job] = json!([]);
+            group["selection"]
+                .as_array_mut()
+                .expect("selection")
+                .push(json!(node));
+        }
+        input
+    };
+    let started = start(store, (MEMBER_GROUP, snapshot), &mut BTreeMap::new()).await;
+    let mut active = None;
+    for _ in 0..members + 2 {
+        let worker = claim(store, &started).await;
+        if active.is_none() && worker.request.job_key.as_deref() != Some("seed_job") {
+            active = Some(worker);
+        } else {
+            finish(store, &worker, (NodeOutcome::Failed, RunOutcome::Failed)).await;
+        }
+    }
+    advance(store, &started).await;
+    assert_eq!(
+        members_ended(store, started.group, "skipped").await,
+        members
+    );
+    let worker = active.expect("active sibling");
+    let (context, person) = &started.person;
+    let retry = RetryMemberRequest {
+        run_id: Uuid::now_v7(),
+        job_group_run_id: started.group,
+        job_key: "seed_job".into(),
+        scope: RetryMemberScope::UnfinishedNodes,
+        reason: "Retry the seed".into(),
+    };
+    let attempt = measured(costliest_writer_turn(request_member_retry(
+        store,
+        (context, *person),
+        &retry,
+    )));
+    let load = async {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        crate::runs::main::execution::heartbeat_run::heartbeat_run(
+            store,
+            (worker.request.run_id, worker.claim_id),
+            Default::default(),
+        )
+        .await
+        .expect("heartbeat");
+        renew(store, &started).await;
+    };
+    let (((result, (statements, _)), cost), ()) = tokio::join!(attempt, load);
+    assert!(result.expect("retry"));
+    assert_eq!(
+        members_ended(store, started.group, "queued").await,
+        members + 1
+    );
+    close_test_store(fixture).await;
+    (statements, cost.hold)
+}
+
 /// How many of the group's member runs ended `status`.
 async fn members_ended(store: &ControlStore, group: Uuid, status: &str) -> usize {
     let transaction = begin(store, TransactionMode::Read).await.expect("begin");
