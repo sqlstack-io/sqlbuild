@@ -4,6 +4,7 @@ use sqlbuild_config::effective::constants::CONNECTION_KIND_KEY;
 use sqlload::project::constants::{NOT_YET_IN_SQLBUILD_OWNER, RENAMED_CONNECTION_KEYS};
 
 use crate::connection_keys::_helpers::key_owner::key_owners;
+use crate::connection_keys::constants::TARGET_SCHEMA_KEY;
 
 /// The first of `keys` a `kind` target connection can't set, and why, or `None` when SQLBuild reads them all; any keys pass for a kind SQLLoad doesn't share. A key SQLLoad can't use yet passes: loads write through SQLBuild's own session.
 pub fn connection_key_problem(kind: &str, keys: &[&str]) -> Option<String> {
@@ -11,6 +12,9 @@ pub fn connection_key_problem(kind: &str, keys: &[&str]) -> Option<String> {
     keys.iter()
         .filter(|key| **key != CONNECTION_KIND_KEY)
         .find_map(|key| match owners.get(*key).and_then(|owner| owner.as_str()) {
+            None if *key == TARGET_SCHEMA_KEY => Some(format!(
+                "{key} isn't a {kind} connection key; set {key} on the target"
+            )),
             None => Some(changed_key(kind, key).unwrap_or_else(|| format!(
                 "{key} isn't a {kind} connection key; check its spelling against the {kind} adapter's connection settings"
             ))),

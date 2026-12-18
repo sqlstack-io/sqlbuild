@@ -73,6 +73,46 @@ fn given_a_target_connection_when_checking_its_keys_then_only_keys_no_client_tak
             keys: &["server_hostname", "host", "warehouse_id"],
             expected_problem: Some("host was renamed server_hostname; write server_hostname = ..."),
         },
+        ConnectionKeyProblemTestCase {
+            description: "a DuckDB leftover path, which DuckDB never read (its file is database), is refused",
+            kind: "duckdb",
+            keys: &["database", "path"],
+            expected_problem: Some(
+                "path isn't a duckdb connection key; check its spelling against the duckdb adapter's connection settings",
+            ),
+        },
+        ConnectionKeyProblemTestCase {
+            description: "a DuckDB connection's schema is refused with the fix: set it on the target",
+            kind: "duckdb",
+            keys: &["database", "schema"],
+            expected_problem: Some(
+                "schema isn't a duckdb connection key; set schema on the target",
+            ),
+        },
+        ConnectionKeyProblemTestCase {
+            description: "a DuckDB connection's warehouse, a Snowflake key, is refused",
+            kind: "duckdb",
+            keys: &["database", "warehouse"],
+            expected_problem: Some(
+                "warehouse isn't a duckdb connection key; check its spelling against the duckdb adapter's connection settings",
+            ),
+        },
+        ConnectionKeyProblemTestCase {
+            description: "a Postgres database, which psycopg never accepted (dbname names it), is refused",
+            kind: "postgres",
+            keys: &["host", "database"],
+            expected_problem: Some(
+                "database isn't a postgres connection key; check its spelling against the postgres adapter's connection settings",
+            ),
+        },
+        ConnectionKeyProblemTestCase {
+            description: "a Postgres connection's schema is refused with the fix: set it on the target",
+            kind: "postgres",
+            keys: &["host", "dbname", "schema"],
+            expected_problem: Some(
+                "schema isn't a postgres connection key; set schema on the target",
+            ),
+        },
     ];
     for test_case in test_cases {
         assert_eq!(
