@@ -14,8 +14,3 @@ pub const GETTERS: &[GetterEntry] = &[GetterEntry {
 /// The keywords `DbtEventStream` accepts: required, then optional.
 pub(crate) const STREAM_OPTIONS: (&[&str], &[&str]) =
     (&["display_total", "detail_by_unique_id", "use_color"], &[]);
-/// The keywords `render_dbt_node_result` accepts: required, then optional.
-pub(crate) const RENDER_OPTIONS: (&[&str], &[&str]) = (
-    &["result", "use_color"],
-    &["display_index", "display_total", "detail"],
-);

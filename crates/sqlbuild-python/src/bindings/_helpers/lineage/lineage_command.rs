@@ -5,11 +5,10 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use pyo3::exceptions::PyValueError;
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyString};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
 use sqlbuild_analysis::lineage_command::constants::{
     BOTH_DIRECTIONS, COLUMN_TARGET_SEPARATOR, DOWNSTREAM_DIRECTION, MODEL_RESOURCE_TYPE,
     RICH_STATUS_MODEL_THRESHOLD, SELECTOR_INTERSECTION_MARKER, UPSTREAM_DIRECTION,
@@ -42,11 +41,14 @@ use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cl
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::main::registry::native_attr::native_attr;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::NativeAttr;
 use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph::build_project_graph;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::CompiledProjectRequest;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_compile::lineage::main::build_direct_semantic_uses::build_direct_semantic_uses;
 use sqlbuild_python_compile::lineage::main::graph_index::graph_index;
 use sqlbuild_python_compile::lineage::main::index_views::index_views;
@@ -100,17 +102,6 @@ impl LineageSource<'_> {
     }
 }
 
-fn keywords<'py>(
-    py: Python<'py>,
-    items: &[(&str, &Bound<'py, PyAny>)],
-) -> PyResult<Bound<'py, PyDict>> {
-    let dict: Bound<'py, PyDict> = PyDict::new(py);
-    for (name, value) in items {
-        dict.set_item(*name, value)?;
-    }
-    Ok(dict)
-}
-
 /// `CliUserError(message, code=..., help=...)`.
 fn user_error(py: Python<'_>, error: LineageError) -> PyErr {
     new_error(
@@ -154,11 +145,12 @@ fn discover<'py>(
     project_dir: &Bound<'py, PyAny>,
     analysis_override: Option<bool>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let options: Bound<'py, PyDict> = PyDict::new(py);
-    options.set_item("project_dir", project_dir)?;
-    options.set_item("sql_analysis_enabled_override", analysis_override)?;
-    options.set_item("extract_output_column_locations", false)?;
-    discover_project_inputs(py, Some(options))
+    let request: DiscoveryRequest = DiscoveryRequest {
+        sql_analysis_enabled_override: analysis_override,
+        extract_output_column_locations: false,
+        ..DiscoveryRequest::of(project_dir)?
+    };
+    discover_project_inputs(py, &request)
 }
 
 fn reject_unit_tests(request: &Bound<'_, PyAny>, discovered: &Bound<'_, PyAny>) -> PyResult<()> {
@@ -197,17 +189,15 @@ fn prepare_source<'py>(
     let adapter: Bound<'py, PyAny> = resolve_cli_adapter(&adapter_name, project_dir)?;
     let no_validation: bool =
         native_field(request, "no_sql_validation")?.extract::<bool>()? || !compiled;
-    let options: Bound<'py, PyDict> = keywords(
+    let graph: Bound<'py, PyAny> = build_project_graph(
         py,
-        &[
-            ("discovered_inputs", &discovered),
-            ("adapter", &adapter),
-            ("cli_vars", &native_field(request, "cli_vars")?),
-        ],
+        CompiledProjectRequest {
+            no_sql_validation: no_validation,
+            skip_column_inference: !compiled,
+            cli_vars: native_field(request, "cli_vars")?.unbind(),
+            ..CompiledProjectRequest::of(&discovered, &adapter)?
+        },
     )?;
-    options.set_item("no_sql_validation", no_validation)?;
-    options.set_item("skip_column_inference", !compiled)?;
-    let graph: Bound<'py, PyAny> = build_project_graph(py, Some(options.clone()))?;
     let index: LineageIndex = graph_index(&graph)?;
     if let Some(fingerprint) = &fingerprint {
         write_lineage_cache(py, &directory, fingerprint, &index)?;
@@ -711,7 +701,12 @@ fn lineage_cache_fingerprint(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_lineage_command, module)?)?;
-    module.add_function(wrap_pyfunction!(lineage_cache_fingerprint, module)?)?;
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(run_lineage_command, module)?,
+            wrap_pyfunction!(lineage_cache_fingerprint, module)?,
+        ],
+    )?;
     Ok(())
 }

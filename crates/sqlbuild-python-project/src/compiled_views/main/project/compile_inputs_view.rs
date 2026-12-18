@@ -3,15 +3,13 @@
 use crate::compiled_project::models::NativeCompiledProject;
 use crate::compiled_views::models::NativeInputsView;
 use crate::compiled_views::models::NativeModelInput;
+use pyo3::IntoPyObjectExt;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods};
-use pyo3::{IntoPyObjectExt, pyfunction};
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::types::RecordId;
 
 /// The native owner's inputs view when it holds every model input; else a record.
-#[pyfunction]
-#[pyo3(signature = (*, fields, native_project))]
 pub fn compile_inputs_view<'py>(
     fields: &Bound<'py, PyDict>,
     native_project: Option<Bound<'py, NativeCompiledProject>>,

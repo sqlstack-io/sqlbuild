@@ -1,21 +1,22 @@
 //! `sqb query`: run ad hoc SQL on the project connection and print the rows.
 
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use std::time::Duration;
 
 use pyo3::exceptions::PyException;
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyString, PyStringMethods};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::json::models::JsonValue;
 use sqlbuild_core::progress::main::connection_start_message::connection_start_message;
 use sqlbuild_core::query_command::main::render_query_json::render_query_json;
 use sqlbuild_core::query_command::models::QueryDisplay;
 use sqlbuild_host::entries::models::AdapterHost;
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 
-use crate::bindings::_helpers::command_runtime::connection::resolve_project_connection_config;
+use crate::bindings::_helpers::command_runtime::connection::project_connection_config;
 use crate::bindings::_helpers::query_command::project::{
     ProjectAdapter, ProjectInputs, project_adapter,
 };
@@ -24,13 +25,13 @@ use crate::bindings::_helpers::query_command::query_values::{
 };
 use crate::bindings::_helpers::query_command::text_output::{LONG_FORMAT, render_text};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::build_progress::main::transient_status::delayed_status::delayed_status;
 use sqlbuild_python_base::native_host::main::connection_failure::connection_failure;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 
 const JSON_FORMAT: &str = "json";
@@ -142,19 +143,14 @@ pub(crate) fn run_sql<'py>(
     limit: Option<i64>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = sql.py();
-    let connection_config: Bound<'py, PyAny> = resolve_project_connection_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", project.discovered.clone()),
-                ("project_dir", project.project_dir.clone()),
-                (
-                    "selected_target",
-                    selected_target.unwrap_or_else(|| py.None().into_bound(py)),
-                ),
-            ],
-        )?),
+    let connection_config: Bound<'py, PyAny> = project_connection_config(
+        &project.discovered,
+        (
+            &project.project_dir,
+            &selected_target.unwrap_or_else(|| py.None().into_bound(py)),
+        ),
+        (&py.None().into_bound(py), true),
+        ConnectionRole::Writer,
     )?;
     let adapter_name: String = native_field(&project.adapter, "adapter_name")?.extract()?;
     let connection: Bound<'py, PyAny> = delayed_status(
@@ -331,8 +327,7 @@ pub(crate) fn render(
 }
 
 /// Execute ad hoc SQL against the active project connection.
-#[pyfunction]
-#[pyo3(signature = (**options))]
+#[python_entry("run_query_command", signature = (**options))]
 pub(crate) fn run_query_command(
     py: Python<'_>,
     options: Option<Bound<'_, PyDict>>,
@@ -356,11 +351,23 @@ pub(crate) fn run_query_command(
     } else {
         Some(DEFAULT_LIMIT)
     };
-    let sql: Bound<'_, PyAny> = query_sql(
-        py,
-        Some(arguments.value("sql")?),
-        Some(arguments.value("query_file")?),
-    )?;
+    execute_query(
+        &arguments.value("project_dir")?,
+        (&arguments.value("sql")?, &arguments.value("query_file")?),
+        &arguments.value("selected_target")?,
+        (output_format.as_deref(), limit),
+    )
+}
+
+/// Run `sql`, or the SQL in `query_file`, and print the rendered result.
+pub(crate) fn execute_query(
+    project_dir: &Bound<'_, PyAny>,
+    (sql, query_file): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
+    selected_target: &Bound<'_, PyAny>,
+    (output_format, limit): (Option<&str>, Option<i64>),
+) -> PyResult<i32> {
+    let py: Python<'_> = project_dir.py();
+    let sql: Bound<'_, PyAny> = query_sql(py, Some(sql.clone()), Some(query_file.clone()))?;
     if limit.is_some_and(|limit| limit < 0) {
         return Err(user_error(
             py,
@@ -369,18 +376,10 @@ pub(crate) fn run_query_command(
             Some("pass a non-negative integer or use --no-limit"),
         ));
     }
-    let project: ProjectAdapter<'_> = project_adapter(
-        py,
-        Some(arguments.value("project_dir")?),
-        ProjectInputs::Configuration,
-    )?;
-    let result: Bound<'_, PyAny> = run_sql(
-        &project,
-        Some(arguments.value("selected_target")?),
-        sql,
-        limit,
-    )?;
-    let rendered: String = render(&result, output_format.as_deref(), limit)?;
+    let project: ProjectAdapter<'_> =
+        project_adapter(py, Some(project_dir.clone()), ProjectInputs::Configuration)?;
+    let result: Bound<'_, PyAny> = run_sql(&project, Some(selected_target.clone()), sql, limit)?;
+    let rendered: String = render(&result, output_format, limit)?;
     let stdout: Bound<'_, PyAny> = py.import("sys")?.getattr("stdout")?;
     stdout.call_method1("write", (PyString::new(py, &rendered),))?;
     stdout.call_method0("flush")?;
@@ -399,7 +398,12 @@ fn render_query_result(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_query_command, module)?)?;
-    module.add_function(wrap_pyfunction!(render_query_result, module)?)?;
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(run_query_command_entry, module)?,
+            wrap_pyfunction!(render_query_result, module)?,
+        ],
+    )?;
     Ok(())
 }

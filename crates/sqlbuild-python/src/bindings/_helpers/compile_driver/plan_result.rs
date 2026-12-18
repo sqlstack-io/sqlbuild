@@ -4,45 +4,46 @@ use sqlbuild_host::entries::models::UserCodeHost;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_planner::planner_warehouse::models::PlannerReads;
 
-use std::collections::BTreeMap;
+use crate::bindings::_helpers::command_runtime::warehouses::command_scope;
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::job_settings::constants::WAREHOUSE_SETTING;
-use sqlbuild_python_project::job_settings::main::given_settings::given_settings;
+use sqlbuild_analysis::planner_scope::constants::SOURCE;
+use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
+use sqlbuild_python_compile::compile_driver::main::jobs::job_override_fields::job_override_fields;
+use sqlbuild_python_compile::compile_driver::main::jobs::job_plan_fields::job_plan_fields;
 use sqlbuild_python_compile::compile_driver::main::jobs::model_warehouses::model_warehouses;
 use sqlbuild_python_compile::compile_driver::main::jobs::node_query_tags::node_query_tags;
+use sqlbuild_python_compile::compile_driver::main::jobs::planned_job_settings::planned_job_settings;
+use sqlbuild_python_compile::compile_driver::main::jobs::unbuilt_functions::unbuilt_functions;
+use sqlbuild_python_compile::compile_driver::main::jobs::with_unbuilt_functions::with_unbuilt_functions;
+use sqlbuild_python_compile::compile_driver::main::setup::build_python_run_plan_outputs::build_python_run_plan_outputs;
+use sqlbuild_python_compile::compile_driver::main::setup::project_graph::project_graph;
+use sqlbuild_python_compile::compile_driver::main::setup::python_read_source_names_for::python_read_source_names_for;
 use sqlbuild_python_compile::compile_driver::main::stages::build_deferred_locations::build_deferred_locations;
 use sqlbuild_python_compile::compile_driver::main::stages::gather_deferred_relations::gather_deferred_relations;
 use sqlbuild_python_compile::compile_driver::main::stages::resolve_deferred_target_config::resolve_deferred_target_config;
-use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph_from_compiled_project::build_project_graph_from_compiled_project;
-use sqlbuild_python_compile::compile_driver::main::setup::build_python_run_plan_outputs::build_python_run_plan_outputs;
-use sqlbuild_python_compile::compile_driver::main::setup::python_read_source_names_for::python_read_source_names_for;
-use crate::bindings::_helpers::command_runtime::warehouses::command_scope;
-use sqlbuild_python_compile::compile_driver::main::jobs::job_override_fields::job_override_fields;
-use sqlbuild_python_compile::compile_driver::main::jobs::job_plan_fields::job_plan_fields;
-use sqlbuild_python_compile::compile_driver::main::jobs::unbuilt_functions::unbuilt_functions;
-use sqlbuild_python_compile::compile_driver::main::jobs::with_unbuilt_functions::with_unbuilt_functions;
-use sqlbuild_python_compile::compile_driver::main::jobs::planned_job_settings::planned_job_settings;
 use sqlbuild_python_compile::compile_driver::models::{PlannedJobSettings, UnbuiltFunctions};
 use sqlbuild_python_compile::compile_driver::types::NamedWarehouse;
-use sqlbuild_analysis::planner_scope::constants::SOURCE;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
-use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_planner::planner_entries::main::plans::build_execution_plan::build_execution_plan;
 use sqlbuild_python_project::graph::main::nodes::native_key::native_key;
 use sqlbuild_python_project::graph::models::KeyCache;
+use sqlbuild_python_project::job_settings::main::given_settings::given_settings;
 use sqlbuild_python_project::planner_phases::main::object::object;
 use sqlbuild_python_project::resource_views::main::source_reads::source_entry::source_entry;
+use std::collections::BTreeMap;
 use std::collections::HashSet;
 
 use pyo3::exceptions::PyException;
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet};
-use pyo3::{IntoPyObjectExt, pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
 
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::connection_failure::connection_failure;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::stages::monotonic::monotonic;
 use sqlbuild_python_front::discovered_sets::main::refuse_publish_only_placeholders::refuse_publish_only_placeholders;
@@ -147,10 +148,7 @@ pub(crate) fn pipeline_result<'py>(
     if !native_field(&sql_test_selection, "models_selected")?.is_truthy()? {
         selected_sql_keys = empty()?;
     } else if native_field(options, "resolve_python_run_selectors")?.is_truthy()? {
-        let graph: Bound<'py, PyAny> = build_project_graph_from_compiled_project(
-            py,
-            Some(keywords(py, &[("project", project.clone())])?),
-        )?;
+        let graph: Bound<'py, PyAny> = project_graph(project)?;
         run_selection =
             run_selection_from_inputs((select.extract()?, exclude.extract()?), &graph, discovered)?;
         (selected_python_node_names, selected_sql_keys) = without_loaders(
@@ -163,16 +161,8 @@ pub(crate) fn pipeline_result<'py>(
         if inputs.plan_use == PlanUse::Run {
             refuse_publish_only_placeholders(discovered, &selected_python_node_names, project)?;
         }
-        python_read_source_names = python_read_source_names_for(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("discovered_inputs", discovered.clone()),
-                    ("python_node_names", selected_python_node_names.clone()),
-                ],
-            )?),
-        )?;
+        python_read_source_names =
+            python_read_source_names_for(discovered, &selected_python_node_names)?;
     }
     let cli_warehouse: bool = command_scope(py)?.cli_warehouse.is_some();
     let job_settings: Option<PlannedJobSettings> =
@@ -241,36 +231,20 @@ pub(crate) fn pipeline_result<'py>(
         )?,
     )?;
     let plan_output: Bound<'py, PyAny> = build_execution_plan(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("project", project.clone()),
-                ("dialect", Dialect::of(inputs.adapter)?.into_any()),
-                ("reads", inputs.reads.clone().into_any()),
-                ("selection", selection),
-                ("overrides", overrides),
-                ("deferral", deferral),
-                ("policies", policies),
-                ("on_progress", on_progress.clone()),
-                (
-                    "project_config",
-                    native_field(discovered, "project_config")?,
-                ),
-                ("local_config", native_field(discovered, "local_config")?),
-                (
-                    "node_results_locations",
-                    inputs
-                        .node_results_locations
-                        .clone()
-                        .into_bound_py_any(py)?,
-                ),
-                (
-                    "own_tables_location",
-                    inputs.own_tables_location.clone().into_bound_py_any(py)?,
-                ),
-            ],
-        )?),
+        (project, &Dialect::of(inputs.adapter)?, inputs.reads),
+        (&selection, &overrides, &policies),
+        (
+            &deferral,
+            on_progress,
+            (
+                &native_field(discovered, "project_config")?,
+                &native_field(discovered, "local_config")?,
+            ),
+        ),
+        (
+            Some(inputs.node_results_locations.clone()),
+            inputs.own_tables_location.clone(),
+        ),
     )?;
     let (plan_output, job_fields) = job_plan_fields(
         (job_settings.as_ref(), &models),
@@ -286,17 +260,9 @@ pub(crate) fn pipeline_result<'py>(
         host_entry(py, UserCodeHost::LoadCustomMaterializations)?
             .call1((native_field(discovered, "materialization_files")?,))?;
     let python_outputs: Bound<'py, PyAny> = build_python_run_plan_outputs(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("plan_output", plan_output),
-                ("run_selection", run_selection),
-                ("selected_python_node_names", selected_python_node_names),
-                ("target", native_field(project, "effective_target_name")?),
-            ],
-        )?),
+        (discovered, &plan_output),
+        (&run_selection, &selected_python_node_names),
+        &native_field(project, "effective_target_name")?,
     )?;
     let mut result_fields: Vec<(&str, Bound<'py, PyAny>)> = vec![
         ("project", project.clone()),
@@ -340,40 +306,20 @@ fn deferral<'py>(
     }
     let adapter: &Bound<'py, PyAny> = inputs.adapter;
     let target_config: Bound<'py, PyAny> = resolve_deferred_target_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", inputs.discovered_inputs.clone()),
-                ("defer_to", defer_to.clone()),
-                (
-                    "current_target_name",
-                    native_field(project, "effective_target_name")?,
-                ),
-            ],
-        )?),
+        inputs.discovered_inputs,
+        defer_to,
+        &native_field(project, "effective_target_name")?,
     )?;
     let mut locations: Bound<'py, PyAny> = object(
         py,
         build_deferred_locations(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("project", project.clone()),
-                    ("deferred_target_config", target_config),
-                    ("effective_vars", native_field(project, "effective_vars")?),
-                    ("default_schema", adapter.call_method0("default_schema")?),
-                    (
-                        "default_database",
-                        adapter.call_method0("default_database")?,
-                    ),
-                    (
-                        "render_qualified_name",
-                        native_field(adapter, "render_qualified_name")?,
-                    ),
-                ],
-            )?),
+            project,
+            (&target_config, &native_field(project, "effective_vars")?),
+            (
+                &adapter.call_method0("default_schema")?,
+                &adapter.call_method0("default_database")?,
+            ),
+            &native_field(adapter, "render_qualified_name")?,
         )?,
     )?;
     let only: Bound<'py, PyAny> = native_field(options, "defer_only")?;
@@ -388,17 +334,7 @@ fn deferral<'py>(
     }
     let relations: Bound<'py, PyAny> = object(
         py,
-        gather_deferred_relations(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("adapter", adapter.clone()),
-                    ("connection", inputs.connection.clone()),
-                    ("deferred_locations", locations.clone()),
-                ],
-            )?),
-        )?,
+        gather_deferred_relations(adapter, inputs.connection, &locations)?,
     )?;
     Ok((locations, relations))
 }
@@ -459,5 +395,9 @@ fn open_connection_with_hooks<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(open_connection_with_hooks, module)?)
+    add_functions(
+        module,
+        [wrap_pyfunction!(open_connection_with_hooks, module)?],
+    )?;
+    Ok(())
 }

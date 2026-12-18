@@ -3,6 +3,7 @@ pub mod diagnostic_item;
 pub mod format_compile_error_json;
 pub mod format_compile_json_with_notice;
 pub mod format_compile_text;
+pub mod install_reuse_constants;
 pub mod interpreter_values;
 pub mod new_artifact_recorder;
 pub mod print_to;

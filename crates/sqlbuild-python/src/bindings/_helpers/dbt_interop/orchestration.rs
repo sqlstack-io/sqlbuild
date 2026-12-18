@@ -1,10 +1,7 @@
 //! Plan one `sqb dbt` command from compiled inputs: dbt listings, anchors, selection and argvs.
 
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple};
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_core::dbt_cli::errors::DbtCliError;
 use sqlbuild_core::dbt_cli::models::{DbtCliOptionValues, DbtInteropCommandKind};
 use sqlbuild_core::dbt_plan::main::dbt_anchor_term_check::dbt_anchor_term_check;
@@ -12,6 +9,7 @@ use sqlbuild_core::dbt_plan::main::dbt_failure_detail::dbt_failure_detail;
 use sqlbuild_core::dbt_plan::main::dbt_plan_argvs::dbt_plan_argvs;
 use sqlbuild_core::dbt_plan::main::dbt_required_selector_terms::dbt_required_selector_terms;
 use sqlbuild_core::dbt_plan::models::{DbtPlanArgvRequest, DbtPlanArgvs, DbtReferencedModel};
+use sqlbuild_python_base::python_entry;
 
 use crate::bindings::_helpers::dbt_interop::cli::{option_values, raised};
 use crate::bindings::_helpers::dbt_interop::graph::{
@@ -21,7 +19,6 @@ use crate::bindings::_helpers::dbt_interop::manifest::resolve_sqlbuild_model_dbt
 use crate::bindings::_helpers::dbt_interop::plan::build_dbt_interop_plan;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -100,7 +97,7 @@ fn command_kind(command: &Bound<'_, PyAny>) -> PyResult<DbtInteropCommandKind> {
 }
 
 fn required_terms(
-    arguments: &KeywordArguments<'_>,
+    (project, manifest): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
     selection: &Bound<'_, PyAny>,
 ) -> PyResult<Vec<String>> {
     let required: Vec<String> = texts(&native_field(selection, "dbt_required_unique_ids")?)?;
@@ -111,8 +108,8 @@ fn required_terms(
     let mut referenced: Vec<DbtReferencedModel> = Vec::new();
     for pair in resolve_sqlbuild_model_dbt_refs(
         py,
-        arguments.value("project")?,
-        arguments.value("manifest")?,
+        project.clone(),
+        manifest.clone(),
         Some(native_field(selection, "sqlbuild_model_names")?),
     )?
     .try_iter()?
@@ -136,29 +133,25 @@ fn argv_tuples<'py>(py: Python<'py>, argvs: Vec<Vec<String>>) -> PyResult<Bound<
 }
 
 /// Plan dbt and SQLBuild work from already-compiled interop inputs.
-#[pyfunction]
-#[pyo3(signature = (**options))]
+#[python_entry("plan_dbt_interop_command", keywords = PLAN_OPTIONS)]
 pub(crate) fn plan_dbt_interop_command<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    (command, command_args): (Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (project, manifest, graph): (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (dbt_runner, dbt_options): (Bound<'py, PyAny>, Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyAny>> {
-    let arguments: KeywordArguments<'py> =
-        KeywordArguments::read(py, "plan_dbt_interop_command", options, PLAN_OPTIONS)?;
+    let py: Python<'py> = command.py();
     let command: Bound<'py, PyAny> =
-        enum_from_value(py, RecordId::DbtInteropCommand, arguments.value("command")?)?;
-    let command_args: Bound<'py, PyAny> = arguments.value("command_args")?;
+        enum_from_value(py, RecordId::DbtInteropCommand, command.clone())?;
+    let command_args: Bound<'py, PyAny> = command_args.clone();
     let (select, exclude) = (
         native_field(&command_args, "select")?,
         native_field(&command_args, "exclude")?,
     );
-    let (runner, dbt_options) = (
-        arguments.value("dbt_runner")?,
-        arguments.value("dbt_options")?,
-    );
+    let (runner, dbt_options) = (dbt_runner.clone(), dbt_options.clone());
     let full_listing: Bound<'py, PyAny> =
         listed((&runner, &dbt_options), select.clone(), &exclude)?;
     let anchors: Bound<'py, PyDict> = PyDict::new(py);
-    let resolver: PlannerResolver<'py> = planner_resolver(arguments.value("project")?)?;
+    let resolver: PlannerResolver<'py> = planner_resolver(project.clone())?;
     for term in texts(&select)? {
         if !dbt_anchor_term_check(&resolver, &term)? {
             continue;
@@ -168,20 +161,12 @@ pub(crate) fn plan_dbt_interop_command<'py>(
         anchors.set_item(&term, unique_ids(&listing)?)?;
     }
     let selection: Bound<'py, PyAny> = resolve_dbt_interop_sqlbuild_selection(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("project", arguments.value("project")?),
-                ("manifest", arguments.value("manifest")?),
-                ("graph", arguments.value("graph")?),
-                ("select", select.clone()),
-                ("exclude", exclude.clone()),
-                ("dbt_anchor_unique_ids_by_term", anchors.into_any()),
-            ],
-        )?),
+        (project.clone(), &manifest),
+        &graph,
+        (&select, &exclude),
+        anchors.as_any(),
     )?;
-    let required_selector_terms: Vec<String> = required_terms(&arguments, &selection)?;
+    let required_selector_terms: Vec<String> = required_terms((&project, &manifest), &selection)?;
     let options: DbtCliOptionValues = option_values(&dbt_options)?;
     let (dbt_executable, sqlbuild_executable): (String, String) = (
         native_field(&command_args, "dbt_executable")?.extract()?,
@@ -203,34 +188,19 @@ pub(crate) fn plan_dbt_interop_command<'py>(
         required_selector_terms: &required_selector_terms,
     });
     build_dbt_interop_plan(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("command", command),
-                (
-                    "dbt_command_argv",
-                    PyTuple::new(py, argvs.dbt_command_argv)?.into_any(),
-                ),
-                ("dbt_ls_nodes", native_field(&full_listing, "nodes")?),
-                (
-                    "sqlbuild_command_argvs",
-                    argv_tuples(py, argvs.sqlbuild_command_argvs)?,
-                ),
-                ("selection", selection),
-                (
-                    "dbt_required_selector_terms",
-                    PyTuple::new(py, required_selector_terms)?.into_any(),
-                ),
-                (
-                    "supplemental_dbt_command_argvs",
-                    argv_tuples(py, argvs.supplemental_dbt_command_argvs)?,
-                ),
-            ],
-        )?),
+        (command, selection),
+        (
+            PyTuple::new(py, argvs.dbt_command_argv)?.into_any(),
+            native_field(&full_listing, "nodes")?,
+        ),
+        (
+            PyTuple::new(py, required_selector_terms)?.into_any(),
+            argv_tuples(py, argvs.supplemental_dbt_command_argvs)?,
+        ),
+        (
+            argv_tuples(py, argvs.sqlbuild_command_argvs)?,
+            py.None().into_bound(py),
+            py.None().into_bound(py),
+        ),
     )
-}
-
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(plan_dbt_interop_command, module)?)
 }

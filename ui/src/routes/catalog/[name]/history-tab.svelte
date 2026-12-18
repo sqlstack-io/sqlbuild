@@ -8,6 +8,7 @@
 	import { app } from '$lib/state/app.svelte';
 	import { formatAgo, formatStamp } from '$lib/format/time';
 	import { formatRelation } from '$lib/platform/labels';
+	import { shortRunId } from '$lib/build-area/labels';
 	import { decisionLabel, migrationKind, oldNameStatus, oldNameStatusLabel, oldNameStatusTone, oldNameStepLabel } from '$lib/platform/maintenance';
 
 	// Renames and moves of this node, from synced `_sqlbuild_migrations` and
@@ -45,7 +46,7 @@
 							<td>{#if m.originModel}<code>{m.originModel}</code><div class="cell-desc">{formatRelation(m.origin)}</div>{:else}<code>{formatRelation(m.origin)}</code><div class="cell-desc" title="Found in the warehouse, not in the code">Warehouse only</div>{/if}</td>
 							<td><code>{m.destinationModel}</code><div class="cell-desc">{formatRelation(m.destination)}</div></td>
 							<td>{decisionLabel[m.decision]}</td>
-							<td><a class="mono link" href={to(`/runs/${m.runId}`)}>{m.runId}</a></td>
+							<td><code class="muted" title="The sqb run that did it: {m.runId}">{shortRunId(m.runId.replace(/^run-/, ''))}</code></td>
 						</tr>
 				{/snippet}
 			</DataTable>
@@ -85,8 +86,7 @@
 		margin: 0 0 18px;
 		font-size: 13px;
 	}
-	code,
-	.mono {
+	code {
 		font: 12px var(--font-mono);
 	}
 	.muted {

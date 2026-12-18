@@ -15,9 +15,9 @@ use crate::bindings::_helpers::janitor::janitor_keys::{
 };
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_project::fingerprints::main::read_latest_fingerprints::read_latest_fingerprints;
+use sqlbuild_python_project::fingerprints::models::LatestFingerprintRead;
 
 const QUERY_ARTIFACT_LIFECYCLE: ExecutorHost = ExecutorHost::QueryDiffArtifactLifecycle;
 const INSPECTION_LIST: AdapterHost = AdapterHost::ListRelationsForInspection;
@@ -378,27 +378,25 @@ fn tracked_relation_keys(
             &lookup,
             (database.as_deref(), schema, FINGERPRINT_TABLE_NAME),
         );
-        let read: PyResult<Bound<'_, PyAny>> = read_latest_fingerprints(Some(&keywords(
-            py,
-            &[
-                ("connection", warehouse.connection.clone()),
-                ("execute", native_field(&warehouse.adapter, "execute")?),
-                (
-                    "table_exists",
-                    PyBool::new(py, exists).to_owned().into_any(),
-                ),
-                ("database", optional(py, database.as_deref())?),
-                ("schema", text(py, schema)),
-                (
-                    "render_qualified_name",
-                    native_field(&warehouse.adapter, "render_qualified_name")?,
-                ),
-                (
-                    "render_read_latest_sql",
-                    native_field(&warehouse.adapter, "render_read_latest_fingerprints_sql")?,
-                ),
-            ],
-        )?));
+        let read: PyResult<Bound<'_, PyAny>> = read_latest_fingerprints(
+            &LatestFingerprintRead {
+                database: database.clone(),
+                schema: schema.clone(),
+                table_exists: exists,
+                require_table: false,
+                node_names: None,
+                filtered_node_types: Vec::new(),
+            },
+            &native_field(&warehouse.adapter, "render_qualified_name")?,
+            (
+                Some(native_field(
+                    &warehouse.adapter,
+                    "render_read_latest_fingerprints_sql",
+                )?),
+                Some(warehouse.connection.clone()),
+                Some(native_field(&warehouse.adapter, "execute")?),
+            ),
+        );
         let fingerprint_set: Bound<'_, PyAny> = match read {
             Ok(set) => set,
             Err(error) if error.is_instance_of::<PyException>(py) => {

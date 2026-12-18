@@ -100,6 +100,7 @@ zeroize = { workspace = true, features = ["default", "alloc", "derive", "zeroize
 syn-v2-macro-features = { workspace = true, features = ["clone-impls", "derive", "extra-traits", "fold", "full", "parsing", "printing", "proc-macro", "visit", "visit-mut"] }
 syn-v3-macro-features.workspace = true
 memchr = { workspace = true, features = ["alloc", "std"] }
+proc-macro2.workspace = true
 
 [lints]
 workspace = true

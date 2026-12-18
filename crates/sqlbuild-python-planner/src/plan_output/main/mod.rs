@@ -12,8 +12,6 @@ pub mod optional_facts;
 pub mod refuse_unusable_windows;
 pub mod register_display;
 pub mod register_migrations;
-pub mod register_plan_json;
-pub mod register_plan_text;
 pub mod register_safety;
 pub mod resolve_bounded_cursor_override;
 pub mod resolve_effective_microbatch_batch_size;

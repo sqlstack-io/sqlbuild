@@ -48,6 +48,11 @@ def build_sqlserver_config() -> dict[str, object]:
     }
 
 
+def build_dbt_server() -> str:
+    """dbt's ODBC driver resolves localhost to the machine's own address, so dbt dials loopback."""
+    return os.environ.get("SQLBUILD_SQLSERVER_HOST", "127.0.0.1")
+
+
 def build_sqlserver_project_toml(
     *, project_name: str, schema_name: str, config: dict[str, object]
 ) -> str:

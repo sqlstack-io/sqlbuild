@@ -7,12 +7,14 @@ use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
 use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyDict, PyTuple};
-use pyo3::{pyclass, pyfunction, pymethods, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
+use pyo3::{pyclass, pyfunction, pymethods};
 
 use sqlbuild_config::command_connection::constants::COMMAND_WAREHOUSE_GROUPS;
 
 use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 
 const CONTEXT_ATTRIBUTE: &str = "_command_warehouse_scope_context";
@@ -115,10 +117,19 @@ pub(crate) fn current_command_warehouse_scope(py: Python<'_>) -> PyResult<Bound<
     )
 }
 
+/// Install this module's context variable, before `register` adds the functions that read it.
+pub(crate) fn install_context(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add(CONTEXT_ATTRIBUTE, context_variable(module.py())?)
+}
+
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    let py: Python<'_> = module.py();
-    module.add(CONTEXT_ATTRIBUTE, context_variable(py)?)?;
     module.add_class::<CommandWarehouseScopeInstall>()?;
-    module.add_function(wrap_pyfunction!(command_warehouse_scope, module)?)?;
-    module.add_function(wrap_pyfunction!(current_command_warehouse_scope, module)?)
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(command_warehouse_scope, module)?,
+            wrap_pyfunction!(current_command_warehouse_scope, module)?,
+        ],
+    )?;
+    Ok(())
 }

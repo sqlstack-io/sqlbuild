@@ -19,7 +19,6 @@ use sqlbuild_python_compile::rules::main::custom::register_custom_rule_evidence:
 use sqlbuild_python_compile::rules::main::fact::register_fact_encoder::register_fact_encoder;
 use sqlbuild_python_compile::rules::main::fix::compile_facts_function::compile_facts_function;
 use sqlbuild_python_compile::rules::main::fix::fix_verdict_function::fix_verdict_function;
-use sqlbuild_python_compile::rules::main::fix::plan_rule_fixes_function::plan_rule_fixes_function;
 use sqlbuild_python_compile::rules::main::lint::lint_file_role_function::lint_file_role_function;
 use sqlbuild_python_compile::rules::main::lint::prepare_lint_body_function::prepare_lint_body_function;
 use sqlbuild_python_compile::rules::main::lint::register_early_sql_lint::register_early_sql_lint;
@@ -29,12 +28,9 @@ use sqlbuild_python_compile::rules::main::lint::register_lint_text::register_lin
 use sqlbuild_python_compile::rules::main::lint::register_run_lint::register_run_lint;
 use sqlbuild_python_compile::rules::main::rule::register_rule_api::register_rule_api;
 use sqlbuild_python_compile::rules::main::rule::register_rule_cache::register_rule_cache;
-use sqlbuild_python_compile::rules::main::rule::register_rule_dispatch::register_rule_dispatch;
-use sqlbuild_python_compile::rules::main::rule::register_rule_plan::register_rule_plan;
 use sqlbuild_python_compile::rules::main::rule::register_rule_run::register_rule_run;
-use sqlbuild_python_compile::rules::main::sql::register_fixture_formatting::register_fixture_formatting;
 use sqlbuild_python_compile::rules::main::sql::register_sql_document::register_sql_document;
-use sqlbuild_python_compile::rules::main::sql::register_sql_rules::register_sql_rules;
+use sqlbuild_python_project::compiled_views::main::compiled_models::register_relation_keys::register_relation_keys;
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     register_rule_api(module)?;
@@ -42,21 +38,18 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     register_project_tree_queries(module)?;
     module.add_function(lint_file_role_function(module)?)?;
     module.add_function(prepare_lint_body_function(module)?)?;
-    module.add_function(plan_rule_fixes_function(module)?)?;
     module.add_function(compile_facts_function(module)?)?;
     module.add_function(fix_verdict_function(module)?)?;
     register_evaluation(module)?;
     register_lint(module)?;
+    register_relation_keys(module)?;
     register_lint_text(module)?;
-    register_fixture_formatting(module)?;
     register_lint_expansion(module)?;
     register_lint_sql_bodies(module)?;
     register_dsl_headers(module)?;
     register_custom_rule_evidence(module)?;
     register_rule_cache(module)?;
     register_rule_run(module)?;
-    register_rule_plan(module)?;
-    register_sql_rules(module)?;
     register_early_sql_lint(module)?;
     register_custom_rule_cache(module)?;
     register_catalogue(module)?;
@@ -67,6 +60,5 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     register_guidance(module)?;
     register_custom_evaluation(module)?;
     register_fact_encoder(module)?;
-    register_custom_host_observation(module)?;
-    register_rule_dispatch(module)
+    register_custom_host_observation(module)
 }

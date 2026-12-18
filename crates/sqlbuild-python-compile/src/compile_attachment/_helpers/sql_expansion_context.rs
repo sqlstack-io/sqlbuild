@@ -12,8 +12,8 @@ use sqlbuild_host::entries::models::UserCodeHost;
 use crate::compile_attachment::_helpers::declaration_scope::build_declaration_scope;
 use crate::compile_attachment::_helpers::declaration_scope::rebind_declaration_scope;
 use crate::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use crate::compile_driver::models::DiscoveryRequest;
 use pyo3::IntoPyObjectExt;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
@@ -94,16 +94,10 @@ pub(crate) fn sql_expansion_inputs(sources: ExpansionSources<'_>) -> PyResult<Sq
         Some(discovered) => discovered,
         None => discover_project_inputs(
             py,
-            Some(keywords(
-                py,
-                &[
-                    ("project_dir", sources.project_dir.clone()),
-                    (
-                        "sql_analysis_enabled_override",
-                        PyBool::new(py, false).to_owned().into_any(),
-                    ),
-                ],
-            )?),
+            &DiscoveryRequest {
+                sql_analysis_enabled_override: Some(false),
+                ..DiscoveryRequest::of(&sources.project_dir)?
+            },
         )?,
     };
     let project_config: Bound<'_, PyAny> = native_field(&discovered, "project_config")?;

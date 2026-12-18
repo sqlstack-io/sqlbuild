@@ -1,10 +1,11 @@
 //! dbt execution decisions: merged argv, the counting `dbt ls`, failed models and the footer.
 
+use sqlbuild_python_base::python_entry;
 use std::collections::HashMap;
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
-use pyo3::types::{PyDict, PyTuple};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
+use pyo3::pyfunction;
+use pyo3::types::PyTuple;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::dbt_cli::main::build_dbt_argv::build_dbt_argv;
 use sqlbuild_core::dbt_cli::models::DbtArgvCommand;
@@ -17,40 +18,34 @@ use sqlbuild_core::dbt_plan::models::DbtExecutedNode;
 
 use crate::bindings::_helpers::dbt_interop::cli::option_values;
 use crate::bindings::_helpers::dbt_interop::graph::{DbtCombinedGraph, texts};
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
 
 const MERGED_OPTIONS: (&[&str], &[&str]) = (&["command", "options", "routed_args", "plan"], &[]);
 
 /// Merge the original dbt selection with dbt models SQLBuild work requires; `None` without dbt work.
-#[pyfunction]
-#[pyo3(signature = (**options))]
+#[python_entry("build_merged_dbt_execution_argv", keywords = MERGED_OPTIONS)]
 pub(crate) fn build_merged_dbt_execution_argv<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    plan: &Bound<'py, PyAny>,
+    routed_args: &Bound<'py, PyAny>,
+    command: &Bound<'py, PyAny>,
+    options: &Bound<'py, PyAny>,
 ) -> PyResult<Option<Bound<'py, PyTuple>>> {
-    let arguments: KeywordArguments<'py> = KeywordArguments::read(
-        py,
-        "build_merged_dbt_execution_argv",
-        options,
-        MERGED_OPTIONS,
-    )?;
-    let plan: Bound<'py, PyAny> = arguments.value("plan")?;
+    let py: Python<'py> = plan.py();
+    let plan: Bound<'py, PyAny> = plan.clone();
     let required_terms: Vec<String> = texts(&native_field(&plan, "dbt_required_selector_terms")?)?;
     if !native_field(&plan, "dbt_selected_unique_ids")?.is_truthy()? && required_terms.is_empty() {
         return Ok(None);
     }
-    let args: Vec<String> =
-        merged_dbt_execution_args(&texts(&arguments.value("routed_args")?)?, &required_terms);
+    let args: Vec<String> = merged_dbt_execution_args(&texts(routed_args)?, &required_terms);
     let dbt_executable: String = native_field(&plan, "dbt_command_argv")?
         .get_item(0)?
         .extract()?;
     let command: DbtArgvCommand = DbtArgvCommand::Other {
-        command: arguments.value("command")?.getattr("value")?.extract()?,
+        command: command.getattr("value")?.extract()?,
         args,
     };
-    let options = option_values(&arguments.value("options")?)?;
+    let options = option_values(options)?;
     Ok(Some(PyTuple::new(
         py,
         build_dbt_argv(&dbt_executable, &options, command),
@@ -111,14 +106,4 @@ pub(crate) fn render_dbt_execution_summary_footer(
         &executed_nodes(node_results)?,
         CliStyle { use_color },
     ))
-}
-
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(build_merged_dbt_execution_argv, module)?)?;
-    module.add_function(wrap_pyfunction!(dbt_execution_ls_argv, module)?)?;
-    module.add_function(wrap_pyfunction!(build_failed_sqlbuild_model_names, module)?)?;
-    module.add_function(wrap_pyfunction!(
-        render_dbt_execution_summary_footer,
-        module
-    )?)
 }

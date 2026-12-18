@@ -6598,6 +6598,7 @@ dependencies = [
  "pkcs8 0.10.2",
  "pkcs8 0.11.0",
  "polyval",
+ "proc-macro2",
  "rand 0.10.3",
  "regex-automata",
  "reqwest 0.12.28",
@@ -6900,6 +6901,7 @@ dependencies = [
  "sqlbuild-host",
  "sqlbuild-model-config",
  "sqlbuild-orchestration",
+ "sqlbuild-python-entry",
  "sqlbuild-rules",
  "sqlbuild-selector-syntax",
  "sqlbuild-state",
@@ -6936,6 +6938,15 @@ dependencies = [
  "sqlbuild-sqltext",
  "sqlclean",
  "sqlload",
+]
+
+[[package]]
+name = "sqlbuild-python-entry"
+version = "0.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

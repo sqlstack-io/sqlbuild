@@ -17,11 +17,11 @@ use sqlbuild_core::scenario_command::models::{
     NamespaceCandidates, ScenarioFile, ScenarioNamespace, ScenarioSelection,
 };
 use sqlbuild_host::entries::models::ExecutorHost;
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 
-use crate::bindings::_helpers::command_runtime::connection::resolve_project_connection_config;
+use crate::bindings::_helpers::command_runtime::connection;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
@@ -33,6 +33,7 @@ use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::run_compile_only_pipeline::run_compile_only_pipeline;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::discovery::main::failures::sql_analysis_guidance::sql_analysis_guidance;
 use sqlbuild_python_output::build_progress::main::write_execution_header::write_execution_header;
@@ -109,10 +110,8 @@ pub(crate) fn discover_project<'py>(
         directory if !directory.is_none() => directory,
         _ => py.import("pathlib")?.getattr("Path")?.call_method0("cwd")?,
     };
-    let discovered: Bound<'py, PyAny> = discover_project_inputs(
-        py,
-        Some(keywords(py, &[("project_dir", project_dir.clone())])?),
-    )?;
+    let discovered: Bound<'py, PyAny> =
+        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir)?)?;
     let selectors: Bound<'py, PyAny> = native_field(request, "selectors")?;
     let exclude: Bound<'py, PyAny> = native_field(request, "exclude")?;
     reject_unit_test_selectors(&selectors.clone(), &exclude.clone(), &discovered.clone())?;
@@ -215,16 +214,11 @@ fn connection_config<'py>(
     require_connection: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = project.discovered.py();
-    resolve_project_connection_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", project.discovered.clone()),
-                ("project_dir", project.project_dir.clone()),
-                ("require_connection", boolean(py, require_connection)),
-            ],
-        )?),
+    connection::project_connection_config(
+        &project.discovered,
+        (&project.project_dir, &py.None().into_bound(py)),
+        (&py.None().into_bound(py), require_connection),
+        ConnectionRole::Writer,
     )
 }
 
@@ -254,23 +248,15 @@ pub(crate) fn write_execution<'py>(
     project: &ScenarioProject<'py>,
     (command, (concurrency, engines), style): (&str, (i64, Option<String>), CliStyle),
 ) -> PyResult<()> {
-    let py: Python<'py> = stream.py();
+    let _py: Python<'py> = stream.py();
     let selectors: Vec<String> = project.selectors.extract()?;
     write(stream, "\n")?;
     let target: Option<String> = (!selectors.is_empty()).then(|| selectors.join(" "));
     write_execution_header(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("stream", stream.clone()),
-                ("command", text(py, command)),
-                ("target", optional_text(py, target.as_deref())),
-                ("concurrency", int(py, concurrency)),
-                ("use_color", boolean(py, style.use_color)),
-                ("engines", optional_text(py, engines.as_deref())),
-            ],
-        )?),
+        stream,
+        style,
+        (command, target.as_deref(), concurrency),
+        engines.as_deref(),
     )
 }
 
@@ -308,16 +294,9 @@ pub(crate) fn compile<'py>(
     )?;
     within(&lifecycle, |_| {
         run_compile_only_pipeline(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("discovered_inputs", project.discovered.clone()),
-                    ("adapter", adapter.clone()),
-                    ("options", options.clone()),
-                    ("on_progress", native_field(planning, "on_progress")?),
-                ],
-            )?),
+            (&project.discovered, adapter),
+            &options,
+            &native_field(planning, "on_progress")?,
         )
     })
 }
