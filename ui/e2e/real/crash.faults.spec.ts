@@ -1,5 +1,6 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { RealServer, type RunRecord } from './server';
@@ -152,6 +153,11 @@ test.describe('a write claim', () => {
 	const pg = new URL(process.env.SQB_TEST_CONTROL_POSTGRES_URL ?? 'postgresql://localhost/postgres');
 	const database = pg.pathname.slice(1);
 	const schema = `claims_${randomUUID().replaceAll('-', '')}`;
+	function warehouse(sql: string): string {
+		const result = spawnSync('psql', [pg.toString(), '-XAtq', '-v', 'ON_ERROR_STOP=1', '-c', `SET statement_timeout = '15s'; ${sql}`], { encoding: 'utf8' });
+		if (result.status !== 0) throw new Error(`warehouse query failed: ${result.stderr || result.error}`);
+		return result.stdout.trim();
+	}
 	test.beforeAll(async () => {
 		test.setTimeout(300_000);
 		server = new RealServer({ maxWorkers: 2, projectToml: '[pools]\nclaims = 2\n', env: { SQLBUILD_WRITER_CUTOFF: '1' } });
@@ -159,6 +165,7 @@ test.describe('a write claim', () => {
 		server.edit('sqlbuild_project.toml', 'database = "warehouse.duckdb"', `host = "${pg.hostname}"\nport = ${pg.port || 5432}\nuser = "${decodeURIComponent(pg.username)}"\npassword = "${decodeURIComponent(pg.password)}"\ndbname = "${database}"`);
 		server.edit('sqlbuild_project.toml', 'schema = "shop"', `database = "${database}"\nschema = "${schema}"`);
 		server.write('python/nodes/claim_hold/loader.py', CLAIM_HOLD);
+		server.write('orchestration/jobs/replace_job.toml', 'name = "replace_job"\ndescription = "Replace orders"\nselect = "raw_orders"\n');
 		for (const job of ['claim_first_job', 'claim_second_job']) server.write(`orchestration/jobs/${job}.toml`, `name = "${job}"\ndescription = "Builds claim_hold"\nselect = "claim_hold"\npools = { claims = 1 }\n`);
 		await server.up();
 	});
@@ -166,9 +173,50 @@ test.describe('a write claim', () => {
 		try {
 			await server?.down();
 		} finally {
-			const drop = spawnSync('psql', [pg.toString(), '-v', 'ON_ERROR_STOP=1', '-c', `DROP SCHEMA IF EXISTS ${schema} CASCADE`], { encoding: 'utf8' });
-			if (drop.status !== 0) throw new Error(`couldn't drop ${schema}: ${drop.stderr || drop.error}`);
+			warehouse(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
 		}
+	});
+
+	test('a worker killed after DELETE leaves the old orders intact and the next replacement commits exactly once', async () => {
+		test.setTimeout(300_000);
+		const table = `${schema}.raw_orders`;
+		const orders = () => warehouse(`SELECT order_id, customer_id, amount_minor FROM ${table} ORDER BY order_id`);
+		const expected = Array.from({ length: 20 }, (_, i) => `${i + 1}|${(i + 1) % 7}|${1001 + i}`);
+		const replace = async () => {
+			const id = server.startGroupRun('replace_job');
+			await server.until('replacement to end', async () => ['failed', 'success'].includes((await server.status(id)) ?? ''));
+			expect(await server.status(id), server.tail()).toBe('success');
+			expect(orders()).toBe(expected.join('\n'));
+		};
+		await replace();
+		const lease = server.lease();
+		expect(lease).not.toBeNull();
+		// PostgreSQL replaces in one transaction. Block inside it, after the old rows have gone.
+		warehouse(`DELETE FROM ${table} WHERE order_id > 3;
+			CREATE TABLE ${schema}.gate (id int);
+			CREATE FUNCTION ${schema}.pause() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+				LOCK TABLE ${schema}.gate IN ACCESS SHARE MODE; RETURN NULL; END $$;
+			CREATE TRIGGER pause AFTER DELETE ON ${table} FOR EACH STATEMENT EXECUTE FUNCTION ${schema}.pause()`);
+		const lock = spawn('psql', [pg.toString(), '-XAtq', '-v', 'ON_ERROR_STOP=1']);
+		try {
+			lock.stdin.write(`BEGIN; LOCK TABLE ${schema}.gate IN ACCESS EXCLUSIVE MODE; SELECT 1;\n`);
+			await Promise.race([once(lock.stdout, 'data'), once(lock, 'exit').then(() => { throw new Error('could not lock the gate'); })]);
+			const id = server.startGroupRun('replace_job');
+			await server.until('the replacement to block inside the trigger', async () =>
+				warehouse(`SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = '${schema}.gate'::regclass`) === '1' &&
+				(await server.nodes(id)).some(n => n.node_key === 'source:raw_orders' && n.status === 'running'));
+			server.stopWorker(id);
+			await server.until('the lost worker to fail the load', async () => (await server.status(id)) === 'failed');
+			expect(await server.nodes(id)).toMatchObject([{ node_key: 'source:raw_orders', status: 'failed', error_code: 'R013' }]);
+		} finally {
+			lock.stdin.end('ROLLBACK;\n');
+		}
+		// Dropping the trigger waits for the interrupted transaction to release its table lock.
+		warehouse(`DROP TRIGGER pause ON ${table}`);
+		expect(orders()).toBe(expected.slice(0, 3).join('\n'));
+		await replace();
+		expect(server.query('SELECT run_id FROM sqb_write_claims UNION ALL SELECT run_id FROM sqb_write_claim_waits').trim()).toBe('');
+		expect(server.lease()).toEqual(lease);
 	});
 
 	test('held by a killed worker goes to the run waiting for it, which builds the node', async ({ page }) => {

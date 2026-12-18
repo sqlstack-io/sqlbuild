@@ -84,7 +84,7 @@ export const freePort = async (): Promise<number> => {
 class DatabaseGate {
 	port = 0;
 	private process: ChildProcess | null = null;
-	constructor(private readonly target: { host: string; port: number }) {}
+	constructor(private readonly target: { host: string; port: number }, private readonly delayMs = 0) {}
 
 	/** Open the gate; `closing`, it accepts each connection and closes it at once, as a proxy in front of a database that is down does. */
 	async open(closing = false): Promise<void> {
@@ -96,7 +96,11 @@ class DatabaseGate {
 				const upstream = net.connect(${this.target.port}, ${JSON.stringify(this.target.host)});
 				const cut = () => (client.destroy(), upstream.destroy());
 				client.on('error', cut); upstream.on('error', cut); client.on('close', cut); upstream.on('close', cut);
-				client.pipe(upstream).pipe(client);
+				client.pipe(upstream);
+				if (${this.delayMs} === 0) upstream.pipe(client);
+				else upstream.pipe(new (require('node:stream').Transform)({
+					transform(chunk, encoding, done) { setTimeout(() => done(null, chunk), ${this.delayMs}); }
+				})).pipe(client);
 			}).listen(${this.port}, '127.0.0.1', () => console.log('open'));`;
 		const gate = spawn(process.execPath, ['-e', script], { stdio: ['ignore', 'pipe', 'inherit'] });
 		await new Promise<void>((resolve, reject) => {
@@ -132,6 +136,8 @@ export type RealServerOptions = {
 	env?: Record<string, string>;
 	/** The PostgreSQL server for the control database, such as a `PostgresCluster`'s; by default `SQB_TEST_CONTROL_POSTGRES_URL`'s. */
 	postgres?: string;
+	/** Delay each reply through the control database gate without disconnecting clients. */
+	postgresDelayMs?: number;
 	/** Who the UI signs in as: the administrator, or a colleague with only the roles the test gives them. */
 	uiUser?: 'tester' | 'colleague';
 };
@@ -188,7 +194,7 @@ export class RealServer {
 	/** A second `sqb server` on the same control database, standing by to take over the scheduler; see `addStandby`. */
 	private standby: { config: string; url: string; child: ChildProcess | null } | null = null;
 
-	constructor({ projectToml = '', launcherToml = '', maxWorkers = 1, env = {}, postgres = POSTGRES, uiUser = USER }: RealServerOptions = {}) {
+	constructor({ projectToml = '', launcherToml = '', maxWorkers = 1, env = {}, postgres = POSTGRES, postgresDelayMs, uiUser = USER }: RealServerOptions = {}) {
 		if (!postgres) throw new Error('SQB_TEST_CONTROL_POSTGRES_URL names no PostgreSQL server for the control database');
 		this.postgres = postgres;
 		this.uiUser = uiUser;
@@ -203,7 +209,7 @@ export class RealServer {
 		this.launcherToml = launcherToml;
 		this.maxWorkers = maxWorkers;
 		const server = new URL(postgres);
-		this.databaseGate = new DatabaseGate({ host: server.hostname, port: Number(server.port || 5432) });
+		this.databaseGate = new DatabaseGate({ host: server.hostname, port: Number(server.port || 5432) }, postgresDelayMs);
 	}
 
 	/** The control database's URL as its own role, through the gate. */
