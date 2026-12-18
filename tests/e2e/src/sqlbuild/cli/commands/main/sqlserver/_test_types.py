@@ -179,3 +179,10 @@ class SqlServerMigrationKeptGrantsE2ETestCase:
     grant_sql: tuple[str, ...]
     expected_owner: str
     expected_grants: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SqlServerRunHookTestCase:
+    description: str
+    models: dict[str, str]
+    expected_rows: tuple[tuple[int], ...]

@@ -16,5 +16,6 @@ pub mod register_ddl_effects;
 pub mod register_model_headers;
 pub mod register_placeholders;
 pub mod register_sql_references;
+pub mod render_run_status;
 pub mod sorted_texts;
 pub mod syntax_record;

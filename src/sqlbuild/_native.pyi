@@ -4518,7 +4518,6 @@ class SqlCodeScanner:
     def non_code_end(self, index: int) -> int | None: ...
     def matching_paren(self, open: int) -> int: ...
 
-def render_run_status(*, sql: str, syntax: SqlLexicalSyntax, failed: bool) -> str: ...
 def scan_sql_reference_calls(*, sql: str, syntax: SqlLexicalSyntax) -> SqlReferenceScan: ...
 def extract_sql_references(
     *, sql: str, syntax: SqlLexicalSyntax
@@ -14896,6 +14895,7 @@ class PlanOutput(NativeRecord):
     python_source_read_map: dict[str, SourceEntry]
     hook_functions: tuple[DiscoveredHookFunction, ...]
     run_hooks: dict[str, tuple[SqlHookEntry | PythonHookEntry, ...]]
+    failed_run_hooks: dict[str, tuple[SqlHookEntry | PythonHookEntry, ...]]
     enforce_explicit_references: bool
     provider_usages: tuple[PlanProviderUsage, ...]
     source_freshness: DirectSourceFreshnessPlanningResult | None
@@ -14939,6 +14939,7 @@ class PlanOutput(NativeRecord):
         python_source_read_map: dict[str, SourceEntry] = ...,
         hook_functions: tuple[DiscoveredHookFunction, ...] = ...,
         run_hooks: dict[str, tuple[SqlHookEntry | PythonHookEntry, ...]] = ...,
+        failed_run_hooks: dict[str, tuple[SqlHookEntry | PythonHookEntry, ...]] = ...,
         enforce_explicit_references: bool = ...,
         provider_usages: tuple[PlanProviderUsage, ...] = ...,
         source_freshness: DirectSourceFreshnessPlanningResult | None = ...,

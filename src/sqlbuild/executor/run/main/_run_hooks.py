@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from dataclasses import replace
 from typing import Any
 
 from sqlbuild._native import (
@@ -12,7 +11,6 @@ from sqlbuild._native import (
     PythonHookEntry,
     SqlHookEntry,
     TargetSettings,
-    render_run_status,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
@@ -35,7 +33,9 @@ def execute_run_hooks(
     phase: str,
     failed: bool,
 ) -> None:
-    entries: tuple[SqlHookEntry | PythonHookEntry, ...] = plan.run_hooks[phase]
+    hooks: tuple[SqlHookEntry | PythonHookEntry, ...] = (
+        plan.failed_run_hooks if failed else plan.run_hooks
+    )[phase]
     warnings: list[str] = []
     context: HookRunContext = HookRunContext(
         run_failed=failed,
@@ -51,17 +51,6 @@ def execute_run_hooks(
         ),
         enforce_explicit_references=plan.enforce_explicit_references,
         warnings=warnings,
-    )
-    hooks: tuple[SqlHookEntry | PythonHookEntry, ...] = tuple(
-        replace(
-            entry,
-            statement=render_run_status(
-                sql=entry.statement, syntax=adapter.sql_lexical_syntax, failed=failed
-            ),
-        )
-        if isinstance(entry, SqlHookEntry)
-        else entry
-        for entry in entries
     )
     connection: Any = adapter.connect(connection_config)
     try:
