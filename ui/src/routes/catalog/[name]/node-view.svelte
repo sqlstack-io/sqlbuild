@@ -33,7 +33,6 @@
 	import RunsTab from './runs-tab.svelte';
 	import ChecksTab from './checks-tab.svelte';
 	import WarehouseTab from './warehouse-tab.svelte';
-	import HistoryTab from './history-tab.svelte';
 	import SyncingNote from '$lib/components/platform/syncing-note.svelte';
 	import BreakableName from '$lib/components/names/breakable-name.svelte';
 	import { upstreamNote, type Tab } from './utils';
@@ -112,7 +111,6 @@
 		const checkCount = n.checkResults.length + n.uncheckedAudits.length;
 		t.push(['checks', `Checks${checkCount ? ` ${checkCount}` : ''}`]);
 		if (n.warehouse) t.push(['warehouse', 'Warehouse']);
-		if (n.history) t.push(['history', 'History']);
 		return t;
 	});
 	// The URL is the single source of truth for the tab, so back/forward and reloads restore it.
@@ -230,9 +228,6 @@
 				<ChecksTab node={n} />
 			{:else if tab === 'warehouse' && n.warehouse}
 				<WarehouseTab warehouse={n.warehouse} microbatch={n.microbatch} />
-			{:else if tab === 'history' && n.history}
-				<SyncingNote what="History" />
-				<HistoryTab node={n} history={n.history} />
 			{/if}
 		</div>
 	{/if}

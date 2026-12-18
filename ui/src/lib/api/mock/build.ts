@@ -116,8 +116,6 @@ export class MockBuild {
 		const costed = this.#hasCost(scope);
 		const perBuild = (e: NodeRunEntry) => ((e.durationMs ?? 0) / 1000) * CREDITS_PER_SECOND;
 		const recent = builtEntries.filter((e) => Date.parse(e.startedAt) >= Date.now() - DAY);
-		const maintenance = await this.#ctx.platform.maintenanceHistory(scope);
-		const migrations = maintenance.migrations.filter((m) => m.destinationModel === key);
 		const raw = rawSql(sn);
 		const detail: CatalogNodeDetail = {
 			...this.#catalogNode(state, checks),
@@ -136,12 +134,7 @@ export class MockBuild {
 			checkResults: checks.filter((c) => c.node === key),
 			uncheckedAudits: [],
 			warehouse: this.#warehouse(state),
-			microbatch: this.#microbatch(state),
-			history: {
-				formerNames: [...new Set(migrations.map((m) => m.originModel ?? m.origin.name.toLowerCase()).filter((name) => name !== key))],
-				migrations,
-				oldNameViews: maintenance.oldNameViews.filter((v) => v.destinationModel === key)
-			}
+			microbatch: this.#microbatch(state)
 		};
 		return structuredClone(detail);
 	}
@@ -485,13 +478,8 @@ export class MockBuild {
 				.filter((d) => builtAt === null || d.publishedAt > builtAt)
 				.flatMap((d) => d.nodes.filter((n) => n.key === sn.key).flatMap((n) => n.columns.filter((c) => c.op === 'added').map((c) => c.name)))
 		);
-		const columns: WarehouseObject['columns'] = spec.columns.map((c) => ({
-			name: c.name,
-			declaredType: c.type,
-			actualType: missing.has(c.name) ? null : warehouseType(c.type),
-			state: missing.has(c.name) ? 'missing' : 'match'
-		}));
-		if (sn.kind === 'source') columns.push({ name: '_synced_at', declaredType: null, actualType: 'TIMESTAMP_NTZ(9)', state: 'undeclared' });
+		const columns: WarehouseObject['columns'] = spec.columns.map((c) => ({ name: c.name, actualType: missing.has(c.name) ? null : warehouseType(c.type) }));
+		if (sn.kind === 'source') columns.push({ name: '_synced_at', actualType: 'TIMESTAMP_NTZ(9)' });
 		const isView = sn.kind === 'view';
 		const base = 800 + (hash(sn.key) % 40_000);
 		const stats = isView
@@ -503,8 +491,6 @@ export class MockBuild {
 		return {
 			relation,
 			objectType: isView ? 'view' : 'table',
-			createdAt: iso(now - (120 + (hash(sn.key) % 200)) * DAY),
-			lastAlteredAt: lastBuild?.builtAt ?? iso(now - 30 * DAY),
 			rows: stats.at(-1)?.rows ?? null,
 			bytes: stats.at(-1)?.bytes ?? null,
 			columns,

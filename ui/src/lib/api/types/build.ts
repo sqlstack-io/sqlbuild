@@ -9,7 +9,7 @@
 
 import type { Iso, PlatformEvent, Principal } from '../types';
 import type { NodeKind, NodeWait, QueueWait, Run, RunStatus, SensorFailing } from './operate';
-import type { MigrationEvent, OldNameView, RelationName } from './platform';
+import type { RelationName } from './platform';
 
 // ---- node build state ----
 
@@ -176,20 +176,15 @@ export type CostUnit = 'credits';
 /** Cost rollup for the node; null where the adapter reports no cost. */
 export type NodeCost = { last24h: number; perBuild: number; unit: CostUnit };
 
-export type WarehouseColumnState = 'match' | 'type_differs' | 'missing' | 'undeclared';
 
 /** The synced information-schema object and its sampled statistics. */
 export type WarehouseObject = {
 	relation: RelationName;
 	/** As the warehouse names it, such as `table` or `view`. */
 	objectType: string;
-	/** Null where the sync does not record creation or alteration times. */
-	createdAt: Iso | null;
-	lastAlteredAt: Iso | null;
 	rows: number | null;
 	bytes: number | null;
-	/** `state` is null when declared types are not known, so nothing is compared. */
-	columns: { name: string; declaredType: string | null; actualType: string | null; state: WarehouseColumnState | null }[];
+	columns: { name: string; actualType: string | null }[];
 	/** Sampled series, oldest first. */
 	stats: { at: Iso; rows: number; bytes: number | null }[];
 	syncedAt: Iso;
@@ -216,13 +211,6 @@ export type MicrobatchCoverage = {
 	batches: { start: string; end: string; state: MicrobatchState; runId: string | null }[];
 	/** Older batches were left out of `batches`. */
 	batchesTruncated: boolean;
-};
-
-/** Renames and moves recorded in `_sqlbuild_migrations`, with any old-name views. */
-export type NodeHistory = {
-	formerNames: string[];
-	migrations: MigrationEvent[];
-	oldNameViews: OldNameView[];
 };
 
 export type NodeJob = { key: string; kind: 'job' | 'job_group'; triggerIds: string[] };
@@ -257,8 +245,6 @@ export type CatalogNodeDetail = Omit<CatalogNode, 'stale' | 'checks'> & {
 	uncheckedAudits: ListedAudit[];
 	warehouse: WarehouseObject | null;
 	microbatch: MicrobatchCoverage | null;
-	/** Null when the server does not report renames and moves. */
-	history: NodeHistory | null;
 };
 
 // ---- column lineage ----
