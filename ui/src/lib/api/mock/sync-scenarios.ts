@@ -291,7 +291,7 @@ export function syncScenario(client: ApiClient, scenario: SyncScenario): ApiClie
 			const events = await client.listPlatformEventHistory(...args);
 			const query = args[0] ?? {};
 			if (query.locationId !== undefined && query.locationId !== LOCATION_SHOP) return events;
-			return withEvents(events, (e) => ({ ...e, resolvedAt: null, links: [{ kind: 'location', id: LOCATION_SHOP }], reactions: [], payload: {} }) as PlatformEventRecord);
+			return withEvents(events, (e) => ({ ...e, links: [{ kind: 'location', id: LOCATION_SHOP }], payload: {} }) as PlatformEventRecord);
 		},
 		async overview(...args: Parameters<ApiClient['overview']>): Promise<Overview | null> {
 			const overview = await client.overview(...args);

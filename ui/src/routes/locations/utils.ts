@@ -43,7 +43,7 @@ export function replicaLive(lastSeenAt: string, now: number): boolean {
 	return now - Date.parse(lastSeenAt) < 90_000;
 }
 
-/** A problem the server derives now, as a record without history, links or sensor reactions. */
+/** A problem the server derives now, as a record without links or details. */
 export function openRecord(event: PlatformEvent): PlatformEventRecord {
-	return { ...event, resolvedAt: null, links: [], reactions: [], payload: {} };
+	return { ...event, links: [], payload: {} };
 }

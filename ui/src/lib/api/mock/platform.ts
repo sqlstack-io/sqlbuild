@@ -31,7 +31,6 @@ import type {
 	OldNameView,
 	PlatformEvent,
 	PlatformEventLink,
-	PlatformEventReaction,
 	PlatformEventQuery,
 	PlatformEventRecord,
 	PlatformHealth,
@@ -542,33 +541,18 @@ function createPlatformFixtures(now: number, role: BuiltInRole) {
 	return { accounts, roles, assignments, auditEntries, locationExtras, warehouseByLocation, providers, migrations, oldNameViews, janitorEvents };
 }
 
-/** How the platform-event sensor (see `platform_health_webhook` in operate.ts) handled an event. */
-function reaction(outcome: PlatformEventReaction['outcome'], sequence: number | null, attempts: number, at: string | null): PlatformEventReaction {
-	return {
-		triggerId: triggerId('platform_health_webhook'),
-		triggerName: 'platform_health_webhook',
-		locationId: LOCATION_SHOP,
-		outcome,
-		evaluationId: sequence === null ? null : `eval-platform-health-webhook-${sequence}`,
-		attempts,
-		at
-	};
-}
-
 /** Enrichment of the shared platform event fixtures, by event ID. */
-function eventDetails(now: number): Record<string, Pick<PlatformEventRecord, 'resolvedAt' | 'links' | 'reactions' | 'payload'>> {
+function eventDetails(now: number): Record<string, Pick<PlatformEventRecord, 'links' | 'payload'>> {
 	const ago = (minutes: number) => new Date(now - minutes * MIN).toISOString();
 	const shop = { locationId: LOCATION_SHOP };
 	return {
-		'pe-1': { resolvedAt: null, links: [{ kind: 'location', id: LOCATION_MARKETING }], reactions: [reaction('consumed', 75, 1, ago(48))], payload: { failed_revision: '9c4b2d1', running_revision: '3e5f7aa', policy: 'fallback' } },
-		'pe-2': { resolvedAt: null, links: [{ kind: 'trigger', id: triggerId('segments_hourly'), name: 'segments_hourly', ...shop }], reactions: [reaction('consumed', 77, 2, ago(11.5))], payload: { trigger: 'segments_hourly', scheduled_for: ago(12), overdue_by: '12m' } },
-		'pe-3': { resolvedAt: ago(1), links: [], reactions: [], payload: { interval: '60s' } },
-		'pe-4': { resolvedAt: null, links: [], reactions: [reaction('pending', null, 0, null)], payload: { last_holder: 'sqb-server-1', lease_expired_at: ago(2) } },
-		'pe-5': { resolvedAt: null, links: [{ kind: 'job', key: 'revenue_refresh', ...shop }, { kind: 'run', id: 'run-a7c1', ...shop }], reactions: [reaction('pending', null, 0, null)], payload: { job: 'revenue_refresh', attempts: '3', error: 'image pull error' } },
+		'pe-1': { links: [{ kind: 'location', id: LOCATION_MARKETING }], payload: { failed_revision: '9c4b2d1', running_revision: '3e5f7aa', policy: 'fallback' } },
+		'pe-2': { links: [{ kind: 'trigger', id: triggerId('segments_hourly'), name: 'segments_hourly', ...shop }], payload: { trigger: 'segments_hourly', scheduled_for: ago(12), overdue_by: '12m' } },
+		'pe-3': { links: [], payload: { interval: '60s' } },
+		'pe-4': { links: [], payload: { last_holder: 'sqb-server-1', lease_expired_at: ago(2) } },
+		'pe-5': { links: [{ kind: 'job', key: 'revenue_refresh', ...shop }, { kind: 'run', id: 'run-a7c1', ...shop }], payload: { job: 'revenue_refresh', attempts: '3', error: 'image pull error' } },
 		'pe-6': {
-			resolvedAt: null,
 			links: [{ kind: 'location', id: LOCATION_SHOP_STAGING }],
-			reactions: [],
 			payload: { table: '_sqlbuild_janitor_events', error: 'Insufficient privileges to read schema ARCHIVE: the catalog connection role lacks USAGE', last_synced: ago(95) }
 		}
 	};
@@ -578,10 +562,10 @@ function historicalEvents(now: number): PlatformEventRecord[] {
 	const ago = (minutes: number) => new Date(now - minutes * MIN).toISOString();
 	const shop = { locationId: LOCATION_SHOP };
 	return [
-		{ id: 'pe-h3', stopsRuns: false, kind: 'launch_failed', severity: 'critical', occurredAt: ago(1500), active: false, locationId: LOCATION_SHOP, subject: 'activity_microbatch', message: 'A run of activity_microbatch stopped reporting in and was marked failed.', resolvedAt: ago(1490), links: [{ kind: 'job', key: 'activity_microbatch', ...shop }, { kind: 'run', id: 'run-e3f8', ...shop }], reactions: [reaction('consumed', 52, 1, ago(1499))], payload: { job: 'activity_microbatch', attempts: '1', error: 'worker lost' } },
-		{ id: 'pe-h2', stopsRuns: false, kind: 'scheduler_no_leader', severity: 'critical', occurredAt: ago(2 * 1440 + 30), active: false, locationId: null, subject: null, message: 'No server ran the scheduler for 41s while a server restarted.', resolvedAt: ago(2 * 1440 + 29), links: [], reactions: [reaction('consumed', 41, 1, ago(2 * 1440 + 29))], payload: { last_holder: 'sqb-server-2', lease_expired_at: ago(2 * 1440 + 30) } },
-		{ id: 'pe-h4', stopsRuns: false, kind: 'connection_test_failed', severity: 'warning', occurredAt: ago(2 * 1440 + 400), active: false, locationId: LOCATION_MARKETING, subject: 'prod', message: 'The warehouse connection test after publishing failed: password authentication failed for user sqb_builder.', resolvedAt: ago(2 * 1440 + 380), links: [{ kind: 'location', id: LOCATION_MARKETING }], reactions: [], payload: { connection: 'prod', trigger: 'publish', error: 'password authentication failed' } },
-		{ id: 'pe-h1', stopsRuns: false, kind: 'tick_overdue', severity: 'warning', occurredAt: ago(3 * 1440), active: false, locationId: LOCATION_SHOP, subject: 'core_build', message: 'The core_build schedule started 4 minutes late.', resolvedAt: ago(3 * 1440 - 4), links: [{ kind: 'trigger', id: triggerId('core_build'), name: 'core_build', ...shop }], reactions: [reaction('consumed', 33, 1, ago(3 * 1440 - 1))], payload: { trigger: 'core_build', scheduled_for: ago(3 * 1440), overdue_by: '4m' } }
+		{ id: 'pe-h3', stopsRuns: false, kind: 'launch_failed', severity: 'critical', occurredAt: ago(1500), active: false, locationId: LOCATION_SHOP, subject: 'activity_microbatch', message: 'A run of activity_microbatch stopped reporting in and was marked failed.', links: [{ kind: 'job', key: 'activity_microbatch', ...shop }, { kind: 'run', id: 'run-e3f8', ...shop }], payload: { job: 'activity_microbatch', attempts: '1', error: 'worker lost' } },
+		{ id: 'pe-h2', stopsRuns: false, kind: 'scheduler_no_leader', severity: 'critical', occurredAt: ago(2 * 1440 + 30), active: false, locationId: null, subject: null, message: 'No server ran the scheduler for 41s while a server restarted.', links: [], payload: { last_holder: 'sqb-server-2', lease_expired_at: ago(2 * 1440 + 30) } },
+		{ id: 'pe-h4', stopsRuns: false, kind: 'connection_test_failed', severity: 'warning', occurredAt: ago(2 * 1440 + 400), active: false, locationId: LOCATION_MARKETING, subject: 'prod', message: 'The warehouse connection test after publishing failed: password authentication failed for user sqb_builder.', links: [{ kind: 'location', id: LOCATION_MARKETING }], payload: { connection: 'prod', trigger: 'publish', error: 'password authentication failed' } },
+		{ id: 'pe-h1', stopsRuns: false, kind: 'tick_overdue', severity: 'warning', occurredAt: ago(3 * 1440), active: false, locationId: LOCATION_SHOP, subject: 'core_build', message: 'The core_build schedule started 4 minutes late.', links: [{ kind: 'trigger', id: triggerId('core_build'), name: 'core_build', ...shop }], payload: { trigger: 'core_build', scheduled_for: ago(3 * 1440), overdue_by: '4m' } }
 	];
 }
 
@@ -660,7 +644,7 @@ export class MockPlatformApi implements PlatformApi {
 		const details = eventDetails(this.#ctx.now);
 		const current: PlatformEventRecord[] = this.#ctx.platformEvents().map((event) => ({
 			...event,
-			...(details[event.id] ?? { resolvedAt: null, links: [], reactions: [], payload: {} })
+			...(details[event.id] ?? { links: [], payload: {} })
 		}));
 		let events = [...current, ...historicalEvents(this.#ctx.now)];
 		if (query.kinds?.length) events = events.filter((e) => query.kinds!.includes(e.kind));

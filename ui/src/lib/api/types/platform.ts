@@ -50,30 +50,8 @@ export type PlatformEventLink =
 	| { kind: 'run'; id: string; locationId: string }
 	| { kind: 'location'; id: string };
 
-/**
- * How a sensor that consumes platform events handled one event: `consumed`
- * once an evaluation advanced its cursor past it, `failed` while the latest
- * evaluation covering it failed, `pending` until an evaluation reaches it.
- */
-export type PlatformEventReactionOutcome = 'consumed' | 'failed' | 'pending';
-
-export type PlatformEventReaction = {
-	triggerId: string;
-	triggerName: string;
-	locationId: string;
-	outcome: PlatformEventReactionOutcome;
-	/** The evaluation that consumed the event, or the latest one that tried. */
-	evaluationId: string | null;
-	/** Evaluations that covered the event, including failed attempts. */
-	attempts: number;
-	at: Iso | null;
-};
-
 export type PlatformEventRecord = PlatformEvent & {
-	resolvedAt: Iso | null;
 	links: PlatformEventLink[];
-	/** Sensors whose `platform_event` condition matches this event's kind. */
-	reactions: PlatformEventReaction[];
 	/** Typed payload fields of the event kind, rendered as key/value pairs. */
 	payload: Record<string, string>;
 };

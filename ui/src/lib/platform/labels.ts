@@ -16,8 +16,6 @@ import type {
 	PlatformEvent,
 	PlatformEventKind,
 	PlatformEventLink,
-	PlatformEventReaction,
-	PlatformEventReactionOutcome,
 	PlatformEventSeverity,
 	RelationName,
 	TestOutcome
@@ -83,23 +81,6 @@ export const severityTone: Record<PlatformEventSeverity, string> = {
 	warning: 'var(--sb-warning)',
 	info: 'var(--sb-text-faint)'
 };
-
-export const reactionTone: Record<PlatformEventReactionOutcome, string> = {
-	consumed: 'var(--sb-success)',
-	failed: 'var(--sb-error)',
-	pending: 'var(--sb-text-faint)'
-};
-
-export const reactionLabel: Record<PlatformEventReactionOutcome, string> = {
-	consumed: 'handled',
-	failed: 'failing',
-	pending: 'not yet'
-};
-
-/** Deep link to the sensor that reacted, scoped to its location. */
-export function reactionHref(reaction: PlatformEventReaction): string {
-	return `/triggers/${encodeURIComponent(reaction.triggerId)}?location=${encodeURIComponent(reaction.locationId)}`;
-}
 
 export const testTone: Record<TestOutcome, string> = { ok: 'var(--sb-success)', failed: 'var(--sb-error)' };
 export const testLabel: Record<TestOutcome, string> = { ok: 'Passed', failed: 'Failed' };

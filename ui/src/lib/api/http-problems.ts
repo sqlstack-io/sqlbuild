@@ -344,7 +344,7 @@ export function toPlatformEventRecords(
 		const latest = records.find((r) => !r.active && r.kind === event.kind && r.locationId === event.locationId);
 		// The open problem is the server's word on it now: how serious, and whether it stops runs.
 		if (latest) Object.assign(latest, { active: true, severity: event.severity, stopsRuns: event.stopsRuns });
-		else unmatched.push({ ...event, resolvedAt: null, links: [], reactions: [], payload: {} });
+		else unmatched.push({ ...event, links: [], payload: {} });
 	}
 	return [...unmatched, ...records];
 }
@@ -375,9 +375,7 @@ function unreadableRecord(item: Wire['UnreadablePlatformEvent'], names: Map<stri
 		locationId: key,
 		subject: place,
 		message: `Couldn’t read this ${item.event_type} event${place ? ` of ${place}` : ''}: ${item.error}.`,
-		resolvedAt: null,
 		links: key ? [{ kind: 'location', id: key }] : [],
-		reactions: [],
 		payload: { event_type: item.event_type, error: item.error }
 	};
 }
@@ -386,7 +384,7 @@ function unreadableRecord(item: Wire['UnreadablePlatformEvent'], names: Map<stri
 function storedRecord(wire: Wire['PersonPlatformEvent'], names: Map<string, string>): PlatformEventRecord | null | undefined {
 	const key = wire.location_id && wire.target ? keyOf(wire.location_id, wire.target) : null;
 	const place = key && wire.target ? placeOf(names.get(key) ?? 'A location', wire.target) : null;
-	const base = { id: wire.event_id, occurredAt: wire.occurred_at, active: false, stopsRuns: false, locationId: key, subject: place, resolvedAt: null, reactions: [] };
+	const base = { id: wire.event_id, occurredAt: wire.occurred_at, active: false, stopsRuns: false, locationId: key, subject: place };
 	const event = wire.event;
 	switch (event.kind) {
 		case 'scheduler_no_leader':
