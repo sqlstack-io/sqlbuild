@@ -607,6 +607,43 @@ describe('listing requests', () => {
 		await expect(client.listRunRows(ORDERS, { filter: { nodeKeys: ['model.orders', 'model.customers'] } })).rejects.toMatchObject({ status: 400 });
 	});
 
+	it("shows when a scheduled run's tick was due, reading the target's ticks once, and not again where they are refused", async () => {
+		const id = (n: number) => `0191f0ee-0000-7000-8000-${String(n).padStart(12, '0')}`;
+		const scheduled = (n: number, tick: string) => ({ ...queuedAdhocRun(id(n)), kind: 'job', origin: 'schedule', trigger_id: 'nightly', trigger_name: 'nightly', tick_id: tick });
+		const tickReads: string[] = [];
+		let refuse = false;
+		vi.stubGlobal('document', { cookie: '' });
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (request: Request) => {
+				const path = new URL(request.url).pathname;
+				if (path.endsWith('/ticks')) {
+					tickReads.push(`${path}?since=${new URL(request.url).searchParams.get('since')}&limit=${new URL(request.url).searchParams.get('limit')}`);
+					if (refuse) return Response.json({ error: 'refused' }, { status: 403 });
+					// The second run's tick is older than the newest ticks the server returns.
+					return Response.json([{ tick_id: 'tick-1', scheduled_for: '2026-11-08T09:30:00Z', epoch: 1, evaluated_at: '2026-11-08T09:30:01Z', outcome: 'launched' }]);
+				}
+				return Response.json({ runs: [scheduled(1, 'tick-1'), scheduled(2, 'tick-old'), queuedAdhocRun(id(3))], unreadable: [] });
+			})
+		);
+		const client = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
+		for (let i = 0; i < 2; i++) {
+			const page = await client.listRunRows(ORDERS);
+			expect(page.rows.map((r) => [r.run.id, r.run.tickScheduledFor])).toEqual([
+				[id(1), '2026-11-08T09:30:00Z'],
+				[id(2), null],
+				[id(3), null]
+			]);
+		}
+		// From a day before the oldest run whose tick is unknown.
+		expect(tickReads).toEqual(['/api/control/locations/0191f0aa-orders/targets/development/ticks?since=2026-11-07T10:00:00.000Z&limit=1000']);
+		refuse = true;
+		tickReads.length = 0;
+		const refused = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
+		for (let i = 0; i < 2; i++) expect((await refused.listRunRows(ORDERS)).rows.map((r) => r.run.tickScheduledFor)).toEqual([null, null, null]);
+		expect(tickReads).toHaveLength(1);
+	});
+
 	it('counts the rows a window could not read toward a full window, pages on from the older of its last run and last such row, and names each', async () => {
 		const at = (minute: number) => `2026-11-13T10:${String(minute).padStart(2, '0')}:00Z`;
 		const id = (n: number) => `0191f0ee-0000-7000-8000-${String(n).padStart(12, '0')}`;

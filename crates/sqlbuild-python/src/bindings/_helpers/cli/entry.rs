@@ -5,14 +5,13 @@ use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
 use pyo3::exceptions::{PyException, PyKeyboardInterrupt, PySystemExit};
-use pyo3::prelude::{
-    Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::types::{
     PyBool, PyCFunction, PyDateTime, PyDict, PyDictMethods, PyInt, PyList, PyString,
     PyStringMethods, PyTuple, PyTypeMethods, PyTzInfo,
 };
-use pyo3::{IntoPyObjectExt, pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
+use pyo3::{IntoPyObjectExt, pyfunction};
 use sqlbuild_cli::dispatch::main::failure_report::failure_report;
 use sqlbuild_cli::dispatch::main::invocation_policy::invocation_policy;
 use sqlbuild_cli::dispatch::models::{CommandFacts, CommandFailure, InvocationPolicy};
@@ -72,7 +71,6 @@ use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::failure_reason::failure_reason;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::main::redirect_stdout_to_stderr::redirect_stdout_to_stderr;
@@ -82,6 +80,7 @@ use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 const NO_COLOR_OPTION: &str = "--no-color";
 const CLI_LOGGER: &str = "sqlbuild.cli";
@@ -311,9 +310,10 @@ fn write_machine_error(
 
 fn render_diff_error<'py>(
     py: Python<'py>,
-    fields: &[(&str, Bound<'py, PyAny>)],
+    status_code_message: (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (help_text, size_guard): (Option<Bound<'py, PyAny>>, Option<Bound<'py, PyAny>>),
 ) -> PyResult<Bound<'py, PyAny>> {
-    render_diff_error_json(py, Some(keywords(py, fields)?))
+    render_diff_error_json(status_code_message, help_text, size_guard)
         .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))
 }
 
@@ -340,13 +340,12 @@ fn write_diff_machine_error<'py>(
         .unwrap_or_else(|| py.None().into_bound(py));
     let payload: Bound<'py, PyAny> = render_diff_error(
         py,
-        &[
-            ("status", status),
-            ("code", native_field(error, "code")?),
-            ("message", native_field(error, "message")?),
-            ("help_text", native_field(error, "help")?),
-            ("size_guard", size_guard),
-        ],
+        (
+            status,
+            native_field(error, "code")?,
+            native_field(error, "message")?,
+        ),
+        (Some(native_field(error, "help")?), Some(size_guard)),
     )?;
     if !json_path.is_none() {
         let published: PyResult<()> = (|| {
@@ -380,11 +379,12 @@ fn write_diff_machine_error<'py>(
             if json_stdout {
                 let document: Bound<'py, PyAny> = render_diff_error(
                     py,
-                    &[
-                        ("status", native_field(&publication, "status")?),
-                        ("code", native_field(&publication, "code")?),
-                        ("message", native_field(&publication, "message")?),
-                    ],
+                    (
+                        native_field(&publication, "status")?,
+                        native_field(&publication, "code")?,
+                        native_field(&publication, "message")?,
+                    ),
+                    (None, None),
                 )?;
                 print_object(&document, None, None)?;
             }
@@ -1187,5 +1187,6 @@ fn invoke<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_cli, module)?)
+    add_functions(module, [wrap_pyfunction!(run_cli, module)?])?;
+    Ok(())
 }

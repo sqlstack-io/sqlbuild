@@ -2,9 +2,11 @@
 
 use crate::build_progress::models::TransientLineCoordinator;
 
+use crate::records::main::registry::add_functions::add_functions;
 use pyo3::prelude::{Bound, Py, PyAny, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::sync::PyOnceLock;
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
 
 /// The stream a transient line is drawn on and the renderer that owns it.
 pub(crate) type ActiveLine = (Py<PyAny>, Py<PyAny>);
@@ -28,5 +30,9 @@ pub(crate) fn shared_transient_line_coordinator(
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<TransientLineCoordinator>()?;
-    module.add_function(wrap_pyfunction!(shared_transient_line_coordinator, module)?)
+    add_functions(
+        module,
+        [wrap_pyfunction!(shared_transient_line_coordinator, module)?],
+    )?;
+    Ok(())
 }

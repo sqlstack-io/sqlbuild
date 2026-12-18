@@ -1,10 +1,9 @@
 //! Plan safety gates and the model-count limit, read from a plan and enforced on the given streams.
 
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::PyDict;
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::build_command::constants::POLICY_REQUIRE_CONFIRMATION;
 use sqlbuild_core::build_command::errors::BuildCommandError;
 use sqlbuild_core::build_command::main::model_limit_error::model_limit_error;
@@ -19,6 +18,7 @@ use sqlbuild_python_base::records::main::construct::new_error::new_error;
 
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 
 const SNAPSHOT_VALUE: &str = "snapshot";
@@ -174,7 +174,7 @@ fn plan_facts(plan: &Bound<'_, PyAny>) -> PyResult<PlanSafetyFacts> {
     Ok(facts)
 }
 
-fn read_gates(value: &Bound<'_, PyAny>) -> PyResult<PlanSafetyGates> {
+pub(crate) fn read_gates(value: &Bound<'_, PyAny>) -> PyResult<PlanSafetyGates> {
     Ok(PlanSafetyGates {
         allow_missing_migration_origin: flag(value, "allow_missing_migration_origin")?,
         allow_snapshot_full_refresh: flag(value, "allow_snapshot_full_refresh")?,
@@ -279,20 +279,34 @@ pub(crate) fn enforce_model_execution_limit_binding<'py>(
         &arguments.value("target_name")?,
         &arguments.value("limits")?,
     )?;
-    match model_limit_error(arguments.value("model_count")?.extract()?, &limit, &note) {
+    enforce_model_execution_limit(
+        py,
+        arguments.value("model_count")?.extract()?,
+        &limit,
+        &note,
+    )
+}
+
+/// Reject a build whose expanded model count exceeds `limit`.
+pub(crate) fn enforce_model_execution_limit(
+    py: Python<'_>,
+    model_count: usize,
+    limit: &ModelLimit,
+    note: &str,
+) -> Result<(), PyErr> {
+    match model_limit_error(model_count, limit, note) {
         Some(error) => Err(build_command_error(py, error)),
         None => Ok(()),
     }
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(
-        enforce_plan_safety_policies_binding,
-        module
-    )?)?;
-    module.add_function(wrap_pyfunction!(
-        enforce_model_execution_limit_binding,
-        module
-    )?)?;
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(enforce_plan_safety_policies_binding, module)?,
+            wrap_pyfunction!(enforce_model_execution_limit_binding, module)?,
+        ],
+    )?;
     Ok(())
 }

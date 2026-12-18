@@ -18,7 +18,6 @@ use sqlbuild_orchestration::runs::models::NodeLogLevel;
 
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::build_command::main::boolean::boolean;
 use sqlbuild_python_base::build_command::main::emit::emit;
 use sqlbuild_python_base::build_command::main::frozenset::frozenset;
@@ -490,30 +489,12 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
             )?,
         )],
     )?;
-    let relation_targets: Bound<'py, PyAny> = build_python_relation_targets(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("adapter", adapter.clone()),
-                ("project", project.clone()),
-                ("plan_output", plan_output.clone()),
-                ("required_refs", required),
-            ],
-        )?),
-    )
-    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
-    let project_relations: Bound<'py, PyAny> = build_project_relation_targets(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("adapter", adapter.clone()),
-                ("plan_output", plan_output.clone()),
-            ],
-        )?),
-    )
-    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
+    let relation_targets: Bound<'py, PyAny> =
+        build_python_relation_targets(&adapter, &project, &plan_output, &required)
+            .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
+    let project_relations: Bound<'py, PyAny> =
+        build_project_relation_targets(&adapter, &plan_output)
+            .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
     let target_config: TargetSettingsValues =
         project_target_settings(&discovered, &project, (&connection_config, &adapter))?;
     let defaults = target_config.node_locations(&adapter)?;

@@ -18,6 +18,9 @@ pub(crate) async fn authorize_person(
     scope: &PermissionScope,
     default_role: DefaultRole,
 ) -> Result<(ControlTransaction, AuditContext), ControlError> {
+    if let Some(writer) = transaction.writer() {
+        writer.principal.get_or_init(|| principal_id);
+    }
     let mut context = AuditContext {
         actor: if principal_id == ANONYMOUS_PRINCIPAL {
             context.actor.clone()

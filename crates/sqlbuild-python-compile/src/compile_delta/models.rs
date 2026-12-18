@@ -19,6 +19,7 @@ use pyo3::prelude::PyErr;
 use sqlbuild_analysis::assembly::analysis_session::models::RelationTables;
 use sqlbuild_analysis::assembly::analysis_session::types::Shapes;
 use sqlbuild_cache::project_reuse::types::ImageSections;
+use sqlbuild_core::full_compile::models::FullCompile;
 use sqlbuild_discovery::header_changes::types::HeaderKeys;
 use sqlbuild_python_base::compile_context::models::CapturedDiagnostic;
 use sqlbuild_python_base::compile_context::models::CapturedModel;
@@ -46,11 +47,22 @@ pub struct Finished<'py> {
     pub rerun_models: usize,
 }
 
+/// The report JSON of each diagnostic in files the edit leaves alone that only one side saw.
+#[derive(Debug, Default)]
+pub struct ElsewhereDiagnostics {
+    /// What only the delta saw.
+    pub delta: Vec<String>,
+    /// What only the stored compile saw.
+    pub stored: Vec<String>,
+}
+
 /// What one delta attempt came to.
 #[derive(Debug)]
 pub enum DeltaOutcome<'py> {
-    /// The delta cannot reproduce this compile; the reason is for diagnostics only.
-    Fallback(String),
+    /// The delta cannot reproduce this compile, for this reason.
+    Fallback(FullCompile),
+    /// The delta saw other diagnostics than the stored compile in files the edit leaves alone; the full compile decides which was right.
+    Elsewhere(ElsewhereDiagnostics),
     /// The compile stopped on an error from a changed file, exactly as a full compile would.
     Raised(PyErr),
     Finished(Box<Finished<'py>>),

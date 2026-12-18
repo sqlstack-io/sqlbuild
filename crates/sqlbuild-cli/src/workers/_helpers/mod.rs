@@ -7,3 +7,4 @@ mod relaunch;
 mod shutdown;
 mod snapshot_pruning;
 mod supervisor;
+pub(in crate::workers) mod watchdog;

@@ -24,7 +24,10 @@ use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
+use sqlbuild_python_front::discovery::models::SecretPolicy;
+use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 /// Semantic analysis cache outcome counts for one invocation.
 #[derive(Debug)]
@@ -37,11 +40,11 @@ pub struct AnalysisCacheCounts {
 
 /// What one full compile reports for reuse recording.
 #[derive(Debug)]
-pub struct CommandOutcome<'py> {
+pub struct CommandOutcome {
     pub exit_code: i64,
     pub compile_cache_enabled: bool,
     pub artifacts_written: bool,
-    pub dag_artifact_path: Bound<'py, PyAny>,
+    pub dag_artifact_path: Option<PathBuf>,
 }
 
 /// The arguments of one compile input attachment; unset flags are `False`, other options `None`.
@@ -49,14 +52,14 @@ pub struct CommandOutcome<'py> {
 pub struct InputsRequest {
     pub discovered_inputs: Py<PyAny>,
     pub adapter_context: Py<PyAny>,
-    pub selected_target: Py<PyAny>,
+    pub selected_target: Option<String>,
     pub cli_vars: Py<PyAny>,
-    pub run_id: Py<PyAny>,
-    pub no_sql_validation: Py<PyAny>,
-    pub defer_model_sql_validation: Py<PyAny>,
+    pub run_id: Option<String>,
+    pub no_sql_validation: bool,
+    pub defer_model_sql_validation: bool,
     pub external_sql_reference_resolver: Py<PyAny>,
     pub resolved_connection: Py<PyAny>,
-    pub no_cache: Py<PyAny>,
+    pub no_cache: bool,
 }
 
 impl InputsRequest {
@@ -65,18 +68,18 @@ impl InputsRequest {
         Ok(Self {
             discovered_inputs: arguments.value("discovered_inputs")?.unbind(),
             adapter_context: arguments.value("adapter_context")?.unbind(),
-            selected_target: arguments.value("selected_target")?.unbind(),
+            selected_target: arguments.value("selected_target")?.extract()?,
             cli_vars: arguments.value("cli_vars")?.unbind(),
-            run_id: arguments.value("run_id")?.unbind(),
-            no_sql_validation: arguments.value_or_false("no_sql_validation")?.unbind(),
+            run_id: arguments.value("run_id")?.extract()?,
+            no_sql_validation: arguments.value_or_false("no_sql_validation")?.is_truthy()?,
             defer_model_sql_validation: arguments
                 .value_or_false("defer_model_sql_validation")?
-                .unbind(),
+                .is_truthy()?,
             external_sql_reference_resolver: arguments
                 .value("external_sql_reference_resolver")?
                 .unbind(),
             resolved_connection: arguments.value("resolved_connection")?.unbind(),
-            no_cache: arguments.value_or_false("no_cache")?.unbind(),
+            no_cache: arguments.value_or_false("no_cache")?.is_truthy()?,
         })
     }
 }
@@ -331,4 +334,64 @@ pub struct UnbuiltFunctions {
     pub keys: Vec<ObjectKey>,
     /// Each source that decided (`--no-functions`, `job <name>`, `target <name>`, the project) with its value.
     pub(crate) sources: BTreeMap<String, bool>,
+}
+
+/// What one project discovery reads: the project directory and the options callers may set.
+#[derive(Debug)]
+pub struct DiscoveryRequest {
+    pub project_dir: PathBuf,
+    /// Whether SQL analysis runs during discovery, or `None` to follow the project's settings.
+    pub sql_analysis_enabled_override: Option<bool>,
+    pub extract_output_column_locations: bool,
+    pub secret_policy: SecretPolicy,
+}
+
+impl DiscoveryRequest {
+    /// Discovery of `project_dir` with every option at its default.
+    pub fn of(project_dir: &Bound<'_, PyAny>) -> PyResult<Self> {
+        Ok(Self {
+            project_dir: project_dir.extract()?,
+            sql_analysis_enabled_override: None,
+            extract_output_column_locations: true,
+            secret_policy: SecretPolicy::Require,
+        })
+    }
+}
+
+/// What one compiled-project build reads: its inputs, its adapter and the options callers may set.
+#[derive(Debug)]
+pub struct CompiledProjectRequest {
+    pub discovered_inputs: Py<PyAny>,
+    pub adapter: Py<PyAny>,
+    pub selected_target: Option<String>,
+    pub no_sql_validation: bool,
+    pub skip_column_inference: bool,
+    /// Whether column lineage runs in rich mode instead of fast.
+    pub rich_column_lineage: bool,
+    pub cli_vars: Py<PyAny>,
+    pub external_sql_reference_resolver: Py<PyAny>,
+    pub resolved_connection: Py<PyAny>,
+    pub analysis_selection: Py<PyAny>,
+    /// Rules the project's SQL is authored in where they differ from the adapter's, as in replay.
+    pub source_lexical_syntax: Option<LexicalSyntax>,
+}
+
+impl CompiledProjectRequest {
+    /// A build of `discovered_inputs` with `adapter` and every option at its default.
+    pub fn of(discovered_inputs: &Bound<'_, PyAny>, adapter: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let py: Python<'_> = adapter.py();
+        Ok(Self {
+            discovered_inputs: discovered_inputs.clone().unbind(),
+            adapter: adapter.clone().unbind(),
+            selected_target: None,
+            no_sql_validation: false,
+            skip_column_inference: false,
+            rich_column_lineage: false,
+            cli_vars: py.None(),
+            external_sql_reference_resolver: py.None(),
+            resolved_connection: py.None(),
+            analysis_selection: py.None(),
+            source_lexical_syntax: None,
+        })
+    }
 }

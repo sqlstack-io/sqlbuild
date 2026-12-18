@@ -3,48 +3,29 @@
 use crate::planner_resolution::_helpers::cursor::cursor_bounds::required_scalar;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::{horizon, safety_duration};
 use crate::planner_resolution::_helpers::references::values::string;
+use crate::planner_resolution::constants::MAXIMUM_ALLOWED_START_OPTIONS;
+use pyo3::prelude::PyAny;
 use pyo3::prelude::{Bound, PyResult, Python};
-use pyo3::pyfunction;
-use pyo3::types::PyDict;
 use sqlbuild_cursor::algebra::main::render::render;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_front::cursor::models::CursorSession;
 
-#[pyfunction]
-#[pyo3(signature = (**kwargs))]
+#[python_entry("maximum_allowed_start", keywords = MAXIMUM_ALLOWED_START_OPTIONS)]
 pub fn maximum_allowed_start<'py>(
-    py: Python<'py>,
-    kwargs: Option<Bound<'py, PyDict>>,
+    discovered_value: &Bound<'py, PyAny>,
+    cursor_grain: &Bound<'py, PyAny>,
+    invocation_time: &Bound<'py, PyAny>,
+    max_ahead: &Bound<'py, PyAny>,
 ) -> PyResult<String> {
-    let args = KeywordArguments::read(
-        py,
-        "maximum_allowed_start",
-        kwargs,
-        (
-            &[
-                "discovered_value",
-                "cursor_grain",
-                "invocation_time",
-                "max_ahead",
-            ],
-            &[],
-        ),
-    )?;
+    let py: Python<'py> = discovered_value.py();
     let session = CursorSession::new(py)?;
-    let discovered = required_scalar(
-        &session,
-        &args.value("discovered_value")?,
-        &string(py, "timestamp"),
-    )?;
-    let duration = safety_duration(&args.value("max_ahead")?, false)?;
+    let discovered = required_scalar(&session, discovered_value, &string(py, "timestamp"))?;
+    let duration = safety_duration(max_ahead, false)?;
     session.checked(render(
         &horizon(
             &session,
             &session.python_scalar(&discovered)?,
-            (
-                &args.value("invocation_time")?,
-                &args.value("cursor_grain")?,
-            ),
+            (invocation_time, cursor_grain),
             &duration,
         )?,
         &session,

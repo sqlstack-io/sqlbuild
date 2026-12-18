@@ -5,10 +5,10 @@ use crate::planner_warehouse::_helpers::inspection::snapshot::list_relations;
 use crate::planner_warehouse::models::PlannerReads;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
-use pyo3::types::PyDict as KeywordDict;
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
 use sqlbuild_model_config::config_values::models::ConfigNode;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_front::model_config::main::config::config_node_of::config_node_of;
@@ -21,6 +21,17 @@ use sqlbuild_python_project::planner_phases::main::tuple::tuple;
 use std::collections::BTreeSet;
 
 const SQL_ANALYSIS_KEY: &str = "sql_analysis";
+
+const GET_SEMANTIC_SOURCE_COLUMNS_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "project",
+        "reads",
+        "source_read_map",
+        "columns",
+        "selected_keys",
+    ],
+    &[],
+);
 
 fn casefold(value: &Bound<'_, PyAny>) -> PyResult<String> {
     value.call_method0("casefold")?.extract()
@@ -143,34 +154,33 @@ pub(crate) fn list_source_candidates<'py>(
 }
 
 /// Reuse collected columns and inspect only selected, unresolved table sources.
-#[pyfunction]
-#[pyo3(name = "get_semantic_source_columns")]
-#[pyo3(signature = (**options))]
-pub(crate) fn semantic_source_columns<'py>(
-    py: pyo3::Python<'py>,
-    options: Option<Bound<'py, KeywordDict>>,
+#[python_entry("get_semantic_source_columns", keywords = GET_SEMANTIC_SOURCE_COLUMNS_OPTIONS)]
+pub(crate) fn semantic_source_columns_keywords<'py>(
+    args: KeywordArguments<'py>,
 ) -> PyResult<Bound<'py, PyDict>> {
-    let args = KeywordArguments::read(
-        py,
-        "get_semantic_source_columns",
-        options,
+    semantic_source_columns(
+        &args.value("project")?,
+        args.value("reads")?,
         (
-            &[
-                "project",
-                "reads",
-                "source_read_map",
-                "columns",
-                "selected_keys",
-            ],
-            &[],
+            &args.value("source_read_map")?,
+            &args.value("columns")?,
+            &args.value("selected_keys")?,
         ),
-    )?;
-    let project = &args.value("project")?;
-    let reads = args.value("reads")?;
-    let source_read_map = &args.value("source_read_map")?;
-    let columns = args.value("columns")?.cast_into::<PyDict>()?;
+    )
+}
+
+/// Reuse collected `columns` and inspect only selected, unresolved table sources through `reads`.
+pub(crate) fn semantic_source_columns<'py>(
+    project: &Bound<'py, PyAny>,
+    reads: Bound<'py, PyAny>,
+    (source_read_map, columns, selected_keys): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
+) -> PyResult<Bound<'py, PyDict>> {
+    let columns = columns.clone().cast_into::<PyDict>()?;
     let columns = &columns;
-    let selected_keys = &args.value("selected_keys")?;
 
     let py = project.py();
     if !native_field(&native_field(project, "settings")?, "sql_analysis")?.is_truthy()?

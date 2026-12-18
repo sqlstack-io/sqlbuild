@@ -5,10 +5,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::PyException;
 use pyo3::prelude::{Bound, IntoPyObject, PyAny, PyAnyMethods, PyErr, PyRef, PyResult, Python};
 use pyo3::types::{PyBytes, PyDict, PyDictMethods, PyString, PyTuple};
-use pyo3::{IntoPyObjectExt, pyfunction};
 use sqlbuild_core::text::main::python_splitlines::python_splitlines;
 use sqlbuild_rules::lint_text::main::counts_toward_exit::counts_toward_exit;
 use sqlbuild_rules::rule_cache::main::file_rule_key::file_rule_key;
@@ -49,6 +49,7 @@ use crate::rules::models::PreparedSqlLint;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::Request;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field;
@@ -112,18 +113,18 @@ fn posix(path: &Path) -> String {
 }
 
 /// Run the planned SQL rules on the caller while built-in rules evaluate natively.
-#[pyfunction]
-#[pyo3(signature = (**options))]
 pub(crate) fn run_planned_sql_rules<'py>(
-    options: Option<&Bound<'py, PyDict>>,
+    (plan, graph): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (discovered_inputs, dialect, early_lint): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
 ) -> PyResult<Bound<'py, PyAny>> {
-    let options = Request::new("run_planned_sql_rules", options)?;
-    let py: Python<'py> = options.py();
-    let plan: Bound<'py, PyAny> = options.get("plan")?;
-    let graph: Bound<'py, PyAny> = options.get("graph")?;
-    let effective_config: Bound<'py, PyAny> = field(&plan, "effective_config")?;
+    let py: Python<'py> = plan.py();
+    let effective_config: Bound<'py, PyAny> = field(plan, "effective_config")?;
     let mut native_rules: Vec<Bound<'py, PyAny>> = Vec::new();
-    for rule in field(&plan, "selected")?.try_iter()? {
+    for rule in field(plan, "selected")?.try_iter()? {
         let rule: Bound<'py, PyAny> = rule?;
         if !field(&rule, "custom")?.is_truthy()? {
             native_rules.push(rule);
@@ -132,7 +133,7 @@ pub(crate) fn run_planned_sql_rules<'py>(
     let codes: Vec<String> = sql_rule_codes(&native_rules)?;
     let thresholds: Bound<'py, PyDict> =
         field(&effective_config, "thresholds")?.cast_into::<PyDict>()?;
-    let dialect: String = options.get("dialect")?.extract()?;
+    let dialect: String = dialect.extract()?;
     let settings: LintSettings = sql_lint_settings(
         &dialect,
         &codes,
@@ -140,16 +141,15 @@ pub(crate) fn run_planned_sql_rules<'py>(
             Some(value) => value.extract(),
             None => Ok(None),
         },
-        project_relation_keys(&field(&graph, "project")?)?,
+        project_relation_keys(&field(graph, "project")?)?,
     )?;
-    let early_lint: Bound<'py, PyAny> = options.get("early_lint")?;
     let run = SqlRun {
         codes: &codes,
-        project_dir: field(&plan, "project_dir")?.extract()?,
-        discovered_inputs: options.get("discovered_inputs")?,
-        project: field(&plan, "project")?,
+        project_dir: field(plan, "project_dir")?.extract()?,
+        discovered_inputs: discovered_inputs.clone(),
+        project: field(plan, "project")?,
         settings,
-        model_selection: !field(&plan, "model_paths")?.is_none(),
+        model_selection: !field(plan, "model_paths")?.is_none(),
         cache_enabled: field(&field(&effective_config, "cache")?, "enabled")?.is_truthy()?,
         early_lint: if early_lint.is_none() {
             None
@@ -414,6 +414,33 @@ fn linted_files(
     })
 }
 
+/// Each file's project-relative path and its identity in the Rules cache.
+pub(crate) type FileIdentities = Vec<(String, String)>;
+
+/// The cached findings of each model in `identities`, and the models the cache misses.
+fn cached_model_findings(
+    bucket: &StoredEntries,
+    identities: &[(String, String)],
+    (models, cache_enabled): (&[SqlRuleModel<'_>], bool),
+) -> PyResult<(Vec<RuleFinding>, FileIdentities)> {
+    let mut findings: Vec<RuleFinding> = Vec::new();
+    let mut model_hits: BTreeMap<String, Vec<RuleFinding>> =
+        cached_rule_findings(bucket, identities)?;
+    let mut misses: FileIdentities = Vec::new();
+    for (path, identity) in identities {
+        match model_hits.remove(path) {
+            Some(hit) => findings.extend(hit),
+            None => misses.push((path.clone(), identity.clone())),
+        }
+    }
+    crate::compile_delta::main::lint_hooks::missed_models::missed_models(
+        &misses,
+        models.iter().map(|model| model.path.as_str()),
+        cache_enabled,
+    )?;
+    Ok((findings, misses))
+}
+
 /// Each analysed model's findings, cached or linted, then cache accounting.
 fn evaluated_sql_rules(
     run: &SqlRun<'_, '_>,
@@ -432,16 +459,8 @@ fn evaluated_sql_rules(
     } else {
         StoredEntries::new()
     };
-    let mut findings: Vec<RuleFinding> = Vec::new();
-    let mut model_hits: BTreeMap<String, Vec<RuleFinding>> =
-        cached_rule_findings(&bucket, &identities)?;
-    let mut misses: Vec<(String, String)> = Vec::new();
-    for (path, identity) in &identities {
-        match model_hits.remove(path) {
-            Some(hit) => findings.extend(hit),
-            None => misses.push((path.clone(), identity.clone())),
-        }
-    }
+    let (mut findings, misses) =
+        cached_model_findings(&bucket, &identities, (&models, run.cache_enabled))?;
     let mut selected_paths: BTreeSet<PathBuf> = misses
         .iter()
         .map(|(path, _)| project_dir.join(path))
@@ -494,7 +513,12 @@ fn evaluated_sql_rules(
                 }
             }
         }
-        project_files = Some(files);
+        project_files = Some(
+            crate::compile_delta::main::lint_hooks::selected_files::selected_files(
+                files,
+                &selected_paths,
+            )?,
+        );
     }
     let violations: Vec<(PathBuf, LintViolationRow)> = if selected_paths.is_empty() {
         Vec::new()
@@ -744,4 +768,15 @@ fn lint_finding(
         affected_rules: Vec::new(),
         fixable,
     }
+}
+
+/// Run the planned SQL rules on the caller while built-in rules evaluate natively.
+#[python_entry("run_planned_sql_rules", request)]
+fn run_planned_sql_rules_keywords<'py>(options: Request<'_, 'py>) -> PyResult<Bound<'py, PyAny>> {
+    let plan: Bound<'py, PyAny> = options.get("plan")?;
+    let graph: Bound<'py, PyAny> = options.get("graph")?;
+    let dialect: Bound<'py, PyAny> = options.get("dialect")?;
+    let early_lint: Bound<'py, PyAny> = options.get("early_lint")?;
+    let discovered_inputs: Bound<'py, PyAny> = options.get("discovered_inputs")?;
+    run_planned_sql_rules((&plan, &graph), (&discovered_inputs, &dialect, &early_lint))
 }

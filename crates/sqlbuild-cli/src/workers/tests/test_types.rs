@@ -2,6 +2,21 @@
 
 use crate::workers::models::WorkerExit;
 
+pub(super) struct SupervisorExitTestCase {
+    pub(super) description: &'static str,
+    pub(super) cause: Option<&'static str>,
+    pub(super) cancelled: bool,
+    pub(super) expected_code: &'static str,
+}
+
+pub(super) struct WatchdogTestCase {
+    pub(super) description: &'static str,
+    pub(super) status: sqlbuild_orchestration::runs::models::RunStatus,
+    pub(super) heartbeat_age: i64,
+    pub(super) cancelled: bool,
+    pub(super) expected_reason: Option<&'static str>,
+}
+
 /// A local worker whose process group is registered, and what supervision then sees of its exit.
 pub(super) struct RecordExitTestCase {
     pub(super) description: &'static str,

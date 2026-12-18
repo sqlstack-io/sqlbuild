@@ -7,11 +7,10 @@ use sqlbuild_python_base::records::main::construct::new_error::new_error;
 
 use crate::bindings::_helpers::compile_driver::static_context::compile_static_command_context;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
-use pyo3::prelude::{
-    Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
-use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyInt, PyString, PyTuple};
-use pyo3::{pyclass, pyfunction, pymethods, wrap_pyfunction};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyString, PyTuple};
+use pyo3::wrap_pyfunction;
+use pyo3::{pyclass, pyfunction, pymethods};
 use sqlbuild_cli::run_selectors::main::names_audits_or_runs::names_audits_or_runs;
 use sqlbuild_core::check_command::errors::CheckSelectionError;
 use sqlbuild_core::check_command::main::audit_selector_error::audit_selector_error;
@@ -21,7 +20,6 @@ use sqlbuild_core::check_command::main::render_check_summary::render_check_summa
 use sqlbuild_core::check_command::main::validate_check_selection::validate_check_selection;
 use sqlbuild_core::check_command::models::CheckResultText;
 use sqlbuild_core::cli_text::models::CliStyle;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::build_progress::main::progress::current_native_progress_projector::current_native_progress_projector;
 use sqlbuild_python_base::native_host::main::connection_failure::connection_failure;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
@@ -58,8 +56,10 @@ use crate::bindings::_helpers::command_runtime::invocation::resolve_reported_com
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
+use sqlbuild_python_compile::compile_driver::models::CompiledProjectRequest;
 use sqlbuild_python_compile::compile_outputs::main::write_python_check_runtime_target::write_python_check_runtime_target;
 use sqlbuild_python_front::declared_targets::main::pipeline_target::pipeline_target;
 use sqlbuild_python_output::result_output::models::ExecutionEventWriter;
@@ -136,22 +136,15 @@ fn past_run_check_names<'py>(
     let py: Python<'py> = graph.py();
     let project_graph: Bound<'py, PyAny> = build_project_graph(
         py,
-        Some(keywords(
-            py,
-            &[
-                (
-                    "discovered_inputs",
-                    native_field(invocation, "discovered_inputs")?,
-                ),
-                ("adapter", native_field(invocation, "adapter")?),
-                ("selected_target", native_field(request, "selected_target")?),
-                (
-                    "no_sql_validation",
-                    native_field(request, "no_sql_validation")?,
-                ),
-                ("cli_vars", native_field(request, "cli_vars")?),
-            ],
-        )?),
+        CompiledProjectRequest {
+            selected_target: native_field(request, "selected_target")?.extract()?,
+            no_sql_validation: native_field(request, "no_sql_validation")?.is_truthy()?,
+            cli_vars: native_field(request, "cli_vars")?.unbind(),
+            ..CompiledProjectRequest::of(
+                &native_field(invocation, "discovered_inputs")?,
+                &native_field(invocation, "adapter")?,
+            )?
+        },
     )?;
     let check_kind: Bound<'py, PyAny> =
         host_entry(py, UserCodeHost::PythonNodeKind)?.getattr("CHECK")?;
@@ -333,32 +326,18 @@ fn compile_pipeline<'py>(
             ("external_sql_reference_resolver", resolver),
         ],
     )?;
-    let context: Bound<'py, PyAny> = compile_static_command_context(Some(&keywords(
-        py,
-        &[
-            ("discovered_inputs", discovered),
-            ("adapter", native_field(invocation, "adapter")?),
-            ("options", options),
-            ("selected_keys", keys.clone()),
-            ("relation_keys", keys),
-            (
-                "on_progress",
-                native_field(invocation, "planning_progress")?.getattr("on_progress")?,
-            ),
-        ],
-    )?))?;
+    let context: Bound<'py, PyAny> = compile_static_command_context(
+        (discovered, native_field(invocation, "adapter")?),
+        options,
+        (Some(keys.clone()), Some(keys)),
+        Some(native_field(invocation, "planning_progress")?.getattr("on_progress")?),
+    )?;
     let plan_output: Bound<'py, PyAny> = build_relation_command_plan(
         &native_field(&context, "project")?,
         &native_field(&context, "scope")?,
         &native_field(&context, "relations")?,
     )?;
-    build_static_pipeline_result(
-        py,
-        Some(keywords(
-            py,
-            &[("context", context), ("plan_output", plan_output)],
-        )?),
-    )
+    build_static_pipeline_result(&context, &plan_output)
 }
 
 /// The discovered Python graph, after refusing unit-test selectors, and the selected checks.
@@ -413,18 +392,7 @@ fn prepare<'py>(
     let plan_output: Bound<'py, PyAny> = native_field(&pipeline, "plan_output")?;
     let relation_targets: Bound<'py, PyAny> = object(
         py,
-        build_python_relation_targets(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("adapter", adapter.clone()),
-                    ("project", project.clone()),
-                    ("plan_output", plan_output.clone()),
-                    ("required_refs", relation_refs.clone()),
-                ],
-            )?),
-        )?,
+        build_python_relation_targets(&adapter, &project, &plan_output, &relation_refs)?,
     )?;
     let target_config: TargetSettingsValues = project_target_settings(
         &discovered,
@@ -442,16 +410,7 @@ fn prepare<'py>(
             (database.extract()?, schema.extract()?)
         },
         target_config,
-        project_relations: object(
-            py,
-            build_project_relation_targets(
-                py,
-                Some(keywords(
-                    py,
-                    &[("adapter", adapter), ("plan_output", plan_output)],
-                )?),
-            )?,
-        )?,
+        project_relations: object(py, build_project_relation_targets(&adapter, &plan_output)?)?,
         python_graph,
         pipeline,
     })
@@ -745,13 +704,14 @@ pub(crate) fn run_check_command(py: Python<'_>, request: &Bound<'_, PyAny>) -> P
     )?;
     let stream: Bound<'_, PyAny> = native_field(&invocation, "progress_stream")?;
     stream.call_method1("write", ("\n",))?;
-    let header: Bound<'_, PyDict> = PyDict::new(py);
-    header.set_item("stream", &stream)?;
-    header.set_item("command", EXECUTION_COMMAND)?;
-    header.set_item("target", py.None())?;
-    header.set_item("concurrency", PyInt::new(py, 1))?;
-    header.set_item("use_color", native_field(&invocation, "use_color")?)?;
-    write_execution_header(py, Some(header))?;
+    write_execution_header(
+        &stream,
+        CliStyle {
+            use_color: native_field(&invocation, "use_color")?.extract()?,
+        },
+        (EXECUTION_COMMAND, None, 1),
+        None,
+    )?;
     let prepared: Prepared<'_> = prepare(request, &invocation)?;
     let discovered: Bound<'_, PyAny> = native_field(&invocation, "discovered_inputs")?;
     let mut uses: Vec<(String, String)> = consumer_uses(&prepared.check_functions)?;
@@ -782,6 +742,6 @@ pub(crate) fn run_check_command(py: Python<'_>, request: &Bound<'_, PyAny>) -> P
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_check_command, module)?)?;
+    add_functions(module, [wrap_pyfunction!(run_check_command, module)?])?;
     Ok(())
 }

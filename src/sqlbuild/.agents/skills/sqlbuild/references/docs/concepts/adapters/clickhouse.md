@@ -49,11 +49,12 @@ schema = "analytics_dev"
 | Field | Description |
 | --- | --- |
 | `host`, `port` | Hostname (default `localhost`) and HTTP/HTTPS port (`8123`, or `8443` when `secure = true`) |
-| `user`, `password` | Credentials (`user` defaults to `default`; also accepts `username`) |
-| `database` | Default database for unqualified names (default `default`) |
+| `user`, `password` | Credentials (`user` defaults to `default`; also accepts `username`, but setting both fails with `A721`) |
+| `database` | Default database for unqualified names (default: the user's default database) |
 | `secure`, `verify` | Enable HTTPS (default `false`) and TLS certificate verification (default `true`) |
 | `settings` | Extra ClickHouse query settings table |
-| `connect_timeout`, `send_receive_timeout` | Client timeouts in seconds |
+| `connect_timeout`, `send_receive_timeout` | Client timeouts in seconds (`connect_timeout` defaults to `15`) |
+| `dsn` | A URL such as `clickhouse://user:password@host:8443/database` that gives the host, port, user, password and database the connection doesn't set. Its password goes only with its own user (`A721` otherwise). The scheme isn't read: HTTPS needs `secure = true` or port 443 or 8443. Its query parameters are passed to the driver and win over connection keys. |
 
 Unknown keys fail with `A702`.
 

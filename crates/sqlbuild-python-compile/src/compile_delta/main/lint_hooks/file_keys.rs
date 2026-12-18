@@ -1,6 +1,8 @@
 //! Each non-model file's lint key in walk order, recorded or, in a delta, patched.
 
 use pyo3::PyResult;
+use sqlbuild_core::full_compile::constants::LINT_KEY_MISSING;
+use sqlbuild_core::full_compile::constants::LINT_KEYS_NOT_RECORDED;
 use sqlbuild_python_base::compile_context::main::delta::capture::capture;
 use sqlbuild_python_base::compile_context::main::delta::capturing::capturing;
 use sqlbuild_python_base::compile_context::main::delta::delta_unsupported::delta_unsupported;
@@ -25,7 +27,10 @@ pub fn file_keys(
     };
     let Some(stored) = injection.lint_file_keys.as_ref() else {
         return Err(delta_unsupported(
-            "the lint keys of the project files were not recorded",
+            sqlbuild_core::full_compile::models::FullCompile {
+                reason: LINT_KEYS_NOT_RECORDED,
+                detail: Some("project files".to_owned()),
+            },
         ));
     };
     let mut fresh: HashMap<String, (PathBuf, String, Option<String>)> =
@@ -39,7 +44,12 @@ pub fn file_keys(
         })
         .collect();
     if !fresh.is_empty() {
-        return Err(delta_unsupported("a changed file has no recorded lint key"));
+        return Err(delta_unsupported(
+            sqlbuild_core::full_compile::models::FullCompile {
+                reason: LINT_KEY_MISSING,
+                detail: Some("a changed file".to_owned()),
+            },
+        ));
     }
     let keys: Vec<(String, Option<String>)> = whole
         .iter()

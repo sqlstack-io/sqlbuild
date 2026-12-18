@@ -16,7 +16,6 @@ use crate::dag_artifact::main::build_dag_json::build_dag_json;
 use crate::manifest::main::build_manifest::build_manifest;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::Status;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
@@ -62,16 +61,14 @@ pub(crate) fn manifest_payload<'py>(
             &project_config,
             &native_field(&discovered, "local_config")?,
         )?;
-        Ok(build_manifest(Some(&keywords(
-            py,
-            &[
-                ("project", native_field(&graph, "project")?),
-                ("plan_output", py.None().into_bound(py)),
-                ("project_name", native_field(&project_config, "name")?),
-                ("adapter_type", adapter_type),
-                ("graph", native_field(&graph, "native")?),
-            ],
-        )?))?
+        Ok(build_manifest(
+            (&native_field(&graph, "project")?, &py.None().into_bound(py)),
+            (
+                native_field(&project_config, "name")?.extract()?,
+                adapter_type.extract()?,
+            ),
+            native_field(&graph, "native")?.cast()?,
+        )?
         .into_bound(py)
         .into_any())
     };
