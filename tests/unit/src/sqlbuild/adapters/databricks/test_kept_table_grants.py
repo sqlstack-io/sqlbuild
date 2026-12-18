@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from sqlbuild.adapter.contract.models import RelationGrant
 from sqlbuild.adapters.databricks.classes.databricks_adapter import DatabricksAdapter
 from tests.unit.src.sqlbuild.adapters.databricks._test_types import (
     DatabricksKeptTableGrantsTestCase,
@@ -93,12 +94,13 @@ def test_given_a_granted_live_table_when_keeping_its_access_then_the_stage_gets_
         }
     )
 
-    statements: tuple[str, ...] = adapter.render_kept_table_grants(
-        connection=None,
-        grants=adapter.read_kept_table_grants(
-            connection=None, database="main", schema="mart", name="orders"
-        ),
-        destination=_STAGE,
+    grants: tuple[RelationGrant, ...] = adapter.read_kept_table_grants(
+        connection=None, database="main", schema="mart", name="orders"
+    )
+
+    statements: tuple[str, ...] = (
+        *adapter.render_kept_table_grants(connection=None, grants=grants, destination=_STAGE),
+        *adapter.render_kept_table_owner(connection=None, grants=grants, destination=_STAGE),
     )
 
     assert statements == test_case.expected_statements

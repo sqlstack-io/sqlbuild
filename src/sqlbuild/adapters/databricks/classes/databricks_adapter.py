@@ -2152,21 +2152,35 @@ class DatabricksAdapter(
     def render_kept_table_grants(
         self, *, connection: Any, grants: tuple[RelationGrant, ...], destination: str
     ) -> tuple[str, ...]:
-        """Grants and the owner ``destination`` lacks; a table replaced in place keeps both."""
+        """Grants ``destination`` lacks; the owner waits for `render_kept_table_owner`."""
 
-        if not grants:
+        privileges: tuple[RelationGrant, ...] = tuple(
+            grant for grant in grants if grant.privilege != OWNER_PRIVILEGE
+        )
+        if not privileges:
             return ()
         access: tuple[tuple[RelationGrant, ...], str] | None = self._table_access(
             connection=connection, relation=destination
         )
-        held, owner = access or ((), "")
+        held: tuple[RelationGrant, ...] = access[0] if access else ()
         return render_databricks_table_grants(
-            grants=tuple(
-                grant
-                for grant in grants
-                if grant not in held
-                and not (grant.privilege == OWNER_PRIVILEGE and grant.grantee == owner)
-            ),
+            grants=tuple(grant for grant in privileges if grant not in held),
+            destination=destination,
+        )
+
+    def render_kept_table_owner(
+        self, *, connection: Any, grants: tuple[RelationGrant, ...], destination: str
+    ) -> tuple[str, ...]:
+        """Hand the now-live ``destination`` to the replaced table's owner, if it had another."""
+
+        owners: tuple[RelationGrant, ...] = tuple(
+            grant for grant in grants if grant.privilege == OWNER_PRIVILEGE
+        )
+        if not owners:
+            return ()
+        owner: str | None = self._table_owner(connection=connection, relation=destination)
+        return render_databricks_table_grants(
+            grants=tuple(grant for grant in owners if grant.grantee != owner),
             destination=destination,
         )
 
@@ -2174,6 +2188,17 @@ class DatabricksAdapter(
         self, *, connection: Any, relation: str
     ) -> tuple[tuple[RelationGrant, ...], str] | None:
         """The table's own grants and its owner, or None when `relation` is no table."""
+
+        owner: str | None = self._table_owner(connection=connection, relation=relation)
+        if owner is None:
+            return None
+        rows: list[tuple[Any, ...]] = self.execute(
+            connection=connection, sql=f"SHOW GRANTS ON TABLE {relation}"
+        ).fetchall()
+        return databricks_table_grants(rows), owner
+
+    def _table_owner(self, *, connection: Any, relation: str) -> str | None:
+        """The owner of table `relation`, "" when it names none, or None when it is no table."""
 
         try:
             described: list[tuple[Any, ...]] = self.execute(
@@ -2183,13 +2208,7 @@ class DatabricksAdapter(
             if self._classify_relation_not_found(error) is not None:
                 return None
             raise
-        owner: str | None = databricks_table_owner(described)
-        if owner is None:
-            return None
-        rows: list[tuple[Any, ...]] = self.execute(
-            connection=connection, sql=f"SHOW GRANTS ON TABLE {relation}"
-        ).fetchall()
-        return databricks_table_grants(rows), owner
+        return databricks_table_owner(described)
 
     def render_replace_view_keeping_grants(
         self, *, destination: str, sql: str
