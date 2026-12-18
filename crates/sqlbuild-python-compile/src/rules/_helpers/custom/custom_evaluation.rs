@@ -20,7 +20,6 @@ use crate::rules::_helpers::custom::custom_hosts::HostCancel;
 use crate::rules::_helpers::custom::custom_hosts::HostRequest;
 use crate::rules::_helpers::custom::custom_hosts::run_custom_hosts;
 use crate::rules::_helpers::custom::custom_rule_cache::CustomRuleCache;
-use crate::rules::_helpers::custom::custom_rule_cache::custom_rule_identity;
 use crate::rules::_helpers::custom::custom_rule_evidence::custom_rule_implementation_fingerprint;
 use crate::rules::_helpers::custom::custom_rule_evidence::custom_rule_import_closure;
 use crate::rules::_helpers::fact::fact_encoder::Encoded;
@@ -32,7 +31,6 @@ use crate::rules::_helpers::rule::rule_run::bulk_cache_file;
 use crate::rules::constants::CUSTOM_HOST_RUNTIME_VERSION;
 use crate::rules::constants::CUSTOM_RULES_CACHE_FILE;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::cache::main::current_code_identity::current_code_identity;
 use sqlbuild_python_base::compile_context::main::delta::delta_unsupported::delta_unsupported;
 use sqlbuild_python_base::compile_context::main::delta::injection::injection;
@@ -40,6 +38,9 @@ use sqlbuild_python_base::compile_context::models::DeltaInjection;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
+use sqlbuild_python_project::compiled_project::main::plain_value::plain_value;
+use sqlbuild_rules::custom_rule_cache::main::rule_identity::rule_identity as cache_identity;
+use sqlbuild_rules::custom_rule_cache::models::RuleIdentityInput;
 
 const PROJECT_SUBJECT: &str = "project";
 /// Why a delta compile cannot rerun a custom rule that reads facts of models it does not compile.
@@ -411,42 +412,29 @@ fn rule_identity(
     fingerprint: Option<&String>,
 ) -> PyResult<String> {
     let py: Python<'_> = rule.py();
-    let fingerprint: Bound<'_, PyAny> = match fingerprint {
-        Some(fingerprint) => fingerprint.into_bound_py_any(py)?,
+    let implementation_fingerprint: String = match fingerprint {
+        Some(fingerprint) => fingerprint.clone(),
         None => {
             let closure: Bound<'_, PyAny> =
                 custom_rule_import_closure(rule, run.project_dir)?.into_any();
             custom_rule_implementation_fingerprint(rule, run.project_dir, Some(&closure))?
-                .into_bound_py_any(py)?
         }
     };
-    let subject: Option<String> = subject_value(rule)?;
-    custom_rule_identity(Some(&keywords(
-        py,
-        &[
-            (
-                "code_identity",
-                current_code_identity(py)?.into_bound_py_any(py)?,
-            ),
-            (
-                "runtime_version",
-                pyo3::types::PyString::new(py, CUSTOM_HOST_RUNTIME_VERSION).into_any(),
-            ),
-            ("code", native_field(rule, "code")?),
-            ("family", native_field(rule, "family")?),
-            ("slug", native_field(rule, "slug")?),
-            ("message", native_field(rule, "message")?),
-            ("remediation", native_field(rule, "remediation")?),
-            ("subject", subject.into_bound_py_any(py)?),
-            ("implementation_fingerprint", fingerprint),
-            ("config", run.config.clone()),
-            ("dialect", run.dialect.into_bound_py_any(py)?),
-            (
-                "project_dir",
-                run.project_dir.call_method0("resolve")?.str()?.into_any(),
-            ),
-        ],
-    )?))
+    let text = |name: &str| -> PyResult<String> { native_field(rule, name)?.extract() };
+    Ok(cache_identity(&RuleIdentityInput {
+        code_identity: current_code_identity(py)?,
+        runtime_version: CUSTOM_HOST_RUNTIME_VERSION.to_owned(),
+        code: text("code")?,
+        family: text("family")?,
+        slug: text("slug")?,
+        message: text("message")?,
+        remediation: text("remediation")?,
+        subject: subject_value(rule)?,
+        implementation_fingerprint,
+        config_json: plain_value(run.config)?.to_string(),
+        dialect: run.dialect.to_owned(),
+        project_dir: run.project_dir.call_method0("resolve")?.str()?.extract()?,
+    }))
 }
 
 /// This thread's CPU plus that of finished child processes, which run the rule hosts.

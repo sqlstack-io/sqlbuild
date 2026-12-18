@@ -6,6 +6,7 @@ use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet};
 use pyo3::wrap_pyfunction;
 use sqlbuild_cache::stage_capture::constants::OMITTED_ATTRIBUTES;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 /// Register the stage capture functions and classes.
 pub fn register_stage_capture(module: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -15,6 +16,12 @@ pub fn register_stage_capture(module: &Bound<'_, PyModule>) -> PyResult<()> {
         omitted.set_item(type_name, PyFrozenSet::new(py, names.iter())?)?;
     }
     module.add("STAGE_CAPTURE_OMITTED_ATTRIBUTES", omitted)?;
-    module.add_function(wrap_pyfunction!(render_stage_capture, module)?)?;
-    module.add_function(wrap_pyfunction!(mask_capture_noise, module)?)
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(render_stage_capture, module)?,
+            wrap_pyfunction!(mask_capture_noise, module)?,
+        ],
+    )?;
+    Ok(())
 }

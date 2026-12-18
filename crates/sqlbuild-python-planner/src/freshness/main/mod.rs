@@ -11,6 +11,5 @@ pub mod register_freshness_observe;
 pub mod register_observation;
 pub mod register_planning;
 pub mod register_publication;
-pub mod register_state_io;
 pub mod require_aware_utc_datetime;
 pub mod row_record;

@@ -31,6 +31,11 @@ impl Workers {
             let scope = location.scope();
             let mut after = None;
             loop {
+                sqlbuild_orchestration::scheduler::types::RunLauncher::entering(
+                    self,
+                    "recovering a page of workers",
+                    Some(lease),
+                );
                 renew_lease(store, lease).await?;
                 let claims =
                     list_run_claims(store, (scope.location_id, scope.target), after).await?;

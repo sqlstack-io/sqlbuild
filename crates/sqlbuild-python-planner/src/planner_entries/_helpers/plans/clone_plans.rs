@@ -28,7 +28,6 @@ use sqlbuild_analysis::graph::main::downstream_edges::downstream_edges;
 use sqlbuild_core::graph_walk::main::clone_ancestors::clone_ancestors;
 use sqlbuild_core::graph_walk::models::ClonePolicy;
 use sqlbuild_model_config::config_values::models::ConfigNode;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::invocation_phases::constants::INSPECTED_PHASE;
 use sqlbuild_python_base::invocation_phases::main::phase_since::phase_since;
@@ -437,26 +436,17 @@ fn clone_function_entries<'py>(
             continue;
         }
         let body_sql = resolve_function_sql(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("dialect", dialect.clone().into_any()),
-                    ("function", function.clone()),
-                    ("model_locations", resolution.model_locations.clone()),
-                    ("seed_locations", resolution.seed_locations.clone()),
-                    ("function_locations", resolution.function_locations.clone()),
-                    ("source_map", resolution.source_map.clone()),
-                    (
-                        "source_warehouse_columns",
-                        resolution.source_warehouse_columns.clone(),
-                    ),
-                    (
-                        "star_exclude_keyword",
-                        dialect.syntax("star_exclude_keyword")?.call0()?,
-                    ),
-                ],
-            )?),
+            (&dialect.clone().into_any(), &function),
+            (
+                &resolution.model_locations,
+                &resolution.seed_locations,
+                &resolution.function_locations,
+            ),
+            (
+                &resolution.source_map,
+                &resolution.source_warehouse_columns,
+                &dialect.syntax("star_exclude_keyword")?.call0()?,
+            ),
         )?;
         let field = |name: &str| native_field(&function, name);
         let entry = planner_model(

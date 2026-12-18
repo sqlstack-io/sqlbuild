@@ -48,7 +48,6 @@ use sqlbuild_analysis::sql_macros::models::SqlMacroCheck;
 use sqlbuild_cache::store::models::NativeStore;
 use sqlbuild_core::panics::main::catch_compiler_panic::catch_compiler_panic;
 use sqlbuild_python_base::boundary::main::compiler_error::compiler_error;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::cache::main::save_store::save_store;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::types::CompilerDetach;
@@ -79,15 +78,7 @@ impl FixtureColumnInferences {
         inference_profile: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let py = query_sql.py();
-        let compute = || {
-            infer_fixture_column_facts(Some(&keywords(
-                py,
-                &[
-                    ("query_sql", query_sql.clone()),
-                    ("inference_profile", inference_profile.clone()),
-                ],
-            )?))
-        };
+        let compute = || infer_fixture_column_facts(query_sql, inference_profile);
         if !native_field(inference_profile, "binding_catalog")?.is_none() {
             return compute();
         }

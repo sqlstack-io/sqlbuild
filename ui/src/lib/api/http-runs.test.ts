@@ -249,17 +249,24 @@ describe('run detail', () => {
 		const built = wire('built', { snapshot_generation: 7, git_revision: 'c31f0b9', git_dirty: true, sqb_version: '0.216.0', image_id: null });
 		const [run, bare] = toRuns([built, wire('bare')], LOCATION);
 		const orders = toRunNode({ node_key: 'model.orders', status: 'success' } as components['schemas']['RunNodeRecord'], run);
-		expect(runDetailOf(run, built, [run], [orders]).provenance).toMatchObject({ snapshotGeneration: 7, gitRevision: 'c31f0b9', gitDirty: true, sqbVersion: '0.216.0', imageId: null, command: null, selection: ['model.orders'] });
+		expect(runDetailOf(run, built, [run], [orders]).provenance).toMatchObject({ snapshotGeneration: 7, gitRevision: 'c31f0b9', gitDirty: true, sqbVersion: '0.216.0', imageId: null, command: null, exclude: [], selection: ['model.orders'] });
+		const adhoc = wire('adhoc', { snapshot_generation: 7, command: ['build', '--select', 'tag:finance', '--vars', 'note=two words'] });
+		const narrowed = wire('narrowed', { snapshot_generation: 7, narrowing: { select: ['tag:finance'], exclude: ['orders_audit'] } });
+		const [typed, filtered] = toRuns([adhoc, narrowed], LOCATION);
+		expect(runDetailOf(typed, adhoc, [typed], []).provenance?.command).toBe("sqb build --select tag:finance --vars 'note=two words'");
+		expect(runDetailOf(filtered, narrowed, [filtered], []).provenance).toMatchObject({ command: null, exclude: ['orders_audit'] });
 		expect(run.gitRevision).toBe('c31f0b9');
 		expect(runDetailOf(bare, wire('bare'), [bare], []).provenance).toBeNull();
 	});
 
-	it('carries a cancel requested on a run still under way, and none once the run has ended', () => {
+	it('carries a cancel requested on a run still under way, naming the person who asked, and none once the run has ended', () => {
 		const at = '2026-11-29T21:00:00Z';
-		const live = wire('live', { status: 'running', cancel_requested_at: at });
+		const live = wire('live', { status: 'running', cancel_requested_at: at, cancelled_by: `principal:${PERSON_ID}`, canceller_name: 'Ada Admin' });
+		const byGroup = wire('member', { status: 'running', cancel_requested_at: at, cancelled_by: 'system:group' });
 		const ended = wire('ended', { status: 'cancelled', cancel_requested_at: at, ended_at: '2026-11-29T21:01:00Z' });
-		const [running, cancelled] = toRuns([live, ended], LOCATION);
-		expect(runDetailOf(running, live, [running], []).cancel).toEqual({ requestedAt: at, requestedBy: null, sigtermAt: null, graceSeconds: 0, stoppingUntil: null, sigkillAt: null, exitCode: null, terminatedAt: null });
+		const [running, member, cancelled] = toRuns([live, byGroup, ended], LOCATION);
+		expect(runDetailOf(running, live, [running], []).cancel).toEqual({ requestedAt: at, requestedBy: { kind: 'user', name: PERSON_ID, displayName: 'Ada Admin' }, sigtermAt: null, graceSeconds: 0, stoppingUntil: null, sigkillAt: null, exitCode: null, terminatedAt: null });
+		expect(runDetailOf(member, byGroup, [member], []).cancel?.requestedBy).toBeNull();
 		expect(runDetailOf(cancelled, ended, [cancelled], []).cancel).toBeNull();
 		const stopping = wire('stopping', { status: 'running', cancel_requested_at: at, stopping_until: '2026-11-29T21:02:00Z' });
 		const [stoppingRun] = toRuns([stopping], LOCATION);

@@ -10,9 +10,10 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use pyo3::exceptions::PyKeyError;
-use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyInt, PyString, PyTuple};
-use pyo3::{pyclass, pyfunction, pymethods, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
+use pyo3::{pyclass, pyfunction, pymethods};
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::seed_command::main::render_seed_completion::render_seed_completion;
 use sqlbuild_core::seed_command::main::render_seed_ready::render_seed_ready;
@@ -35,6 +36,7 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced_keywords::replaced_keywords;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_static_pipeline_result::build_static_pipeline_result;
 use sqlbuild_python_front::command_runtime::main::resolve_concurrency::resolve_concurrency;
@@ -237,14 +239,8 @@ fn compile_seeds<'py>(
             ("external_sql_reference_resolver", resolver),
         ],
     )?;
-    let context: Bound<'py, PyAny> = compile_static_command_context(Some(&keywords(
-        py,
-        &[
-            ("discovered_inputs", discovered),
-            ("adapter", adapter.clone()),
-            ("options", options),
-        ],
-    )?))?;
+    let context: Bound<'py, PyAny> =
+        compile_static_command_context((discovered, adapter.clone()), options, (None, None), None)?;
     let project: Bound<'py, PyAny> = native_field(&context, "project")?;
     let scope: Bound<'py, PyAny> = native_field(&context, "scope")?;
     let selected_keys: Bound<'py, PyAny> = native_field(&scope, "selected_keys")?;
@@ -296,13 +292,7 @@ fn compile_seeds<'py>(
         &native_field(&context, "relations")?,
         (Some(fingerprints), dialect),
     )?;
-    build_static_pipeline_result(
-        py,
-        Some(keywords(
-            py,
-            &[("context", context), ("plan_output", plan_output)],
-        )?),
-    )
+    build_static_pipeline_result(&context, &plan_output)
 }
 
 fn seed_names(pipeline: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
@@ -318,20 +308,21 @@ fn write_header(
     pipeline: &Bound<'_, PyAny>,
     concurrency: i64,
 ) -> PyResult<()> {
-    let py: Python<'_> = invocation.py();
+    let _py: Python<'_> = invocation.py();
     let stream: Bound<'_, PyAny> = native_field(invocation, "progress_stream")?;
     let use_color: Bound<'_, PyAny> = native_field(invocation, "use_color")?;
     let style: CliStyle = CliStyle {
         use_color: use_color.is_truthy()?,
     };
     stream.call_method1("write", (render_seed_ready(&seed_names(pipeline)?, style),))?;
-    let header: Bound<'_, PyDict> = PyDict::new(py);
-    header.set_item("stream", &stream)?;
-    header.set_item("command", EXECUTION_COMMAND)?;
-    header.set_item("target", py.None())?;
-    header.set_item("concurrency", concurrency)?;
-    header.set_item("use_color", use_color)?;
-    write_execution_header(py, Some(header))?;
+    write_execution_header(
+        &stream,
+        CliStyle {
+            use_color: use_color.extract()?,
+        },
+        (EXECUTION_COMMAND, None, concurrency),
+        None,
+    )?;
     Ok(())
 }
 
@@ -588,6 +579,6 @@ pub(crate) fn run_seed<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_seed_command, module)?)?;
+    add_functions(module, [wrap_pyfunction!(run_seed_command, module)?])?;
     Ok(())
 }

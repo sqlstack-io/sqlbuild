@@ -3,10 +3,10 @@
 use crate::rules::constants::MODEL_TEST_MODE;
 use pyo3::exceptions::{PyOSError, PySyntaxError, PyUnicodeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
-use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyStringMethods};
 use sqlbuild_python_base::boundary::main::compiler_guard::compiler_guard;
 use sqlbuild_python_base::boundary::main::value_error::value_error;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_front::discovery::main::records::parse_sql_test_file::parse_sql_test_file;
 use sqlbuild_python_front::sqltext::models::LexicalSyntaxInput;
@@ -14,8 +14,7 @@ use sqlbuild_rules::lint_text::main::format_fixture_blocks::format_fixture_block
 use sqlbuild_rules::lint_text::models::FixtureFormatBlock;
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 
-#[pyfunction]
-#[pyo3(signature = (*, files, project_dir, discovered_inputs, sql_lexical_syntax))]
+#[python_entry("format_redundant_fixture_nulls", signature = (*, files, project_dir, discovered_inputs, sql_lexical_syntax))]
 pub fn format_redundant_fixture_nulls<'py>(
     files: &Bound<'py, PyDict>,
     project_dir: &Bound<'py, PyAny>,

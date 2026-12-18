@@ -7,9 +7,9 @@ use crate::native_host::constants::SENSOR_CLASS;
 use crate::native_host::main::host_entry::host_entry as entry;
 use crate::orchestration_reads::models::ImportedDeclarations;
 use crate::orchestration_reads::models::RunControls;
+use crate::records::main::registry::add_functions::add_functions;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::PyModule;
-use pyo3::prelude::PyModuleMethods;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods, PyTuple};
@@ -188,7 +188,8 @@ pub(crate) fn module_declarations<'py>(
 
 /// Register `declaration_site` on the native module.
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(declaration_site, module)?)
+    add_functions(module, [wrap_pyfunction!(declaration_site, module)?])?;
+    Ok(())
 }
 
 /// Each published member whose `[dependencies] on_failure`, its override or else the group's, is not `partial`.

@@ -9,6 +9,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python, pyfunction};
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
 use sqlbuild_analysis::planner_scenario::main::{hash_prefix, parse_artifact_name};
 use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -16,6 +17,15 @@ use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_project::relation_naming::main::fitted_logical_name::fitted_logical_name;
 
 const SCENARIO_ARTIFACT_LABEL: &str = "Scenario artifact";
+
+const BUILD_SCENARIO_HASH_INDEX_OPTIONS: (&[&str], &[&str]) = (
+    &["project_name", "scenarios"],
+    &["run_namespace", "prefix_length"],
+);
+const BUILD_SCENARIO_RELATION_MAP_OPTIONS: (&[&str], &[&str]) = (
+    &["scenario_name", "hash_prefix", "artifacts"],
+    &["identifier_limit", "normalize_identifier"],
+);
 
 #[pyfunction]
 #[pyo3(signature = (**kwargs))]
@@ -64,25 +74,18 @@ fn compute_prefix(
     ))
 }
 
-#[pyfunction]
-#[pyo3(signature = (**kwargs))]
+#[python_entry("build_scenario_hash_index", keywords = BUILD_SCENARIO_HASH_INDEX_OPTIONS)]
 pub(crate) fn build_scenario_hash_index<'py>(
-    py: Python<'py>,
-    kwargs: Option<Bound<'py, PyDict>>,
+    project_name: &Bound<'py, PyAny>,
+    scenarios: &Bound<'py, PyAny>,
+    run_namespace: &Bound<'py, PyAny>,
+    prefix_length: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyDict>> {
-    let args = KeywordArguments::read(
-        py,
-        "build_scenario_hash_index",
-        kwargs,
-        (
-            &["project_name", "scenarios"],
-            &["run_namespace", "prefix_length"],
-        ),
-    )?;
-    let project_name: String = args.value("project_name")?.extract()?;
-    let scenarios = args.value("scenarios")?;
-    let run_namespace: Option<String> = args.value("run_namespace")?.extract()?;
-    let prefix_length: Option<i64> = args.value("prefix_length")?.extract()?;
+    let py: Python<'py> = project_name.py();
+    let project_name: String = project_name.clone().extract()?;
+    let scenarios = scenarios.clone();
+    let run_namespace: Option<String> = run_namespace.clone().extract()?;
+    let prefix_length: Option<i64> = prefix_length.clone().extract()?;
     let result = PyDict::new(py);
     let mut seen: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     for scenario in scenarios.try_iter()? {
@@ -176,33 +179,26 @@ pub(crate) fn parse_scenario_artifact_physical_name<'py>(
     )
 }
 
-#[pyfunction]
-#[pyo3(signature = (**kwargs))]
+#[python_entry("build_scenario_relation_map", keywords = BUILD_SCENARIO_RELATION_MAP_OPTIONS)]
 pub(crate) fn build_scenario_relation_map<'py>(
-    py: Python<'py>,
-    kwargs: Option<Bound<'py, PyDict>>,
+    (scenario_name, hash_prefix): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    artifacts: &Bound<'py, PyAny>,
+    (identifier_limit, normalize_identifier): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyAny>> {
-    let args = KeywordArguments::read(
-        py,
-        "build_scenario_relation_map",
-        kwargs,
-        (
-            &["scenario_name", "hash_prefix", "artifacts"],
-            &["identifier_limit", "normalize_identifier"],
-        ),
-    )?;
-    let scenario: String = args.value("scenario_name")?.extract()?;
-    let hash: String = args.value("hash_prefix")?.extract()?;
-    let limit = args.value("identifier_limit")?;
+    let py: Python<'py> = scenario_name.py();
+    let scenario: String = scenario_name.clone().extract()?;
+    let hash: String = hash_prefix.clone().extract()?;
+    let limit = identifier_limit.clone();
     let limit = if limit.is_none() {
         63
     } else {
         limit.extract()?
     };
-    let normalize = args.value("normalize_identifier")?;
+    let normalize = normalize_identifier.clone();
+    let requested: Bound<'py, PyAny> = artifacts.clone();
     let seen = PyDict::new(py);
     let mut artifacts: Vec<Bound<'py, PyAny>> = Vec::new();
-    for artifact in args.value("artifacts")?.try_iter()? {
+    for artifact in requested.try_iter()? {
         let artifact = artifact?;
         let physical = build_scenario_artifact_name(
             &hash,
@@ -255,8 +251,8 @@ pub(crate) fn build_scenario_relation_map<'py>(
         py,
         RecordId::ScenarioRelationMap,
         &[
-            ("scenario_name", args.value("scenario_name")?),
-            ("hash_prefix", args.value("hash_prefix")?),
+            ("scenario_name", scenario_name.clone()),
+            ("hash_prefix", hash_prefix.clone()),
             ("artifacts", PyTuple::new(py, artifacts)?.into_any()),
         ],
     )

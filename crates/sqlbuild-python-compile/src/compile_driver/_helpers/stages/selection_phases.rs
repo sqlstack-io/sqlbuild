@@ -6,8 +6,9 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyFrozenSet;
 
-use crate::compile_driver::_helpers::stages::assembly::assemble_project;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
+use crate::compile_driver::_helpers::stages::assembly::{AssemblyRequest, assemble_project};
+use pyo3::types::PyBool;
+use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
@@ -69,18 +70,15 @@ pub(crate) fn resolve_analysis_model_names<'py>(
     }
     let structural_project: Bound<'py, PyAny> = assemble_project(
         py,
-        Some(keywords(
-            py,
-            &[
-                ("inputs", compile_inputs.clone()),
-                ("inference_profile", inference_profile.clone()),
-                (
-                    "skip_column_inference",
-                    pyo3::types::PyBool::new(py, true).to_owned().into_any(),
-                ),
-                ("analysis_model_names", PyFrozenSet::empty(py)?.into_any()),
-            ],
-        )?),
+        AssemblyRequest {
+            inputs: compile_inputs.clone().unbind(),
+            inference_profile: inference_profile.clone().unbind(),
+            skip_column_inference: PyBool::new(py, true).to_owned().into_any().unbind(),
+            column_lineage_mode: enum_member(py, RecordId::ColumnLineageMode, "FAST")?.unbind(),
+            analysis_cache_dir: py.None(),
+            analysis_model_names: PyFrozenSet::empty(py)?.into_any().unbind(),
+            stop: None,
+        },
     )?;
     let scope = analysis_scope(&planner_scopes(&structural_project, selection)?)?;
     Ok(PyFrozenSet::new(py, scope.models.keys())?.into_any())

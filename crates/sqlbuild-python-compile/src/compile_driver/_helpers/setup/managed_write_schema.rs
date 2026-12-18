@@ -30,10 +30,9 @@ pub(crate) fn managed_write_schema(
         Some(value) => {
             message.push_str(&ignored_connection_note("schema", value));
             Some(project_setting_help(
-                py,
                 (DEFAULTS_HELP_PURPOSE, DEFAULTS_SECTION),
                 ("schema", value),
-            )?)
+            ))
         }
         None => None,
     };

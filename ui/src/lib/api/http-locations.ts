@@ -133,7 +133,7 @@ export function toLocationSummary(
 	return {
 		id: location.id,
 		name: location.name,
-		target: location.target,
+		target: { ...location.target, connectionSummary: connectionSummaryOf(published) },
 		...known,
 		brokenDeployPolicy: null,
 		failedDeploy: null,
@@ -187,7 +187,7 @@ export function toLocationDetail(location: Location, read: Wire['PersonLocationH
 		poolCapWarnings: poolCapWarningsOf(observations),
 		missingSecrets: missingSecretsOf(observations),
 		instances: instancesOf(observations, now),
-		target: location.target,
+		target: { ...location.target, connectionSummary: connectionSummaryOf(published) },
 		snapshot: snapshotOf(published),
 		warehouseConnection: null,
 		warehouses: details?.warehouses ?? [],
@@ -260,6 +260,13 @@ export function connectionDetailsOf(published: Wire['PublishedSnapshot'] | null)
 				names: c.names ?? {}
 			}
 		: null;
+}
+
+/** Where the published connection points, such as `ANALYTICS on acme-eu`: its database on its account or host, whichever it names. */
+function connectionSummaryOf(published: Wire['PublishedSnapshot'] | null): string | null {
+	const c = published?.connection;
+	const where = c?.account ?? c?.host ?? null;
+	return c?.database && where ? `${c.database} on ${where}` : (c?.database ?? where);
 }
 
 /** One effective warehouse as the server sends it. */

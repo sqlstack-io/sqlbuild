@@ -3,7 +3,6 @@
 use std::sync::Arc;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyRef, PyResult, Python};
-use pyo3::pyfunction;
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyList, PyString, PyTuple};
 use sqlbuild_analysis::semantic_checks::main::resource_sql_diagnostics::resource_sql_diagnostics;
 use sqlbuild_analysis::semantic_checks::models::{
@@ -40,7 +39,6 @@ struct DiagnosticClasses<'py> {
 }
 
 /// Bind the project's audit, SQL test and SQL hook bodies on `catalog` against `shapes`.
-#[pyfunction]
 pub(crate) fn resource_sql_diagnostics_of<'py>(
     catalog: PyRef<'_, ProjectCatalog>,
     project: &Bound<'py, PyAny>,

@@ -1,28 +1,31 @@
 //! Best-effort delayed cost refresh of one pending or partial persisted run.
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods};
-use pyo3::{IntoPyObject, pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
+use pyo3::{IntoPyObject, pyfunction};
 use sqlbuild_core::cost_command::constants::{
     HISTORY_SELECTOR, LATEST_SELECTOR, REFRESHABLE_STATUSES,
 };
 use sqlbuild_core::cost_command::main::accepts_cost_refresh::accepts_cost_refresh;
 use sqlbuild_core::cost_command::models::CostCoverage;
 use sqlbuild_host::entries::models::ExecutorHost;
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 
-use crate::bindings::_helpers::command_runtime::connection::resolve_project_connection_config;
+use crate::bindings::_helpers::command_runtime::connection::project_connection_config;
 use crate::bindings::_helpers::cost_report::functions::read_cost_run;
 use crate::bindings::_helpers::cost_report::functions::resolve_cost_run;
 use crate::bindings::_helpers::cost_report::functions::write_cost_run;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::main::fields::replaced_keywords::replaced_keywords;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::compile_attachment::main::build_effective_target_config::build_effective_target_config;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::cost_context::main::cost_aware::cost_aware;
@@ -116,10 +119,8 @@ fn refresh(py: Python<'_>, request: &Bound<'_, PyAny>) -> PyResult<()> {
         return Ok(());
     }
     let target_name: Bound<'_, PyAny> = native_field(&record, "target_name")?;
-    let discovered: Bound<'_, PyAny> = discover_project_inputs(
-        py,
-        Some(keywords(py, &[("project_dir", project_dir.clone())])?),
-    )?;
+    let discovered: Bound<'_, PyAny> =
+        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir)?)?;
     let target_config: Bound<'_, PyAny> = build_effective_target_config(
         &discovered.clone(),
         Some(target_name.clone()).filter(|value| !value.is_none()),
@@ -140,16 +141,11 @@ fn refresh(py: Python<'_>, request: &Bound<'_, PyAny>) -> PyResult<()> {
     {
         return Ok(());
     }
-    let connection_config: Bound<'_, PyAny> = resolve_project_connection_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered),
-                ("project_dir", project_dir.clone()),
-                ("selected_target", target_name),
-            ],
-        )?),
+    let connection_config: Bound<'_, PyAny> = project_connection_config(
+        &discovered,
+        (&project_dir, &target_name),
+        (&py.None().into_bound(py), true),
+        ConnectionRole::Writer,
     )?;
     let run_id: Bound<'_, PyAny> = native_field(&record, "run_id")?;
     let ledger: Bound<'_, PyAny> = project_dir
@@ -195,6 +191,9 @@ pub(crate) fn refresh_pending_cost_run(py: Python<'_>, request: &Bound<'_, PyAny
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(refresh_pending_cost_run, module)?)?;
+    add_functions(
+        module,
+        [wrap_pyfunction!(refresh_pending_cost_run, module)?],
+    )?;
     Ok(())
 }

@@ -1,4 +1,5 @@
 pub(in crate::scheduler) mod _acquire_lease;
+pub(in crate::scheduler) mod _drain_due;
 pub(in crate::scheduler) mod _evaluate_trigger;
 pub(in crate::scheduler) mod _next_cron_time;
 pub(in crate::scheduler) mod _plan_ticks;

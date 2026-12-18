@@ -44,7 +44,6 @@ use crate::rules::_helpers::sql::sql_rules::run_planned_sql_rules;
 use crate::rules::constants::RULES_MEMO_REUSES;
 use crate::rules::constants::TYPE_PROOF_RULE_CODES;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::cache::main::current_code_identity::current_code_identity;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
@@ -243,31 +242,46 @@ fn dialect_argument(arguments: &KeywordArguments<'_>) -> PyResult<String> {
     Ok(GENERIC_DIALECT.to_owned())
 }
 
-/// Evaluate independent rule phases concurrently, then finalize their combined findings.
-#[pyfunction]
-#[pyo3(signature = (**options))]
-pub(crate) fn evaluate_rules<'py>(
+/// The rules run named by `run_rules`' keyword `options`.
+pub(crate) fn evaluate_rules_keywords<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let arguments: KeywordArguments<'py> =
         KeywordArguments::read(py, "evaluate_rules", options, EVALUATE_RULES_OPTIONS)?;
-    let graph: Bound<'py, PyAny> = arguments.value("graph")?;
-    let dialect: Bound<'py, PyAny> = arguments.value("dialect")?;
+    evaluate_rules(
+        (
+            arguments.value("graph")?,
+            arguments.value("config")?,
+            arguments.value("project_dir")?,
+        ),
+        (
+            arguments.value("discovered_inputs")?,
+            arguments.value("early_lint")?,
+        ),
+        (
+            arguments.value("selected_keys")?,
+            arguments.value("dialect")?,
+            arguments.value_or_false("no_sql_analysis")?.is_truthy()?,
+        ),
+    )
+}
+
+/// Evaluate independent rule phases concurrently, then finalize their combined findings.
+pub(crate) fn evaluate_rules<'py>(
+    (graph, config, project_dir): (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (discovered_inputs, early_lint): (Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (selected_keys, dialect, no_sql_analysis): (Bound<'py, PyAny>, Bound<'py, PyAny>, bool),
+) -> PyResult<Bound<'py, PyAny>> {
+    let py: Python<'py> = graph.py();
+    let graph: Bound<'py, PyAny> = graph.clone();
+    let dialect: Bound<'py, PyAny> = dialect.clone();
     let graph_project: Bound<'py, PyAny> = field(&graph, "project")?;
-    let plan: Bound<'py, PyAny> = plan_rule_run(Some(&keywords(
-        py,
-        &[
-            ("graph", graph.clone()),
-            ("config", arguments.value("config")?),
-            ("project_dir", arguments.value("project_dir")?),
-            ("selected_keys", arguments.value("selected_keys")?),
-            (
-                "no_sql_analysis",
-                arguments.value_or_false("no_sql_analysis")?,
-            ),
-        ],
-    )?))?;
+    let plan: Bound<'py, PyAny> = plan_rule_run(
+        (&graph, &config, &project_dir),
+        &selected_keys,
+        no_sql_analysis,
+    )?;
     let whole_codes: Vec<String> = whole_project_codes(&plan)?;
     let selection: bool = !field(&plan, "model_paths")?.is_none();
     let run: NativeRun<'py> = NativeRun {
@@ -331,16 +345,8 @@ pub(crate) fn evaluate_rules<'py>(
             })
         })?)
     };
-    let sql_result: PyResult<Bound<'py, PyAny>> = run_planned_sql_rules(Some(&keywords(
-        py,
-        &[
-            ("plan", plan.clone()),
-            ("graph", graph),
-            ("discovered_inputs", arguments.value("discovered_inputs")?),
-            ("dialect", dialect),
-            ("early_lint", arguments.value("early_lint")?),
-        ],
-    )?));
+    let sql_result: PyResult<Bound<'py, PyAny>> =
+        run_planned_sql_rules((&plan, &graph), (&discovered_inputs, &dialect, &early_lint));
     cancel_on_interrupt(py, &sql_result, &run.cancel);
     let result: PyResult<Bound<'py, PyAny>> = match native_thread {
         Some(native_thread) => joined(py, native_thread, &run.cancel),
@@ -585,45 +591,45 @@ fn native_request<'py>(
             ],
         )?,
     };
-    let request: Bound<'py, NativeRulesRequest> = Bound::new(
-        py,
-        build_rules_request(Some(&request_options(run, &payloads)?))?,
-    )?;
+    let (core, extras, flags) = request_options(run, &payloads)?;
+    let request: Bound<'py, NativeRulesRequest> =
+        Bound::new(py, build_rules_request(core, extras, flags)?)?;
     Ok((payloads, request))
 }
 
-/// The `build_rules_request` options of one native evaluation with its custom-rule payloads.
+/// The `build_rules_request` inputs of one native evaluation with its custom-rule payloads.
 fn request_options<'py>(
     run: &NativeRun<'py>,
     payloads: &Bound<'py, PyAny>,
-) -> PyResult<Bound<'py, PyDict>> {
+) -> PyResult<RequestOptions<'py>> {
     let py: Python<'py> = run.project.py();
     let mut include_type_proof: bool = false;
     for code in TYPE_PROOF_RULE_CODES {
         include_type_proof = include_type_proof || rule_selected(&run.config, code)?;
     }
-    let options: Bound<'py, PyDict> = keywords(
-        py,
-        &[
-            ("project", run.project.clone()),
-            ("config", run.config.clone()),
-            ("project_dir", run.project_dir.clone()),
-            ("dialect", run.dialect.clone().into_bound_py_any(py)?),
-            (
-                "initial_findings",
-                run.initial_findings
-                    .clone()
-                    .unwrap_or_else(|| PyTuple::empty(py).into_any()),
-            ),
-            ("custom_payloads", payloads.clone()),
-            (
-                "include_type_proof",
-                include_type_proof.into_bound_py_any(py)?,
-            ),
-        ],
-    )?;
-    Ok(options)
+    Ok((
+        (
+            run.project.clone(),
+            run.config.clone(),
+            run.project_dir.clone(),
+        ),
+        (
+            run.dialect.clone().into_bound_py_any(py)?,
+            payloads.clone(),
+            run.initial_findings
+                .clone()
+                .unwrap_or_else(|| PyTuple::empty(py).into_any()),
+        ),
+        (None, include_type_proof),
+    ))
 }
+
+/// The project, config and directory; the dialect, custom-rule payloads and initial findings; and the cache directory and type-proof flag of one rules request.
+type RequestOptions<'py> = (
+    (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (Option<String>, bool),
+);
 
 /// The request `evaluate_rules` would build for `plan`, reading model facts from `facts`.
 pub(crate) fn speculative_rules_request<'py>(
@@ -641,10 +647,8 @@ pub(crate) fn speculative_rules_request<'py>(
         initial_findings: None,
         cancel: HostCancel::default(),
     };
-    rules_request_over(
-        &request_options(&run, &field(plan, "custom_payloads")?)?,
-        facts,
-    )
+    let (core, extras, flags) = request_options(&run, &field(plan, "custom_payloads")?)?;
+    rules_request_over(core, extras, flags, facts)
 }
 
 /// Start the selected custom rules on their thread after digesting installed code here.
