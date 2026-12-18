@@ -235,10 +235,9 @@ impl WriterHolder {
         if Self::over_budget(locked.elapsed(), statements)
             && (cfg!(test) || std::env::var("SQLBUILD_WRITER_CUTOFF").as_deref() == Ok("1"))
         {
-            return Err(ControlError::Invalid(format!(
-                "writer budget exceeded while performing {}",
-                self.operation_name()
-            )));
+            return Err(ControlError::WriterBudgetExceeded(
+                self.operation_name().to_owned(),
+            ));
         }
         Ok(())
     }

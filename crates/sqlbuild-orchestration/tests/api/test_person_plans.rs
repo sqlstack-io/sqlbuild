@@ -1056,6 +1056,19 @@ fn given_a_plan_whose_location_stops_reporting_when_read_then_it_fails_at_its_li
             )),
         },
         StalledPlanTestCase {
+            description: "PostgreSQL, a check-in cannot revive an unclaimed plan already shown as failed",
+            backend: Backend::Postgres,
+            claimed: false,
+            progress_until: None,
+            check_ins_until: Some(0),
+            pending_at: 85,
+            expected_step: Some("Waiting for the location to take it"),
+            expected_failure: Some((
+                95,
+                "No sqb location serve has checked in for over 90 seconds, so nothing took this plan; start it and plan again.",
+            )),
+        },
+        StalledPlanTestCase {
             description: "SQLite, healthy progress and 30-second check-ins never fail",
             backend: Backend::Sqlite,
             claimed: true,

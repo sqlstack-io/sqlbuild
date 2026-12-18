@@ -23,12 +23,10 @@ pub async fn report_location_health(
 ) -> Result<bool, ControlError> {
     reported_generation(report)?;
     check_rule_findings(report)?;
-    let transaction = begin(store, TransactionMode::Write).await?;
     if matches!(report.health, LocationHealth::Heartbeat {}) {
-        let (transaction, applied) = location_heartbeat(transaction, location_id, report).await?;
-        commit(transaction).await?;
-        return Ok(applied);
+        return location_heartbeat(store, location_id, report).await;
     }
+    let transaction = begin(store, TransactionMode::Write).await?;
     let event = health_event(location_id, report, transaction.now);
     let (transaction, previous) = query(
         transaction,

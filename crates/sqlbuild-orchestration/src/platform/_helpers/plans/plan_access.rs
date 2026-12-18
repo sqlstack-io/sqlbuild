@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::credentials::models::{Action, AuditContext, DefaultRole};
+use crate::platform::_helpers::location::work_stall::fence_stall;
 use crate::platform::_helpers::plans::plan_members::plans_mut;
 use crate::platform::constants::PLAN_READ_RECORD_SECONDS;
 use crate::platform::main::work::_read_target_work::read_target_work;
@@ -32,7 +33,7 @@ pub(crate) async fn read_person_plan_with_sql(
         DefaultRole::None,
     )
     .await?;
-    let (transaction, record) =
+    let (transaction, record, stalled) =
         read_target_work(transaction, (location_id, target, request_id)).await?;
     let Some(mut record) = record.filter(|record| {
         record.requested_by == context.actor
@@ -55,7 +56,12 @@ pub(crate) async fn read_person_plan_with_sql(
     )
     .await?;
     commit(transaction).await?;
-    if !due.is_empty() {
+    if stalled {
+        let Some(current) = fence_stall(store, (location_id, target, request_id)).await? else {
+            return Ok(None);
+        };
+        record = current;
+    } else if !due.is_empty() {
         drop(record_plan_read(store, request_id).await);
     }
     if !sql {

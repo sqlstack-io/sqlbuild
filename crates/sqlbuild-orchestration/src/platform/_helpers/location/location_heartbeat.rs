@@ -1,19 +1,33 @@
-//! A heartbeat replaces one instance's liveness, never appending an execution fact; a new one reaches the pages people watch, after failing work its target's silence stalled.
+//! Heartbeats refresh one instance and notify its observers. Polls and the watchdog own stalled work.
 
 use serde_json::json;
+use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
-use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::models::LocationHealthReport;
 use crate::store::errors::ControlError;
+use crate::store::main::begin::begin;
+use crate::store::main::commit::commit;
 use crate::store::main::query::query;
-use crate::store::models::{Change, ControlTransaction, Parameter};
+use crate::store::models::{
+    Change, ChangeMessage, ChangeTopic, ControlStore, Parameter, TransactionMode,
+};
 
 pub(crate) async fn location_heartbeat(
-    transaction: ControlTransaction,
+    store: &ControlStore,
     location_id: Uuid,
     report: &LocationHealthReport,
-) -> Result<(ControlTransaction, bool), ControlError> {
+) -> Result<bool, ControlError> {
+    let mode = match store {
+        ControlStore::Postgres(pool) => {
+            if refresh(pool, location_id, report).await? {
+                return Ok(true);
+            }
+            TransactionMode::Read
+        }
+        ControlStore::Sqlite(_) => TransactionMode::Write,
+    };
+    let transaction = begin(store, mode).await?;
     let (transaction, rows) = query(transaction,
         "SELECT instance.location_id AS instance_location, instance.health_json AS report \
          FROM sqb_locations location LEFT JOIN sqb_location_instances instance ON instance.instance_id=$1 \
@@ -33,7 +47,8 @@ pub(crate) async fn location_heartbeat(
             ));
         }
         if previous == *report {
-            return Ok((transaction, false));
+            commit(transaction).await?;
+            return Ok(false);
         }
         if previous.event_id == report.event_id {
             return Err(ControlError::Invalid(
@@ -41,8 +56,10 @@ pub(crate) async fn location_heartbeat(
             ));
         }
     }
-    let (transaction, _) =
-        fail_stalled_work(transaction, Some((location_id, &report.target))).await?;
+    if mode == TransactionMode::Read {
+        commit(transaction).await?;
+        return Ok(false);
+    }
     let now = transaction.now;
     let (mut transaction, _) = query(transaction,
         "INSERT INTO sqb_location_instances (instance_id, location_id, target, last_seen_at, health_json) \
@@ -52,5 +69,32 @@ pub(crate) async fn location_heartbeat(
     transaction
         .changes
         .insert(Change::LocationHealth(location_id, report.target.clone()));
-    Ok((transaction, true))
+    commit(transaction).await?;
+    Ok(true)
+}
+
+async fn refresh(
+    pool: &sqlx_postgres::PgPool,
+    location_id: Uuid,
+    report: &LocationHealthReport,
+) -> Result<bool, ControlError> {
+    #[cfg(test)]
+    let now = crate::store::tests::clock_helpers::database_clock();
+    #[cfg(not(test))]
+    let now: Option<chrono::DateTime<chrono::Utc>> = None;
+    let message = ChangeMessage::Changed {
+        location_id,
+        target_hash: sha256_hex(report.target.as_bytes()),
+        topic: ChangeTopic::LocationHealth,
+    };
+    let (notified,): (i64,) = sqlx_core::query_as::query_as(
+        "WITH active AS (SELECT location_id FROM sqb_locations WHERE location_id=$2 AND archived_at IS NULL FOR SHARE), \
+         refreshed AS (INSERT INTO sqb_location_instances AS i (instance_id, location_id, target, last_seen_at, health_json) \
+         SELECT $1, location_id, $3, COALESCE($4, statement_timestamp()), $5 FROM active \
+         ON CONFLICT (instance_id) DO UPDATE SET last_seen_at=GREATEST(i.last_seen_at, excluded.last_seen_at), health_json=excluded.health_json \
+         WHERE i.location_id=excluded.location_id AND i.target=excluded.target \
+         AND i.health_json->>'event_id' <> excluded.health_json->>'event_id' RETURNING instance_id) \
+         SELECT COUNT(pg_notify('sqb_changes_' || md5(current_schema()), $6)) FROM refreshed",
+    ).bind(report.session_id).bind(location_id).bind(&report.target).bind(now).bind(json!(report)).bind(json!(message).to_string()).fetch_one(pool).await?;
+    Ok(notified != 0)
 }

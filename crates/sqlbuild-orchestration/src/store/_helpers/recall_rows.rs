@@ -417,17 +417,40 @@ pub(crate) async fn append_worker_records(
     for (index, row) in rows.iter().enumerate() {
         tables.entry(row.table).or_default().push(index);
     }
+    let batched =
+        transaction.is_postgres() && !rows.is_empty() && rows.len() <= WORKER_ROWS_PER_INSERT;
+    let mut matches_by_position: BTreeMap<usize, Row> = BTreeMap::new();
+    if batched {
+        let matches;
+        (transaction, matches) = insert_and_lookup(transaction, rows, &tables).await?;
+        for found in matches {
+            let index = serde_json::from_value::<usize>(found["idx"].clone())
+                .map_err(|error| ControlError::Invalid(error.to_string()))?;
+            matches_by_position.insert(index, found);
+        }
+    }
     let mut outcomes: BTreeMap<usize, RecallAppendOutcome> = BTreeMap::new();
     for (table, positions) in tables {
         let matches;
-        (transaction, matches) = lookup(transaction, table, (rows, &positions)).await?;
+        if batched {
+            matches = positions
+                .iter()
+                .map(|index| {
+                    matches_by_position
+                        .remove(index)
+                        .ok_or_else(|| ControlError::Schema("missing Recall batch position".into()))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+        } else {
+            (transaction, matches) = lookup(transaction, table, (rows, &positions)).await?;
+        }
         let mut fresh: Vec<&RecallRow> = Vec::new();
         for (position, found) in positions.into_iter().zip(matches) {
             let first = serde_json::from_value::<usize>(found["first_idx"].clone())
                 .map_err(|error| ControlError::Invalid(error.to_string()))?;
             let existing = found["content_hash"].as_str();
             let inserted = existing.is_none() && position == first;
-            if inserted {
+            if inserted && !batched {
                 fresh.push(&rows[position]);
             }
             let conflict = existing
@@ -460,6 +483,57 @@ pub(crate) async fn append_worker_records(
     let evidence: Vec<_> = conflicts.iter().collect();
     transaction = insert_rows(transaction, Table::Conflicts, &evidence).await?;
     Ok((transaction, outcomes.into_values().collect()))
+}
+
+/// PostgreSQL returns pre-insert key matches while inserting only the first new row for each key.
+async fn insert_and_lookup(
+    transaction: ControlTransaction,
+    rows: &[RecallRow],
+    tables: &BTreeMap<Table, Vec<usize>>,
+) -> Result<(ControlTransaction, Vec<Row>), ControlError> {
+    let mut bindings = vec![Parameter::Time(transaction.now)];
+    let mut parts: Vec<String> = Vec::new();
+    let mut results: Vec<String> = Vec::new();
+    for (n, (&table, positions)) in tables.iter().enumerate() {
+        let spec = table_spec(table);
+        let stored: Vec<_> = positions
+            .iter()
+            .map(|&i| relational_row(&rows[i]))
+            .collect();
+        let columns: Vec<_> = table_columns(table)
+            .into_iter()
+            .filter(|column| column.name != INGESTED_AT_COLUMN && held_by_any(&stored, column.name))
+            .collect();
+        let names = column_names(&columns);
+        let keys = spec
+            .key
+            .iter()
+            .map(|name| sqlite_identifier(name))
+            .collect::<Vec<_>>()
+            .join(",");
+        let mut values: Vec<String> = Vec::new();
+        for (position, row) in positions.iter().zip(stored) {
+            let fields;
+            (bindings, fields) = bind(&row, &columns, bindings)?;
+            values.push(format!("({position}, {fields})"));
+        }
+        let target = spec.name;
+        let values = values.join(",");
+        parts.push(format!("incoming{n}(idx, {names}) AS (VALUES {values}), \
+            matched{n} AS (SELECT i.*, min(i.idx) OVER (PARTITION BY {keys}) AS first_idx, s.content_hash AS prior_hash \
+            FROM incoming{n} i LEFT JOIN {target} s USING ({keys})), \
+            added{n} AS (INSERT INTO {target} ({names}, {INGESTED_AT_COLUMN}) \
+            SELECT {names}, $1 FROM matched{n} WHERE idx=first_idx AND prior_hash IS NULL ORDER BY idx)"));
+        results.push(format!(
+            "SELECT idx, first_idx, prior_hash AS content_hash FROM matched{n}"
+        ));
+    }
+    query(
+        transaction,
+        &format!("WITH {} {}", parts.join(","), results.join(" UNION ALL ")),
+        bindings,
+    )
+    .await
 }
 
 async fn lookup(
