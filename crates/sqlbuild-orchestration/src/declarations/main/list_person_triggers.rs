@@ -34,20 +34,25 @@ pub async fn list_person_triggers(
         default_role,
     )
     .await?;
-    let (transaction, sql) = holds_on_nodes(
-        transaction,
-        credentials,
-        (Action::ViewSql, location_id, target),
-        current,
-    )
-    .await?;
     let (transaction, triggers) = triggers_in(transaction, (location_id, target)).await?;
     let (transaction, ticks) = latest_ticks_in(transaction, (location_id, target)).await?;
-    let (mut transaction, mut newest) =
-        match triggers.iter().any(|trigger| trigger.job_key.is_none()) {
-            true => newest_ticks_in(transaction, (location_id, target)).await?,
-            false => (transaction, BTreeMap::new()),
-        };
+    let sensors = triggers.iter().any(|trigger| trigger.job_key.is_none());
+    let (transaction, mut newest) = match sensors {
+        true => newest_ticks_in(transaction, (location_id, target)).await?,
+        false => (transaction, BTreeMap::new()),
+    };
+    let (mut transaction, sql) = match sensors {
+        true => {
+            holds_on_nodes(
+                transaction,
+                credentials,
+                (Action::ViewSql, location_id, target),
+                current,
+            )
+            .await?
+        }
+        false => (transaction, false),
+    };
     let mut failing: BTreeMap<Uuid, SensorFailing> = BTreeMap::new();
     for trigger in triggers.iter().filter(|trigger| trigger.job_key.is_none()) {
         let streak;
