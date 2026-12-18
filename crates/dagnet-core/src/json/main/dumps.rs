@@ -1,4 +1,4 @@
-//! Serialize JSON exactly as SQLBuild's Python serializers do.
+//! Serialize JSON exactly as Python's `json.dumps` and `orjson` serializers do.
 
 use crate::json::errors::JsonEmitError;
 use crate::json::models::{JsonDialect, JsonValue};

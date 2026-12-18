@@ -1,4 +1,4 @@
-//! One selector token as `sqb` parses it: its kind, value, `+` expansion and `a~b` paths, or the S-code it is refused with.
+//! One parsed selector token: its kind, value, `+` expansion and `a~b` paths, or the S-code it is refused with.
 
 pub(crate) mod _helpers;
 pub mod constants;

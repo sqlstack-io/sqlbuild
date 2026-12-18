@@ -1,6 +1,6 @@
 //! Where a selection's tokens sit in its text.
 
-/// Each whitespace-separated token of `text` with its byte range, as `sqb` splits a selection.
+/// Each whitespace-separated token of `text` with its byte range, as a selection is split.
 pub fn token_spans(text: &str) -> Vec<(usize, usize, &str)> {
     let mut spans: Vec<(usize, usize, &str)> = Vec::new();
     let mut start: Option<usize> = None;

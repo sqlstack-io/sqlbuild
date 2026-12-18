@@ -235,7 +235,7 @@ note = "Documented observability API used throughout the executor: lifecycle emi
 [[stays]]
 path = "runtime/execution_history/__init__.py"
 rule = 3
-note = "Package marker of the public execution history shapes below; storage, projection and validation are native (sqlbuild-state execution_history)."
+note = "Package marker of the public execution history shapes below; storage, projection and validation are native (dagnet-history execution_history)."
 
 [[stays]]
 path = "runtime/execution_history/models.py"

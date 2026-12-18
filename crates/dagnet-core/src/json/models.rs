@@ -43,7 +43,7 @@ pub struct StdlibJsonOptions {
     pub allow_nan: bool,
 }
 
-/// The `orjson` options SQLBuild uses; every other option is off.
+/// The supported `orjson` options; every other option is off.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OrjsonOptions {
     /// `orjson.OPT_INDENT_2`.

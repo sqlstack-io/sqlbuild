@@ -28,7 +28,7 @@ pub const SKIPPED_KIND: &str = "skipped";
 /// The selector kinds that name a past run.
 pub const RUN_SELECTOR_KINDS: [&str; 3] = [RUN_KIND, FAILED_KIND, SKIPPED_KIND];
 pub const NODE_KIND_KIND: &str = "kind";
-/// Selector kinds Python parses but `sqb compile` cannot map to a compiled resource.
+/// Selector kinds Python parses but a compile cannot map to a compiled resource.
 pub const UNMAPPED_KINDS: [&str; 3] = ["asset", "loader", "check"];
 /// Every kind a token may name before `:`.
 pub const SELECTOR_KINDS: [&str; 17] = [
