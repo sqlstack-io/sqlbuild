@@ -71,6 +71,12 @@ test("a job's rerun shows on its row within seconds of each step, whether it fai
 	await expect(label.getByRole('link', { name: 'previous: failed' })).toHaveAttribute('href', new RegExp(`/runs/${first.run_id}$`));
 	await expect(page.getByTestId('rerun-menu'), 'Rerun offers the job again').toHaveText('Rerun failed', { timeout: BEHIND });
 
+	// Once the rerun has failed, stage_job's latest attempt runs and ends blocked again. The fix is published only after
+	// that: an attempt pinned to version 1 that starts while version 2 publishes finds the edited loader and can't run.
+	await server.until('stage_job to end again', async () =>
+		(await attempts(groupRunId, 'stage_job')).every((m) => !['queued', 'launched', 'running', 'unresponsive'].includes(m.status)),
+	);
+
 	// Fixed and published, the next rerun succeeds; the row follows it while the group is still held open.
 	server.edit('python/nodes/raw_payments/loader.py', 'BROKEN = True', 'BROKEN = False');
 	await server.until('version 2 to publish', async () => (await server.generation()) === 2);
