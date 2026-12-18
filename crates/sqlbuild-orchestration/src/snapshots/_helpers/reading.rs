@@ -43,7 +43,7 @@ pub(crate) fn read_nodes(rows: Vec<Row>) -> Result<BTreeMap<String, SnapshotNode
     read_bodies(rows, "node_key")
 }
 
-fn read_bodies<T: DeserializeOwned>(
+pub(crate) fn read_bodies<T: DeserializeOwned>(
     rows: Vec<Row>,
     key: &str,
 ) -> Result<BTreeMap<String, T>, ControlError> {
@@ -74,8 +74,4 @@ pub(crate) fn attach_sources(
         }
     }
     Ok(nodes)
-}
-
-pub(crate) fn read_documents(rows: Vec<Row>) -> Result<BTreeMap<String, Value>, ControlError> {
-    read_bodies(rows, "kind")
 }

@@ -6,12 +6,12 @@ use std::num::NonZeroU32;
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::declarations::main::frozen_definitions::frozen_definitions;
+use crate::declarations::models::Definitions;
 use crate::runs::_helpers::groups::admission::{
     admission_limits, admitted, earlier_waiter_blocks, limit_waiters,
 };
 use crate::runs::_helpers::groups::context::{
-    load_parent, member_page, member_states, page_context, with_members,
+    advance_rows, member_page, page_context, with_members,
 };
 use crate::runs::_helpers::groups::decisions::{
     GroupStep, cancelled_after_failure, cancelled_members, group_finished, group_node_results,
@@ -31,6 +31,7 @@ use crate::runs::models::{
     RunKind, RunNodeRecord, RunRecord, RunStatus,
 };
 use crate::runs::types::MemberSkip;
+use crate::snapshots::main::reads::decode_documents::decode_documents;
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
@@ -78,8 +79,8 @@ pub(crate) async fn advance_group(
     limits: &BTreeMap<String, NonZeroU32>,
     eligible: Option<&BTreeSet<(Uuid, String)>>,
 ) -> Result<(ControlTransaction, Option<Uuid>), ControlError> {
-    let (mut transaction, parent) = load_parent(transaction, parent_id, true).await?;
-    let Some(parent) = parent else {
+    let (mut transaction, mut rows) = advance_rows(transaction, parent_id).await?;
+    let Some(first) = rows.first() else {
         let (transaction, rows) = query(
             transaction,
             "SELECT run_id FROM sqb_runs WHERE run_id=$1 AND kind='group'",
@@ -94,16 +95,16 @@ pub(crate) async fn advance_group(
         ));
         return Ok((transaction, None));
     };
+    let settled = first["settled"].as_i64() == Some(1);
+    let unsuccessful = first["unsuccessful"].as_i64() == Some(1);
+    let parent = decode_row(first.clone())?;
     let step = group_step(&parent, transaction.now);
     if step == GroupStep::Ended {
         return Ok((transaction, None));
     }
-    let mut frozen;
-    (transaction, frozen) =
-        frozen_definitions(transaction, [parent.request_json.snapshot_id]).await?;
-    let definitions = frozen.take(parent.request_json.snapshot_id)?;
-    let (settled, unsuccessful);
-    (transaction, (settled, unsuccessful)) = member_states(transaction, parent_id).await?;
+    rows.retain(|row| !row["kind"].is_null());
+    let documents = tokio::task::spawn_blocking(move || decode_documents(rows)).await??;
+    let definitions = Definitions::frozen(parent.request_json.snapshot_id, &documents)?;
     if settled && (step != GroupStep::Start || after == Some(parent_id)) {
         let (transaction, group) = with_members(transaction, (parent, definitions)).await?;
         return Ok((finish_group(transaction, &group, origin).await?, None));

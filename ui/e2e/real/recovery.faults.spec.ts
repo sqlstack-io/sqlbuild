@@ -393,6 +393,34 @@ async function finishAfterFault(finish: (server: RealServer, group: string) => P
 	}
 }
 
+test('a maintenance writer cutoff rolls back and retries while workers keep reporting', async () => {
+	await finishAfterFault(async (server, group) => {
+		const worker = (await server.members(group)).find(m => m.job_key === 'hold_job')!;
+		const lease = server.lease();
+		server.query(`CREATE SEQUENCE heartbeat_attempt;
+			CREATE TABLE committed_heartbeats (attempt bigint);
+			CREATE FUNCTION slow_heartbeat() RETURNS trigger LANGUAGE plpgsql AS $$
+			DECLARE attempt bigint := nextval('heartbeat_attempt');
+			BEGIN
+				INSERT INTO committed_heartbeats VALUES (attempt);
+				IF attempt = 1 THEN PERFORM pg_sleep(2.2); END IF;
+				RETURN NEW;
+			END $$;
+			CREATE TRIGGER slow_heartbeat BEFORE INSERT ON recall_events
+			FOR EACH ROW WHEN (NEW.event_type = 'platform_heartbeat') EXECUTE FUNCTION slow_heartbeat()`);
+		await server.until('the health scan to roll back', async () => server.tail(400).includes('writer_budget_retry work=maintenance/health_scan'), 60_000);
+		expect(server.query('SELECT count(*) FROM committed_heartbeats').trim()).toBe('0');
+		const since = server.query('SELECT now()').trim();
+		await server.until('fresh location and worker reports during backoff', async () => server.query(`SELECT
+			EXISTS (SELECT FROM sqb_location_instances WHERE last_seen_at > '${since}')
+			AND EXISTS (SELECT FROM sqb_runs WHERE run_id = '${worker.run_id}' AND last_heartbeat_at > '${since}')`).trim() === 't', 45_000);
+		await server.until('the next maintenance pass to commit', async () => server.query('SELECT min(attempt) FROM committed_heartbeats').trim() === '2', 60_000);
+		expect(server.lease()).toEqual(lease);
+		server.release();
+		await finished(server, group, 'success');
+	});
+});
+
 test('a group locked past lease expiry finishes once under the same scheduler', async () => {
 	await finishAfterFault(async (server, group) => {
 		const lease = server.lease();
