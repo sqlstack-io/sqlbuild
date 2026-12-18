@@ -234,6 +234,7 @@ jobs:
             case "${path}" in
               crates/sqlbuild-orchestration/*|crates/sqlbuild-process-ownership/*|crates/sqlbuild-cli/*|Cargo.toml|Cargo.lock|.github/workflows/verify.yml)
                 recovery=true
+                ui_faults=true
                 ;;
             esac
             case "${path}" in
@@ -1651,7 +1652,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [faults, memory]
+        scenario: [faults, recovery, memory]
     timeout-minutes: ${{ matrix.scenario == 'memory' && github.event_name == 'schedule' && 130 || 20 }}
     steps:
       - uses: actions/checkout@v4
@@ -1691,6 +1692,13 @@ jobs:
         env:
           SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=faults --reporter=line
+      - name: Interrupt live transactions, workers and retries
+        if: matrix.scenario == 'recovery'
+        working-directory: ui
+        env:
+          SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          REPEATS: ${{ github.event_name == 'schedule' && 3 || 1 }}
+        run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=recovery --repeat-each="$REPEATS" --reporter=line
       - name: Run two builds on a 10K-model project under 3 GiB without swap
         if: matrix.scenario == 'memory'
         working-directory: ui
