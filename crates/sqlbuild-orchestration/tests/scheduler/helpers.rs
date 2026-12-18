@@ -8,7 +8,7 @@ use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::models::SchedulerLease;
 use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
+use crate::store::main::{begin::begin, migrate_store::migrate_store};
 use crate::store::models::ControlStore;
 use crate::store::models::TransactionMode;
 use futures_util::{StreamExt, stream};
@@ -641,7 +641,6 @@ pub(crate) async fn renewals_while_writer_held(
 /// A scheduler on `backend` renewing its lease while another session holds the lease row, as a standby's takeover attempt does until its transaction ends: whether that renewal fails as an outage the scheduler waits out rather than one that stops the server, and whether the next renewal succeeds once the row is free; `None` without the backend.
 pub(crate) async fn renewal_while_lease_row_held(backend: Backend) -> Option<(bool, bool)> {
     use crate::health::main::control_outage::control_outage;
-    use crate::store::main::query::query;
     let test_store = open_test_store(backend).await?;
     let store = &test_store.store;
     migrate_store(store).await.expect("migrate");
@@ -649,20 +648,21 @@ pub(crate) async fn renewal_while_lease_row_held(backend: Backend) -> Option<(bo
         .await
         .expect("elect")
         .expect("leader");
-    let (holder, _) = query(
-        begin(store, TransactionMode::Write)
-            .await
-            .expect("another session begins"),
+    let ControlStore::Postgres(pool) = store else {
+        unreachable!()
+    };
+    let mut holder = pool.begin().await.expect("another session begins");
+    sqlx_core::query::query(
         "SELECT holder FROM sqb_scheduler_lease WHERE name='scheduler' FOR UPDATE",
-        vec![],
     )
+    .execute(&mut *holder)
     .await
     .expect("another session holds the lease row");
     let outage = renew_lease(store, &lease)
         .await
         .err()
         .is_some_and(|error| control_outage(&error));
-    commit(holder).await.expect("the other session commits");
+    holder.commit().await.expect("the other session commits");
     let renewed = renew_lease(store, &lease).await.is_ok();
     close_test_store(test_store).await;
     Some((outage, renewed))
