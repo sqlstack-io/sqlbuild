@@ -1162,8 +1162,11 @@ def outage_during_the_build(
 def snapshot_api(
     directory: Path, *, server_arguments: tuple[str, ...] = (), database_url: str | None = None
 ) -> Iterator[SnapshotApi]:
-    """Only this fixture seeds the control database; the code location uses HTTP exclusively."""
-    directory.mkdir(parents=True)
+    """Only this fixture seeds the control database; the code location uses HTTP exclusively.
+
+    `directory` may already hold a control database, with people provisioned before the server.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
     environment: dict[str, str] = _server_environment(directory, database_url)
     database: str = database_url or f"sqlite://{directory}/.sqlbuild/control.sqlite3"
     process, url = _start_server(

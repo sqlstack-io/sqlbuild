@@ -14,7 +14,7 @@ export default defineConfig({
 	// they read where cards end up, not where they pass through. The motion spec asks for motion, and the work
 	// budgets and timings run with it.
 	projects: [
-		{ name: 'layout', testIgnore: [/(perf|budgets)\.spec\.ts/, /\/real\//], use: { reducedMotion: 'reduce' } },
+		{ name: 'layout', testIgnore: [/(perf|budgets)\.spec\.ts/, /\/real\//, /\/preview-10k\//], use: { reducedMotion: 'reduce' } },
 		{ name: 'budgets', testMatch: /budgets\.spec\.ts/ },
 		{ name: 'perf', testMatch: /perf\.spec\.ts/, dependencies: ['layout'] },
 		// A real `sqb server` and location (`SQB`, default the one on PATH) behind the built UI; CI runs it
@@ -25,7 +25,10 @@ export default defineConfig({
 		{ name: 'real-timing', testMatch: /\/real\/run-timeline-rows\.spec\.ts/, use: { reducedMotion: 'reduce' } },
 		// Real outages on the same harness: minutes of waiting each, so CI runs them beside `real`, nightly and when
 		// the code they cover changes.
-		{ name: 'faults', testMatch: /\/real\/.*\.faults\.spec\.ts/, use: { reducedMotion: 'reduce' } }
+		{ name: 'faults', testMatch: /\/real\/.*\.faults\.spec\.ts/, use: { reducedMotion: 'reduce' } },
+		// The 10K-model project's `build --changed` from the Plan page's command to its rows on screen, on a real server
+		// and location (`SQB_PYTHON`): CI runs it nightly in a job of its own, as it needs the machine to itself.
+		{ name: 'preview-10k', testMatch: /\/preview-10k\/.*\.spec\.ts/, use: { reducedMotion: 'reduce' } }
 	],
 	use: {
 		baseURL: process.env.UI_URL || 'http://127.0.0.1:4175',

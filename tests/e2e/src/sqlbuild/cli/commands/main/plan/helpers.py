@@ -330,14 +330,18 @@ class ServedLocation:
 
 @contextmanager
 def served_duckshop_location(
-    directory: Path, project: Path, *, env: dict[str, str] | None = None
+    directory: Path,
+    project: Path,
+    *,
+    env: dict[str, str] | None = None,
+    server_arguments: tuple[str, ...] = ("--password-origin", "https://control.example.com"),
 ) -> Iterator[ServedLocation]:
-    """A control server and `sqb location serve` of the project, once the location has published."""
-    directory.mkdir(parents=True)
-    with snapshot_api(
-        directory / "control",
-        server_arguments=("--password-origin", "https://control.example.com"),
-    ) as api:
+    """A control server and `sqb location serve` of the project, once the location has published.
+
+    `directory/control` may already hold people the server's `server_arguments` config names.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    with snapshot_api(directory / "control", server_arguments=server_arguments) as api:
         log: Path = directory / "location.log"
         started: float = time.monotonic()
         with location_process(
@@ -362,6 +366,51 @@ def served_duckshop_location(
             publishing: ServedLocation = ServedLocation(api, control, log, process, 0.0)
             published: float = wait_for_log_count(publishing, PREVIEW_PUBLISHED, 1, 900.0)
             yield ServedLocation(api, control, log, process, published - started)
+
+
+@contextmanager
+def calibrated_duckshop_10k(root: Path) -> Iterator[tuple[Path, Path, Path]]:
+    """The generated project, a planner capture of one plan of it, and the snapshot it published."""
+    project: Path = root / "project"
+    generated: subprocess.CompletedProcess[str] = subprocess.run(
+        (sys.executable, str(DUCKSHOP_10K_GENERATOR / "generate.py"), "--out", str(project)),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=DUCKSHOP_10K_SETUP_SECONDS,
+    )
+    assert generated.returncode == 0, generated.stdout + generated.stderr
+    capture: Path = root / "capture"
+    with served_duckshop_location(
+        root / "calibration", project, env={"SQLBUILD_PLANNER_CAPTURE_DIR": str(capture)}
+    ) as served:
+        _ = timed_plan(served, [], {})
+        yield project, next(capture.glob("*plan_output.json")), served.control
+
+
+def synced_state_batches(
+    calibrated: tuple[Path, Path], written: Path, built_share: float
+) -> dict[str, list[dict[str, Any]]]:
+    """The synced copy of a warehouse that built `built_share` of the calibrated project."""
+    published, capture = calibrated
+    synced: subprocess.CompletedProcess[str] = subprocess.run(
+        (
+            sys.executable,
+            str(DUCKSHOP_10K_GENERATOR / "synced_state.py"),
+            str(published),
+            str(capture),
+            str(written),
+            "--built-share",
+            str(built_share),
+        ),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=DUCKSHOP_10K_SETUP_SECONDS,
+    )
+    assert synced.returncode == 0, synced.stdout + synced.stderr
+    batches: dict[str, list[dict[str, Any]]] = json.loads(written.read_text())
+    return batches
 
 
 def wait_for_log_count(served: ServedLocation, text: str, count: int, timeout: float) -> float:
@@ -616,3 +665,71 @@ def live_plan(project: Path, catalog: list[dict[str, Any]]) -> LivePlan:
         cursor_statements=len(warehouse.queries_of_kind("cursor_bounds")),
         warehouse_statements=len(warehouse.queries),
     )
+
+
+# ---- the synced 10K location the Plan page's timed browser guard plans ----
+
+#: The admin the UI preview signs every request in as.
+PREVIEW_PERSON: str = "previewer"
+
+
+def provision_admin(control: Path) -> str:
+    """Create the admin in a new SQLite control store under `control`; its principal ID."""
+    control.mkdir(parents=True)
+    environment: dict[str, str] = os.environ.copy()
+    environment.pop("SQLBUILD_CONTROL_DATABASE_URL", None)
+    created: subprocess.CompletedProcess[str] = subprocess.run(
+        (
+            str(Path(sys.executable).with_name("sqb")),
+            "admin",
+            "create-user",
+            PREVIEW_PERSON,
+            "--json",
+        ),
+        cwd=control,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    )
+    principal: str = json.loads(created.stdout)["principal_id"]
+    return principal
+
+
+def trusting_config(directory: Path, ui_origin: str, principal: str) -> Path:
+    """A server config that trusts the UI preview at `ui_origin` to sign in the admin."""
+    config: Path = directory / "server.toml"
+    config.write_text(
+        f'[trusted_proxy]\norigin = "{ui_origin}"\n\n'
+        f'[trusted_proxy.identities]\n{PREVIEW_PERSON} = "{principal}"\n'
+    )
+    return config
+
+
+def serve_for_plan_page(directory: Path, ui_origin: str) -> None:
+    """Serve the synced 10K location to the UI preview at `ui_origin` until stdin closes.
+
+    The browser guard runs this module: `python -m <this module> DIR ORIGIN` from the repository
+    root. It generates the project under `DIR`, syncs a warehouse that built every model with one in
+    a hundred edited since, and serves the location behind a control server that trusts the UI
+    preview to sign in one admin. Once the location is ready it prints one JSON line naming the
+    server's URL and that admin.
+    """
+    with calibrated_duckshop_10k(directory / "calibrated") as (project, capture, published):
+        batches: dict[str, list[dict[str, Any]]] = synced_state_batches(
+            (published, capture), directory / "synced_state.json", 1.0
+        )
+    served_directory: Path = directory / "served"
+    principal: str = provision_admin(served_directory / "control")
+    config: Path = trusting_config(served_directory, ui_origin, principal)
+    with served_duckshop_location(
+        served_directory, project, server_arguments=("--config", str(config))
+    ) as served:
+        mirror_synced_state(served, batches)
+        print(json.dumps({"server_url": served.api.url, "person": PREVIEW_PERSON}), flush=True)
+        _ = sys.stdin.read()
+
+
+if __name__ == "__main__":
+    serve_for_plan_page(Path(sys.argv[1]), sys.argv[2])
