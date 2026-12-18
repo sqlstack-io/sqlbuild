@@ -24,7 +24,9 @@ use crate::runs::tests::test_types::{
 };
 use crate::store::tests::lease_helpers::extend_lease_through_test;
 use crate::store::tests::replica_helpers::second_store;
-use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};
+use crate::store::tests::store_helpers::{
+    close_store, close_test_store, costliest_writer_turn, open_test_store, run,
+};
 use crate::store::tests::store_test_types::Backend;
 
 #[test]
@@ -790,14 +792,16 @@ fn given_a_large_healthy_project_with_blocked_groups_when_claiming_then_unrelate
             backend: Backend::Sqlite,
             group_count: 105,
             node_count: 3000,
-            expected_max_claim_millis: 5000,
+            expected_max_claim_millis: 2000,
+            expected_max_claim_statements: 50,
         },
         GroupQueueTestCase {
             description: "PostgreSQL scans a full blocked group page without expanding unrelated bodies",
             backend: Backend::Postgres,
             group_count: 105,
             node_count: 3000,
-            expected_max_claim_millis: 5000,
+            expected_max_claim_millis: 2000,
+            expected_max_claim_statements: 50,
         },
     ];
     for test_case in test_cases {
@@ -884,13 +888,14 @@ fn given_a_large_healthy_project_with_blocked_groups_when_claiming_then_unrelate
             let unrelated = request((location, published.snapshot_id), 2, -1, &["customers"]);
             queue(store, &unrelated).await;
             let started = std::time::Instant::now();
-            let claim = claim_next_run(store, &lease, &limits, Some(scope))
-                .await
+            let (claim, (statements, _)) =
+                costliest_writer_turn(claim_next_run(store, &lease, &limits, Some(scope))).await;
+            let claim = claim
                 .expect("scan blocked children")
                 .expect("unrelated work");
             let elapsed = started.elapsed();
             eprintln!(
-                "{:?}: {} groups / {} nodes, claim transaction {:?}",
+                "{:?}: {} groups / {} nodes, claim transaction {:?}, {statements} statements",
                 test_case.backend, test_case.group_count, test_case.node_count, elapsed
             );
             assert_eq!(
@@ -899,8 +904,9 @@ fn given_a_large_healthy_project_with_blocked_groups_when_claiming_then_unrelate
                 test_case.description
             );
             assert!(
-                elapsed.as_millis() < test_case.expected_max_claim_millis,
-                "{}: {elapsed:?}",
+                elapsed.as_millis() <= test_case.expected_max_claim_millis
+                    && statements <= test_case.expected_max_claim_statements,
+                "{}: {elapsed:?}, {statements} statements",
                 test_case.description
             );
             succeed(store, &claim).await;

@@ -72,7 +72,7 @@ async fn claim_once(
     let mut failed: Vec<(Uuid, String)> = Vec::new();
     let mut groups: BTreeMap<Uuid, JobGroupContext> = BTreeMap::new();
     loop {
-        let page: Vec<(QueueCandidate, Option<String>)>;
+        let page: Vec<(QueueCandidate, Option<String>, bool)>;
         (transaction, ((page, failed), groups)) = readable_page(
             transaction,
             (lease, (after.as_ref(), dispatch, locking)),
@@ -94,9 +94,9 @@ async fn claim_once(
             .await?;
             return Ok((None, failed));
         }
-        for (candidate, file) in page {
+        for (candidate, file, waiting_parent) in page {
             let file: Option<&str> = file.as_deref();
-            if !candidate.request_json.due(transaction.now) {
+            if waiting_parent || !candidate.request_json.due(transaction.now) {
                 after = Some(candidate);
                 continue;
             }
