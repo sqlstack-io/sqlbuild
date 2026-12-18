@@ -71,20 +71,10 @@ async fn claim_once(
             let run_id = candidate.request_json.run_id;
             let ready;
             (transaction, (groups, ready)) =
-                child_ready(transaction, &candidate.request_json, groups)
+                child_ready(transaction, &candidate.request_json, groups, file)
                     .await
                     .map_err(|error| error.for_run(run_id))?;
-            let request = &candidate.request_json;
-            let file_busy = file.is_some()
-                && request.parent_run_id.is_some_and(|parent| {
-                    let group = &groups[&parent];
-                    group.parent.request_json.snapshot_id == request.snapshot_id
-                        && group
-                            .children
-                            .iter()
-                            .any(|child| child.state.worker_instance.is_some())
-                });
-            if !ready || file_busy {
+            if !ready {
                 after = Some(candidate);
                 continue;
             }
