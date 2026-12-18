@@ -35,6 +35,76 @@ fn given_authored_values_when_normalizing_then_python_canonical_values_and_error
             expected_value: Ok(SqlValue::Decimal("2.4700".to_owned())),
         },
         NormalizeTestCase {
+            description: "a date keeps its calendar day",
+            raw: RawSqlValue::Str("2024-02-29".to_owned()),
+            explicit_type: Some("date"),
+            expected_value: Ok(SqlValue::Date("2024-02-29".to_owned())),
+        },
+        NormalizeTestCase {
+            description: "a date that isn't on the calendar is refused",
+            raw: RawSqlValue::Str("2023-02-29".to_owned()),
+            explicit_type: Some("date"),
+            expected_value: Err(SqlValueFailure::Invalid(
+                "constant 'x' is not a calendar date: '2023-02-29'".to_owned(),
+            )),
+        },
+        NormalizeTestCase {
+            description: "a date with a time points to timestamp",
+            raw: RawSqlValue::Str("2025-01-01 09:30".to_owned()),
+            explicit_type: Some("date"),
+            expected_value: Err(SqlValueFailure::Invalid(
+                "constant 'x' has a time; a date constant holds only YYYY-MM-DD, so use type timestamp for '2025-01-01 09:30'".to_owned(),
+            )),
+        },
+        NormalizeTestCase {
+            description: "a timestamp fills in its seconds",
+            raw: RawSqlValue::Str("2025-01-01T09:30".to_owned()),
+            explicit_type: Some("timestamp"),
+            expected_value: Ok(SqlValue::Timestamp("2025-01-01 09:30:00".to_owned())),
+        },
+        NormalizeTestCase {
+            description: "a timestamp keeps its fraction",
+            raw: RawSqlValue::Str("2025-01-01 09:30:05.250".to_owned()),
+            explicit_type: Some("timestamp"),
+            expected_value: Ok(SqlValue::Timestamp("2025-01-01 09:30:05.250".to_owned())),
+        },
+        NormalizeTestCase {
+            description: "a timestamp with an offset points to timestamptz",
+            raw: RawSqlValue::Str("2025-01-01 09:30:00+02:00".to_owned()),
+            explicit_type: Some("timestamp"),
+            expected_value: Err(SqlValueFailure::Invalid(
+                "constant 'x' has a UTC offset, which a timestamp constant would drop; use type timestamptz for '2025-01-01 09:30:00+02:00'".to_owned(),
+            )),
+        },
+        NormalizeTestCase {
+            description: "a timestamptz keeps its offset",
+            raw: RawSqlValue::Str("2025-01-01 09:30:00-05:00".to_owned()),
+            explicit_type: Some("timestamptz"),
+            expected_value: Ok(SqlValue::TimestampTz("2025-01-01 09:30:00-05:00".to_owned())),
+        },
+        NormalizeTestCase {
+            description: "a timestamptz reads Z as UTC",
+            raw: RawSqlValue::Str("2025-01-01T09:30:00Z".to_owned()),
+            explicit_type: Some("timestamptz"),
+            expected_value: Ok(SqlValue::TimestampTz("2025-01-01 09:30:00+00:00".to_owned())),
+        },
+        NormalizeTestCase {
+            description: "a timestamptz without an offset is refused",
+            raw: RawSqlValue::Str("2025-01-01 09:30:00".to_owned()),
+            explicit_type: Some("timestamptz"),
+            expected_value: Err(SqlValueFailure::Invalid(
+                "constant 'x' has no UTC offset; a timestamptz constant needs Z or +HH:MM, such as \"2025-01-01 09:30:00+00:00\"".to_owned(),
+            )),
+        },
+        NormalizeTestCase {
+            description: "an hour past 23 is refused",
+            raw: RawSqlValue::Str("2025-01-01 24:00".to_owned()),
+            explicit_type: Some("timestamp"),
+            expected_value: Err(SqlValueFailure::Invalid(
+                "constant 'x' is not a valid date and time: '2025-01-01 24:00'".to_owned(),
+            )),
+        },
+        NormalizeTestCase {
             description: "a non-finite float is rejected with its repr",
             raw: RawSqlValue::Float(f64::INFINITY),
             explicit_type: None,

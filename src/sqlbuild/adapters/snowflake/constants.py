@@ -128,3 +128,11 @@ LOAD_CATALOG_SQL: tuple[str, ...] = (
     "WHERE TABLE_SCHEMA IN ({listed}) AND COLUMN_NAME = '_SQLLOAD_LOAD_ID'",
 )
 SECONDARY_ROLES_QUERY: str = "SELECT CURRENT_SECONDARY_ROLES()"
+
+# Date and timestamp constants, with `{}` taking the quoted ISO text.
+# Plain TIMESTAMP follows a session setting, so naive and offset timestamps name their types.
+SNOWFLAKE_DATETIME_FORMS: dict[str, str] = {
+    "date": "DATE {}",
+    "timestamp": "CAST({} AS TIMESTAMP_NTZ)",
+    "timestamptz": "CAST({} AS TIMESTAMP_TZ)",
+}

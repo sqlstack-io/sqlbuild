@@ -1,0 +1,73 @@
+//! Typed date and timestamp constants: authored ISO text checked against the calendar and its canonical form.
+
+use std::sync::LazyLock;
+
+use chrono::{DateTime, NaiveDate, NaiveDateTime};
+use regex::{Captures, Regex};
+use sqlbuild_core::models::SqlValue;
+
+use crate::sql_values::constants::{DATE_KIND, DATETIME_SHAPE, TIMESTAMP_KIND};
+
+static SHAPE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(DATETIME_SHAPE).expect("valid date and time shape"));
+
+/// The value `text` holds as a `kind` constant, or why it doesn't fit that type.
+pub(crate) fn datetime_value(kind: &str, text: &str) -> Result<SqlValue, String> {
+    let parts: Captures<'_> = SHAPE
+        .captures(text)
+        .ok_or_else(|| format!("is not an ISO {kind} such as {}", example(kind)))?;
+    let date: &str = &parts[1];
+    let time: Option<&str> = parts.get(2).map(|time| time.as_str());
+    let offset: Option<&str> = parts.get(3).map(|offset| offset.as_str());
+    match (kind, time, offset) {
+        (DATE_KIND, None, None) => NaiveDate::parse_from_str(date, "%Y-%m-%d")
+            .map(|day| SqlValue::Date(day.format("%Y-%m-%d").to_string()))
+            .map_err(|_| format!("is not a calendar date: '{text}'")),
+        (DATE_KIND, ..) => Err(format!(
+            "has a time; a date constant holds only YYYY-MM-DD, so use type timestamp for '{text}'"
+        )),
+        (_, None, _) => Err(format!(
+            "has no time; a {kind} constant needs one, such as {}",
+            example(kind)
+        )),
+        (TIMESTAMP_KIND, Some(_), Some(_)) => Err(format!(
+            "has a UTC offset, which a timestamp constant would drop; use type timestamptz for '{text}'"
+        )),
+        (TIMESTAMP_KIND, Some(time), None) => naive(date, time)
+            .map(|moment| SqlValue::Timestamp(moment.format("%Y-%m-%d %H:%M:%S%.f").to_string()))
+            .ok_or_else(|| format!("is not a valid date and time: '{text}'")),
+        (_, Some(_), None) => Err(format!(
+            "has no UTC offset; a timestamptz constant needs Z or +HH:MM, such as {}",
+            example(kind)
+        )),
+        (_, Some(time), Some(offset)) => {
+            let offset: &str = if offset == "Z" { "+00:00" } else { offset };
+            naive(date, time)
+                .and_then(|moment| {
+                    DateTime::parse_from_str(
+                        &format!("{} {offset}", moment.format("%Y-%m-%d %H:%M:%S%.f")),
+                        "%Y-%m-%d %H:%M:%S%.f %:z",
+                    )
+                    .ok()
+                })
+                .map(|moment| {
+                    SqlValue::TimestampTz(moment.format("%Y-%m-%d %H:%M:%S%.f%:z").to_string())
+                })
+                .ok_or_else(|| format!("is not a valid date, time and offset: '{text}'"))
+        }
+    }
+}
+
+/// `date` and `time` as one naive date and time, seconds defaulting to zero.
+fn naive(date: &str, time: &str) -> Option<NaiveDateTime> {
+    let seconds: &str = if time.len() == 5 { ":00" } else { "" };
+    NaiveDateTime::parse_from_str(&format!("{date} {time}{seconds}"), "%Y-%m-%d %H:%M:%S%.f").ok()
+}
+
+fn example(kind: &str) -> &'static str {
+    match kind {
+        DATE_KIND => "\"2025-01-01\"",
+        TIMESTAMP_KIND => "\"2025-01-01 09:30:00\"",
+        _ => "\"2025-01-01 09:30:00+00:00\"",
+    }
+}

@@ -73,3 +73,11 @@ OTHER_PRINCIPAL_JOBS_REMEDY: str = (
     "bigquery.jobs.update; grant both to {worker}, or run with the same credentials."
 )
 DATASET_METADATA_RATE_LIMIT: str = "too many dataset metadata update operations"
+
+# Date and timestamp constants, with `{}` taking the quoted ISO text.
+# DATETIME is the naive type; TIMESTAMP is an instant.
+BIGQUERY_DATETIME_FORMS: dict[str, str] = {
+    "date": "DATE {}",
+    "timestamp": "DATETIME {}",
+    "timestamptz": "TIMESTAMP {}",
+}

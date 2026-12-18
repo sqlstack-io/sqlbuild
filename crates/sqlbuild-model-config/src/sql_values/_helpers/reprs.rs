@@ -42,7 +42,10 @@ pub(crate) fn identity_repr(value: &SqlValue) -> Result<String, SqlValueFailure>
         SqlValue::Integer(number) => number.to_string(),
         SqlValue::Float(number) => python_float_repr(*number),
         SqlValue::Decimal(text) => decimal_tuple_repr(text)?,
-        SqlValue::String(text) => text_repr(text),
+        SqlValue::String(text)
+        | SqlValue::Date(text)
+        | SqlValue::Timestamp(text)
+        | SqlValue::TimestampTz(text) => text_repr(text),
         SqlValue::List { values, .. } | SqlValue::Set { values, .. } => tuple_repr(
             &values
                 .iter()
@@ -87,7 +90,10 @@ pub(crate) fn payload_repr(value: &SqlValue) -> String {
         SqlValue::Integer(number) => number.to_string(),
         SqlValue::Float(number) => python_float_repr(*number),
         SqlValue::Decimal(text) => format!("Decimal('{text}')"),
-        SqlValue::String(text) => text_repr(text),
+        SqlValue::String(text)
+        | SqlValue::Date(text)
+        | SqlValue::Timestamp(text)
+        | SqlValue::TimestampTz(text) => text_repr(text),
         SqlValue::List { values, .. } | SqlValue::Set { values, .. } => {
             tuple_repr(&values.iter().map(sql_value_repr).collect::<Vec<_>>())
         }

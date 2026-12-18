@@ -51,3 +51,11 @@ RELATION_NAME_COLLISION_CODE: str = "A706"
 TIMESTAMP_TEXT_FORMAT: str = "%Y-%m-%d %H:%M:%S"
 DATE_TIME_PATTERN: str = r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}"
 DECLARED_NULLABILITY_SUFFIX: str = "__sqlbuild_nullability"
+
+# Date and timestamp constants, with `{}` taking the quoted ISO text.
+# SQLite has no date types; its date functions read ISO text.
+SQLITE_DATETIME_FORMS: dict[str, str] = {
+    "date": "{}",
+    "timestamp": "{}",
+    "timestamptz": "{}",
+}
