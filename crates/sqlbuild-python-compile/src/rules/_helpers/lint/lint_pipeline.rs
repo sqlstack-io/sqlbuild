@@ -10,15 +10,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use dagnet_core::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_str_repr::python_str_repr;
+use dagnet_core::text::main::python_strip::python_strip;
 use pyo3::exceptions::{PyException, PyValueError};
 use pyo3::prelude::{Bound, IntoPyObject, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use sqlbuild_analysis::sql_macros::main::parse_sql_macro::parse_sql_macro;
 use sqlbuild_analysis::sql_macros::main::sql_macro_body_form::sql_macro_body_form;
 use sqlbuild_analysis::sql_macros::models::{SqlMacroForm, SqlMacroParameter};
 use sqlbuild_core::panics::main::catch_compiler_panic::catch_compiler_panic;
-use sqlbuild_core::text::main::python_isspace::python_isspace;
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
-use sqlbuild_core::text::main::python_strip::python_strip;
 use sqlbuild_rules::dsl_headers::main::declares_table_returns::declares_table_returns;
 use sqlbuild_rules::dsl_headers::main::measurement_body_ranges::measurement_body_ranges;
 use sqlbuild_rules::dsl_headers::main::scan_headers::scan_headers;

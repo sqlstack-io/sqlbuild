@@ -1,6 +1,6 @@
 //! Microsecond distances between UTC wall times.
 
-use sqlbuild_cursor::algebra::models::{CivilDate, LocalDateTime};
+use dagnet_cursor::algebra::models::{CivilDate, LocalDateTime};
 
 use crate::freshness::constants::{
     DAYS_PER_ERA, DAYS_PER_YEAR, ERA_YEARS, FEBRUARY, MARCH_BASED_MONTH_DAYS, MICROS_PER_SECOND,

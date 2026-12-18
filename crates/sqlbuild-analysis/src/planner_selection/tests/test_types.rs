@@ -1,7 +1,7 @@
 use crate::planner_selection::models::{
     ModelSelectorNames, SelectorExpansion, UnitTestSelectorSplit,
 };
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 
 pub(super) struct UnitTestSplitTestCase {
     pub(super) description: &'static str,

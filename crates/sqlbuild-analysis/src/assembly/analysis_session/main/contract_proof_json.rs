@@ -1,7 +1,7 @@
 //! A dynamic pivot proof as `json.dumps(asdict(proof), sort_keys=True, separators=(",", ":"))`.
 
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 
 use crate::assembly::analysis_session::models::ContractProof;
 

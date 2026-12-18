@@ -3,7 +3,7 @@
 use crate::placement::_helpers::declaration_directory::declaration_file_directory;
 use crate::placement::models::PlacementIndex;
 use crate::scope_index::models::{DeclarationRecord, ScopeKind};
-use sqlbuild_core::posix_path::main::posix_name::posix_name;
+use dagnet_core::posix_path::main::posix_name::posix_name;
 
 /// How the files already in a declaration role folder are laid out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

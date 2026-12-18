@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use dagnet_core::json::models::JsonValue;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::pyfunction;
@@ -13,7 +14,6 @@ use sqlbuild_core::check_command::main::check_json::check_json;
 use sqlbuild_core::check_command::main::render_check_row::render_check_row;
 use sqlbuild_core::check_command::models::{CheckGrouping, CheckResultText, CheckRow, CheckStatus};
 use sqlbuild_core::cli_text::models::CliStyle;
-use sqlbuild_core::json::models::JsonValue;
 
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::build_progress::main::progress::current_native_progress_projector::current_native_progress_projector;

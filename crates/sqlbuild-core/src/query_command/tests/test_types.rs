@@ -1,5 +1,5 @@
-use crate::json::models::JsonValue;
 use crate::query_command::models::{QueryDisplay, QueryLayout};
+use dagnet_core::json::models::JsonValue;
 
 pub(super) struct DisplayTestCase {
     pub(super) description: &'static str,

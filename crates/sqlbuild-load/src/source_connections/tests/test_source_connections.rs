@@ -40,9 +40,9 @@ fn given_source_connection_settings_when_reading_them_then_sqlload_checks_them_a
         SourceConnectionsTestCase {
             description: "a template where SQLLoad wants a number fails as the text the user wrote",
             toml: "[erp]\nkind = \"postgres\"\nhost = \"db\"\nuser = \"reader\"\ndbname = \"erp\"\n\
-                   port = \"${env:ERP_PORT}\"\n",
+                   keepalives_count = \"${env:ERP_KEEPALIVES}\"\n",
             expected_result: Err(
-                "invalid type: string \"${env:ERP_PORT}\", expected u16\nin `connections.erp`\n",
+                "invalid type: string \"${env:ERP_KEEPALIVES}\", expected u32\nin `connections.erp`\n",
             ),
         },
     ];

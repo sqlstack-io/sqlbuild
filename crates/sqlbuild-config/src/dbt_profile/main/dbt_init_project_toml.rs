@@ -1,6 +1,6 @@
 //! The `sqlbuild_project.toml` that `sqb dbt init` writes.
 
-use sqlbuild_core::text::main::python_isalnum::python_isalnum;
+use dagnet_core::text::main::python_isalnum::python_isalnum;
 
 use crate::dbt_profile::models::DbtInitConfig;
 

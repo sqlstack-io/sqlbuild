@@ -1,6 +1,6 @@
 //! `DagNode` values of sources, loaders, seeds, functions, models and Python nodes.
 
-use sqlbuild_core::text::main::python_strip::python_strip;
+use dagnet_core::text::main::python_strip::python_strip;
 use std::collections::HashMap;
 
 use crate::assembly::project::types::ObjectKey;

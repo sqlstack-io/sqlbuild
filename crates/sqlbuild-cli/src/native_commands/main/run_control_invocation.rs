@@ -36,7 +36,7 @@ pub(crate) fn run_control_invocation(namespace: &Namespace) -> Option<i32> {
     }
     let migrate = text(namespace, "server_command").as_deref() == Some("migrate");
     if command == SERVER_COMMAND && !migrate {
-        sqlbuild_process_ownership::allocator::main::limit_server_arenas::limit_server_arenas();
+        dagnet_process::allocator::main::limit_server_arenas::limit_server_arenas();
     }
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()

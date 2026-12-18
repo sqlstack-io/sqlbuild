@@ -7,6 +7,8 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyInt, PyString, PyTuple, PyTupleMethods};
 use pyo3::{IntoPyObject, pyfunction};
 
+use dagnet_cursor::algebra::main::parse_duration::parse_duration;
+use dagnet_cursor::algebra::models::{DurationDigits, DurationSpan};
 use sqlbuild_analysis::planner_strategy::main::cap_integer_bounds::cap_integer_bounds;
 use sqlbuild_analysis::planner_strategy::main::cap_timeline_bounds::cap_timeline_bounds;
 use sqlbuild_analysis::planner_strategy::main::count_integer_batches::count_integer_batches;
@@ -14,8 +16,6 @@ use sqlbuild_analysis::planner_strategy::main::count_timeline_batches::count_tim
 use sqlbuild_analysis::planner_strategy::main::microbatch_limit_warning::microbatch_limit_warning as limit_warning;
 use sqlbuild_analysis::planner_strategy::models::{CapDirection, CappedBound};
 use sqlbuild_analysis::planner_strategy::types::Timeline;
-use sqlbuild_cursor::algebra::main::parse_duration::parse_duration;
-use sqlbuild_cursor::algebra::models::{DurationDigits, DurationSpan};
 
 use crate::plan_output::main::aligned_timestamp_bounds::aligned_timestamp_bounds;
 use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;

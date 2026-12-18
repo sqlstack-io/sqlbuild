@@ -3,9 +3,9 @@
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
+use dagnet_core::text::main::python_isalnum::python_isalnum;
+use dagnet_core::text::main::python_isspace::python_isspace;
 use regex::Regex;
-use sqlbuild_core::text::main::python_isalnum::python_isalnum;
-use sqlbuild_core::text::main::python_isspace::python_isspace;
 use sqlbuild_sqltext::sql_scan::main::matching_paren::matching_paren;
 use sqlbuild_sqltext::sql_scan::main::non_code_end::non_code_end;
 use sqlbuild_sqltext::sql_scan::main::quote_policy::quote_policy;

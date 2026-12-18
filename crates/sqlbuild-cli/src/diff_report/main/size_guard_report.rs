@@ -1,6 +1,6 @@
 //! The C270 report of a default full diff stopped by table sizes.
 
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 use crate::diff_report::_helpers::payload::{object, text};
 use crate::diff_report::_helpers::size_guard::{command, scope_arguments, side_payload, side_text};

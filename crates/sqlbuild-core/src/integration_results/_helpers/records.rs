@@ -20,7 +20,7 @@ use crate::integration_results::constants::{
     RESOURCE_TERMINALS, SKIP_MODES, SKIPPED_STATUS, THRESHOLD_LEVELS,
 };
 use crate::integration_results::errors::IntegrationRecordError;
-use crate::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 /// A constructor received an unknown or missing field.
 pub(crate) fn invalid_envelope() -> IntegrationRecordError {

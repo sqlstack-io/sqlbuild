@@ -1,7 +1,7 @@
 //! JSON objects of report results, as `serialize_result` walks the report dataclasses.
 
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 
 use crate::scope_report::_helpers::declarations::{integer, optional_text, text, texts};
 use crate::scope_report::_helpers::paths::safe_scope_path;

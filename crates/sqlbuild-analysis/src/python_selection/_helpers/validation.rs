@@ -13,7 +13,7 @@ use crate::python_selection::constants::{
     SQL_MODEL_DEPENDENCY_TYPES,
 };
 use crate::python_selection::models::{Atom, SelectionContext, SqlSelectionGraph};
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 
 fn failure(message: String) -> SelectorError {
     error(PLANNER_DEFAULT_CODE, message)

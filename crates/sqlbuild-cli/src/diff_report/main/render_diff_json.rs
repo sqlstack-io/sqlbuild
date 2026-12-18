@@ -1,8 +1,8 @@
 //! The structured diff document, serialized as `json.dumps(indent=2, sort_keys=True)`.
 
-use sqlbuild_core::json::errors::JsonEmitError;
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{JsonDialect, StdlibJsonOptions};
+use dagnet_core::json::errors::JsonEmitError;
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, StdlibJsonOptions};
 
 use crate::diff_report::_helpers::payload::document;
 use crate::diff_report::models::{DiffDocumentOptions, DiffModelFacts};

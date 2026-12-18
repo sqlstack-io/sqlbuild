@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use crate::assembly::project::types::ObjectKey;
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 
 /// The nodes one selector token selects, less those `--exclude` removes, as the build resolves them.
 pub type TokenNodes<'r> = &'r dyn Fn(&str, &[String]) -> Result<BTreeSet<ObjectKey>, SelectorError>;

@@ -2,8 +2,8 @@
 
 use crate::cli_text::_helpers::dbt_plan_json::dbt_plan_payload;
 use crate::cli_text::models::DbtInteropPlanText;
-use crate::json::main::dumps::dumps;
-use crate::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 
 /// `json.dumps(payload, indent=2)` of the plan's dbt and SQLBuild work.
 #[must_use]

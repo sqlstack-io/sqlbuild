@@ -1,7 +1,7 @@
 //! `neutralize_interpolation`: SQLBuild references, macros and templates replaced by sentinels.
 
+use dagnet_core::text::main::python_isspace::python_isspace;
 use regex::Regex;
-use sqlbuild_core::text::main::python_isspace::python_isspace;
 use sqlbuild_sqltext::resolution::main::over_clause_open::over_clause_open;
 use sqlbuild_sqltext::sql_scan::main::dialect_lexical_syntax::dialect_lexical_syntax;
 use sqlbuild_sqltext::sql_scan::main::follows_table_wrapper::follows_table_wrapper;

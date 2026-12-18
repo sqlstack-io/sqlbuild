@@ -1,4 +1,4 @@
-use sqlbuild_cursor::algebra::models::{CivilDate, LocalDateTime};
+use dagnet_cursor::algebra::models::{CivilDate, LocalDateTime};
 
 use crate::freshness::errors::FreshnessError;
 use crate::freshness::models::ComparableRecord;

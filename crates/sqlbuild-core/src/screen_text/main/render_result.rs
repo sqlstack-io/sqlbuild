@@ -5,7 +5,7 @@ use crate::screen_text::_helpers::rows::{
 };
 use crate::screen_text::constants::{FAIL_GLYPH, NEXT_COMMAND_WIDTH, PENDING_GLYPH};
 use crate::screen_text::models::{ResultLine, ScreenFacts, Tone};
-use crate::text::main::cell_len::cell_len;
+use dagnet_core::text::main::cell_len::cell_len;
 
 /// `✗ sqb dev did not start  could not connect   14.7s`, then `Next` and its commands.
 #[must_use]

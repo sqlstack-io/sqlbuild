@@ -6,6 +6,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyMapping, PyString};
 
+use dagnet_core::text::main::python_strip::python_strip;
 use sqlbuild_config::command_connection::constants::{
     CONFIGURED_WAREHOUSE_KEY, CONNECTION_DEFAULT_WAREHOUSE_SOURCE, CONNECTION_WAREHOUSE_KEY,
     CONNECTION_WAREHOUSE_SOURCE,
@@ -15,7 +16,6 @@ use sqlbuild_config::command_connection::main::check_cli_warehouse::check_cli_wa
 use sqlbuild_config::command_connection::main::cli_named_warehouse::cli_named_warehouse;
 use sqlbuild_config::command_connection::main::unsupported_cli_warehouse::unsupported_cli_warehouse;
 use sqlbuild_config::command_connection::models::AuthoredWarehouse;
-use sqlbuild_core::text::main::python_strip::python_strip;
 
 use sqlbuild_model_config::templates::main::environment_references::environment_references;
 use sqlbuild_orchestration::snapshots::models::{EffectiveWarehouse, WarehouseOrigin};

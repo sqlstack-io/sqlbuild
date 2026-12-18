@@ -1,6 +1,6 @@
 //! Validate a target group's warehouse after template expansion.
 
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 
 use crate::command_connection::_helpers::identifiers::is_warehouse_identifier;
 use crate::command_connection::constants::{SETTING_SNIPPET_INDENT, WAREHOUSE_ERROR_CODE};

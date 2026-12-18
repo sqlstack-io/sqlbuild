@@ -4,7 +4,7 @@ use crate::integration_results::constants::{
     MICROBATCH_KEYS, OPTIONAL_ASSET_ENRICHMENT, OPTIONAL_CHECK_ENRICHMENT,
     OPTIONAL_MICROBATCH_ENUMS,
 };
-use crate::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 type Entries = Vec<(String, JsonValue)>;
 

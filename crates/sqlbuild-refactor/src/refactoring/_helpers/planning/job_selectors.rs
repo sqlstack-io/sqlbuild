@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use dagnet_core::text::errors::TextDecodeError;
 use serde::Deserialize;
-use sqlbuild_core::text::errors::TextDecodeError;
 use toml::Spanned;
 
 use crate::refactoring::_helpers::edits::text_edits::{line_column, text_edit};

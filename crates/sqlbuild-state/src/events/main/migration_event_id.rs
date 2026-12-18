@@ -1,7 +1,7 @@
 //! `migration_event_id`: the content-addressed ID of one relation move performed by one run.
 
-use sqlbuild_core::json::errors::JsonEmitError;
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::errors::JsonEmitError;
+use dagnet_core::json::models::JsonValue;
 
 use crate::events::_helpers::identity::{json_digest, optional_text, relation_identity, text};
 use crate::events::models::EventRelation;

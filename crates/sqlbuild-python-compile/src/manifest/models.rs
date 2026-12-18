@@ -1,5 +1,6 @@
 //! Public records of manifest.
 
+use dagnet_core::json::errors::JsonEmitError;
 use pyo3::exceptions::PyRecursionError;
 use pyo3::exceptions::PyTypeError;
 use pyo3::exceptions::PyValueError;
@@ -10,7 +11,6 @@ use pyo3::pyclass;
 use pyo3::pymethods;
 use pyo3::types::PyBytes;
 use sqlbuild_analysis::manifest::errors::ManifestEncodeError;
-use sqlbuild_core::json::errors::JsonEmitError;
 
 /// A built manifest: its `manifest.json` bytes, or the error `json.dumps` raised encoding it.
 #[pyclass(module = "sqlbuild._native", frozen)]

@@ -1,7 +1,7 @@
 //! Whether a selector can name a job.
 
-use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
-use sqlbuild_selector_syntax::selector::models::ParsedSelector;
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 
 use crate::compiled_project::constants::{JOB_SELECTOR_KINDS, SELECTOR_INTERSECTION};
 

@@ -9,7 +9,7 @@ use crate::job_settings::_helpers::tokens::token_jobs;
 use crate::job_settings::errors::JobSelectorError;
 use crate::job_settings::models::DeclaredRun;
 use crate::job_settings::types::TokenNodes;
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 
 /// Each node a `--select` token, less `--exclude`, selects through a job it names that holds it; a function only through a job whose selectors name it without walking the graph.
 pub(crate) fn node_jobs(

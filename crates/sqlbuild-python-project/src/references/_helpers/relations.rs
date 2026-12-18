@@ -1,9 +1,9 @@
 //! Relation names in SQL and the project relations they match, for hard-coded name checks.
 
+use dagnet_core::text::main::python_casefold::python_casefold;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyTuple};
-use sqlbuild_core::text::main::python_casefold::python_casefold;
 use sqlbuild_host::entries::models::ExecutorHost;
 
 use crate::analysis::main::extract_sql_relation_names::extract_sql_relation_names;
