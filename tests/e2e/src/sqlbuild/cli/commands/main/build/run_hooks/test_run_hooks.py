@@ -83,6 +83,10 @@ schema = "main"
             ),
         },
     )
-    built: subprocess.CompletedProcess[str] = run_sqb(command=("build",), project_dir=project)
-    assert built.returncode == 0, built.stdout + built.stderr
-    assert query_duckdb(db_path=database, sql="SELECT completed FROM hook_completed") == [(True,)]
+    # The first build creates the UDF; the second only registers it for the model that calls it.
+    for _ in range(2):
+        built: subprocess.CompletedProcess[str] = run_sqb(command=("build",), project_dir=project)
+        assert built.returncode == 0, built.stdout + built.stderr
+        assert query_duckdb(db_path=database, sql="SELECT completed FROM hook_completed") == [
+            (True,)
+        ]

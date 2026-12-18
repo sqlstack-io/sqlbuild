@@ -17,6 +17,7 @@ from sqlbuild._native import (
     TargetSettings,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
+from sqlbuild.compiler.compile.types import FunctionLanguage
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.build.models import FunctionExecutionResult
 from sqlbuild.executor.functions.main._register_python_function import register_python_function
@@ -101,10 +102,14 @@ def execute_run_hooks(
 def _register_connection_functions(
     *, plan: PlanOutput, adapter: BaseAdapter, connection: Any
 ) -> None:
-    """Register the build's per-connection Python functions, which hook SQL then calls."""
+    """Register the build's Python functions where the adapter keeps them per connection."""
 
+    if adapter.persists_python_functions():
+        return
     entry: FunctionPlanEntry
-    for entry in plan.connection_functions:
+    for entry in (*plan.connection_functions, *plan.function_entries):
+        if entry.language != FunctionLanguage.PYTHON:
+            continue
         result: FunctionExecutionResult = register_python_function(
             adapter=adapter, connection=connection, function_entry=entry
         )
