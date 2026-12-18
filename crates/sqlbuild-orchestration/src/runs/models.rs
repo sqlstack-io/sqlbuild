@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::credentials::models::Action;
+use crate::authorization::models::Action;
 use crate::declarations::models::{PoolSlots, ShownVariable};
 use crate::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use crate::lost_runs::models::{ConfirmedFrom, Takeover};

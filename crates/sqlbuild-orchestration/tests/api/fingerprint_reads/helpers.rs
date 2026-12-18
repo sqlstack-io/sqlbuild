@@ -3,7 +3,8 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::models::{LocationHealth, LocationHealthReport};
 use crate::warehouse_metadata::main::{

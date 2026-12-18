@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::main::{

@@ -3,7 +3,8 @@
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::begin_authorized::begin_authorized;
-use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole, PermissionScope};
+use crate::credentials::models::AuditContext;
 use crate::health::_helpers::details::health_details;
 use crate::health::_helpers::writer_summary::writer_summary;
 use crate::health::models::{HealthDetails, ServerHealth};

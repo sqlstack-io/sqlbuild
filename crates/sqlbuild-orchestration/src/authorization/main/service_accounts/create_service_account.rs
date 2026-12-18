@@ -7,11 +7,11 @@ use crate::authorization::_helpers::administrator_roles::assign_role_in;
 use crate::authorization::_helpers::service_accounts::{
     add_service_principal, audit_change, begin_change, check_name, read_service_account,
 };
-use crate::credentials::main::service_keys::issue_service_key::issue_service_key;
-use crate::credentials::models::{
-    AuditContext, IssuedServiceKey, NewServiceAccount, RoleAssignmentRequest, RoleKey,
-    ServiceAccountAuthority,
+use crate::authorization::models::{
+    IssuedServiceKey, NewServiceAccount, RoleAssignmentRequest, RoleKey, ServiceAccountAuthority,
 };
+use crate::credentials::main::service_keys::issue_service_key::issue_service_key;
+use crate::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

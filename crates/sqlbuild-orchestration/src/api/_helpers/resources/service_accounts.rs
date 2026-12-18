@@ -11,11 +11,11 @@ use crate::authorization::main::service_accounts::{
     set_service_account_disabled::set_service_account_disabled,
     set_service_account_role::set_service_account_role,
 };
-use crate::credentials::models::{
-    AuditContext, AuthenticatedPerson, IssuedServiceKey, NewServiceAccount,
-    ServiceAccountAuthority, ServiceAccountRole, ServiceAccountState, ServiceAccountSummary,
-    ServiceKeyRotation,
+use crate::authorization::models::{
+    IssuedServiceKey, NewServiceAccount, ServiceAccountAuthority, ServiceAccountRole,
+    ServiceAccountState, ServiceAccountSummary, ServiceKeyRotation,
 };
+use crate::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_store::store::models::ControlStore;
 
 type Caller = (Extension<AuditContext>, Extension<AuthenticatedPerson>);

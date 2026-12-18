@@ -1,7 +1,7 @@
 //! Platform health is a typed stream of observations, independent of user code.
 
 use crate::api::models::ControlClient;
-use crate::credentials::models::{AuditRetention, ReleaseRefusal};
+use crate::credentials::models::AuditRetention;
 use crate::declarations::models::TriggerDefinition;
 use crate::discovered_sets::models::DiscoveredSetStatus;
 use crate::group_outcomes::models::JobGroupRootFailure;
@@ -1982,4 +1982,12 @@ pub struct RepublishStatus {
 pub enum RepublishCall<'a> {
     Request(&'a PersonWorkRequest),
     Read { request_id: Uuid, wait: u64 },
+}
+
+/// The server's newest refusal of a location that runs another SQLBuild release than the server.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ReleaseRefusal {
+    pub refused_at: DateTime<Utc>,
+    /// The refusal the location received, naming both releases.
+    pub reason: String,
 }

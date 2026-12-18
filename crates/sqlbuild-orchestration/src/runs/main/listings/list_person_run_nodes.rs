@@ -2,7 +2,8 @@
 
 use uuid::Uuid;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use crate::runs::_helpers::lifecycle::person_run_read::person_run_read;
 use crate::runs::_helpers::lifecycle::reads::run_nodes_in;
 use crate::runs::models::RunNodeRecord;

@@ -13,7 +13,8 @@ use crate::api::constants::{HTTPS_SCHEME, OIDC_RESPONSE_BYTES};
 use crate::api::main::parse_origin::parse_origin;
 use crate::api::models::{OidcAuthentication, OidcRuntime};
 use crate::api::types::{OidcClient, OidcIdToken};
-use crate::credentials::models::{BuiltinRole, RoleKey, StoredOidcFlow};
+use crate::authorization::models::{BuiltinRole, RoleKey};
+use crate::credentials::models::StoredOidcFlow;
 use crate::tls::main::client_builder::client_builder;
 use dagnet_store::store::errors::ControlError;
 

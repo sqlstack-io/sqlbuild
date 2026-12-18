@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use uuid::Uuid;
 
-use crate::credentials::models::Action;
+use crate::authorization::models::Action;
 use crate::snapshots::main::write_sets::holds_on_nodes::holds_on_nodes;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;

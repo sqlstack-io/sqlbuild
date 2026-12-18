@@ -1,8 +1,9 @@
 use crate::authorization::main::{
     people::bootstrap_user::bootstrap_user, roles::assign_builtin_role::assign_builtin_role,
 };
+use crate::authorization::models::{BuiltinRole, DefaultRole, RoleAssignmentRequest};
 use crate::credentials::main::identities::create_principal::create_principal;
-use crate::credentials::models::{AuditContext, BuiltinRole, DefaultRole, RoleAssignmentRequest};
+use crate::credentials::models::AuditContext;
 use crate::platform::_helpers::health::observations::observe;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::person_reads::list_person_platform_events::list_person_platform_events;

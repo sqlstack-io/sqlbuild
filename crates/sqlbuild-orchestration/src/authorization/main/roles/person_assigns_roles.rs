@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use uuid::Uuid;
 
 use crate::authorization::_helpers::person_grants::{allowed, person_role_rows};
-use crate::credentials::models::{Action, DefaultRole};
+use crate::authorization::models::{Action, DefaultRole};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

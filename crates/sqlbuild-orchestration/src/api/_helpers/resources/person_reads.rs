@@ -17,7 +17,8 @@ use crate::api::models::{
     CostQuery, PlatformEventsQuery, ReadQuery, RunEventsQuery, RunFamilyQuery, RunNodeChangesQuery,
     RunNodePath, RunStatementsQuery, ServerFacts, StatementSqlQuery, TargetTicksQuery,
 };
-use crate::credentials::models::{AuditContext, AuthenticatedPerson, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::{AuditContext, AuthenticatedPerson};
 use crate::declarations::main::list_person_jobs::list_person_jobs;
 use crate::declarations::main::list_person_trigger_changes::list_person_trigger_changes;
 use crate::declarations::main::list_person_triggers::list_person_triggers;

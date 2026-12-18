@@ -5,7 +5,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::routing::post;
 
-use crate::credentials::models::DefaultRole;
+use crate::authorization::models::DefaultRole;
 use crate::health::models::ServerHealth;
 use crate::platform::main::installation::run_maintenance::run_maintenance;
 use crate::platform::main::person_reads::read_person_problems::read_person_problems;

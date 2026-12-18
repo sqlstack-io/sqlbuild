@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use uuid::Uuid;
 
 use crate::authorization::_helpers::person_grants::{allowed, person_role_rows};
+use crate::authorization::models::{Action, DefaultRole};
 use crate::authorization::models::{LocationAccess, PersonAccess};
-use crate::credentials::models::{Action, DefaultRole};
 use crate::snapshots::main::reads::current_targets::current_targets;
 use crate::snapshots::main::reads::read_snapshot_keys::read_snapshot_keys;
 use dagnet_store::store::errors::ControlError;

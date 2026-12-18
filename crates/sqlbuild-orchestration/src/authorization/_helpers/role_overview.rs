@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use crate::authorization::_helpers::custom_roles::{decode_grants, decode_roles_descriptions};
 use crate::authorization::_helpers::person_grants::builtin_actions;
+use crate::authorization::models::{BuiltinRole, RoleGrant, RoleOverview, RoleOverviewGrant};
 use crate::authorization::models::{CurrentSnapshotId, RoleFacts, RoleHolderCount};
-use crate::credentials::models::{BuiltinRole, RoleGrant, RoleOverview, RoleOverviewGrant};
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;

@@ -7,13 +7,12 @@ use sqlbuild_orchestration::authorization::main::service_accounts::{
     list_service_accounts::list_service_accounts, rotate_service_key::rotate_service_key,
     set_service_account_disabled::set_service_account_disabled,
 };
+use sqlbuild_orchestration::authorization::models::{ServiceAccountAuthority, ServiceKeyRotation};
 use sqlbuild_orchestration::credentials::main::identities::recorded_name::recorded_name;
 use sqlbuild_orchestration::credentials::main::tokens::issue_token::issue_token;
 use sqlbuild_orchestration::credentials::main::tokens::revoke_token::revoke_token;
 use sqlbuild_orchestration::credentials::main::tokens::rotate_token::rotate_token;
-use sqlbuild_orchestration::credentials::models::{
-    AuditContext, CredentialScope, ServiceAccountAuthority, ServiceKeyRotation,
-};
+use sqlbuild_orchestration::credentials::models::{AuditContext, CredentialScope};
 
 use crate::native_commands::models::{AdminDone, ServiceAccountAdmin, TokenAdmin};
 use uuid::Uuid;

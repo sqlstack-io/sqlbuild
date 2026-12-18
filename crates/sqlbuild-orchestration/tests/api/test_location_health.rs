@@ -1,6 +1,7 @@
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
+use crate::authorization::models::DefaultRole;
 use crate::credentials::main::tokens::issue_token::issue_token;
-use crate::credentials::models::{AuditContext, CredentialScope, DefaultRole};
+use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::platform::main::health::read_person_location_health::read_person_location_health;
 use crate::platform::main::health::report_remote_location_health::report_remote_location_health;
 use crate::platform::models::{

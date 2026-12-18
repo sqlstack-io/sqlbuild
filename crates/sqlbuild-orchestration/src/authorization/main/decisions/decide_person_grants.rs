@@ -6,7 +6,7 @@ use crate::authorization::_helpers::custom_roles::denial_reason;
 use crate::authorization::_helpers::person_grants::{
     GrantDecision, decide_grant, person_role_rows,
 };
-use crate::credentials::models::{DefaultRole, PermissionScope};
+use crate::authorization::models::{DefaultRole, PermissionScope};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

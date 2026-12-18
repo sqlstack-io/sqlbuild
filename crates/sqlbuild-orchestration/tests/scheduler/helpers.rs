@@ -352,7 +352,7 @@ pub(crate) async fn problems(
         store,
         principal_id,
         (
-            crate::credentials::models::DefaultRole::None,
+            crate::authorization::models::DefaultRole::None,
             crate::runs::models::RunLogRetention::default(),
         ),
     )

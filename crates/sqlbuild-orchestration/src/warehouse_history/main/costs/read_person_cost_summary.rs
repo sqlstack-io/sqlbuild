@@ -6,7 +6,8 @@ use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use crate::warehouse_history::_helpers::costs::{
     Accumulator, CostGroups, PENDING_STATUSES, TOTAL_RESOURCE_TYPE, latest_costs_in, ranked,
 };

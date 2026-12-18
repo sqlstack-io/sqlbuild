@@ -4,7 +4,8 @@ use chrono::Utc;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use crate::warehouse_metadata::main::{
     ingest::ingest_statistics::ingest_statistics,
     location_reads::read_statistics_due::read_statistics_due,

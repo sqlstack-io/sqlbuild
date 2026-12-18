@@ -14,6 +14,7 @@ use crate::api::tests::test_types::LocationWorkTestCase;
 use crate::authorization::main::{
     people::bootstrap_user::bootstrap_user, roles::assign_builtin_role::assign_builtin_role,
 };
+use crate::authorization::models::RoleAssignmentRequest;
 use crate::control_store::tests::replica_helpers::second_store;
 use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, open_test_store, run,
@@ -23,9 +24,7 @@ use crate::credentials::main::{
     identities::create_principal::create_principal, sessions::login_password::login_password,
     sessions::set_password::set_password,
 };
-use crate::credentials::models::{
-    AuditContext, PasswordAuthority, PasswordLogin, RoleAssignmentRequest,
-};
+use crate::credentials::models::{AuditContext, PasswordAuthority, PasswordLogin};
 use crate::credentials::tests::location_helpers::create_location;
 use crate::declarations::main::list_triggers::list_triggers;
 use crate::platform::main::work::read_location_work::read_location_work;
@@ -744,7 +743,7 @@ fn given_browser_session_roles_when_work_is_requested_then_scope_revocation_and_
                 (&context, admin_session.identity.principal_id),
                 &RoleAssignmentRequest {
                     principal_id: person,
-                    role: crate::credentials::models::BuiltinRole::Developer.into(),
+                    role: crate::authorization::models::BuiltinRole::Developer.into(),
                     location_id: Some(location),
                     target: Some("development".into()),
                     revoke: false,

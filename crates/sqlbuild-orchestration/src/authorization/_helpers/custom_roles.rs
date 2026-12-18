@@ -6,7 +6,7 @@ use serde_json::Value;
 use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
-use crate::credentials::models::{Action, PermissionScope, RoleDefinition, RoleGrant};
+use crate::authorization::models::{Action, PermissionScope, RoleDefinition, RoleGrant};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

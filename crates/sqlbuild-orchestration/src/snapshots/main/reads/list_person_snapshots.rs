@@ -4,7 +4,8 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::roles::person_assigns_roles::person_assigns_roles;
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use crate::snapshots::_helpers::published_listing::{
     job_warehouses, published_changes, published_connections, published_snapshots,
 };

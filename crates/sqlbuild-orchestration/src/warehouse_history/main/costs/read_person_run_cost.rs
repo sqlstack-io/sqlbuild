@@ -2,7 +2,8 @@
 
 use uuid::Uuid;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use crate::warehouse_history::_helpers::costs::RUN_COST_SQL;
 use crate::warehouse_history::_helpers::run_recall::begin_run_recall;
 use crate::warehouse_metadata::models::WarehouseResourceCostRecord;

@@ -7,14 +7,14 @@ use crate::authorization::main::{
     decisions::authorize_person::authorize_person, people::bootstrap_user::bootstrap_user,
     roles::assign_builtin_role::assign_builtin_role,
 };
+use crate::authorization::models::{
+    Action, DefaultRole, PermissionScope, RoleAssignmentRequest, RoleKey,
+};
 use crate::credentials::main::{
     identities::create_principal::create_principal, sessions::login_password::login_password,
     sessions::set_password::set_password,
 };
-use crate::credentials::models::{
-    Action, AuditContext, DefaultRole, IssuedSession, PasswordAuthority, PasswordLogin,
-    PermissionScope, RoleAssignmentRequest, RoleKey,
-};
+use crate::credentials::models::{AuditContext, IssuedSession, PasswordAuthority, PasswordLogin};
 use crate::credentials::tests::location_helpers::create_location;
 use crate::credentials::tests::test_types::RoleFixture;
 use crate::declarations::main::change_person_trigger::change_person_trigger;

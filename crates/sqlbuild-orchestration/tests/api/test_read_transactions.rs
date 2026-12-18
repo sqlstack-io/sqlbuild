@@ -15,12 +15,13 @@ use crate::api::tests::test_types::{
     LocationReadTransactionsTestCase, ReadTransactionTestCase, RecordedTransactionsTestCase,
 };
 use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
+use crate::authorization::models::{BuiltinRole, DefaultRole, RoleAssignmentRequest};
 use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::control_store::tests::fault_types::TransactionFault;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::main::identities::create_principal::create_principal;
-use crate::credentials::models::{AuditContext, BuiltinRole, DefaultRole, RoleAssignmentRequest};
+use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::credentials::tests::role_helpers::{assign, credentials, role_fixture};
 use crate::declarations::main::list_triggers::list_triggers;

@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use crate::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin, ServerFacts};
-use crate::credentials::main::identities::development_person::development_person;
+use crate::authorization::main::people::development_person::development_person;
 use crate::credentials::main::locations::development_location::development_location;
 use crate::credentials::main::locations::location_named::location_named;
 use crate::credentials::models::AuditContext;

@@ -20,8 +20,9 @@ use crate::api::errors::ApiError;
 use crate::api::models::{
     MutationResponse, RunsQuery, ServerFacts, TriggerBatchResponse, TriggerChoiceNeededBody,
 };
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use crate::credentials::models::AuthenticatedPerson;
-use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::declarations::main::change_person_trigger::change_person_trigger;
 use crate::declarations::main::change_person_triggers::change_person_triggers;
 use crate::declarations::models::{TriggerBatchOutcome, TriggerChangeBatch, TriggerChangeRequest};

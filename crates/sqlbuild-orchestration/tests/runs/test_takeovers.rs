@@ -4,9 +4,9 @@ use std::collections::BTreeSet;
 
 use chrono::{Duration, Utc};
 
+use crate::authorization::models::DefaultRole;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::models::DefaultRole;
 use crate::lost_runs::models::StaleClaimTimeout;
 use crate::lost_runs::models::{ConfirmStoppedRequest, ConfirmedFrom, LostRunBlock, LostRunBlocks};
 use crate::runs::constants::DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS;

@@ -6,11 +6,10 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
+use crate::authorization::models::{BuiltinRole, RoleAssignmentRequest};
 use crate::credentials::main::identities::create_principal::create_principal;
 use crate::credentials::main::sessions::set_password::set_password;
-use crate::credentials::models::{
-    AuditContext, BuiltinRole, PasswordAuthority, RoleAssignmentRequest,
-};
+use crate::credentials::models::{AuditContext, PasswordAuthority};
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::complete_location_work::complete_location_work;

@@ -3,8 +3,9 @@
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::row_in_target::row_in_target;
+use crate::authorization::models::DefaultRole;
 use crate::authorization::models::TargetRow;
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::credentials::models::AuditContext;
 use crate::scheduler::_helpers::reads::ticks_in;
 use crate::scheduler::models::TickRecord;
 use dagnet_store::store::errors::ControlError;

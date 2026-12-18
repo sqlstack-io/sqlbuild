@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::credentials::models::BuiltinRole;
+use crate::authorization::models::BuiltinRole;
 use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::runs::models::{
     NodeOutcome, RerunRequest, RunChange, RunOrigin, RunOutcome, RunReasonCode, RunStatus,

@@ -13,9 +13,10 @@ use crate::api::tests::test_types::{
     republish_published,
 };
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
+use crate::authorization::models::{BuiltinRole, DefaultRole};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::models::{AuditContext, BuiltinRole, DefaultRole};
+use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::discovered_sets::models::DiscoveredNodeReadback;
 use crate::platform::main::person_reads::read_person_discovered::read_person_discovered;

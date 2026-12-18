@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use crate::authorization::_helpers::custom_roles::decode_roles;
-use crate::credentials::models::RolesFile;
+use crate::authorization::models::RolesFile;
 
 /// The `roles` document and one warning per grant whose selectors match no node in this snapshot.
 pub fn compile_roles(

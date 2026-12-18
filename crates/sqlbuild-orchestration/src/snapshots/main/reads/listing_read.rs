@@ -6,7 +6,8 @@ use std::future::Future;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listed_nodes::authorize_listed_nodes;
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
+use crate::api::models::AnonymousRepublish;
 use crate::api::models::{
     ApiAuthentication, HumanLogin, TrustedProxyAuthentication, UnknownProxyUsers,
 };
@@ -17,9 +18,10 @@ use crate::api::tests::test_types::{
     AnonymousRepublishTestCase, AnonymousRouteTestCase,
 };
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
+use crate::authorization::models::BuiltinRole;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::models::{AnonymousRepublish, AuditContext, BuiltinRole};
+use crate::credentials::models::AuditContext;
 
 #[test]
 fn given_the_server_setting_and_a_location_override_when_republishing_without_credentials_then_only_the_location_they_open_answers()

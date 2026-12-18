@@ -4,9 +4,10 @@ use std::time::Duration;
 
 use uuid::Uuid;
 
+use crate::authorization::models::DefaultRole;
 use crate::control_store::tests::store_helpers::{open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::main::requests::evaluate_selection::evaluate_selection;
 use crate::runs::main::requests::read_selection_vocabulary::read_selection_vocabulary;

@@ -2,7 +2,8 @@
 
 use uuid::Uuid;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use crate::node_states::_helpers::authorized::authorized_view;
 use crate::node_states::_helpers::bodies::states_json;
 use crate::node_states::models::{CachedJson, NodeStateCache};

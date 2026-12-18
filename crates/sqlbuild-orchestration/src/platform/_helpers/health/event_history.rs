@@ -6,7 +6,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::person_holds_target::person_holds_target;
-use crate::credentials::models::{Action, DefaultRole};
+use crate::authorization::models::{Action, DefaultRole};
 use crate::platform::models::{
     EventScope, PayloadScope, PersonPlatformEvent, PersonPlatformEventPage, PlatformEvent,
     PlatformEventEnvelope, PlatformEventPayload, StoredPlatformEvent, UnreadablePlatformEvent,

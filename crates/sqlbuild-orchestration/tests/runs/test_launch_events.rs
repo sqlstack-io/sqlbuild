@@ -5,9 +5,10 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
+use crate::authorization::models::DefaultRole;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::constants::RUN_LAUNCHED_EVENT;
 use crate::runs::main::execution::change_run::change_run;

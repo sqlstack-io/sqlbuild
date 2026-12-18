@@ -2,7 +2,7 @@
 
 use serde_json::json;
 
-use crate::credentials::models::Action;
+use crate::authorization::models::Action;
 use crate::run_output::_helpers::reads::pages::count_part;
 use crate::run_output::_helpers::reads::views::searched_view;
 use crate::run_output::models::{

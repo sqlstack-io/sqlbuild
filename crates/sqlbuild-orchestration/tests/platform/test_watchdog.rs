@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use crate::credentials::models::DefaultRole;
+use crate::authorization::models::DefaultRole;
 use crate::health::models::ServerHealth;
 use crate::platform::_helpers::maintenance::retention::retain;
 use crate::platform::_helpers::maintenance::watchdog::scan_health;

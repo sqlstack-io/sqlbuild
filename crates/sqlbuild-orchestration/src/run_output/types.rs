@@ -4,7 +4,7 @@
 pub(crate) type PersonRunRead<'a> = (
     (&'a crate::credentials::models::AuditContext, uuid::Uuid),
     (uuid::Uuid, &'a str, uuid::Uuid),
-    crate::credentials::models::DefaultRole,
+    crate::authorization::models::DefaultRole,
 );
 
 /// Reports one run change under its event key: `Ok` once the server acknowledged it, else why it didn't.

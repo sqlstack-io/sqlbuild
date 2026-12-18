@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
-use crate::credentials::models::DefaultRole;
+use crate::authorization::models::DefaultRole;
 use crate::platform::_helpers::health::event_history::{Visibility, event_history};
 use crate::platform::models::{
     PersonPlatformEvent, PersonPlatformEventPage, UnreadablePlatformEvent,

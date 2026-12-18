@@ -6,7 +6,8 @@ use chrono::{DateTime, Duration, NaiveDate, Utc};
 use sqlbuild_core::constants::{MODELS_PATH, PYTHON_NODE_ROOT, SQL_DIRECTORY};
 use uuid::Uuid;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use crate::runs::main::requests::select_viewed_nodes::select_viewed_nodes;
 use crate::runs::models::{SelectionProblem, ViewedSelection};
 use crate::runs::types::CommandPlanner;

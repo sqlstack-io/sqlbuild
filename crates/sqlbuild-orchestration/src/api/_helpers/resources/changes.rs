@@ -22,12 +22,12 @@ use crate::api::errors::ApiError;
 use crate::api::models::{ChangeFeed, ChangeNotice, ChangeStream, ChangeSubscriber};
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::decisions::person_holds_target::person_holds_target;
+use crate::authorization::models::{Action, DefaultRole};
 use crate::changes::models::{ChangeMessage, ChangeTopic};
 use crate::credentials::main::sessions::authenticate_session::authenticate_session;
 use crate::credentials::main::tokens::authenticate_token::authenticate_token;
 use crate::credentials::models::{
-    Action, AuditContext, AuthenticatedPerson, CredentialScope, DefaultRole, SessionAccess,
-    TokenIdentity,
+    AuditContext, AuthenticatedPerson, CredentialScope, SessionAccess, TokenIdentity,
 };
 use crate::health::main::control_outage::control_outage;
 use crate::node_states::main::watch_node_states::watch_node_states;

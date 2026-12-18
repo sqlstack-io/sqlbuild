@@ -4,7 +4,8 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use crate::declarations::_helpers::job_detail::Caps;
 use crate::declarations::_helpers::reads::{jobs_in, with_provider_jobs};
 use crate::declarations::models::{ProviderRecord, ProvidersRead};

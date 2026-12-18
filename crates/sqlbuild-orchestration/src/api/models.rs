@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::api::_helpers::authentication::password_sessions;
 use crate::api::_helpers::authentication::{cli_login, oidc};
@@ -15,6 +16,7 @@ use crate::api::_helpers::resources::{
     person_republish, person_run_follow, person_selection, run_reads, runs, server_health,
     service_accounts, snapshots, trigger_reads, warehouse_metadata,
 };
+use crate::credentials::models::AuthenticatedPerson;
 
 #[derive(Debug, utoipa::OpenApi)]
 #[openapi(paths(
@@ -638,7 +640,7 @@ impl HumanLogin {
 #[derive(Debug, Default)]
 pub struct ApiAuthentication {
     pub login: HumanLogin,
-    pub default_role: crate::credentials::models::DefaultRole,
+    pub default_role: crate::authorization::models::DefaultRole,
 }
 
 /// Only the server's installation configuration selects the daemon and container to inspect.
@@ -737,7 +739,7 @@ impl openidconnect::AdditionalClaims for OidcExtraClaims {}
 #[serde(deny_unknown_fields)]
 pub struct GroupRole {
     pub group: String,
-    pub role: crate::credentials::models::RoleKey,
+    pub role: crate::authorization::models::RoleKey,
     pub location_id: Option<uuid::Uuid>,
     pub target: Option<String>,
 }
@@ -813,7 +815,7 @@ pub(crate) struct PasswordPersonRequest {
     pub(crate) name: String,
     pub(crate) password: String,
     #[serde(default)]
-    pub(crate) role: Option<crate::credentials::models::BuiltinRole>,
+    pub(crate) role: Option<crate::authorization::models::BuiltinRole>,
 }
 
 impl std::fmt::Debug for PasswordPersonRequest {
@@ -930,7 +932,7 @@ pub(crate) enum ChangeSubscriber {
     Person {
         principal_id: uuid::Uuid,
         session: Option<axum::http::HeaderValue>,
-        default_role: crate::credentials::models::DefaultRole,
+        default_role: crate::authorization::models::DefaultRole,
     },
 }
 
@@ -989,9 +991,9 @@ pub struct ServerFacts {
     /// Whether this process runs the scheduler loop.
     pub scheduler: bool,
     /// Which locations republish without credentials.
-    pub anonymous_republish: crate::credentials::models::AnonymousRepublish,
+    pub anonymous_republish: crate::api::models::AnonymousRepublish,
     /// Whether run lists, details and logs take requests without credentials, and with their output and error text.
-    pub anonymous_run_reads: crate::credentials::models::AnonymousRunReads,
+    pub anonymous_run_reads: crate::api::models::AnonymousRunReads,
     pub audit: crate::credentials::models::AuditRetention,
     pub statistics: crate::warehouse_metadata::models::StatisticsRetention,
     pub snapshots: crate::snapshots::models::SnapshotRetention,
@@ -1044,3 +1046,54 @@ pub struct ServerRetention {
 /// When each service key's refusal was last audited, kept per router so the throttle stays local.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct KeyRefusals(pub(crate) Arc<Mutex<HashMap<uuid::Uuid, Instant>>>);
+
+/// A request without credentials that the server's anonymous republish setting let through to a republish route.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AnonymousRepublisher;
+
+/// Who asks for or reads a republish: the signed-in person, or no one on a request `AnonymousRepublisher` marks; any other request is refused before the handler runs.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Republisher(pub(crate) Option<Uuid>);
+
+impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Republisher {
+    type Rejection = axum::http::StatusCode;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        _: &S,
+    ) -> Result<Self, Self::Rejection> {
+        match (
+            parts.extensions.get::<AuthenticatedPerson>(),
+            parts.extensions.get::<AnonymousRepublisher>(),
+        ) {
+            (Some(AuthenticatedPerson(principal, _)), _) => Ok(Self(Some(*principal))),
+            (None, Some(AnonymousRepublisher)) => Ok(Self(None)),
+            (None, None) => Err(axum::http::StatusCode::UNAUTHORIZED),
+        }
+    }
+}
+
+/// Which locations republish without credentials: `[server] allow_anonymous_republish`, unless the location's own entry in `[server.anonymous_republish_locations]` says otherwise. Only the server's configuration sets either.
+#[derive(Clone, Debug, Default)]
+pub struct AnonymousRepublish {
+    pub allowed: bool,
+    pub locations: std::collections::BTreeMap<Uuid, bool>,
+}
+
+impl AnonymousRepublish {
+    /// Whether `location_id` takes republish requests, and their status and discovered-set reads, without credentials.
+    #[must_use]
+    pub fn allows(&self, location_id: Uuid) -> bool {
+        self.locations
+            .get(&location_id)
+            .copied()
+            .unwrap_or(self.allowed)
+    }
+}
+
+/// Whether run lists, a run's details and its logs take requests without credentials, and whether those reads include output and error text: `[server.anonymous_run_reads]`, off unless the server's configuration turns it on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AnonymousRunReads {
+    pub enabled: bool,
+    pub evidence: bool,
+}

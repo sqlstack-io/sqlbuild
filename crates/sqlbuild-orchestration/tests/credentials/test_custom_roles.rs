@@ -2,9 +2,9 @@
 
 use serde_json::{Value, json};
 
+use crate::authorization::models::Action;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::models::Action;
 use crate::credentials::tests::role_helpers::{
     granting_role, orders_grant, publish_support_role, role_fixture,
 };

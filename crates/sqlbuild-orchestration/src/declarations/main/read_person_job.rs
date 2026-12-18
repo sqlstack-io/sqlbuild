@@ -3,7 +3,8 @@
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listed_nodes::authorize_listed_nodes;
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use crate::declarations::_helpers::job_detail::{
     cursor_type, declared_job, declared_settings, snapshot_relations,
 };

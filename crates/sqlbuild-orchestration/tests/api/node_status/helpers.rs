@@ -6,7 +6,8 @@ use uuid::Uuid;
 
 use sqlbuild_core::fingerprint_identity::main::recorded_model_local_hash::recorded_model_local_hash;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use crate::node_states::models::{NodeState, NodeStatesRecord};
 use crate::runs::tests::helpers::{request, request_run, snapshot};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;

@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::decide_person_grants::decide_person_grants;
-use crate::credentials::models::{DefaultRole, PermissionScope};
+use crate::authorization::models::{DefaultRole, PermissionScope};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

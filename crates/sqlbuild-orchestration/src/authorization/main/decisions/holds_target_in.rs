@@ -5,7 +5,7 @@ use uuid::Uuid;
 use crate::authorization::_helpers::person_grants::{
     GrantDecision, decide_grant, person_role_rows,
 };
-use crate::credentials::models::{Action, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole, PermissionScope};
 use crate::snapshots::main::reads::read_snapshot_keys::read_snapshot_keys;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;

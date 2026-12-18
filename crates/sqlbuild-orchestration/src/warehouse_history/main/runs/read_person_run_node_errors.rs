@@ -7,8 +7,9 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::decide_person_grants::decide_person_grants;
 use crate::authorization::main::decisions::deny_authorization::deny;
+use crate::authorization::models::{Action, DefaultRole, PermissionScope};
 use crate::credentials::constants::ANONYMOUS_PRINCIPAL;
-use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
+use crate::credentials::models::AuditContext;
 use crate::runs::models::{RunNodeErrorKey, RunNodeErrorRead};
 use crate::warehouse_history::_helpers::run_failures::{
     audit_node_error_reads, read_node_failures,

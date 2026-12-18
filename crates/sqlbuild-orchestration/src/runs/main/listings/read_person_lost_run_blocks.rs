@@ -2,7 +2,8 @@
 
 use uuid::Uuid;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use crate::lost_runs::models::{LostRunBlocks, StaleClaimTimeout};
 use crate::runs::_helpers::lifecycle::person_run_read::person_run_read;
 use crate::runs::_helpers::lifecycle::takeovers::lost_run_blocks;

@@ -2,10 +2,11 @@
 
 use uuid::Uuid;
 
+use crate::authorization::models::{BuiltinRole, DefaultRole, RoleAssignmentRequest};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::main::identities::create_principal::create_principal;
-use crate::credentials::models::{AuditContext, BuiltinRole, DefaultRole, RoleAssignmentRequest};
+use crate::credentials::models::AuditContext;
 use crate::credentials::tests::role_helpers::{assign, credentials, role_fixture};
 use crate::declarations::main::change_trigger::change_trigger;
 use crate::declarations::main::list_triggers::list_triggers;

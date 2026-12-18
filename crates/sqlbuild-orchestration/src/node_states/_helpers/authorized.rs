@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use uuid::Uuid;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use crate::node_states::_helpers::views::current_view;
 use crate::node_states::models::{NodeStateCache, TargetView};
 use crate::snapshots::main::reads::listing_read::listing_read;

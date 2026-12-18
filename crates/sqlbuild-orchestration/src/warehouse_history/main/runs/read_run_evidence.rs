@@ -5,7 +5,8 @@ use std::time::Duration;
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::credentials::models::{Action, AuditContext, DefaultRole};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::credentials::models::AuditContext;
 use crate::warehouse_history::_helpers::run_recall::{RunRecallScope, sensitive_run_read};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::{ControlStore, ControlTransaction};

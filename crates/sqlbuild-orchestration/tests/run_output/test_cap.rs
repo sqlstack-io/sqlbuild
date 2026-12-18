@@ -1,8 +1,8 @@
 //! Past `max_bytes_per_run` a run keeps its first part and its newest part, and counts the lines left out between them.
 
+use crate::authorization::models::DefaultRole;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::models::DefaultRole;
 use crate::run_output::main::publish_output_batch::publish_output_batch;
 use crate::run_output::main::read_person_output_index::read_person_output_index;
 use crate::run_output::main::read_person_output_page::read_person_output_page;

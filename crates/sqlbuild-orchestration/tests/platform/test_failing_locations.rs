@@ -4,9 +4,10 @@ use uuid::Uuid;
 
 use crate::api::tests::helpers::{turns, widest_writer_turn};
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
+use crate::authorization::models::DefaultRole;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::_helpers::location::liveness::observe_failing_locations;
 use crate::platform::constants::RECENT_HEALTH_LIMIT;

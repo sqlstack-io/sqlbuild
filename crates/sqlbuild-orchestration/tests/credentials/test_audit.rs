@@ -18,6 +18,7 @@ use crate::authorization::main::{
     decisions::read_security_audit::read_security_audit, people::bootstrap_user::bootstrap_user,
     roles::assign_builtin_role::assign_builtin_role,
 };
+use crate::authorization::models::{BuiltinRole, RoleAssignmentRequest};
 use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::control_store::tests::fault_types::TransactionFault;
 use crate::control_store::tests::replica_helpers::second_store;
@@ -29,9 +30,7 @@ use crate::credentials::main::{
     audit::append_audit::append_audit, identities::create_principal::create_principal,
     sessions::login_password::login_password, sessions::set_password::set_password,
 };
-use crate::credentials::models::{
-    AuditContext, BuiltinRole, PasswordAuthority, PasswordLogin, RoleAssignmentRequest,
-};
+use crate::credentials::models::{AuditContext, PasswordAuthority, PasswordLogin};
 use crate::credentials::tests::test_types::{AuditTestCase, AuditWebhookReceiver};
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::webhooks::_helpers::delivery::deliver_webhook;

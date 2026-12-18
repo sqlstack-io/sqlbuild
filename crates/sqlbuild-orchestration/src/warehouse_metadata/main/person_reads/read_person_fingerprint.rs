@@ -3,7 +3,8 @@
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::begin_authorized::begin_authorized;
-use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole, PermissionScope};
+use crate::credentials::models::AuditContext;
 use crate::warehouse_metadata::_helpers::fingerprint_reads::latest_fingerprint;
 use crate::warehouse_metadata::models::{FingerprintObservation, FingerprintQuery};
 use dagnet_store::store::errors::ControlError;

@@ -2,7 +2,8 @@
 
 use uuid::Uuid;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use crate::runs::types::CommandPlanner;
 use crate::warehouse_history::_helpers::cost_selection::selection_costs_in_days;
 use crate::warehouse_history::_helpers::cost_summary::summarise;

@@ -18,11 +18,10 @@ use dagnet_store::store::models::{Parameter, TransactionMode};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use crate::authorization::models::{BuiltinRole, DefaultRole, RoleAssignmentRequest};
 use crate::credentials::main::tokens::issue_token::issue_token;
 use crate::credentials::main::tokens::revoke_token::revoke_token;
-use crate::credentials::models::{
-    AuditContext, BuiltinRole, CredentialScope, DefaultRole, RoleAssignmentRequest,
-};
+use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::declarations::main::change_trigger::change_trigger;
 use crate::declarations::main::list_triggers::list_triggers;
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};

@@ -2,7 +2,8 @@
 
 use uuid::Uuid;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use crate::runs::_helpers::lifecycle::publications::viewed_publication;
 use crate::runs::_helpers::requests::past_runs::read_selected_past_runs;
 use crate::runs::constants::{AUDIT_KEY_PREFIX, SELECTION_PAGE_DEFAULT, SELECTION_PAGE_MAX};

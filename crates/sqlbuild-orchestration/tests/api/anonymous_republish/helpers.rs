@@ -7,9 +7,9 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::api::main::openapi_document::openapi_document;
+use crate::api::models::AnonymousRepublish;
 use crate::api::models::{ApiAuthentication, HumanLogin, ServerFacts};
 use crate::api::tests::helpers::check_in;
-use crate::credentials::models::AnonymousRepublish;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;

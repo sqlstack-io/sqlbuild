@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::holds_target_in::holds_target_in;
-use crate::credentials::models::{Action, DefaultRole};
+use crate::authorization::models::{Action, DefaultRole};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

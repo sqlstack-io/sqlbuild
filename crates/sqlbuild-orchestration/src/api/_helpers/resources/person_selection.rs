@@ -8,7 +8,8 @@ use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::api::errors::ApiError;
-use crate::credentials::models::{AuditContext, AuthenticatedPerson, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::{AuditContext, AuthenticatedPerson};
 use crate::runs::main::requests::evaluate_selection::evaluate_selection;
 use crate::runs::main::requests::read_person_past_runs::read_person_past_runs;
 use crate::runs::main::requests::read_selection_variables::read_selection_variables;

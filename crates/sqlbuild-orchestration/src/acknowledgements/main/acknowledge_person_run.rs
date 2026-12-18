@@ -5,9 +5,10 @@ use uuid::Uuid;
 
 use crate::acknowledgements::models::AcknowledgementRequest;
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
+use crate::authorization::models::DefaultRole;
 use crate::changes::models::Change;
 use crate::credentials::main::audit::append_audit::append_audit;
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

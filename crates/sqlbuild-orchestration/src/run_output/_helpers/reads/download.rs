@@ -1,6 +1,6 @@
 //! A download's later batches, each authorized again in the read transaction that fetches it.
 
-use crate::credentials::models::Action;
+use crate::authorization::models::Action;
 use crate::run_output::_helpers::reads::pages::text_after;
 use crate::run_output::models::OutputDownload;
 use crate::warehouse_history::main::runs::read_more_run_evidence::read_more_run_evidence;

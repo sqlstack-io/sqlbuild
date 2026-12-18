@@ -2,7 +2,8 @@
 
 use uuid::Uuid;
 
-use crate::credentials::models::{Action, AuditContext};
+use crate::authorization::models::Action;
+use crate::credentials::models::AuditContext;
 use crate::warehouse_history::_helpers::checks::{check_results, sensitive_check_read};
 use crate::warehouse_history::models::CheckSql;
 use dagnet_store::store::errors::ControlError;

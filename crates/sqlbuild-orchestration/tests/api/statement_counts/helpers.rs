@@ -17,8 +17,9 @@ use crate::acknowledgements::models::{
     AcknowledgementRequest, AttentionAcknowledgementRequest, AttentionSnooze,
 };
 use crate::api::tests::warehouse_history_helpers::{batch, cost_observations, fixture};
+use crate::authorization::models::DefaultRole;
 use crate::credentials::main::audit::append_audit::append_audit;
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::credentials::models::AuditContext;
 use crate::declarations::main::list_person_jobs::list_person_jobs;
 use crate::declarations::main::list_person_triggers::list_person_triggers;
 use crate::declarations::models::ServerPoolCaps;

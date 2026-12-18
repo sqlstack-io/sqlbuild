@@ -3,7 +3,8 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::credentials::models::{Action, AuditContext, DefaultRole};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::credentials::models::AuditContext;
 use crate::warehouse_history::_helpers::run_recall::{check_evidence_in, sensitive_run_read};
 use crate::warehouse_history::models::CheckEvidence;
 use dagnet_store::store::errors::ControlError;

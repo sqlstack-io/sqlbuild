@@ -6,8 +6,9 @@ use serde_json::{Value, json};
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use uuid::Uuid;
 
+use crate::authorization::models::PermissionScope;
 use crate::credentials::main::audit::append_audit::append_audit;
-use crate::credentials::models::{AuditContext, PermissionScope};
+use crate::credentials::models::AuditContext;
 
 use crate::runs::constants::{RUNS_PER_STATEMENT, SUPERSEDED_CHILD};
 use crate::runs::main::listings::runs_invocations::runs_invocations;

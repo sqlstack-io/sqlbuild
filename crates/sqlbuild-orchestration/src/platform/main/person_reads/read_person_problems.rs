@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::person_holds_target::person_holds_target;
-use crate::credentials::models::{Action, DefaultRole};
+use crate::authorization::models::{Action, DefaultRole};
 use crate::platform::_helpers::health::problems::{late_ticks, scan_problems};
 use crate::platform::models::PlatformProblems;
 use crate::runs::models::RunLogRetention;

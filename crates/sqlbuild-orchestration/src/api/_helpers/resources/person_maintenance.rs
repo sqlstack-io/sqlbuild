@@ -6,7 +6,8 @@ use uuid::Uuid;
 
 use crate::api::errors::ApiError;
 use crate::api::models::ServerFacts;
-use crate::credentials::models::{AuditContext, AuthenticatedPerson, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::{AuditContext, AuthenticatedPerson};
 use crate::lost_runs::models::LostRunBlock;
 use crate::runs::main::listings::read_person_target_lost_run_blocks::read_person_target_lost_run_blocks;
 use crate::warehouse_history::main::maintenance::read_person_maintenance::read_person_maintenance;

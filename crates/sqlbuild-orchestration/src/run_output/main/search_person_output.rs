@@ -2,7 +2,7 @@
 
 use serde_json::json;
 
-use crate::credentials::models::Action;
+use crate::authorization::models::Action;
 use crate::run_output::_helpers::reads::pages::{search_part, search_whole};
 use crate::run_output::_helpers::reads::views::{searched_view, view_chunk_count};
 use crate::run_output::constants::SEARCH_CHUNKS;

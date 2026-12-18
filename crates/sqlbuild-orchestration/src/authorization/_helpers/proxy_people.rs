@@ -3,8 +3,9 @@
 use uuid::Uuid;
 
 use crate::authorization::_helpers::administrator_roles::assign_role_in;
+use crate::authorization::models::{BuiltinRole, RoleAssignmentRequest, RoleKey};
 use crate::credentials::main::identities::insert_principal::insert_principal;
-use crate::credentials::models::{AuditContext, BuiltinRole, RoleAssignmentRequest, RoleKey};
+use crate::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

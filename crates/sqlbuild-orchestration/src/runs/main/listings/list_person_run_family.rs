@@ -2,7 +2,8 @@
 
 use uuid::Uuid;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use crate::runs::_helpers::lifecycle::reads::run_family_in;
 use crate::runs::_helpers::lifecycle::withheld_vars::shown_runs;
 use crate::runs::models::RunFamily;

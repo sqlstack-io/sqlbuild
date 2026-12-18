@@ -106,10 +106,10 @@ use sqlbuild_orchestration::api::main::serve_api::serve_api;
 use sqlbuild_orchestration::api::models::{
     ApiAuthentication, DevelopmentScope, HumanLogin, ServerFacts,
 };
+use sqlbuild_orchestration::authorization::main::people::development_person::development_person;
 use sqlbuild_orchestration::control_store::main::open_server_store::open_server_store;
 use sqlbuild_orchestration::control_store::main::open_store::open_store;
 use sqlbuild_orchestration::control_store::models::ControlPool;
-use sqlbuild_orchestration::credentials::main::identities::development_person::development_person;
 use sqlbuild_orchestration::credentials::main::locations::development_location::development_location;
 use sqlbuild_orchestration::credentials::models::AuditContext;
 use sqlbuild_orchestration::declarations::main::pause_development_triggers::pause_development_triggers;

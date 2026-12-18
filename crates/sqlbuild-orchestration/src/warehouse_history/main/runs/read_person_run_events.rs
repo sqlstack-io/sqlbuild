@@ -2,7 +2,8 @@
 
 use uuid::Uuid;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use crate::runs::constants::RUN_LAUNCHED_EVENT;
 use crate::runs::main::listings::launched_run_words::launched_run_words;
 use crate::runs::models::RunEventRecord;

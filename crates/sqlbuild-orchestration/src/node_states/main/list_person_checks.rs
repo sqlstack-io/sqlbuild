@@ -4,7 +4,8 @@ use std::ops::ControlFlow;
 
 use uuid::Uuid;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use crate::node_states::_helpers::bodies::checks_json;
 use crate::node_states::_helpers::checks::{held_checks, keep_checks};
 use crate::node_states::_helpers::views::target_cache;

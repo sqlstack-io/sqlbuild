@@ -3,8 +3,9 @@
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::row_in_target::row_in_target;
+use crate::authorization::models::DefaultRole;
 use crate::authorization::models::TargetRow;
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::credentials::models::AuditContext;
 use crate::runs::_helpers::lifecycle::warehouses::requests_warehouses;
 use crate::runs::constants::SUPERSEDED_CHILD;
 use crate::runs::models::{RunKind, RunRequest};

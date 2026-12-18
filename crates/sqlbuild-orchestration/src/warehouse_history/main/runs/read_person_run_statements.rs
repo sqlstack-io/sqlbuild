@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use uuid::Uuid;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use crate::warehouse_history::_helpers::run_recall::run_read;
 use crate::warehouse_history::_helpers::run_recall::shared_run_statements;
 use crate::warehouse_history::models::RunStatementRecord;

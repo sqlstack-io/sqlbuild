@@ -2,7 +2,8 @@
 
 use uuid::Uuid;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use crate::sensors::_helpers::events::trial::sensor_events;
 use crate::sensors::models::{SensorEventChoice, SensorTrialEvents};
 use crate::snapshots::main::reads::listing_read::listing_read;

@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::authorization::main::{
     people::bootstrap_user::bootstrap_user, roles::change_administrator::change_administrator,
 };
+use crate::authorization::models::AdministratorChange;
 use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::control_store::tests::fault_types::TransactionFault;
 use crate::control_store::tests::replica_helpers::second_store;
@@ -18,9 +19,7 @@ use crate::credentials::main::{
     identities::create_principal::create_principal, sessions::login_password::login_password,
     sessions::set_password::set_password,
 };
-use crate::credentials::models::{
-    AdministratorChange, AuditContext, PasswordAuthority, PasswordLogin,
-};
+use crate::credentials::models::{AuditContext, PasswordAuthority, PasswordLogin};
 use crate::credentials::tests::helpers::security_event_count;
 use crate::credentials::tests::test_types::AdministratorTestCase;
 use crate::store_migrations::main::migrate_store::migrate_store;

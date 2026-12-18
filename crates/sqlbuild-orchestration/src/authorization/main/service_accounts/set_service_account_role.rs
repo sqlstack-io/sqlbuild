@@ -7,10 +7,11 @@ use crate::authorization::_helpers::administrators::grant_installation_admin;
 use crate::authorization::_helpers::service_accounts::{
     begin_change, finish_change, require_service_account, revoke_other_roles,
 };
-use crate::credentials::models::{
-    Action, AuditContext, BuiltinRole, PermissionScope, RoleAssignmentRequest, RoleKey,
-    ServiceAccountAuthority, ServiceAccountSummary,
+use crate::authorization::models::{
+    Action, BuiltinRole, PermissionScope, RoleAssignmentRequest, RoleKey, ServiceAccountAuthority,
+    ServiceAccountSummary,
 };
+use crate::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, Parameter};

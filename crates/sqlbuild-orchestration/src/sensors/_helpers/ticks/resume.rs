@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::holds_target_in::holds_target_in;
-use crate::credentials::models::{Action, DefaultRole};
+use crate::authorization::models::{Action, DefaultRole};
 use crate::declarations::models::TriggerStatus;
 use crate::sensors::_helpers::events::conditions::pending_events;
 use crate::sensors::_helpers::events::sources::deliver_current_source_events;

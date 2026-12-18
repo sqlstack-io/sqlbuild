@@ -3,7 +3,8 @@
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::begin_authorized::begin_authorized;
-use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole, PermissionScope};
+use crate::credentials::models::AuditContext;
 use crate::platform::_helpers::maintenance::watchdog::store_bytes;
 use crate::platform::models::{InstallationRecord, StorageKind, StoredInstallation};
 use dagnet_store::store::errors::ControlError;

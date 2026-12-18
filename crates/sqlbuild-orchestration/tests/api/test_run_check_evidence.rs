@@ -12,13 +12,12 @@ use sqlbuild_recall::writer::models::SessionConfig;
 use crate::api::tests::helpers::{audit_completed_event, ignored_audit_event, start_api, stop_api};
 use crate::api::tests::test_types::RunCheckEvidenceTestCase;
 use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
+use crate::authorization::models::{BuiltinRole, DefaultRole, RoleAssignmentRequest};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::main::identities::create_principal::create_principal;
 use crate::credentials::main::tokens::issue_token::issue_token;
-use crate::credentials::models::{
-    AuditContext, BuiltinRole, CredentialScope, DefaultRole, RoleAssignmentRequest,
-};
+use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::run_output::tests::helpers::{claimed_run, reader};
 use crate::warehouse_history::main::runs::read_person_run_check_evidence::read_person_run_check_evidence;
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;

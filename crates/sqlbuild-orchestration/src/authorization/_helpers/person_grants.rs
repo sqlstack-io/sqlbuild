@@ -6,8 +6,8 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::_helpers::custom_roles::custom_coverage;
+use crate::authorization::models::{Action, BuiltinRole, DefaultRole, PermissionScope};
 use crate::credentials::constants::ANONYMOUS_PRINCIPAL;
-use crate::credentials::models::{Action, BuiltinRole, DefaultRole, PermissionScope};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

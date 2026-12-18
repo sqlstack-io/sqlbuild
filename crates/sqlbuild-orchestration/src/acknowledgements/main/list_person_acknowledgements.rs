@@ -7,7 +7,8 @@ use crate::acknowledgements::_helpers::latest_events::latest_acknowledgements;
 use crate::acknowledgements::constants::{RUN_EVENTS, RUN_LISTING_DAYS};
 use crate::acknowledgements::models::AcknowledgementListing;
 use crate::acknowledgements::models::RunAcknowledgement;
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

@@ -6,9 +6,8 @@ use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
 use sqlbuild_cache::project_snapshot::models::{PathStamp, SnapshotRules};
-use sqlbuild_orchestration::credentials::models::{
-    CredentialScope, IssuedToken, NewServiceAccount, ServiceAccountSummary,
-};
+use sqlbuild_orchestration::authorization::models::{NewServiceAccount, ServiceAccountSummary};
+use sqlbuild_orchestration::credentials::models::{CredentialScope, IssuedToken};
 use sqlbuild_orchestration::declarations::models::TriggerChange;
 use sqlbuild_orchestration::platform::models::{
     LocationWorkRecord, LocationWorkRequest, WarehouseReadFailure,
