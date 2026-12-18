@@ -1,11 +1,14 @@
 //! `run_page_query`: one page of projected runs after a `(created_at, run_id)` key.
 
 use crate::execution_history::_helpers::dialects::{placeholder, run_table, timestamp_param};
-use crate::execution_history::models::{Dialect, Query, RunCursorKey, RunFilterSpec, SqlParam};
+use crate::execution_history::models::{
+    Dialect, HistoryNames, Query, RunCursorKey, RunFilterSpec, SqlParam,
+};
 
 /// `SELECT *` of runs after `after` matching the filter, one row past `limit`.
 pub fn run_page_query(
     dialect: Dialect,
+    names: &HistoryNames,
     after: Option<&RunCursorKey>,
     run_filter: &RunFilterSpec,
     limit: i64,
@@ -67,7 +70,7 @@ pub fn run_page_query(
     Query {
         sql: format!(
             "SELECT * FROM {}{filter} ORDER BY created_at, run_id LIMIT {mark}",
-            run_table(dialect)
+            run_table(dialect, names)
         ),
         params,
     }

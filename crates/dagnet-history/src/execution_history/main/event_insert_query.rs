@@ -4,11 +4,17 @@ use crate::execution_history::_helpers::dialects::{
     optional_text_param, optional_timestamp_param, timestamp_param,
 };
 use crate::execution_history::constants::{POSTGRES_EVENT_INSERT, SQLITE_EVENT_INSERT};
-use crate::execution_history::models::{Dialect, PreparedEvent, Query, SqlParam};
+use crate::execution_history::main::named_sql::named_sql;
+use crate::execution_history::models::{Dialect, HistoryNames, PreparedEvent, Query, SqlParam};
 use crate::execution_history::types::UtcTime;
 
 /// SQLite stores `received_at` from the caller; PostgreSQL stores `producer_version` instead.
-pub fn event_insert_query(dialect: Dialect, event: &PreparedEvent, received_at: &UtcTime) -> Query {
+pub fn event_insert_query(
+    dialect: Dialect,
+    event: &PreparedEvent,
+    received_at: &UtcTime,
+    names: &HistoryNames,
+) -> Query {
     let envelope = &event.envelope;
     let [producer, producer_version, event_type, correlations @ ..] = &envelope.text_fields;
     let mut params: Vec<SqlParam> = vec![
@@ -34,12 +40,9 @@ pub fn event_insert_query(dialect: Dialect, event: &PreparedEvent, received_at: 
     );
     params.push(SqlParam::Text(event.content.clone()));
     params.push(SqlParam::Text(event.digest.clone()));
-    let sql: &str = match dialect {
-        Dialect::Sqlite => SQLITE_EVENT_INSERT,
-        Dialect::Postgres => POSTGRES_EVENT_INSERT,
+    let sql: String = match dialect {
+        Dialect::Sqlite => SQLITE_EVENT_INSERT.to_owned(),
+        Dialect::Postgres => named_sql(POSTGRES_EVENT_INSERT, names),
     };
-    Query {
-        sql: sql.to_owned(),
-        params,
-    }
+    Query { sql, params }
 }

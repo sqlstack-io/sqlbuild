@@ -6,7 +6,8 @@ use crate::execution_history::constants::{
     POSTGRES_RUN_CURSOR_PREFIX, POSTGRES_RUN_TABLE, SQLITE_EVENT_CURSOR_PREFIX, SQLITE_EVENT_TABLE,
     SQLITE_PLACEHOLDER, SQLITE_RUN_CURSOR_PREFIX, SQLITE_RUN_TABLE,
 };
-use crate::execution_history::models::{Dialect, SqlParam};
+use crate::execution_history::main::named_sql::named_sql;
+use crate::execution_history::models::{Dialect, HistoryNames, SqlParam};
 use crate::execution_history::types::UtcTime;
 
 /// The parameter placeholder.
@@ -18,18 +19,18 @@ pub(crate) fn placeholder(dialect: Dialect) -> &'static str {
 }
 
 /// The lifecycle event log table.
-pub(crate) fn event_table(dialect: Dialect) -> &'static str {
+pub(crate) fn event_table(dialect: Dialect, names: &HistoryNames) -> String {
     match dialect {
-        Dialect::Sqlite => SQLITE_EVENT_TABLE,
-        Dialect::Postgres => POSTGRES_EVENT_TABLE,
+        Dialect::Sqlite => SQLITE_EVENT_TABLE.to_owned(),
+        Dialect::Postgres => named_sql(POSTGRES_EVENT_TABLE, names),
     }
 }
 
 /// The run projection table.
-pub(crate) fn run_table(dialect: Dialect) -> &'static str {
+pub(crate) fn run_table(dialect: Dialect, names: &HistoryNames) -> String {
     match dialect {
-        Dialect::Sqlite => SQLITE_RUN_TABLE,
-        Dialect::Postgres => POSTGRES_RUN_TABLE,
+        Dialect::Sqlite => SQLITE_RUN_TABLE.to_owned(),
+        Dialect::Postgres => named_sql(POSTGRES_RUN_TABLE, names),
     }
 }
 

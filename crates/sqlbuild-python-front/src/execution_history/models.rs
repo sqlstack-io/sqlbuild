@@ -41,9 +41,87 @@ use crate::execution_history::_helpers::statements::execute_plain;
 use crate::execution_history::_helpers::statements::execute_query;
 use crate::execution_history::_helpers::statements::fetch_all;
 use crate::execution_history::_helpers::statements::tuple_of;
+use crate::execution_history::constants::HISTORY_NAMES;
 use crate::execution_history::main::fetch_one::fetch_one;
 use crate::execution_history::main::nullable_text::nullable_text;
 use crate::execution_history::main::parsed_iso::parsed_iso;
+use dagnet_history::execution_history::constants::DEFAULT_PAGE_LIMIT;
+use dagnet_history::execution_history::constants::MEMORY_PATH;
+use dagnet_history::execution_history::constants::POSTGRES_ADVISORY_LOCK;
+use dagnet_history::execution_history::constants::POSTGRES_ALL_EVENTS;
+use dagnet_history::execution_history::constants::POSTGRES_ALL_RUNS;
+use dagnet_history::execution_history::constants::POSTGRES_CONNECT_TIMEOUT_SECONDS;
+use dagnet_history::execution_history::constants::POSTGRES_DELETE_RUNS;
+use dagnet_history::execution_history::constants::POSTGRES_EVENT_BY_ID;
+use dagnet_history::execution_history::constants::POSTGRES_EVENT_EXISTS;
+use dagnet_history::execution_history::constants::POSTGRES_HISTORY_LOCK_ID;
+use dagnet_history::execution_history::constants::POSTGRES_MIGRATION_LOCK_ID;
+use dagnet_history::execution_history::constants::POSTGRES_MIGRATIONS_EXIST;
+use dagnet_history::execution_history::constants::POSTGRES_NAMESPACE;
+use dagnet_history::execution_history::constants::POSTGRES_PING;
+use dagnet_history::execution_history::constants::POSTGRES_RECORD_MIGRATION;
+use dagnet_history::execution_history::constants::POSTGRES_RUN_BY_ID;
+use dagnet_history::execution_history::constants::POSTGRES_RUN_EXISTS;
+use dagnet_history::execution_history::constants::POSTGRES_SCHEMA;
+use dagnet_history::execution_history::constants::POSTGRES_SCHEMA_VERSION;
+use dagnet_history::execution_history::constants::POSTGRES_SESSION_TIMEOUT;
+use dagnet_history::execution_history::constants::POSTGRES_STATEMENT_TIMEOUT_MS;
+use dagnet_history::execution_history::constants::POSTGRES_TRANSACTION_RETRIES;
+use dagnet_history::execution_history::constants::POSTGRES_TRANSACTION_TIMEOUT;
+use dagnet_history::execution_history::constants::RUN_CURSOR_TIMESTAMP;
+use dagnet_history::execution_history::constants::SCHEMA_VERSION;
+use dagnet_history::execution_history::constants::SQLITE_ALL_EVENTS;
+use dagnet_history::execution_history::constants::SQLITE_ALL_RUNS;
+use dagnet_history::execution_history::constants::SQLITE_BEGIN;
+use dagnet_history::execution_history::constants::SQLITE_BUSY_TIMEOUT_MS;
+use dagnet_history::execution_history::constants::SQLITE_COMMIT;
+use dagnet_history::execution_history::constants::SQLITE_DELETE_RUNS;
+use dagnet_history::execution_history::constants::SQLITE_EVENT_BY_ID;
+use dagnet_history::execution_history::constants::SQLITE_EVENT_BY_STORAGE_ID;
+use dagnet_history::execution_history::constants::SQLITE_EVENT_EXISTS;
+use dagnet_history::execution_history::constants::SQLITE_FOREIGN_KEYS;
+use dagnet_history::execution_history::constants::SQLITE_HEALTHY_CHECK_RESULT;
+use dagnet_history::execution_history::constants::SQLITE_INSERT_NAMESPACE;
+use dagnet_history::execution_history::constants::SQLITE_INSERT_SCHEMA_VERSION;
+use dagnet_history::execution_history::constants::SQLITE_JOURNAL_MODE;
+use dagnet_history::execution_history::constants::SQLITE_METADATA_EXISTS;
+use dagnet_history::execution_history::constants::SQLITE_METADATA_TABLE;
+use dagnet_history::execution_history::constants::SQLITE_METADATA_VALUE;
+use dagnet_history::execution_history::constants::SQLITE_NAMESPACE_KEY;
+use dagnet_history::execution_history::constants::SQLITE_QUICK_CHECK;
+use dagnet_history::execution_history::constants::SQLITE_ROLLBACK;
+use dagnet_history::execution_history::constants::SQLITE_RUN_BY_ID;
+use dagnet_history::execution_history::constants::SQLITE_RUN_EXISTS;
+use dagnet_history::execution_history::constants::SQLITE_RUN_INSERT;
+use dagnet_history::execution_history::constants::SQLITE_SCHEMA;
+use dagnet_history::execution_history::constants::SQLITE_SCHEMA_VERSION_KEY;
+use dagnet_history::execution_history::constants::UNKNOWN_EVENT_CURSOR;
+use dagnet_history::execution_history::constants::UNKNOWN_RUN_CURSOR;
+use dagnet_history::execution_history::errors::HistoryErrorKind;
+use dagnet_history::execution_history::main::decoded_run_cursor::decoded_run_cursor;
+use dagnet_history::execution_history::main::event_cursor::event_cursor;
+use dagnet_history::execution_history::main::event_cursor_position::event_cursor_position;
+use dagnet_history::execution_history::main::event_insert_query::event_insert_query;
+use dagnet_history::execution_history::main::event_page_query::event_page_query;
+use dagnet_history::execution_history::main::named_sql::named_sql;
+use dagnet_history::execution_history::main::project_runs::project_runs;
+use dagnet_history::execution_history::main::run_cursor::run_cursor;
+use dagnet_history::execution_history::main::run_insert_query::run_insert_query;
+use dagnet_history::execution_history::main::run_page_query::run_page_query;
+use dagnet_history::execution_history::main::schema_migration_needed::schema_migration_needed;
+use dagnet_history::execution_history::main::sqlite_database_path::sqlite_database_path;
+use dagnet_history::execution_history::main::validate_page_limit::validate_page_limit;
+use dagnet_history::execution_history::main::validate_postgres_settings::validate_postgres_settings;
+use dagnet_history::execution_history::main::validate_schema_target::validate_schema_target;
+use dagnet_history::execution_history::main::validate_stored_content::validate_stored_content;
+use dagnet_history::execution_history::models::Dialect;
+use dagnet_history::execution_history::models::PostgresSettings;
+use dagnet_history::execution_history::models::PreparedEvent;
+use dagnet_history::execution_history::models::Query;
+use dagnet_history::execution_history::models::RunCursorKey;
+use dagnet_history::execution_history::models::RunRow;
+use dagnet_history::execution_history::models::SqlParam;
+use dagnet_history::execution_history::models::SqliteLocation;
 use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::PyException;
 use pyo3::prelude::Bound;
@@ -57,6 +135,7 @@ use pyo3::prelude::pymethods;
 use pyo3::types::PyBool;
 use pyo3::types::PyDict;
 use pyo3::types::PyTuple;
+use sqlbuild_core::process_environment::main::state_project_dir::state_project_dir;
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
@@ -70,82 +149,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::warehouse_access::main::sqlite_params::sqlite_params;
 use sqlbuild_python_base::warehouse_access::models::SqliteConnection;
 use sqlbuild_python_base::warehouse_access::models::SqliteCursor;
-use sqlbuild_state::execution_history::constants::DEFAULT_PAGE_LIMIT;
-use sqlbuild_state::execution_history::constants::MEMORY_PATH;
-use sqlbuild_state::execution_history::constants::POSTGRES_ADVISORY_LOCK;
-use sqlbuild_state::execution_history::constants::POSTGRES_ALL_EVENTS;
-use sqlbuild_state::execution_history::constants::POSTGRES_ALL_RUNS;
-use sqlbuild_state::execution_history::constants::POSTGRES_CONNECT_TIMEOUT_SECONDS;
-use sqlbuild_state::execution_history::constants::POSTGRES_DELETE_RUNS;
-use sqlbuild_state::execution_history::constants::POSTGRES_EVENT_BY_ID;
-use sqlbuild_state::execution_history::constants::POSTGRES_EVENT_EXISTS;
-use sqlbuild_state::execution_history::constants::POSTGRES_HISTORY_LOCK_ID;
-use sqlbuild_state::execution_history::constants::POSTGRES_MIGRATION_LOCK_ID;
-use sqlbuild_state::execution_history::constants::POSTGRES_MIGRATIONS_EXIST;
-use sqlbuild_state::execution_history::constants::POSTGRES_NAMESPACE;
-use sqlbuild_state::execution_history::constants::POSTGRES_PING;
-use sqlbuild_state::execution_history::constants::POSTGRES_RECORD_MIGRATION;
-use sqlbuild_state::execution_history::constants::POSTGRES_RUN_BY_ID;
-use sqlbuild_state::execution_history::constants::POSTGRES_RUN_EXISTS;
-use sqlbuild_state::execution_history::constants::POSTGRES_SCHEMA;
-use sqlbuild_state::execution_history::constants::POSTGRES_SCHEMA_VERSION;
-use sqlbuild_state::execution_history::constants::POSTGRES_SESSION_TIMEOUT;
-use sqlbuild_state::execution_history::constants::POSTGRES_STATEMENT_TIMEOUT_MS;
-use sqlbuild_state::execution_history::constants::POSTGRES_TRANSACTION_RETRIES;
-use sqlbuild_state::execution_history::constants::POSTGRES_TRANSACTION_TIMEOUT;
-use sqlbuild_state::execution_history::constants::RUN_CURSOR_TIMESTAMP;
-use sqlbuild_state::execution_history::constants::SCHEMA_VERSION;
-use sqlbuild_state::execution_history::constants::SQLITE_ALL_EVENTS;
-use sqlbuild_state::execution_history::constants::SQLITE_ALL_RUNS;
-use sqlbuild_state::execution_history::constants::SQLITE_BEGIN;
-use sqlbuild_state::execution_history::constants::SQLITE_BUSY_TIMEOUT_MS;
-use sqlbuild_state::execution_history::constants::SQLITE_COMMIT;
-use sqlbuild_state::execution_history::constants::SQLITE_DELETE_RUNS;
-use sqlbuild_state::execution_history::constants::SQLITE_EVENT_BY_ID;
-use sqlbuild_state::execution_history::constants::SQLITE_EVENT_BY_STORAGE_ID;
-use sqlbuild_state::execution_history::constants::SQLITE_EVENT_EXISTS;
-use sqlbuild_state::execution_history::constants::SQLITE_FOREIGN_KEYS;
-use sqlbuild_state::execution_history::constants::SQLITE_HEALTHY_CHECK_RESULT;
-use sqlbuild_state::execution_history::constants::SQLITE_INSERT_NAMESPACE;
-use sqlbuild_state::execution_history::constants::SQLITE_INSERT_SCHEMA_VERSION;
-use sqlbuild_state::execution_history::constants::SQLITE_JOURNAL_MODE;
-use sqlbuild_state::execution_history::constants::SQLITE_METADATA_EXISTS;
-use sqlbuild_state::execution_history::constants::SQLITE_METADATA_TABLE;
-use sqlbuild_state::execution_history::constants::SQLITE_METADATA_VALUE;
-use sqlbuild_state::execution_history::constants::SQLITE_NAMESPACE_KEY;
-use sqlbuild_state::execution_history::constants::SQLITE_QUICK_CHECK;
-use sqlbuild_state::execution_history::constants::SQLITE_ROLLBACK;
-use sqlbuild_state::execution_history::constants::SQLITE_RUN_BY_ID;
-use sqlbuild_state::execution_history::constants::SQLITE_RUN_EXISTS;
-use sqlbuild_state::execution_history::constants::SQLITE_RUN_INSERT;
-use sqlbuild_state::execution_history::constants::SQLITE_SCHEMA;
-use sqlbuild_state::execution_history::constants::SQLITE_SCHEMA_VERSION_KEY;
-use sqlbuild_state::execution_history::constants::UNKNOWN_EVENT_CURSOR;
-use sqlbuild_state::execution_history::constants::UNKNOWN_RUN_CURSOR;
-use sqlbuild_state::execution_history::errors::HistoryErrorKind;
-use sqlbuild_state::execution_history::main::decoded_run_cursor::decoded_run_cursor;
-use sqlbuild_state::execution_history::main::event_cursor::event_cursor;
-use sqlbuild_state::execution_history::main::event_cursor_position::event_cursor_position;
-use sqlbuild_state::execution_history::main::event_insert_query::event_insert_query;
-use sqlbuild_state::execution_history::main::event_page_query::event_page_query;
-use sqlbuild_state::execution_history::main::project_runs::project_runs;
-use sqlbuild_state::execution_history::main::run_cursor::run_cursor;
-use sqlbuild_state::execution_history::main::run_insert_query::run_insert_query;
-use sqlbuild_state::execution_history::main::run_page_query::run_page_query;
-use sqlbuild_state::execution_history::main::schema_migration_needed::schema_migration_needed;
-use sqlbuild_state::execution_history::main::sqlite_database_path::sqlite_database_path;
-use sqlbuild_state::execution_history::main::validate_page_limit::validate_page_limit;
-use sqlbuild_state::execution_history::main::validate_postgres_settings::validate_postgres_settings;
-use sqlbuild_state::execution_history::main::validate_schema_target::validate_schema_target;
-use sqlbuild_state::execution_history::main::validate_stored_content::validate_stored_content;
-use sqlbuild_state::execution_history::models::Dialect;
-use sqlbuild_state::execution_history::models::PostgresSettings;
-use sqlbuild_state::execution_history::models::PreparedEvent;
-use sqlbuild_state::execution_history::models::Query;
-use sqlbuild_state::execution_history::models::RunCursorKey;
-use sqlbuild_state::execution_history::models::RunRow;
-use sqlbuild_state::execution_history::models::SqlParam;
-use sqlbuild_state::execution_history::models::SqliteLocation;
+use std::path::Path;
 use std::sync::OnceLock;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::AtomicI64;
@@ -272,14 +276,17 @@ impl PostgresExecutionHistory {
         let py: Python<'py> = slf.py();
         Self::with_cursor(slf, cursor, |active| {
             let read = (|| -> PyResult<i64> {
-                execute_plain(active, POSTGRES_MIGRATIONS_EXIST)?;
+                execute_plain(
+                    active,
+                    &named_sql(POSTGRES_MIGRATIONS_EXIST, &HISTORY_NAMES),
+                )?;
                 let Some(exists) = fetch_one(active)? else {
                     return Ok(0);
                 };
                 if exists.get_item("table_name")?.is_none() {
                     return Ok(0);
                 }
-                execute_plain(active, POSTGRES_SCHEMA_VERSION)?;
+                execute_plain(active, &named_sql(POSTGRES_SCHEMA_VERSION, &HISTORY_NAMES))?;
                 let row = fetch_one(active)?;
                 let value = row.map(|row| row.get_item("schema_version")).transpose()?;
                 value
@@ -311,7 +318,7 @@ impl PostgresExecutionHistory {
     ) -> PyResult<String> {
         let py: Python<'py> = slf.py();
         Self::with_cursor(slf, cursor, |active| {
-            execute_plain(active, POSTGRES_NAMESPACE)?;
+            execute_plain(active, &named_sql(POSTGRES_NAMESPACE, &HISTORY_NAMES))?;
             let row = fetch_one(active)?;
             let namespace = match row {
                 Some(row) => optional_text(&row.get_item("storage_namespace")?)?,
@@ -366,7 +373,7 @@ impl PostgresExecutionHistory {
     }
 
     pub(crate) fn read_all_runs(cursor: &Bound<'_, PyAny>) -> PyResult<Vec<RunRow>> {
-        execute_plain(cursor, POSTGRES_ALL_RUNS)?;
+        execute_plain(cursor, &named_sql(POSTGRES_ALL_RUNS, &HISTORY_NAMES))?;
         fetch_all(cursor)?
             .iter()
             .map(crate::execution_history::_helpers::postgres::stored_run)
@@ -428,11 +435,11 @@ impl PostgresExecutionHistory {
                     return Ok(());
                 }
                 for statement in POSTGRES_SCHEMA {
-                    execute_plain(cursor, statement)?;
+                    execute_plain(cursor, &named_sql(statement, &HISTORY_NAMES))?;
                 }
                 execute(
                     cursor,
-                    POSTGRES_RECORD_MIGRATION,
+                    &named_sql(POSTGRES_RECORD_MIGRATION, &HISTORY_NAMES),
                     &[
                         SqlParam::Integer(SCHEMA_VERSION),
                         SqlParam::Text(new_namespace(py)?),
@@ -472,7 +479,7 @@ impl PostgresExecutionHistory {
         let rows = Self::read_rows(
             slf,
             &Query {
-                sql: POSTGRES_RUN_EXISTS.to_owned(),
+                sql: named_sql(POSTGRES_RUN_EXISTS, &HISTORY_NAMES),
                 params: vec![
                     SqlParam::Timestamp(created_at),
                     SqlParam::Text(decoded.run_id.clone()),
@@ -688,7 +695,7 @@ impl PostgresExecutionHistory {
                 let rows = Self::read_rows(
                     slf,
                     &Query {
-                        sql: POSTGRES_EVENT_EXISTS.to_owned(),
+                        sql: named_sql(POSTGRES_EVENT_EXISTS, &HISTORY_NAMES),
                         params: vec![SqlParam::Integer(position)],
                     },
                 )?;
@@ -705,7 +712,7 @@ impl PostgresExecutionHistory {
         let spec = event_filter_spec(event_filter)?;
         let rows = Self::read_rows(
             slf,
-            &event_page_query(Dialect::Postgres, after, &spec, limit),
+            &event_page_query(Dialect::Postgres, &HISTORY_NAMES, after, &spec, limit),
         )?;
         let has_more: bool = rows.len() as i64 > limit;
         let page: Vec<Bound<'py, PyAny>> = rows.into_iter().take(limit as usize).collect();
@@ -736,7 +743,7 @@ impl PostgresExecutionHistory {
         let rows = Self::read_rows(
             slf,
             &Query {
-                sql: POSTGRES_RUN_BY_ID.to_owned(),
+                sql: named_sql(POSTGRES_RUN_BY_ID, &HISTORY_NAMES),
                 params,
             },
         )?;
@@ -766,7 +773,13 @@ impl PostgresExecutionHistory {
         let spec = run_filter_spec(run_filter)?;
         let rows = Self::read_rows(
             slf,
-            &run_page_query(Dialect::Postgres, after.as_ref(), &spec, limit),
+            &run_page_query(
+                Dialect::Postgres,
+                &HISTORY_NAMES,
+                after.as_ref(),
+                &spec,
+                limit,
+            ),
         )?;
         let runs: Vec<RunRow> = rows
             .iter()
@@ -972,13 +985,13 @@ impl PostgresExecutionHistory {
         for event in &prepared {
             execute_query(
                 cursor,
-                &event_insert_query(Dialect::Postgres, event, &received_at),
+                &event_insert_query(Dialect::Postgres, event, &received_at, &HISTORY_NAMES),
             )?;
             let mut row = fetch_one(cursor)?;
             if row.is_none() {
                 execute(
                     cursor,
-                    POSTGRES_EVENT_BY_ID,
+                    &named_sql(POSTGRES_EVENT_BY_ID, &HISTORY_NAMES),
                     &[SqlParam::Text(event.event_id.clone())],
                 )?;
                 row = fetch_one(cursor)?;
@@ -1012,9 +1025,12 @@ impl PostgresExecutionHistory {
         cursor: &Bound<'_, PyAny>,
         projected: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
-        execute_plain(cursor, POSTGRES_DELETE_RUNS)?;
+        execute_plain(cursor, &named_sql(POSTGRES_DELETE_RUNS, &HISTORY_NAMES))?;
         for run in run_rows(projected)? {
-            execute_query(cursor, &run_insert_query(Dialect::Postgres, &run))?;
+            execute_query(
+                cursor,
+                &run_insert_query(Dialect::Postgres, &run, &HISTORY_NAMES),
+            )?;
         }
         Ok(())
     }
@@ -1025,7 +1041,7 @@ impl PostgresExecutionHistory {
         cursor: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyTuple>> {
         let py: Python<'py> = slf.py();
-        execute_plain(cursor, POSTGRES_ALL_EVENTS)?;
+        execute_plain(cursor, &named_sql(POSTGRES_ALL_EVENTS, &HISTORY_NAMES))?;
         let rows: Vec<Bound<'py, PyAny>> = fetch_all(cursor)?;
         let stored: Vec<Bound<'py, PyAny>> = if rows.is_empty() {
             Vec::new()
@@ -1191,7 +1207,7 @@ impl SqliteExecutionHistory {
                 connection.get().execute_native(
                     py,
                     SQLITE_RUN_INSERT,
-                    &sqlite_params(&run_insert_query(Dialect::Sqlite, run).params)?,
+                    &sqlite_params(&run_insert_query(Dialect::Sqlite, run, &HISTORY_NAMES).params)?,
                 )?;
             }
             return Ok(());
@@ -1199,8 +1215,11 @@ impl SqliteExecutionHistory {
         let rows: Vec<Bound<'_, PyAny>> = projected
             .iter()
             .map(|run| {
-                python_params(py, &run_insert_query(Dialect::Sqlite, run).params)
-                    .map(Bound::into_any)
+                python_params(
+                    py,
+                    &run_insert_query(Dialect::Sqlite, run, &HISTORY_NAMES).params,
+                )
+                .map(Bound::into_any)
             })
             .collect::<PyResult<_>>()?;
         connection.call_method1("executemany", (SQLITE_RUN_INSERT, tuple_of(py, rows)?))?;
@@ -1233,7 +1252,8 @@ impl SqliteExecutionHistory {
                     existing
                 }
                 None => {
-                    let query = event_insert_query(Dialect::Sqlite, event, &now(py)?);
+                    let query =
+                        event_insert_query(Dialect::Sqlite, event, &now(py)?, &HISTORY_NAMES);
                     let cursor: Bound<'py, PyAny> = execute_query(connection, &query)?;
                     let storage_id: i64 = match cursor.cast::<SqliteCursor>() {
                         Ok(cursor) => cursor.get().last_row_id,
@@ -1373,12 +1393,16 @@ impl SqliteExecutionHistory {
             String::new()
         };
         let location = SqliteLocation {
-            project_dir,
+            project_dir: project_dir.map(|project_dir| {
+                state_project_dir(Path::new(&project_dir))
+                    .to_string_lossy()
+                    .into_owned()
+            }),
             path,
             working_directory,
             busy_timeout_ms: busy_timeout_ms.map_or(Some(SQLITE_BUSY_TIMEOUT_MS), exact_int),
         };
-        let database: String = checked(py, sqlite_database_path(&location))?;
+        let database: String = checked(py, sqlite_database_path(&location, &HISTORY_NAMES))?;
         let busy_timeout_ms: i64 = location.busy_timeout_ms.unwrap_or(SQLITE_BUSY_TIMEOUT_MS);
         let _ = this.path.set(database.clone());
         this.closed.store(false, Ordering::SeqCst);
@@ -1493,7 +1517,7 @@ impl SqliteExecutionHistory {
             let connection: Bound<'py, PyAny> = native_field(slf, "_connection")?;
             let after: i64 = Self::event_position(&connection, after_cursor)?;
             let spec = event_filter_spec(event_filter)?;
-            let query = event_page_query(Dialect::Sqlite, after, &spec, limit);
+            let query = event_page_query(Dialect::Sqlite, &HISTORY_NAMES, after, &spec, limit);
             let rows: Vec<Bound<'py, PyAny>> = wrapped(
                 py,
                 execute_query(&connection, &query)
@@ -1564,7 +1588,13 @@ impl SqliteExecutionHistory {
             let none = py.None().into_bound(py);
             let after = Self::run_cursor_key(&connection, after_cursor.unwrap_or(&none))?;
             let spec = run_filter_spec(run_filter)?;
-            let query = run_page_query(Dialect::Sqlite, after.as_ref(), &spec, limit);
+            let query = run_page_query(
+                Dialect::Sqlite,
+                &HISTORY_NAMES,
+                after.as_ref(),
+                &spec,
+                limit,
+            );
             let rows: Vec<Bound<'py, PyAny>> = execute_query(&connection, &query)?
                 .try_iter()?
                 .collect::<PyResult<_>>()?;

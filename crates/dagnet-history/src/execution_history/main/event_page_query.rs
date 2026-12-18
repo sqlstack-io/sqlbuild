@@ -1,11 +1,12 @@
 //! `event_page_query`: one ascending page of lifecycle events after a storage position.
 
 use crate::execution_history::_helpers::dialects::{event_table, placeholder, timestamp_param};
-use crate::execution_history::models::{Dialect, EventFilterSpec, Query, SqlParam};
+use crate::execution_history::models::{Dialect, EventFilterSpec, HistoryNames, Query, SqlParam};
 
 /// `SELECT *` of events after `after_storage_id` matching the filter, one row past `limit`.
 pub fn event_page_query(
     dialect: Dialect,
+    names: &HistoryNames,
     after_storage_id: i64,
     event_filter: &EventFilterSpec,
     limit: i64,
@@ -53,7 +54,7 @@ pub fn event_page_query(
     Query {
         sql: format!(
             "SELECT * FROM {} WHERE {} ORDER BY storage_id ASC LIMIT {mark}",
-            event_table(dialect),
+            event_table(dialect, names),
             conditions.join(" AND ")
         ),
         params,

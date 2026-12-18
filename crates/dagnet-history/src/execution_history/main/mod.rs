@@ -4,6 +4,7 @@ pub mod event_cursor;
 pub mod event_cursor_position;
 pub mod event_insert_query;
 pub mod event_page_query;
+pub mod named_sql;
 pub mod prepared_events;
 pub mod project_runs;
 pub mod run_cursor;

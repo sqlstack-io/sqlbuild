@@ -1,6 +1,6 @@
-//! Execution history rejections, each naming the Python `ExecutionHistoryStorageError` subclass.
+//! Execution history rejections, each naming the kind of storage error the host raises.
 
-/// Which `sqlbuild.runtime.execution_history.exceptions` class a rejection raises.
+/// Which kind of storage error a rejection raises in the host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HistoryErrorKind {
     Storage,

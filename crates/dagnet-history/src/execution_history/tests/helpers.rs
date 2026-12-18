@@ -1,7 +1,15 @@
 use dagnet_cursor::algebra::models::CivilDate;
 
-use crate::execution_history::models::{FilterTime, ProjectionFact, RunFact, RunRow, RunStatus};
+use crate::execution_history::models::{
+    FilterTime, HistoryNames, ProjectionFact, RunFact, RunRow, RunStatus,
+};
 use crate::execution_history::types::UtcTime;
+
+/// A host's names that differ from SQLBuild's, so a hard-coded product name fails the tests.
+pub(crate) const NAMES: HistoryNames = HistoryNames {
+    table_prefix: "demo_",
+    directory_name: ".demo",
+};
 
 pub(crate) fn at(day: u32, microsecond: u32) -> UtcTime {
     UtcTime {

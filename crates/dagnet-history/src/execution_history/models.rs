@@ -167,6 +167,14 @@ pub struct PostgresSettings {
     pub max_transaction_retries: Option<i64>,
 }
 
+/// The names a host gives its history storage: the prefix of every PostgreSQL table and index,
+/// and the directory under the project's state directory that holds the SQLite file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HistoryNames {
+    pub table_prefix: &'static str,
+    pub directory_name: &'static str,
+}
+
 /// Where a SQLite history lives: an explicit `path`, a `project_dir`, or the working directory.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SqliteLocation {

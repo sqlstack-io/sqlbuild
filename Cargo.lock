@@ -1447,6 +1447,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-history"
+version = "0.0.0"
+dependencies = [
+ "dagnet-core",
+ "dagnet-cursor",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "dagnet-process"
 version = "0.0.0"
 dependencies = [
@@ -6868,6 +6878,7 @@ version = "0.380.0"
 dependencies = [
  "chrono",
  "dagnet-core",
+ "dagnet-history",
  "dagnet-selector-syntax",
  "fensu-policy",
  "pyo3",
@@ -6907,6 +6918,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "dagnet-core",
+ "dagnet-history",
  "dagnet-selector-syntax",
  "mimalloc",
  "pyo3",
@@ -6970,6 +6982,7 @@ dependencies = [
  "chrono-tz",
  "dagnet-core",
  "dagnet-cursor",
+ "dagnet-history",
  "dagnet-selector-syntax",
  "pyo3",
  "serde",

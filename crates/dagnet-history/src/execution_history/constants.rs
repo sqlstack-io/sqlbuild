@@ -44,21 +44,20 @@ pub const SQLITE_SCHEMA: [&str; 8] = [
     "CREATE INDEX IF NOT EXISTS run_projection_invocation_created\n    ON run_projection (invocation_id, created_at, run_id)",
 ];
 pub const POSTGRES_SCHEMA: [&str; 8] = [
-    "CREATE TABLE IF NOT EXISTS sqlbuild_storage_migrations (\n        singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),\n        schema_version INTEGER NOT NULL,\n        storage_namespace TEXT NOT NULL,\n        migrated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP\n    )",
-    "CREATE TABLE IF NOT EXISTS sqlbuild_lifecycle_event_log (\n        storage_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n        event_id TEXT NOT NULL UNIQUE,\n        schema_version INTEGER NOT NULL,\n        producer TEXT,\n        producer_version TEXT,\n        event_type TEXT,\n        occurred_at TIMESTAMPTZ,\n        received_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        invocation_id TEXT,\n        run_id TEXT,\n        resource_id TEXT,\n        resource_attempt_id TEXT,\n        operation_id TEXT,\n        statement_id TEXT,\n        payload_json TEXT NOT NULL,\n        content_digest TEXT NOT NULL\n    )",
-    "CREATE INDEX IF NOT EXISTS sqlbuild_lifecycle_event_log_run_storage\n    ON sqlbuild_lifecycle_event_log (run_id, storage_id)",
-    "CREATE INDEX IF NOT EXISTS sqlbuild_lifecycle_event_log_invocation_storage\n    ON sqlbuild_lifecycle_event_log (invocation_id, storage_id)",
-    "CREATE INDEX IF NOT EXISTS sqlbuild_lifecycle_event_log_type_storage\n    ON sqlbuild_lifecycle_event_log (event_type, storage_id)",
-    "CREATE TABLE IF NOT EXISTS sqlbuild_run_projection (\n        run_id TEXT PRIMARY KEY,\n        invocation_id TEXT NOT NULL,\n        created_at TIMESTAMPTZ NOT NULL,\n        status TEXT NOT NULL,\n        is_complete BOOLEAN NOT NULL,\n        last_event_cursor TEXT NOT NULL,\n        last_event_storage_id BIGINT NOT NULL,\n        command TEXT,\n        target TEXT,\n        environment TEXT,\n        started_at TIMESTAMPTZ,\n        ended_at TIMESTAMPTZ,\n        projection_schema_version INTEGER NOT NULL\n    )",
-    "CREATE INDEX IF NOT EXISTS sqlbuild_run_projection_created\n    ON sqlbuild_run_projection (created_at, run_id)",
-    "CREATE INDEX IF NOT EXISTS sqlbuild_run_projection_invocation_created\n    ON sqlbuild_run_projection (invocation_id, created_at, run_id)",
+    "CREATE TABLE IF NOT EXISTS {prefix}storage_migrations (\n        singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),\n        schema_version INTEGER NOT NULL,\n        storage_namespace TEXT NOT NULL,\n        migrated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP\n    )",
+    "CREATE TABLE IF NOT EXISTS {prefix}lifecycle_event_log (\n        storage_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n        event_id TEXT NOT NULL UNIQUE,\n        schema_version INTEGER NOT NULL,\n        producer TEXT,\n        producer_version TEXT,\n        event_type TEXT,\n        occurred_at TIMESTAMPTZ,\n        received_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,\n        invocation_id TEXT,\n        run_id TEXT,\n        resource_id TEXT,\n        resource_attempt_id TEXT,\n        operation_id TEXT,\n        statement_id TEXT,\n        payload_json TEXT NOT NULL,\n        content_digest TEXT NOT NULL\n    )",
+    "CREATE INDEX IF NOT EXISTS {prefix}lifecycle_event_log_run_storage\n    ON {prefix}lifecycle_event_log (run_id, storage_id)",
+    "CREATE INDEX IF NOT EXISTS {prefix}lifecycle_event_log_invocation_storage\n    ON {prefix}lifecycle_event_log (invocation_id, storage_id)",
+    "CREATE INDEX IF NOT EXISTS {prefix}lifecycle_event_log_type_storage\n    ON {prefix}lifecycle_event_log (event_type, storage_id)",
+    "CREATE TABLE IF NOT EXISTS {prefix}run_projection (\n        run_id TEXT PRIMARY KEY,\n        invocation_id TEXT NOT NULL,\n        created_at TIMESTAMPTZ NOT NULL,\n        status TEXT NOT NULL,\n        is_complete BOOLEAN NOT NULL,\n        last_event_cursor TEXT NOT NULL,\n        last_event_storage_id BIGINT NOT NULL,\n        command TEXT,\n        target TEXT,\n        environment TEXT,\n        started_at TIMESTAMPTZ,\n        ended_at TIMESTAMPTZ,\n        projection_schema_version INTEGER NOT NULL\n    )",
+    "CREATE INDEX IF NOT EXISTS {prefix}run_projection_created\n    ON {prefix}run_projection (created_at, run_id)",
+    "CREATE INDEX IF NOT EXISTS {prefix}run_projection_invocation_created\n    ON {prefix}run_projection (invocation_id, created_at, run_id)",
 ];
 pub const SQLITE_EVENT_INSERT: &str = "INSERT INTO lifecycle_event_log (\n                    event_id, schema_version, producer, event_type, occurred_at, received_at,\n                    invocation_id, run_id, resource_id, resource_attempt_id, operation_id,\n                    statement_id, payload_json, content_digest\n                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-pub const POSTGRES_EVENT_INSERT: &str = "INSERT INTO sqlbuild_lifecycle_event_log (\n                    event_id, schema_version, producer, producer_version, event_type, occurred_at,\n                    invocation_id, run_id, resource_id, resource_attempt_id, operation_id,\n                    statement_id, payload_json, content_digest\n                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)\n                ON CONFLICT (event_id) DO NOTHING RETURNING *";
+pub const POSTGRES_EVENT_INSERT: &str = "INSERT INTO {prefix}lifecycle_event_log (\n                    event_id, schema_version, producer, producer_version, event_type, occurred_at,\n                    invocation_id, run_id, resource_id, resource_attempt_id, operation_id,\n                    statement_id, payload_json, content_digest\n                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)\n                ON CONFLICT (event_id) DO NOTHING RETURNING *";
 pub const SQLITE_RUN_INSERT: &str = "INSERT INTO run_projection (\n                run_id, invocation_id, created_at, status, is_complete, last_event_cursor,\n                last_storage_order, command, target, environment, started_at, ended_at,\n                projection_schema_version\n            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-pub const POSTGRES_RUN_INSERT: &str = "INSERT INTO sqlbuild_run_projection (\n                    run_id, invocation_id, created_at, status, is_complete, last_event_cursor,\n                    last_event_storage_id, command, target, environment, started_at, ended_at,\n                    projection_schema_version\n                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)";
+pub const POSTGRES_RUN_INSERT: &str = "INSERT INTO {prefix}run_projection (\n                    run_id, invocation_id, created_at, status, is_complete, last_event_cursor,\n                    last_event_storage_id, command, target, environment, started_at, ended_at,\n                    projection_schema_version\n                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)";
 pub const MEMORY_PATH: &str = ":memory:";
-pub const SQLITE_DIRECTORY_NAME: &str = ".sqlbuild";
 pub const SQLITE_FILE_NAME: &str = "history.sqlite3";
 pub const SQLITE_DIRECTORY_MODE: u32 = 0o700;
 pub const SQLITE_FILE_MODE: u32 = 0o600;
@@ -94,31 +93,33 @@ pub const POSTGRES_SESSION_TIMEOUT: &str = "SELECT set_config('statement_timeout
 pub const POSTGRES_TRANSACTION_TIMEOUT: &str = "SELECT set_config('statement_timeout', %s, true)";
 pub const POSTGRES_ADVISORY_LOCK: &str = "SELECT pg_advisory_xact_lock(%s)";
 pub const POSTGRES_MIGRATIONS_EXIST: &str =
-    "SELECT to_regclass('sqlbuild_storage_migrations') AS table_name";
+    "SELECT to_regclass('{prefix}storage_migrations') AS table_name";
 pub const POSTGRES_SCHEMA_VERSION: &str =
-    "SELECT schema_version FROM sqlbuild_storage_migrations WHERE singleton = TRUE";
+    "SELECT schema_version FROM {prefix}storage_migrations WHERE singleton = TRUE";
 pub const POSTGRES_NAMESPACE: &str =
-    "SELECT storage_namespace FROM sqlbuild_storage_migrations WHERE singleton = TRUE";
-pub const POSTGRES_RECORD_MIGRATION: &str = "INSERT INTO sqlbuild_storage_migrations\n                (singleton, schema_version, storage_namespace)\n                VALUES (TRUE, %s, %s)\n                ON CONFLICT (singleton) DO UPDATE SET\n                    schema_version = EXCLUDED.schema_version,\n                    migrated_at = CURRENT_TIMESTAMP";
+    "SELECT storage_namespace FROM {prefix}storage_migrations WHERE singleton = TRUE";
+pub const POSTGRES_RECORD_MIGRATION: &str = "INSERT INTO {prefix}storage_migrations\n                (singleton, schema_version, storage_namespace)\n                VALUES (TRUE, %s, %s)\n                ON CONFLICT (singleton) DO UPDATE SET\n                    schema_version = EXCLUDED.schema_version,\n                    migrated_at = CURRENT_TIMESTAMP";
 pub const POSTGRES_EVENT_BY_ID: &str =
-    "SELECT * FROM sqlbuild_lifecycle_event_log WHERE event_id = %s";
+    "SELECT * FROM {prefix}lifecycle_event_log WHERE event_id = %s";
 pub const POSTGRES_EVENT_EXISTS: &str =
-    "SELECT 1 AS present FROM sqlbuild_lifecycle_event_log WHERE storage_id = %s";
+    "SELECT 1 AS present FROM {prefix}lifecycle_event_log WHERE storage_id = %s";
 pub const POSTGRES_ALL_EVENTS: &str =
-    "SELECT * FROM sqlbuild_lifecycle_event_log ORDER BY storage_id";
+    "SELECT * FROM {prefix}lifecycle_event_log ORDER BY storage_id";
 pub const POSTGRES_ALL_RUNS: &str =
-    "SELECT * FROM sqlbuild_run_projection ORDER BY created_at, run_id";
-pub const POSTGRES_RUN_BY_ID: &str = "SELECT * FROM sqlbuild_run_projection WHERE run_id = %s";
+    "SELECT * FROM {prefix}run_projection ORDER BY created_at, run_id";
+pub const POSTGRES_RUN_BY_ID: &str = "SELECT * FROM {prefix}run_projection WHERE run_id = %s";
 pub const POSTGRES_RUN_EXISTS: &str =
-    "SELECT 1 AS present FROM sqlbuild_run_projection WHERE created_at = %s AND run_id = %s";
-pub const POSTGRES_DELETE_RUNS: &str = "DELETE FROM sqlbuild_run_projection";
+    "SELECT 1 AS present FROM {prefix}run_projection WHERE created_at = %s AND run_id = %s";
+pub const POSTGRES_DELETE_RUNS: &str = "DELETE FROM {prefix}run_projection";
 pub const POSTGRES_PING: &str = "SELECT 1";
 pub const SQLITE_PLACEHOLDER: &str = "?";
 pub const POSTGRES_PLACEHOLDER: &str = "%s";
+/// Stands for the host's `HistoryNames::table_prefix` in every PostgreSQL table and index name.
+pub const TABLE_PREFIX_PLACEHOLDER: &str = "{prefix}";
 pub const SQLITE_EVENT_TABLE: &str = "lifecycle_event_log";
-pub const POSTGRES_EVENT_TABLE: &str = "sqlbuild_lifecycle_event_log";
+pub const POSTGRES_EVENT_TABLE: &str = "{prefix}lifecycle_event_log";
 pub const SQLITE_RUN_TABLE: &str = "run_projection";
-pub const POSTGRES_RUN_TABLE: &str = "sqlbuild_run_projection";
+pub const POSTGRES_RUN_TABLE: &str = "{prefix}run_projection";
 pub const CURSOR_SEPARATOR: char = ':';
 pub const MALFORMED_EVENT_CURSOR: &str = "event cursor is malformed or belongs to another backend";
 pub const FOREIGN_EVENT_CURSOR: &str = "event cursor is not valid for this storage";

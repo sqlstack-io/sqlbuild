@@ -4,20 +4,21 @@ use crate::execution_history::_helpers::dialects::{
     optional_text_param, optional_timestamp_param, timestamp_param,
 };
 use crate::execution_history::constants::{POSTGRES_RUN_INSERT, SCHEMA_VERSION, SQLITE_RUN_INSERT};
-use crate::execution_history::models::{Dialect, Query, RunRow, SqlParam};
+use crate::execution_history::main::named_sql::named_sql;
+use crate::execution_history::models::{Dialect, HistoryNames, Query, RunRow, SqlParam};
 
 /// SQLite stores `is_complete` as an integer, PostgreSQL as a boolean.
-pub fn run_insert_query(dialect: Dialect, run: &RunRow) -> Query {
+pub fn run_insert_query(dialect: Dialect, run: &RunRow, names: &HistoryNames) -> Query {
     let is_complete: SqlParam = match dialect {
         Dialect::Sqlite => SqlParam::Integer(i64::from(run.is_complete)),
         Dialect::Postgres => SqlParam::Flag(run.is_complete),
     };
-    let sql: &str = match dialect {
-        Dialect::Sqlite => SQLITE_RUN_INSERT,
-        Dialect::Postgres => POSTGRES_RUN_INSERT,
+    let sql: String = match dialect {
+        Dialect::Sqlite => SQLITE_RUN_INSERT.to_owned(),
+        Dialect::Postgres => named_sql(POSTGRES_RUN_INSERT, names),
     };
     Query {
-        sql: sql.to_owned(),
+        sql,
         params: vec![
             SqlParam::Text(run.run_id.clone()),
             SqlParam::Text(run.invocation_id.clone()),

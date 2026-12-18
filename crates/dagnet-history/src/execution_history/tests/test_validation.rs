@@ -3,6 +3,7 @@ use crate::execution_history::main::validate_filter::validate_filter;
 use crate::execution_history::models::{
     EventFilterSpec, FilterSpec, RunFilterSpec, SqliteLocation,
 };
+use crate::execution_history::tests::helpers::NAMES;
 use crate::execution_history::tests::helpers::bound;
 use crate::execution_history::tests::test_types::{FilterTestCase, PathTestCase};
 
@@ -84,7 +85,7 @@ fn given_locations_when_resolving_sqlite_path_then_pathlib_normalisation_applies
             project_dir: Some("/work/project/"),
             path: None,
             busy_timeout_ms: Some(5000),
-            expected_path: Ok("/work/project/.sqlbuild/history.sqlite3"),
+            expected_path: Ok("/work/project/.demo/history.sqlite3"),
         },
         PathTestCase {
             description: "explicit path is normalised",
@@ -105,7 +106,7 @@ fn given_locations_when_resolving_sqlite_path_then_pathlib_normalisation_applies
             project_dir: None,
             path: None,
             busy_timeout_ms: Some(5000),
-            expected_path: Ok("/cwd/.sqlbuild/history.sqlite3"),
+            expected_path: Ok("/cwd/.demo/history.sqlite3"),
         },
         PathTestCase {
             description: "both locations conflict",
@@ -131,7 +132,7 @@ fn given_locations_when_resolving_sqlite_path_then_pathlib_normalisation_applies
             busy_timeout_ms: test_case.busy_timeout_ms,
         };
         assert_eq!(
-            sqlite_database_path(&location).map_err(|error| error.message),
+            sqlite_database_path(&location, &NAMES).map_err(|error| error.message),
             test_case
                 .expected_path
                 .map(str::to_owned)
