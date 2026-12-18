@@ -256,16 +256,24 @@ pub(crate) async fn next_sequences(
     transaction: ControlTransaction,
     invocation_ids: &BTreeSet<String>,
 ) -> Result<(ControlTransaction, BTreeMap<String, (i64, Option<String>)>), ControlError> {
-    let listed = if transaction.is_postgres() {
-        "SELECT jsonb_array_elements_text(CAST($1 AS JSONB))"
+    let sql = if transaction.is_postgres() {
+        "SELECT ids.value AS invocation_id, latest.last_sequence, latest.started_at \
+         FROM jsonb_array_elements_text(CAST($1 AS JSONB)) ids CROSS JOIN LATERAL (\
+             SELECT invocation_sequence AS last_sequence, invocation_started_at AS started_at \
+             FROM recall_events WHERE invocation_id=ids.value AND invocation_sequence IS NOT NULL \
+             ORDER BY invocation_sequence DESC LIMIT 1) latest"
     } else {
-        "SELECT value FROM json_each($1)"
+        "SELECT e.invocation_id, e.invocation_sequence AS last_sequence, e.invocation_started_at AS started_at \
+         FROM json_each($1) ids CROSS JOIN recall_events e WHERE e.storage_id=(\
+             SELECT storage_id FROM recall_events WHERE invocation_id=ids.value AND invocation_sequence IS NOT NULL \
+             ORDER BY invocation_sequence DESC LIMIT 1)"
     };
-    let (transaction, rows) = query(transaction, &format!(
-        "SELECT e.invocation_id, e.invocation_sequence AS last_sequence, e.invocation_started_at AS started_at FROM recall_events e \
-         WHERE e.invocation_id IN ({listed}) \
-         AND e.invocation_sequence = (SELECT MAX(l.invocation_sequence) FROM recall_events l WHERE l.invocation_id = e.invocation_id)"),
-        vec![Parameter::Json(json!(invocation_ids))]).await?;
+    let (transaction, rows) = query(
+        transaction,
+        sql,
+        vec![Parameter::Json(json!(invocation_ids))],
+    )
+    .await?;
     let mut next: BTreeMap<String, (i64, Option<String>)> = BTreeMap::new();
     for row in rows {
         let (Some(invocation_id), Some(last)) = (
