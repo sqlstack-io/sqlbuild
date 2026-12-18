@@ -29,10 +29,18 @@ fn given_a_member_with_some_permissions_when_changing_a_sensor_then_each_change_
             permissions: &["view", "trigger.toggle", "sensor.reset_cursor"],
             nodes: &["orders"],
             expected_outcomes: [
-                Err("missing trigger.toggle permission for this target"),
-                Err("missing sensor.reset_cursor permission for this target"),
-                Err("missing sensor.reset_cursor permission for this target"),
-                Err("missing trigger.toggle permission for this target"),
+                Err(
+                    "missing trigger.toggle permission for this target; granted by roles: operator, developer, admin",
+                ),
+                Err(
+                    "missing sensor.reset_cursor permission for this target; granted by roles: admin",
+                ),
+                Err(
+                    "missing sensor.reset_cursor permission for this target; granted by roles: admin",
+                ),
+                Err(
+                    "missing trigger.toggle permission for this target; granted by roles: operator, developer, admin",
+                ),
             ],
             expected_can_skip: None,
         },
@@ -43,9 +51,15 @@ fn given_a_member_with_some_permissions_when_changing_a_sensor_then_each_change_
             nodes: ALL_NODES,
             expected_outcomes: [
                 Ok(true),
-                Err("missing sensor.reset_cursor permission for this target"),
-                Err("missing sensor.reset_cursor permission for this target"),
-                Err("missing sensor.reset_cursor permission for this target"),
+                Err(
+                    "missing sensor.reset_cursor permission for this target; granted by roles: admin",
+                ),
+                Err(
+                    "missing sensor.reset_cursor permission for this target; granted by roles: admin",
+                ),
+                Err(
+                    "missing sensor.reset_cursor permission for this target; granted by roles: admin",
+                ),
             ],
             expected_can_skip: Some(false),
         },
@@ -55,10 +69,14 @@ fn given_a_member_with_some_permissions_when_changing_a_sensor_then_each_change_
             permissions: &["view", "sensor.reset_cursor"],
             nodes: ALL_NODES,
             expected_outcomes: [
-                Err("missing trigger.toggle permission for this target"),
+                Err(
+                    "missing trigger.toggle permission for this target; granted by roles: operator, developer, admin",
+                ),
                 Ok(true),
                 Err("invalid control-plane data: the sensor hasn't been called with an event yet"),
-                Err("missing trigger.toggle permission for this target"),
+                Err(
+                    "missing trigger.toggle permission for this target; granted by roles: operator, developer, admin",
+                ),
             ],
             expected_can_skip: Some(false),
         },
