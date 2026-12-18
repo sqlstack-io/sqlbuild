@@ -19,6 +19,7 @@ path = "src/bin/sqlbuild.rs"
 ui = ["sqlbuild-orchestration/ui"]
 
 [dependencies]
+dagnet-discovery.workspace = true
 dagnet-core.workspace = true
 dagnet-selector-syntax.workspace = true
 blake3.workspace = true

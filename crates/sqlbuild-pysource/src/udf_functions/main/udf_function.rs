@@ -2,11 +2,11 @@
 
 use ruff_python_ast::{ExprCall, Stmt, StmtFunctionDef};
 
-use crate::cpython_tree::main::parse_cpython_module::parse_cpython_module;
-use crate::cpython_tree::models::ParsedSource;
 use crate::udf_functions::_helpers::dataframes::parameter_dataframe;
 use crate::udf_functions::_helpers::decorators::{docstring, is_udf_import, udf_call, udf_keyword};
 use crate::udf_functions::models::{FunctionDecorator, UdfFunction, UdfKeyword, UdfShape};
+use dagnet_discovery::cpython_tree::main::parse_cpython_module::parse_cpython_module;
+use dagnet_discovery::cpython_tree::models::ParsedSource;
 
 /// The `@udf(...)` or `@table_fn(...)` function of `contents`, or `None` when it does not parse.
 #[must_use]

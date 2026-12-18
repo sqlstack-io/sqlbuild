@@ -118,7 +118,7 @@ jobs:
           shared-key: verify-windows
       - name: Build the native discovery tests as Verify does
         if: steps.lookup.outputs.cache-hit != 'true'
-        run: cargo test --locked -p sqlbuild-discovery --no-run
+        run: cargo test --locked -p dagnet-discovery -p sqlbuild-discovery --no-run
       - name: Install Python
         if: steps.lookup.outputs.cache-hit != 'true'
         run: uv python install 3.12

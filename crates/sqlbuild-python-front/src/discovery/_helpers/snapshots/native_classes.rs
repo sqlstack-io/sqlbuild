@@ -6,7 +6,7 @@ use pyo3::{FromPyObject, pyclass};
 #[pyclass(module = "sqlbuild._native", frozen)]
 #[derive(Debug)]
 pub(crate) struct NativeProjectTree {
-    pub(crate) inner: sqlbuild_discovery::tree::models::ProjectTree,
+    pub(crate) inner: dagnet_discovery::tree::models::ProjectTree,
 }
 
 /// One discovery pass of a project: the memo its native calls share, active inside its scope.

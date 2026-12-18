@@ -1,7 +1,5 @@
 //! Read the configuration documents and assemble the project and local configurations.
 
-use crate::errors::ConfigError;
-use crate::models::ConfigValue;
 use crate::project::_helpers::defaults::{
     load_defaults, load_materialization_defaults, load_path_defaults,
 };
@@ -39,7 +37,9 @@ use crate::project::models::{
 use crate::project::types::{Entries, Fields, Loaded};
 use crate::recall::constants::RECALL_SECTION;
 use crate::recall::main::recall_section::recall_section;
-use crate::toml::main::load_toml::load_toml;
+use dagnet_discovery::errors::ConfigError;
+use dagnet_discovery::models::ConfigValue;
+use dagnet_discovery::toml::main::load_toml::load_toml;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 use sqlbuild_core::constants::SETTINGS_SECTION;
 use std::collections::BTreeMap;

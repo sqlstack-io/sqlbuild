@@ -4,7 +4,7 @@ use sqlbuild_discovery::orchestration_files::models::{
     FilePosition, NamedModule, OrchestrationInventory,
 };
 
-use sqlbuild_pysource::orchestration_modules::models::{ConditionSource, SourcePosition};
+use dagnet_discovery::orchestration_modules::models::{ConditionSource, SourcePosition};
 
 use crate::orchestration_rules::_helpers::imports::{ImportReader, resolved_condition};
 use crate::orchestration_rules::constants::{JOB_OWNER, SENSOR_OWNER};

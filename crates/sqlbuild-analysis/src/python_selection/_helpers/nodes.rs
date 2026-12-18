@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::convert::Infallible;
 
 use dagnet_core::text::main::glob_match::glob_match;
-use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
+use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
 
 use crate::assembly::project::types::ObjectKey;
 use crate::graph::models::{EdgeDirection, ProjectGraph};

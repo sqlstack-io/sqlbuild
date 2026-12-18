@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
+use dagnet_discovery::models::ConfigValue;
 use pyo3::prelude::Python;
-use sqlbuild_config::models::ConfigValue;
 use sqlbuild_recall::clickhouse::constants::{BATCH_ROWS, BATCH_WINDOW_MS};
 use sqlbuild_recall::clickhouse::main::deduplication_token::deduplication_token;
 use sqlbuild_recall::clickhouse::main::delivered_invocations_sql::delivered_invocations_sql;

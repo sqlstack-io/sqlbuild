@@ -9,6 +9,7 @@ publish.workspace = true
 rust-version = "1.95"
 
 [dependencies]
+dagnet-discovery.workspace = true
 blake3.workspace = true
 sqlbuild-analysis.workspace = true
 serde_json.workspace = true
