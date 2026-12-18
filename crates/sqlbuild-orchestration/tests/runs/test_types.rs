@@ -206,6 +206,7 @@ pub(crate) struct GroupQueueTestCase {
     pub(crate) group_count: usize,
     pub(crate) node_count: usize,
     pub(crate) expected_max_claim_millis: u128,
+    pub(crate) expected_max_claim_statements: usize,
 }
 
 pub(crate) struct MixedAdmissionTestCase {

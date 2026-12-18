@@ -8,70 +8,52 @@ use sqlbuild_recall::schema::models::ColumnType;
 use uuid::Uuid;
 
 use crate::declarations::models::PoolSlots;
-use crate::runs::_helpers::groups::admission::{file_slot_key, slot_key};
+use crate::runs::_helpers::groups::admission::{file_slot_key, limit_waiters, slot_key};
 use crate::runs::_helpers::groups::selection::not_waited_for;
-use crate::runs::_helpers::lifecycle::events::append_run_event;
+use crate::runs::_helpers::lifecycle::events::{append_run_event, append_run_events};
 use crate::runs::_helpers::lifecycle::unreadable::{
-    decode_failure, fail_unreadable_record, unreadable_run_id,
+    decode_failure, fail_unreadable_record, logged_unreadable_records, unreadable_run_id,
 };
 use crate::runs::constants::{
-    NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT, NODES_PER_STATEMENT, NOT_WAITED_FOR_KEY,
-    RUN_CLAIMED_EVENT,
+    NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT, NOT_WAITED_FOR_KEY, RUN_CLAIMED_EVENT,
 };
 use crate::runs::models::{
-    JobGroupContext, NodeWait, QueueCandidate, RunClaim, RunDispatch, RunOrigin, RunRequest,
+    LimitWaiter, NodeWait, QueueCandidate, RunClaim, RunDispatch, RunOrigin, RunRequest,
 };
 use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::models::SchedulerLease;
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::store::errors::ControlError;
 use crate::store::main::commit::commit;
-use crate::store::main::{decode_row::decode_row, query::query, query_records::query_records};
-use crate::store::models::{ControlTransaction, LeaseStep, Parameter};
+use crate::store::main::{
+    begin::begin, decode_row::decode_row, query::query, query_records::query_records,
+};
+use crate::store::models::{
+    ControlStore, ControlTransaction, LeaseStep, Parameter, TransactionMode,
+};
 use crate::store::types::Row;
 
-/// A page of claimable queued runs, each with its local database file, and runs whose stored record doesn't decode, each with why.
-pub(crate) type QueuedPage = (Vec<(QueueCandidate, Option<String>)>, Vec<(Uuid, String)>);
+/// Queued candidates with their local database file and whether their parent still awaits admission, plus records that failed to decode.
+pub(crate) type QueuedPage = (
+    Vec<(QueueCandidate, Option<String>, bool)>,
+    Option<(Uuid, String)>,
+);
 
-/// The next page of claimable queued runs after the cursor, with each run of it whose stored record doesn't decode failed under the scheduler's lease and added to `failed`, which it returns; it reads on past a page that held only such runs. Failing a run drops the claim's reads of `groups`, as the failed run may be a member another member waits for.
-pub(crate) async fn readable_page(
-    mut transaction: ControlTransaction,
-    (lease, cursor): (
-        &SchedulerLease,
-        (Option<&QueueCandidate>, RunDispatch<'_>, &str),
-    ),
-    (mut failed, mut groups): (Vec<(Uuid, String)>, BTreeMap<Uuid, JobGroupContext>),
-) -> Result<
-    (
-        ControlTransaction,
-        (QueuedPage, BTreeMap<Uuid, JobGroupContext>),
-    ),
-    ControlError,
-> {
-    loop {
-        let (page, unreadable);
-        (transaction, (page, unreadable)) = queued_page(transaction, cursor).await?;
-        let read_on = page.is_empty() && !unreadable.is_empty();
-        if !unreadable.is_empty() {
-            groups.clear();
-        }
-        for (run_id, detail) in unreadable {
-            transaction = fail_unreadable_record(transaction, lease, (run_id, &detail)).await?;
-            failed.push((run_id, detail));
-        }
-        if !read_on {
-            return Ok((transaction, ((page, failed), groups)));
-        }
-    }
-}
-
-/// The next page of claimable queued runs after `after`, in claim order, each with its target's local database file, and the runs of the page whose stored record doesn't decode, each with why.
-async fn queued_page(
+/// Read up to the first addressable decode failure so later corrupt records cannot delay higher-priority work.
+pub(crate) async fn queued_page(
     transaction: ControlTransaction,
-    (after, dispatch, locking): (Option<&QueueCandidate>, RunDispatch<'_>, &str),
+    after: Option<&QueueCandidate>,
+    dispatch: RunDispatch<'_>,
 ) -> Result<(ControlTransaction, QueuedPage), ControlError> {
+    let locking = if transaction.is_postgres() {
+        " FOR UPDATE OF r SKIP LOCKED"
+    } else {
+        ""
+    };
     let (transaction, rows) = query(transaction,
-            &format!("SELECT r.run_id, r.request_json, r.queued_at FROM sqb_runs r WHERE r.status='queued' AND r.kind<>'group' AND r.cancel_requested_at IS NULL \
+            &format!("SELECT r.run_id, r.request_json, r.queued_at, p.run_id AS waiting_parent \
+             FROM sqb_runs r LEFT JOIN sqb_runs p ON p.run_id=r.parent_run_id AND p.kind='group' AND p.status='queued' \
+             WHERE r.status='queued' AND r.kind<>'group' AND r.cancel_requested_at IS NULL \
              AND r.worker_instance IS NULL \
              AND ($4 IS NULL OR (r.location_id=$4 AND r.target=$5)) \
              AND ($1 IS NULL OR r.priority<$1 OR (r.priority=$1 AND (r.queued_at>$2 OR (r.queued_at=$2 AND r.run_id>$3)))) \
@@ -81,28 +63,40 @@ async fn queued_page(
                 Parameter::OptionalId(after.map(|value| value.request_json.run_id)),
                 Parameter::OptionalId(dispatch.scope.map(|(location, _)| location)),
                 Parameter::OptionalText(dispatch.scope.map(|(_, target)| target.to_owned()))]).await?;
-    let mut page: Vec<QueueCandidate> = Vec::with_capacity(rows.len());
-    let mut unreadable: Vec<(Uuid, String)> = Vec::new();
+    let mut page: Vec<(QueueCandidate, bool)> = Vec::with_capacity(rows.len());
+    let mut unreadable = None;
     for row in rows {
         let key = row.clone();
-        match decode_row(row) {
-            Ok(candidate) => page.push(candidate),
+        match decode_row::<QueueCandidate>(row) {
+            Ok(candidate) => {
+                let waiting = candidate
+                    .request_json
+                    .parent_run_id
+                    .is_some_and(|parent| key["waiting_parent"] == parent.to_string());
+                page.push((candidate, waiting));
+            }
             Err(error) => {
                 let detail = decode_failure(error);
-                unreadable.extend(unreadable_run_id(&key, &detail).map(|run_id| (run_id, detail)));
+                if let Some(run_id) = unreadable_run_id(&key, &detail) {
+                    if page.is_empty() {
+                        unreadable = Some((run_id, detail));
+                    }
+                    break;
+                }
             }
         }
     }
     let snapshots: BTreeSet<_> = page
         .iter()
-        .map(|candidate| candidate.request_json.snapshot_id)
+        .filter(|(_, waiting)| !waiting)
+        .map(|(candidate, _)| candidate.request_json.snapshot_id)
         .collect();
     let (transaction, files) = snapshot_database_files(transaction, &snapshots).await?;
-    let page: Vec<(QueueCandidate, Option<String>)> = page
+    let page: Vec<(QueueCandidate, Option<String>, bool)> = page
         .into_iter()
-        .map(|candidate| {
+        .map(|(candidate, waiting)| {
             let file = files.get(&candidate.request_json.snapshot_id).cloned();
-            (candidate, file)
+            (candidate, file, waiting)
         })
         .collect();
     Ok((transaction, (page, unreadable)))
@@ -369,55 +363,49 @@ async fn reserve_nodes(
     claimed: i64,
 ) -> Result<(ControlTransaction, Vec<NodeWait>), ControlError> {
     let mut waits: Vec<NodeWait> = Vec::new();
-    let nodes: Vec<&String> = request.write_set.iter().collect();
-    for chunk in nodes.chunks(NODES_PER_STATEMENT) {
-        let values = (3..chunk.len() + 3)
-            .map(|index| format!("($1,${index},$2)"))
-            .collect::<Vec<_>>()
-            .join(",");
-        let mut parameters = vec![
-            Parameter::Text(request.target.clone()),
-            Parameter::Id(request.run_id),
-        ];
-        parameters.extend(chunk.iter().map(|node| Parameter::Text((*node).clone())));
+    let nodes: Vec<_> = request.write_set.iter().map(|node| json!(node)).collect();
+    let places = node_list(&transaction);
+    for chunk in ControlTransaction::json_chunks(nodes) {
         let taken;
         (transaction, taken) = query(
             transaction,
             &format!(
-                "INSERT INTO sqb_write_claims (target, node_key, run_id) VALUES {values} \
+                "INSERT INTO sqb_write_claims (target, node_key, run_id) \
+                 SELECT $1, n.node_key, $3 FROM ({places}) n WHERE true \
                  ON CONFLICT (target, node_key) DO NOTHING RETURNING node_key"
             ),
-            parameters,
+            vec![
+                Parameter::Text(request.target.clone()),
+                Parameter::Json(json!(chunk)),
+                Parameter::Id(request.run_id),
+            ],
         )
         .await?;
         let taken: BTreeSet<&str> = taken
             .iter()
             .filter_map(|row| row.get("node_key").and_then(serde_json::Value::as_str))
             .collect();
-        let held: Vec<&String> = chunk
-            .iter()
-            .copied()
-            .filter(|node| !taken.contains(node.as_str()))
+        let held: Vec<_> = chunk
+            .into_iter()
+            .filter(|node| !taken.contains(node.as_str().unwrap_or_default()))
             .collect();
         if held.is_empty() {
             continue;
         }
-        let mut parameters = vec![
-            Parameter::Text(request.target.clone()),
-            Parameter::Id(request.location_id),
-        ];
-        parameters.extend(held.iter().map(|node| Parameter::Text((*node).clone())));
         let order = transaction.byte_order("c.node_key");
         let holders;
         (transaction, holders) = query(
             transaction,
             &format!(
-                "SELECT c.node_key, CASE WHEN r.location_id=$2 THEN c.run_id END AS run_id \
+                "SELECT c.node_key, CASE WHEN r.location_id=$3 THEN c.run_id END AS run_id \
                  FROM sqb_write_claims c JOIN sqb_runs r ON r.run_id=c.run_id \
-                 WHERE c.target=$1 AND c.node_key IN ({}) ORDER BY {order}",
-                Parameter::placeholders(3..=held.len() + 2)
+                 WHERE c.target=$1 AND c.node_key IN ({places}) ORDER BY {order}"
             ),
-            parameters,
+            vec![
+                Parameter::Text(request.target.clone()),
+                Parameter::Json(json!(held)),
+                Parameter::Id(request.location_id),
+            ],
         )
         .await?;
         waits.extend(
@@ -426,22 +414,18 @@ async fn reserve_nodes(
                 .map(decode_row)
                 .collect::<Result<Vec<NodeWait>, _>>()?,
         );
-        let values = (4..held.len() + 4)
-            .map(|index| format!("($1,${index},$2,$3)"))
-            .collect::<Vec<_>>()
-            .join(",");
-        let mut parameters = vec![
-            Parameter::Text(request.target.clone()),
-            Parameter::Id(request.run_id),
-            Parameter::Integer(claimed),
-        ];
-        parameters.extend(held.into_iter().map(|node| Parameter::Text(node.clone())));
         (transaction, _) = query(
             transaction,
             &format!(
-                "INSERT INTO sqb_write_claim_waits (target, node_key, run_id, claimed_storage_id) VALUES {values}"
+                "INSERT INTO sqb_write_claim_waits (target, node_key, run_id, claimed_storage_id) \
+                 SELECT $1, n.node_key, $3, $4 FROM ({places}) n"
             ),
-            parameters,
+            vec![
+                Parameter::Text(request.target.clone()),
+                Parameter::Json(serde_json::Value::Array(held)),
+                Parameter::Id(request.run_id),
+                Parameter::Integer(claimed),
+            ],
         )
         .await?;
     }
@@ -468,44 +452,35 @@ pub(crate) async fn release_nodes(
     run_id: Uuid,
     nodes: Option<&BTreeSet<String>>,
 ) -> Result<ControlTransaction, ControlError> {
-    let chunks: Vec<Vec<&String>> = match nodes {
-        Some(nodes) => nodes
-            .iter()
-            .collect::<Vec<_>>()
-            .chunks(NODES_PER_STATEMENT)
-            .map(<[&String]>::to_vec)
-            .collect(),
-        None => vec![Vec::new()],
+    let mut parameters = vec![Parameter::Id(run_id)];
+    let filter = if let Some(nodes) = nodes {
+        parameters.push(Parameter::Json(json!(nodes)));
+        format!(" AND node_key IN ({})", node_list(&transaction))
+    } else {
+        String::new()
     };
-    for chunk in chunks {
-        let filter = if nodes.is_some() {
-            format!(
-                " AND node_key IN ({})",
-                Parameter::placeholders(2..=chunk.len() + 1)
-            )
-        } else {
-            String::new()
-        };
-        let mut parameters = vec![Parameter::Id(run_id)];
-        parameters.extend(chunk.iter().map(|node| Parameter::Text((*node).clone())));
-        (transaction, _) = query(
-            transaction,
-            &format!("DELETE FROM sqb_write_claim_waits WHERE run_id=$1{filter}"),
-            parameters.clone(),
-        )
-        .await?;
-        let released;
-        (transaction, released) = query(
-            transaction,
-            &format!(
-                "DELETE FROM sqb_write_claims WHERE run_id=$1{filter} RETURNING target, node_key"
-            ),
-            parameters,
-        )
-        .await?;
-        transaction = hand_over(transaction, run_id, &released).await?;
+    (transaction, _) = query(
+        transaction,
+        &format!("DELETE FROM sqb_write_claim_waits WHERE run_id=$1{filter}"),
+        parameters.clone(),
+    )
+    .await?;
+    let released;
+    (transaction, released) = query(
+        transaction,
+        &format!("DELETE FROM sqb_write_claims WHERE run_id=$1{filter} RETURNING target, node_key"),
+        parameters,
+    )
+    .await?;
+    hand_over(transaction, run_id, &released).await
+}
+
+fn node_list(transaction: &ControlTransaction) -> &'static str {
+    if transaction.is_postgres() {
+        "SELECT jsonb_array_elements_text($2) AS node_key"
+    } else {
+        "SELECT value AS node_key FROM json_each($2)"
     }
-    Ok(transaction)
 }
 
 /// Give each released node to the run that has waited for it longest, and record on each such run what it got from `from`.
@@ -525,72 +500,73 @@ async fn hand_over(
         }
     }
     for (target, nodes) in by_target {
-        for chunk in nodes.chunks(NODES_PER_STATEMENT) {
-            let mut parameters = vec![Parameter::Text(target.into()), Parameter::Id(from)];
-            parameters.extend(chunk.iter().map(|node| Parameter::Text((*node).into())));
-            let next;
-            (transaction, next) = query(
-                transaction,
-                &format!(
-                    "SELECT w.node_key, w.run_id, CASE WHEN r.location_id=(\
-                     SELECT location_id FROM sqb_runs WHERE run_id=$2) THEN 1 ELSE 0 END AS shares_location \
-                     FROM sqb_write_claim_waits w JOIN sqb_runs r ON r.run_id=w.run_id \
-                     WHERE w.target=$1 AND w.node_key IN ({}) AND NOT EXISTS (\
-                     SELECT 1 FROM sqb_write_claim_waits v WHERE v.target=w.target \
-                     AND v.node_key=w.node_key AND v.claimed_storage_id<w.claimed_storage_id)",
-                    Parameter::placeholders(3..=chunk.len() + 2)
-                ),
-                parameters,
+        let places = node_list(&transaction);
+        let parameters = vec![
+            Parameter::Text(target.into()),
+            Parameter::Json(json!(nodes)),
+        ];
+        let grant = format!(
+            "INSERT INTO sqb_write_claims (target, node_key, run_id) \
+             SELECT w.target, w.node_key, w.run_id FROM sqb_write_claim_waits w \
+             WHERE w.target=$1 AND w.node_key IN ({places}) AND NOT EXISTS (\
+             SELECT 1 FROM sqb_write_claim_waits v WHERE v.target=w.target \
+             AND v.node_key=w.node_key AND v.claimed_storage_id<w.claimed_storage_id)"
+        );
+        let shares = "CASE WHEN (SELECT location_id FROM sqb_runs r WHERE r.run_id=sqb_write_claims.run_id)=\
+                      (SELECT location_id FROM sqb_runs WHERE run_id=$3) THEN 1 ELSE 0 END AS shares_location";
+        let sql = if transaction.is_postgres() {
+            format!(
+                "WITH granted AS ({grant} RETURNING target, node_key, run_id, {shares}), \
+                     cleared AS (DELETE FROM sqb_write_claim_waits w USING granted g WHERE \
+                     w.target=g.target AND w.node_key=g.node_key AND w.run_id=g.run_id) \
+                     SELECT node_key, run_id, shares_location FROM granted"
             )
-            .await?;
-            for row in next {
-                let (Some(node), Some(run_id)) = (
-                    row.get("node_key").and_then(serde_json::Value::as_str),
-                    row.get("run_id").and_then(serde_json::Value::as_str),
-                ) else {
-                    continue;
-                };
-                let run_id = Uuid::parse_str(run_id)
-                    .map_err(|error| ControlError::Invalid(error.to_string()))?;
-                let shares_location = row
-                    .get("shares_location")
-                    .and_then(serde_json::Value::as_i64)
-                    == Some(1);
-                cleared.entry(run_id).or_default().push(NodeWait {
-                    node_key: node.to_owned(),
-                    run_id: shares_location.then_some(from),
-                    job_key: None,
-                });
-            }
-            let places = Parameter::placeholders(2..=chunk.len() + 1);
-            let mut parameters = vec![Parameter::Text(target.into())];
-            parameters.extend(chunk.iter().map(|node| Parameter::Text((*node).into())));
-            (transaction, _) = query(
-                transaction,
-                &format!(
-                    "INSERT INTO sqb_write_claims (target, node_key, run_id) \
-                     SELECT w.target, w.node_key, w.run_id FROM sqb_write_claim_waits w \
-                     WHERE w.target=$1 AND w.node_key IN ({places}) AND NOT EXISTS (\
-                     SELECT 1 FROM sqb_write_claim_waits v WHERE v.target=w.target \
-                     AND v.node_key=w.node_key AND v.claimed_storage_id<w.claimed_storage_id)"
-                ),
-                parameters.clone(),
-            )
-            .await?;
-            (transaction, _) = query(
-                transaction,
-                &format!(
-                    "DELETE FROM sqb_write_claim_waits WHERE target=$1 AND node_key IN ({places}) \
+        } else {
+            format!("{grant} RETURNING node_key, run_id, {shares}")
+        };
+        let mut lookup = parameters.clone();
+        lookup.push(Parameter::Id(from));
+        let next;
+        (transaction, next) = query(transaction, &sql, lookup).await?;
+        if next.is_empty() {
+            continue;
+        }
+        for row in next {
+            let (Some(node), Some(run_id)) = (
+                row.get("node_key").and_then(serde_json::Value::as_str),
+                row.get("run_id").and_then(serde_json::Value::as_str),
+            ) else {
+                continue;
+            };
+            let run_id = Uuid::parse_str(run_id)
+                .map_err(|error| ControlError::Invalid(error.to_string()))?;
+            let shares_location = row
+                .get("shares_location")
+                .and_then(serde_json::Value::as_i64)
+                == Some(1);
+            cleared.entry(run_id).or_default().push(NodeWait {
+                node_key: node.to_owned(),
+                run_id: shares_location.then_some(from),
+                job_key: None,
+            });
+        }
+        if transaction.is_postgres() {
+            continue;
+        }
+        (transaction, _) = query(
+            transaction,
+            &format!(
+                "DELETE FROM sqb_write_claim_waits WHERE target=$1 AND node_key IN ({places}) \
                      AND EXISTS (SELECT 1 FROM sqb_write_claims c \
                      WHERE c.target=sqb_write_claim_waits.target \
                      AND c.node_key=sqb_write_claim_waits.node_key \
                      AND c.run_id=sqb_write_claim_waits.run_id)"
-                ),
-                parameters,
-            )
-            .await?;
-        }
+            ),
+            parameters,
+        )
+        .await?;
     }
+    let mut events = Vec::with_capacity(cleared.len());
     for (run_id, waits) in cleared {
         let mut nodes: Vec<&str> = waits.iter().map(|wait| wait.node_key.as_str()).collect();
         nodes.sort_unstable();
@@ -598,13 +574,55 @@ async fn hand_over(
             &run_id,
             format!("{NODE_WAITS_CLEARED_EVENT}\n{}", nodes.join("\n")).as_bytes(),
         );
-        (transaction, _) = append_run_event(
-            transaction,
+        events.push((
             (run_id, event_id),
             NODE_WAITS_CLEARED_EVENT,
             json!({"waits": waits}),
-        )
-        .await?;
+        ));
     }
+    let (transaction, _) = append_run_events(transaction, events).await?;
     Ok(transaction)
+}
+
+/// Rebuild the waiter order under the current lease after every committed failure.
+pub(crate) async fn begin_scan(
+    store: &ControlStore,
+    lease: &SchedulerLease,
+    dispatch: RunDispatch<'_>,
+) -> Result<(ControlTransaction, Vec<LimitWaiter>), ControlError> {
+    let transaction = check_lease(
+        begin(store, TransactionMode::Write).await?,
+        lease,
+        LeaseStep {
+            name: "claiming the next run",
+            run_id: None,
+        },
+    )
+    .await?;
+    limit_waiters(transaction, dispatch.eligible).await
+}
+
+/// Commit a scan without a claim, recording a bad row before releasing the writer and logging it only after commit.
+pub(crate) async fn end_scan(
+    mut transaction: ControlTransaction,
+    lease: &SchedulerLease,
+    diagnostic: Option<(Uuid, String)>,
+) -> Result<(), ControlError> {
+    if let Some((run_id, detail)) = &diagnostic {
+        transaction = fail_unreadable_record(transaction, lease, (*run_id, detail)).await?;
+    }
+    commit(
+        check_lease(
+            transaction,
+            lease,
+            LeaseStep {
+                name: "claiming the next run",
+                run_id: None,
+            },
+        )
+        .await?,
+    )
+    .await?;
+    logged_unreadable_records(diagnostic);
+    Ok(())
 }

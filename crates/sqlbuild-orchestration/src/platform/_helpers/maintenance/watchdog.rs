@@ -5,7 +5,7 @@ use tokio::sync::watch;
 use uuid::Uuid;
 
 use crate::health::models::ServerHealth;
-use crate::platform::_helpers::health::observations::{observe, observe_episode};
+use crate::platform::_helpers::health::observations::{observe, observe_batch, observe_episode};
 use crate::platform::_helpers::health::problems::calendar_low;
 use crate::platform::_helpers::health::recall_backlogs::recall_backlogs;
 use crate::platform::_helpers::location::liveness::{
@@ -171,7 +171,7 @@ async fn scan_trigger_page(
     let cursor = after.map_or("", |_| "AND t.trigger_id>$1");
     let transaction = begin(store, TransactionMode::Write).await?;
     let now = transaction.now;
-    let (mut transaction, rows) = query(
+    let (transaction, rows) = query(
         transaction,
         &format!(
             "SELECT t.trigger_id, t.definition_json, s.next_due_at \
@@ -186,42 +186,35 @@ async fn scan_trigger_page(
     let triggers: Vec<WatchdogTrigger> =
         rows.into_iter().map(decode_row).collect::<Result<_, _>>()?;
     let next = triggers.last().map(|trigger| trigger.trigger_id);
+    let mut reports: Vec<_> = Vec::new();
     for trigger in triggers {
         if let Some(scheduled_for) = trigger.next_due_at
             && scheduled_for < now - TimeDelta::seconds(30)
         {
-            transaction = observe(
-                transaction,
-                installation_id,
-                (
-                    PlatformEvent::TickOverdue {
-                        trigger_id: trigger.trigger_id,
-                        scheduled_for,
-                    },
-                    None,
-                ),
-            )
-            .await?;
+            reports.push((
+                PlatformEvent::TickOverdue {
+                    trigger_id: trigger.trigger_id,
+                    scheduled_for,
+                },
+                None::<PlatformEvent>,
+                None,
+            ));
         }
         if let Some((refresh_at, horizon_end)) =
             calendar_low(&trigger.definition_json.schedule, now)
         {
-            transaction = observe(
-                transaction,
-                installation_id,
-                (
-                    PlatformEvent::CalendarHorizonLow {
-                        trigger_id: trigger.trigger_id,
-                        refresh_at,
-                        horizon_end,
-                    },
-                    None,
-                ),
-            )
-            .await?;
+            reports.push((
+                PlatformEvent::CalendarHorizonLow {
+                    trigger_id: trigger.trigger_id,
+                    refresh_at,
+                    horizon_end,
+                },
+                None::<PlatformEvent>,
+                None,
+            ));
         }
     }
-    commit(transaction).await?;
+    commit(observe_batch(transaction, installation_id, reports).await?).await?;
     Ok(next)
 }
 

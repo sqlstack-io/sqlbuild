@@ -99,6 +99,7 @@ fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_
                 test_case.description
             );
             ended.push((wide_end.statements, wide_end.writer_turn));
+            assert!(wide_end.writer_turn.0 <= 50, "{:?}", wide_end.writer_turn);
         }
         let [
             (narrow, (narrow_turn, narrow_steps)),

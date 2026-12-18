@@ -6,24 +6,27 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use chrono::{DateTime, SecondsFormat};
 use serde_json::{Map, Value, json};
 use sqlbuild_core::identifier_text::main::quote_identifier::quote_identifier as sqlite_identifier;
+use sqlbuild_recall::records::main::conflict_row::conflict_row;
 use sqlbuild_recall::records::main::event_object_row::event_object_row;
 use sqlbuild_recall::records::models::{RecallRow, RecallValue, RowEnvelope};
 use sqlbuild_recall::schema::constants::INGESTED_AT_COLUMN;
 use sqlbuild_recall::schema::main::table_columns::table_columns;
 use sqlbuild_recall::schema::main::table_spec::table_spec;
-use sqlbuild_recall::schema::models::{ColumnType, Table};
+use sqlbuild_recall::schema::models::{ColumnSpec, ColumnType, Table};
 use sqlbuild_recall::store::main::conflict_evidence::conflict_evidence;
 use sqlbuild_recall::store::main::relational_insert::relational_insert;
 use sqlbuild_recall::store::main::relational_lookup::relational_lookup;
 use sqlbuild_recall::store::main::relational_row::relational_row;
 
 use crate::releases::main::release_version::release_version;
+use crate::store::constants::WORKER_ROWS_PER_INSERT;
 use crate::store::errors::ControlError;
 use crate::store::main::append_recall::append_recall;
 use crate::store::main::query::query;
 use crate::store::models::{
     Connection, ControlEvent, ControlTransaction, Parameter, RecallAppendOutcome,
 };
+use crate::store::types::Row;
 
 fn parameters(values: &[(&RecallValue, ColumnType)]) -> Result<Vec<Parameter>, ControlError> {
     values
@@ -253,16 +256,24 @@ pub(crate) async fn next_sequences(
     transaction: ControlTransaction,
     invocation_ids: &BTreeSet<String>,
 ) -> Result<(ControlTransaction, BTreeMap<String, (i64, Option<String>)>), ControlError> {
-    let listed = if transaction.is_postgres() {
-        "SELECT jsonb_array_elements_text(CAST($1 AS JSONB))"
+    let sql = if transaction.is_postgres() {
+        "SELECT ids.value AS invocation_id, latest.last_sequence, latest.started_at \
+         FROM jsonb_array_elements_text(CAST($1 AS JSONB)) ids CROSS JOIN LATERAL (\
+             SELECT invocation_sequence AS last_sequence, invocation_started_at AS started_at \
+             FROM recall_events WHERE invocation_id=ids.value AND invocation_sequence IS NOT NULL \
+             ORDER BY invocation_sequence DESC LIMIT 1) latest"
     } else {
-        "SELECT value FROM json_each($1)"
+        "SELECT e.invocation_id, e.invocation_sequence AS last_sequence, e.invocation_started_at AS started_at \
+         FROM json_each($1) ids CROSS JOIN recall_events e WHERE e.storage_id=(\
+             SELECT storage_id FROM recall_events WHERE invocation_id=ids.value AND invocation_sequence IS NOT NULL \
+             ORDER BY invocation_sequence DESC LIMIT 1)"
     };
-    let (transaction, rows) = query(transaction, &format!(
-        "SELECT e.invocation_id, e.invocation_sequence AS last_sequence, e.invocation_started_at AS started_at FROM recall_events e \
-         WHERE e.invocation_id IN ({listed}) \
-         AND e.invocation_sequence = (SELECT MAX(l.invocation_sequence) FROM recall_events l WHERE l.invocation_id = e.invocation_id)"),
-        vec![Parameter::Json(json!(invocation_ids))]).await?;
+    let (transaction, rows) = query(
+        transaction,
+        sql,
+        vec![Parameter::Json(json!(invocation_ids))],
+    )
+    .await?;
     let mut next: BTreeMap<String, (i64, Option<String>)> = BTreeMap::new();
     for row in rows {
         let (Some(invocation_id), Some(last)) = (
@@ -389,4 +400,170 @@ fn sequenced_rows(
         rows.push(row);
     }
     Ok((event_ids, rows))
+}
+
+/// The caller holds the control writer. Resolve keys in database types so two spellings of a timestamp still identify one row.
+pub(crate) async fn append_worker_records(
+    mut transaction: ControlTransaction,
+    envelope: &RowEnvelope,
+    rows: &[RecallRow],
+) -> Result<(ControlTransaction, Vec<RecallAppendOutcome>), ControlError> {
+    let mut tables: BTreeMap<Table, Vec<usize>> = BTreeMap::new();
+    for (index, row) in rows.iter().enumerate() {
+        tables.entry(row.table).or_default().push(index);
+    }
+    let mut outcomes: BTreeMap<usize, RecallAppendOutcome> = BTreeMap::new();
+    for (table, positions) in tables {
+        let matches;
+        (transaction, matches) = lookup(transaction, table, (rows, &positions)).await?;
+        let mut fresh: Vec<&RecallRow> = Vec::new();
+        for (position, found) in positions.into_iter().zip(matches) {
+            let first = serde_json::from_value::<usize>(found["first_idx"].clone())
+                .map_err(|error| ControlError::Invalid(error.to_string()))?;
+            let existing = found["content_hash"].as_str();
+            let inserted = existing.is_none() && position == first;
+            if inserted {
+                fresh.push(&rows[position]);
+            }
+            let conflict = existing
+                .or_else(|| rows[first].content_hash())
+                .and_then(|hash| conflict_evidence(&rows[position], hash));
+            outcomes.insert(
+                position,
+                RecallAppendOutcome {
+                    inserted,
+                    storage_id: None,
+                    conflict,
+                },
+            );
+        }
+        transaction = insert_rows(transaction, table, &fresh).await?;
+    }
+    let detected = transaction.now.to_rfc3339_opts(SecondsFormat::Micros, true);
+    let conflicts: Vec<_> = outcomes
+        .values()
+        .filter_map(|outcome| outcome.conflict.as_ref())
+        .map(|evidence| {
+            conflict_row(
+                envelope,
+                (table_spec(evidence.table).name, &evidence.record_key),
+                (&evidence.existing_sha256, &evidence.rejected_sha256),
+                &detected,
+            )
+        })
+        .collect();
+    let evidence: Vec<_> = conflicts.iter().collect();
+    transaction = insert_rows(transaction, Table::Conflicts, &evidence).await?;
+    Ok((transaction, outcomes.into_values().collect()))
+}
+
+async fn lookup(
+    transaction: ControlTransaction,
+    table: Table,
+    (rows, positions): (&[RecallRow], &[usize]),
+) -> Result<(ControlTransaction, Vec<Row>), ControlError> {
+    let spec = table_spec(table);
+    let keys: Vec<_> = table_columns(table)
+        .into_iter()
+        .filter(|column| spec.key.contains(&column.name))
+        .collect();
+    let names = column_names(&keys);
+    let mut bindings: Vec<Parameter> = Vec::new();
+    let mut values: Vec<String> = Vec::new();
+    for &position in positions {
+        let key;
+        (bindings, key) = bind(&rows[position], &keys, bindings)?;
+        values.push(format!("({position}, {key})"));
+    }
+    query(
+        transaction,
+        &format!(
+            "WITH incoming(idx, {names}) AS (VALUES {}) \
+         SELECT idx, min(idx) OVER (PARTITION BY {names}) AS first_idx, stored.content_hash \
+         FROM incoming LEFT JOIN {} stored USING ({names}) ORDER BY idx",
+            values.join(","),
+            spec.name
+        ),
+        bindings,
+    )
+    .await
+}
+
+fn column_names(columns: &[ColumnSpec]) -> String {
+    columns
+        .iter()
+        .map(|column| sqlite_identifier(column.name))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn bind(
+    row: &RecallRow,
+    columns: &[ColumnSpec],
+    mut bindings: Vec<Parameter>,
+) -> Result<(Vec<Parameter>, String), ControlError> {
+    let start = bindings.len() + 1;
+    let values: Vec<_> = columns
+        .iter()
+        .map(|column| {
+            (
+                row.value(column.name).unwrap_or(&RecallValue::Null),
+                column.column_type,
+            )
+        })
+        .collect();
+    bindings.extend(parameters(&values)?);
+    let fields = (start..=bindings.len())
+        .map(|index| format!("${index}"))
+        .collect::<Vec<_>>()
+        .join(",");
+    Ok((bindings, fields))
+}
+
+async fn insert_rows(
+    mut transaction: ControlTransaction,
+    table: Table,
+    rows: &[&RecallRow],
+) -> Result<ControlTransaction, ControlError> {
+    for chunk in rows.chunks(WORKER_ROWS_PER_INSERT) {
+        transaction = insert_chunk(transaction, table, chunk).await?;
+    }
+    Ok(transaction)
+}
+
+async fn insert_chunk(
+    transaction: ControlTransaction,
+    table: Table,
+    rows: &[&RecallRow],
+) -> Result<ControlTransaction, ControlError> {
+    let stored: Vec<_> = rows.iter().map(|row| relational_row(row)).collect();
+    let columns: Vec<_> = table_columns(table)
+        .into_iter()
+        .filter(|column| column.name != INGESTED_AT_COLUMN)
+        .filter(|column| held_by_any(&stored, column.name))
+        .collect();
+    let mut bindings = vec![Parameter::Time(transaction.now)];
+    let mut values: Vec<String> = Vec::new();
+    for row in &stored {
+        let fields;
+        (bindings, fields) = bind(row, &columns, bindings)?;
+        values.push(format!("({fields}, $1)"));
+    }
+    let conflict = if table == Table::Conflicts {
+        " ON CONFLICT DO NOTHING"
+    } else {
+        ""
+    };
+    let (transaction, _) = query(
+        transaction,
+        &format!(
+            "INSERT INTO {} ({}, {INGESTED_AT_COLUMN}) VALUES {}{conflict}",
+            table_spec(table).name,
+            column_names(&columns),
+            values.join(",")
+        ),
+        bindings,
+    )
+    .await?;
+    Ok(transaction)
 }

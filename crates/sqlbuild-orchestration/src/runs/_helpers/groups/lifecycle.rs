@@ -11,7 +11,7 @@ use crate::runs::_helpers::groups::admission::{
     admission_limits, admitted, earlier_waiter_blocks, limit_waiters,
 };
 use crate::runs::_helpers::groups::context::{
-    load_group, load_parent, member_page, member_states, page_context,
+    load_parent, member_page, member_states, page_context, with_members,
 };
 use crate::runs::_helpers::groups::decisions::{
     GroupStep, cancelled_after_failure, cancelled_members, group_finished, group_node_results,
@@ -22,10 +22,10 @@ use crate::runs::_helpers::groups::member_failures::member_failures;
 use crate::runs::_helpers::groups::reason::group_reason;
 use crate::runs::_helpers::lifecycle::cancellations::cancellations;
 use crate::runs::_helpers::lifecycle::claims::reserve_claims;
-use crate::runs::_helpers::lifecycle::finished_nodes::publish_node_finishes;
+use crate::runs::_helpers::lifecycle::finished_nodes::{publish_group_end, publish_node_finishes};
 use crate::runs::_helpers::lifecycle::publish_change::publish_change;
 use crate::runs::_helpers::lifecycle::unreadable::unreadable_run_id;
-use crate::runs::constants::{SUPERSEDED_CHILD, UNFINISHED_NODE_STATUSES};
+use crate::runs::constants::UNFINISHED_NODE_STATUSES;
 use crate::runs::models::{
     ChangingRun, JobGroupContext, JobGroupMember, QueueCandidate, RunChange, RunChangeRequest,
     RunKind, RunNodeRecord, RunRecord, RunStatus,
@@ -71,7 +71,7 @@ pub(crate) async fn group_change(
     .await
 }
 
-/// One writer turn over group run `parent_id`, reading its parent row and at most one page of its members, the page after member `after`; `origin` links the group's run failure, if advancing ends it failed. Returns the member the next turn's page starts after while members are left for another turn.
+/// Advance one member page after `after`. Return the last member for another page, or the parent ID to finish a settled group in a separate turn after its admission attempt.
 pub(crate) async fn advance_group(
     transaction: ControlTransaction,
     (parent_id, after, origin): (Uuid, Option<Uuid>, Option<&str>),
@@ -89,6 +89,10 @@ pub(crate) async fn advance_group(
     let definitions = frozen.take(parent.request_json.snapshot_id)?;
     let (settled, unsuccessful);
     (transaction, (settled, unsuccessful)) = member_states(transaction, parent_id).await?;
+    if settled && (step != GroupStep::Start || after == Some(parent_id)) {
+        let (transaction, group) = with_members(transaction, (parent, definitions)).await?;
+        return Ok((finish_group(transaction, &group, origin).await?, None));
+    }
     let mut next = None;
     match step {
         GroupStep::Ended | GroupStep::Wait => {}
@@ -128,29 +132,12 @@ pub(crate) async fn advance_group(
         GroupStep::Skip => {}
         GroupStep::Start => {
             let (group, held_back);
-            (transaction, group) = load_group(transaction, parent_id).await?;
+            (transaction, group) = with_members(transaction, (parent, definitions)).await?;
             (transaction, held_back) =
                 start_group(transaction, (&group, origin), limits, eligible).await?;
-            if held_back {
-                return Ok((transaction, None));
+            if !held_back && settled {
+                return Ok((transaction, Some(parent_id)));
             }
-        }
-    }
-    if settled {
-        let stopping;
-        (transaction, stopping) = query(
-            transaction,
-            &format!(
-                "SELECT 1 FROM sqb_runs r WHERE r.parent_run_id=$1 AND {SUPERSEDED_CHILD} \
-                 AND r.status IN ('launched','running','unresponsive') LIMIT 1"
-            ),
-            vec![Parameter::Id(parent_id)],
-        )
-        .await?;
-        if stopping.is_empty() {
-            let group;
-            (transaction, group) = load_group(transaction, parent_id).await?;
-            transaction = finish_group(transaction, &group, origin).await?;
         }
     }
     Ok((transaction, next))
@@ -243,7 +230,6 @@ async fn finish_group(
     (transaction, failures) = member_failures(transaction, parent_id).await?;
     let (changes, outcomes, facts) =
         group_node_results(&parent.request_json.selection, &nodes, failures)?;
-    transaction = publish_node_finishes(transaction, parent_id, changes).await?;
     let cancelled = cancelled_members(group);
     let earlier_failure;
     (transaction, earlier_failure) =
@@ -251,20 +237,12 @@ async fn finish_group(
     let verdict = group_verdict(group, (&outcomes, &facts), earlier_failure);
     let reason;
     (transaction, reason) = group_reason(transaction, (group, &verdict), &nodes).await?;
+    let mut tail: Vec<RunChange> = Vec::new();
     if let Some(count) = ignored_audit_failures(group) {
-        transaction = group_change(
-            transaction,
-            (parent_id, RunChange::AuditFailuresIgnored { count }),
-            origin,
-        )
-        .await?;
+        tail.push(RunChange::AuditFailuresIgnored { count });
     }
-    group_change(
-        transaction,
-        (parent_id, group_finished(&verdict, reason)),
-        origin,
-    )
-    .await
+    tail.push(group_finished(&verdict, reason));
+    publish_group_end(transaction, parent, (changes, tail), origin).await
 }
 
 /// Whether a member that ended cancelled was cancelled after a failure it never recovered from: following its earlier attempts back past cancelled ones, such as a failure whose retry was then cancelled, the first that ran to an end failed. That failure still fails the group.

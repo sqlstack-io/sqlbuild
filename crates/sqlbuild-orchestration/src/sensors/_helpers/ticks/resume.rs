@@ -1,6 +1,7 @@
 //! A paused sensor's backlog, when an operator paused it, and the skip that starts it from now.
 
 use chrono::{DateTime, Utc};
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::holds_target_in::holds_target_in;
@@ -14,11 +15,46 @@ use crate::sensors::constants::BACKLOG_COUNT_LIMIT;
 use crate::sensors::main::sensor_failing::sensor_failing;
 use crate::sensors::models::{
     AbandonReason, EventScope, PausedBacklog, PausedSensor, SensorCondition, SensorCursor,
-    SensorDefinition, SensorEvaluationOutcome, SensorFailing, StoredSensor,
+    SensorDefinition, SensorEvaluationOutcome, SensorFailing, SensorResume, StoredSensor,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
+use crate::store::types::Row;
+
+/// None preserves the stored cursor; a deployment that skips backlog must also retire its outstanding request, even for a polling sensor.
+pub(crate) fn deployment_skip(
+    sensor: &SensorDefinition,
+    old: Option<&Row>,
+    newest: i64,
+) -> Result<Option<Value>, ControlError> {
+    if let Some(row) = old {
+        let starts_listening = sensor.when.is_some()
+            && row["definition_json"]
+                .get("when")
+                .is_none_or(Value::is_null);
+        let turns_on = row["status_override"].is_null()
+            && row["status"].as_str() == Some(TriggerStatus::Paused.as_str())
+            && sensor.default_status == TriggerStatus::Running;
+        if !starts_listening
+            && !(turns_on && sensor.on_resume.unwrap_or(SensorResume::Skip) == SensorResume::Skip)
+        {
+            return Ok(None);
+        }
+    }
+    let mut cursor: SensorCursor = old
+        .map(|row| &row["cursor_json"])
+        .filter(|value| !value.is_null())
+        .map(|value| serde_json::from_value(value.clone()))
+        .transpose()
+        .map_err(|error| ControlError::Invalid(error.to_string()))?
+        .unwrap_or_default();
+    if sensor.when.is_none() {
+        return Ok(Some(Value::Null));
+    }
+    cursor.event_storage_id = cursor.event_storage_id.max(newest);
+    Ok(Some(json!(cursor)))
+}
 
 /// The events after `cursor` the sensor hasn't handled; none for a polling sensor.
 pub(crate) async fn paused_backlog(
@@ -57,7 +93,9 @@ pub(crate) async fn skip_to_now(
         condition @ (SensorCondition::SourceNewData { .. } | SensorCondition::SourceStale { .. }),
     ) = &definition.when
     {
-        transaction = deliver_current_source_events(transaction, scope, condition).await?;
+        transaction =
+            deliver_current_source_events(transaction, scope, &[(scope.trigger_id, condition)])
+                .await?;
     }
     let after = SensorCursor {
         event_storage_id: newest.max(cursor.event_storage_id),

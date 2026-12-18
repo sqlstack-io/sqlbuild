@@ -103,6 +103,17 @@ pub(crate) async fn load_group(
     parent_id: Uuid,
 ) -> Result<(ControlTransaction, JobGroupContext), ControlError> {
     let (transaction, parent) = load_parent(transaction, parent_id).await?;
+    let (transaction, mut frozen) =
+        frozen_definitions(transaction, [parent.request_json.snapshot_id]).await?;
+    let definitions = frozen.take(parent.request_json.snapshot_id)?;
+    with_members(transaction, (parent, definitions)).await
+}
+
+pub(crate) async fn with_members(
+    transaction: ControlTransaction,
+    (parent, definitions): (JobGroupRun, Definitions),
+) -> Result<(ControlTransaction, JobGroupContext), ControlError> {
+    let parent_id = parent.request_json.run_id;
     let (transaction, rows) = query(
         transaction,
         &format!(
@@ -113,10 +124,6 @@ pub(crate) async fn load_group(
     )
     .await?;
     let (children, unreadable) = decode_members(rows)?;
-    let (transaction, mut frozen) =
-        frozen_definitions(transaction, [parent.request_json.snapshot_id]).await?;
-    let definitions = frozen.take(parent.request_json.snapshot_id);
-    let definitions = definitions?;
     let has_deadlines = parent
         .request_json
         .group_declaration(&definitions)
@@ -144,29 +151,40 @@ pub(crate) async fn load_group(
     ))
 }
 
-/// A page of group run `parent_id`'s members after `after`, in run id order, that one writer turn acts on: those not yet ended or asked to cancel while `cancelling`, otherwise those still queued and not asked to cancel; and, when the page is full, so more may be left, its last member, which the next turn's page starts after.
+/// Skip pages advance by run ID. Cancellation signals workers first and excludes members already notified.
 pub(crate) async fn member_page(
     transaction: ControlTransaction,
     (parent_id, after): (Uuid, Option<Uuid>),
     cancelling: bool,
 ) -> Result<(ControlTransaction, Vec<Row>, Option<Uuid>), ControlError> {
-    let status = if cancelling {
-        "r.status IN ('queued','launched','running','unresponsive')"
+    let (columns, status, order, cursor) = if cancelling {
+        (
+            "r.run_id".to_owned(),
+            "r.status IN ('queued','launched','running','unresponsive')",
+            "r.worker_instance IS NULL, r.run_id",
+            None,
+        )
     } else {
-        "r.status='queued'"
+        (
+            format!("r.run_id, r.job_key, {RUN_COLUMNS}"),
+            "r.status='queued'",
+            "r.run_id",
+            after,
+        )
     };
-    let (transaction, rows) = query(transaction,
-        &format!("SELECT r.run_id, r.job_key, {RUN_COLUMNS} FROM sqb_runs r \
+    let (transaction, mut rows) = query(transaction,
+        &format!("SELECT {columns} FROM sqb_runs r \
          WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} AND {status} AND r.cancel_requested_at IS NULL \
-         AND ($2 IS NULL OR r.run_id>$2) ORDER BY r.run_id LIMIT $3"),
+         AND ($2 IS NULL OR r.run_id>$2) ORDER BY {order} LIMIT $3"),
         vec![
             Parameter::Id(parent_id),
-            Parameter::OptionalId(after),
-            Parameter::Integer(MEMBER_CHANGES_PER_TURN as i64),
+            Parameter::OptionalId(cursor),
+            Parameter::Integer(MEMBER_CHANGES_PER_TURN as i64 + 1),
         ]).await?;
-    if rows.len() < MEMBER_CHANGES_PER_TURN {
+    if rows.len() <= MEMBER_CHANGES_PER_TURN {
         return Ok((transaction, rows, None));
     }
+    rows.truncate(MEMBER_CHANGES_PER_TURN);
     let next = rows
         .last()
         .and_then(|row| unreadable_run_id(row, "a group member page ends at it"));
@@ -240,7 +258,7 @@ pub(crate) async fn member_states(
     let member = format!("FROM sqb_runs r WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD}");
     let (transaction, rows) = query(transaction,
         &format!("SELECT CASE WHEN EXISTS(SELECT 1 {member}) AND NOT EXISTS(SELECT 1 {member} \
-         AND r.status IN ('queued','launched','running','unresponsive')) THEN 1 ELSE 0 END AS settled, \
+         AND r.status IN ('queued','launched','running','unresponsive')) AND NOT EXISTS(SELECT 1 FROM sqb_runs r WHERE r.parent_run_id=$1 AND {SUPERSEDED_CHILD} AND r.status IN ('launched','running','unresponsive')) THEN 1 ELSE 0 END AS settled, \
          CASE WHEN EXISTS(SELECT 1 {member} AND r.status IN ('failed','cancelled','skipped','blocked')) \
          THEN 1 ELSE 0 END AS unsuccessful"),
         vec![Parameter::Id(parent_id)]).await?;
