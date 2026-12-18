@@ -95,7 +95,7 @@ def test_given_a_postgres_load_with_a_pattern_when_building_then_its_tables_feed
             host = "{postgres_container_config["host"]}"
             port = {postgres_container_config["port"]}
             user = "{postgres_container_config["user"]}"
-            database = "{postgres_container_config["dbname"]}"
+            dbname = "{postgres_container_config["dbname"]}"
             password = "${{ENV:SHOP_DB_PASSWORD}}"
 
             [targets.dev]

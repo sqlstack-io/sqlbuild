@@ -40,6 +40,7 @@ pub(crate) fn analysis_sql<'py>(model_input: &Bound<'py, PyAny>) -> PyResult<Bou
             py,
             &native_field(model_input, "query_sql")?.extract::<String>()?,
             &config_value(model_input, "cursor_type")?,
+            !config_value(model_input, "cursor_format")?.is_none(),
         )?,
     )
     .into_any())

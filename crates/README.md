@@ -66,7 +66,10 @@ in `[workspace.metadata.native-layers]` in the workspace `Cargo.toml`, and
 - a crate depends on a crate that is not in an earlier layer, or a workspace crate is missing
   from the order;
 - a crate not listed in `python-boundary` reaches `pyo3`, directly or through another package;
-- a crate below `sqlbuild-analysis` reaches polyglot.
+- a crate below `sqlbuild-analysis` reaches polyglot;
+- a `core-prefix` crate (`dagnet-*`) reaches a `product-prefix` crate (`sqlbuild-*`), directly,
+  as a dev or build dependency, or through another package, or names a `sqlbuild` feature in its
+  manifest or in a `cfg(feature = ...)`.
 
 The same check fails when the `sqlbuild-cli` and `sqlbuild-python` versions, the `pyproject.toml`
 version and `.release-please-manifest.json` disagree, or when a workspace crate's `Cargo.lock`
@@ -83,6 +86,42 @@ crates (`front`), the compiled project (`project`), planning and compilation as 
 (`registry`). A module may import only from lower layers; `plan` and `compile` may not import each
 other. `module_layers` in `fensu.toml` assigns every helper module a layer. `pending_budgets` is
 empty: every import points down, and a new upward import fails the check.
+
+## Dagnet core
+
+The `dagnet-*` crates will hold the domain-agnostic orchestration core: graph and planning,
+execution, the control-plane store, the API and the operational CLI. None exists yet; this section
+sets the rules they are built to, and the layering check already enforces the first one. SQLBuild is one host built on them; the
+core knows nothing about SQL models, warehouses or SQLBuild names. Dependencies point one way:
+`sqlbuild-*` crates may use `dagnet-*` crates, and `make check-native-layering` refuses the
+reverse, including through a feature flag.
+
+A host plugs into the core through one `Domain` value and the registries it fills. Everything
+product-specific crosses that seam; nothing in a `dagnet-*` crate tests which product it runs in.
+
+| Host contribution | What the host supplies | SQLBuild's values |
+|---|---|---|
+| Product identity | Binary name, environment variable prefix, project directory, control store path and the `{prefix}` of every control-plane table and NOTIFY channel | `sqb`, `SQLBUILD_`, `.sqlbuild/`, `.sqlbuild/control.sqlite3`, `sqb_` (tables such as `sqb_runs`; channels `sqb_changes_<schema hash>` and `sqb_changes_probe_<schema hash>`) |
+| Node, source and document kinds | The kinds its discovery emits into the shared graph, with their display names | SQL models, loaders, hooks, SQL tests and seeds under the kind names SQLBuild already stores, beside the core's assets and checks |
+| Node runners | One `NodeRunner` per node kind it owns, registered before execution starts; the core's execution loop dispatches by `node_kind` | The SQL model, loader, hook, SQL test and seed runners |
+| Store migrations | Its own migration component, versioned and checksummed separately from the core's components | The `sqb_` schema and its migrations |
+| API routes | Extra `axum` routes merged into the core router, under the core's authentication and authorization | Catalog, cost and SQL routes |
+
+The core's defaults never leak into a host: with SQLBuild as host, tables, channels, paths,
+environment variables and CLI names stay exactly as they are.
+
+### Python boundary
+
+`dagnet._native` exposes coarse stage entry points, such as discover, plan and run, plus the
+explicit runtime callbacks those stages make into Python (user functions, providers, hooks and
+streams). It does not export per-record reads or per-step helpers.
+
+When a slice of SQLBuild moves behind a Dagnet stage entry point, the same pull request deletes
+the fine-grained `sqlbuild-python-*` bindings it replaces; no compatibility shim keeps an old
+binding alive. `native_functions` in `python-boundary.toml` holds the number of functions
+`sqlbuild._native` exports, and `make check-native-stub` fails when the module exports more or
+fewer: a migration lowers it, and new behaviour reaches Python through an existing entry point
+rather than a new binding unless the pull request states why.
 
 ## Python module paths
 

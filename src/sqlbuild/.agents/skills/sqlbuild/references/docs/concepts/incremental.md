@@ -160,8 +160,41 @@ half-open interval `[start, end)`:
 | `cursor` | Output column tracking incremental position |
 | `cursor_type` | `timestamp` or `integer` |
 | `cursor_grain` | Time grain for timestamp cursors: `second`, `minute`, `hour`, `day`, `month`, `year` |
+| `cursor_format` | [Date or timestamp stored as text](#dates-stored-as-text) |
 | `cursor_start` | Lower-bound floor; never replays before this value |
 | `cursor_inputs` | Map of upstream refs/sources to their cursor columns (required with multiple inputs; uses the minimum of their maxima so faster inputs do not outrun slower ones) |
+
+### Dates stored as text
+
+If `ds` holds text such as `2026-12-01`, set `cursor_type timestamp` and give the column's
+`cursor_format`. Use the same format on the inputs and the output:
+
+```sql
+MODEL (
+  description 'Daily orders.',
+  materialized incremental,
+  incremental_strategy delete_insert,
+  cursor ds,
+  cursor_type timestamp,
+  cursor_grain day,
+  cursor_format '%Y-%m-%d',
+  cursor_inputs (orders ds)
+);
+SELECT o.order_id, o.ds FROM __ref("orders") AS o
+```
+
+For `--start-cursor 2026-12-01 --end-cursor 2026-12-03`, SQLBuild compares
+`ds >= '2026-12-01' AND ds < '2026-12-04'` without casting `ds`. `__cursor_start()` and
+`__cursor_end()` give the same text bounds.
+
+The text must sort in time order. Choose a fixed-width, zero-padded format:
+
+- Dates: `%Y-%m-%d`, `%Y%m%d` or `%Y/%m/%d`. Use `day`, `month` or `year` as the grain.
+- Timestamps: `%Y-%m-%d %H:%M:%S`, `%Y-%m-%dT%H:%M:%S` or `%Y%m%d%H%M%S`.
+
+You can also set `cursor_format` in `[defaults]` or `[path_defaults]`. Use staged table
+promotion so SQLBuild can reject a malformed date in the staged rows before replacing the target.
+SQLBuild refuses immediate promotion for these models.
 
 ### Rows with a NULL cursor
 

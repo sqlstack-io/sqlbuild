@@ -2296,7 +2296,7 @@ def write_run_settings_project(project_dir: Path, *, recall_toml: str = "") -> N
         "sqlbuild_project.toml": (
             'name = "demo"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
             '[connection]\ndatabase = "demo.duckdb"\n\n[targets.dev]\nschema = "dev"\n\n'
-            f'[vars]\nday = "1"\n{recall_toml}'
+            f"[vars]\nday = 1\n{recall_toml}"
         ),
         "sql/models/days.sql": (
             "MODEL (description 'Days.', materialized table);\nSELECT @@day AS day\n"

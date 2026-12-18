@@ -19,6 +19,7 @@ pub(crate) const CURSOR_START_CALL: &str = "__cursor_start()";
 pub(crate) const CURSOR_END_CALL: &str = "__cursor_end()";
 const INTEGER_CURSOR_TYPE: &str = "integer";
 const INTEGER_ANALYSIS_BOUND: &str = "CAST(0 AS BIGINT)";
+const TEXT_ANALYSIS_BOUND: &str = "'2000-01-01'";
 const TIMESTAMP_ANALYSIS_BOUND: &str = "CAST('2000-01-01 00:00:00' AS TIMESTAMP)";
 pub(crate) const MODEL_SQL_CONTEXT: &str = "Model SQL";
 pub(crate) const SQL_CONTEXT: &str = "SQL";
@@ -87,8 +88,10 @@ pub(crate) fn replaced(
 }
 
 /// The literal static analysis reads for every cursor intrinsic of a model with `cursor_type`.
-pub(crate) fn analysis_bound(cursor_type: Option<&str>) -> &'static str {
-    if cursor_type == Some(INTEGER_CURSOR_TYPE) {
+pub(crate) fn analysis_bound(cursor_type: Option<&str>, formatted: bool) -> &'static str {
+    if formatted {
+        TEXT_ANALYSIS_BOUND
+    } else if cursor_type == Some(INTEGER_CURSOR_TYPE) {
         INTEGER_ANALYSIS_BOUND
     } else {
         TIMESTAMP_ANALYSIS_BOUND
@@ -115,5 +118,5 @@ pub(crate) fn cursor_intrinsics_analysis_sql(
     sql: &str,
     cursor_type: &Bound<'_, PyAny>,
 ) -> PyResult<String> {
-    analysis_cursor_sql(py, sql, cursor_type)
+    analysis_cursor_sql(py, sql, cursor_type, false)
 }

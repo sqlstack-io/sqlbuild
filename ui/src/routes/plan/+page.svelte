@@ -201,7 +201,8 @@
 	const jobProblem = $derived((jobRun ? (namedDetail ? jobRunProblem(parts, cursorType) : jobDetail.error ? (plainWindow ? jobDetail.error : jobRunProblem(parts)) : null) : null) ?? rangeRefused?.text ?? null);
 	/** The server refuses to narrow a job group, so Run stays off and says why; picking one of its jobs offers that job's own command. */
 	const request = $derived<AdhocRunRequest>({ command: jobRun ? jobBuildTokens(jobRun.job, jobRun.narrowing, jobRun.jobGroup) : commandTokens(planText), priority: 0 });
-	const requestKey = $derived(JSON.stringify(request));
+	/** The command and the version it is planned against: a new publication checks and plans the command again, as it does a job. */
+	const requestKey = $derived(JSON.stringify([request, app.snapshot?.id ?? null]));
 	/** In the demo, the commands its recording planned; any other command has no plan to show. */
 	let demoPlans = $state<string[][] | null>(null);
 	if (DEMO) void demoPlanCommands().then((plans) => (demoPlans = plans));
@@ -261,7 +262,7 @@
 	$effect(() => {
 		// Read through the key: the request object is rebuilt when nothing in it changed, such as when the caret moves.
 		const key = requestKey;
-		const body = JSON.parse(key) as AdhocRunRequest;
+		const [body] = JSON.parse(key) as [AdhocRunRequest, string | null];
 		const scope = app.scope;
 		if (!scope || jobWork || kindPending || blank) return;
 		const mine = ++seq;

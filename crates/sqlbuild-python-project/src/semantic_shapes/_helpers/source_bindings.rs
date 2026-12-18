@@ -32,6 +32,7 @@ use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::by_attribute::by_attribute;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
 use sqlbuild_python_base::records::main::fields::replaced_keywords::replaced_keywords;
 use sqlbuild_python_base::records::types::RecordId;
@@ -430,11 +431,12 @@ fn validated_diagnostics<'py>(
     )?;
     let mut requests: Vec<Object<'py>> = Vec::with_capacity(models.len());
     for model in models {
+        let values = native_field(&native_field(model, "config")?, "values")?;
         let query_sql: String = analysis_cursor_sql(
             py,
             &native_field(model, "query_sql")?.extract::<String>()?,
-            &native_field(&native_field(model, "config")?, "values")?
-                .call_method1("get", ("cursor_type",))?,
+            &mapping_get(&values, "cursor_type")?,
+            !mapping_get(&values, "cursor_format")?.is_none(),
         )?;
         requests.push(schema_validation_request(
             py,
