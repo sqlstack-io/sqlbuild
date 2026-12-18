@@ -22,7 +22,6 @@ use crate::sensors::models::{
     SensorResume,
 };
 use crate::snapshots::models::SnapshotInput;
-use crate::store::main::append_control_event::append_control_event;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::query::query;
@@ -60,7 +59,7 @@ pub(crate) async fn append_events(
     indices: std::ops::Range<u128>,
     occurred_at: DateTime<Utc>,
 ) {
-    let mut transaction = begin(store, TransactionMode::Write)
+    let transaction = begin(store, TransactionMode::Write)
         .await
         .expect("event transaction");
     let payloads = [
@@ -97,10 +96,9 @@ pub(crate) async fn append_events(
             version: None,
         },
     ];
-    for index in indices {
-        let platform = &payloads[(index % 6) as usize];
-        let (next, appended) = append_control_event(
-            transaction,
+    let events = indices
+        .map(|index| {
+            let platform = &payloads[(index % 6) as usize];
             ControlEvent {
                 event_id: Uuid::from_u128(1000 + index),
                 invocation_id: "platform/test-health".into(),
@@ -109,13 +107,13 @@ pub(crate) async fn append_events(
                 occurred_at,
                 run_id: None,
                 payload: json!({"platform": platform}),
-            },
-        )
+            }
+        })
+        .collect();
+    let (transaction, _) = transaction
+        .append_control_events(("platform/test-health", events))
         .await
         .expect("append platform observation");
-        assert!(appended.inserted);
-        transaction = next;
-    }
     commit(transaction).await.expect("commit observations");
 }
 
