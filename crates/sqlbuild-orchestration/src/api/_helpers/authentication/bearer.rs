@@ -28,14 +28,19 @@ pub(crate) async fn authenticate(
     next: Next,
 ) -> Result<Response, ApiError> {
     let development = request.extensions().get::<DevelopmentScope>().cloned();
-    let heartbeat = request
+    let worker_report = request
         .extensions()
         .get::<axum::extract::MatchedPath>()
-        .is_some_and(|path| path.as_str() == crate::api::constants::HEARTBEAT_PATH);
+        .is_some_and(|path| {
+            matches!(
+                path.as_str(),
+                crate::api::constants::HEARTBEAT_PATH | crate::api::constants::RUN_EVENT_PATH
+            )
+        });
     let liveness = request
         .extensions()
         .get::<crate::liveness::models::Liveness>()
-        .filter(|_| heartbeat);
+        .filter(|_| worker_report);
     let identity = match bearer(request.headers()) {
         Ok(token) => match liveness {
             Some(handle) => handle.authenticate(token).await?,
