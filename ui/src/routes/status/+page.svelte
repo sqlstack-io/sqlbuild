@@ -24,7 +24,7 @@
 				<dl>
 					<div><dt>Scheduler lease age</dt><dd>{formatMs(health.report.leaseAgeMs)}</dd></div>
 					<div>
-						<dt>Longest hold in the last hour</dt>
+						<dt>Longest hold (past hour)</dt>
 						<dd>{formatMs(budget.longestMs)}{budget.operation ? ` · ${budget.operation}` : ''}</dd>
 						{#if budget.endedAt}<dd class="muted">Ended {formatStamp(budget.endedAt)}</dd>{/if}
 					</div>
