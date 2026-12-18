@@ -9,6 +9,13 @@ pub(super) struct SchemaRejectionCase {
 }
 
 #[derive(Debug)]
+pub(super) struct UnknownKindTestCase {
+    pub(super) description: &'static str,
+    pub(super) backend: crate::control_store::tests::store_test_types::Backend,
+    pub(super) document: &'static str,
+    pub(super) expected_refusal: (&'static str, usize),
+}
+
 pub(super) struct SnapshotTestCase {
     pub(super) description: &'static str,
     pub(super) backend: Backend,

@@ -49,14 +49,14 @@ CREATE TABLE {prefix}snapshot_nodes (
 CREATE TABLE {prefix}snapshot_sources (
     snapshot_id {uuid} NOT NULL,
     node_key TEXT NOT NULL,
-    kind TEXT NOT NULL CHECK (kind IN ('raw_sql', 'compiled_sql', 'python_source')),
+    kind TEXT NOT NULL,
     text_hash TEXT NOT NULL REFERENCES {prefix}source_texts(text_hash),
     PRIMARY KEY (snapshot_id, node_key, kind),
     FOREIGN KEY (snapshot_id, node_key) REFERENCES {prefix}snapshot_nodes(snapshot_id, node_key)
 );
 CREATE TABLE {prefix}snapshot_documents (
     snapshot_id {uuid} NOT NULL REFERENCES {prefix}snapshots(snapshot_id),
-    kind TEXT NOT NULL CHECK (kind IN ('jobs', 'groups', 'triggers', 'roles', 'lineage', 'columns', 'providers', 'connection', 'discovered', 'discovered_assets', 'janitor', 'variables')),
+    kind TEXT NOT NULL,
     document_hash TEXT NOT NULL REFERENCES {prefix}documents(document_hash),
     PRIMARY KEY (snapshot_id, kind)
 );
