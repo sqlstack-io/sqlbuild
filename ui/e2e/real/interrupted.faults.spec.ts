@@ -53,31 +53,44 @@ test('the original plan remains readable after a crash while storing its result'
 	}
 });
 
-test('a committed group cancellation reaches its running member after the scheduler crashes', async () => {
-	test.setTimeout(300_000);
-	const server = new RealServer({ env: { SQLBUILD_WRITER_CUTOFF: '1' } });
-	try {
-		server.edit('python/nodes/raw_payments/loader.py', 'BROKEN = True', 'BROKEN = False');
-		await server.up();
-		const group = server.startGroupRun('nightly_job_group');
-		await server.until('the hold node to start', async () => {
-			const hold = (await server.members(group)).find(m => m.job_key === 'hold_job');
-			return !!hold && (await server.nodes(hold.run_id)).some(n => n.status === 'running');
-		});
-		interrupt(server, `UPDATE OF cancel_requested_at ON sqb_runs FOR EACH ROW WHEN (NEW.parent_run_id = '${group}' AND NEW.cancel_requested_at IS NOT NULL)`);
-		const cancel = await server.send('tester', 'POST', '/api/control/runs/cancel', { run_id: group, event_id: randomUUID(), reason: 'Stop this group' });
-		expect(cancel.status).toBe(200);
-		await paused(server);
-		await server.killServer();
-		await server.restartServer();
-		await server.until('the group to end', async () => ['success', 'failed', 'cancelled'].includes((await server.status(group)) ?? ''));
-		expect(await server.status(group), server.tail()).toBe('cancelled');
-		expect((await server.members(group)).filter(m => m.job_key === 'hold_job')).toMatchObject([{ status: 'cancelled' }]);
-		expect(server.query('SELECT run_id FROM sqb_runs WHERE ended_at IS NULL UNION ALL SELECT run_id FROM sqb_write_claims').trim()).toBe('');
-		server.release();
-		const next = server.startGroupRun('nightly_job_group');
-		await server.until('the next group to finish', async () => await server.status(next) === 'success');
-	} finally {
-		await server.down();
-	}
-});
+for (const failure of ['server crash', 'lost connection']) {
+	test(`a committed group cancellation reaches its running member after a ${failure}`, async () => {
+		test.setTimeout(300_000);
+		const server = new RealServer({ env: { SQLBUILD_WRITER_CUTOFF: '1' } });
+		try {
+			server.edit('python/nodes/raw_payments/loader.py', 'BROKEN = True', 'BROKEN = False');
+			await server.up();
+			const group = server.startGroupRun('nightly_job_group');
+			await server.until('the hold node to start', async () => {
+				const hold = (await server.members(group)).find(m => m.job_key === 'hold_job');
+				return !!hold && (await server.nodes(hold.run_id)).some(n => n.status === 'running');
+			});
+			interrupt(server, `UPDATE OF cancel_requested_at ON sqb_runs FOR EACH ROW WHEN (NEW.parent_run_id = '${group}' AND NEW.cancel_requested_at IS NOT NULL)`);
+			const lease = server.lease();
+			expect(lease).not.toBeNull();
+			const cancel = await server.send('tester', 'POST', '/api/control/runs/cancel', { run_id: group, event_id: randomUUID(), reason: 'Stop this group' });
+			expect(cancel.status).toBe(200);
+			const pid = await paused(server);
+			if (failure === 'server crash') {
+				await server.killServer();
+				await server.restartServer();
+			} else {
+				expect(server.query(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+					WHERE pid = ${pid} AND wait_event = 'PgSleep'`).trim()).toBe('t');
+			}
+			await server.until('the group to end', async () => ['success', 'failed', 'cancelled'].includes((await server.status(group)) ?? ''));
+			if (failure === 'lost connection') {
+				expect(Number(server.query('SELECT last_value FROM interruption'))).toBeGreaterThan(1);
+				expect(server.lease()).toEqual(lease);
+			}
+			expect(await server.status(group), server.tail()).toBe('cancelled');
+			expect((await server.members(group)).filter(m => m.job_key === 'hold_job')).toMatchObject([{ status: 'cancelled' }]);
+			expect(server.query('SELECT run_id FROM sqb_runs WHERE ended_at IS NULL UNION ALL SELECT run_id FROM sqb_write_claims').trim()).toBe('');
+			server.release();
+			const next = server.startGroupRun('nightly_job_group');
+			await server.until('the next group to finish', async () => await server.status(next) === 'success');
+		} finally {
+			await server.down();
+		}
+	});
+}
