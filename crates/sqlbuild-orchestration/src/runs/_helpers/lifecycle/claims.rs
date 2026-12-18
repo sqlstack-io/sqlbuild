@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::declarations::models::PoolSlots;
 use crate::runs::_helpers::groups::admission::{file_slot_key, limit_waiters, slot_key};
 use crate::runs::_helpers::groups::selection::not_waited_for;
-use crate::runs::_helpers::lifecycle::events::append_run_event;
+use crate::runs::_helpers::lifecycle::events::{append_run_event, append_run_events};
 use crate::runs::_helpers::lifecycle::unreadable::{
     decode_failure, fail_unreadable_record, logged_unreadable_records, unreadable_run_id,
 };
@@ -463,44 +463,35 @@ pub(crate) async fn release_nodes(
     run_id: Uuid,
     nodes: Option<&BTreeSet<String>>,
 ) -> Result<ControlTransaction, ControlError> {
-    let chunks: Vec<Vec<&String>> = match nodes {
-        Some(nodes) => nodes
-            .iter()
-            .collect::<Vec<_>>()
-            .chunks(NODES_PER_STATEMENT)
-            .map(<[&String]>::to_vec)
-            .collect(),
-        None => vec![Vec::new()],
+    let mut parameters = vec![Parameter::Id(run_id)];
+    let filter = if let Some(nodes) = nodes {
+        parameters.push(Parameter::Json(json!(nodes)));
+        format!(" AND node_key IN ({})", node_list(&transaction))
+    } else {
+        String::new()
     };
-    for chunk in chunks {
-        let filter = if nodes.is_some() {
-            format!(
-                " AND node_key IN ({})",
-                Parameter::placeholders(2..=chunk.len() + 1)
-            )
-        } else {
-            String::new()
-        };
-        let mut parameters = vec![Parameter::Id(run_id)];
-        parameters.extend(chunk.iter().map(|node| Parameter::Text((*node).clone())));
-        (transaction, _) = query(
-            transaction,
-            &format!("DELETE FROM sqb_write_claim_waits WHERE run_id=$1{filter}"),
-            parameters.clone(),
-        )
-        .await?;
-        let released;
-        (transaction, released) = query(
-            transaction,
-            &format!(
-                "DELETE FROM sqb_write_claims WHERE run_id=$1{filter} RETURNING target, node_key"
-            ),
-            parameters,
-        )
-        .await?;
-        transaction = hand_over(transaction, run_id, &released).await?;
+    (transaction, _) = query(
+        transaction,
+        &format!("DELETE FROM sqb_write_claim_waits WHERE run_id=$1{filter}"),
+        parameters.clone(),
+    )
+    .await?;
+    let released;
+    (transaction, released) = query(
+        transaction,
+        &format!("DELETE FROM sqb_write_claims WHERE run_id=$1{filter} RETURNING target, node_key"),
+        parameters,
+    )
+    .await?;
+    hand_over(transaction, run_id, &released).await
+}
+
+fn node_list(transaction: &ControlTransaction) -> &'static str {
+    if transaction.is_postgres() {
+        "SELECT jsonb_array_elements_text($2)"
+    } else {
+        "SELECT value FROM json_each($2)"
     }
-    Ok(transaction)
 }
 
 /// Give each released node to the run that has waited for it longest, and record on each such run what it got from `from`.
@@ -520,72 +511,75 @@ async fn hand_over(
         }
     }
     for (target, nodes) in by_target {
-        for chunk in nodes.chunks(NODES_PER_STATEMENT) {
-            let mut parameters = vec![Parameter::Text(target.into()), Parameter::Id(from)];
-            parameters.extend(chunk.iter().map(|node| Parameter::Text((*node).into())));
-            let next;
-            (transaction, next) = query(
+        let places = node_list(&transaction);
+        let parameters = vec![
+            Parameter::Text(target.into()),
+            Parameter::Json(json!(nodes)),
+        ];
+        let mut lookup = parameters.clone();
+        lookup.push(Parameter::Id(from));
+        let next;
+        (transaction, next) = query(
                 transaction,
                 &format!(
                     "SELECT w.node_key, w.run_id, CASE WHEN r.location_id=(\
-                     SELECT location_id FROM sqb_runs WHERE run_id=$2) THEN 1 ELSE 0 END AS shares_location \
+                     SELECT location_id FROM sqb_runs WHERE run_id=$3) THEN 1 ELSE 0 END AS shares_location \
                      FROM sqb_write_claim_waits w JOIN sqb_runs r ON r.run_id=w.run_id \
-                     WHERE w.target=$1 AND w.node_key IN ({}) AND NOT EXISTS (\
-                     SELECT 1 FROM sqb_write_claim_waits v WHERE v.target=w.target \
-                     AND v.node_key=w.node_key AND v.claimed_storage_id<w.claimed_storage_id)",
-                    Parameter::placeholders(3..=chunk.len() + 2)
-                ),
-                parameters,
-            )
-            .await?;
-            for row in next {
-                let (Some(node), Some(run_id)) = (
-                    row.get("node_key").and_then(serde_json::Value::as_str),
-                    row.get("run_id").and_then(serde_json::Value::as_str),
-                ) else {
-                    continue;
-                };
-                let run_id = Uuid::parse_str(run_id)
-                    .map_err(|error| ControlError::Invalid(error.to_string()))?;
-                let shares_location = row
-                    .get("shares_location")
-                    .and_then(serde_json::Value::as_i64)
-                    == Some(1);
-                cleared.entry(run_id).or_default().push(NodeWait {
-                    node_key: node.to_owned(),
-                    run_id: shares_location.then_some(from),
-                    job_key: None,
-                });
-            }
-            let places = Parameter::placeholders(2..=chunk.len() + 1);
-            let mut parameters = vec![Parameter::Text(target.into())];
-            parameters.extend(chunk.iter().map(|node| Parameter::Text((*node).into())));
-            (transaction, _) = query(
-                transaction,
-                &format!(
-                    "INSERT INTO sqb_write_claims (target, node_key, run_id) \
-                     SELECT w.target, w.node_key, w.run_id FROM sqb_write_claim_waits w \
                      WHERE w.target=$1 AND w.node_key IN ({places}) AND NOT EXISTS (\
                      SELECT 1 FROM sqb_write_claim_waits v WHERE v.target=w.target \
                      AND v.node_key=w.node_key AND v.claimed_storage_id<w.claimed_storage_id)"
                 ),
-                parameters.clone(),
+                lookup,
             )
             .await?;
-            (transaction, _) = query(
-                transaction,
-                &format!(
-                    "DELETE FROM sqb_write_claim_waits WHERE target=$1 AND node_key IN ({places}) \
+        if next.is_empty() {
+            continue;
+        }
+        for row in next {
+            let (Some(node), Some(run_id)) = (
+                row.get("node_key").and_then(serde_json::Value::as_str),
+                row.get("run_id").and_then(serde_json::Value::as_str),
+            ) else {
+                continue;
+            };
+            let run_id = Uuid::parse_str(run_id)
+                .map_err(|error| ControlError::Invalid(error.to_string()))?;
+            let shares_location = row
+                .get("shares_location")
+                .and_then(serde_json::Value::as_i64)
+                == Some(1);
+            cleared.entry(run_id).or_default().push(NodeWait {
+                node_key: node.to_owned(),
+                run_id: shares_location.then_some(from),
+                job_key: None,
+            });
+        }
+        (transaction, _) = query(
+            transaction,
+            &format!(
+                "INSERT INTO sqb_write_claims (target, node_key, run_id) \
+                     SELECT w.target, w.node_key, w.run_id FROM sqb_write_claim_waits w \
+                     WHERE w.target=$1 AND w.node_key IN ({places}) AND NOT EXISTS (\
+                     SELECT 1 FROM sqb_write_claim_waits v WHERE v.target=w.target \
+                     AND v.node_key=w.node_key AND v.claimed_storage_id<w.claimed_storage_id)"
+            ),
+            parameters.clone(),
+        )
+        .await?;
+        (transaction, _) = query(
+            transaction,
+            &format!(
+                "DELETE FROM sqb_write_claim_waits WHERE target=$1 AND node_key IN ({places}) \
                      AND EXISTS (SELECT 1 FROM sqb_write_claims c \
                      WHERE c.target=sqb_write_claim_waits.target \
                      AND c.node_key=sqb_write_claim_waits.node_key \
                      AND c.run_id=sqb_write_claim_waits.run_id)"
-                ),
-                parameters,
-            )
-            .await?;
-        }
+            ),
+            parameters,
+        )
+        .await?;
     }
+    let mut events = Vec::with_capacity(cleared.len());
     for (run_id, waits) in cleared {
         let mut nodes: Vec<&str> = waits.iter().map(|wait| wait.node_key.as_str()).collect();
         nodes.sort_unstable();
@@ -593,14 +587,13 @@ async fn hand_over(
             &run_id,
             format!("{NODE_WAITS_CLEARED_EVENT}\n{}", nodes.join("\n")).as_bytes(),
         );
-        (transaction, _) = append_run_event(
-            transaction,
+        events.push((
             (run_id, event_id),
             NODE_WAITS_CLEARED_EVENT,
             json!({"waits": waits}),
-        )
-        .await?;
+        ));
     }
+    let (transaction, _) = append_run_events(transaction, events).await?;
     Ok(transaction)
 }
 
