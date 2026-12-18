@@ -7,9 +7,9 @@ use uuid::Uuid;
 
 use crate::api::models::PasswordSessionResponse;
 use crate::authorization::main::roles::grant_admin::grant_admin;
-use crate::credentials::main::identities::create_principal::create_principal;
-use crate::credentials::main::sessions::set_password::set_password;
-use crate::credentials::models::{AuditContext, PasswordAuthority};
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_auth::credentials::main::sessions::set_password::set_password;
+use dagnet_auth::credentials::models::{AuditContext, PasswordAuthority};
 use dagnet_store::store::models::ControlStore;
 
 pub(crate) const ORIGIN_URL: &str = "https://control.example.com";

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::credentials::models::PrincipalKind;
+use dagnet_auth::credentials::models::PrincipalKind;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::ControlTransaction;

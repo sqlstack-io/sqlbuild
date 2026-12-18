@@ -13,13 +13,13 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::read_recall_events;
 use uuid::Uuid;
 
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::lease_helpers::extend_lease_through_test;
 use crate::control_store::tests::replica_helpers::second_store;
 use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, open_test_store, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::models::{QueueWait, RunQueueState};
 use crate::runs::tests::claim_helpers::{

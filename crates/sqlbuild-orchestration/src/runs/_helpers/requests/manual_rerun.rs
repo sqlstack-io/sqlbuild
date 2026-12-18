@@ -4,8 +4,6 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::models::Action;
-use crate::credentials::main::audit::append_audit::append_audit;
-use crate::credentials::models::AuditContext;
 use crate::runs::_helpers::lifecycle::retries::replace_queued_retries;
 use crate::runs::_helpers::requests::permissions::authorize_execution;
 use crate::runs::_helpers::requests::publication::{
@@ -15,6 +13,8 @@ use crate::runs::_helpers::requests::rerun::frozen_rerun;
 use crate::runs::_helpers::requests::run_id::refuse_derived_run_id;
 use crate::runs::constants::RERUN_AUDIT_TAG;
 use crate::runs::models::{RerunRequest, RunRequest};
+use dagnet_auth::credentials::main::audit::append_audit::append_audit;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

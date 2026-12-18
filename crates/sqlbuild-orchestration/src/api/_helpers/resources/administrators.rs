@@ -16,13 +16,13 @@ use crate::authorization::main::roles::list_role_holdings::list_role_holdings;
 use crate::authorization::models::{
     AdministratorChange, PersonSummary, RoleAssignmentRequest, RoleHoldings, RoleOverview,
 };
-use crate::credentials::models::AuditContext;
-use crate::credentials::models::AuthenticatedPerson;
 use crate::platform::constants::{
     HEARTBEAT_RETENTION_DAYS, LOCATION_RETENTION_DAYS, PLATFORM_ALERT_RETENTION_DAYS,
     SENSOR_EVALUATION_RETENTION_DAYS,
 };
 use crate::platform::main::installation::read_installation::read_installation;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_auth::credentials::models::AuthenticatedPerson;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(post, path = "/api/admin/people/{principal_id}", operation_id = "changeAdministrator",

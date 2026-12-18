@@ -8,7 +8,7 @@ use crate::authorization::_helpers::service_accounts::{
 };
 use crate::authorization::models::{ServiceAccountAuthority, ServiceAccountSummary};
 use crate::changes::models::Change;
-use crate::credentials::models::AuditContext;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, Parameter};

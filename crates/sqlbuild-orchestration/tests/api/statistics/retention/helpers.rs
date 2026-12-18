@@ -5,13 +5,13 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::authorization::models::DefaultRole;
-use crate::credentials::models::AuditContext;
 use crate::warehouse_metadata::main::ingest::prune_statistics::prune_statistics;
 use crate::warehouse_metadata::main::{
     ingest::ingest_statistics::ingest_statistics,
     person_reads::read_person_statistics::read_person_statistics,
 };
 use crate::warehouse_metadata::models::{MetadataBatch, StatisticsQuery, StatisticsRetention};
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::models::ControlStore;
 
 pub(crate) async fn statistics_retention(

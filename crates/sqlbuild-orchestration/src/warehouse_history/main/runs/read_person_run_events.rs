@@ -3,12 +3,12 @@
 use uuid::Uuid;
 
 use crate::authorization::models::DefaultRole;
-use crate::credentials::models::AuditContext;
 use crate::runs::constants::RUN_LAUNCHED_EVENT;
 use crate::runs::main::listings::launched_run_words::launched_run_words;
 use crate::runs::models::RunEventRecord;
 use crate::warehouse_history::_helpers::run_recall::{run_events_in, run_read};
 use crate::warehouse_history::types::RunEventPage;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

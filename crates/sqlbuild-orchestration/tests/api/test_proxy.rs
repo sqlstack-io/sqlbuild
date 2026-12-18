@@ -17,9 +17,9 @@ use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, open_test_store, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::main::identities::create_principal::create_principal;
-use crate::credentials::models::AuditContext;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

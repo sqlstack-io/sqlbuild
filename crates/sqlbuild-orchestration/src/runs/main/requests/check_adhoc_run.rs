@@ -5,7 +5,6 @@ use std::collections::BTreeSet;
 use uuid::Uuid;
 
 use crate::adhoc_groups::models::FrozenGroup;
-use crate::credentials::models::AuditContext;
 use crate::runs::_helpers::lifecycle::publications::current_publication;
 use crate::runs::_helpers::lifecycle::withheld_vars::shown_settings_variables;
 use crate::runs::_helpers::requests::adhoc::FrozenAdhoc;
@@ -19,6 +18,7 @@ use crate::runs::models::{
     AdhocCheck, AdhocCheckRequest, AdhocPermission, RerunFit, RunCommand, RunRequest,
 };
 use crate::runs::types::{CommandPlanner, FrozenJobGroup};
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

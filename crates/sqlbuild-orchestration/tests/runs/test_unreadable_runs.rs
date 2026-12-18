@@ -4,10 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::models::AuditContext;
-use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::constants::RUN_TERMINATED_EVENT;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
@@ -29,6 +28,7 @@ use crate::runs::types::RunsListing;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

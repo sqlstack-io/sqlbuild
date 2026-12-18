@@ -3,8 +3,8 @@
 use reqwest::header;
 
 use crate::api::models::{ApiAuthentication, HumanLogin};
-use crate::credentials::models::IssuedSession;
 use crate::tls::main::client_builder::client_builder;
+use dagnet_auth::credentials::models::IssuedSession;
 
 /// A password-login server, so a request without credentials meets the sign-in guard.
 pub(crate) fn authentication() -> ApiAuthentication {

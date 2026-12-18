@@ -3,9 +3,9 @@
 use uuid::Uuid;
 
 use crate::authorization::models::Action;
-use crate::credentials::models::AuditContext;
 use crate::warehouse_history::_helpers::checks::{check_result, evidence, sensitive_check_read};
 use crate::warehouse_history::models::CheckEvidence;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::models::{ControlStore, TransactionMode};

@@ -8,7 +8,6 @@ use uuid::Uuid;
 use crate::api::errors::ApiError;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::models::AuditContext;
 use crate::runs::_helpers::requests::rerun_bounds::rerun_fit;
 use crate::runs::main::execution::{
     advance_groups::advance_groups, claim_next_run::claim_next_run,
@@ -34,6 +33,7 @@ use crate::runs::types::PastRuns;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

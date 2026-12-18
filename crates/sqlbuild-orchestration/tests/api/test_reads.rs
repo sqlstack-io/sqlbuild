@@ -2,7 +2,6 @@
 
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
-use crate::credentials::main::identities::create_principal::create_principal;
 use crate::declarations::main::list_person_triggers::list_person_triggers;
 use crate::scheduler::tests::contracts::ticks::helpers::{calendar_text, calendar_time};
 use crate::snapshots::main::reads::list_person_snapshots::list_person_snapshots;
@@ -10,6 +9,7 @@ use crate::warehouse_history::main::runs::read_person_run_events::read_person_ru
 use crate::warehouse_history::main::runs::read_person_run_output::read_person_run_output;
 use crate::warehouse_history::main::runs::read_person_run_statement_sql::read_person_run_statement_sql;
 use crate::warehouse_history::main::runs::read_person_run_statements::read_person_run_statements;
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -19,9 +19,6 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use crate::authorization::models::{BuiltinRole, DefaultRole, RoleAssignmentRequest};
-use crate::credentials::main::tokens::issue_token::issue_token;
-use crate::credentials::main::tokens::revoke_token::revoke_token;
-use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::declarations::main::change_trigger::change_trigger;
 use crate::declarations::main::list_triggers::list_triggers;
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
@@ -35,6 +32,9 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::publish_recall;
 use crate::worker::main::connect_worker::connect_worker;
 use chrono::Utc;
+use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+use dagnet_auth::credentials::main::tokens::revoke_token::revoke_token;
+use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use reqwest::StatusCode;
 use serde_json::json;
 use sqlbuild_recall::records::main::output_row::output_row;
@@ -45,9 +45,9 @@ use crate::api::tests::helpers::{read_json, start_api, stop_api};
 use crate::api::tests::output_helpers::chunk;
 use crate::api::tests::recall_helpers::recall_contract;
 use crate::api::tests::test_types::ApiReadTestCase;
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::helpers::{request, snapshot};
 use crate::tls::main::client_builder::client_builder;
 use dagnet_store::store::testing::with_database_clock;

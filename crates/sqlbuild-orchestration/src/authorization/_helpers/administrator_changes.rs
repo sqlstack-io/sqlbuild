@@ -8,8 +8,8 @@ use crate::authorization::_helpers::administrators::{
 };
 use crate::authorization::models::AdministratorChange;
 use crate::changes::models::Change;
-use crate::credentials::main::audit::append_audit::append_audit;
-use crate::credentials::models::AuditContext;
+use dagnet_auth::credentials::main::audit::append_audit::append_audit;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

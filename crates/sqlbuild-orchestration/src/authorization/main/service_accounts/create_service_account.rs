@@ -7,11 +7,12 @@ use crate::authorization::_helpers::administrator_roles::assign_role_in;
 use crate::authorization::_helpers::service_accounts::{
     add_service_principal, audit_change, begin_change, check_name, read_service_account,
 };
+use crate::authorization::constants::SERVICE_KEY_PREFIX;
 use crate::authorization::models::{
     IssuedServiceKey, NewServiceAccount, RoleAssignmentRequest, RoleKey, ServiceAccountAuthority,
 };
-use crate::credentials::main::service_keys::issue_service_key::issue_service_key;
-use crate::credentials::models::AuditContext;
+use dagnet_auth::credentials::main::service_keys::issue_service_key::issue_service_key;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
@@ -36,8 +37,12 @@ pub async fn create_service_account(
         (name, request.description.as_deref()),
     )
     .await?;
-    let (transaction, issued) =
-        issue_service_key(transaction, &authorized, (principal_id, chosen_key)).await?;
+    let (transaction, issued) = issue_service_key(
+        transaction,
+        &authorized,
+        (principal_id, chosen_key, SERVICE_KEY_PREFIX),
+    )
+    .await?;
     let transaction = audit_change(
         transaction,
         &authorized,

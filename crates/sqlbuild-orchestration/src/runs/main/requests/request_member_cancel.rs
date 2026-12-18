@@ -2,9 +2,9 @@
 
 use uuid::Uuid;
 
-use crate::credentials::models::AuditContext;
 use crate::runs::_helpers::requests::cancel::cancel_member_in;
 use crate::runs::models::CancelMemberRequest;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::write::write;
 use dagnet_store::store::models::ControlStore;

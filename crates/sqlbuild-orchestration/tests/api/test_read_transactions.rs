@@ -16,14 +16,12 @@ use crate::api::tests::test_types::{
 };
 use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
 use crate::authorization::models::{BuiltinRole, DefaultRole, RoleAssignmentRequest};
+use crate::authorization::tests::location_helpers::create_location;
+use crate::authorization::tests::role_helpers::{assign, credentials, role_fixture};
 use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::control_store::tests::fault_types::TransactionFault;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::main::identities::create_principal::create_principal;
-use crate::credentials::models::AuditContext;
-use crate::credentials::tests::location_helpers::create_location;
-use crate::credentials::tests::role_helpers::{assign, credentials, role_fixture};
 use crate::declarations::main::list_triggers::list_triggers;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
@@ -55,6 +53,8 @@ use crate::warehouse_metadata::models::{
     PreviewCopyRead, StatisticsDueRead, WarehouseHistoryKind, WarehouseStateLocation,
     WarehouseSyncDueRead, WarehouseWatermarkRead,
 };
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

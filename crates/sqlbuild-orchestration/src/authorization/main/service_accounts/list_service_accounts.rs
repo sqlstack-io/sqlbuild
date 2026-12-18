@@ -2,7 +2,7 @@
 
 use crate::authorization::_helpers::service_accounts::{begin_listing, service_account_summaries};
 use crate::authorization::models::{ServiceAccountAuthority, ServiceAccountSummary};
-use crate::credentials::models::AuditContext;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::ControlStore;

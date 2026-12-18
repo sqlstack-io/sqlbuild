@@ -8,7 +8,7 @@ use crate::authorization::_helpers::person_grants::{
 use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::authorization::main::decisions::begin_authorized::begin_authorized;
 use crate::authorization::models::{Action, BuiltinRole, DefaultRole, PermissionScope};
-use crate::credentials::models::AuditContext;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

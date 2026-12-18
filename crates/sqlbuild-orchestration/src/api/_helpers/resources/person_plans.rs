@@ -8,7 +8,6 @@ use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::api::errors::ApiError;
-use crate::credentials::models::{AuditContext, AuthenticatedPerson};
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
 use crate::platform::main::person_reads::read_person_plan_diff::read_person_plan_diff;
 use crate::platform::main::person_reads::read_person_plan_rows::read_person_plan_rows;
@@ -21,6 +20,7 @@ use crate::runs::main::requests::leave_person_plan::leave_person_plan;
 use crate::runs::main::requests::request_person_plan::request_person_plan;
 use crate::runs::models::{PlanAccepted, PlanRequest};
 use crate::runs::types::CommandPlanner;
+use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(post, path = "/api/control/locations/{location_id}/targets/{target}/plans",

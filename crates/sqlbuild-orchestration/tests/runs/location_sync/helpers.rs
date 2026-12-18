@@ -7,8 +7,6 @@ use chrono::Utc;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::credentials::main::tokens::issue_token::issue_token;
-use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::platform::main::work::connect_location_work::connect_location_work;
 use crate::platform::models::{
     LocationHealth, LocationHealthReport, LocationWorkClient, WarehouseSyncProgress,
@@ -21,6 +19,8 @@ use crate::warehouse_metadata::models::{
     WarehouseRecordRemoval, WarehouseScanTokenRead, WarehouseScanTokenSave,
     WarehouseScanTokenState, WarehouseStateLocation, WarehouseSyncDueRead,
 };
+use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_store::store::models::ControlStore;
 
 /// The target the load gate's location syncs.

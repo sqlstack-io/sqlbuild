@@ -9,7 +9,7 @@ use crate::acknowledgements::models::{
     AcknowledgementEvents, AcknowledgementListing, LatestAcknowledgement,
 };
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
-use crate::credentials::models::AuditContext;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

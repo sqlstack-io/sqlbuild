@@ -3,8 +3,8 @@
 use uuid::Uuid;
 
 use crate::authorization::main::roles::grant_admin::grant_admin;
-use crate::credentials::main::identities::create_principal::create_principal;
-use crate::credentials::models::AuditContext;
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::read_records::read_records;
 use dagnet_store::store::models::{ControlStore, Parameter};

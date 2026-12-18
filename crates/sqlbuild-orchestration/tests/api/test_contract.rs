@@ -2,9 +2,6 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use crate::api::errors::ClientError;
-use crate::credentials::main::tokens::issue_token::issue_token;
-use crate::credentials::main::tokens::revoke_token::revoke_token;
-use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
@@ -17,15 +14,18 @@ use crate::snapshots::main::publication::verify_execution::verify_execution;
 use crate::snapshots::models::{SnapshotInput, SnapshotRecord};
 use crate::store_migrations::main::migrate_store::migrate_store;
 use chrono::Utc;
+use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+use dagnet_auth::credentials::main::tokens::revoke_token::revoke_token;
+use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use reqwest::StatusCode;
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::api::tests::helpers::{start_api, stop_api};
 use crate::api::tests::test_types::ApiContractTestCase;
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::tls::main::client_builder::client_builder;
 

@@ -6,13 +6,13 @@ use uuid::Uuid;
 
 use crate::api::errors::ApiError;
 use crate::api::models::MutationResponse;
-use crate::credentials::models::AuditContext;
-use crate::credentials::models::AuthenticatedPerson;
 use crate::platform::main::health::read_person_connection_test::read_person_connection_test;
 use crate::platform::main::work::request_location_work::request_location_work;
 use crate::platform::models::{
     LocationWork, LocationWorkRecord, LocationWorkRequest, PersonWorkRequest,
 };
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_auth::credentials::models::AuthenticatedPerson;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(post, path = "/api/control/locations/{location_id}/targets/{target}/connection-tests",

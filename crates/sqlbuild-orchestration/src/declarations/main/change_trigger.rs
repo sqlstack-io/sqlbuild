@@ -1,8 +1,8 @@
 //! Commit an operator fact with its projection and security audit.
 
-use crate::credentials::models::AuditContext;
 use crate::declarations::_helpers::operator_change::change_trigger_in;
 use crate::declarations::models::TriggerChangeRequest;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::write::write;
 use dagnet_store::store::models::ControlStore;

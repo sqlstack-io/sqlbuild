@@ -1157,7 +1157,7 @@ pub(crate) struct RetryBoundaryTestCase {
 
 /// DuckShop's member-retry group run with its staging member claimed.
 pub(crate) struct MemberRetryGroup {
-    pub(crate) context: crate::credentials::models::AuditContext,
+    pub(crate) context: dagnet_auth::credentials::models::AuditContext,
     pub(crate) location_id: uuid::Uuid,
     /// The location's administrator, and the support person, who may only view.
     pub(crate) people: (uuid::Uuid, uuid::Uuid),
@@ -1600,7 +1600,7 @@ pub(crate) struct RefusedConfirmationTestCase {
     pub(crate) ending: LostRunEnding,
     pub(crate) rebuilt: &'static [&'static str],
     /// Who asks: the administrator or the view-only person.
-    pub(crate) confirmer: fn(&crate::credentials::tests::test_types::RoleFixture) -> uuid::Uuid,
+    pub(crate) confirmer: fn(&crate::authorization::tests::test_types::RoleFixture) -> uuid::Uuid,
     pub(crate) reason: &'static str,
     /// The refusal, without a denial's decision ID.
     pub(crate) expected_refusal: &'static str,
@@ -1637,7 +1637,7 @@ pub(crate) struct Started {
     pub(crate) location: Uuid,
     pub(crate) group: Uuid,
     pub(crate) lease: crate::scheduler::models::SchedulerLease,
-    pub(crate) person: (crate::credentials::models::AuditContext, Uuid),
+    pub(crate) person: (dagnet_auth::credentials::models::AuditContext, Uuid),
 }
 
 /// Two publications of the same models, with short and with long SQL, on one backend.

@@ -6,7 +6,7 @@ use crate::authorization::_helpers::proxy_people::{
     principal_enabled, provision_viewer, proxy_principal_id,
 };
 use crate::authorization::models::ProxyPerson;
-use crate::credentials::models::AuditContext;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

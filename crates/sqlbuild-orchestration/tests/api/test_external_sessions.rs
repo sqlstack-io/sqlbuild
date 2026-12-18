@@ -17,11 +17,10 @@ use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, open_test_store, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::main::{
-    identities::create_principal::create_principal, locations::create_location::create_location,
-};
-use crate::credentials::models::AuditContext;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_auth::credentials::main::locations::create_location::create_location;
+use dagnet_auth::credentials::models::AuditContext;
 
 #[test]
 fn given_proxy_people_when_administrators_and_roles_change_then_live_authority_holds() {

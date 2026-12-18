@@ -341,9 +341,6 @@ pub(crate) fn widest_writer_turn(
 pub(crate) async fn reports_after_reissue(
     backend: crate::control_store::tests::store_test_types::Backend,
 ) -> Option<(bool, bool, bool, bool)> {
-    use crate::credentials::main::tokens::issue_token::issue_token;
-    use crate::credentials::main::tokens::reissue_run_token::reissue_run_token;
-    use crate::credentials::models::{AuditContext, CredentialScope};
     use crate::runs::main::execution::change_run::change_run;
     use crate::runs::main::execution::claim_next_run::claim_next_run;
     use crate::runs::main::execution::observe_run::observe_run;
@@ -353,13 +350,19 @@ pub(crate) async fn reports_after_reissue(
     use crate::store_migrations::main::migrate_store::migrate_store;
     use crate::worker::errors::WorkerError;
     use crate::worker::main::connect_worker::connect_worker;
+    use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+    use dagnet_auth::credentials::main::tokens::reissue_run_token::reissue_run_token;
+    use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
     let fixture = crate::control_store::tests::store_helpers::open_test_store(backend).await?;
     let store = &fixture.store;
     migrate_store(store).await.expect("migrate");
-    let location =
-        crate::credentials::tests::location_helpers::create_location(store, "orders", "test-admin")
-            .await
-            .expect("location");
+    let location = crate::authorization::tests::location_helpers::create_location(
+        store,
+        "orders",
+        "test-admin",
+    )
+    .await
+    .expect("location");
     let publication = publish_snapshot(store, &crate::runs::tests::helpers::snapshot(location))
         .await
         .expect("publish");
@@ -498,9 +501,7 @@ pub(crate) async fn age_refusals(store: &ControlStore) {
 
 /// A run of `orders` on a freshly migrated `store`, claimed by a scheduler that keeps its lease and launched, with a worker token for it.
 pub(crate) async fn launched_run(store: &ControlStore) -> LaunchedRun {
-    use crate::credentials::main::tokens::issue_token::issue_token;
-    use crate::credentials::models::{AuditContext, CredentialScope};
-    use crate::credentials::tests::location_helpers::create_location;
+    use crate::authorization::tests::location_helpers::create_location;
     use crate::runs::main::execution::change_run::change_run;
     use crate::runs::main::execution::claim_next_run::claim_next_run;
     use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest};
@@ -508,6 +509,8 @@ pub(crate) async fn launched_run(store: &ControlStore) -> LaunchedRun {
     use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
     use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
     use crate::store_migrations::main::migrate_store::migrate_store;
+    use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+    use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 
     migrate_store(store).await.expect("migrate");
     let location = create_location(store, "orders", "test-admin")

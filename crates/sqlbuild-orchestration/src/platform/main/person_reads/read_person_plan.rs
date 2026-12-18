@@ -2,9 +2,9 @@
 
 use uuid::Uuid;
 
-use crate::credentials::models::AuditContext;
 use crate::platform::_helpers::plans::plan_access::read_person_plan_with_sql;
 use crate::platform::models::LocationWorkRecord;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

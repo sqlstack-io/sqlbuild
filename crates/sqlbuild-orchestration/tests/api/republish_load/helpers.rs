@@ -17,11 +17,11 @@ use crate::api::tests::changes_helpers::{opened, request_person_feed};
 use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
 use crate::api::tests::node_states_helpers::orders_snapshot;
 use crate::api::tests::test_types::RepublishLoad;
+use crate::authorization::tests::role_helpers::role_fixture;
 use crate::control_store::tests::store_helpers::{
     close_test_store, in_own_process, open_test_store,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::tests::role_helpers::role_fixture;
 use crate::snapshots::_helpers::copy_count::take_copies;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};

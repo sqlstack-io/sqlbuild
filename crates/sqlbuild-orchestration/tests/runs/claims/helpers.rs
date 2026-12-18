@@ -4,9 +4,8 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::lease_helpers::extend_lease_through_test;
-use crate::credentials::models::AuditContext;
-use crate::credentials::tests::location_helpers::create_location;
 use crate::run_output::models::{RecallBatch, RecallRecord};
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
@@ -23,6 +22,7 @@ use crate::runs::tests::helpers::snapshot;
 use crate::scheduler::models::SchedulerLease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::models::{ControlStore, Parameter};
 use dagnet_store::store::testing::STATEMENTS;
 use serde_json::json;
@@ -335,7 +335,7 @@ pub(crate) async fn queue_start_by_group(
     location: Uuid,
     (origin, due_minutes_ago, rerun): (RunOrigin, i64, Option<bool>),
 ) -> Uuid {
-    let context = crate::credentials::models::AuditContext {
+    let context = dagnet_auth::credentials::models::AuditContext {
         actor: "test-operator".into(),
         granting_role: "control-store-owner".into(),
         request_id: Uuid::now_v7(),

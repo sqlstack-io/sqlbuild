@@ -3,11 +3,11 @@
 use uuid::Uuid;
 
 use crate::authorization::models::DefaultRole;
-use crate::credentials::models::AuditContext;
 use crate::runs::types::CommandPlanner;
 use crate::warehouse_history::_helpers::cost_selection::selection_costs_in_days;
 use crate::warehouse_history::_helpers::cost_summary::summarise;
 use crate::warehouse_history::models::CostSelectionRecord;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

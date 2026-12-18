@@ -3,10 +3,10 @@
 use uuid::Uuid;
 
 use crate::authorization::models::DefaultRole;
-use crate::credentials::models::AuditContext;
 use crate::snapshots::main::reads::listing_read::listing_read;
 use crate::warehouse_history::_helpers::maintenance::maintenance_history;
 use crate::warehouse_history::models::{MaintenanceHistory, MaintenanceQuery};
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

@@ -13,13 +13,13 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_store::store::errors::ControlError;
 use uuid::Uuid;
 
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::lease_helpers::expire_lease;
 use crate::control_store::tests::replica_helpers::second_store;
 use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, open_test_store, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::tests::location_helpers::create_location;
 use crate::scheduler::tests::contracts::ticks::helpers::snapshot;
 use crate::scheduler::tests::contracts::ticks::test_types::{
     FencedLoopTestCase, FencingLauncher, IdleLauncher, RepeatedFenceLauncher,

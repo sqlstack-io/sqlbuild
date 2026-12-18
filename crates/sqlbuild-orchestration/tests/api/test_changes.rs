@@ -13,11 +13,9 @@ use crate::api::tests::changes_helpers::{
 };
 use crate::api::tests::helpers::{read_json, start_api, stop_api};
 use crate::api::tests::test_types::ChangesTestCase;
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::main::tokens::{issue_token::issue_token, revoke_token::revoke_token};
-use crate::credentials::models::{AuditContext, CredentialScope};
-use crate::credentials::tests::location_helpers::create_location;
 use crate::declarations::main::{change_trigger::change_trigger, list_triggers::list_triggers};
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
 use crate::runs::main::requests::request_job_run::request_job_run;
@@ -28,6 +26,9 @@ use crate::scheduler::tests::contracts::helpers::{acquire_lease, evaluate_trigge
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::tls::main::client_builder::client_builder;
+use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+use dagnet_auth::credentials::main::tokens::revoke_token::revoke_token;
+use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_store::store::models::ControlStore;
 
 #[test]

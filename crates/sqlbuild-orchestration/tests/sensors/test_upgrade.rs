@@ -4,9 +4,9 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::models::DefaultRole;
+use crate::authorization::tests::role_helpers::{credentials, role_fixture};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::tests::role_helpers::{credentials, role_fixture};
 use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::declarations::main::read_person_job::read_person_job;
 use crate::declarations::models::ServerPoolCaps;

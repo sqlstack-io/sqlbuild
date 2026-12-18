@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
 use crate::lost_runs::models::Takeover;
 use crate::runs::constants::{
     DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS, UNREPORTED_END_KEYS, WAREHOUSE_DEADLINE_KEY,
@@ -288,9 +288,9 @@ pub(crate) async fn role_setup(
 ) -> (
     SchedulerLease,
     (Uuid, Uuid),
-    crate::credentials::tests::test_types::RoleFixture,
+    crate::authorization::tests::test_types::RoleFixture,
 ) {
-    use crate::credentials::tests::role_helpers::{SUPPORT_ROLE, role_fixture};
+    use crate::authorization::tests::role_helpers::{SUPPORT_ROLE, role_fixture};
 
     migrate_store(store).await.expect("migrate");
     let roles = role_fixture(store).await;
@@ -349,11 +349,11 @@ pub(crate) async fn confirmation(
 }
 
 /// The roles fixture's administrator.
-pub(crate) fn administrator(roles: &crate::credentials::tests::test_types::RoleFixture) -> Uuid {
-    crate::credentials::tests::role_helpers::credentials(&roles.administrator)
+pub(crate) fn administrator(roles: &crate::authorization::tests::test_types::RoleFixture) -> Uuid {
+    crate::authorization::tests::role_helpers::credentials(&roles.administrator)
 }
 
 /// The roles fixture's person who may only view.
-pub(crate) fn viewer(roles: &crate::credentials::tests::test_types::RoleFixture) -> Uuid {
+pub(crate) fn viewer(roles: &crate::authorization::tests::test_types::RoleFixture) -> Uuid {
     roles.member_id
 }

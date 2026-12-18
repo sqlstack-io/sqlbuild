@@ -1,9 +1,8 @@
 //! A sensor whose definition, last check or queued job an earlier release left in a form that no longer decodes, or whose check fails, is skipped, or checked again from scratch, on its own; the scheduler and the other sensors carry on.
 
+use crate::authorization::tests::role_helpers::{credentials, role_fixture};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::models::AuditContext;
-use crate::credentials::tests::role_helpers::{credentials, role_fixture};
 use crate::declarations::main::change_trigger::change_trigger;
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
 use crate::runs::tests::helpers::rows;
@@ -19,6 +18,7 @@ use crate::scheduler::tests::contracts::test_types::{
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::tests::helpers::complete_starting_job;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::Parameter;
 

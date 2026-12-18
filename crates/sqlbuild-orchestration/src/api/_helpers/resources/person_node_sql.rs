@@ -5,10 +5,10 @@ use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::api::errors::ApiError;
-use crate::credentials::models::AuditContext;
-use crate::credentials::models::AuthenticatedPerson;
 use crate::snapshots::main::reads::read_person_node_sql::read_person_node_sql;
 use crate::snapshots::models::NodeSql;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_auth::credentials::models::AuthenticatedPerson;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/sql", operation_id = "readPersonNodeSql",

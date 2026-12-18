@@ -4,9 +4,9 @@ use chrono::Duration;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::credentials::main::audit::append_audit::append_audit;
-use crate::credentials::models::AuditContext;
 use crate::platform::models::LocationWorkRequest;
+use dagnet_auth::credentials::main::audit::append_audit::append_audit;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

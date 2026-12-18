@@ -6,10 +6,9 @@ use futures_util::future::OptionFuture;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::models::AuditContext;
-use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::main::requests::request_rerun::request_rerun;
 use crate::runs::models::{
@@ -26,6 +25,7 @@ use crate::runs::tests::test_types::{
 };
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::models::AuditContext;
 
 #[test]
 fn given_a_job_group_when_a_run_filters_it_by_node_then_each_job_runs_only_its_matching_nodes_and_a_job_with_none_is_left_out()

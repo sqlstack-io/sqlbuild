@@ -9,8 +9,8 @@ use crate::authorization::_helpers::person_grants::{
 };
 use crate::authorization::main::decisions::deny_authorization::deny;
 use crate::authorization::models::{DefaultRole, PermissionScope};
-use crate::credentials::constants::ANONYMOUS_PRINCIPAL;
-use crate::credentials::models::AuditContext;
+use dagnet_auth::credentials::constants::ANONYMOUS_PRINCIPAL;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

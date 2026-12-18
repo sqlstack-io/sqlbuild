@@ -13,9 +13,9 @@ use crate::api::tests::plans_helpers::{
 use crate::api::tests::test_types::{PlanAbandonTestCase, PlanCancelTestCase};
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::authorization::models::BuiltinRole;
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::constants::PLAN_QUEUE_LIMIT;
 use crate::platform::main::person_reads::read_person_plan_summary::read_person_plan_summary;
 use crate::platform::main::work::claim_location_work::claim_location_work;

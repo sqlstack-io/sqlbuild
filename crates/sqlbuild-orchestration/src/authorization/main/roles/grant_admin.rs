@@ -5,9 +5,9 @@ use uuid::Uuid;
 
 use crate::authorization::_helpers::administrators::grant_installation_admin;
 use crate::changes::models::Change;
-use crate::credentials::main::audit::append_audit::append_audit;
-use crate::credentials::main::sessions::revoke_session::revoke_session;
-use crate::credentials::models::AuditContext;
+use dagnet_auth::credentials::main::audit::append_audit::append_audit;
+use dagnet_auth::credentials::main::sessions::revoke_session::revoke_session;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

@@ -6,13 +6,12 @@ use std::process::{Command, Stdio};
 
 use crate::authorization::main::service_accounts::create_service_account::create_service_account;
 use crate::authorization::models::{BuiltinRole, NewServiceAccount, ServiceAccountAuthority};
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::main::open_store::open_store;
 use crate::control_store::tests::replica_helpers::second_store;
 use crate::control_store::tests::schema::test_types::StoreDialect;
 use crate::control_store::tests::store_helpers::{close_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::models::AuditContext;
-use crate::credentials::tests::location_helpers::create_location;
 use crate::store_migrations::_helpers::migration::{
     MIGRATIONS, migration_sql, schema_digest, statements,
 };
@@ -21,6 +20,7 @@ use crate::store_migrations::constants::{
 };
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_migrations::models::StoreMigration;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -341,6 +341,7 @@ pub(crate) async fn service_account_key(store: &ControlStore) -> String {
     .await
     .expect("a service account")
     .key
+    .0
 }
 
 /// The store's recorded schema version.

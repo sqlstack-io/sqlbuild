@@ -12,7 +12,6 @@ use crate::api::models::{
     ReadQuery, ReadResource, RecallDeliveriesQuery, RecallDeliveryPageQuery, RunRecallPath,
     RunRecallQuery,
 };
-use crate::credentials::models::TokenIdentity;
 use crate::run_output::models::{
     RecallDeliveryCursor, RecallDeliveryInvocation, RecallDeliveryPage,
 };
@@ -24,6 +23,7 @@ use crate::runs::main::listings::run_invocations::run_invocations;
 use crate::runs::models::{RunListing, RunNodeRecord};
 use crate::store_recall::main::list_recall_invocations::list_recall_invocations;
 use crate::store_recall::main::read_recall_view::read_recall_view;
+use dagnet_auth::credentials::models::TokenIdentity;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{ControlStore, TransactionMode};

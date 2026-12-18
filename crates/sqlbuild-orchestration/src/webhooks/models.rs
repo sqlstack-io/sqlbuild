@@ -1,7 +1,7 @@
 //! A closed event source determines its independent durable acknowledgement namespace.
 
-use crate::credentials::models::SecurityAuditEvent;
 use crate::platform::models::{PlatformEvent, PlatformEventEnvelope};
+use dagnet_auth::credentials::models::SecurityAuditEvent;
 
 #[derive(Clone, Copy, Debug)]
 pub enum WebhookSource {

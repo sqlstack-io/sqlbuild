@@ -1,5 +1,10 @@
 //! Token and service account commands the control-store owner runs; a new key appears only in the result.
 
+use dagnet_auth::credentials::main::identities::recorded_name::recorded_name;
+use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+use dagnet_auth::credentials::main::tokens::revoke_token::revoke_token;
+use dagnet_auth::credentials::main::tokens::rotate_token::rotate_token;
+use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::authorization::main::service_accounts::{
@@ -8,11 +13,6 @@ use sqlbuild_orchestration::authorization::main::service_accounts::{
     set_service_account_disabled::set_service_account_disabled,
 };
 use sqlbuild_orchestration::authorization::models::{ServiceAccountAuthority, ServiceKeyRotation};
-use sqlbuild_orchestration::credentials::main::identities::recorded_name::recorded_name;
-use sqlbuild_orchestration::credentials::main::tokens::issue_token::issue_token;
-use sqlbuild_orchestration::credentials::main::tokens::revoke_token::revoke_token;
-use sqlbuild_orchestration::credentials::main::tokens::rotate_token::rotate_token;
-use sqlbuild_orchestration::credentials::models::{AuditContext, CredentialScope};
 
 use crate::native_commands::models::{AdminDone, ServiceAccountAdmin, TokenAdmin};
 use uuid::Uuid;
@@ -57,7 +57,7 @@ pub(crate) async fn run_service_account_admin(
             let issued = create_service_account(store, owner, (&request, key.as_deref())).await?;
             Ok(AdminDone::AccountCreated {
                 account: issued.account,
-                key: key.is_none().then_some(issued.key),
+                key: key.is_none().then_some(issued.key.0),
             })
         }
         ServiceAccountAdmin::Rotate {
@@ -71,7 +71,7 @@ pub(crate) async fn run_service_account_admin(
             let issued = rotate_service_key(store, owner, (principal_id, rotation)).await?;
             Ok(AdminDone::KeyRotated {
                 account: issued.account,
-                key: issued.key,
+                key: issued.key.0,
             })
         }
         ServiceAccountAdmin::SetDisabled { name, disabled } => {

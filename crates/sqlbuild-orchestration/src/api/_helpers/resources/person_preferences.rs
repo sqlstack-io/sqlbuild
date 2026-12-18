@@ -5,9 +5,9 @@ use axum::{Extension, Json};
 
 use crate::api::errors::ApiError;
 use crate::api::models::MutationResponse;
-use crate::credentials::models::AuthenticatedPerson;
 use crate::preferences::main::set_person_preference::set_person_preference;
 use crate::preferences::models::PreferenceUpdate;
+use dagnet_auth::credentials::models::AuthenticatedPerson;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(put, path = "/api/control/preferences/{key}", operation_id = "setPreference",

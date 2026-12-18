@@ -17,12 +17,13 @@ use crate::api::_helpers::authentication::password_transport::{
 };
 use crate::api::errors::ApiError;
 use crate::api::models::{KeyRefusals, LoginMode, LoginModeAnswer};
+use crate::authorization::constants::SERVICE_KEY_PREFIX;
 use crate::authorization::models::DefaultRole;
-use crate::credentials::constants::{KEY_REFUSAL_INTERVAL_SECONDS, SERVICE_KEY_PREFIX};
-use crate::credentials::main::service_keys::authenticate_service_key::authenticate_service_key;
-use crate::credentials::main::service_keys::record_refused_key::record_refused_key;
-use crate::credentials::main::service_keys::record_service_key_use::record_service_key_use;
-use crate::credentials::models::{
+use dagnet_auth::credentials::constants::KEY_REFUSAL_INTERVAL_SECONDS;
+use dagnet_auth::credentials::main::service_keys::authenticate_service_key::authenticate_service_key;
+use dagnet_auth::credentials::main::service_keys::record_refused_key::record_refused_key;
+use dagnet_auth::credentials::main::service_keys::record_service_key_use::record_service_key_use;
+use dagnet_auth::credentials::models::{
     AuditContext, AuthenticatedPerson, ServiceKeyCheck, ServiceKeyIdentity,
 };
 use dagnet_store::store::models::ControlStore;

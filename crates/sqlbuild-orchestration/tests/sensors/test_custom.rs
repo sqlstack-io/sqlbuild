@@ -8,6 +8,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::api::tests::helpers::{start_api, stop_api};
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::control_store::tests::fault_types::TransactionFault;
 use crate::control_store::tests::lease_helpers::expire_lease;
@@ -16,9 +17,6 @@ use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, open_test_store, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::main::tokens::issue_token::issue_token;
-use crate::credentials::models::{AuditContext, CredentialScope};
-use crate::credentials::tests::location_helpers::create_location;
 use crate::declarations::main::list_triggers::list_triggers;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::work::connect_location_work::connect_location_work;
@@ -36,6 +34,8 @@ use crate::sensors::tests::helpers::{evaluations, snapshot};
 use crate::sensors::tests::test_types::{CustomSensorResultCase, SensorTestCase};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_store::store::errors::ControlError;
 
 #[test]

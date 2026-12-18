@@ -4,13 +4,13 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::authorization::models::{Action, DefaultRole, PermissionScope};
-use crate::credentials::models::AuditContext;
 use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::lifecycle::change_run::change_run_in;
 use crate::runs::_helpers::requests::permissions::{authorize_execution, authorize_run_cancel};
 use crate::runs::models::{
     CancelMemberRequest, CancelRunRequest, RunAuthority, RunChange, RunChangeRequest,
 };
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

@@ -8,7 +8,6 @@ use rusqlite::config::DbConfig;
 use sqlbuild_recall::schema::constants::INVOCATION_TABLES;
 use sqlbuild_recall::schema::main::table_spec::table_spec;
 
-use crate::credentials::main::audit::prune_audit::prune_audit;
 use crate::platform::_helpers::maintenance::lost_runs::record_lost_runs;
 use crate::platform::constants::{
     CHECKPOINT_READER_WAIT_MS, HEARTBEAT_PAGE, HEARTBEAT_RETENTION_DAYS, LOCATION_RETENTION_DAYS,
@@ -25,6 +24,7 @@ use crate::warehouse_metadata::constants::{
 };
 use crate::warehouse_metadata::main::ingest::prune_state_history::prune_state_history;
 use crate::warehouse_metadata::main::ingest::prune_statistics::prune_statistics;
+use dagnet_auth::credentials::main::audit::prune_audit::prune_audit;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

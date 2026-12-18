@@ -7,13 +7,13 @@ use uuid::Uuid;
 use crate::api::_helpers::authentication::bearer::require_location;
 use crate::api::errors::ApiError;
 use crate::api::models::MutationResponse;
-use crate::credentials::models::TokenIdentity;
 use crate::health::models::ServerHealth;
 use crate::platform::main::health::location_health::location_health;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::models::{
     LocationHealthObservation, LocationHealthQuery, LocationHealthReport,
 };
+use dagnet_auth::credentials::models::TokenIdentity;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/health", operation_id = "report_location_health",

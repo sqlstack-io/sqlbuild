@@ -22,8 +22,6 @@ use uuid::Uuid;
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::authorization::models::{Action, DefaultRole, PermissionScope};
-use crate::credentials::main::audit::append_audit::append_audit;
-use crate::credentials::models::AuditContext;
 use crate::runs::constants::{
     MEMBER_RECOVERED_EVENT, MEMBER_RETRYING_EVENT, NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT,
     NODES_HELD_BACK_EVENT, RETRY_NARROWED_EVENT, RETRYING_EVENT, RUN_LAUNCHED_EVENT,
@@ -38,6 +36,8 @@ use crate::warehouse_history::models::CheckEvidence;
 use crate::warehouse_history::models::{RunErrorText, RunOutput, RunOutputLine};
 use crate::warehouse_history::models::{RunStatementRecord, RunStatementSql};
 use crate::warehouse_history::types::RunEventPage;
+use dagnet_auth::credentials::main::audit::append_audit::append_audit;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

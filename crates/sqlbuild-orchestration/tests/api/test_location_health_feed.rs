@@ -9,12 +9,12 @@ use crate::api::tests::test_types::LocationHealthFeedTestCase;
 use crate::api::tests::warehouse_history_helpers::{login, seed_target, start_password_api};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::main::tokens::issue_token::issue_token;
-use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::models::{LocationHealth, LocationHealthReport, WarehouseSyncFailure};
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
+use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 
 #[test]
 fn given_a_page_following_a_target_when_its_location_reports_health_then_the_page_hears_it_and_the_location_does_not()

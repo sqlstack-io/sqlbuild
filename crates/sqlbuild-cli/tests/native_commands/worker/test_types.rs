@@ -23,7 +23,7 @@ pub(crate) struct WorkerRecoveryTestCase {
 
 pub(crate) struct WorkerControl {
     pub(crate) store: dagnet_store::store::models::ControlStore,
-    pub(crate) context: sqlbuild_orchestration::credentials::models::AuditContext,
+    pub(crate) context: dagnet_auth::credentials::models::AuditContext,
     pub(crate) lease: sqlbuild_orchestration::scheduler::models::SchedulerLease,
     pub(crate) token_id: uuid::Uuid,
     pub(crate) identity: (uuid::Uuid, uuid::Uuid),

@@ -6,7 +6,6 @@ use uuid::Uuid;
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::decisions::holds_target_in::holds_target_in;
 use crate::authorization::models::{Action, DefaultRole};
-use crate::credentials::models::AuditContext;
 use crate::sensors::_helpers::ticks::facts::definition_fingerprint;
 use crate::sensors::_helpers::ticks::person_ticks::{projected, shown_cursor};
 use crate::sensors::_helpers::ticks::resume::sensor_condition;
@@ -15,6 +14,7 @@ use crate::sensors::models::{
     PersonSensorEvaluation, PersonSensorRunRequest, PersonSensorState, StoredEvaluationEvent,
     StoredRunRequest, StoredSensor,
 };
+use dagnet_auth::credentials::models::AuditContext;
 
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;

@@ -534,7 +534,7 @@ pub(crate) struct OutputDownload {
     pub(crate) store: dagnet_store::store::models::ControlStore,
     pub(crate) output: OutputStore,
     pub(crate) view: OutputView,
-    pub(crate) reader: (crate::credentials::models::AuditContext, uuid::Uuid),
+    pub(crate) reader: (dagnet_auth::credentials::models::AuditContext, uuid::Uuid),
     pub(crate) run: (uuid::Uuid, String, uuid::Uuid),
     pub(crate) default_role: crate::authorization::models::DefaultRole,
 }

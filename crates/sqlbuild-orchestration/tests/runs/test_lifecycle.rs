@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 
-use crate::credentials::models::AuditContext;
 use crate::lost_runs::models::StaleClaimTimeout;
 use crate::platform::models::{PlatformEvent, RunFailureEvent};
 use crate::runs::main::execution::change_run::change_run;
@@ -17,15 +16,16 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::read_recall_events;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::Parameter;
 use uuid::Uuid;
 
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::control_store::tests::lease_helpers::expire_lease;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::claim_helpers::holders;
 use crate::runs::tests::helpers::{queue, request, rows, snapshot};
 use crate::runs::tests::test_types::{RunLifecycleTestCase, RunVerdictTestCase, TransactionFault};

@@ -3,9 +3,9 @@
 use uuid::Uuid;
 
 use crate::authorization::models::DefaultRole;
-use crate::credentials::models::AuditContext;
 use crate::runs::models::RunIgnoredAuditFailure;
 use crate::warehouse_history::_helpers::run_recall::{ignored_audits_in, run_read};
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

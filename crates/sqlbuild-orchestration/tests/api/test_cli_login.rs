@@ -17,12 +17,12 @@ use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, open_test_store, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::main::{
-    identities::create_principal::create_principal, sessions::login_password::login_password,
-    sessions::revoke_session::revoke_session, sessions::set_password::set_password,
-};
-use crate::credentials::models::{AuditContext, PasswordAuthority, PasswordLogin};
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_auth::credentials::main::sessions::login_password::login_password;
+use dagnet_auth::credentials::main::sessions::revoke_session::revoke_session;
+use dagnet_auth::credentials::main::sessions::set_password::set_password;
+use dagnet_auth::credentials::models::{AuditContext, PasswordAuthority, PasswordLogin};
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

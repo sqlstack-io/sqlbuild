@@ -13,16 +13,16 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::models::AuditContext;
-use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::JobRunRequest;
 use crate::runs::tests::helpers::{snapshot, trigger_rows_read};
 use crate::runs::tests::test_types::{
     CoalescedRunTestCase, CoveringRunTestCase, ExactKeyPlanner, TriggerQueueReadTestCase,
 };
+use dagnet_auth::credentials::models::AuditContext;
 
 #[test]
 fn given_coalescing_triggers_when_a_previous_run_has_been_claimed_then_new_ticks_wait_in_a_new_run_instead_of_covering_executing_work()

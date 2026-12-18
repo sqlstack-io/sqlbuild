@@ -1,9 +1,9 @@
 //! Source-specific readers retain authority; delivery owns only acknowledgements and skipping a platform event that can't be read.
 
-use crate::credentials::main::audit::read_audit_events::read_audit_events;
 use crate::platform::main::installation::read_platform_events::read_platform_events;
 use crate::platform::models::UnreadableRow;
 use crate::webhooks::models::{WebhookEvent, WebhookSource};
+use dagnet_auth::credentials::main::audit::read_audit_events::read_audit_events;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

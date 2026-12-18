@@ -15,13 +15,11 @@ use crate::api::tests::test_types::{
 use crate::api::tests::warehouse_history_helpers::{
     audit_page, batch, cost_page, fixture, seed_target,
 };
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::control_store::tests::fault_types::TransactionFault;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::main::tokens::issue_token::issue_token;
-use crate::credentials::models::{AuditContext, CredentialScope};
-use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::work::connect_location_work::connect_location_work;
 use crate::platform::models::{LocationHealth, LocationHealthReport};
@@ -31,6 +29,8 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::tls::main::client_builder::client_builder;
 use crate::warehouse_metadata::constants::MAX_HISTORY_PAGE_RECORDS;
 use crate::warehouse_metadata::models::{MetadataBatch, WarehouseHistoryKind};
+use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

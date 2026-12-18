@@ -8,12 +8,12 @@ use crate::api::_helpers::resources::person_reads::{event_types, not_found};
 use crate::api::errors::ApiError;
 use crate::api::models::{FollowedOutput, RunFollowQuery, RunFollowRecord, ServerFacts};
 use crate::authorization::models::DefaultRole;
-use crate::credentials::models::{AuditContext, AuthenticatedPerson};
 use crate::run_output::main::read_person_output_index::read_person_output_index;
 use crate::run_output::main::read_person_output_page::read_person_output_page;
 use crate::run_output::models::OutputPageQuery;
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 use crate::warehouse_history::main::runs::read_person_run_statements::read_person_run_statements;
+use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

@@ -21,7 +21,7 @@ use crate::api::models::{
 };
 use crate::authorization::main::people::resolve_proxy_person::resolve_proxy_person;
 use crate::authorization::models::ProxyPerson;
-use crate::credentials::models::{AuditContext, AuthenticatedPerson, ServiceKeyIdentity};
+use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson, ServiceKeyIdentity};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

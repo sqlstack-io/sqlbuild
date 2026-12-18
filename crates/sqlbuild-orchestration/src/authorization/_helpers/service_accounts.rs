@@ -14,10 +14,10 @@ use crate::authorization::models::{
     ServiceKeySummary,
 };
 use crate::changes::models::Change;
-use crate::credentials::main::audit::append_audit::append_audit;
-use crate::credentials::main::identities::insert_principal::insert_principal;
-use crate::credentials::models::PrincipalKind;
-use crate::credentials::models::{AuditContext, ServiceKeyOrigin};
+use dagnet_auth::credentials::main::audit::append_audit::append_audit;
+use dagnet_auth::credentials::main::identities::insert_principal::insert_principal;
+use dagnet_auth::credentials::models::PrincipalKind;
+use dagnet_auth::credentials::models::{AuditContext, ServiceKeyOrigin};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

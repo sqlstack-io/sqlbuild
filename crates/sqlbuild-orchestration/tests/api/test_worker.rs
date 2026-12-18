@@ -2,8 +2,6 @@ use std::collections::BTreeMap;
 
 use crate::api::errors::ClientError;
 use crate::api::models::ApiErrorCode;
-use crate::credentials::main::tokens::issue_token::issue_token;
-use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
@@ -21,6 +19,8 @@ use axum::Router;
 use axum::response::Redirect;
 use axum::routing::get;
 use chrono::Utc;
+use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_store::store::errors::ControlError;
 use uuid::Uuid;
 
@@ -37,9 +37,9 @@ use crate::api::tests::test_types::{
 use crate::api::tests::worker_outcomes_helpers::{
     finish_member_pairs_on, finish_standalone_pairs_on,
 };
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::helpers::{queue, request, snapshot};
 
 #[test]

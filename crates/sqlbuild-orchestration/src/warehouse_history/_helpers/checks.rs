@@ -9,10 +9,10 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::authorization::models::{Action, DefaultRole, PermissionScope};
-use crate::credentials::main::audit::append_audit::append_audit;
-use crate::credentials::models::AuditContext;
 use crate::warehouse_history::models::CheckEvidence;
 use crate::warehouse_metadata::models::WarehouseAuditRecord;
+use dagnet_auth::credentials::main::audit::append_audit::append_audit;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

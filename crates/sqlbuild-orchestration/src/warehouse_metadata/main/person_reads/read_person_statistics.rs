@@ -3,10 +3,10 @@
 use uuid::Uuid;
 
 use crate::authorization::models::DefaultRole;
-use crate::credentials::models::AuditContext;
 use crate::snapshots::main::reads::listing_read::listing_read;
 use crate::warehouse_metadata::_helpers::statistics::read_statistics_page;
 use crate::warehouse_metadata::models::{StatisticsPage, StatisticsQuery, StatisticsRetention};
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

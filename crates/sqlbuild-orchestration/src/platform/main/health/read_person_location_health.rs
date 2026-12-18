@@ -5,7 +5,6 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::models::DefaultRole;
-use crate::credentials::models::AuditContext;
 use crate::declarations::main::current_jobs::current_jobs;
 use crate::declarations::models::ServerPoolCaps;
 use crate::platform::_helpers::health::failing_syncs::target_sync;
@@ -19,6 +18,7 @@ use crate::platform::constants::LOCATION_RETENTION_DAYS;
 use crate::platform::models::{LocationState, LocationVerdict, PersonLocationHealth, TestedAt};
 use crate::runs::models::RunLogRetention;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

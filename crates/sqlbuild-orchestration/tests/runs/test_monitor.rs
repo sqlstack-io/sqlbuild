@@ -23,11 +23,11 @@ use crate::store_recall::tests::helpers::read_recall_events;
 use dagnet_store::store::errors::ControlError;
 use uuid::Uuid;
 
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::control_store::tests::lease_helpers::{expire_lease, extend_lease_through_test};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::runs::tests::monitor_helpers::{age_heartbeat, monitor_turn_cost, start_run};
 use crate::runs::tests::test_types::{

@@ -21,8 +21,6 @@ use crate::api::models::{
     MutationResponse, RunsQuery, ServerFacts, TriggerBatchResponse, TriggerChoiceNeededBody,
 };
 use crate::authorization::models::DefaultRole;
-use crate::credentials::models::AuditContext;
-use crate::credentials::models::AuthenticatedPerson;
 use crate::declarations::main::change_person_trigger::change_person_trigger;
 use crate::declarations::main::change_person_triggers::change_person_triggers;
 use crate::declarations::models::{TriggerBatchOutcome, TriggerChangeBatch, TriggerChangeRequest};
@@ -48,6 +46,8 @@ use crate::warehouse_metadata::models::{
     CatalogPage, CatalogQuery, ColumnLineageRead, FingerprintObservation, FingerprintQuery,
     NodeStatus, NodeStatusQuery, StatisticsPage, StatisticsQuery, StatisticsRetention,
 };
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_auth::credentials::models::AuthenticatedPerson;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

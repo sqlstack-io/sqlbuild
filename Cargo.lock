@@ -1433,10 +1433,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-auth"
+version = "0.0.0"
+dependencies = [
+ "argon2 0.5.3",
+ "chrono",
+ "dagnet-core",
+ "dagnet-store",
+ "getrandom 0.4.3",
+ "openidconnect",
+ "serde",
+ "serde_json",
+ "subtle",
+ "tokio",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
 name = "dagnet-core"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -6719,6 +6738,7 @@ dependencies = [
  "blake3",
  "chrono",
  "ctrlc",
+ "dagnet-auth",
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-process",
@@ -6833,6 +6853,8 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "croner",
+ "dagnet-auth",
+ "dagnet-core",
  "dagnet-cursor",
  "dagnet-store",
  "flate2",
@@ -6999,6 +7021,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "chrono-tz",
+ "dagnet-auth",
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-history",
@@ -7136,6 +7159,7 @@ version = "0.0.0"
 dependencies = [
  "blake3",
  "chrono",
+ "dagnet-core",
  "rusqlite",
  "rustix",
  "serde",

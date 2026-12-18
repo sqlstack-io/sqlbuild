@@ -80,10 +80,13 @@ pub(crate) async fn monitor_turn_cost(
     crate::store_migrations::main::migrate_store::migrate_store(store)
         .await
         .expect("migrate");
-    let location =
-        crate::credentials::tests::location_helpers::create_location(store, "orders", "test-admin")
-            .await
-            .expect("location");
+    let location = crate::authorization::tests::location_helpers::create_location(
+        store,
+        "orders",
+        "test-admin",
+    )
+    .await
+    .expect("location");
     let published = crate::snapshots::main::publication::publish_snapshot::publish_snapshot(
         store,
         &crate::runs::tests::helpers::snapshot(location),

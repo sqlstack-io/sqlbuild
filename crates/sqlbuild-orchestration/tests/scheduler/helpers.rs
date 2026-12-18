@@ -109,8 +109,8 @@ pub(crate) async fn leadership_contract(backend: Backend) -> Option<i64> {
 }
 
 /// The operator a test's manual run requests come from.
-pub(crate) fn operator() -> crate::credentials::models::AuditContext {
-    crate::credentials::models::AuditContext {
+pub(crate) fn operator() -> dagnet_auth::credentials::models::AuditContext {
+    dagnet_auth::credentials::models::AuditContext {
         actor: "test-operator".into(),
         granting_role: "control-store-owner".into(),
         request_id: Uuid::now_v7(),

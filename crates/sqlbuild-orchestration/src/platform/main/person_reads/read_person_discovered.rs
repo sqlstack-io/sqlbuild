@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::begin_authorized::begin_authorized;
 use crate::authorization::models::{Action, DefaultRole, PermissionScope};
-use crate::credentials::models::AuditContext;
+use dagnet_auth::credentials::models::AuditContext;
 use std::collections::BTreeMap;
 
 use crate::discovered_sets::constants::{DISCOVERED_ASSETS_DOCUMENT, DISCOVERED_DOCUMENT};

@@ -4,10 +4,10 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::begin_authorized::begin_authorized;
 use crate::authorization::models::{Action, DefaultRole, PermissionScope};
-use crate::credentials::models::AuditContext;
 use crate::health::_helpers::details::health_details;
 use crate::health::_helpers::writer_summary::writer_summary;
 use crate::health::models::{HealthDetails, ServerHealth};
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::ControlStore;

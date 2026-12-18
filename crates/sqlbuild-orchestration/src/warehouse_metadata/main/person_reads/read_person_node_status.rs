@@ -4,7 +4,6 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::begin_authorized::begin_authorized;
 use crate::authorization::models::{Action, DefaultRole, PermissionScope};
-use crate::credentials::models::AuditContext;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::warehouse_metadata::_helpers::fingerprint_reads::latest_fingerprint;
@@ -14,6 +13,7 @@ use crate::warehouse_metadata::_helpers::node_status::{
 use crate::warehouse_metadata::models::{
     DefinitionEvidence, NodeStatus, NodeStatusQuery, PhysicalEvidence, SourceDataStatus,
 };
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::ControlStore;

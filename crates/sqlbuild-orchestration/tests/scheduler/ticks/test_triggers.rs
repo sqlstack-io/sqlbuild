@@ -1,6 +1,5 @@
 //! Operator trigger facts remain consistent across publication and retry boundaries.
 
-use crate::credentials::models::AuditContext;
 use crate::declarations::main::change_trigger::change_trigger;
 use crate::declarations::main::list_trigger_events::list_trigger_events;
 use crate::declarations::main::list_triggers::list_triggers;
@@ -9,12 +8,13 @@ use crate::scheduler::main::_acquire_lease::acquire_lease;
 use crate::scheduler::main::_evaluate_trigger::evaluate_trigger;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::models::AuditContext;
 use uuid::Uuid;
 
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::tests::location_helpers::create_location;
 use crate::scheduler::tests::contracts::ticks::helpers::{
     calendar_text, calendar_time, snapshot, trigger_audits,
 };

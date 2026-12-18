@@ -5,9 +5,9 @@ use serde_json::{Value, json};
 
 use uuid::Uuid;
 
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::_helpers::health::problems::location_problems;
 use crate::platform::_helpers::maintenance::retention::prune_run_logs;
 use crate::platform::main::health::report_location_health::report_location_health;

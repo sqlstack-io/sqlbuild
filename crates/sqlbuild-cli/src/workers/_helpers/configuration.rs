@@ -2,9 +2,9 @@
 
 use std::collections::BTreeSet;
 
+use dagnet_auth::credentials::main::locations::location_named::location_named;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
-use sqlbuild_orchestration::credentials::main::locations::location_named::location_named;
 use sqlbuild_orchestration::declarations::models::ServerPoolCaps;
 use uuid::Uuid;
 

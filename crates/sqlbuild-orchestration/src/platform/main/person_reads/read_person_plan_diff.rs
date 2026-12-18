@@ -2,11 +2,11 @@
 
 use uuid::Uuid;
 
-use crate::credentials::models::AuditContext;
 use crate::platform::_helpers::plans::plan_access::read_person_plan_with_sql;
 use crate::platform::_helpers::plans::plan_diffs::read_plan_diff;
 use crate::platform::_helpers::plans::plan_members::{member_diff_key, member_plan};
 use crate::platform::models::{LocationWorkOutcome, PlanDiffRead};
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

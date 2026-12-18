@@ -1443,7 +1443,7 @@ pub struct RunChangeRequest {
 pub enum RunAuthority<'a> {
     Scheduler(&'a crate::scheduler::models::SchedulerLease),
     Worker { run_id: Uuid, claim_id: Uuid },
-    Operator(&'a crate::credentials::models::AuditContext),
+    Operator(&'a dagnet_auth::credentials::models::AuditContext),
 }
 
 /// A node a claimed run waits for, and the run holding it when that run shares its location and target.

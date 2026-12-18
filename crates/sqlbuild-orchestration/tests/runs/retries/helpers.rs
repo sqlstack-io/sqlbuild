@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use crate::authorization::models::DefaultRole;
-use crate::credentials::models::AuditContext;
 use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::_helpers::lifecycle::reads::{node_changes_in, run_family_in};
 use crate::runs::main::execution::{
@@ -21,6 +20,7 @@ use crate::runs::models::{
 use crate::runs::tests::helpers::{json_column, rows};
 use crate::runs::tests::test_types::MemberRetryGroup;
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
@@ -124,7 +124,7 @@ pub(crate) async fn start_group_case(
 
     use serde_json::json;
 
-    use crate::credentials::tests::role_helpers::{SUPPORT_ROLE, credentials, role_fixture};
+    use crate::authorization::tests::role_helpers::{SUPPORT_ROLE, credentials, role_fixture};
     use crate::runs::main::execution::{
         advance_groups::advance_groups, claim_next_run::claim_next_run,
     };
@@ -231,7 +231,7 @@ pub(crate) fn refusal(result: Result<bool, dagnet_store::store::errors::ControlE
 
 /// The support person may only view orders.
 pub(crate) fn view_only() -> serde_json::Value {
-    serde_json::json!([crate::credentials::tests::role_helpers::orders_grant(
+    serde_json::json!([crate::authorization::tests::role_helpers::orders_grant(
         serde_json::json!(["view"]),
         &["orders"]
     )])
@@ -239,7 +239,7 @@ pub(crate) fn view_only() -> serde_json::Value {
 
 /// The support person may view and rerun only `nodes`.
 pub(crate) fn rerun_only(nodes: &[&str]) -> serde_json::Value {
-    serde_json::json!([crate::credentials::tests::role_helpers::orders_grant(
+    serde_json::json!([crate::authorization::tests::role_helpers::orders_grant(
         serde_json::json!(["view", "run.rerun"]),
         nodes
     )])

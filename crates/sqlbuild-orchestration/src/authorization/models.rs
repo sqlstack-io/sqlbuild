@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::credentials::models::ServiceKeyOrigin;
+use dagnet_auth::credentials::models::{ServiceKey, ServiceKeyOrigin};
 
 /// One location target the person can view, with the actions allowed on at least one of its nodes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
@@ -314,10 +314,11 @@ pub struct ServiceAccountSummary {
 }
 
 /// A service account with a key that is returned only this once; the store keeps only its hash.
-#[derive(Clone, Serialize, Deserialize, utoipa::ToSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct IssuedServiceKey {
     pub account: ServiceAccountSummary,
-    pub key: String,
+    #[schema(value_type = String)]
+    pub key: ServiceKey,
 }
 
 /// A service account to add: its name, what uses it, and its built-in role everywhere.
@@ -355,15 +356,4 @@ pub struct ServiceAccountRole {
 pub enum ServiceAccountAuthority {
     Owner,
     Person(Uuid),
-}
-
-/// Never prints the key, so a debug log can't leak it.
-impl std::fmt::Debug for IssuedServiceKey {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("IssuedServiceKey")
-            .field("account", &self.account)
-            .field("key", &"[redacted]")
-            .finish()
-    }
 }

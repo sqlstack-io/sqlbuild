@@ -7,7 +7,6 @@ use uuid::Uuid;
 use sqlbuild_core::fingerprint_identity::main::recorded_model_local_hash::recorded_model_local_hash;
 
 use crate::authorization::models::DefaultRole;
-use crate::credentials::models::AuditContext;
 use crate::node_states::models::{NodeState, NodeStatesRecord};
 use crate::runs::tests::helpers::{request, request_run, snapshot};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -22,6 +21,7 @@ use crate::warehouse_metadata::main::{
 use crate::warehouse_metadata::models::{
     CatalogNodeRecord, FingerprintQuery, MetadataBatch, NodeStatusQuery,
 };
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

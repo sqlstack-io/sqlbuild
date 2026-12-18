@@ -7,12 +7,11 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::models::{BuiltinRole, DefaultRole, RoleAssignmentRequest};
-use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::main::identities::create_principal::create_principal;
-use crate::credentials::tests::role_helpers::{
+use crate::authorization::tests::role_helpers::{
     SUPPORT_ROLE, assign, credentials, orders_grant, role_fixture,
 };
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::list_person_jobs::list_person_jobs;
 use crate::declarations::main::read_person_job::read_person_job;
 use crate::declarations::models::ServerPoolCaps;
@@ -27,6 +26,7 @@ use crate::runs::tests::test_types::{ExactKeyPlanner, JobDetailTestCase};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

@@ -2,7 +2,6 @@ use chrono::{DateTime, Utc};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::credentials::models::AuditContext;
 use crate::declarations::main::change_trigger::change_trigger;
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
 use crate::platform::models::PlatformEvent;
@@ -24,6 +23,7 @@ use crate::sensors::models::{
 use crate::snapshots::models::SnapshotInput;
 use crate::store_recall::main::append_control_event::append_control_event;
 use crate::store_recall::models::ControlEvent;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

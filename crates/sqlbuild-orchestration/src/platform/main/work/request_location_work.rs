@@ -3,12 +3,12 @@
 use chrono::Duration;
 use uuid::Uuid;
 
-use crate::credentials::models::AuditContext;
 use crate::platform::_helpers::location::connection_tests::authorize_connection_test;
 use crate::platform::_helpers::location::liveness::require_checking_in;
 use crate::platform::main::work::enqueue_location_work::enqueue_location_work;
 use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::models::{LocationWork, LocationWorkRequest};
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

@@ -4,9 +4,9 @@ use std::time::Duration;
 
 use chrono::{DurationRound, TimeDelta, Utc};
 
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::tests::location_helpers::create_location;
 use crate::scheduler::main::list_ticks::list_ticks;
 use crate::scheduler::tests::contracts::ticks::helpers::{
     publish_calendar, run_scheduler_until, step_cycles,

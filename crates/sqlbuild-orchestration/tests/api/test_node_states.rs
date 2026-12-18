@@ -15,10 +15,10 @@ use crate::api::tests::test_types::{
     ChangedBuildTestCase, HeldTargetTestCase, NodeStatesTestCase, OlderChangedBuildTestCase,
     PushedStatesTestCase,
 };
+use crate::authorization::tests::role_helpers::role_fixture;
 use crate::changes::models::{ChangeMessage, ChangeTopic};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::tests::role_helpers::role_fixture;
 use crate::node_states::_helpers::views::{current_view, refresh_view, target_cache, watch_target};
 use crate::node_states::main::report_changed_build::report_changed_build;
 use crate::node_states::main::start_node_states::start_node_states;

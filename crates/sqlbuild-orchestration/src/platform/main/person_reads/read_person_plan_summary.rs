@@ -3,13 +3,13 @@
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::credentials::models::AuditContext;
 use crate::platform::_helpers::plans::plan_members::planned_summary;
 use crate::platform::constants::PLAN_TIMINGS_KEY;
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
 use crate::platform::models::{
     LocationWork, LocationWorkOutcome, PlanMember, PlanSummaryRead, PlanTimings,
 };
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

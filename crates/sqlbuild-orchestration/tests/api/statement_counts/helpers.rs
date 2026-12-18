@@ -18,8 +18,6 @@ use crate::acknowledgements::models::{
 };
 use crate::api::tests::warehouse_history_helpers::{batch, cost_observations, fixture};
 use crate::authorization::models::DefaultRole;
-use crate::credentials::main::audit::append_audit::append_audit;
-use crate::credentials::models::AuditContext;
 use crate::declarations::main::list_person_jobs::list_person_jobs;
 use crate::declarations::main::list_person_triggers::list_person_triggers;
 use crate::declarations::models::ServerPoolCaps;
@@ -40,6 +38,8 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
 use crate::warehouse_history::main::costs::read_person_cost_summary::read_person_cost_summary;
 use crate::warehouse_metadata::main::ingest::ingest_resource_costs::ingest_resource_costs;
+use dagnet_auth::credentials::main::audit::append_audit::append_audit;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

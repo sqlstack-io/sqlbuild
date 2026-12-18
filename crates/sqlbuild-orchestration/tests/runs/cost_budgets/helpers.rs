@@ -11,11 +11,11 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::api::tests::helpers::begun;
+use crate::authorization::tests::role_helpers::{credentials, role_fixture};
 use crate::control_store::tests::store_helpers::{
     close_test_store, costliest_writer_turn, open_test_store,
 };
 use crate::control_store::tests::store_test_types::{Backend, TestStore};
-use crate::credentials::tests::role_helpers::{credentials, role_fixture};
 use crate::runs::_helpers::groups::lifecycle::advance_group;
 use crate::runs::_helpers::lifecycle::unreadable::fail_unreadable_group_page;
 use crate::runs::constants::RUN_CHANGES_PER_TURN;

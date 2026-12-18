@@ -14,13 +14,11 @@ use uuid::Uuid;
 
 use crate::api::models::{ApiAuthentication, ServerFacts};
 use crate::api::tests::helpers::start_api_with_facts;
+use crate::authorization::tests::role_helpers::role_fixture;
 use crate::control_store::main::open_server_store::open_server_store;
 use crate::control_store::models::ControlPool;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::main::tokens::issue_token::issue_token;
-use crate::credentials::models::{AuditContext, CredentialScope};
-use crate::credentials::tests::role_helpers::role_fixture;
 use crate::health::models::ServerHealth;
 use crate::releases::constants::TEST_RELEASE;
 use crate::run_output::models::{OutputBatch, OutputStream};
@@ -49,6 +47,8 @@ use crate::worker::errors::WorkerError;
 use crate::worker::main::{
     connect_worker::connect_worker, open_outbox::open_outbox, start_worker::start_worker,
 };
+use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::{ControlStore, Parameter};
 

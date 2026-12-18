@@ -18,9 +18,9 @@ use crate::api::constants::{
 };
 use crate::api::errors::ApiError;
 use crate::api::models::{AuthenticationDenial, BrowserOrigin, ExternalIdentityResponse};
-use crate::credentials::constants::PASSWORD_SESSION_SECONDS;
-use crate::credentials::main::sessions::authenticate_session::authenticate_session;
-use crate::credentials::models::{
+use dagnet_auth::credentials::constants::PASSWORD_SESSION_SECONDS;
+use dagnet_auth::credentials::main::sessions::authenticate_session::authenticate_session;
+use dagnet_auth::credentials::models::{
     AuditContext, AuthenticatedPerson, IssuedSession, ServiceKeyIdentity, SessionAccess,
 };
 use dagnet_store::store::errors::ControlError;

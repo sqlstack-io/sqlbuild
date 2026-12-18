@@ -9,11 +9,11 @@ use uuid::Uuid;
 use crate::api::errors::ApiError;
 use crate::api::models::{CostSelectionQuery, CostSeriesQuery};
 use crate::authorization::models::DefaultRole;
-use crate::credentials::models::{AuditContext, AuthenticatedPerson};
 use crate::runs::types::CommandPlanner;
 use crate::warehouse_history::main::costs::read_person_cost_selection::read_person_cost_selection;
 use crate::warehouse_history::main::costs::read_person_cost_series::read_person_cost_series;
 use crate::warehouse_history::models::{CostSelectionRecord, CostSeriesBatch, CostSeriesGroup};
+use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

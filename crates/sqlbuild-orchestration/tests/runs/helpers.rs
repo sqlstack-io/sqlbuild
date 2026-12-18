@@ -6,9 +6,7 @@ use crate::api::errors::ApiError;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
 use crate::authorization::models::{BuiltinRole, RoleAssignmentRequest, RoleKey};
-use crate::credentials::main::identities::create_principal::create_principal;
-use crate::credentials::models::AuditContext;
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
 use crate::declarations::models::PoolSlots;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::_helpers::requests::publication::publish_request;
@@ -22,6 +20,8 @@ use crate::runs::types::RunsListing;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::{ConnectionDetails, SnapshotInput, SnapshotNode};
 use chrono::TimeDelta;
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -1147,10 +1147,13 @@ pub(crate) async fn trigger_rows_read(
     crate::store_migrations::main::migrate_store::migrate_store(store)
         .await
         .expect("migrate");
-    let location =
-        crate::credentials::tests::location_helpers::create_location(store, "orders", "test-admin")
-            .await
-            .expect("location");
+    let location = crate::authorization::tests::location_helpers::create_location(
+        store,
+        "orders",
+        "test-admin",
+    )
+    .await
+    .expect("location");
     let mut input = snapshot(location);
     input.documents.insert(
         "jobs".into(),

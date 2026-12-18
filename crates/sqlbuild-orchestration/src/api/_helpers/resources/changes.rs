@@ -24,14 +24,14 @@ use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::decisions::person_holds_target::person_holds_target;
 use crate::authorization::models::{Action, DefaultRole};
 use crate::changes::models::{ChangeMessage, ChangeTopic};
-use crate::credentials::main::sessions::authenticate_session::authenticate_session;
-use crate::credentials::main::tokens::authenticate_token::authenticate_token;
-use crate::credentials::models::{
-    AuditContext, AuthenticatedPerson, CredentialScope, SessionAccess, TokenIdentity,
-};
 use crate::health::main::control_outage::control_outage;
 use crate::node_states::main::watch_node_states::watch_node_states;
 use crate::node_states::models::NodeStateCache;
+use dagnet_auth::credentials::main::sessions::authenticate_session::authenticate_session;
+use dagnet_auth::credentials::main::tokens::authenticate_token::authenticate_token;
+use dagnet_auth::credentials::models::{
+    AuditContext, AuthenticatedPerson, CredentialScope, SessionAccess, TokenIdentity,
+};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

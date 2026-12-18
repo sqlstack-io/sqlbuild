@@ -7,8 +7,8 @@ use crate::api::errors::ApiError;
 use crate::api::models::{ControlBootstrap, LoginMode, ProxyLogoutUrl, ProxyProfile, ServerFacts};
 use crate::authorization::main::people::read_person_access::read_person_access;
 use crate::authorization::models::DefaultRole;
-use crate::credentials::models::AuthenticatedPerson;
 use crate::preferences::main::read_person_preferences::read_person_preferences;
+use dagnet_auth::credentials::models::AuthenticatedPerson;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/control/bootstrap", operation_id = "readBootstrap",

@@ -4,11 +4,11 @@ use chrono::TimeDelta;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::credentials::models::AuditContext;
 use crate::platform::_helpers::health::location_refusal::record_location_refusal;
 use crate::platform::constants::{
     RELEASE_REFUSAL_INTERVAL_SECONDS, RELEASE_REFUSAL_REPEAT_SECONDS, RELEASE_REFUSED,
 };
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::{ControlStore, Parameter};
 

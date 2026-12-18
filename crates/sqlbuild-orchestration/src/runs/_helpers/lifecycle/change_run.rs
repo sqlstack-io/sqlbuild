@@ -2,13 +2,13 @@
 
 use serde_json::json;
 
-use crate::credentials::main::audit::append_audit::append_audit;
 use crate::runs::_helpers::lifecycle::changes::{
     check_finish, check_launch_claim, validate_authority, validate_change, validate_retry,
 };
 use crate::runs::_helpers::lifecycle::publish_change::publish_change;
 use crate::runs::models::{ChangingRun, RunAuthority, RunChange, RunChangeRequest};
 use crate::scheduler::main::check_lease::check_lease;
+use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;

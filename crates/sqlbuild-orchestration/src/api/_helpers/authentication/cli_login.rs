@@ -13,11 +13,11 @@ use crate::api::models::{
     AuthenticationDenial, BrowserLoginMethod, CliLoginApprovalRequest, CliLoginClaimRequest,
     CliLoginSessionResponse, CliLoginStartRequest,
 };
-use crate::credentials::main::audit::reserve_authentication_attempt::reserve_authentication_attempt;
-use crate::credentials::main::cli_login::{
-    approve_login::approve_login, claim_login::claim_login, start_login::start_login,
-};
-use crate::credentials::models::{
+use dagnet_auth::credentials::main::audit::reserve_authentication_attempt::reserve_authentication_attempt;
+use dagnet_auth::credentials::main::cli_login::approve_login::approve_login;
+use dagnet_auth::credentials::main::cli_login::claim_login::claim_login;
+use dagnet_auth::credentials::main::cli_login::start_login::start_login;
+use dagnet_auth::credentials::models::{
     AuditContext, AuthenticatedPerson, AuthenticationAttempt, ClaimedLogin, ServiceKeyIdentity,
     StartedLogin,
 };

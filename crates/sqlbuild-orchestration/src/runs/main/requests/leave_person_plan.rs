@@ -2,8 +2,8 @@
 
 use uuid::Uuid;
 
-use crate::credentials::models::AuditContext;
 use crate::runs::_helpers::requests::plan::own_unfinished_plan;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::main::write::write;

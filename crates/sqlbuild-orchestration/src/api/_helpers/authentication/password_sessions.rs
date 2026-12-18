@@ -17,13 +17,13 @@ use crate::api::models::{
     PasswordLoginRequest, PasswordPersonRequest, PasswordSessionResponse, PersonCreated,
 };
 use crate::authorization::main::people::create_password_person::create_password_person;
-use crate::credentials::constants::LOGIN_WINDOW_SECONDS;
-use crate::credentials::main::{
-    audit::reserve_authentication_attempt::reserve_authentication_attempt,
-    sessions::login_password::login_password, sessions::revoke_session::revoke_session,
-    sessions::set_password::set_password, sessions::verify_password::verify_password,
-};
-use crate::credentials::models::{
+use dagnet_auth::credentials::constants::LOGIN_WINDOW_SECONDS;
+use dagnet_auth::credentials::main::audit::reserve_authentication_attempt::reserve_authentication_attempt;
+use dagnet_auth::credentials::main::sessions::login_password::login_password;
+use dagnet_auth::credentials::main::sessions::revoke_session::revoke_session;
+use dagnet_auth::credentials::main::sessions::set_password::set_password;
+use dagnet_auth::credentials::main::sessions::verify_password::verify_password;
+use dagnet_auth::credentials::models::{
     AuditContext, AuthenticationAttempt, PasswordAuthority, PasswordLogin, SessionIdentity,
 };
 use dagnet_store::store::errors::ControlError;

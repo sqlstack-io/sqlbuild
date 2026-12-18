@@ -15,7 +15,7 @@ use crate::authorization::models::{
     IssuedServiceKey, NewServiceAccount, ServiceAccountAuthority, ServiceAccountRole,
     ServiceAccountState, ServiceAccountSummary, ServiceKeyRotation,
 };
-use crate::credentials::models::{AuditContext, AuthenticatedPerson};
+use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_store::store::models::ControlStore;
 
 type Caller = (Extension<AuditContext>, Extension<AuthenticatedPerson>);

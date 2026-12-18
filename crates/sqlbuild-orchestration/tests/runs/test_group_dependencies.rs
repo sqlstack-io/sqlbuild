@@ -7,10 +7,9 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::models::DefaultRole;
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::models::AuditContext;
-use crate::credentials::tests::location_helpers::create_location;
 use crate::group_outcomes::models::HeldBackKind;
 use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::main::execution::intended_roots::intended_roots;
@@ -37,6 +36,7 @@ use crate::runs::tests::test_types::{
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
+use dagnet_auth::credentials::models::AuditContext;
 
 const SKIPPED_CHAIN: &[ChainNode] = &[
     (

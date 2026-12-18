@@ -13,8 +13,6 @@ use crate::control_store::tests::schema::test_types::{
     TableRebuildTestCase,
 };
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::credentials::main::service_keys::authenticate_service_key::authenticate_service_key;
-use crate::credentials::models::ServiceKeyCheck;
 use crate::store_migrations::_helpers::migration::{
     MIGRATIONS, current_version, migration_plan, schema_digest, schema_text_digest,
 };
@@ -24,6 +22,8 @@ use crate::store_migrations::constants::{INDEXES, SCHEMA};
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_migrations::main::plan_store_migration::plan_store_migration;
 use crate::store_migrations::models::{StoreMigration, StoreMigrationPlan};
+use dagnet_auth::credentials::main::service_keys::authenticate_service_key::authenticate_service_key;
+use dagnet_auth::credentials::models::ServiceKeyCheck;
 
 const SKIPPED_RUN: &str = "INSERT INTO sqb_runs (run_id, location_id, target, snapshot_id, kind, \
     origin, root_run_id, parent_run_id, requested_by, selection_json, request_json, \

@@ -5,9 +5,9 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::models::DefaultRole;
-use crate::credentials::models::AuditContext;
 use crate::warehouse_history::_helpers::costs::{latest_costs_in, node_builds};
 use crate::warehouse_history::models::NodeCostRecord;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

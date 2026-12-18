@@ -4,9 +4,6 @@ use uuid::Uuid;
 
 use crate::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin, ServerFacts};
 use crate::authorization::main::people::development_person::development_person;
-use crate::credentials::main::locations::development_location::development_location;
-use crate::credentials::main::locations::location_named::location_named;
-use crate::credentials::models::AuditContext;
 use crate::declarations::main::{
     change_trigger::change_trigger, list_triggers::list_triggers,
     pause_development_triggers::pause_development_triggers,
@@ -16,14 +13,17 @@ use crate::snapshots::main::{
     publication::publish_snapshot::publish_snapshot, reads::current_snapshot::current_snapshot,
 };
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::main::locations::development_location::development_location;
+use dagnet_auth::credentials::main::locations::location_named::location_named;
+use dagnet_auth::credentials::models::AuditContext;
 
 use crate::api::tests::helpers::{start_api_with_facts, stop_api};
 use crate::api::tests::test_types::DevelopmentTestCase;
+use crate::authorization::tests::helpers::location_state;
 use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::control_store::tests::fault_types::TransactionFault;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::tests::helpers::location_state;
 use crate::scheduler::tests::contracts::ticks::helpers::snapshot;
 use crate::tls::main::client_builder::client_builder;
 

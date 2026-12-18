@@ -1,8 +1,8 @@
 //! Only public identity is printable; persisted session material is always redacted.
 
 use chrono::{DateTime, Utc};
+use dagnet_auth::credentials::models::SessionIdentity;
 use serde::{Deserialize, Serialize};
-use sqlbuild_orchestration::credentials::models::SessionIdentity;
 
 #[derive(Debug)]
 pub(crate) struct LoginOptions {

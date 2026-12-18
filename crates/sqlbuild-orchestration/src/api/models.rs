@@ -16,7 +16,7 @@ use crate::api::_helpers::resources::{
     person_republish, person_run_follow, person_selection, run_reads, runs, server_health,
     service_accounts, snapshots, trigger_reads, warehouse_metadata,
 };
-use crate::credentials::models::AuthenticatedPerson;
+use dagnet_auth::credentials::models::AuthenticatedPerson;
 
 #[derive(Debug, utoipa::OpenApi)]
 #[openapi(paths(
@@ -836,7 +836,7 @@ pub struct PersonCreated {
 
 #[derive(Serialize, Deserialize, utoipa::ToSchema)]
 pub struct PasswordSessionResponse {
-    pub identity: crate::credentials::models::SessionIdentity,
+    pub identity: dagnet_auth::credentials::models::SessionIdentity,
     pub csrf_token: String,
 }
 
@@ -869,7 +869,7 @@ pub(crate) struct CliLoginClaimRequest {
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub(crate) struct CliLoginSessionResponse {
-    pub(crate) identity: crate::credentials::models::SessionIdentity,
+    pub(crate) identity: dagnet_auth::credentials::models::SessionIdentity,
     pub(crate) bearer: String,
 }
 
@@ -994,7 +994,7 @@ pub struct ServerFacts {
     pub anonymous_republish: crate::api::models::AnonymousRepublish,
     /// Whether run lists, details and logs take requests without credentials, and with their output and error text.
     pub anonymous_run_reads: crate::api::models::AnonymousRunReads,
-    pub audit: crate::credentials::models::AuditRetention,
+    pub audit: dagnet_auth::credentials::models::AuditRetention,
     pub statistics: crate::warehouse_metadata::models::StatisticsRetention,
     pub snapshots: crate::snapshots::models::SnapshotRetention,
     pub run_logs: crate::runs::models::RunLogRetention,

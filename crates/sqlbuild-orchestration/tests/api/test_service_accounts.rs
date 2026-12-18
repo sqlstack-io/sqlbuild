@@ -30,9 +30,9 @@ use crate::authorization::models::{
 };
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::_helpers::service_keys::key_hash;
-use crate::credentials::main::identities::create_principal::create_principal;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::models::TransactionMode;
 
@@ -115,7 +115,7 @@ fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_w
             let stored = rows(store, "sqb_service_account_keys").await;
             assert_eq!(
                 stored[0]["secret_hash"],
-                json!(key_hash(&key)),
+                json!(sha256_hex(key.as_bytes())),
                 "{}: only the hash is stored",
                 test_case.description
             );
@@ -179,7 +179,7 @@ fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_w
             let added = keyed
                 .post(format!("{url}/api/admin/service-accounts"))
                 .header(HOST, NETWORK_HOST)
-                .bearer_auth(&ops.key)
+                .bearer_auth(&ops.key.0)
                 .header(
                     crate::api::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
@@ -472,7 +472,7 @@ fn given_a_chosen_key_of_at_least_32_characters_when_the_owner_imports_it_then_i
             let api = start_api_with_authentication(store, ApiAuthentication::default()).await;
             assert_eq!(
                 (
-                    issued.key.as_str(),
+                    issued.key.0.as_str(),
                     serde_json::to_value(issued.account.keys[0].origin).expect("origin"),
                     keyed_bootstrap(&script(), &api.url, test_case.key).await.0
                 ),
@@ -596,7 +596,7 @@ fn given_a_trusted_proxy_when_a_request_carries_the_identity_header_then_only_pr
                 .get(format!("{}/api/control/bootstrap", api.url))
                 .header(HOST, "control.example.com")
                 .header("x-sqb-user", "ada");
-            let response = (test_case.authorize)(request, &deploy.key)
+            let response = (test_case.authorize)(request, &deploy.key.0)
                 .send()
                 .await
                 .expect("request");
@@ -696,7 +696,7 @@ fn given_a_server_without_sign_in_when_person_routes_are_called_then_only_servic
             let request = script()
                 .get(format!("{}/api/control/bootstrap", api.url))
                 .header(HOST, NETWORK_HOST);
-            let response = (test_case.authorize)(request, &deploy.key)
+            let response = (test_case.authorize)(request, &deploy.key.0)
                 .send()
                 .await
                 .expect("request");
@@ -889,7 +889,7 @@ fn given_a_service_account_when_its_key_manages_accounts_or_roles_then_its_role_
             let response = script()
                 .post(format!("{}{}", api.url, fill(test_case.path)))
                 .header(HOST, NETWORK_HOST)
-                .bearer_auth(&caller.key)
+                .bearer_auth(&caller.key.0)
                 .header(
                     crate::api::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,

@@ -7,7 +7,6 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::credentials::models::AuditContext;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
@@ -18,6 +17,7 @@ use crate::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::models::{SchedulerCycle, SchedulerLease};
 use crate::snapshots::models::SnapshotInput;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

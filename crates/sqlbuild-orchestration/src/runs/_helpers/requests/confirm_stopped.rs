@@ -3,8 +3,6 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::credentials::main::audit::append_audit::append_audit;
-use crate::credentials::models::AuditContext;
 use crate::lost_runs::models::{ConfirmStoppedRequest, ConfirmedStopped};
 use crate::runs::_helpers::lifecycle::claims::claim_id;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
@@ -12,6 +10,8 @@ use crate::runs::_helpers::lifecycle::takeovers::{blocked_nodes, recorded};
 use crate::runs::_helpers::requests::permissions::authorize_run_cancel;
 use crate::runs::constants::{STATEMENTS_CONFIRMED_STOPPED_KEY, UNREPORTED_END_KEYS};
 use crate::runs::models::{RunChange, RunChangeRequest};
+use dagnet_auth::credentials::main::audit::append_audit::append_audit;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

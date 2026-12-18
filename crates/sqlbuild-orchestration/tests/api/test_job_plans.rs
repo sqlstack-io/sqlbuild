@@ -8,10 +8,9 @@ use uuid::Uuid;
 use crate::api::tests::plans_helpers::{ask, plan_request, register_instance};
 use crate::api::tests::test_types::JobPlanTestCase;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::models::AuditContext;
-use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::models::LocationWork;
 use crate::runs::main::requests::request_person_run::request_person_run;
@@ -21,6 +20,7 @@ use crate::runs::tests::helpers::{json_column, rows, snapshot};
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::models::Parameter;
 
 #[test]

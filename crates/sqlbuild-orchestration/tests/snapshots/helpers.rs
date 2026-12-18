@@ -19,12 +19,12 @@ use dagnet_store::store::testing::{STATEMENTS, TURNS};
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::replica_helpers::second_store;
 use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, costliest_writer_turn, open_test_store,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::tests::location_helpers::create_location;
 use crate::snapshots::main::publication::prune_snapshots::prune_snapshots;
 use crate::snapshots::models::SnapshotRetention;
 use crate::snapshots::tests::test_types::{PublicationTurns, SchemaRejectionCase};

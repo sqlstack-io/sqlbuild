@@ -15,16 +15,16 @@ use crate::api::tests::helpers::{
     gzip_bomb, gzipped_empty_object, large_snapshot, not_gzip, oversized_json, start_api, stop_api,
 };
 use crate::api::tests::test_types::{OlderServerTestCase, PublishEncodingTestCase};
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::main::tokens::issue_token::issue_token;
-use crate::credentials::models::{AuditContext, CredentialScope};
-use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_remote_snapshot::publish_remote_snapshot;
 use crate::snapshots::models::{SnapshotInput, SnapshotRecord};
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::tls::main::client_builder::client_builder;
+use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 
 /// Decoding happens before the store is touched, so one backend covers every encoding case.
 #[test]

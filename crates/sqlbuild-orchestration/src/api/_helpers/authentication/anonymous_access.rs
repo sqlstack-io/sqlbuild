@@ -22,8 +22,8 @@ use crate::api::_helpers::resources::{person_operations, person_reads, person_re
 use crate::api::models::ServerFacts;
 use crate::api::models::{AnonymousRepublish, AnonymousRepublisher, AnonymousRunReads};
 use crate::authorization::models::DefaultRole;
-use crate::credentials::constants::ANONYMOUS_PRINCIPAL;
-use crate::credentials::models::AuthenticatedPerson;
+use dagnet_auth::credentials::constants::ANONYMOUS_PRINCIPAL;
+use dagnet_auth::credentials::models::AuthenticatedPerson;
 use dagnet_store::store::models::ControlStore;
 
 /// What the server opens to requests without credentials.

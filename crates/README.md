@@ -17,6 +17,7 @@ tested and benchmarked with `cargo test` alone.
 | `sqlbuild-state` | Append-only warehouse state rows: content-addressed migration event IDs, typed event SQL literals and statements, and source freshness data-version normalization, hashing, equivalence, age policy and latest-state read SQL, byte-compatible with the rows Python wrote. |
 | `dagnet-history` | Execution history: lifecycle event batch digests and conflicts, run projection, event and run cursors, filter and page validation, and the SQLite and PostgreSQL statements a host's history backends run. The host supplies its table prefix and state directory name through `HistoryNames`; SQLBuild's are `sqlbuild_` and `.sqlbuild`. |
 | `dagnet-store` | A host's control store on SQLite or PostgreSQL: owned transactions under one writer lock and this process's writer gate, statement and session limits, change notification, writer-turn accounting and the session cut-offs its health probe reads. The host supplies its table prefix, writer lock, change resolution and long-hold log line through `StoreHost`; SQLBuild's prefix is `sqb_`. Its `test-support` feature exposes statement counts and a settable database clock to the host's own store tests. |
+| `dagnet-auth` | Who a caller is: people and their sign-in names, password and OIDC sign-in with rate limits, browser sessions, CLI login handoffs, bearer tokens, service account keys and location credentials, and the security audit log with its retention, all in a host's `dagnet-store` control store. The host supplies its service key prefix; SQLBuild's is `sqbk_`. What a caller may do stays with the host. |
 | `sqlbuild-pysource` | Static reading of project Python source with the ruff parser: macro module structure, literal SQL arguments, definition locations and string-literal edits. It never imports or runs user code; CPython stays the authority on whether a file is valid Python. |
 | `sqlbuild-cache` | The shared native store every native cache uses (one atomically replaced, checksummed file per cache kind, keyed by content digests) and the one fingerprinting scheme for cache keys: the content digest and the project file fingerprint. |
 | `sqlbuild-sqltext` | Lexical SQL text without polyglot: comment, quote and parenthesis scanning, the rules quote policy, model header tokenization and matching, static variable substitution, static reference extraction, and the general reference scan with table-function call arguments under each adapter's lexical rules. |
@@ -52,7 +53,7 @@ sqlbuild-python -> sqlbuild-python-output -> sqlbuild-python-compile -> sqlbuild
   -> sqlbuild-model-config -> sqlbuild-scopes -> sqlbuild-render -> sqlbuild-discovery -> sqlbuild-host
   -> sqlbuild-config -> sqlbuild-sqltext -> sqlbuild-cache -> sqlbuild-pysource -> sqlbuild-state -> sqlbuild-core
   -> dagnet-history -> dagnet-cursor -> dagnet-process -> dagnet-selector-syntax -> dagnet-core
-sqlbuild-orchestration -> dagnet-store
+sqlbuild-orchestration -> dagnet-auth -> dagnet-store
 sqlbuild-cli -> sqlbuild-cache, sqlbuild-core, sqlbuild-build-features, dagnet-process
 sqlbuild-python, sqlbuild-cli -> sqlbuild-build-identity
 sqlbuild-analysis -> dagnet-selector-syntax

@@ -4,7 +4,6 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::models::DefaultRole;
-use crate::credentials::models::AuditContext;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use crate::snapshots::main::reads::read_snapshot_keys::read_snapshot_keys;
@@ -12,6 +11,7 @@ use crate::warehouse_metadata::_helpers::catalog_nodes::{
     neighbourhood, node_columns, published_edges, touched_definitions, touched_nodes,
 };
 use crate::warehouse_metadata::models::ColumnLineageRead;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

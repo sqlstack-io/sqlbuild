@@ -2,7 +2,6 @@
 
 use uuid::Uuid;
 
-use crate::credentials::models::AuditContext;
 use crate::declarations::main::published_job::published_job;
 use crate::declarations::models::Overlap;
 use crate::runs::main::requests::frozen_job_request::frozen_job_request;
@@ -12,6 +11,7 @@ use crate::scheduler::main::active_job_run::active_job_run;
 use crate::sensors::models::{
     RequestedRun, SensorEvaluationRequest, SensorRequests, SkippedRequest,
 };
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

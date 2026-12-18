@@ -18,12 +18,12 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{Parameter, TransactionMode};
 use uuid::Uuid;
 
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::replica_helpers::second_store;
 use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, open_test_store, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::tests::helpers::{retained_platform_facts, snapshot, stopped, wait_for_scans};
 use crate::platform::tests::test_types::{LocationWatchdogTestCase, Observation, WatchdogTestCase};
 

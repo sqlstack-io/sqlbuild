@@ -20,13 +20,12 @@ use crate::api::models::{
     AuthenticationDenial, BrowserLoginMethod, BrowserOrigin, ExternalIdentityResponse,
     OidcAuthentication, OidcCallback, OidcRuntime,
 };
-use crate::credentials::constants::OIDC_FLOW_SECONDS;
-use crate::credentials::main::audit::reserve_authentication_attempt::reserve_authentication_attempt;
-use crate::credentials::main::sessions::authenticate_bound_person::authenticate_bound_person;
-use crate::credentials::main::sessions::{
-    claim_oidc_flow::claim_oidc_flow, create_oidc_flow::create_oidc_flow,
-};
-use crate::credentials::models::{AuditContext, AuthenticationAttempt, OidcFlowStart};
+use dagnet_auth::credentials::constants::OIDC_FLOW_SECONDS;
+use dagnet_auth::credentials::main::audit::reserve_authentication_attempt::reserve_authentication_attempt;
+use dagnet_auth::credentials::main::sessions::authenticate_bound_person::authenticate_bound_person;
+use dagnet_auth::credentials::main::sessions::claim_oidc_flow::claim_oidc_flow;
+use dagnet_auth::credentials::main::sessions::create_oidc_flow::create_oidc_flow;
+use dagnet_auth::credentials::models::{AuditContext, AuthenticationAttempt, OidcFlowStart};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

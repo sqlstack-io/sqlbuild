@@ -6,9 +6,9 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::models::DefaultRole;
+use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::credentials::tests::location_helpers::create_location;
 use crate::group_outcomes::models::NotWaitedFor;
 use crate::runs::main::execution::{
     advance_groups::advance_groups, claim_next_run::claim_next_run,

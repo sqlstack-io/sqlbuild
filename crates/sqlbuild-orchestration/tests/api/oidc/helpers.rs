@@ -25,8 +25,8 @@ use crate::api::tests::oidc_test_types::{BrowserFlow, ProviderFault, ProviderSta
 use crate::api::types::OidcIdToken;
 use crate::authorization::main::decisions::begin_authorized::begin_authorized;
 use crate::authorization::models::{Action, DefaultRole, PermissionScope};
-use crate::credentials::models::AuditContext;
 use crate::tls::main::client_builder::client_builder;
+use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{ControlStore, TransactionMode};
