@@ -102,6 +102,8 @@ SECURE_OPTION: str = "secure"
 PASSWORD_OPTION: str = "password"
 PLAIN_DSN_SCHEME: str = "clickhouse"
 SECURE_DSN_SCHEME: str = "clickhouses"
+DSN_USER_END: str = "@"
+DSN_ADDRESS_START: str = "//"
 DSN_QUERY_KEY_IS_WHOLE_NUMBER: dict[str, bool] = {
     "secure": False,
     "verify": False,

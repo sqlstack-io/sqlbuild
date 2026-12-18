@@ -16,11 +16,13 @@ from sqlbuild.adapters.clickhouse.constants import (
     DEFAULT_HTTP_PORT,
     DEFAULT_HTTPS_PORT,
     DEFAULT_USER,
+    DSN_ADDRESS_START,
     DSN_CODE,
     DSN_FALSE_WORDS,
     DSN_OPTION,
     DSN_QUERY_KEY_IS_WHOLE_NUMBER,
     DSN_TRUE_WORDS,
+    DSN_USER_END,
     MINIMUM_SERVER_VERSION,
     PASSWORD_OPTION,
     PLAIN_DSN_SCHEME,
@@ -140,7 +142,7 @@ def _with_dsn(config: dict[str, Any]) -> dict[str, Any]:
                 f"or {SECURE_DSN_SCHEME}:// for HTTPS."
             ),
         )
-    if "@" in text.partition("//")[2] and "@" not in dsn.netloc:
+    if DSN_USER_END in text.partition(DSN_ADDRESS_START)[2] and DSN_USER_END not in dsn.netloc:
         raise AdapterUserError(
             message="ClickHouse dsn has an @ after its host",
             code=DSN_CODE,
