@@ -8,71 +8,49 @@ use sqlbuild_recall::schema::models::ColumnType;
 use uuid::Uuid;
 
 use crate::declarations::models::PoolSlots;
-use crate::runs::_helpers::groups::admission::{file_slot_key, slot_key};
+use crate::runs::_helpers::groups::admission::{file_slot_key, limit_waiters, slot_key};
 use crate::runs::_helpers::groups::selection::not_waited_for;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::unreadable::{
-    decode_failure, fail_unreadable_record, unreadable_run_id,
+    decode_failure, fail_unreadable_record, logged_unreadable_records, unreadable_run_id,
 };
 use crate::runs::constants::{
     NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT, NODES_PER_STATEMENT, NOT_WAITED_FOR_KEY,
     RUN_CLAIMED_EVENT,
 };
 use crate::runs::models::{
-    JobGroupContext, NodeWait, QueueCandidate, RunClaim, RunDispatch, RunOrigin, RunRequest,
+    LimitWaiter, NodeWait, QueueCandidate, RunClaim, RunDispatch, RunOrigin, RunRequest,
 };
 use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::models::SchedulerLease;
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::store::errors::ControlError;
 use crate::store::main::commit::commit;
-use crate::store::main::{decode_row::decode_row, query::query, query_records::query_records};
-use crate::store::models::{ControlTransaction, LeaseStep, Parameter};
+use crate::store::main::{
+    begin::begin, decode_row::decode_row, query::query, query_records::query_records,
+};
+use crate::store::models::{
+    ControlStore, ControlTransaction, LeaseStep, Parameter, TransactionMode,
+};
 use crate::store::types::Row;
 
 /// Queued candidates with their local database file and whether their parent still awaits admission, plus records that failed to decode.
 pub(crate) type QueuedPage = (
     Vec<(QueueCandidate, Option<String>, bool)>,
-    Vec<(Uuid, String)>,
+    Option<(Uuid, String)>,
 );
 
-/// The next page of claimable queued runs after the cursor, with each run of it whose stored record doesn't decode failed under the scheduler's lease and added to `failed`, which it returns; it reads on past a page that held only such runs. Failing a run drops the claim's reads of `groups`, as the failed run may be a member another member waits for.
-pub(crate) async fn readable_page(
-    mut transaction: ControlTransaction,
-    (lease, cursor): (
-        &SchedulerLease,
-        (Option<&QueueCandidate>, RunDispatch<'_>, &str),
-    ),
-    (mut failed, mut groups): (Vec<(Uuid, String)>, BTreeMap<Uuid, JobGroupContext>),
-) -> Result<
-    (
-        ControlTransaction,
-        (QueuedPage, BTreeMap<Uuid, JobGroupContext>),
-    ),
-    ControlError,
-> {
-    loop {
-        let (page, unreadable);
-        (transaction, (page, unreadable)) = queued_page(transaction, cursor).await?;
-        let read_on = page.is_empty() && !unreadable.is_empty();
-        if !unreadable.is_empty() {
-            groups.clear();
-        }
-        for (run_id, detail) in unreadable {
-            transaction = fail_unreadable_record(transaction, lease, (run_id, &detail)).await?;
-            failed.push((run_id, detail));
-        }
-        if !read_on {
-            return Ok((transaction, ((page, failed), groups)));
-        }
-    }
-}
-
-/// The next page of claimable queued runs after `after`, in claim order, each with its target's local database file, and the runs of the page whose stored record doesn't decode, each with why.
-async fn queued_page(
+/// Read up to the first addressable decode failure so later corrupt records cannot delay higher-priority work.
+pub(crate) async fn queued_page(
     transaction: ControlTransaction,
-    (after, dispatch, locking): (Option<&QueueCandidate>, RunDispatch<'_>, &str),
+    after: Option<&QueueCandidate>,
+    dispatch: RunDispatch<'_>,
 ) -> Result<(ControlTransaction, QueuedPage), ControlError> {
+    let locking = if transaction.is_postgres() {
+        " FOR UPDATE OF r SKIP LOCKED"
+    } else {
+        ""
+    };
     let (transaction, rows) = query(transaction,
             &format!("SELECT r.run_id, r.request_json, r.queued_at, p.run_id AS waiting_parent \
              FROM sqb_runs r LEFT JOIN sqb_runs p ON p.run_id=r.parent_run_id AND p.kind='group' AND p.status='queued' \
@@ -87,7 +65,7 @@ async fn queued_page(
                 Parameter::OptionalId(dispatch.scope.map(|(location, _)| location)),
                 Parameter::OptionalText(dispatch.scope.map(|(_, target)| target.to_owned()))]).await?;
     let mut page: Vec<(QueueCandidate, bool)> = Vec::with_capacity(rows.len());
-    let mut unreadable: Vec<(Uuid, String)> = Vec::new();
+    let mut unreadable = None;
     for row in rows {
         let key = row.clone();
         match decode_row::<QueueCandidate>(row) {
@@ -100,7 +78,12 @@ async fn queued_page(
             }
             Err(error) => {
                 let detail = decode_failure(error);
-                unreadable.extend(unreadable_run_id(&key, &detail).map(|run_id| (run_id, detail)));
+                if let Some(run_id) = unreadable_run_id(&key, &detail) {
+                    if page.is_empty() {
+                        unreadable = Some((run_id, detail));
+                    }
+                    break;
+                }
             }
         }
     }
@@ -619,4 +602,47 @@ async fn hand_over(
         .await?;
     }
     Ok(transaction)
+}
+
+/// Rebuild the waiter order under the current lease after every committed failure.
+pub(crate) async fn begin_scan(
+    store: &ControlStore,
+    lease: &SchedulerLease,
+    dispatch: RunDispatch<'_>,
+) -> Result<(ControlTransaction, Vec<LimitWaiter>), ControlError> {
+    let transaction = check_lease(
+        begin(store, TransactionMode::Write).await?,
+        lease,
+        LeaseStep {
+            name: "claiming the next run",
+            run_id: None,
+        },
+    )
+    .await?;
+    limit_waiters(transaction, dispatch.eligible).await
+}
+
+/// Commit a scan without a claim, recording a bad row before releasing the writer and logging it only after commit.
+pub(crate) async fn end_scan(
+    mut transaction: ControlTransaction,
+    lease: &SchedulerLease,
+    diagnostic: Option<(Uuid, String)>,
+) -> Result<(), ControlError> {
+    if let Some((run_id, detail)) = &diagnostic {
+        transaction = fail_unreadable_record(transaction, lease, (*run_id, detail)).await?;
+    }
+    commit(
+        check_lease(
+            transaction,
+            lease,
+            LeaseStep {
+                name: "claiming the next run",
+                run_id: None,
+            },
+        )
+        .await?,
+    )
+    .await?;
+    logged_unreadable_records(diagnostic);
+    Ok(())
 }
