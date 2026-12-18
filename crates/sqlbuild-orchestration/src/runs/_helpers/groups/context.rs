@@ -151,7 +151,7 @@ pub(crate) async fn with_members(
     ))
 }
 
-/// A page of group run `parent_id`'s members after `after`, in run id order, that one writer turn acts on: those not yet ended or asked to cancel while `cancelling`, otherwise those still queued and not asked to cancel; and, when the page is full, so more may be left, its last member, which the next turn's page starts after.
+/// Read one extra member so an exactly full skip page doesn't advance the parent again in the same pass.
 pub(crate) async fn member_page(
     transaction: ControlTransaction,
     (parent_id, after): (Uuid, Option<Uuid>),
@@ -162,18 +162,19 @@ pub(crate) async fn member_page(
     } else {
         "r.status='queued'"
     };
-    let (transaction, rows) = query(transaction,
+    let (transaction, mut rows) = query(transaction,
         &format!("SELECT r.run_id, r.job_key, {RUN_COLUMNS} FROM sqb_runs r \
          WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} AND {status} AND r.cancel_requested_at IS NULL \
          AND ($2 IS NULL OR r.run_id>$2) ORDER BY r.run_id LIMIT $3"),
         vec![
             Parameter::Id(parent_id),
             Parameter::OptionalId(after),
-            Parameter::Integer(MEMBER_CHANGES_PER_TURN as i64),
+            Parameter::Integer(MEMBER_CHANGES_PER_TURN as i64 + 1),
         ]).await?;
-    if rows.len() < MEMBER_CHANGES_PER_TURN {
+    if rows.len() <= MEMBER_CHANGES_PER_TURN {
         return Ok((transaction, rows, None));
     }
+    rows.truncate(MEMBER_CHANGES_PER_TURN);
     let next = rows
         .last()
         .and_then(|row| unreadable_run_id(row, "a group member page ends at it"));
