@@ -110,7 +110,7 @@ pub(crate) fn group_member_failures(
                 &members,
                 inherited,
             ),
-            match group_waits(name, (&selections, &deps), &exclusions) {
+            match group_waits(&selections, &deps, (name, &exclusions)) {
                 Ok(_) => None,
                 Err(ControlError::Invalid(message)) => Some(message),
                 Err(error) => Some(error.to_string()),

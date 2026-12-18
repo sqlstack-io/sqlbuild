@@ -32,5 +32,5 @@ pub fn group_dependencies(
             (key.clone(), upstream)
         })
         .collect();
-    group_waits(group, (&selections, &deps), exclusions)
+    group_waits(&selections, &deps, (group, exclusions))
 }

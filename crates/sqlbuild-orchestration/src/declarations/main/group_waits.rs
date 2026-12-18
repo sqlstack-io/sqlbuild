@@ -9,12 +9,9 @@ use crate::store::errors::ControlError;
 
 /// The members of `group` each member of `selections` waits for through `deps`, less those `exclusions` names, which it reads without waiting for.
 pub fn group_waits(
-    group: &str,
-    (selections, deps): (
-        &BTreeMap<String, BTreeSet<String>>,
-        &BTreeMap<String, BTreeSet<String>>,
-    ),
-    exclusions: &BTreeMap<String, BTreeSet<String>>,
+    selections: &BTreeMap<String, BTreeSet<String>>,
+    deps: &BTreeMap<String, BTreeSet<String>>,
+    (group, exclusions): (&str, &BTreeMap<String, BTreeSet<String>>),
 ) -> Result<GroupWaits, ControlError> {
     let waits = group_wait_graph(selections, deps);
     if let Some(message) = waits.cycle_message(group) {
