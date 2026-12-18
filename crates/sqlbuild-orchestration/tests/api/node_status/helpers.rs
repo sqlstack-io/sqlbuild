@@ -16,6 +16,7 @@ use crate::store::_helpers::statement_count::STATEMENTS;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
+use crate::store::tests::store_helpers::analyze_fixture;
 use crate::warehouse_metadata::_helpers::fingerprint_reads::latest_statement;
 use crate::warehouse_metadata::main::{
     ingest::ingest_catalog::ingest_catalog, ingest::ingest_fingerprints::ingest_fingerprints,
@@ -472,10 +473,8 @@ async fn listing_ignores_build_history(
         )
         .await;
     }
-    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
-    let (transaction, _) = query(transaction, "ANALYZE", vec![])
-        .await
-        .expect("statistics");
+    analyze_fixture(store, "sqb_warehouse_fingerprints").await;
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
     let shape = [
         node.database.is_some(),
         node.schema.is_some(),
