@@ -150,7 +150,6 @@ CREATE TABLE {prefix}runs (
     request_json {json} NOT NULL,
     authored_json {json},
     write_set_digest TEXT NOT NULL,
-    rewrite_history BOOLEAN NOT NULL DEFAULT FALSE,
     status TEXT NOT NULL CHECK (status IN ('queued', 'launched', 'running', 'unresponsive', 'success', 'warn', 'failed', 'cancelled', 'skipped', 'blocked')),
     status_reason TEXT,
     queued_at {time} NOT NULL,

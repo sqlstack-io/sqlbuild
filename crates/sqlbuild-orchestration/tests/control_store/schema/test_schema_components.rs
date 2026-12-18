@@ -26,13 +26,13 @@ fn given_a_store_from_every_version_when_opened_twice_then_each_component_record
             description: "SQLite store",
             dialect: &SQLITE_STORE,
             expected_components: ["core", "sqlbuild"],
-            expected_version: current_version(&sqlbuild_schema(MIGRATIONS, &COMPONENTS)),
+            expected_versions_past_history: [1, 0],
         },
         SchemaComponentsTestCase {
             description: "PostgreSQL store",
             dialect: &POSTGRES_STORE,
             expected_components: ["core", "sqlbuild"],
-            expected_version: current_version(&sqlbuild_schema(MIGRATIONS, &COMPONENTS)),
+            expected_versions_past_history: [1, 0],
         },
     ];
     for test_case in test_cases {
@@ -56,6 +56,7 @@ fn given_a_store_from_every_version_when_opened_twice_then_each_component_record
                 let second = component_rows(store).await;
 
                 let postgres = matches!(store, ControlStore::Postgres(_));
+                let history = current_version(&sqlbuild_schema(MIGRATIONS, &COMPONENTS));
                 assert_eq!(
                     (
                         first
@@ -70,16 +71,17 @@ fn given_a_store_from_every_version_when_opened_twice_then_each_component_record
                             .expected_components
                             .iter()
                             .zip(&COMPONENTS)
-                            .map(|(name, component)| format!(
+                            .zip(test_case.expected_versions_past_history)
+                            .map(|((name, component), past)| format!(
                                 "{name} {} {}",
-                                test_case.expected_version,
+                                history + past,
                                 component_digest(component, postgres)
                             ))
                             .collect(),
                         first.clone(),
-                        Some(test_case.expected_version),
+                        Some(history),
                     ),
-                    "{} at version {}: each component records its own checksum at the history's last version, and reopening changes nothing",
+                    "{} at version {}: each component records its own version and checksum, and reopening changes nothing",
                     test_case.description,
                     applied + 1
                 );
@@ -103,12 +105,12 @@ fn given_a_component_migration_when_a_store_opens_then_only_that_component_moves
         ComponentMigrationTestCase {
             description: "SQLite store",
             dialect: &SQLITE_STORE,
-            expected_versions_past_history: [0, 1],
+            expected_versions_past_history: [1, 1],
         },
         ComponentMigrationTestCase {
             description: "PostgreSQL store",
             dialect: &POSTGRES_STORE,
-            expected_versions_past_history: [0, 1],
+            expected_versions_past_history: [1, 1],
         },
     ];
     for test_case in test_cases {
@@ -157,7 +159,7 @@ fn given_a_component_migration_when_a_store_opens_then_only_that_component_moves
                         .collect::<Vec<String>>(),
                     Some(history),
                 ),
-                "{}: the sqlbuild component moves to its next version with its new checksum; core and the history stay",
+                "{}: the sqlbuild component moves to its next version with its new checksum; core and the history stay where this build puts them",
                 test_case.description
             );
             close_test_store(fixture).await;

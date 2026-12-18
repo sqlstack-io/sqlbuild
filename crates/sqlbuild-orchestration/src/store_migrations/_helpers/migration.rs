@@ -225,8 +225,14 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     },
 ];
 
-/// The core component's migrations after the history, in order.
-pub(crate) const CORE_MIGRATIONS: &[Migration] = &[];
+/// The core component's migrations after the history, in order: entry `i` includes `store_migrations/sql/{NNNN}_{name}.{sqlite,postgres}.sql` for version `NNNN`.
+pub(crate) const CORE_MIGRATIONS: &[Migration] = &[Migration {
+    name: "rewrite_history_in_request",
+    sqlite: include_str!("../sql/0032_rewrite_history_in_request.sqlite.sql"),
+    postgres: include_str!("../sql/0032_rewrite_history_in_request.postgres.sql"),
+    step: None,
+    rebuilds_views: false,
+}];
 
 /// The SQLBuild component's migrations after the history, in order.
 pub(crate) const SQLBUILD_MIGRATIONS: &[Migration] = &[];

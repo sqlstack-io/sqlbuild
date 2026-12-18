@@ -400,6 +400,8 @@ pub struct RunRecord {
     /// The display name of the requesting principal; never set for system actors.
     pub requester_name: Option<String>,
     pub priority: i64,
+    /// Whether the run's own frozen inputs rewrite history: a backfill window, a full refresh, a cursor setting or a destructive ad hoc setting.
+    #[serde(default, deserialize_with = "narrowing::frozen_rewrite_history")]
     pub rewrite_history: bool,
     pub status: RunStatus,
     pub status_reason: Option<String>,

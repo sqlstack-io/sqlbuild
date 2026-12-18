@@ -20,7 +20,7 @@ use crate::store_migrations::constants::{
 };
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
-use dagnet_store::migrations::models::Migration;
+use dagnet_store::migrations::models::{Component, Migration};
 use dagnet_store::migrations::testing::migration_sql;
 use dagnet_store::migrations::testing::statements;
 use dagnet_store::store::main::begin::begin;
@@ -207,6 +207,18 @@ fn blank_line_statements(sql: &str) -> Vec<&str> {
         .collect()
 }
 
+/// SQLBuild's components as a release whose history ended early shipped them: their migrations follow the full history, so such a release had none.
+pub(crate) const RELEASED_COMPONENTS: [Component<'static>; 2] = [
+    Component {
+        migrations: &[],
+        ..COMPONENTS[0]
+    },
+    Component {
+        migrations: &[],
+        ..COMPONENTS[1]
+    },
+];
+
 /// A store as a release before schema versions left it: `dialect`'s baseline schema and checksum, and `rows.sql`.
 pub(crate) async fn create_unversioned_baseline(
     store: &ControlStore,
@@ -310,6 +322,14 @@ pub(crate) fn without_added_columns(rows: Vec<Vec<Row>>, before: &[Vec<Row>]) ->
                 .collect()
         })
         .collect()
+}
+
+/// `rows` without the columns later migrations move elsewhere: core 0032 moves `rewrite_history` into each run's request.
+pub(crate) fn without_moved_columns(mut rows: Vec<Vec<Row>>) -> Vec<Vec<Row>> {
+    for row in rows.iter_mut().flatten() {
+        row.remove("rewrite_history");
+    }
+    rows
 }
 
 /// The text `item` column of every row `sql` returns, in its order.

@@ -4,6 +4,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::schema::helpers::RELEASED_COMPONENTS;
 use crate::control_store::tests::schema::helpers::{
     POSTGRES_STORE, SQLITE_STORE, create_unversioned_baseline,
 };
@@ -92,7 +93,7 @@ fn given_a_store_with_partial_runs_and_sensors_when_upgraded_then_they_are_faile
             .await;
             migrate(
                 store,
-                &sqlbuild_schema(&MIGRATIONS[..before_0012], &COMPONENTS),
+                &sqlbuild_schema(&MIGRATIONS[..before_0012], &RELEASED_COMPONENTS),
             )
             .await
             .expect("a store from before 0012");

@@ -71,6 +71,12 @@ pub(crate) struct LiveWorkUpgradeTestCase {
     pub(crate) expected_version: i64,
 }
 
+pub(crate) struct RewriteHistoryUpgradeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) dialect: &'static StoreDialect,
+    pub(crate) expected_request: serde_json::Value,
+}
+
 pub(crate) struct TableRebuildTestCase {
     pub(crate) description: &'static str,
     pub(crate) dialect: &'static StoreDialect,
@@ -141,7 +147,8 @@ pub(crate) struct SchemaComponentsTestCase {
     pub(crate) description: &'static str,
     pub(crate) dialect: &'static StoreDialect,
     pub(crate) expected_components: [&'static str; 2],
-    pub(crate) expected_version: i64,
+    /// How many versions past the history each component ends at, in `expected_components` order.
+    pub(crate) expected_versions_past_history: [i64; 2],
 }
 
 pub(crate) struct ComponentMigrationTestCase {
