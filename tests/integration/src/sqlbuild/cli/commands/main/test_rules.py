@@ -459,7 +459,7 @@ def test_given_numeric_range_or_value_list_when_compiling_then_literal_decisions
         NamedValueDecisionIntegrationTestCase(
             description="fixed date and unnamed strings fault",
             predicate=(
-                "ordered_on >= @const(\"_start_date\")\n"
+                'ordered_on >= @const("_start_date")\n'
                 "  AND ordered_on < '2026-01-01 00:00:00 +02:00'\n"
                 "  AND region IN ('north', 'south')"
             ),

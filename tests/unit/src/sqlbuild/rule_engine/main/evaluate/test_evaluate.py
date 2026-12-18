@@ -420,9 +420,7 @@ from tests.unit.src.sqlbuild.rule_engine.main.evaluate.helpers import build_proj
             model_name="commerce__mart__orders",
             relative_path="sql/models/mart/commerce__mart__orders.sql",
             sql="SELECT id FROM items WHERE ordered_on >= DATE '2025-01-01'",
-            authored_sql=(
-                'SELECT id FROM items WHERE ordered_on >= @const("history_start_date")'
-            ),
+            authored_sql=('SELECT id FROM items WHERE ordered_on >= @const("history_start_date")'),
             config_values={"materialized": "table", "contract": "enforced"},
             select=("SQBRDECLARATION104",),
             expected_codes=(),
