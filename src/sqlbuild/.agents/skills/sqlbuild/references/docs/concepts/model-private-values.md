@@ -48,7 +48,8 @@ collision.
 
 ## Explicit types and rendering
 
-Use `constant(...)` when a private constant needs an exact type or rendering choice:
+Use `constant(...)` when a private constant needs an exact type or rendering choice, such as a
+decimal, a [date or timestamp](constants.md#dates-and-timestamps), or an array:
 
 ```sql
 MODEL (
@@ -58,6 +59,7 @@ MODEL (
       type decimal,
       value "2.4700",
     ),
+    _launch_date constant(type date, value "2025-01-01"),
     _supported_countries constant(
       value ["GB", "FR", "HK"],
       render_as array,
