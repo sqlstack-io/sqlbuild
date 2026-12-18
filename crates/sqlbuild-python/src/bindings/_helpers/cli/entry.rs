@@ -184,14 +184,22 @@ fn error_parts<'py>(
     Ok((code, message, help))
 }
 
-/// `message` followed by each note `error` and the errors it was raised from carry, such as a post_run error raised after the build's own, so a run's record shows them too.
-fn with_notes(message: String, error: &Bound<'_, PyAny>) -> PyResult<String> {
-    let mut parts: Vec<String> = vec![message];
+/// `message` followed by each note `error` and the errors it was raised from carry, such as a post_run error raised after the build's own, so a run's record shows them too; `message` alone when the notes can't be read.
+fn with_notes(message: String, error: &Bound<'_, PyAny>) -> String {
+    match error_notes(error) {
+        Ok(notes) if !notes.is_empty() => format!("{message} {}", notes.join(" ")),
+        _ => message,
+    }
+}
+
+/// The notes `error` and the errors it was raised from carry, lone surrogates escaped.
+fn error_notes(error: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+    let mut notes: Vec<String> = Vec::new();
     let mut current: Bound<'_, PyAny> = error.clone();
     for _ in 0..MAX_NOTED_CAUSES {
-        if let Some(notes) = current.getattr_opt("__notes__")? {
-            for note in notes.try_iter()? {
-                parts.push(note?.str()?.extract()?);
+        if let Some(found) = current.getattr_opt("__notes__")? {
+            for note in found.try_iter()? {
+                notes.push(escaped_text(&note?.str()?)?);
             }
         }
         match current.getattr_opt("__cause__")? {
@@ -199,7 +207,7 @@ fn with_notes(message: String, error: &Bound<'_, PyAny>) -> PyResult<String> {
             _ => break,
         }
     }
-    Ok(parts.join(" "))
+    Ok(notes)
 }
 
 /// Print the coded error text of `error` to stderr.
@@ -484,7 +492,7 @@ fn report_failure<'py>(
     report_failure_cause(FailureCause {
         error_type: effective.get_type().name()?.to_string(),
         error_code: code.extract()?,
-        message: with_notes(message.extract()?, &effective)?,
+        message: with_notes(message.extract()?, &effective),
         help: help.extract()?,
     });
     if effective.is_instance(&error_class(py, ErrorId::QueryDiffOutcome)?)? {
@@ -1100,7 +1108,7 @@ fn execute_parsed_invocation<'py>(
         };
         if let Some((what, error)) = failed {
             write_stderr(py, &format!("{what}: {}\n", failure_reason(error)))?;
-            let reason: String = with_notes(failure_reason(error), error.value(py))?;
+            let reason: String = with_notes(failure_reason(error), error.value(py));
             worker.refuse(&format!("{what}: {}", redact_error_text(&reason)))?;
         } else if let Some(cause) = cause.filter(|_| exit_status.is_some_and(|code| code != 0)) {
             worker.command_failed(&cause.message, cause.help.as_deref())?;

@@ -36,6 +36,8 @@ class StuckAssetDeadlineE2ETestCase:
     description: str
     concurrency: int
     expected_error_code: str
+    failing_post_run: str
+    hook_files: tuple[tuple[str, str], ...]
 
 
 @dataclass(frozen=True)

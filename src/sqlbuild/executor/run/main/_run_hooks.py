@@ -102,7 +102,7 @@ def execute_run_hooks(
 def _register_connection_functions(
     *, plan: PlanOutput, adapter: BaseAdapter, connection: Any
 ) -> None:
-    """Register the build's Python functions where the adapter keeps them per connection."""
+    """Register the build's Python functions per connection; one that fails is only skipped."""
 
     if adapter.persists_python_functions():
         return
@@ -114,8 +114,8 @@ def _register_connection_functions(
             adapter=adapter, connection=connection, function_entry=entry
         )
         if result.status != ExecutionStatus.SUCCESS:
-            raise ExecutorInputError(
-                f"couldn't register the Python function {entry.name}: {result.error_message}"
+            logging.getLogger(__name__).warning(
+                "Run hooks can't call the Python function %s: %s", entry.name, result.error_message
             )
 
 

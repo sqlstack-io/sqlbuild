@@ -54,6 +54,17 @@ def record_bound(ctx):
 """
 
 
+_ODD_NAME_HOOK: str = """\
+from sqlbuild.hooks import hook
+
+
+@hook
+def fail_on_odd_name(ctx):
+    \"\"\"Fail with a file name that was not valid UTF-8, as os.listdir returns it.\"\"\"
+    raise RuntimeError("couldn't export to orders_\\udcff.csv")
+"""
+
+
 _SLOW_POST_RUN_HOOK: str = """\
 import time
 
@@ -185,10 +196,25 @@ max_models = 2
     "test_case",
     [
         StuckAssetDeadlineE2ETestCase(
-            description="one node at a time", concurrency=1, expected_error_code="C414"
+            description="one node at a time",
+            concurrency=1,
+            expected_error_code="C414",
+            failing_post_run='inline_sql("SELECT * FROM missing_relation")',
+            hook_files=(),
         ),
         StuckAssetDeadlineE2ETestCase(
-            description="two nodes at once", concurrency=2, expected_error_code="C414"
+            description="two nodes at once",
+            concurrency=2,
+            expected_error_code="C414",
+            failing_post_run='inline_sql("SELECT * FROM missing_relation")',
+            hook_files=(),
+        ),
+        StuckAssetDeadlineE2ETestCase(
+            description="post_run error text that is not valid UTF-8",
+            concurrency=1,
+            expected_error_code="C414",
+            failing_post_run='python("fail_on_odd_name")',
+            hook_files=(("sql/hooks/python/fail_on_odd_name.py", _ODD_NAME_HOOK),),
         ),
     ],
     ids=lambda case: case.description,
@@ -223,12 +249,13 @@ pre_run = [
 post_run = [
   'inline_sql("INSERT INTO hook_log VALUES (__run_failed())")',
   'python("record_bound")',
-  'inline_sql("SELECT * FROM missing_relation")',
+  '{test_case.failing_post_run}',
 ]
 """.strip(),
             "sql/models/orders.sql": "MODEL (description 'Orders.', materialized table);\n\nSELECT 1 AS id\n",
             "python/nodes/assets/export_orders/asset.py": _STUCK_EXPORT,
             "sql/hooks/python/record_bound.py": _RECORD_BOUND_HOOK,
+            **dict(test_case.hook_files),
         },
     )
 
