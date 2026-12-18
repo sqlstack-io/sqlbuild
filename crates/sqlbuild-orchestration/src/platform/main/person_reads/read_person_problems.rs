@@ -9,8 +9,8 @@ use crate::credentials::models::{Action, DefaultRole};
 use crate::platform::_helpers::health::problems::{late_ticks, scan_problems};
 use crate::platform::models::PlatformProblems;
 use crate::runs::models::RunLogRetention;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// Access is checked per target before that target's late ticks are read, so one target cannot crowd out another.
 pub async fn read_person_problems(

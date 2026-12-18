@@ -7,8 +7,8 @@ use crate::authorization::_helpers::person_grants::{
     GrantDecision, decide_grant, person_role_rows,
 };
 use crate::credentials::models::{DefaultRole, PermissionScope};
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// Each scope's granting role, or its audited and shown refusal; `None` overall for an inactive person.
 pub(crate) async fn decide_person_grants(

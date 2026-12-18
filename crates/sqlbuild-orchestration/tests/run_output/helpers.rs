@@ -21,8 +21,8 @@ use crate::runs::models::RunClaim;
 use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::models::ControlStore;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::models::ControlStore;
 
 /// A migrated store's location and a claimed run that selects `orders`.
 pub(crate) async fn claimed_run(store: &ControlStore) -> (Uuid, RunClaim) {
@@ -246,7 +246,7 @@ pub(crate) async fn batch_statements(
             "error: one row was rejected\n",
         ),
     );
-    let (stored, statements) = crate::store::_helpers::statement_count::STATEMENTS
+    let (stored, statements) = dagnet_store::store::testing::STATEMENTS
         .scope(std::cell::Cell::new(0), async {
             let stored = crate::run_output::main::publish_output_batch::publish_output_batch(
                 store,
@@ -257,29 +257,31 @@ pub(crate) async fn batch_statements(
             .await;
             (
                 stored,
-                crate::store::_helpers::statement_count::STATEMENTS.with(std::cell::Cell::get),
+                dagnet_store::store::testing::STATEMENTS.with(std::cell::Cell::get),
             )
         })
         .await;
     stored.expect("batch");
     let read = |sql: &'static str| async move {
-        let transaction =
-            crate::store::main::begin::begin(store, crate::store::models::TransactionMode::Read)
-                .await
-                .expect("begin");
-        let (transaction, rows) = crate::store::main::query::query(
+        let transaction = dagnet_store::store::main::begin::begin(
+            store,
+            dagnet_store::store::models::TransactionMode::Read,
+        )
+        .await
+        .expect("begin");
+        let (transaction, rows) = dagnet_store::store::main::query::query(
             transaction,
             sql,
-            vec![crate::store::models::Parameter::Id(run_id)],
+            vec![dagnet_store::store::models::Parameter::Id(run_id)],
         )
         .await
         .expect("read");
-        crate::store::main::commit::commit(transaction)
+        dagnet_store::store::main::commit::commit(transaction)
             .await
             .expect("commit");
         rows
     };
-    let numbers = |rows: Vec<crate::store::types::Row>, column: &str| -> Vec<i64> {
+    let numbers = |rows: Vec<dagnet_store::store::types::Row>, column: &str| -> Vec<i64> {
         rows.iter().filter_map(|row| row[column].as_i64()).collect()
     };
     let lines = numbers(

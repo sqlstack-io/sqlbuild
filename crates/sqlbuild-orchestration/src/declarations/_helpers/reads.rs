@@ -12,10 +12,10 @@ use crate::declarations::models::{
     TriggerRecord,
 };
 use crate::scheduler::models::TickRecord;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::main::query_records::query_records;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::main::query_records::query_records;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 pub(crate) async fn triggers_in(
     transaction: ControlTransaction,

@@ -7,13 +7,14 @@ use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use crate::snapshots::main::reads::read_snapshot_keys::read_snapshot_keys;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
 use crate::warehouse_metadata::_helpers::catalog_nodes::{
     neighbourhood, node_columns, published_edges, touched_definitions, touched_nodes,
 };
 use crate::warehouse_metadata::models::ColumnLineageRead;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 /// Columns and edges only, never SQL or expressions, which need view.sql.
 pub async fn read_person_column_lineage(

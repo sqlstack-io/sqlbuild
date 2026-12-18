@@ -26,9 +26,10 @@ use crate::credentials::main::{
 use crate::credentials::models::{
     AuditContext, AuthenticationAttempt, PasswordAuthority, PasswordLogin, SessionIdentity,
 };
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 /// Session-authenticated person routes, plus routes acting on the caller's own session.
 pub(crate) fn protected(store: &ControlStore) -> Router<ControlStore> {

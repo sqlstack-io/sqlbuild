@@ -4,6 +4,8 @@ use serde_json::json;
 
 use uuid::Uuid;
 
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::_helpers::requests::past_runs::read_past_runs;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
@@ -15,12 +17,10 @@ use crate::runs::tests::test_types::{
 };
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::models::TransactionMode;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::TransactionMode;
 
 const FIRST: u128 = 0x01a1_d3b9_0000_7000_8000_0000_0000_0001;
 const SECOND: u128 = 0x01a1_d3b9_0000_7000_8000_0000_0000_0002;

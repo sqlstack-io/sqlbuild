@@ -4,10 +4,10 @@ use uuid::Uuid;
 
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::snapshots::main::reads::listing_read::listing_read;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
 use crate::warehouse_metadata::_helpers::catalog::read_catalog_page;
 use crate::warehouse_metadata::models::{CatalogPage, CatalogQuery};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 pub async fn read_person_catalog(
     store: &ControlStore,

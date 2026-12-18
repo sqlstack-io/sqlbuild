@@ -18,9 +18,9 @@ use crate::health::main::record_server_requests::record_server_requests;
 use crate::health::models::ServerHealth;
 use crate::node_states::main::start_node_states::start_node_states;
 use crate::runs::types::RunHandoff;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 pub async fn serve_api(
     store: ControlStore,

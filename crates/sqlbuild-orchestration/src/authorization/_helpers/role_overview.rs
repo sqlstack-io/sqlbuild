@@ -9,9 +9,10 @@ use crate::authorization::_helpers::person_grants::builtin_actions;
 use crate::authorization::models::{CurrentSnapshotId, RoleFacts, RoleHolderCount};
 use crate::credentials::models::{BuiltinRole, RoleGrant, RoleOverview, RoleOverviewGrant};
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
-use crate::store::errors::ControlError;
-use crate::store::main::{decode_row::decode_row, query::query};
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 const BUILTIN: [(BuiltinRole, &str); 4] = [
     (BuiltinRole::Viewer, "viewer"),

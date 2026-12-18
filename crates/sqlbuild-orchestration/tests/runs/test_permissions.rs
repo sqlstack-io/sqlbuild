@@ -7,6 +7,8 @@ use crate::authorization::main::{
     people::bootstrap_user::bootstrap_user, roles::assign_builtin_role::assign_builtin_role,
     roles::change_administrator::change_administrator,
 };
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::main::{
     identities::create_principal::create_principal, sessions::login_password::login_password,
     sessions::set_password::set_password,
@@ -31,10 +33,8 @@ use crate::runs::tests::test_types::{ExactKeyPlanner, PersonRunPermissionTestCas
 use crate::runs::types::RunsListing;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::errors::ControlError;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::errors::ControlError;
 
 #[test]
 fn given_scoped_person_roles_when_jobs_request_sensitive_settings_then_only_administrators_can_rewrite_history()

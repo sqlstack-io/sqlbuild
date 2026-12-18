@@ -11,10 +11,10 @@ use crate::sensors::constants::{RECENT_EVENT_PAGES, TIMESTAMP_VALUE_KIND};
 use crate::sensors::models::{EventScope, NextEvent, SensorCondition, SensorCursor, SensorEvent};
 use crate::sensors::types::SourcePage;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
 use crate::warehouse_metadata::models::WarehouseFreshnessRecord;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// The oldest source event on the cursor's page the sensor has not handled, or the next page to read.
 pub(crate) async fn next_source_event(

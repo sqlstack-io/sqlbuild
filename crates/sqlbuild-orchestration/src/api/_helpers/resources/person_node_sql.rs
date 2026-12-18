@@ -9,7 +9,7 @@ use crate::credentials::models::AuditContext;
 use crate::credentials::models::AuthenticatedPerson;
 use crate::snapshots::main::reads::read_person_node_sql::read_person_node_sql;
 use crate::snapshots::models::NodeSql;
-use crate::store::models::ControlStore;
+use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/sql", operation_id = "readPersonNodeSql",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("node_key" = String, Path)),

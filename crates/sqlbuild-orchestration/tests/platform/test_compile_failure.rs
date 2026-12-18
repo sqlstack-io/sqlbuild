@@ -1,5 +1,7 @@
 use uuid::Uuid;
 
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::main::locations::create_location::create_location;
 use crate::credentials::models::AuditContext;
 use crate::platform::main::health::report_location_health::report_location_health;
@@ -7,8 +9,6 @@ use crate::platform::models::{
     LocationHealth, LocationHealthReport, LocationRuleFailure, LocationRuleFinding,
 };
 use crate::platform::tests::test_types::CompileFailureTestCase;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]

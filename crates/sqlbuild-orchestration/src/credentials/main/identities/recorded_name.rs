@@ -2,9 +2,9 @@
 
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::main::read_records::read_records;
-use crate::store::models::{ControlStore, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::read_records::read_records;
+use dagnet_store::store::models::{ControlStore, Parameter};
 
 /// The name of the location or principal `id` identifies, or `None` when neither does.
 pub async fn recorded_name(store: &ControlStore, id: Uuid) -> Result<Option<String>, ControlError> {

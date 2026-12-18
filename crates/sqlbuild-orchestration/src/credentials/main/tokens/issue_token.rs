@@ -4,9 +4,9 @@ use chrono::{DateTime, Utc};
 
 use crate::credentials::_helpers::tokens::issue;
 use crate::credentials::models::{AuditContext, CredentialScope, IssuedToken};
-use crate::store::errors::ControlError;
-use crate::store::main::write::write;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::write::write;
+use dagnet_store::store::models::ControlStore;
 
 /// The caller authorizes token management before entering this storage operation.
 pub async fn issue_token(

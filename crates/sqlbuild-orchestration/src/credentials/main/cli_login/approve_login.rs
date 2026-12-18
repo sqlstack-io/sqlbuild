@@ -7,9 +7,11 @@ use uuid::Uuid;
 use crate::credentials::_helpers::secrets::bearer_id;
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{AuditContext, AuthenticatedPerson};
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 pub(crate) async fn approve_login(
     store: &ControlStore,

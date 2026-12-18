@@ -23,7 +23,7 @@ use crate::platform::constants::{
     SENSOR_EVALUATION_RETENTION_DAYS,
 };
 use crate::platform::main::installation::read_installation::read_installation;
-use crate::store::models::ControlStore;
+use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(post, path = "/api/admin/people/{principal_id}", operation_id = "changeAdministrator",
     params(("principal_id" = Uuid, Path), ("x-sqb-csrf" = String, Header, description = "Session CSRF token")),

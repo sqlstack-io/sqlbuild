@@ -3,8 +3,8 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::store::models::ChangeKey;
-use crate::store::types::AfterCommit;
+use dagnet_store::store::models::ChangeKey;
+use dagnet_store::store::types::AfterCommit;
 
 /// Transaction-local invalidations, not another durable lifecycle or event log.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]

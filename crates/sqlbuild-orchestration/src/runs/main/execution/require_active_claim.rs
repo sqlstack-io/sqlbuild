@@ -3,8 +3,8 @@
 use uuid::Uuid;
 
 use crate::runs::_helpers::lifecycle::output::claim_envelope;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// An error unless `claim_id` is `run_id`'s active claim.
 pub(crate) async fn require_active_claim(

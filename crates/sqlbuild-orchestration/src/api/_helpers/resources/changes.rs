@@ -32,10 +32,11 @@ use crate::credentials::models::{
 use crate::health::main::control_outage::control_outage;
 use crate::node_states::main::watch_node_states::watch_node_states;
 use crate::node_states::models::NodeStateCache;
-use crate::store::errors::ControlError;
-use crate::store::main::listen_changes::listen_changes;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::listen_changes::listen_changes;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 #[utoipa::path(get, path = "/api/locations/{location_id}/targets/{target}/changes",
     params(("location_id" = Uuid, Path), ("target" = String, Path)),

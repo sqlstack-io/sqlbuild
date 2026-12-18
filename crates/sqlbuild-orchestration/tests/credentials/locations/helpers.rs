@@ -1,8 +1,8 @@
 //! Shared location fixtures use the same audited identity operation as operator bootstrap.
 
 use crate::credentials::models::AuditContext;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 use uuid::Uuid;
 
 pub(crate) async fn create_location(

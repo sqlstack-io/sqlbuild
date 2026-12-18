@@ -5,6 +5,8 @@ use serde_json::{Value, json};
 
 use uuid::Uuid;
 
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::_helpers::health::problems::location_problems;
 use crate::platform::_helpers::maintenance::retention::prune_run_logs;
@@ -16,13 +18,11 @@ use crate::runs::tests::helpers::{
 };
 use crate::runs::tests::test_types::{RunLogCostTestCase, RunLogRetentionTestCase};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{Parameter, TransactionMode};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{Parameter, TransactionMode};
 
 #[test]
 fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go_and_runs_stay() {

@@ -16,7 +16,7 @@ use crate::credentials::models::{
     ServiceAccountAuthority, ServiceAccountRole, ServiceAccountState, ServiceAccountSummary,
     ServiceKeyRotation,
 };
-use crate::store::models::ControlStore;
+use dagnet_store::store::models::ControlStore;
 
 type Caller = (Extension<AuditContext>, Extension<AuthenticatedPerson>);
 

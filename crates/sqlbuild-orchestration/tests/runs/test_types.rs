@@ -11,8 +11,8 @@ use crate::runs::models::{
     RunWindow,
 };
 
-pub(crate) use crate::store::tests::fault_types::TransactionFault;
-use crate::store::tests::store_test_types::Backend;
+pub(crate) use crate::control_store::tests::fault_types::TransactionFault;
+use crate::control_store::tests::store_test_types::Backend;
 
 pub(crate) struct PersonRunPermissionTestCase {
     pub(crate) description: &'static str,
@@ -1781,7 +1781,7 @@ pub(crate) struct GroupFilterTestCase {
 /// A filtered run of the four-job group on one store, and the jobs each round of it claims.
 pub(crate) struct GroupFilterOrderTestCase {
     pub(crate) description: &'static str,
-    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
     pub(crate) select: &'static [&'static str],
     /// The jobs each round claims together, in order.
     pub(crate) expected_rounds: &'static [&'static [&'static str]],
@@ -1791,7 +1791,7 @@ pub(crate) struct GroupFilterOrderTestCase {
 /// The four-job group failing at job_b on one store, then its failures rerun as a filter of the group.
 pub(crate) struct GroupFailuresRerunTestCase {
     pub(crate) description: &'static str,
-    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
     /// The jobs each round of the full run claims, job_b failing.
     pub(crate) expected_failed_rounds: &'static [&'static [&'static str]],
     /// Each member of the rerun, with the nodes it runs.
@@ -1808,7 +1808,7 @@ pub(crate) struct GroupFailuresRerunTestCase {
 /// A rerun of a run that failed only a singular audit, as a run of the group filtered to what didn't succeed, on one store.
 pub(crate) struct GroupAuditRerunTestCase {
     pub(crate) description: &'static str,
-    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
     /// The job or group the source run runs, and its member that fails the audit.
     pub(crate) source: (&'static str, &'static str),
     /// How that member's nodes end, and the model the audit failed attached to, if any.
@@ -1824,7 +1824,7 @@ pub(crate) struct GroupAuditRerunTestCase {
 /// A group run whose filter names a past run of the group, on one store: linked as its rerun only when that run ended and holds every node of the new one.
 pub(crate) struct GroupRerunLinkTestCase {
     pub(crate) description: &'static str,
-    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
     /// The source run's own filter.
     pub(crate) source_select: &'static [&'static str],
     /// Whether the source run runs to its end before the new run is requested.

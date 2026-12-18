@@ -5,6 +5,8 @@ use std::collections::BTreeSet;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::declarations::main::list_triggers::list_triggers;
 use crate::runs::main::listings::list_runs::list_runs;
@@ -15,13 +17,11 @@ use crate::sensors::tests::helpers::{
 };
 use crate::sensors::tests::test_types::CheckEventTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{Parameter, TransactionMode};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{Parameter, TransactionMode};
 
 #[test]
 fn given_a_successful_run_with_a_failed_check_and_a_warned_audit_when_a_check_sensor_watches_them_then_each_matching_outcome_is_one_event()

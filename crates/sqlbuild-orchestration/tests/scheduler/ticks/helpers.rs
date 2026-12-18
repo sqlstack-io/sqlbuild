@@ -15,25 +15,27 @@ use crate::scheduler::main::run_scheduler::run_scheduler;
 use crate::scheduler::models::{SchedulerLease, SchedulerState, TickOutcome, TickRecord};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
+use crate::control_store::tests::lease_helpers::expire_lease;
+use crate::control_store::tests::replica_helpers::second_store;
+use crate::control_store::tests::store_helpers::{close_store, close_test_store, open_test_store};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::scheduler::tests::contracts::ticks::test_types::{
     ClockCycleStep, CycleRecorder, FaultAnomalies, FaultStep, RecordedCycle, TransactionFault,
 };
-use crate::store::_helpers::test_hooks::set_database_clock;
-use crate::store::tests::fault_helpers::{install_fault, remove_fault};
-use crate::store::tests::lease_helpers::expire_lease;
-use crate::store::tests::replica_helpers::second_store;
-use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_recall::tests::helpers::read_recall_events;
+use dagnet_store::store::testing::set_database_clock;
 
 /// More than one due-trigger page of requesting triggers keeps every crash point reachable.
 const FAULT_TRIGGERS: usize = 400;
@@ -92,7 +94,8 @@ pub(crate) fn snapshot(location_id: Uuid) -> SnapshotInput {
 
 async fn trigger_audit_rows(store: &ControlStore) -> Vec<(String, String, String, String, String)> {
     let sql = "SELECT CAST(event_id AS TEXT), actor, granting_role, CAST(before_json AS TEXT), CAST(after_json AS TEXT) FROM sqb_security_audit WHERE action='trigger.changed'";
-    let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = store else {
+    let ControlStore::Postgres(dagnet_store::store::models::PostgresStore { pool, .. }) = store
+    else {
         let ControlStore::Sqlite(path) = store else {
             unreachable!()
         };

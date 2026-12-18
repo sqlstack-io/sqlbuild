@@ -1,9 +1,9 @@
 //! Service credentials stop being valid with their live location or run claim.
 
 use crate::credentials::models::CredentialScope;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Bound values in location/run column order for the credential insert.
 pub(crate) fn scope_parameters(scope: CredentialScope) -> Vec<Parameter> {

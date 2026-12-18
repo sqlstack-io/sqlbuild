@@ -1,12 +1,15 @@
 use uuid::Uuid;
 
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 pub(crate) async fn location_state(store: &ControlStore) -> (i64, i64) {
     let sql = "SELECT (SELECT COUNT(*) FROM sqb_locations), \
                (SELECT COUNT(*) FROM sqb_security_audit WHERE action='location.created')";
-    let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = store else {
+    let ControlStore::Postgres(dagnet_store::store::models::PostgresStore { pool, .. }) = store
+    else {
         let ControlStore::Sqlite(path) = store else {
             unreachable!()
         };
@@ -22,7 +25,8 @@ pub(crate) async fn location_state(store: &ControlStore) -> (i64, i64) {
 }
 
 pub(crate) async fn stored_hashes(store: &ControlStore) -> Vec<String> {
-    let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = store else {
+    let ControlStore::Postgres(dagnet_store::store::models::PostgresStore { pool, .. }) = store
+    else {
         let ControlStore::Sqlite(path) = store else {
             unreachable!()
         };
@@ -44,7 +48,7 @@ pub(crate) async fn stored_hashes(store: &ControlStore) -> Vec<String> {
 /// Committed security facts; every authority change writes exactly one in its own transaction.
 pub(crate) async fn security_event_count(
     store: &ControlStore,
-) -> Result<u64, crate::store::errors::ControlError> {
+) -> Result<u64, dagnet_store::store::errors::ControlError> {
     let (transaction, rows) = query(
         begin(store, TransactionMode::Read).await?,
         "SELECT COUNT(*) AS revision FROM sqb_security_audit",
@@ -56,7 +60,9 @@ pub(crate) async fn security_event_count(
         .and_then(|row| row.get("revision"))
         .and_then(serde_json::Value::as_u64)
         .ok_or_else(|| {
-            crate::store::errors::ControlError::Schema("security event count is invalid".into())
+            dagnet_store::store::errors::ControlError::Schema(
+                "security event count is invalid".into(),
+            )
         })
 }
 

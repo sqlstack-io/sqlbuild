@@ -9,7 +9,7 @@ use crate::declarations::main::group_dependencies::group_dependencies;
 use crate::declarations::models::JobDefinition;
 use crate::declarations::tests::test_types::Pairs;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 pub(crate) fn map(pairs: Pairs) -> BTreeMap<String, BTreeSet<String>> {
     pairs

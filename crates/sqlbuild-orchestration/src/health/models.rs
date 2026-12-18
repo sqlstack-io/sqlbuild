@@ -7,8 +7,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::store::models::ControlStore;
-use crate::store_notes::models::StoreRequest;
+use dagnet_store::store::models::ControlStore;
+use dagnet_store::store_notes::models::StoreRequest;
 
 /// Which kind of control database failure an error is; the sentence people read follows from it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -585,9 +585,9 @@ pub struct ServerRequestRetention {
 }
 
 impl ServerRequestRetention {
-    pub fn days(days: u16) -> Result<Self, crate::store::errors::ControlError> {
+    pub fn days(days: u16) -> Result<Self, dagnet_store::store::errors::ControlError> {
         if days == 0 {
-            return Err(crate::store::errors::ControlError::Invalid(
+            return Err(dagnet_store::store::errors::ControlError::Invalid(
                 "[retention] server_request_days must be between 1 and 65535".into(),
             ));
         }

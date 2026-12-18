@@ -6,8 +6,8 @@ use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::runs::_helpers::groups::root_failures::root_failures;
 use crate::runs::_helpers::lifecycle::person_run_read::person_run_read;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// `None` when the run is not in this location and target; empty for a run with no failed member. Authorization runs first either way.
 pub async fn list_person_root_failures(

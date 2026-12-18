@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::declarations::models::{Definitions, JobDefinition, JobGroupDefinition};
 use crate::snapshots::models::SnapshotInput;
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 fn document<T: DeserializeOwned>(
     documents: &BTreeMap<String, Value>,

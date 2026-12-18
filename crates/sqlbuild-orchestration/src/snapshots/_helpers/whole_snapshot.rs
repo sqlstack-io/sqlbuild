@@ -15,9 +15,11 @@ use crate::snapshots::constants::{
 };
 use crate::snapshots::models::{DecodedSnapshot, SnapshotNode, SnapshotNodeCache};
 use crate::snapshots::types::SnapshotNodes;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// Every store's decoded snapshots; snapshot IDs are unique, so stores never share an entry.
 pub(crate) static SNAPSHOT_NODES: SnapshotNodeCache = SnapshotNodeCache::new();
@@ -67,8 +69,8 @@ pub(crate) async fn cached_nodes(
         .get_or_try_init(|| async move {
             let read = read_budgeted(cache, store, snapshot_id);
             #[cfg(test)]
-            let read = crate::store::_helpers::statement_count::STATEMENTS
-                .scope(std::cell::Cell::new(0), read);
+            let read =
+                dagnet_store::store::testing::STATEMENTS.scope(std::cell::Cell::new(0), read);
             let (nodes, bytes) = read.await?;
             *decoding = Some(bytes);
             Ok::<_, ControlError>(Arc::new(nodes))
@@ -239,7 +241,7 @@ async fn node_page(
     store: &ControlStore,
     snapshot_id: Uuid,
     after: Option<&str>,
-) -> Result<Vec<crate::store::types::Row>, ControlError> {
+) -> Result<Vec<dagnet_store::store::types::Row>, ControlError> {
     let transaction = begin(store, TransactionMode::Read).await?;
     let mut parameters = vec![Parameter::Id(snapshot_id)];
     let cursor = match after {

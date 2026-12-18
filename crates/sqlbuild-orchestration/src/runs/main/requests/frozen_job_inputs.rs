@@ -8,8 +8,8 @@ use crate::declarations::models::JobDefinition;
 use crate::runs::models::{FrozenJobInputs, RunCommand};
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::snapshots::main::write_sets::target_write_set::target_write_set;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// A build job's settings and writers; a clone job's command flags and selected writers; a janitor job's flags and every writer of its target.
 pub(crate) async fn frozen_job_inputs(

@@ -25,12 +25,12 @@ use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::snapshots::main::write_sets::needed_functions::needed_functions;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
-use crate::store::types::Row;
 use crate::store_recall::main::append_control_event::append_control_event;
 use crate::store_recall::models::ControlEvent;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::types::Row;
 
 /// The request `request` starts with: a member of a group whose version policy is `newest` moves to the newest published version, from the location's current snapshot down to its own, that can still serve it, and keeps the inputs it reads that are stale. On its group run it records each newer version it passed over and, when it starts on a newer version than the group, that it does. Every other run starts as queued.
 pub(crate) async fn member_on_newest(

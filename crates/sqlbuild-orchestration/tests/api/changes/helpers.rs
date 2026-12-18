@@ -6,8 +6,10 @@ use std::time::Duration;
 use uuid::Uuid;
 
 use crate::api::tests::test_types::{ResetProxy, SilencingProxy, SseConnection, TestApi};
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 pub(crate) async fn connect(
     client: &reqwest::Client,
@@ -160,7 +162,8 @@ pub(crate) async fn audit_events(store: &ControlStore) -> i64 {
 }
 
 async fn execute_fault_sql(store: &ControlStore, (sqlite, postgres): (&str, &str)) {
-    let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = store else {
+    let ControlStore::Postgres(dagnet_store::store::models::PostgresStore { pool, .. }) = store
+    else {
         let ControlStore::Sqlite(path) = store else {
             unreachable!()
         };
@@ -178,7 +181,8 @@ async fn execute_fault_sql(store: &ControlStore, (sqlite, postgres): (&str, &str
 
 /// TCP RST, unlike a PostgreSQL termination message, exercises SQLx's unhandled reset error.
 pub(crate) async fn reset_proxy(store: &ControlStore) -> ResetProxy {
-    let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = store else {
+    let ControlStore::Postgres(dagnet_store::store::models::PostgresStore { pool, .. }) = store
+    else {
         panic!("PostgreSQL fixture")
     };
     let options = pool.connect_options().as_ref().clone();
@@ -213,7 +217,7 @@ pub(crate) async fn reset_proxy(store: &ControlStore) -> ResetProxy {
         }
         panic!("database proxy exhausted bounded connection events");
     });
-    let store = ControlStore::Postgres(crate::store::models::PostgresStore {
+    let store = ControlStore::Postgres(dagnet_store::store::models::PostgresStore {
         host: crate::changes::constants::SQLBUILD_STORE_HOST,
         pool: sqlx_postgres::PgPoolOptions::new()
             .max_connections(10)
@@ -236,7 +240,8 @@ pub(crate) async fn reset_proxy(store: &ControlStore) -> ResetProxy {
 
 /// A pool to `store`'s PostgreSQL through a proxy whose flows go silent, without closing, once `silence` is set.
 pub(crate) async fn silencing_proxy(store: &ControlStore) -> SilencingProxy {
-    let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = store else {
+    let ControlStore::Postgres(dagnet_store::store::models::PostgresStore { pool, .. }) = store
+    else {
         panic!("PostgreSQL fixture")
     };
     let options = pool.connect_options().as_ref().clone();
@@ -283,7 +288,8 @@ pub(crate) async fn silencing_proxy(store: &ControlStore) -> SilencingProxy {
 
 /// Sends `payload` on `store`'s change channel, as a commit does.
 pub(crate) async fn notify_change(store: &ControlStore, payload: &str) {
-    let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = store else {
+    let ControlStore::Postgres(dagnet_store::store::models::PostgresStore { pool, .. }) = store
+    else {
         panic!("PostgreSQL fixture")
     };
     sqlx_core::query::query("SELECT pg_notify('sqb_changes_' || md5(current_schema()), $1)")

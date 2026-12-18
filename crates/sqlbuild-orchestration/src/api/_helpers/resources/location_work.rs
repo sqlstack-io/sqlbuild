@@ -19,8 +19,8 @@ use crate::platform::models::{
     LocationWorkClaim, LocationWorkPoll, LocationWorkProgress, LocationWorkRecord,
     LocationWorkResult,
 };
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/work/poll",
     params(("location_id" = Uuid, Path)), request_body = LocationWorkPoll,

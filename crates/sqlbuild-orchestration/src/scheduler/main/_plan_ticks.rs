@@ -7,7 +7,7 @@ use crate::scheduler::_helpers::expansion::{latest_occurrence, missed_times};
 use crate::scheduler::_helpers::ticks::action;
 use crate::scheduler::main::next_schedule_time::next_schedule_time;
 use crate::scheduler::models::{TickAction, TickPlan, TickState};
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// Only the latest missed occurrence ticks, recording the earlier ones it folds in; a waiting unclaimed run covers it, and an active run skips it unless earlier occurrences were missed.
 pub(in crate::scheduler) fn plan_ticks(

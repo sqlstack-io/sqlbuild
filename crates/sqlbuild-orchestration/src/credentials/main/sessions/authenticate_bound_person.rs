@@ -8,10 +8,10 @@ use uuid::Uuid;
 use crate::credentials::_helpers::browser_sessions::issue_live_session;
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{AuditContext, IssuedSession};
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::main::write::write;
-use crate::store::models::{ControlStore, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::main::write::write;
+use dagnet_store::store::models::{ControlStore, Parameter};
 
 pub(crate) async fn authenticate_bound_person(
     store: &ControlStore,

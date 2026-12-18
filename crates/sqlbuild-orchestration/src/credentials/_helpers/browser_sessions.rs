@@ -9,9 +9,9 @@ use crate::credentials::_helpers::secrets::new_bearer;
 use crate::credentials::constants::PASSWORD_SESSION_SECONDS;
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{AuditContext, IssuedSession, SessionIdentity};
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// A live person gets a session; a password sign-in also needs its password version to be current.
 pub(crate) async fn issue_live_session(

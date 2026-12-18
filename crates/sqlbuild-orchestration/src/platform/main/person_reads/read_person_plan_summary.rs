@@ -10,8 +10,8 @@ use crate::platform::main::person_reads::read_person_plan::read_person_plan;
 use crate::platform::models::{
     LocationWork, LocationWorkOutcome, PlanMember, PlanSummaryRead, PlanTimings,
 };
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// The requester's plan as `read_person_plan` authorizes it, with a plan document as its summary.
 pub async fn read_person_plan_summary(

@@ -72,7 +72,8 @@ pub(crate) const PLAN_PROGRESS_SILENCE_SECONDS: i64 = 30;
 /// A claimed republish fails once its location has reported no progress on it for this long.
 pub(crate) const REPUBLISH_PROGRESS_SILENCE_SECONDS: i64 = 60;
 /// How often a location reports progress on a claimed plan or republish.
-pub const WORK_PROGRESS_INTERVAL: std::time::Duration = crate::store::constants::LONG_WRITER_HOLD;
+pub const WORK_PROGRESS_INTERVAL: std::time::Duration =
+    dagnet_store::store::constants::LONG_WRITER_HOLD;
 /// The longest a single progress report may take before the location sends the next one.
 pub(crate) const WORK_PROGRESS_REQUEST_TIMEOUT: std::time::Duration =
     std::time::Duration::from_secs(4);

@@ -4,7 +4,7 @@ use crate::platform::models::{LocationHealth, PlatformEvent, PlatformEventEnvelo
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 
-use crate::store::tests::store_test_types::Backend;
+use crate::control_store::tests::store_test_types::Backend;
 
 pub(crate) struct WatchdogTestCase {
     pub(crate) description: &'static str,
@@ -119,7 +119,7 @@ pub(crate) struct LocationStateTestCase {
 /// The watchdog recording failing locations on one backend: its widest writer turn at a few failing locations and at many.
 pub(crate) struct FailingLocationPagesTestCase {
     pub(crate) description: &'static str,
-    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
     pub(crate) failing: [usize; 2],
     /// The failing-location events recorded after each scan: one per failing location.
     pub(crate) expected_events: [usize; 2],
@@ -127,7 +127,7 @@ pub(crate) struct FailingLocationPagesTestCase {
 
 pub(crate) struct FailingLocationTestCase {
     pub(crate) description: &'static str,
-    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
     pub(crate) expected_error: &'static str,
 }
 
@@ -229,14 +229,14 @@ pub(crate) struct RecallPruneTestCase {
 
 pub(crate) struct StoredSinkTestCase {
     pub(crate) description: &'static str,
-    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
     /// Each failing sink with its reason.
     pub(crate) expected_sinks: Vec<(String, String)>,
 }
 
 pub(crate) struct LocationSinkTestCase {
     pub(crate) description: &'static str,
-    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
     /// Each reported interval's accepted, dropped and failed events, oldest first.
     pub(crate) intervals: Vec<(u64, u64, u64)>,
     /// Each failing sink with its reason and run.

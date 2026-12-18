@@ -2,14 +2,14 @@
 
 use uuid::Uuid;
 
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::models::DefaultRole;
 use crate::run_output::main::read_person_output_index::read_person_output_index;
 use crate::run_output::tests::helpers::{claimed_run, reader};
 use crate::run_output::tests::test_types::NodeLogTestCase;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::models::{NodeLogLevel, RunAuthority, RunChange, RunChangeRequest};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 
 #[test]
 fn given_a_worker_reporting_ctx_log_lines_when_the_output_index_is_read_then_they_read_back_with_their_levels()

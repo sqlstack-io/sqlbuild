@@ -2,9 +2,11 @@
 
 use crate::credentials::_helpers::audit_retention::prune_audit_batch;
 use crate::credentials::models::AuditRetention;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// One full pass in storage order; returns rows deleted and rows still kept past the horizon.
 pub(crate) async fn prune_audit(

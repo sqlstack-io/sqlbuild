@@ -1,14 +1,14 @@
 //! Recall publication fixtures exercise the control store's durable append boundary.
 
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
-use crate::store::types::Row;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::main::append_recall::append_recall;
 use crate::store_recall::models::RecallAppendOutcome;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::types::Row;
 use serde_json::json;
 use sqlbuild_recall::records::main::artifact_rows::artifact_rows;
 use sqlbuild_recall::records::main::event_object_row::event_object_row;
@@ -23,9 +23,9 @@ pub(crate) const SCOPED_INVOCATIONS: [&str; 5] = [
     "worker/orders2",
 ];
 
-use crate::store::tests::replica_helpers::second_store;
-use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store};
-use crate::store::tests::store_test_types::Backend;
+use crate::control_store::tests::replica_helpers::second_store;
+use crate::control_store::tests::store_helpers::{close_store, close_test_store, open_test_store};
+use crate::control_store::tests::store_test_types::Backend;
 
 pub(crate) async fn publish_recall(
     store: &ControlStore,
@@ -329,7 +329,8 @@ pub(crate) async fn until_a_read_waits_on_a_lock(pool: &sqlx_postgres::PgPool) {
 
 /// Vacuums and analyzes Recall events as autovacuum would, so plans do not depend on whether it ran yet.
 pub(crate) async fn settle_recall_events(store: &ControlStore) {
-    let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = store else {
+    let ControlStore::Postgres(dagnet_store::store::models::PostgresStore { pool, .. }) = store
+    else {
         return;
     };
     sqlx_core::query::query("VACUUM ANALYZE recall_events")

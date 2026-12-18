@@ -2,9 +2,9 @@
 
 use crate::credentials::_helpers::browser_sessions::issue_live_session;
 use crate::credentials::models::{AuditContext, IssuedSession, VerifiedPassword};
-use crate::store::errors::ControlError;
-use crate::store::main::write::write;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::write::write;
+use dagnet_store::store::models::ControlStore;
 
 pub(crate) async fn issue_session(
     store: &ControlStore,

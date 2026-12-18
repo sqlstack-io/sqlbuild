@@ -6,11 +6,11 @@ use crate::scheduler::constants::{LEASE_TTL_SECONDS, RENEW_INTERVAL_SECONDS, SLO
 use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::models::SchedulerLease;
 use crate::scheduler::types::StoredLease;
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{ControlStore, LeaseStep, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, LeaseStep, Parameter, TransactionMode};
 
 /// Renewal preserves the epoch; only takeover allocates a new epoch. On PostgreSQL the renewal is one statement on the store's lease session, outside the pool and the writer lock, so ordinary writes holding the writer never make a healthy scheduler's lease lapse; the row lock alone orders it with a takeover, and it reads the database clock as `refresh_clock` does. A SQLite store has one writer, so a renewal there takes its turn. A renewal still waiting after `SLOW_RENEWAL` logs what it waits on, and a lost lease logs how late its renewal came.
 pub async fn renew_lease(
@@ -38,7 +38,7 @@ async fn renewed(
         std::time::Duration::from_secs(RENEW_INTERVAL_SECONDS),
     ) {
         #[cfg(test)]
-        let now: Option<DateTime<Utc>> = crate::store::_helpers::test_hooks::database_clock();
+        let now: Option<DateTime<Utc>> = dagnet_store::store::testing::database_clock();
         #[cfg(not(test))]
         let now: Option<DateTime<Utc>> = None;
         let holder = lease.holder;

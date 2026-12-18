@@ -2,10 +2,10 @@
 
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
 use crate::warehouse_history::_helpers::checks::latest_results;
 use crate::warehouse_history::models::CheckResult;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 pub(crate) async fn read_latest_checks(
     transaction: ControlTransaction,

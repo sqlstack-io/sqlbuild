@@ -14,13 +14,13 @@ use crate::store_recall::tests::helpers::read_recall_events;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::helpers::selected_nodes;
 use crate::runs::tests::helpers::snapshot;
 use crate::runs::tests::test_types::{RunLifecycleTestCase, TransactionFault};
-use crate::store::tests::fault_helpers::{install_fault, remove_fault};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 
 #[test]
 fn given_a_published_job_when_requested_and_retried_after_redeploy_then_audit_and_frozen_execution_commit_once()

@@ -6,8 +6,8 @@ use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::lost_runs::models::{LostRunBlocks, StaleClaimTimeout};
 use crate::runs::_helpers::lifecycle::person_run_read::person_run_read;
 use crate::runs::_helpers::lifecycle::takeovers::lost_run_blocks;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// The lost runs still blocking nodes the run failed with `R015`, and the nodes it still blocks if it is lost itself, with when each block clears under `limit`; `None` when the run is not in this location and target.
 pub async fn read_person_lost_run_blocks(

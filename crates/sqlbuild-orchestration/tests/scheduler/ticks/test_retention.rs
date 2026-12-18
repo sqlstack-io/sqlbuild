@@ -4,6 +4,8 @@ use chrono::{Datelike, DurationRound, TimeDelta, Utc};
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::declarations::main::{change_trigger::change_trigger, list_triggers::list_triggers};
@@ -23,8 +25,6 @@ use crate::scheduler::tests::contracts::ticks::test_types::{
     LatestCatchUpTestCase, TickRetentionTestCase,
 };
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]

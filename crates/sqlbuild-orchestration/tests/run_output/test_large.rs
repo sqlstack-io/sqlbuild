@@ -2,6 +2,8 @@
 
 use std::time::Instant;
 
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::models::DefaultRole;
 use crate::run_output::constants::BATCH_TEXT_BYTES;
 use crate::run_output::main::publish_output_batch::publish_output_batch;
@@ -13,8 +15,6 @@ use crate::run_output::tests::helpers::{
 use crate::run_output::tests::test_types::{
     OutputBatchStatementsTestCase, OutputLargeTestCase, PageStart,
 };
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 
 #[test]
 fn given_a_node_printing_a_gigabyte_when_it_is_stored_then_the_control_store_holds_only_the_index()

@@ -18,8 +18,8 @@ use crate::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::models::{SchedulerCycle, SchedulerLease};
 use crate::snapshots::models::SnapshotInput;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// A project of `nodes` models whose job group has `members` jobs, each building its own slice; member `i` waits for member `i - layer_width`, and each of its nodes reads the matching node of that member. `workers` simulated workers run them, each node taking `node_work_ms`, against PostgreSQL reached with `latency_us` microseconds of one-way network latency. With `cancel_after_ms`, a person cancels the group that long after requesting it. With `restart_after_ms`, the location's warehouse state table holds `history_builds` builds of every node, mirrored before the group starts, and the location restarts that long after the request and reconciles it, by then with some builds gone and some new.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]

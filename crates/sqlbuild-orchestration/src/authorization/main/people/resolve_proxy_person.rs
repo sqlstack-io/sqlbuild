@@ -7,8 +7,8 @@ use crate::authorization::_helpers::proxy_people::{
 };
 use crate::authorization::models::ProxyPerson;
 use crate::credentials::models::AuditContext;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// The enabled person a canonical `username` names: its binding, else its provisioned person.
 pub(crate) async fn resolve_proxy_person(

@@ -4,14 +4,14 @@ use chrono::{DurationRound, TimeDelta, Timelike, Utc};
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::declarations::main::list_triggers::list_triggers;
 use crate::scheduler::main::{_acquire_lease::acquire_lease, _evaluate_trigger::evaluate_trigger};
 use crate::scheduler::tests::contracts::ticks::helpers::{set_trigger_state, snapshot, tick_times};
 use crate::scheduler::tests::contracts::ticks::test_types::FirstTickPrecisionTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]

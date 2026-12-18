@@ -17,7 +17,7 @@ use crate::declarations::models::{
 use crate::runs::main::listings::shown_variables::shown_variables;
 use crate::runs::models::RunKind;
 use crate::snapshots::models::SnapshotNode;
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// The published job or group named `job_key` in its snapshot's declarations, with a group's members in run order.
 pub(crate) fn declared_job(

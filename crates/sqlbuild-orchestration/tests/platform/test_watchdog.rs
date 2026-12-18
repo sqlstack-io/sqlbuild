@@ -10,20 +10,22 @@ use crate::platform::main::person_reads::read_person_problems::read_person_probl
 use crate::platform::models::{LocationHealth, LocationHealthReport, PlatformEvent};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{Parameter, TransactionMode};
 use crate::store_migrations::main::migrate_store::migrate_store;
 use chrono::TimeDelta;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{Parameter, TransactionMode};
 use uuid::Uuid;
 
+use crate::control_store::tests::replica_helpers::second_store;
+use crate::control_store::tests::store_helpers::{
+    close_store, close_test_store, open_test_store, run,
+};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::tests::helpers::{retained_platform_facts, snapshot, stopped, wait_for_scans};
 use crate::platform::tests::test_types::{LocationWatchdogTestCase, Observation, WatchdogTestCase};
-use crate::store::tests::replica_helpers::second_store;
-use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 
 #[test]
 fn given_two_server_replicas_when_scheduling_is_stalled_then_health_facts_are_durable_deduplicated_and_independent_of_leadership()

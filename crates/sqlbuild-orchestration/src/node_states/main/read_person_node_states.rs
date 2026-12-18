@@ -6,7 +6,7 @@ use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::node_states::_helpers::authorized::authorized_view;
 use crate::node_states::_helpers::bodies::states_json;
 use crate::node_states::models::{CachedJson, NodeStateCache};
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 pub async fn read_person_node_states(
     cache: &NodeStateCache,

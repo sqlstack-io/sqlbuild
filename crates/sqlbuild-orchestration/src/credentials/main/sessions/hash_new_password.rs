@@ -2,7 +2,7 @@
 
 use crate::credentials::_helpers::passwords::hash_password;
 use crate::credentials::constants::{MAX_PASSWORD_BYTES, MIN_PASSWORD_CHARACTERS};
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// The hash of `password`, refused when it is shorter than the minimum or longer than the byte limit.
 pub(crate) async fn hash_new_password(password: &str) -> Result<String, ControlError> {

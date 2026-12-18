@@ -13,10 +13,10 @@ use crate::platform::models::{
     LocationHealthObservation, LocationState, StalledSync,
 };
 use crate::snapshots::main::reads::read_current_record::read_current_record;
-use crate::store::errors::ControlError;
-use crate::store::main::decode_row::decode_row;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// The fact a degraded location reports, which carries no text of its own.
 const CONNECTION_FAILED: &str = "the warehouse connection check after its last load failed";

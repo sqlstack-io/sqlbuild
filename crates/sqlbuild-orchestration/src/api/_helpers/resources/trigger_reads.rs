@@ -13,7 +13,7 @@ use crate::declarations::main::list_triggers::list_triggers;
 use crate::declarations::models::{TriggerChangeRecord, TriggerRecord};
 use crate::scheduler::main::list_ticks::list_ticks;
 use crate::scheduler::models::TickRecord;
-use crate::store::models::ControlStore;
+use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/locations/{location_id}/targets/{target}/triggers", operation_id = "list_triggers",
     params(("location_id" = Uuid, Path), ("target" = String, Path)),

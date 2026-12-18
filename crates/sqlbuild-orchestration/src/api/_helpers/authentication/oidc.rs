@@ -27,8 +27,8 @@ use crate::credentials::main::sessions::{
     claim_oidc_flow::claim_oidc_flow, create_oidc_flow::create_oidc_flow,
 };
 use crate::credentials::models::{AuditContext, AuthenticationAttempt, OidcFlowStart};
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 pub(crate) async fn router(
     store: &ControlStore,

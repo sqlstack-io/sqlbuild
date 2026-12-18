@@ -16,9 +16,9 @@ use crate::platform::constants::{
 use crate::platform::models::{
     LocationWork, LocationWorkOutcome, LocationWorkResult, StoredLocationWork,
 };
-use crate::store::errors::ControlError;
-use crate::store::main::query_records::query_records;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query_records::query_records;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Selects the columns `StoredLocationWork` reads from `sqb_location_work w`, without `stalled`.
 pub(crate) const STORED_WORK_SELECT: &str = "SELECT w.request_json, w.requested_by, w.requested_at, \

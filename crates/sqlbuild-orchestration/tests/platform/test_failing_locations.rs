@@ -4,6 +4,8 @@ use uuid::Uuid;
 
 use crate::api::tests::helpers::{turns, widest_writer_turn};
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::_helpers::location::liveness::observe_failing_locations;
@@ -17,13 +19,11 @@ use crate::platform::tests::failing_locations_helpers::{
 use crate::platform::tests::test_types::{FailingLocationPagesTestCase, FailingLocationTestCase};
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{Parameter, TransactionMode};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{Parameter, TransactionMode};
 
 #[test]
 fn given_a_location_whose_latest_load_failed_when_problems_are_read_then_it_is_a_problem_and_one_event()

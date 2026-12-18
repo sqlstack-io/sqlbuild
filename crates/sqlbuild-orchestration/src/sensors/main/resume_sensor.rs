@@ -8,8 +8,8 @@ use crate::sensors::_helpers::ticks::resume::{
 use crate::sensors::models::{
     EventScope, PausedBacklog, SensorCursor, SensorDefinition, SensorResume,
 };
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// Catch up on or skip the sensor's backlog, refusing when it has one and neither `choice` nor its `on_resume` says which; what it did, for the change's audit record, and the cursor a skip moved to.
 pub(crate) async fn resume_sensor(

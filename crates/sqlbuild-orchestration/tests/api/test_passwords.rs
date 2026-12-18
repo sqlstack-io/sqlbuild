@@ -10,18 +10,20 @@ use crate::api::models::{
 };
 use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
 use crate::api::tests::test_types::PasswordApiTestCase;
+use crate::control_store::tests::replica_helpers::second_store;
+use crate::control_store::tests::store_helpers::{
+    close_store, close_test_store, open_test_store, run,
+};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::main::{
     identities::create_principal::create_principal, sessions::set_password::set_password,
 };
 use crate::credentials::models::{AuditContext, DefaultRole, PasswordAuthority};
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::TransactionMode;
-use crate::store::tests::replica_helpers::second_store;
-use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::TransactionMode;
 
 #[test]
 fn given_password_http_sessions_when_changed_or_revoked_then_cookie_and_csrf_boundaries_hold_across_replicas()

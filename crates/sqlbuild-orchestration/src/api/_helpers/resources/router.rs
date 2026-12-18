@@ -11,7 +11,7 @@ use crate::api::_helpers::resources::{
 };
 use crate::api::constants::BODY_BYTES;
 use crate::api::models::ChangeFeed;
-use crate::store::models::ControlStore;
+use dagnet_store::store::models::ControlStore;
 
 pub(crate) fn router(store: &ControlStore, feed: ChangeFeed) -> Router<ControlStore> {
     Router::new()

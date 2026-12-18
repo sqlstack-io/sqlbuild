@@ -24,7 +24,7 @@ use crate::credentials::main::service_keys::record_service_key_use::record_servi
 use crate::credentials::models::{
     AuditContext, AuthenticatedPerson, DefaultRole, ServiceKeyCheck, ServiceKeyIdentity,
 };
-use crate::store::models::ControlStore;
+use dagnet_store::store::models::ControlStore;
 
 /// Forget refusals beyond this many keys; at worst a refusal is audited again sooner.
 const REFUSALS_KEPT: usize = 10_000;

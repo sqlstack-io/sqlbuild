@@ -1,12 +1,12 @@
 //! Direct database ownership authorizes bootstrap, not an untrusted HTTP request or supplied role.
 
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::authorization::main::people::bootstrap_user::bootstrap_user;
 use sqlbuild_orchestration::credentials::main::identities::create_principal::create_principal;
 use sqlbuild_orchestration::credentials::main::locations::create_location::create_location;
 use sqlbuild_orchestration::credentials::models::AuditContext;
 use sqlbuild_orchestration::declarations::models::TriggerChangeRequest;
-use sqlbuild_orchestration::store::errors::ControlError;
-use sqlbuild_orchestration::store::models::ControlStore;
 use uuid::Uuid;
 
 use crate::argv::models::Namespace;

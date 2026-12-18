@@ -21,7 +21,7 @@ use crate::changes::models::ChangeMessage;
 use crate::health::models::{RequestRecording, ServerHealth};
 use crate::node_states::models::NodeStateCache;
 use crate::runs::types::RunHandoff;
-use crate::store::models::ControlStore;
+use dagnet_store::store::models::ControlStore;
 
 /// Every API route over `store`, with the change feed, node states, run handoff and server facts, each request timed against the server's slow-request limit and Recall threshold, and recorded through `recorded`.
 pub(crate) fn application_router(

@@ -2,6 +2,8 @@
 
 use uuid::Uuid;
 
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::declarations::main::list_triggers::list_triggers;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
@@ -10,8 +12,6 @@ use crate::sensors::models::{SensorCursor, SensorEvaluationRequest};
 use crate::sensors::tests::helpers::{append_events, snapshot};
 use crate::sensors::tests::test_types::FunctionCursorTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]

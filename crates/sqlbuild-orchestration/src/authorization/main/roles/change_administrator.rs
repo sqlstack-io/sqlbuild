@@ -7,9 +7,9 @@ use crate::authorization::main::decisions::begin_authorized::begin_authorized;
 use crate::credentials::models::{
     Action, AdministratorChange, AuditContext, DefaultRole, PermissionScope,
 };
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
-use crate::store::models::TransactionMode;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
+use dagnet_store::store::models::TransactionMode;
 
 pub async fn change_administrator(
     store: &ControlStore,

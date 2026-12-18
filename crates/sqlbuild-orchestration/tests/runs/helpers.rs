@@ -20,12 +20,12 @@ use crate::runs::tests::test_types::{AdhocCommandTestCase, AdhocPeople};
 use crate::runs::types::RunsListing;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::{ConnectionDetails, SnapshotInput, SnapshotNode};
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use chrono::TimeDelta;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 use serde_json::{Value, json};
 use sqlbuild_recall::records::main::artifact_rows::artifact_rows;
 use sqlbuild_recall::records::main::event_object_row::event_object_row;
@@ -1136,10 +1136,10 @@ pub(crate) async fn recorded(store: &ControlStore, run_id: Uuid) -> Value {
 
 /// On a fresh `backend` store, `retries` retries of the job `orders` wait in its queue for their delay, then its schedule's first tick falls due: the rows that tick's statements returned, and whether it requested a new run rather than covering a waiting one.
 pub(crate) async fn trigger_rows_read(
-    backend: crate::store::tests::store_test_types::Backend,
+    backend: crate::control_store::tests::store_test_types::Backend,
     retries: usize,
 ) -> (usize, bool) {
-    let fixture = crate::store::tests::store_helpers::open_test_store(backend)
+    let fixture = crate::control_store::tests::store_helpers::open_test_store(backend)
         .await
         .expect("required backend");
     let store = &fixture.store;
@@ -1190,7 +1190,7 @@ pub(crate) async fn trigger_rows_read(
             .await
             .expect("elect")
             .expect("leader");
-    let (plan, rows) = crate::store::_helpers::statement_count::ROWS
+    let (plan, rows) = dagnet_store::store::testing::ROWS
         .scope(std::cell::Cell::new(0), async {
             let plan = crate::scheduler::tests::contracts::helpers::evaluate_trigger(
                 store, &lease, trigger,
@@ -1200,11 +1200,11 @@ pub(crate) async fn trigger_rows_read(
             .expect("active trigger");
             (
                 plan,
-                crate::store::_helpers::statement_count::ROWS.with(std::cell::Cell::get),
+                dagnet_store::store::testing::ROWS.with(std::cell::Cell::get),
             )
         })
         .await;
-    crate::store::tests::store_helpers::close_test_store(fixture).await;
+    crate::control_store::tests::store_helpers::close_test_store(fixture).await;
     let requested = matches!(
         plan.actions[0].decision,
         crate::scheduler::models::TickDecision::Requested { .. }
@@ -1214,8 +1214,8 @@ pub(crate) async fn trigger_rows_read(
 
 /// On a fresh SQLite store, `history` finished runs of one target, each with a worker log, ended an hour apart, whose logs are pruned to the newest 25: the VM steps of the costliest writer turn pruning them to the newest 20, and the logs it pruned.
 pub(crate) async fn log_pruning_turn_steps(history: i64) -> (u64, usize) {
-    let fixture = crate::store::tests::store_helpers::open_test_store(
-        crate::store::tests::store_test_types::Backend::Sqlite,
+    let fixture = crate::control_store::tests::store_helpers::open_test_store(
+        crate::control_store::tests::store_test_types::Backend::Sqlite,
     )
     .await
     .expect("store");
@@ -1235,12 +1235,13 @@ pub(crate) async fn log_pruning_turn_steps(history: i64) -> (u64, usize) {
     prune_run_logs(store, keep(25))
         .await
         .expect("first pruning");
-    let (pruned, (_, steps)) = crate::store::tests::store_helpers::costliest_writer_turn(async {
-        prune_run_logs(store, keep(20))
-            .await
-            .expect("second pruning")
-    })
-    .await;
-    crate::store::tests::store_helpers::close_test_store(fixture).await;
+    let (pruned, (_, steps)) =
+        crate::control_store::tests::store_helpers::costliest_writer_turn(async {
+            prune_run_logs(store, keep(20))
+                .await
+                .expect("second pruning")
+        })
+        .await;
+    crate::control_store::tests::store_helpers::close_test_store(fixture).await;
     (steps, pruned)
 }

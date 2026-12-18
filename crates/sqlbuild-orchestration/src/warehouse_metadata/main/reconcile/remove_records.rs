@@ -3,13 +3,14 @@
 use uuid::Uuid;
 
 use crate::changes::models::Change;
-use crate::store::errors::ControlError;
-use crate::store::main::{commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter};
 use crate::warehouse_metadata::_helpers::ingestion::begin_ingestion;
 use crate::warehouse_metadata::_helpers::mirror_pages::{namespace, reconciled_table};
 use crate::warehouse_metadata::constants::{RECORD_HASH_CHARS, RECORD_REMOVAL_CHUNK};
 use crate::warehouse_metadata::models::{WarehouseRecordRemoval, WarehouseSyncResponse};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter};
 
 /// Remove the request's hashes from one state table's mirror in its namespace, with every row there that still has no hash: a complete read uploads each record the server lacks, which gives its row a hash, so a row still without one is no longer in the table. A row the read's pages delivered stays, so a hash the server computed differently, as a server of another release may, never removes a row the table still holds. Each transaction deletes at most a chunk of rows, so writers never wait long.
 pub async fn remove_records(

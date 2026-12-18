@@ -18,7 +18,7 @@ use crate::runs::models::{
 };
 use crate::runs::types::CommandPlanner;
 use crate::snapshots::models::SelectionVariables;
-use crate::store::models::ControlStore;
+use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/selection",
     operation_id = "evaluateSelection",

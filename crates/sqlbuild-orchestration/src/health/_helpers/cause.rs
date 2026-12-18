@@ -6,7 +6,7 @@ use crate::health::constants::{
     CONNECTION_CLASS, NAME_LOOKUP_MESSAGES, RESTARTING_CODES, TOO_MANY_CONNECTIONS_CODE,
 };
 use crate::health::models::ControlCauseCase;
-use crate::store::constants::{
+use dagnet_store::store::constants::{
     CLOSED_BEFORE_SSL_ANSWER, IDLE_IN_TRANSACTION_CODE, LOGIN_REJECTED_CODES, QUERY_CANCELED_CODE,
 };
 

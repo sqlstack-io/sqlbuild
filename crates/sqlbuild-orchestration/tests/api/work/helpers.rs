@@ -1,9 +1,10 @@
 //! Fault injection changes only disposable test stores, never product time or lease semantics.
 
-use crate::store::models::ControlStore;
+use dagnet_store::store::models::ControlStore;
 
 pub(crate) async fn execute(store: &ControlStore, sql: &str) {
-    let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = store else {
+    let ControlStore::Postgres(dagnet_store::store::models::PostgresStore { pool, .. }) = store
+    else {
         let ControlStore::Sqlite(path) = store else {
             unreachable!("SQLite store")
         };

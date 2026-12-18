@@ -3,10 +3,10 @@
 use crate::changes::constants::SQLBUILD_STORE_HOST;
 use crate::control_store::main::open_store::open_store;
 use crate::control_store::models::ControlPool;
-use crate::store::errors::ControlError;
-use crate::store::main::available_connections::available_connections;
-use crate::store::main::open_postgres_store::open_postgres_store;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::available_connections::available_connections;
+use dagnet_store::store::main::open_postgres_store::open_postgres_store;
+use dagnet_store::store::models::ControlStore;
 
 /// Open the store at `url` with `pool`'s connections; a size the installation set must fit the connections the database leaves to the server, and a derived one is lowered to fit. A SQLite store has no pool.
 pub async fn open_server_store(url: &str, pool: ControlPool) -> Result<ControlStore, ControlError> {

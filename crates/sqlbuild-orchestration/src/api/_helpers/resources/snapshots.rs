@@ -18,7 +18,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::main::reads::current_snapshot::current_snapshot;
 use crate::snapshots::main::reads::current_snapshot_record::current_snapshot_record;
 use crate::snapshots::models::{CurrentSnapshot, SnapshotInput, SnapshotRecord};
-use crate::store::models::ControlStore;
+use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/targets/{target}/snapshots",
     params(("location_id" = Uuid, Path), ("target" = String, Path)),

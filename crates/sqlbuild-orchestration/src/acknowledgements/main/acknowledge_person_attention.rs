@@ -13,9 +13,10 @@ use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::changes::models::Change;
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{AuditContext, DefaultRole};
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 fn validate(request: &AttentionAcknowledgementRequest) -> Result<(), ControlError> {
     let key = request.key.as_str();

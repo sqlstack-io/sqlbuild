@@ -6,9 +6,10 @@ use crate::credentials::models::AuditContext;
 use crate::declarations::_helpers::operator_change::change_trigger_in;
 use crate::declarations::_helpers::trigger_scope::authorize_trigger_change;
 use crate::declarations::models::TriggerChangeRequest;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 pub async fn change_person_trigger(
     store: &ControlStore,

@@ -7,6 +7,13 @@ use uuid::Uuid;
 use crate::authorization::main::{
     people::bootstrap_user::bootstrap_user, roles::change_administrator::change_administrator,
 };
+use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
+use crate::control_store::tests::fault_types::TransactionFault;
+use crate::control_store::tests::replica_helpers::second_store;
+use crate::control_store::tests::store_helpers::{
+    close_store, close_test_store, open_test_store, run,
+};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::main::{
     identities::create_principal::create_principal, sessions::login_password::login_password,
     sessions::set_password::set_password,
@@ -16,16 +23,11 @@ use crate::credentials::models::{
 };
 use crate::credentials::tests::helpers::security_event_count;
 use crate::credentials::tests::test_types::AdministratorTestCase;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{Parameter, TransactionMode};
-use crate::store::tests::fault_helpers::{install_fault, remove_fault};
-use crate::store::tests::fault_types::TransactionFault;
-use crate::store::tests::replica_helpers::second_store;
-use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{Parameter, TransactionMode};
 
 #[test]
 fn given_installation_administrators_when_replicas_race_then_bootstrap_is_once_only_and_final_admin_survives()

@@ -3,6 +3,8 @@
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::models::DefaultRole;
 use crate::credentials::tests::role_helpers::{credentials, role_fixture};
 use crate::declarations::main::frozen_definitions::frozen_definitions;
@@ -14,13 +16,13 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::tests::helpers::{add_old_form_sensor, finish_run, triggers_document};
 use crate::sensors::tests::test_types::SensorUpgradeTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::TransactionMode;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::_helpers::migration::MIGRATIONS;
 use crate::store_migrations::_helpers::migration_run::migrate_with;
 use crate::store_migrations::_helpers::old_form_sensors::drop_old_form_sensors;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::TransactionMode;
 
 #[test]
 fn given_a_snapshot_with_an_old_form_sensor_when_the_store_upgrades_then_its_jobs_queue_retry_run_as_a_group_and_show()

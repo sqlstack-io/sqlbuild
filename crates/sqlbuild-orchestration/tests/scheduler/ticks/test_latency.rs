@@ -4,6 +4,8 @@ use std::time::Duration;
 
 use chrono::{DurationRound, TimeDelta, Utc};
 
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::scheduler::main::list_ticks::list_ticks;
 use crate::scheduler::tests::contracts::ticks::helpers::{
@@ -12,10 +14,8 @@ use crate::scheduler::tests::contracts::ticks::helpers::{
 use crate::scheduler::tests::contracts::ticks::test_types::{
     ClockCycleStep, SchedulerClockTestCase, SchedulerWakeTestCase, TickedTime,
 };
-use crate::store::_helpers::test_hooks::with_database_clock;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::testing::with_database_clock;
 
 const ON_TIME_THEN_FAILOVER: &[ClockCycleStep] = &[
     ClockCycleStep {

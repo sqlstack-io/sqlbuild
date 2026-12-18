@@ -5,6 +5,13 @@ use futures_util::future::join_all;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
+use crate::control_store::tests::fault_types::TransactionFault;
+use crate::control_store::tests::replica_helpers::second_store;
+use crate::control_store::tests::store_helpers::{
+    close_store, close_test_store, open_test_store, run,
+};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::main::{
     audit::reserve_authentication_attempt::reserve_authentication_attempt,
     identities::create_principal::create_principal,
@@ -16,16 +23,11 @@ use crate::credentials::models::{
     AuditContext, AuthenticationAttempt, PasswordAuthority, PasswordLogin, SessionAccess,
 };
 use crate::credentials::tests::test_sessions::test_types::SessionTestCase;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{Parameter, TransactionMode};
-use crate::store::tests::fault_helpers::{install_fault, remove_fault};
-use crate::store::tests::fault_types::TransactionFault;
-use crate::store::tests::replica_helpers::second_store;
-use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{Parameter, TransactionMode};
 
 #[path = "test_types.rs"]
 mod test_types;

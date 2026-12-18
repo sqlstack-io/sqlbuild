@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::decide_person_scopes::decide_person_scopes;
 use crate::credentials::models::{Action, PermissionScope};
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// Whether the person holds `action` on every one of `nodes`, decided without recording a denial.
 pub(crate) async fn holds_on_nodes(

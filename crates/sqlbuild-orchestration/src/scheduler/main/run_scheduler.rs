@@ -7,8 +7,8 @@ use crate::scheduler::_helpers::cycle_outcome::{next_cycle, report_launcher};
 use crate::scheduler::main::_scheduler_cycle::scheduler_cycle;
 use crate::scheduler::models::{SchedulerRetries, SchedulerState};
 use crate::scheduler::types::RunLauncher;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// Durable database state drives work; a transient failure or a lost lease retries the next cycle, and a failing worker launcher, or a step fenced again and again, retries with back-off while the scheduler keeps running.
 pub async fn run_scheduler(

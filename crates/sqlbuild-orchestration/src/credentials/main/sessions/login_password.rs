@@ -7,9 +7,11 @@ use crate::credentials::constants::{LOGIN_USERNAME_BYTES, MAX_PASSWORD_BYTES};
 use crate::credentials::main::audit::reserve_authentication_attempt::reserve_authentication_attempt;
 use crate::credentials::main::sessions::verify_password::verify_password;
 use crate::credentials::models::{AuditContext, AuthenticationAttempt, PasswordLogin};
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 pub async fn login_password(
     store: &ControlStore,

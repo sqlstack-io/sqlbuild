@@ -4,15 +4,18 @@ use std::collections::BTreeSet;
 
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query, write::write};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
-use crate::store::types::Row;
 use crate::warehouse_metadata::constants::{
     RANK_PRUNED_AUDIT_RESULTS_SQL, RANK_PRUNED_FINGERPRINTS_SQL, STATE_HISTORY_PRUNE_BATCH,
     STATE_HISTORY_PRUNE_RANKED,
 };
 use crate::warehouse_metadata::models::StateHistoryRetention;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::main::write::write;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::types::Row;
 
 /// Remove the builds and check results past the limit that one ranking names; returns rows deleted and whether more remain. Syncs only add newer rows, which keep a ranked row past the limit. A sync that removes a node's newer rows after the ranking leaves it as one removing them just after a whole-table prune would.
 pub(crate) async fn prune_state_history(

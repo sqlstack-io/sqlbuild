@@ -18,8 +18,10 @@ use crate::credentials::main::tokens::authenticate_token::authenticate_token;
 use crate::credentials::models::{CredentialScope, TokenIdentity};
 use crate::platform::main::health::record_release_refusal::record_release_refusal;
 use crate::releases::main::release_version::release_version;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// Authenticate a machine bearer and refuse one on another SQLBuild release; a location's refusal is audited, and a failed audit write never replaces the refusal it reads.
 pub(crate) async fn authenticate(

@@ -5,9 +5,9 @@ use uuid::Uuid;
 
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::AuditContext;
-use crate::store::errors::ControlError;
-use crate::store::main::commit::commit;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::ControlTransaction;
 
 pub(crate) async fn deny<T>(
     transaction: ControlTransaction,

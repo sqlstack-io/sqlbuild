@@ -3,7 +3,7 @@
 use croner::parser::{CronParser, Seconds, Year};
 
 use crate::scheduler::models::CronSchedule;
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// Day-of-month and day-of-week use POSIX OR, not Quartz AND semantics.
 pub fn parse_cron(expression: &str, timezone: &str) -> Result<CronSchedule, ControlError> {

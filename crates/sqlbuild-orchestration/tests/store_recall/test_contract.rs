@@ -1,7 +1,7 @@
 //! Idempotency and commit-order paging through real store transactions.
 
-use crate::store::tests::store_helpers::run;
-use crate::store::tests::store_test_types::Backend;
+use crate::control_store::tests::store_helpers::run;
+use crate::control_store::tests::store_test_types::Backend;
 use crate::store_recall::tests::helpers::recall_contract;
 use crate::store_recall::tests::test_types::RecallTestCase;
 
@@ -12,14 +12,14 @@ use uuid::Uuid;
 
 use crate::changes::main::subscribe_changes::subscribe_changes;
 use crate::changes::models::{Change, ChangeMessage, ChangeTopic};
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::insert_bodies::insert_bodies;
-use crate::store::main::query::query;
-use crate::store::models::{Parameter, TransactionMode};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store};
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store};
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::test_types::CommitCancellationTestCase;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::insert_bodies::insert_bodies;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{Parameter, TransactionMode};
 
 #[test]
 fn given_native_recall_facts_when_retried_and_paged_then_content_and_commit_order_are_preserved() {
@@ -72,7 +72,7 @@ fn given_sqlite_commit_cancellation_when_blocking_work_finishes_then_persisted_c
                         .await
                         .expect("write transaction"),
                     ("sqb_source_texts", "text_hash"),
-                    crate::store::models::ControlTransaction::body_rows(
+                    dagnet_store::store::models::ControlTransaction::body_rows(
                         std::collections::BTreeMap::from([(
                             hash.clone(),
                             test_case.expected_body.to_vec(),

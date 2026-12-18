@@ -12,10 +12,6 @@ use crate::runs::tests::helpers::{request, request_run, snapshot};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::SnapshotInput;
 use crate::snapshots::models::SnapshotNode;
-use crate::store::_helpers::statement_count::STATEMENTS;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 use crate::warehouse_metadata::_helpers::fingerprint_reads::latest_statement;
 use crate::warehouse_metadata::main::{
     ingest::ingest_catalog::ingest_catalog, ingest::ingest_fingerprints::ingest_fingerprints,
@@ -25,6 +21,12 @@ use crate::warehouse_metadata::main::{
 use crate::warehouse_metadata::models::{
     CatalogNodeRecord, FingerprintQuery, MetadataBatch, NodeStatusQuery,
 };
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
+use dagnet_store::store::testing::STATEMENTS;
 
 /// An audit on a column whose quoted name holds the `:` its key joins parts with.
 const AUDIT_ON_COLON_COLUMN: &str = "audit:not_null:model:orders:a:b";

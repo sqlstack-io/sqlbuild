@@ -15,18 +15,22 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use chrono::{Duration, Utc};
 use uuid::Uuid;
 
+use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
+use crate::control_store::tests::replica_helpers::second_store;
+use crate::control_store::tests::store_helpers::{
+    close_store, close_test_store, open_test_store, run,
+};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::tests::helpers::{location_state, security_event_count, stored_hashes};
 use crate::credentials::tests::test_types::{
     CredentialTestCase, TokenOverlapTestCase, TransactionFault,
 };
 use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::runs::tests::terminal_helpers::finish;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::TransactionMode;
-use crate::store::tests::fault_helpers::{install_fault, remove_fault};
-use crate::store::tests::replica_helpers::second_store;
-use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::TransactionMode;
 
 #[test]
 fn given_scoped_tokens_when_revoked_or_the_run_ends_then_all_replicas_reject_them_and_audit_failure_rolls_back()

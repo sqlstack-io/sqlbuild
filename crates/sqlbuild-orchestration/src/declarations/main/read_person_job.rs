@@ -12,9 +12,10 @@ use crate::declarations::main::published_job::published_job;
 use crate::declarations::models::{JobDetailRecord, ServerPoolCaps};
 use crate::runs::main::listings::reads_variable_values::reads_variable_values;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 /// `None` when the target publishes no job by that name; refusal comes first either way.
 pub async fn read_person_job(

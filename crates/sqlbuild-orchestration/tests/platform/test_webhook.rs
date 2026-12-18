@@ -16,16 +16,18 @@ use crate::webhooks::main::{connect_webhook::connect_webhook, run_webhook::run_w
 use crate::webhooks::models::WebhookSource;
 use uuid::Uuid;
 
+use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
+use crate::control_store::tests::fault_types::TransactionFault;
+use crate::control_store::tests::replica_helpers::second_store;
+use crate::control_store::tests::store_helpers::{
+    close_store, close_test_store, open_test_store, run,
+};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::tests::helpers::{
     publish_platform_impostor, receive_webhook, snapshot, wait_for_scans, wait_for_webhook,
 };
 use crate::platform::tests::test_types::{PlatformSinkTestCase, WebhookReceiver, WebhookState};
-use crate::store::tests::fault_helpers::{install_fault, remove_fault};
-use crate::store::tests::fault_types::TransactionFault;
-use crate::store::tests::replica_helpers::second_store;
-use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 
 #[test]
 fn given_a_location_outage_when_webhook_delivery_retries_then_all_health_facts_survive_restart_and_lost_acknowledgements()

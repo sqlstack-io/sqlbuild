@@ -4,6 +4,8 @@ use std::collections::BTreeSet;
 
 use chrono::{Duration, Utc};
 
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::models::DefaultRole;
 use crate::lost_runs::models::StaleClaimTimeout;
 use crate::lost_runs::models::{ConfirmStoppedRequest, ConfirmedFrom, LostRunBlock, LostRunBlocks};
@@ -25,8 +27,6 @@ use crate::runs::tests::test_types::{
     ClearsAtTestCase, ConfirmStoppedTestCase, GrantedTakeoverTestCase, RefusedConfirmationTestCase,
     TakeoverTestCase,
 };
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 
 #[test]
 fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_learns_of_the_run_only_if_the_scheduler_ended_it()

@@ -7,19 +7,19 @@ pub(crate) use crate::scheduler::main::_scheduler_cycle::scheduler_cycle;
 use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::models::SchedulerLease;
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::models::ControlStore;
-use crate::store::models::TransactionMode;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::ControlStore;
+use dagnet_store::store::models::TransactionMode;
 use futures_util::{StreamExt, stream};
 use uuid::Uuid;
 
-use crate::store::tests::lease_helpers::expire_lease;
-use crate::store::tests::replica_helpers::second_store;
-use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store};
-use crate::store::tests::store_test_types::Backend;
+use crate::control_store::tests::lease_helpers::expire_lease;
+use crate::control_store::tests::replica_helpers::second_store;
+use crate::control_store::tests::store_helpers::{close_store, close_test_store, open_test_store};
+use crate::control_store::tests::store_test_types::Backend;
 
 /// Renew `lease` every five seconds, as a running scheduler does, until a renewal fails.
 pub(crate) fn hold_lease(
@@ -137,8 +137,10 @@ pub(crate) fn manual_run(location_id: Uuid, job_key: &str) -> crate::runs::model
 /// Write every published job's definition back with the concurrency source an older release recorded.
 pub(crate) async fn store_old_job_definitions(store: &ControlStore, source: &str) {
     use crate::runs::tests::helpers::{json_column, rows};
-    use crate::store::main::{begin::begin, commit::commit, query::query};
-    use crate::store::models::{Parameter, TransactionMode};
+    use dagnet_store::store::main::begin::begin;
+    use dagnet_store::store::main::commit::commit;
+    use dagnet_store::store::main::query::query;
+    use dagnet_store::store::models::{Parameter, TransactionMode};
 
     let jobs = rows(
         store,
@@ -167,10 +169,12 @@ pub(crate) async fn store_old_job_definitions(store: &ControlStore, source: &str
 /// Point each snapshot's `jobs` and `groups` documents at old-form bodies under hashes of their own, as an older release stored them.
 pub(crate) async fn store_old_documents(store: &ControlStore, source: &str) {
     use crate::runs::tests::helpers::rows;
-    use crate::store::main::{
-        begin::begin, commit::commit, compress::compress, decompress::decompress, query::query,
-    };
-    use crate::store::models::{Parameter, TransactionMode};
+    use dagnet_store::store::main::begin::begin;
+    use dagnet_store::store::main::commit::commit;
+    use dagnet_store::store::main::compress::compress;
+    use dagnet_store::store::main::decompress::decompress;
+    use dagnet_store::store::main::query::query;
+    use dagnet_store::store::models::{Parameter, TransactionMode};
 
     let documents = rows(
         store,
@@ -178,8 +182,8 @@ pub(crate) async fn store_old_documents(store: &ControlStore, source: &str) {
             "SELECT b.document_hash, {} AS body FROM sqb_snapshot_documents d \
              JOIN sqb_documents b ON b.document_hash=d.document_hash WHERE d.kind IN ('jobs', 'groups')",
             match store {
-                crate::store::models::ControlStore::Postgres(_) => "encode(b.body, 'hex')",
-                crate::store::models::ControlStore::Sqlite(_) => "hex(b.body)",
+                dagnet_store::store::models::ControlStore::Postgres(_) => "encode(b.body, 'hex')",
+                dagnet_store::store::models::ControlStore::Sqlite(_) => "hex(b.body)",
             }
         ),
         vec![],
@@ -490,8 +494,11 @@ pub(crate) async fn answer_sensor_work(store: &ControlStore) {
 
 /// Give `snapshot_id` a `jobs` document in the form an older release published, which no longer decodes.
 pub(crate) async fn store_unreadable_jobs(store: &ControlStore, snapshot_id: uuid::Uuid) {
-    use crate::store::main::{begin::begin, commit::commit, compress::compress, query::query};
-    use crate::store::models::{Parameter, TransactionMode};
+    use dagnet_store::store::main::begin::begin;
+    use dagnet_store::store::main::commit::commit;
+    use dagnet_store::store::main::compress::compress;
+    use dagnet_store::store::main::query::query;
+    use dagnet_store::store::models::{Parameter, TransactionMode};
 
     let body = serde_json::json!({"orders": {"description": "Build orders", "selection": ["orders"],
         "resolved_concurrency": {"limit": 4, "source": "project"}}});
@@ -557,10 +564,12 @@ pub(crate) async fn execute(store: &ControlStore, sql: &str) {
 pub(crate) async fn execute_with(
     store: &ControlStore,
     sql: &str,
-    parameters: Vec<crate::store::models::Parameter>,
+    parameters: Vec<dagnet_store::store::models::Parameter>,
 ) {
-    use crate::store::main::{begin::begin, commit::commit, query::query};
-    use crate::store::models::TransactionMode;
+    use dagnet_store::store::main::begin::begin;
+    use dagnet_store::store::main::commit::commit;
+    use dagnet_store::store::main::query::query;
+    use dagnet_store::store::models::TransactionMode;
 
     let transaction = begin(store, TransactionMode::Write).await.expect("begin");
     let (transaction, _) = query(transaction, sql, parameters).await.expect(sql);
@@ -630,7 +639,7 @@ pub(crate) async fn renewals_while_writer_held(
     let leads = check_lease(
         begin(store, TransactionMode::Write).await.expect("begin"),
         &lease,
-        crate::store::models::LeaseStep {
+        dagnet_store::store::models::LeaseStep {
             name: "checking the lease",
             run_id: None,
         },
@@ -645,7 +654,7 @@ pub(crate) async fn renewals_while_writer_held(
 /// A scheduler on `backend` renewing its lease while another session holds the lease row, as a standby's takeover attempt does until its transaction ends: whether that renewal fails as an outage the scheduler waits out rather than one that stops the server, and whether the next renewal succeeds once the row is free; `None` without the backend.
 pub(crate) async fn renewal_while_lease_row_held(backend: Backend) -> Option<(bool, bool)> {
     use crate::health::main::control_outage::control_outage;
-    use crate::store::main::query::query;
+    use dagnet_store::store::main::query::query;
     let test_store = open_test_store(backend).await?;
     let store = &test_store.store;
     migrate_store(store).await.expect("migrate");

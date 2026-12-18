@@ -9,9 +9,9 @@ use crate::acknowledgements::models::PriorAttention;
 use crate::acknowledgements::models::{
     AttentionAcknowledgementRequest, AttentionSnooze, StandingAttention,
 };
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// The request's earlier application under its event ID, or else the condition's latest event.
 pub(crate) async fn prior_attention(

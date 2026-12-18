@@ -18,9 +18,12 @@ use crate::platform::constants::LOCATION_RETENTION_DAYS;
 use crate::platform::models::{LocationState, LocationVerdict, PersonLocationHealth, TestedAt};
 use crate::runs::models::RunLogRetention;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, decode_row::decode_row, query::query};
-use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
 /// The target's state and its newest observations for this target only, newest first, with this server's pool-cap warning on the current snapshot.
 pub async fn read_person_location_health(

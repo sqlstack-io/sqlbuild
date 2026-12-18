@@ -7,14 +7,14 @@ use uuid::Uuid;
 use crate::api::models::{ApiAuthentication, HumanLogin, ServerFacts};
 use crate::api::tests::denials_helpers::person_send;
 use crate::api::tests::helpers::{start_api_with_facts, stop_api};
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::models::{BuiltinRole, IssuedSession, RoleAssignmentRequest};
 use crate::credentials::tests::role_helpers::{assign, role_fixture};
 use crate::run_output::main::publish_output_batch::publish_output_batch;
 use crate::run_output::models::OutputStream;
 use crate::run_output::tests::helpers::{batch, claimed_run_in, output_store, segment};
 use crate::run_output::tests::test_types::OutputFollowTestCase;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::tls::main::client_builder::client_builder;
 

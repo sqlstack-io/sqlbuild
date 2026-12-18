@@ -531,7 +531,7 @@ pub(crate) struct NodeLogState {
 /// What a download needs to read its later batches, owned so the stream outlives the request.
 #[derive(Debug)]
 pub(crate) struct OutputDownload {
-    pub(crate) store: crate::store::models::ControlStore,
+    pub(crate) store: dagnet_store::store::models::ControlStore,
     pub(crate) output: OutputStore,
     pub(crate) view: OutputView,
     pub(crate) reader: (crate::credentials::models::AuditContext, uuid::Uuid),

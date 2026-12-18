@@ -2,11 +2,12 @@
 
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::main::{commit::commit, query::query};
-use crate::store::models::{ControlStore, NullKind, Parameter};
 use crate::warehouse_metadata::_helpers::ingestion::begin_ingestion;
 use crate::warehouse_metadata::models::{WarehouseScanTokenSave, WarehouseSyncResponse};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, NullKind, Parameter};
 
 /// Record or forget one state table's change token; a location without a database stores `''` as its database, so the key stays unique.
 pub async fn save_scan_token(

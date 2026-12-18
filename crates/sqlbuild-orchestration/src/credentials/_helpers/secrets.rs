@@ -7,7 +7,7 @@ use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
 use crate::credentials::constants::{TOKEN_SECRET_BYTES, TOKEN_SECRET_HEX_LENGTH};
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 pub(crate) fn new_bearer(id: Uuid) -> Result<String, ControlError> {
     let mut random = [0_u8; TOKEN_SECRET_BYTES];

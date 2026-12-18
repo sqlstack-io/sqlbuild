@@ -6,6 +6,8 @@ use std::time::Duration;
 use chrono::{DateTime, TimeDelta, Utc};
 use uuid::Uuid;
 
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::health::main::within_request::within_request;
 use crate::health::models::RequestTimings;
 use crate::health::tests::helpers::with_server_log;
@@ -13,13 +15,11 @@ use crate::scheduler::constants::SLOW_RENEWAL;
 use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::scheduler::tests::contracts::test_types::{LateRenewalTestCase, SlowRenewalTestCase};
-use crate::store::_helpers::test_hooks::{set_database_clock, with_database_clock};
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::models::{ControlStore, TransactionMode};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::testing::{set_database_clock, with_database_clock};
 
 /// The route the writer holding the lock serves.
 const HOLDING_ROUTE: &str = "/api/runs/{run_id}/output/batches";
@@ -196,7 +196,7 @@ impl LeaseRowLock {
     async fn take(store: &ControlStore) -> Self {
         match store {
             ControlStore::Sqlite(_) => Self::Sqlite,
-            ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) => {
+            ControlStore::Postgres(dagnet_store::store::models::PostgresStore { pool, .. }) => {
                 let mut transaction = pool.begin().await.expect("row lock session");
                 sqlx_core::query::query(
                     "SELECT 1 FROM sqb_scheduler_lease WHERE name='scheduler' FOR UPDATE",

@@ -3,7 +3,7 @@
 use chrono::{DateTime, LocalResult, NaiveDateTime, TimeZone, Utc};
 use chrono_tz::{GapInfo, Tz};
 
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// During the first fold, smaller wall times in the second fold may still be in the future.
 pub(crate) fn search_start(timezone: Tz, after: DateTime<Utc>) -> NaiveDateTime {

@@ -19,9 +19,9 @@ use crate::runs::models::{JobRunRequest, RunKind, RunRequest, RunWindow};
 use crate::runs::types::CommandPlanner;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::models::SnapshotNode;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Narrowing resolves selectors over the whole publication, so a person needs view on every node to narrow.
 pub(crate) async fn request_job_run_in(

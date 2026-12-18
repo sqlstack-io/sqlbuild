@@ -12,11 +12,11 @@ use crate::snapshots::_helpers::preparation::prepare_snapshot;
 use crate::snapshots::_helpers::publication::{snapshot_bodies, store_contents};
 use crate::snapshots::_helpers::staging::{insert_missing_bodies, stage_bodies};
 use crate::snapshots::models::{PreparedSnapshot, SnapshotInput, SnapshotRecord};
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
 pub(crate) async fn publish_snapshot_with_defaults(
     store: &ControlStore,

@@ -10,7 +10,7 @@ use crate::declarations::models::{
 use crate::scheduler::constants::MAX_TICKS_PER_BATCH;
 use crate::scheduler::main::next_schedule_time::next_schedule_time;
 use crate::snapshots::models::SnapshotRecord;
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// Replacing a future horizon must retain due ticks not yet consumed by the scheduler.
 pub(crate) fn retain_calendar_ticks(

@@ -9,9 +9,10 @@ use crate::declarations::_helpers::operator_change::{
 use crate::declarations::_helpers::trigger_scope::authorize_trigger_change;
 use crate::declarations::models::{TriggerBatchOutcome, TriggerChangeRequest};
 use crate::sensors::models::SensorChoiceNeeded;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 /// Apply `requests` in one transaction, or none of them; only enable, pause and reset_default batch, each on its own trigger.
 pub async fn change_person_triggers(

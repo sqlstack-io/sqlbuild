@@ -15,9 +15,11 @@ use crate::sensors::models::{
     StoredRunRequest, StoredSensor,
 };
 
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query_records::query_records};
-use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query_records::query_records;
+use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
 /// `None` when no sensor by that ID is in this location and target; authorization runs first either way.
 pub async fn read_person_sensor(

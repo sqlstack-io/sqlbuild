@@ -10,9 +10,10 @@ use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{
     AdministratorChange, AuditContext, BuiltinRole, RoleAssignmentRequest, RoleKey,
 };
-use crate::store::errors::ControlError;
-use crate::store::main::{commit::commit, query::query};
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 pub(crate) async fn assign_role_in(
     transaction: ControlTransaction,

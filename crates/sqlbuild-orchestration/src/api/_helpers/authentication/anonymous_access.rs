@@ -24,7 +24,7 @@ use crate::credentials::constants::ANONYMOUS_PRINCIPAL;
 use crate::credentials::models::{
     AnonymousRepublish, AnonymousRepublisher, AnonymousRunReads, AuthenticatedPerson, DefaultRole,
 };
-use crate::store::models::ControlStore;
+use dagnet_store::store::models::ControlStore;
 
 /// What the server opens to requests without credentials.
 pub(crate) type AnonymousSettings = (AnonymousRepublish, AnonymousRunReads);

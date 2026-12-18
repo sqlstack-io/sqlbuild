@@ -9,7 +9,7 @@ use crate::node_states::_helpers::views::current_view;
 use crate::node_states::models::{NodeStateCache, TargetView};
 use crate::snapshots::main::reads::listing_read::listing_read;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 pub(crate) async fn authorized_view(
     cache: &NodeStateCache,

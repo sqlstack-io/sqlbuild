@@ -4,11 +4,11 @@ use std::collections::BTreeSet;
 
 use crate::changes::_helpers::resolution::{change_messages, sqlite_changes};
 use crate::changes::models::SqliteDelivery;
-use crate::store::errors::ControlError;
-use crate::store::models::{
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::{
     ChangeKey, ControlStore, ControlTransaction, ResolvedChanges, TransactionMode,
 };
-use crate::store::types::Resolution;
+use dagnet_store::store::types::Resolution;
 
 /// The messages `keys` send: as PostgreSQL notification payloads, or delivered on the SQLite file's in-process channel once the commit succeeds.
 pub(crate) fn resolve_changes(

@@ -9,10 +9,11 @@ use crate::runs::_helpers::lifecycle::warehouses::requests_warehouses;
 use crate::runs::constants::SUPERSEDED_CHILD;
 use crate::runs::models::{RunKind, RunRequest};
 use crate::snapshots::models::EffectiveWarehouse;
-use crate::store::errors::ControlError;
-use crate::store::main::{commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter};
-use crate::store::types::Row;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter};
+use dagnet_store::store::types::Row;
 
 fn request_of(row: &Row) -> Result<RunRequest, ControlError> {
     serde_json::from_value(row["request_json"].clone())

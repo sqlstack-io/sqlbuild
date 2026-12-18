@@ -38,7 +38,7 @@ pub struct PersonAccess {
 /// What a target's role overview is built from, read in one transaction.
 #[derive(Debug)]
 pub(crate) struct RoleFacts {
-    pub(crate) custom: Vec<crate::store::types::Row>,
+    pub(crate) custom: Vec<dagnet_store::store::types::Row>,
     pub(crate) holders: std::collections::BTreeMap<String, u64>,
     pub(crate) descriptions: std::collections::BTreeMap<String, String>,
 }

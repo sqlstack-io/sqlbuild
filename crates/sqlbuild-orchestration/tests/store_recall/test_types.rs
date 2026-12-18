@@ -1,7 +1,7 @@
 //! Expected Recall storage outcomes for both supported databases.
 
-use crate::store::models::Parameter;
-use crate::store::tests::store_test_types::Backend;
+use crate::control_store::tests::store_test_types::Backend;
+use dagnet_store::store::models::Parameter;
 
 pub(crate) struct RecallTestCase {
     pub(crate) description: &'static str,

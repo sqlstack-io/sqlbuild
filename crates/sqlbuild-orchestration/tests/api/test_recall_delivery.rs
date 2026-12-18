@@ -31,11 +31,11 @@ use crate::api::tests::recall_delivery_helpers::{
 };
 use crate::api::tests::recall_helpers::recall_contract;
 use crate::api::tests::test_types::{RecallDeliveryTestCase, SchedulerDecisionDeliveryTestCase};
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::claim_helpers::{keys, node_finished, report, succeed};
 use crate::runs::tests::helpers::{queue, request, snapshot};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 
 #[test]
 fn given_a_finished_server_run_when_its_location_copies_its_recall_then_the_target_store_holds_it_once()

@@ -3,6 +3,8 @@
 use futures_util::StreamExt;
 use uuid::Uuid;
 
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::models::DefaultRole;
 use crate::run_output::main::count_person_output_matches::count_person_output_matches;
 use crate::run_output::main::download_person_output::download_person_output;
@@ -22,8 +24,6 @@ use crate::run_output::tests::test_types::{
     OutputFoldTestCase, OutputNulTestCase, OutputReadTestCase, OutputSearchTestCase,
     OutputStoredReadTimeTestCase, PageRead, PageStart, SearchRead,
 };
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 
 const ORDERS: &str = "model:orders";
 const CUSTOMERS: &str = "model:customers";

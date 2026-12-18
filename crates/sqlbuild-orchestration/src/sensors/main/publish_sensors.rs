@@ -8,9 +8,9 @@ use crate::sensors::_helpers::ticks::resume::{abandon_in_flight, skip_to_now};
 use crate::sensors::main::read_sensor_cursor::read_sensor_cursor;
 use crate::sensors::models::{EventScope, SensorResume};
 use crate::snapshots::models::SnapshotRecord;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 pub(crate) async fn publish_sensors(
     mut transaction: ControlTransaction,

@@ -3,9 +3,9 @@
 use uuid::Uuid;
 
 use crate::scheduler::models::TickRecord;
-use crate::store::errors::ControlError;
-use crate::store::main::query_records::query_records;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query_records::query_records;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 pub(crate) async fn ticks_in(
     transaction: ControlTransaction,

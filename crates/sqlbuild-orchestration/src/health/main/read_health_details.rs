@@ -7,10 +7,10 @@ use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionSc
 use crate::health::_helpers::details::health_details;
 use crate::health::_helpers::writer_summary::writer_summary;
 use crate::health::models::{HealthDetails, ServerHealth};
-use crate::store::errors::ControlError;
-use crate::store::main::commit::commit;
-use crate::store::models::ControlStore;
-use crate::store::models::TransactionMode;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::ControlStore;
+use dagnet_store::store::models::TransactionMode;
 
 /// `health`'s details, with the operation holding this server's writer turn past a progress ping interval and this server's writer summary for the last minute, once the person is authorized to manage people.
 pub async fn read_health_details(

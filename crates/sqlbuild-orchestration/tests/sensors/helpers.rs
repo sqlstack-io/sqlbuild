@@ -22,12 +22,12 @@ use crate::sensors::models::{
     SensorResume,
 };
 use crate::snapshots::models::SnapshotInput;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::store_recall::main::append_control_event::append_control_event;
 use crate::store_recall::models::ControlEvent;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 use crate::runs::tests::helpers::snapshot as base_snapshot;
 use crate::runs::tests::helpers::{json_column, rows};
@@ -487,7 +487,7 @@ pub(crate) async fn complete_starting_job(
     store: &ControlStore,
     lease: &SchedulerLease,
     evaluation: &SensorEvaluationRequest,
-) -> Result<usize, crate::store::errors::ControlError> {
+) -> Result<usize, dagnet_store::store::errors::ControlError> {
     answer_sensor(store, evaluation, stand_in_outcome(evaluation)).await;
     complete_sensor(store, lease, evaluation).await
 }
@@ -571,7 +571,7 @@ pub(crate) async fn add_old_form_sensor(
     .await
     .expect("read triggers document");
     let mut document: serde_json::Value = serde_json::from_slice(
-        &crate::store::main::decompress::decompress(&rows[0]["body"]).expect("decompress"),
+        &dagnet_store::store::main::decompress::decompress(&rows[0]["body"]).expect("decompress"),
     )
     .expect("triggers document");
     document["health_orders"] = definition.clone();
@@ -717,7 +717,7 @@ pub(crate) async fn watch_kinds(
     .await
     .expect("read triggers document");
     let mut document: serde_json::Value = serde_json::from_slice(
-        &crate::store::main::decompress::decompress(&rows[0]["body"]).expect("decompress"),
+        &dagnet_store::store::main::decompress::decompress(&rows[0]["body"]).expect("decompress"),
     )
     .expect("triggers document");
     for (name, kinds) in watched {
@@ -801,7 +801,7 @@ pub(crate) async fn turn_on(
     store: &ControlStore,
     trigger_id: Uuid,
     resume: Option<SensorResume>,
-) -> Result<bool, crate::store::errors::ControlError> {
+) -> Result<bool, dagnet_store::store::errors::ControlError> {
     let event_id = Uuid::now_v7();
     let context = AuditContext {
         actor: "test-admin".into(),

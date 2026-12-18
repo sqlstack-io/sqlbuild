@@ -10,8 +10,8 @@ use crate::authorization::_helpers::person_grants::{
 use crate::authorization::main::decisions::deny_authorization::deny;
 use crate::credentials::constants::ANONYMOUS_PRINCIPAL;
 use crate::credentials::models::{AuditContext, DefaultRole, PermissionScope};
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 pub(crate) async fn authorize_person(
     transaction: ControlTransaction,

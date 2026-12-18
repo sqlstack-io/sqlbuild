@@ -2,8 +2,8 @@
 
 use crate::runs::main::execution::change_run_linked::change_run_linked;
 use crate::runs::models::{RunAuthority, RunChangeRequest};
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// A change made under the scheduler lease links a failed run under the lease's origin; others link nothing.
 pub async fn change_run(

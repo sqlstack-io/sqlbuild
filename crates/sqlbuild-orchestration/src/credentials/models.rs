@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::credentials::constants::DEFAULT_AUDIT_RETENTION_DAYS;
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]

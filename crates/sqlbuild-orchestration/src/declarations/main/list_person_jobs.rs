@@ -6,8 +6,8 @@ use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::declarations::_helpers::reads::jobs_in;
 use crate::declarations::models::{JobRecord, ServerPoolCaps};
 use crate::snapshots::main::reads::listing_read::listing_read;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 pub async fn list_person_jobs(
     store: &ControlStore,

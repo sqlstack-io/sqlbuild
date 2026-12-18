@@ -8,9 +8,12 @@ use crate::credentials::_helpers::tokens::{issue, revoke};
 use crate::credentials::constants::MAX_KEY_OVERLAP_MINUTES;
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{AuditContext, IssuedToken, TokenIdentity};
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, decode_row::decode_row, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// The trusted caller authorizes token management; the old UUID is not an authentication proof. A token already replaced, even one still in its overlap, can't be rotated again.
 pub async fn rotate_token(

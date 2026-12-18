@@ -1,8 +1,8 @@
 //! A history page of any kind takes one writer turn and issues the same store statements whether it carries 50 records or a full page, so a busy writer delays it once, never once per chunk.
 
+use crate::control_store::tests::store_helpers::run;
+use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::constants::WORK_PROGRESS_INTERVAL;
-use crate::store::tests::store_helpers::run;
-use crate::store::tests::store_test_types::Backend;
 use crate::warehouse_metadata::main::ingest::ingest_audit_results::ingest_audit_results;
 use crate::warehouse_metadata::main::ingest::ingest_catalog::ingest_catalog;
 use crate::warehouse_metadata::main::ingest::ingest_fingerprints::ingest_fingerprints;

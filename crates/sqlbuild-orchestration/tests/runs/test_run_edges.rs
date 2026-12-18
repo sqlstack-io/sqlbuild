@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::models::DefaultRole;
 use crate::credentials::tests::role_helpers::{credentials, orders_grant, role_fixture};
 use crate::runs::main::execution::claim_next_run::claim_next_run;
@@ -14,10 +16,8 @@ use crate::runs::tests::helpers::{queue, request, set_deps, snapshot};
 use crate::runs::tests::test_types::{EdgeReader, RunEdgesTestCase};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::errors::ControlError;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::errors::ControlError;
 
 #[test]
 fn given_a_run_and_a_newer_snapshot_when_its_edges_are_read_then_they_come_from_the_pinned_snapshot()

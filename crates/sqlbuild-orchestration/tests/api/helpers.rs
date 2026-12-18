@@ -9,11 +9,13 @@ use crate::platform::models::{
 };
 use crate::runs::models::RunLogRetention;
 use crate::runs::tests::test_types::ExactKeyPlanner;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::tls::main::client_builder::client_builder;
 use crate::warehouse_metadata::models::{WarehouseHistoryKind, WarehouseStateLocation};
 use chrono::Utc;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -142,8 +144,9 @@ pub(crate) fn raw_get(address: &str, path: &str) -> (u16, String) {
 
 /// Gzip members that decompress to a JSON string field longer than the decompressed bound.
 pub(crate) fn gzip_bomb() -> Vec<u8> {
-    let filler = crate::store::main::compress::compress(&vec![b'a'; 1024 * 1024]).expect("gzip");
-    let mut body = crate::store::main::compress::compress(br#"{"padding":""#).expect("gzip");
+    let filler =
+        dagnet_store::store::main::compress::compress(&vec![b'a'; 1024 * 1024]).expect("gzip");
+    let mut body = dagnet_store::store::main::compress::compress(br#"{"padding":""#).expect("gzip");
     for _ in 0..=crate::api::constants::DECOMPRESSED_BODY_BYTES / (1024 * 1024) {
         body.extend_from_slice(&filler);
     }
@@ -159,7 +162,7 @@ pub(crate) fn oversized_json() -> Vec<u8> {
 }
 
 pub(crate) fn gzipped_empty_object() -> Vec<u8> {
-    crate::store::main::compress::compress(b"{}").expect("gzip")
+    dagnet_store::store::main::compress::compress(b"{}").expect("gzip")
 }
 
 pub(crate) fn not_gzip() -> Vec<u8> {
@@ -295,14 +298,13 @@ pub(crate) fn ignored_audit_event(event: &str) -> String {
 /// What `read` returns, and the transactions it began in order.
 pub(crate) async fn begun<T>(
     read: impl std::future::Future<Output = T>,
-) -> (T, Vec<crate::store::models::TransactionMode>) {
-    crate::store::_helpers::statement_count::TRANSACTIONS
+) -> (T, Vec<dagnet_store::store::models::TransactionMode>) {
+    dagnet_store::store::testing::TRANSACTIONS
         .scope(std::cell::RefCell::new(Vec::new()), async {
             let value = read.await;
             (
                 value,
-                crate::store::_helpers::statement_count::TRANSACTIONS
-                    .with(std::cell::RefCell::take),
+                dagnet_store::store::testing::TRANSACTIONS.with(std::cell::RefCell::take),
             )
         })
         .await
@@ -311,8 +313,11 @@ pub(crate) async fn begun<T>(
 /// `work`'s value and each transaction it began, in order, by mode with the statements it issued.
 pub(crate) async fn turns<T>(
     work: impl std::future::Future<Output = T>,
-) -> (T, Vec<(crate::store::models::TransactionMode, usize)>) {
-    use crate::store::_helpers::statement_count::{STATEMENTS, TURNS};
+) -> (
+    T,
+    Vec<(dagnet_store::store::models::TransactionMode, usize)>,
+) {
+    use dagnet_store::store::testing::{STATEMENTS, TURNS};
     let recorded = TURNS.scope(std::cell::RefCell::new(Vec::new()), async {
         let value = Box::pin(work).await;
         (value, TURNS.with(std::cell::RefCell::take))
@@ -322,11 +327,11 @@ pub(crate) async fn turns<T>(
 
 /// The most statements any writer turn in `turns` issued.
 pub(crate) fn widest_writer_turn(
-    turns: &[(crate::store::models::TransactionMode, usize)],
+    turns: &[(dagnet_store::store::models::TransactionMode, usize)],
 ) -> usize {
     turns
         .iter()
-        .filter(|(mode, _)| *mode != crate::store::models::TransactionMode::Read)
+        .filter(|(mode, _)| *mode != dagnet_store::store::models::TransactionMode::Read)
         .map(|(_, statements)| *statements)
         .max()
         .unwrap_or(0)
@@ -334,7 +339,7 @@ pub(crate) fn widest_writer_turn(
 
 /// A run on `backend` claimed under a credential, then given a new one as a relaunch is: whether a report from a worker holding the earlier credential is refused as unauthenticated, and whether the same report on the new credential is applied; `None` without the backend.
 pub(crate) async fn reports_after_reissue(
-    backend: crate::store::tests::store_test_types::Backend,
+    backend: crate::control_store::tests::store_test_types::Backend,
 ) -> Option<(bool, bool, bool, bool)> {
     use crate::credentials::main::tokens::issue_token::issue_token;
     use crate::credentials::main::tokens::reissue_run_token::reissue_run_token;
@@ -348,7 +353,7 @@ pub(crate) async fn reports_after_reissue(
     use crate::store_migrations::main::migrate_store::migrate_store;
     use crate::worker::errors::WorkerError;
     use crate::worker::main::connect_worker::connect_worker;
-    let fixture = crate::store::tests::store_helpers::open_test_store(backend).await?;
+    let fixture = crate::control_store::tests::store_helpers::open_test_store(backend).await?;
     let store = &fixture.store;
     migrate_store(store).await.expect("migrate");
     let location =
@@ -440,7 +445,7 @@ pub(crate) async fn reports_after_reissue(
         .is_some();
     stop_api(api).await;
     holder.abort();
-    crate::store::tests::store_helpers::close_test_store(fixture).await;
+    crate::control_store::tests::store_helpers::close_test_store(fixture).await;
     Some((
         refused,
         applied,

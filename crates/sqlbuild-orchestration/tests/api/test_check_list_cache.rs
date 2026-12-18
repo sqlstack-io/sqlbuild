@@ -10,8 +10,8 @@ use crate::api::tests::check_list_helpers::{
 use crate::api::tests::helpers::stop_api;
 use crate::api::tests::test_types::{CheckListRebuildTestCase, CheckListRerunTestCase};
 use crate::api::tests::warehouse_history_helpers::{login, seed_target, start_password_api};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 
 const FIRST_RUN: (&str, &str, &str, &str) = ("result-1", "run-1", "2026-02-03T04:05:06Z", "pass");
 

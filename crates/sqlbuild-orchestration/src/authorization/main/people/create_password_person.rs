@@ -10,9 +10,10 @@ use crate::credentials::main::sessions::store_password::store_password;
 use crate::credentials::models::{
     AuditContext, BuiltinRole, PermissionScope, RoleAssignmentRequest, RoleKey,
 };
-use crate::store::errors::ControlError;
-use crate::store::main::{commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter};
 
 /// Creates `name` with `password` and `role` everywhere in one change; needs `user.manage`, and `role.assign` for a role.
 pub async fn create_password_person(

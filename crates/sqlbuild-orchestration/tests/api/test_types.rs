@@ -1,11 +1,11 @@
+use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::models::RunStatus;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
-use crate::store::tests::store_test_types::Backend;
 use crate::warehouse_metadata::models::{
     MetadataBatch, WarehouseHistoryKind, WarehouseSyncResponse,
 };
 use chrono::{DateTime, Utc};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 use futures_util::future::BoxFuture;
 use sqlbuild_recall::records::models::RecallValue;
 use uuid::Uuid;
@@ -126,7 +126,7 @@ pub(crate) struct SseConnection {
 }
 
 pub(crate) struct ResetProxy {
-    pub(crate) store: crate::store::models::ControlStore,
+    pub(crate) store: dagnet_store::store::models::ControlStore,
     pub(crate) reset: tokio::sync::watch::Sender<u64>,
     pub(crate) shutdown: tokio::sync::oneshot::Sender<()>,
     pub(crate) task: tokio::task::JoinHandle<()>,
@@ -994,11 +994,11 @@ pub(crate) struct RecordedTransactionsTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     /// A page or a search of a run's output: one read, then its audit record.
-    pub(crate) expected_audited_read: [crate::store::models::TransactionMode; 2],
+    pub(crate) expected_audited_read: [dagnet_store::store::models::TransactionMode; 2],
     /// A download: the first batch in the audited read, the next authorized in its own read.
-    pub(crate) expected_download: [crate::store::models::TransactionMode; 3],
+    pub(crate) expected_download: [dagnet_store::store::models::TransactionMode; 3],
     /// A sensor, plan, republish or acknowledgement read: one read transaction.
-    pub(crate) expected_plain_read: [crate::store::models::TransactionMode; 1],
+    pub(crate) expected_plain_read: [dagnet_store::store::models::TransactionMode; 1],
 }
 
 pub(crate) struct DriftedWorkerTestCase {
@@ -1155,7 +1155,7 @@ pub(crate) struct PlanCancelTestCase {
     /// The requester's plan once they read it after leaving.
     pub(crate) expected_read_again: ExpectedPlanState,
     /// The transactions a read right after that one takes: a recorded read is not written again within seconds.
-    pub(crate) expected_reread: [crate::store::models::TransactionMode; 1],
+    pub(crate) expected_reread: [dagnet_store::store::models::TransactionMode; 1],
     pub(crate) expected_cancelled: ExpectedPlanState,
     /// Whether planning the same command again takes the freed place with a new plan.
     pub(crate) expected_planned_anew: bool,

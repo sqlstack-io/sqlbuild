@@ -7,8 +7,8 @@ use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::queued::project_queued_run;
 use crate::runs::_helpers::requests::job::frozen_group_children;
 use crate::runs::models::{RunKind, RunRequest};
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 pub(crate) async fn queue_run(
     transaction: ControlTransaction,

@@ -8,9 +8,10 @@ use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use tokio::sync::broadcast;
 
 use crate::changes::models::{Change, ChangeMessage, ChangeTopic, ChangedScope};
-use crate::store::errors::ControlError;
-use crate::store::main::{decode_row::decode_row, query::query};
-use crate::store::models::{ChangeKey, ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ChangeKey, ControlTransaction, Parameter};
 
 /// Weak entries do not keep deleted test databases or idle subscribers alive.
 pub(crate) fn sqlite_changes(

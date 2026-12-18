@@ -6,9 +6,9 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::credentials::models::{Action, AuditContext, DefaultRole};
-use crate::store::errors::ControlError;
-use crate::store::models::{ControlStore, ControlTransaction};
 use crate::warehouse_history::_helpers::run_recall::{RunRecallScope, sensitive_run_read};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::{ControlStore, ControlTransaction};
 
 /// `None` when the run is not in the location and target, as `sensitive_run_read` decides.
 pub(crate) async fn read_run_evidence<T>(

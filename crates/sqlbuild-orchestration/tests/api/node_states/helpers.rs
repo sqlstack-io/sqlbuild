@@ -9,8 +9,8 @@ use crate::platform::main::health::report_location_health::report_location_healt
 use crate::platform::models::{LocationHealth, LocationHealthReport};
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
-use crate::store::models::ControlStore;
 use crate::warehouse_metadata::models::MetadataBatch;
+use dagnet_store::store::models::ControlStore;
 
 /// The orders location's snapshot with the support role and one built model per name.
 pub(crate) fn orders_snapshot(location: Uuid, names: &[&str]) -> SnapshotInput {

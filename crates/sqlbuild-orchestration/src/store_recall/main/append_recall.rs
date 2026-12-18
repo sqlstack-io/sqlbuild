@@ -6,10 +6,10 @@ use sqlbuild_recall::records::models::{RecallRow, RowEnvelope};
 use sqlbuild_recall::schema::main::table_spec::table_spec;
 use sqlbuild_recall::schema::models::Table;
 
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
 use crate::store_recall::_helpers::recall_rows::{text, write_row};
 use crate::store_recall::models::RecallAppendOutcome;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 pub(crate) async fn append_recall(
     transaction: ControlTransaction,

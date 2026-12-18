@@ -8,10 +8,10 @@ use crate::api::tests::proxy_provisioning_helpers::{
     USER_HEADER, proxy_login, rows, send_from_peer,
 };
 use crate::api::tests::test_types::ProxyHostTestCase;
-use crate::store::models::Parameter;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::models::Parameter;
 
 const BOOTSTRAP: (&str, &str) = ("GET", "/api/control/bootstrap");
 const RUN: (&str, &str) = ("POST", "/api/control/runs");

@@ -6,13 +6,15 @@ use uuid::Uuid;
 
 use crate::api::tests::person_sessions_helpers::request;
 use crate::api::tests::person_sessions_test_types::BrowserSession;
+use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
+use crate::control_store::tests::fault_types::TransactionFault;
+use crate::control_store::tests::logical_state::logical_state;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::SnapshotInput;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, TransactionMode};
-use crate::store::tests::fault_helpers::{install_fault, remove_fault};
-use crate::store::tests::fault_types::TransactionFault;
-use crate::store::tests::logical_state::logical_state;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 pub(crate) async fn node_sql_boundaries(
     store: &ControlStore,

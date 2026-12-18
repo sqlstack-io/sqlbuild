@@ -8,8 +8,8 @@ use crate::api::tests::server_requests_helpers::{
     REFUSE_ROWS, SLOW_ROWS, server_request_rows, snapshot_read, stopped_writer,
 };
 use crate::api::tests::test_types::{ServerRequestTestCase, StoppedWriterTestCase};
-use crate::store::tests::store_helpers::run;
-use crate::store::tests::store_test_types::Backend;
+use crate::control_store::tests::store_helpers::run;
+use crate::control_store::tests::store_test_types::Backend;
 
 #[test]
 fn given_a_recall_threshold_when_a_location_reads_its_snapshot_then_each_request_at_it_is_one_row_or_a_counted_drop()

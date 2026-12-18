@@ -2,10 +2,10 @@
 
 use std::collections::BTreeSet;
 
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::credentials::main::locations::location_named::location_named;
 use sqlbuild_orchestration::declarations::models::ServerPoolCaps;
-use sqlbuild_orchestration::store::errors::ControlError;
-use sqlbuild_orchestration::store::models::ControlStore;
 use uuid::Uuid;
 
 use crate::workers::constants::VERSION_CHECK_TIMEOUT;

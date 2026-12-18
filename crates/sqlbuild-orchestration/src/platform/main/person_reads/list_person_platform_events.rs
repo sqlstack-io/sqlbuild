@@ -9,9 +9,10 @@ use crate::platform::_helpers::health::event_history::{Visibility, event_history
 use crate::platform::models::{
     PersonPlatformEvent, PersonPlatformEventPage, UnreadablePlatformEvent,
 };
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 /// Newest first: one scan of `limit` stored events, keeping those the person may see, so a page can be empty yet continue; events that can't be read are listed apart.
 pub async fn list_person_platform_events(

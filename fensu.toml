@@ -2258,7 +2258,7 @@ reason = "The change relay runs as one of the server's roles with no caller to r
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/store/_helpers/postgres_pool.rs"
+path = "crates/dagnet-store/src/store/_helpers/postgres_pool.rs"
 symbols = ["refreshed_url"]
 reason = "A rejected control database login is re-read from the URL file inside whichever request or role met it, which has no caller to tell beyond its own error; the server log is where operators see that a rotated URL was picked up, or why the file couldn't be used. It names the file, never the URL or its password."
 
@@ -2483,6 +2483,7 @@ crate_names = [
     "dagnet-history",
     "dagnet-process",
     "dagnet-selector-syntax",
+    "dagnet-store",
     "sqlbuild-analysis",
     "sqlbuild-attachments",
     "sqlbuild-build-features",
@@ -4494,7 +4495,7 @@ reason = "Each method writes one discovery feature's own fixture files for the c
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS130"
-path = "crates/sqlbuild-orchestration/src/store/_helpers/copy_count.rs"
+path = "crates/sqlbuild-orchestration/src/snapshots/_helpers/copy_count.rs"
 symbols = ["count_copy"]
 reason = "Test-only (cfg(test)): the republish load test counts the whole-snapshot copies the API server makes while it serves readers, and the server's request tasks have no handle to the test and inherit no task-local; the measurement runs alone in its own process, so the process-wide count is the test's own."
 

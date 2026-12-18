@@ -23,8 +23,8 @@ use crate::credentials::main::sessions::authenticate_session::authenticate_sessi
 use crate::credentials::models::{
     AuditContext, AuthenticatedPerson, IssuedSession, ServiceKeyIdentity, SessionAccess,
 };
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// The sign-in and session routes, which never accept a service key.
 const SIGN_IN_ROUTES: &str = "/api/auth/";

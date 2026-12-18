@@ -10,8 +10,8 @@ use crate::sensors::models::{
     AbandonReason, DueSensor, EventScope, NextEvent, PreviousTick, SensorCursor,
     SensorEvaluationOutcome, SensorEvent,
 };
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// What the newest tick leaves for this one; an in-flight tick that no longer fits is recorded as abandoned.
 pub(crate) async fn previous_tick(

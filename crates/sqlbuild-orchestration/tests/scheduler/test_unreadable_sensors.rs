@@ -1,5 +1,7 @@
 //! A sensor whose definition, last check or queued job an earlier release left in a form that no longer decodes, or whose check fails, is skipped, or checked again from scratch, on its own; the scheduler and the other sensors carry on.
 
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::models::AuditContext;
 use crate::credentials::tests::role_helpers::{credentials, role_fixture};
 use crate::declarations::main::change_trigger::change_trigger;
@@ -16,11 +18,9 @@ use crate::scheduler::tests::contracts::test_types::{
 };
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::tests::helpers::complete_starting_job;
-use crate::store::errors::ControlError;
-use crate::store::models::Parameter;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::Parameter;
 
 /// The sensor's name and the health problem a skipped trigger shows.
 const SKIPPED: &str = "health_orders: this trigger's job was published by an earlier SQLBuild release and can't be read; it runs again after its location publishes again";

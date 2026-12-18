@@ -5,6 +5,8 @@ use uuid::Uuid;
 
 use crate::api::tests::helpers::check_in;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
 use crate::declarations::models::ServerPoolCaps;
@@ -19,13 +21,11 @@ use crate::platform::tests::test_types::SyncCompletionTestCase;
 use crate::runs::models::RunLogRetention;
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{Parameter, TransactionMode};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{Parameter, TransactionMode};
 
 /// What a target's last full sync must survive, each named by what it checks.
 const EXPECTED_OUTCOMES: &[(&str, bool)] = &[

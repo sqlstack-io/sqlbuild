@@ -4,7 +4,7 @@ use crate::run_output::_helpers::store::prune::{
     expired_runs, prune_run, report_retention_failure,
 };
 use crate::run_output::models::{ExpiredRun, OutputStore};
-use crate::store::models::ControlStore;
+use dagnet_store::store::models::ControlStore;
 
 /// How many runs lost their output; a failure is reported on stderr and retried next pass, never stopping other retention.
 pub async fn prune_run_output(store: &ControlStore, output: &OutputStore, days: u16) -> usize {

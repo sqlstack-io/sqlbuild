@@ -1473,6 +1473,23 @@ name = "dagnet-selector-syntax"
 version = "0.0.0"
 
 [[package]]
+name = "dagnet-store"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "flate2",
+ "futures-util",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sqlx-core",
+ "sqlx-postgres",
+ "thiserror 2.0.21",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "darling"
 version = "0.20.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6706,6 +6723,7 @@ dependencies = [
  "dagnet-cursor",
  "dagnet-process",
  "dagnet-selector-syntax",
+ "dagnet-store",
  "futures-util",
  "getrandom 0.4.3",
  "keyring",
@@ -6816,6 +6834,7 @@ dependencies = [
  "chrono-tz",
  "croner",
  "dagnet-cursor",
+ "dagnet-store",
  "flate2",
  "futures-util",
  "getrandom 0.4.3",
@@ -6984,6 +7003,7 @@ dependencies = [
  "dagnet-cursor",
  "dagnet-history",
  "dagnet-selector-syntax",
+ "dagnet-store",
  "pyo3",
  "serde",
  "serde_json",

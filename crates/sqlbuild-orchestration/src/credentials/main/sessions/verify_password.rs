@@ -5,9 +5,11 @@ use uuid::Uuid;
 use crate::credentials::_helpers::passwords::verify_hash;
 use crate::credentials::constants::{DUMMY_PASSWORD_HASH, MAX_PASSWORD_BYTES};
 use crate::credentials::models::VerifiedPassword;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// Network callers must apply their shared login throttle before invoking this primitive.
 pub async fn verify_password(

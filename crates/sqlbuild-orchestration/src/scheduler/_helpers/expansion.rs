@@ -11,7 +11,7 @@ use crate::scheduler::main::_previous_cron_time::previous_cron_time;
 use crate::scheduler::main::next_schedule_time::next_schedule_time;
 use crate::scheduler::main::parse_cron::parse_cron;
 use crate::scheduler::models::MissedTimes;
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// The newest occurrence at or before `now`.
 pub(crate) fn latest_occurrence(

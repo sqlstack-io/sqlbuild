@@ -3,10 +3,10 @@
 use serde_json::{Map, Value};
 
 use crate::snapshots::main::publication::stored_document::stored_document;
-use crate::store::errors::ControlError;
-use crate::store::main::decompress::decompress;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::decompress::decompress;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Store each `triggers` document that `edit` changes, by trigger name, under its new hash, and point the snapshots holding it there.
 pub(crate) async fn rewrite_trigger_documents(

@@ -4,8 +4,8 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listed_nodes::authorize_listed_nodes;
 use crate::credentials::models::{AuditContext, DefaultRole};
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 pub(crate) async fn authorize_listing(
     transaction: ControlTransaction,

@@ -13,6 +13,8 @@ use crate::api::tests::test_types::{
     republish_published,
 };
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::models::{AuditContext, BuiltinRole, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
 use crate::discovered_sets::models::DiscoveredNodeReadback;
@@ -28,15 +30,13 @@ use crate::platform::models::{
 };
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::_helpers::test_hooks::{set_database_clock, with_database_clock};
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::TransactionMode;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::TransactionMode;
+use dagnet_store::store::testing::{set_database_clock, with_database_clock};
 
 #[test]
 fn given_a_republish_when_requested_claimed_and_completed_then_it_is_authorized_audited_and_read_back()

@@ -16,6 +16,8 @@ use crate::api::models::{ApiAuthentication, ServerFacts};
 use crate::api::tests::helpers::start_api_with_facts;
 use crate::control_store::main::open_server_store::open_server_store;
 use crate::control_store::models::ControlPool;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::main::tokens::issue_token::issue_token;
 use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::credentials::tests::role_helpers::role_fixture;
@@ -42,15 +44,13 @@ use crate::scheduler::main::run_scheduler::run_scheduler;
 use crate::scheduler::models::{SchedulerLease, SchedulerState};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::SnapshotInput;
-use crate::store::errors::ControlError;
-use crate::store::models::{ControlStore, Parameter};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::worker::errors::WorkerError;
 use crate::worker::main::{
     connect_worker::connect_worker, open_outbox::open_outbox, start_worker::start_worker,
 };
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::{ControlStore, Parameter};
 
 /// Set in the child process that runs the scenario alone, so no other test shares its machine or its counts.
 const CHILD_VARIABLE: &str = "SQLBUILD_TEST_LOAD_GATE_CHILD";

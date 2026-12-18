@@ -4,7 +4,7 @@ use argon2::Argon2;
 use argon2::password_hash::{Error, PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 
 use crate::credentials::constants::{PASSWORD_ALGORITHM, PASSWORD_KDF_SLOTS};
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 static PASSWORD_WORK: tokio::sync::Semaphore =
     tokio::sync::Semaphore::const_new(PASSWORD_KDF_SLOTS);

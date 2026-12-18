@@ -3,11 +3,11 @@
 use crate::credentials::_helpers::scopes::scope_is_active;
 use crate::credentials::_helpers::secrets::{bearer_id, secret_matches};
 use crate::credentials::models::{StoredToken, TokenIdentity};
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// Invalid, revoked, expired and inactive-scope credentials are indistinguishable to callers.
 pub async fn authenticate_token(

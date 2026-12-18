@@ -4,9 +4,9 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::credentials::models::{AuditContext, DefaultRole, PermissionScope};
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::models::{ControlStore, ControlTransaction, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::models::{ControlStore, ControlTransaction, TransactionMode};
 
 pub(crate) async fn begin_authorized(
     (store, mode): (&ControlStore, TransactionMode),

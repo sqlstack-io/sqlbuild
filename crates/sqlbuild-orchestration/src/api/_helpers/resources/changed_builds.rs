@@ -10,7 +10,7 @@ use crate::api::models::MutationResponse;
 use crate::credentials::models::TokenIdentity;
 use crate::node_states::main::report_changed_build::report_changed_build;
 use crate::node_states::models::ChangedBuildReport;
-use crate::store::models::ControlStore;
+use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/targets/{target}/changed-build", operation_id = "report_changed_build",
     params(("location_id" = Uuid, Path), ("target" = String, Path)), request_body = ChangedBuildReport,

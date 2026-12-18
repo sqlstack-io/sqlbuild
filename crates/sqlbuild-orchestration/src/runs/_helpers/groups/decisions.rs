@@ -20,7 +20,7 @@ use crate::runs::models::{
     RunReasonCode, RunRequest, RunStatus,
 };
 use crate::runs::types::{GroupNodeFacts, GroupVerdict, MemberSkip, NodeFailure};
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// Each member a group cancel has yet to stop: not ended, and not already asked to cancel.
 pub(crate) fn members_to_cancel(group: &JobGroupContext) -> Vec<Uuid> {

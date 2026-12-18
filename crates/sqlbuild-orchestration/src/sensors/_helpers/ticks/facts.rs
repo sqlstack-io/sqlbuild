@@ -11,9 +11,9 @@ use crate::sensors::models::{
     SensorCursor, SensorDefinition, SensorEvaluationFact, SensorEvaluationOutcome,
     SensorEvaluationRequest, SensorEvent,
 };
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Evaluations record the fingerprint of the definition they ran, so a later definition shows as changed; where it is written and what a resume does are not part of it.
 pub(crate) fn definition_fingerprint(

@@ -26,7 +26,7 @@ use crate::runs::models::{
     HeartbeatResponse, RunAuthority, RunChangeBatch, RunChangeBatchReceipt, RunChangeRequest,
     RunExecution,
 };
-use crate::store::models::ControlStore;
+use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/runs/{run_id}/execution", params(("run_id" = Uuid, Path)),
     responses((status = 200, body = RunExecution), (status = 401, description = "Inactive claim or invalid credential"),

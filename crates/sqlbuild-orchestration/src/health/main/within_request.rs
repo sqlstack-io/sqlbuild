@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use crate::health::_helpers::request_timings::REQUEST_TIMINGS;
 use crate::health::models::RequestTimings;
-use crate::store_notes::main::within_store_request::within_store_request;
+use dagnet_store::store_notes::main::within_store_request::within_store_request;
 
 /// Run `serve` so that store statements and snapshot reads it makes are noted in `timings`.
 pub(crate) async fn within_request<T>(

@@ -5,9 +5,9 @@ use uuid::Uuid;
 use crate::authorization::main::roles::grant_admin::grant_admin;
 use crate::credentials::main::identities::create_principal::create_principal;
 use crate::credentials::models::AuditContext;
-use crate::store::errors::ControlError;
-use crate::store::main::read_records::read_records;
-use crate::store::models::{ControlStore, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::read_records::read_records;
+use dagnet_store::store::models::{ControlStore, Parameter};
 
 pub async fn development_person(
     store: &ControlStore,

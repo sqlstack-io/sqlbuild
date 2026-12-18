@@ -10,9 +10,9 @@ use crate::authorization::_helpers::custom_roles::{
 use crate::changes::models::Change;
 use crate::credentials::models::RoleGrant;
 use crate::snapshots::models::SnapshotRecord;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 pub(crate) async fn publish_custom_roles(
     mut transaction: ControlTransaction,

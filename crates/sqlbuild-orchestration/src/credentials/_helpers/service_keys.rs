@@ -6,7 +6,7 @@ use crate::credentials::constants::{
     MAX_SERVICE_KEY_BYTES, MIN_IMPORTED_KEY_CHARACTERS, SERVICE_KEY_CHARACTERS, SERVICE_KEY_PREFIX,
     SERVICE_KEY_SHOWN_CHARACTERS,
 };
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 const KEY_ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 /// The largest multiple of the alphabet's size in a byte; higher bytes are drawn again, so no character is likelier.

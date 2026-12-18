@@ -12,8 +12,8 @@ use crate::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use crate::scheduler::main::_acquire_lease::acquire_lease;
 use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::models::{CycleTimings, SchedulerCycle, SchedulerState};
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 pub(crate) async fn scheduler_cycle(
     store: &ControlStore,

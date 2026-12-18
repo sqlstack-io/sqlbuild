@@ -4,7 +4,7 @@ use chrono::{DateTime, Timelike, Utc};
 
 use crate::scheduler::_helpers::calendar::resolve_wall_time;
 use crate::scheduler::models::CronSchedule;
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// Forward expansion's fold and gap mapping, searching from `at`'s whole second so results stay on occurrences.
 pub(in crate::scheduler) fn previous_cron_time(

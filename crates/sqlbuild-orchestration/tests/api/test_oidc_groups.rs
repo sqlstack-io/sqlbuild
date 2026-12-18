@@ -13,10 +13,10 @@ use crate::api::tests::oidc_helpers::{
 };
 use crate::api::tests::oidc_test_types::ProviderFault;
 use crate::api::tests::test_types::OidcGroupsTestCase;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::main::identities::create_principal::create_principal;
 use crate::credentials::models::{Action, AuditContext};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]

@@ -10,7 +10,7 @@ use crate::authorization::main::roles::grant_admin::grant_admin;
 use crate::credentials::main::identities::create_principal::create_principal;
 use crate::credentials::main::sessions::set_password::set_password;
 use crate::credentials::models::{AuditContext, PasswordAuthority};
-use crate::store::models::ControlStore;
+use dagnet_store::store::models::ControlStore;
 
 pub(crate) const ORIGIN_URL: &str = "https://control.example.com";
 pub(crate) const PASSWORD: &str = "a long enough password";

@@ -10,26 +10,27 @@ use crate::snapshots::_helpers::preparation::prepare_snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::main::reads::current_snapshot::current_snapshot;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
-use crate::store::_helpers::statement_count::{STATEMENTS, TURNS};
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::models::{ControlStore, TransactionMode};
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::testing::{STATEMENTS, TURNS};
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::control_store::tests::replica_helpers::second_store;
+use crate::control_store::tests::store_helpers::{
+    close_store, close_test_store, costliest_writer_turn, open_test_store,
+};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::snapshots::main::publication::prune_snapshots::prune_snapshots;
 use crate::snapshots::models::SnapshotRetention;
 use crate::snapshots::tests::test_types::{PublicationTurns, SchemaRejectionCase};
-use crate::store::main::{query::query, write::write};
-use crate::store::models::Parameter;
-use crate::store::tests::replica_helpers::second_store;
-use crate::store::tests::store_helpers::{
-    close_store, close_test_store, costliest_writer_turn, open_test_store,
-};
-use crate::store::tests::store_test_types::Backend;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::main::write::write;
+use dagnet_store::store::models::Parameter;
 
 pub(super) fn snapshot(location_id: Uuid) -> SnapshotInput {
     SnapshotInput {
@@ -342,10 +343,10 @@ pub(super) async fn retained_snapshot_state(store: &ControlStore, location_id: U
     let transaction = begin(store, TransactionMode::Read)
         .await
         .expect("snapshot state");
-    let (transaction, rows) = crate::store::main::query::query(
+    let (transaction, rows) = dagnet_store::store::main::query::query(
         transaction,
         "SELECT generation FROM sqb_snapshots WHERE location_id=$1 ORDER BY generation",
-        vec![crate::store::models::Parameter::Id(location_id)],
+        vec![dagnet_store::store::models::Parameter::Id(location_id)],
     )
     .await
     .expect("generations");
@@ -360,7 +361,7 @@ pub(super) async fn retention_counts(store: &ControlStore) -> (i64, i64) {
     let transaction = begin(store, TransactionMode::Read)
         .await
         .expect("retention counts");
-    let (transaction, rows) = crate::store::main::query::query(
+    let (transaction, rows) = dagnet_store::store::main::query::query(
         transaction,
         "SELECT (SELECT COUNT(*) FROM sqb_source_texts) AS texts, \
          (SELECT COUNT(*) FROM sqb_source_texts t WHERE NOT EXISTS \

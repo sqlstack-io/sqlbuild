@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use crate::health::constants::{CONTENDED_WRITER_WAIT, WRITER_SUMMARY_LOGGED_OPERATIONS};
 use crate::health::models::{WriterOperationSummary, WriterSummary, WriterTimes};
-use crate::store::constants::WRITER_ACTIVITY_WINDOW;
-use crate::store::models::{WriterActivity, WriterSample};
+use dagnet_store::store::constants::WRITER_ACTIVITY_WINDOW;
+use dagnet_store::store::models::{WriterActivity, WriterSample};
 
 /// `activity`'s waits and holds over the window, overall and by operation, the longest total wait and hold first; `None` when it has none.
 pub(crate) fn writer_summary(activity: &WriterActivity) -> Option<WriterSummary> {

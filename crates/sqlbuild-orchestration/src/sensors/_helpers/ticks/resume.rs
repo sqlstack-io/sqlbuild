@@ -16,9 +16,9 @@ use crate::sensors::models::{
     AbandonReason, EventScope, PausedBacklog, PausedSensor, SensorCondition, SensorCursor,
     SensorDefinition, SensorEvaluationOutcome, SensorFailing, StoredSensor,
 };
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// The events after `cursor` the sensor hasn't handled; none for a polling sensor.
 pub(crate) async fn paused_backlog(

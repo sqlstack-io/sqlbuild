@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::group_outcomes::models::UpstreamNodeOutcome;
 use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::main::execution::{
@@ -11,8 +13,6 @@ use crate::runs::models::{NodeOutcome, RunOutcome, RunStatus};
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::retry_helpers::{end_stopped_attempt, group_status, retry_while_stopping};
 use crate::runs::tests::test_types::{OutlivedRetryGroupTestCase, OutlivedRetryOutcomesTestCase};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]

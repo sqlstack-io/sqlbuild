@@ -21,15 +21,15 @@ impl SchedulerLease {
     /// The fence `step` met holding this lease, after logging how late its renewal came at `now` on the database clock: by the `stored` lease row when it is still this lease, expired; otherwise by the end this server last renewed it to, with whether another holder took it over, the row is gone, or it couldn't be read, which still fences. `last_renewal_ms_ago` is how long ago that renewal was, and `expired_ms_ago` how long the lease had been over.
     pub(crate) fn fenced(
         &self,
-        step: crate::store::models::LeaseStep,
+        step: dagnet_store::store::models::LeaseStep,
         (stored, now): (
             Result<
                 Option<crate::scheduler::types::StoredLease>,
-                crate::store::errors::ControlError,
+                dagnet_store::store::errors::ControlError,
             >,
             DateTime<Utc>,
         ),
-    ) -> crate::store::errors::ControlError {
+    ) -> dagnet_store::store::errors::ControlError {
         let (state, ends_at): (&str, DateTime<Utc>) = match stored {
             Ok(Some((holder, epoch, ends_at))) if holder == self.holder && epoch == self.epoch => {
                 ("expired", ends_at)
@@ -48,18 +48,18 @@ impl SchedulerLease {
             (now - renewed_at).num_milliseconds(),
             (now - ends_at).num_milliseconds(),
         ));
-        crate::store::errors::ControlError::Fenced(Some(step))
+        dagnet_store::store::errors::ControlError::Fenced(Some(step))
     }
 
     /// Log a renewal of this lease that has waited `waited` and still hasn't finished: how long it has waited, the lease's epoch, what the renewal waits on, and the operation in this process holding the writer lock and for how long, `-` when none does.
     pub(crate) fn log_slow_renewal(
         &self,
-        store: &crate::store::models::ControlStore,
+        store: &dagnet_store::store::models::ControlStore,
         waited: std::time::Duration,
     ) {
         let waiting_on: &str = match store {
-            crate::store::models::ControlStore::Sqlite(_) => "writer turn",
-            crate::store::models::ControlStore::Postgres(_) => "lease session",
+            dagnet_store::store::models::ControlStore::Sqlite(_) => "writer turn",
+            dagnet_store::store::models::ControlStore::Postgres(_) => "lease session",
         };
         let (holder, held): (String, String) = match store.writer_holder() {
             Ok(Some((operation, held))) => (operation, held.as_millis().to_string()),
@@ -270,7 +270,7 @@ impl DueKind {
 pub(crate) struct SchedulerRetries {
     pub(crate) launcher_failures: u32,
     /// The step the latest cycles were fenced in, when a lease check named it.
-    pub(crate) fenced_step: Option<crate::store::models::LeaseStep>,
+    pub(crate) fenced_step: Option<dagnet_store::store::models::LeaseStep>,
     /// How many cycles in a row ended fenced in `fenced_step`.
     pub(crate) fences: u32,
     /// The last cycle ended fenced, so the next one, which finds the lease gone, still belongs to the same run of fences.

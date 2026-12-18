@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 
 use crate::credentials::models::PrincipalKind;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::ControlTransaction;
 
 /// Each principal's name and kind, keyed by its audit actor text, `principal:<id>`.
 pub(crate) async fn principal_names(

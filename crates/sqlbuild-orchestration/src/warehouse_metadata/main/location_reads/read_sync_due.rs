@@ -2,11 +2,12 @@
 
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::main::{commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::warehouse_metadata::_helpers::ingestion::begin_fenced;
 use crate::warehouse_metadata::models::{WarehouseSyncDue, WarehouseSyncDueRead};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 pub async fn read_sync_due(
     store: &ControlStore,

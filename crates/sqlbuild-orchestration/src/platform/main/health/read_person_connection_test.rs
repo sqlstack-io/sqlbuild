@@ -6,9 +6,10 @@ use crate::credentials::models::AuditContext;
 use crate::platform::_helpers::location::connection_tests::authorize_connection_test;
 use crate::platform::main::work::_read_target_work::read_target_work;
 use crate::platform::models::{LocationWork, LocationWorkRecord};
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 pub async fn read_person_connection_test(
     store: &ControlStore,

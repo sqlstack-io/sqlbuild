@@ -123,7 +123,7 @@ impl Default for LaunchRetry {
 #[derive(Debug)]
 pub(super) enum LaunchFailure {
     Unavailable(String),
-    Failed(sqlbuild_orchestration::store::errors::ControlError),
+    Failed(dagnet_store::store::errors::ControlError),
 }
 
 /// A claimed run whose launch waits for the container API or starts again after an interrupted one: which of the run's launches it is, its failed attempts so far, when the first failed, when the next starts, the run's credential and the last API error.

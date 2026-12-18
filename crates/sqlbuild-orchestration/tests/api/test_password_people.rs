@@ -12,9 +12,9 @@ use crate::api::tests::password_people_helpers::{
     session, sign_in_status,
 };
 use crate::api::tests::test_types::{NoPasswordPeopleTestCase, PasswordPersonTestCase};
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::main::identities::development_person::development_person;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]

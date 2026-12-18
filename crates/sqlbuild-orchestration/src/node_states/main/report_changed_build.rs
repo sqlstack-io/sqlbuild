@@ -8,10 +8,11 @@ use uuid::Uuid;
 use crate::changes::models::Change;
 use crate::node_states::constants::MAX_FAILING_REASON_CHARS;
 use crate::node_states::models::{ChangedBuildNodes, ChangedBuildReport};
-use crate::store::errors::ControlError;
-use crate::store::main::{commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter};
 use crate::warehouse_metadata::main::ingest::begin_ingestion::begin_ingestion;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter};
 
 /// Only the registered reader of the current generation reports; each report replaces the target's last one.
 pub async fn report_changed_build(

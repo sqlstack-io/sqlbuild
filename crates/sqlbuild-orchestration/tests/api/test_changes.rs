@@ -13,6 +13,8 @@ use crate::api::tests::changes_helpers::{
 };
 use crate::api::tests::helpers::{read_json, start_api, stop_api};
 use crate::api::tests::test_types::ChangesTestCase;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::main::tokens::{issue_token::issue_token, revoke_token::revoke_token};
 use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::credentials::tests::location_helpers::create_location;
@@ -24,11 +26,9 @@ use crate::runs::tests::helpers::snapshot;
 use crate::scheduler::models::TickDecision;
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, evaluate_trigger};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::models::ControlStore;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::tls::main::client_builder::client_builder;
+use dagnet_store::store::models::ControlStore;
 
 #[test]
 fn given_independent_http_observers_when_committed_state_changes_then_scoped_sse_refetches_real_state_and_stops_on_revocation()
@@ -391,7 +391,8 @@ fn given_terminated_postgres_listeners_when_reconnecting_then_http_survives_and_
             let scope = (location_id, "development", token.bearer.as_str());
             let mut a = connect(&client, &first, scope).await;
             let mut b = connect(&client, &second, scope).await;
-            let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = store
+            let ControlStore::Postgres(dagnet_store::store::models::PostgresStore { pool, .. }) =
+                store
             else {
                 panic!("PostgreSQL fixture")
             };
@@ -440,7 +441,7 @@ fn given_terminated_postgres_listeners_when_reconnecting_then_http_survives_and_
             assert_eq!(next_topic(&mut a).await, None);
             assert_eq!(next_topic(&mut b).await, None);
             assert_eq!(next_topic(&mut reconnected).await, None);
-            crate::store::tests::store_helpers::close_store(proxy.store).await;
+            crate::control_store::tests::store_helpers::close_store(proxy.store).await;
             proxy.shutdown.send(()).expect("stop database proxy");
             proxy.task.await.expect("database proxy stopped");
             close_test_store(fixture).await;

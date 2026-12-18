@@ -9,9 +9,11 @@ use crate::credentials::_helpers::secrets::new_bearer;
 use crate::credentials::constants::{OIDC_FLOW_SECONDS, TOKEN_SECRET_HEX_LENGTH};
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{AuditContext, StartedLogin};
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 pub(crate) async fn start_login(
     store: &ControlStore,

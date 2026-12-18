@@ -12,9 +12,9 @@ use crate::runs::_helpers::lifecycle::takeovers::{blocked_nodes, recorded};
 use crate::runs::_helpers::requests::permissions::authorize_run_cancel;
 use crate::runs::constants::{STATEMENTS_CONFIRMED_STOPPED_KEY, UNREPORTED_END_KEYS};
 use crate::runs::models::{RunChange, RunChangeRequest};
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// A confirmation that run `run_id`'s statements stopped: a person's is authorized as cancelling the run, and omitting the person is only for trusted callers that own the control store. Refused unless the scheduler ended the run as lost and it still blocks a node. A replay returns the nodes the first confirmation cleared.
 pub(crate) async fn confirm_stopped_in(

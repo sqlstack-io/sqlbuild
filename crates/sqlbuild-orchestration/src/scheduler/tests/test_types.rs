@@ -1,6 +1,6 @@
 //! Inputs make cursor, catch-up, and coalescing decisions observably different.
 
-use crate::store::tests::store_test_types::Backend;
+use crate::control_store::tests::store_test_types::Backend;
 
 pub(super) struct SensorFairnessTestCase {
     pub(super) description: &'static str,

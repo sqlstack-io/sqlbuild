@@ -12,9 +12,9 @@ use crate::scheduler::main::active_job_run::active_job_run;
 use crate::sensors::models::{
     RequestedRun, SensorEvaluationRequest, SensorRequests, SkippedRequest,
 };
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// The first requested job or group the evaluated snapshot doesn't publish, so the tick queues nothing.
 pub(crate) async fn unknown_job(

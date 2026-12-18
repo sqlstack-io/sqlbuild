@@ -21,7 +21,7 @@ use crate::credentials::models::{
     AuditContext, AuthenticatedPerson, AuthenticationAttempt, ClaimedLogin, ServiceKeyIdentity,
     StartedLogin,
 };
-use crate::store::models::ControlStore;
+use dagnet_store::store::models::ControlStore;
 
 pub(crate) fn router(method: BrowserLoginMethod) -> Router<ControlStore> {
     Router::new()

@@ -1,10 +1,10 @@
 //! Worker output contract helpers inspect durable bytes on both databases.
 
 use crate::run_output::models::OutputPublication;
-use crate::store::models::ControlStore;
 use crate::store_recall::main::read_recall_view::read_recall_view;
 use crate::worker::errors::WorkerError;
 use crate::worker::models::WorkerClient;
+use dagnet_store::store::models::ControlStore;
 use serde_json::json;
 use sqlbuild_recall::records::models::{OmittedOutput, OutputChunk, OutputStream};
 use uuid::Uuid;
@@ -23,7 +23,8 @@ pub(crate) fn chunk(sequence: u64, stream: OutputStream, data: &[u8]) -> OutputC
 
 pub(crate) async fn stored_bytes(store: &ControlStore, invocation: &str) -> Vec<(i64, Vec<u8>)> {
     let sql = "SELECT sequence, data FROM recall_output WHERE invocation_id=$1 ORDER BY sequence";
-    let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = store else {
+    let ControlStore::Postgres(dagnet_store::store::models::PostgresStore { pool, .. }) = store
+    else {
         let ControlStore::Sqlite(path) = store else {
             unreachable!("SQLite store")
         };

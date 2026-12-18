@@ -2,11 +2,6 @@
 
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::store_migrations::_helpers::migration::{
     migration_plan, migration_sql, recorded_schema, render, schema_digest, statements,
 };
@@ -14,6 +9,11 @@ use crate::store_migrations::_helpers::recall_schema::{recall_schema, recreate_r
 use crate::store_migrations::constants::{BASELINE_VERSION, SCHEMA_COMPONENTS};
 use crate::store_migrations::constants::{INDEXES, SCHEMA};
 use crate::store_migrations::models::{StoreMigration, StoreMigrationPlan};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// `migrate_store` with the migrations `migrations` in place of this build's.
 pub(crate) async fn migrate_with(

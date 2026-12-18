@@ -4,7 +4,7 @@ use chrono::{DateTime, Timelike, Utc};
 
 use crate::scheduler::_helpers::calendar::{resolve_wall_time, search_start};
 use crate::scheduler::models::CronSchedule;
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// Later fold for ambiguities, IANA gap end for missing times, searching from the cursor's whole second.
 pub(in crate::scheduler) fn next_cron_time(

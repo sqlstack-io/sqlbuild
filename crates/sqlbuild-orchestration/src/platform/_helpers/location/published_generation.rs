@@ -3,9 +3,9 @@
 use uuid::Uuid;
 
 use crate::platform::models::{LocationHealth, LocationHealthReport};
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Refuse connection or warehouse sync health whose generation was never published.
 pub(crate) async fn require_published_generation(

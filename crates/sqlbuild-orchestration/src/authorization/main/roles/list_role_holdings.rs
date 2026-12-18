@@ -6,10 +6,12 @@ use crate::authorization::main::decisions::begin_authorized::begin_authorized;
 use crate::credentials::models::{
     Action, AuditContext, DefaultRole, PermissionScope, RoleHoldings,
 };
-use crate::store::errors::ControlError;
-use crate::store::main::{commit::commit, decode_row::decode_row, query::query};
-use crate::store::models::ControlStore;
-use crate::store::models::TransactionMode;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::ControlStore;
+use dagnet_store::store::models::TransactionMode;
 
 /// Assignments by person name, then group mappings by group; requires `role.assign` everywhere.
 pub async fn list_role_holdings(

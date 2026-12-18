@@ -8,8 +8,8 @@ use crate::acknowledgements::constants::{RUN_EVENTS, RUN_LISTING_DAYS};
 use crate::acknowledgements::models::AcknowledgementListing;
 use crate::acknowledgements::models::RunAcknowledgement;
 use crate::credentials::models::{AuditContext, DefaultRole};
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// Runs marked handled in the last week; the overview lists only a day of problems.
 pub async fn list_person_acknowledgements(

@@ -6,9 +6,11 @@ use crate::credentials::main::sessions::hash_new_password::hash_new_password;
 use crate::credentials::main::sessions::revoke_session::revoke_session;
 use crate::credentials::main::sessions::store_password::store_password;
 use crate::credentials::models::{AuditContext, PasswordAuthority};
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// The trusted caller authorizes password management before invoking this storage operation.
 pub async fn set_password(

@@ -10,9 +10,11 @@ use crate::snapshots::_helpers::published_listing::{
 };
 use crate::snapshots::constants::{CONNECTION_DOCUMENT, JOBS_DOCUMENT};
 use crate::snapshots::models::PublishedSnapshot;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// Newest first, at most 100 publications; changed roles are named only for people who assign roles.
 pub async fn list_person_snapshots(

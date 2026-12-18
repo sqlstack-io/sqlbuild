@@ -3,6 +3,8 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use crate::control_store::tests::store_helpers::run;
+use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::constants::WORK_PROGRESS_INTERVAL;
 use crate::runs::tests::cost_budget_helpers::{
     batch_turn_costs, interrupted_unreadable_group, member_turn_costs, publication_statements,
@@ -12,8 +14,6 @@ use crate::runs::tests::test_types::{
     BatchTurnCostTestCase, CostBudgetTestCase, InterruptedUnreadableGroupTestCase, MemberTurnCost,
     MemberTurnCostTestCase, PublicationBytesTestCase, StepCost, UnreadableGroupCostTestCase,
 };
-use crate::store::tests::store_helpers::run;
-use crate::store::tests::store_test_types::Backend;
 
 /// The steps held to a budget. A step that grows with the group joins with the change that makes it flat.
 const STEPS: &[&str] = &[

@@ -12,10 +12,10 @@ use crate::credentials::main::service_keys::issue_service_key::issue_service_key
 use crate::credentials::models::{
     AuditContext, IssuedServiceKey, ServiceAccountAuthority, ServiceKeyRotation,
 };
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlStore, Parameter};
-use crate::store::types::Row;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter};
+use dagnet_store::store::types::Row;
 
 /// Issues `principal_id` a new key, keeping the replaced one for the overlap; a person needs `user.manage`.
 pub async fn rotate_service_key(

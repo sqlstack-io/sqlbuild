@@ -12,8 +12,8 @@ use crate::platform::main::person_reads::read_person_discovered::read_person_dis
 use crate::platform::main::work::read_republish::read_republish;
 use crate::platform::main::work::request_republish::request_republish;
 use crate::platform::models::{PersonWorkRequest, RepublishStatus};
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(post, path = "/api/control/locations/{location_id}/targets/{target}/republish",
     operation_id = "requestRepublish",

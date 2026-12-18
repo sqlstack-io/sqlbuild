@@ -2,8 +2,8 @@ use std::sync::{Arc, Mutex, atomic::AtomicU16};
 
 use serde_json::Value;
 
-pub(crate) use crate::store::tests::fault_types::TransactionFault;
-use crate::store::tests::store_test_types::Backend;
+pub(crate) use crate::control_store::tests::fault_types::TransactionFault;
+use crate::control_store::tests::store_test_types::Backend;
 
 pub(crate) struct CredentialTestCase {
     pub(crate) description: &'static str,
@@ -71,7 +71,7 @@ pub(crate) struct RolesFileTestCase {
 
 pub(crate) struct UnreadableJobToggleTestCase {
     pub(crate) description: &'static str,
-    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
     /// The nodes the member may toggle; the schedule's job writes only `customers`.
     pub(crate) nodes: &'static [&'static str],
     /// The forms an earlier release left the stored job in; none leaves it readable.

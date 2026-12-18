@@ -4,9 +4,9 @@ use uuid::Uuid;
 
 use crate::credentials::_helpers::locations::create_location_in;
 use crate::credentials::models::AuditContext;
-use crate::store::errors::ControlError;
-use crate::store::main::write::write;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::write::write;
+use dagnet_store::store::models::ControlStore;
 
 /// Names are labels, never credentials or stable identifiers.
 pub async fn create_location(

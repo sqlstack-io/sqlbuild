@@ -4,9 +4,11 @@ use chrono::{DateTime, Duration, Utc};
 
 use crate::credentials::constants::KEY_USE_INTERVAL_SECONDS;
 use crate::credentials::models::ServiceKeyIdentity;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// Records that `identity`'s key served a request at `now`, unless that was already recorded within the interval.
 pub(crate) async fn record_service_key_use(

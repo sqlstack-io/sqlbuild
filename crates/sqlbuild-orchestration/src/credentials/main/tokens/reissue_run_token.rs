@@ -5,9 +5,11 @@ use uuid::Uuid;
 
 use crate::credentials::_helpers::tokens::{issue, revoke};
 use crate::credentials::models::{AuditContext, CredentialScope, IssuedToken};
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// Revoke every live credential of run `run_id` and issue its claim `claim_id` a new one, in one audited transaction; the caller authorizes token management.
 pub async fn reissue_run_token(

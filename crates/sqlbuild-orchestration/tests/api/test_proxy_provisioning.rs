@@ -13,12 +13,12 @@ use crate::api::tests::proxy_provisioning_helpers::{
 use crate::api::tests::test_types::{
     ProxyPeerTrustTestCase, ProxyPeersDefaultTestCase, ProxyProvisioningTestCase,
 };
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::main::identities::create_principal::create_principal;
 use crate::credentials::tests::role_helpers::role_fixture;
-use crate::store::models::Parameter;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::models::Parameter;
 
 #[test]
 fn given_a_host_rewriting_http_proxy_when_people_sign_in_then_newcomers_become_viewers_and_spoofing_is_refused()

@@ -14,7 +14,7 @@ use crate::platform::main::health::report_location_health::report_location_healt
 use crate::platform::models::{
     LocationHealthObservation, LocationHealthQuery, LocationHealthReport,
 };
-use crate::store::models::ControlStore;
+use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/health", operation_id = "report_location_health",
     params(("location_id" = Uuid, Path)), request_body = LocationHealthReport,

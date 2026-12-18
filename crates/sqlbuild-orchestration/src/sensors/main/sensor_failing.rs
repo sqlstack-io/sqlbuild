@@ -8,10 +8,10 @@ use crate::sensors::models::{
     AbandonReason, SensorEvaluationFact, SensorEvaluationOutcome, SensorEvent, SensorFailing,
 };
 use crate::sensors::types::StreakEnd;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
-use crate::store::types::Row;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::types::Row;
 
 /// Since when the sensor's ticks have failed, how many have, and the event and reason of the newest; three indexed reads however long the streak. An end that no longer decodes gives its recorded time and event, and says so.
 pub(crate) async fn sensor_failing(

@@ -7,6 +7,8 @@ use serde_json::json;
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
+use crate::control_store::tests::store_helpers::{open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::models::AuditContext;
 use crate::runs::_helpers::lifecycle::publications::cached;
 use crate::runs::main::requests::check_adhoc_run::check_adhoc_run;
@@ -21,10 +23,8 @@ use crate::runs::tests::test_types::{
 use crate::runs::types::SnapshotSlots;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::SnapshotNode;
-use crate::store::errors::ControlError;
-use crate::store::tests::store_helpers::{open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::errors::ControlError;
 
 #[test]
 fn given_snapshot_lookups_when_cached_then_each_is_built_once_until_two_newer_snapshots_of_its_target_replace_it()

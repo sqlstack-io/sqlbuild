@@ -12,7 +12,6 @@ use crate::runs::models::{
 };
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::errors::ControlError;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::worker::errors::WorkerError;
 use crate::worker::main::connect_worker::connect_worker;
@@ -22,6 +21,7 @@ use axum::Router;
 use axum::response::Redirect;
 use axum::routing::get;
 use chrono::Utc;
+use dagnet_store::store::errors::ControlError;
 use uuid::Uuid;
 
 use crate::api::tests::helpers::{
@@ -37,10 +37,10 @@ use crate::api::tests::test_types::{
 use crate::api::tests::worker_outcomes_helpers::{
     finish_member_pairs_on, finish_standalone_pairs_on,
 };
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::helpers::{queue, request, snapshot};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 
 #[test]
 fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_reports_are_retryable()

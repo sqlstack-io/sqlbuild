@@ -8,8 +8,8 @@ use crate::acknowledgements::models::{
     AcknowledgementListing, AttentionAcknowledgement, AttentionAcknowledgements, AttentionSnooze,
 };
 use crate::credentials::models::{AuditContext, DefaultRole};
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// Conditions acknowledged within two snoozes, lapsed ones included with their `until`.
 pub async fn list_person_attention_acknowledgements(

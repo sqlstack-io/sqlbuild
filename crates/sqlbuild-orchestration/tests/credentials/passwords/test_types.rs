@@ -1,4 +1,4 @@
-use crate::store::tests::store_test_types::Backend;
+use crate::control_store::tests::store_test_types::Backend;
 
 pub(crate) struct PasswordTestCase {
     pub(crate) description: &'static str,

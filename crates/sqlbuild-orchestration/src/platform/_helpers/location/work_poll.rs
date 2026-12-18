@@ -5,8 +5,8 @@ use uuid::Uuid;
 
 use crate::platform::constants::HELD_PLAN_LIMIT;
 use crate::platform::models::{LocationWorkPoll, LocationWorkScope};
-use crate::store::errors::ControlError;
-use crate::store::models::Parameter;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::Parameter;
 
 /// The claim query's filter on held plans and its parameters, in placeholder order; a poll holding more plans than a location runs is refused.
 pub(crate) fn poll_parameters(

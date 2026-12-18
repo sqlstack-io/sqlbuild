@@ -3,10 +3,10 @@
 use std::time::Duration;
 
 use crate::run_output::models::{RecallBatch, RecallRecord};
-use crate::store::models::ControlStore;
 use crate::store_recall::main::read_recall_view::read_recall_view;
 use crate::worker::errors::WorkerError;
 use crate::worker::models::WorkerClient;
+use dagnet_store::store::models::ControlStore;
 use serde_json::json;
 use sqlbuild_recall::records::main::artifact_rows::artifact_rows;
 use sqlbuild_recall::records::main::event_object_row::event_object_row;

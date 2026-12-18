@@ -9,9 +9,11 @@ use crate::authorization::models::{LocationAccess, PersonAccess};
 use crate::credentials::models::{Action, DefaultRole};
 use crate::snapshots::main::reads::current_targets::current_targets;
 use crate::snapshots::main::reads::read_snapshot_keys::read_snapshot_keys;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// `None` for a disabled or unknown person; locations without view on any node are left out.
 pub(crate) async fn read_person_access(

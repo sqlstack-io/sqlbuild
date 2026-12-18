@@ -5,9 +5,10 @@ use uuid::Uuid;
 
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::AuditContext;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 /// Records that `key_id` of `principal_id` was refused for `reason`, as that service account.
 pub(crate) async fn record_refused_key(

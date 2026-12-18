@@ -15,6 +15,12 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::control_store::tests::lease_helpers::extend_lease_through_test;
+use crate::control_store::tests::replica_helpers::second_store;
+use crate::control_store::tests::store_helpers::{
+    close_store, close_test_store, open_test_store, run,
+};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::claim_helpers::{slot_counts, succeed};
 use crate::runs::tests::helpers::{one_slot_each, pool_slots, queue, request, snapshot};
@@ -22,10 +28,6 @@ use crate::runs::tests::test_types::{
     AdmissionParent, GroupAdmissionTestCase, GroupChildLimitTestCase, GroupDatabaseFileTestCase,
     GroupQueueTestCase, MixedAdmissionTestCase, RunLifecycleTestCase,
 };
-use crate::store::tests::lease_helpers::extend_lease_through_test;
-use crate::store::tests::replica_helpers::second_store;
-use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 
 #[test]
 fn given_mixed_physical_and_parent_waiters_when_admitting_then_priority_and_queue_order_win() {

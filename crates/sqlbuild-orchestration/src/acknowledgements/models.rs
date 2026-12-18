@@ -10,7 +10,7 @@ use crate::acknowledgements::constants::{
     NO_TIME_LIMIT,
 };
 use crate::credentials::models::DefaultRole;
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// Marks a run as handled for everyone who can see it, or withdraws the mark; retried with the same event ID it applies once.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]

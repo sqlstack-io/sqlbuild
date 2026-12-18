@@ -5,11 +5,11 @@ use chrono::{DateTime, TimeDelta, Utc};
 use crate::scheduler::constants::NEAR_LEASE_END_SECONDS;
 use crate::scheduler::models::SchedulerLease;
 use crate::scheduler::types::StoredLease;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::main::refresh_clock::refresh_clock;
-use crate::store::models::{ControlTransaction, LeaseStep, Parameter};
-use crate::store::types::Row;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::main::refresh_clock::refresh_clock;
+use dagnet_store::store::models::{ControlTransaction, LeaseStep, Parameter};
+use dagnet_store::store::types::Row;
 
 /// Fail with a fence naming `step` unless `lease` still holds, logging how late its renewal came; log a step that runs close to the stored lease's end, which a renewal since `lease` was read may have moved.
 pub(crate) async fn check_lease(

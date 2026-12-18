@@ -4,9 +4,9 @@ use uuid::Uuid;
 
 use crate::preferences::constants::JOB_GRAPH_FOLDERS;
 use crate::preferences::models::{PersonPreferences, PreferenceRow};
-use crate::store::errors::ControlError;
-use crate::store::main::read_records::read_records;
-use crate::store::models::{ControlStore, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::read_records::read_records;
+use dagnet_store::store::models::{ControlStore, Parameter};
 
 /// `principal`'s preferences, each at its default until they set it.
 pub async fn read_person_preferences(

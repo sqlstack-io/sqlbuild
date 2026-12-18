@@ -10,10 +10,10 @@ use crate::api::tests::test_types::WarehouseMetadataTestCase;
 use crate::api::tests::warehouse_history_helpers::{
     batch, fixture, get, latest_audit, login, seed_target, start_password_api,
 };
-use crate::store::tests::fault_helpers::{install_fault, remove_fault};
-use crate::store::tests::fault_types::TransactionFault;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
+use crate::control_store::tests::fault_types::TransactionFault;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::warehouse_metadata::main::ingest::ingest_audit_results::ingest_audit_results;
 
 #[test]

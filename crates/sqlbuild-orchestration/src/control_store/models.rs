@@ -17,7 +17,7 @@ impl ControlPool {
                 configured: true,
             },
             None => Self {
-                connections: crate::store::constants::POOL_CONNECTIONS.saturating_add(
+                connections: dagnet_store::store::constants::POOL_CONNECTIONS.saturating_add(
                     crate::control_store::constants::POOL_CONNECTIONS_PER_WORKER
                         .saturating_mul(u32::try_from(workers).unwrap_or(u32::MAX)),
                 ),

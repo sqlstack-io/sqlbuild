@@ -14,7 +14,6 @@ use crate::platform::models::{
     LocationHealth, LocationHealthReport, LocationWorkClient, WarehouseSyncProgress,
 };
 use crate::runs::tests::load_gate_test_types::LocationSynced;
-use crate::store::models::ControlStore;
 use crate::warehouse_metadata::constants::{MAX_HISTORY_PAGE_RECORDS, RECORD_REMOVAL_CHUNK};
 use crate::warehouse_metadata::main::reconcile::record_hash::page_record_hash;
 use crate::warehouse_metadata::models::{
@@ -22,6 +21,7 @@ use crate::warehouse_metadata::models::{
     WarehouseRecordRemoval, WarehouseScanTokenRead, WarehouseScanTokenSave,
     WarehouseScanTokenState, WarehouseStateLocation, WarehouseSyncDueRead,
 };
+use dagnet_store::store::models::ControlStore;
 
 /// The target the load gate's location syncs.
 const TARGET: &str = "development";

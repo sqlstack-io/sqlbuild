@@ -9,8 +9,8 @@ use crate::sensors::main::read_sensor_cursor::read_sensor_cursor;
 use crate::sensors::models::{
     AbandonReason, SensorCursor, SensorEvaluationOutcome, SensorEvaluationRequest,
 };
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// Skip `event`, which the sensor's newest tick, finished or still out, hasn't handled and its cursor still waits on: the cursor after it; `paused` says no next tick comes.
 pub(crate) async fn skip_sensor_event(

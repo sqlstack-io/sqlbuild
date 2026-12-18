@@ -23,10 +23,10 @@ use uuid::Uuid;
 
 use crate::api::tests::helpers::{start_api, stop_api};
 use crate::api::tests::test_types::ApiContractTestCase;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::helpers::{queue, request, snapshot};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::tls::main::client_builder::client_builder;
 
 #[test]

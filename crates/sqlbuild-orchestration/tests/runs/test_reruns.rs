@@ -15,11 +15,14 @@ use crate::runs::models::{
 };
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::models::Parameter;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::models::Parameter;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::tests::claim_helpers::{slot_counts, succeed};
@@ -29,9 +32,6 @@ use crate::runs::tests::test_types::{
     CancelledRerunTestCase, JanitorRerunTestCase, RerunExecutionTestCase, RunLifecycleTestCase,
     TransactionFault,
 };
-use crate::store::tests::fault_helpers::{install_fault, remove_fault};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 
 #[test]
 fn given_a_failed_group_when_rerun_after_redeploy_then_only_unfinished_nodes_retry_atomically() {

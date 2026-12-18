@@ -3,10 +3,8 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
-use crate::store::_helpers::statement_count::STATEMENTS;
-use crate::store::models::{ControlStore, Parameter};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::{
     claimed_row, execute, finished_running_row, large_run_sql, publish_recall, read_statements,
@@ -19,6 +17,8 @@ use crate::store_recall::tests::test_types::{
 use crate::warehouse_history::_helpers::run_recall::{
     NESTED_INVOCATIONS, page_sql, shared_run_statements, summaries_sql,
 };
+use dagnet_store::store::models::{ControlStore, Parameter};
+use dagnet_store::store::testing::STATEMENTS;
 
 #[test]
 fn given_a_runs_statements_when_reading_on_from_a_cursor_then_only_statements_with_new_events_are_listed_in_full()
@@ -251,7 +251,8 @@ fn given_a_page_read_under_way_when_the_same_page_is_asked_for_after_a_commit_th
                 return;
             };
             let store = fixture.store.clone();
-            let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = &store
+            let ControlStore::Postgres(dagnet_store::store::models::PostgresStore { pool, .. }) =
+                &store
             else {
                 return;
             };

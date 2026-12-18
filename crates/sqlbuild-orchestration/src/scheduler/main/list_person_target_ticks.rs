@@ -7,9 +7,10 @@ use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::scheduler::_helpers::reads::target_ticks_in;
 use crate::scheduler::models::TickRecord;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 /// The target's ticks since `since`, newest first, at most `limit` per trigger (capped at 1000).
 pub async fn list_person_target_ticks(

@@ -12,10 +12,12 @@ use crate::platform::models::{
     PlatformEventEnvelope, PlatformEventPayload, StoredPlatformEvent, UnreadablePlatformEvent,
     UnreadableRow,
 };
-use crate::store::errors::ControlError;
-use crate::store::main::{decode_row::decode_row, query::query, query_records::query_records};
-use crate::store::models::ControlStore;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::main::query_records::query_records;
+use dagnet_store::store::models::ControlStore;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Up to `limit` events before `before` without heartbeats, run failures or orphans, targets resolved, and where a further scan continues.
 pub(crate) async fn event_history(

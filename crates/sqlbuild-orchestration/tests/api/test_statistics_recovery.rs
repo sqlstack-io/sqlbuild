@@ -7,13 +7,15 @@ use serde_json::Value;
 use crate::api::tests::changes_helpers::reset_proxy;
 use crate::api::tests::helpers::{start_api, stop_api};
 use crate::api::tests::test_types::WorkerRedirectTestCase;
+use crate::control_store::tests::store_helpers::{
+    close_store, close_test_store, open_test_store, run,
+};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::health::models::ServerHealth;
 use crate::platform::main::installation::run_maintenance::run_maintenance;
-use crate::store::models::ControlStore;
-use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::tls::main::client_builder::client_builder;
+use dagnet_store::store::models::ControlStore;
 
 #[test]
 fn given_statistics_cleanup_when_connection_resets_then_maintenance_and_http_survive() {
@@ -28,7 +30,8 @@ fn given_statistics_cleanup_when_connection_resets_then_maintenance_and_http_sur
                 .expect("isolated store");
             let store = &fixture.store;
             migrate_store(store).await.expect("migrate");
-            let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = store
+            let ControlStore::Postgres(dagnet_store::store::models::PostgresStore { pool, .. }) =
+                store
             else {
                 panic!("PostgreSQL case")
             };

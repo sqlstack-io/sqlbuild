@@ -12,9 +12,9 @@ use crate::sensors::main::reset_sensor_cursor::reset_sensor_cursor;
 use crate::sensors::main::resume_sensor::resume_sensor;
 use crate::sensors::main::skip_sensor_event::skip_sensor_event;
 use crate::sensors::models::{EventScope, SensorCursor, SensorDefinition};
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 pub(crate) async fn apply_operator_change(
     transaction: ControlTransaction,

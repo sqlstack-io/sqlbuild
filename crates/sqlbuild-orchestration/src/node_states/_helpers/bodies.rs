@@ -8,8 +8,8 @@ use uuid::Uuid;
 
 use crate::node_states::constants::CHECKS_TAG_DIGEST_CHARS;
 use crate::node_states::models::{CachedJson, NodeStatesRecord, TargetView};
-use crate::store::errors::ControlError;
 use crate::warehouse_history::models::CheckResult;
+use dagnet_store::store::errors::ControlError;
 
 /// The snapshot's node list without states; an empty list before the first publication.
 pub(crate) async fn nodes_json(view: &Arc<TargetView>) -> Result<CachedJson, ControlError> {

@@ -19,9 +19,10 @@ use crate::runs::models::{
 };
 use crate::runs::tests::helpers::{json_column, rows};
 use crate::runs::tests::test_types::MemberRetryGroup;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// The worker of `claim` reports `change`, boxed so a test awaiting many reports keeps a small debug stack frame.
 pub(crate) async fn report(store: &ControlStore, claim: &RunClaim, change: RunChange) {
@@ -219,7 +220,7 @@ pub(crate) fn member_retry(
 }
 
 /// How a member retry was refused, without a denial's decision ID; empty when it wasn't.
-pub(crate) fn refusal(result: Result<bool, crate::store::errors::ControlError>) -> String {
+pub(crate) fn refusal(result: Result<bool, dagnet_store::store::errors::ControlError>) -> String {
     result
         .err()
         .map(|error| error.to_string())

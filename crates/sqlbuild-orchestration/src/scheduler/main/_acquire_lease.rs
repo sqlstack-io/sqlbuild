@@ -5,11 +5,11 @@ use uuid::Uuid;
 
 use crate::scheduler::constants::LEASE_TTL_SECONDS;
 use crate::scheduler::models::SchedulerLease;
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// An existing live lease is never stolen, including by a duplicate caller with the same holder.
 pub(crate) async fn acquire_lease(

@@ -9,15 +9,16 @@ use uuid::Uuid;
 
 use crate::snapshots::constants::MODEL_NODE_KIND;
 use crate::snapshots::models::SnapshotNode;
-use crate::store::errors::ControlError;
-use crate::store::main::{decode_row::decode_row, query::query};
-use crate::store::models::{ControlTransaction, Parameter};
 use crate::warehouse_metadata::_helpers::fingerprint_reads::definition_texts;
 use crate::warehouse_metadata::_helpers::ingestion::scoped_event_id;
 use crate::warehouse_metadata::constants::CATALOG_EVENT_TABLE;
 use crate::warehouse_metadata::models::{
     DefinitionEvidence, FingerprintObservation, FingerprintQuery, PhysicalEvidence,
 };
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 pub(crate) fn destination(node: &SnapshotNode) -> Option<FingerprintQuery> {
     let destination = node.definition.get("destination")?;

@@ -12,9 +12,10 @@ use crate::declarations::models::PersonTriggerRecord;
 use crate::sensors::main::newest_ticks_in::newest_ticks_in;
 use crate::sensors::main::sensor_failing::sensor_failing;
 use crate::sensors::models::SensorFailing;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 pub async fn list_person_triggers(
     store: &ControlStore,

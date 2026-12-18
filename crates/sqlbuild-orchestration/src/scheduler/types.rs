@@ -1,8 +1,8 @@
 //! Compound scheduler return values.
 
 use crate::scheduler::models::{SchedulerCycle, SchedulerLease};
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// Physical process ownership survives leadership loss, but durable writes require a live fence.
 pub trait RunLauncher {

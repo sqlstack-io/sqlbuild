@@ -5,8 +5,8 @@ use uuid::Uuid;
 use crate::credentials::models::AuditContext;
 use crate::platform::_helpers::plans::plan_access::read_person_plan_with_sql;
 use crate::platform::models::LocationWorkRecord;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// SQL, config, Python source and dependency diffs stay out unless the reader may read SQL on every current node.
 pub async fn read_person_plan(

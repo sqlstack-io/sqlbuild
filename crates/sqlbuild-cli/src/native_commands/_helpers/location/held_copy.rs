@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
-use sqlbuild_orchestration::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 use sqlbuild_orchestration::warehouse_metadata::models::PreviewCopy;
 
 use crate::native_commands::models::{HeldCopy, LocationServe, PinnedCopy};

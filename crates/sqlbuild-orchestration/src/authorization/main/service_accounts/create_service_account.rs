@@ -12,8 +12,8 @@ use crate::credentials::models::{
     AuditContext, IssuedServiceKey, NewServiceAccount, RoleAssignmentRequest, RoleKey,
     ServiceAccountAuthority,
 };
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// Adds `request`'s account with a new key or the owner's `chosen_key`; a person needs `user.manage` and `role.assign`.
 pub async fn create_service_account(

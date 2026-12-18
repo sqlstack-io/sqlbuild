@@ -937,7 +937,7 @@ pub(crate) enum ChangeSubscriber {
 /// Sensitive headers redact the bearer from Debug output and all wire notifications.
 #[derive(Debug)]
 pub(crate) struct ChangeStream {
-    pub(crate) store: crate::store::models::ControlStore,
+    pub(crate) store: dagnet_store::store::models::ControlStore,
     pub(crate) subscriber: ChangeSubscriber,
     pub(crate) location_id: uuid::Uuid,
     pub(crate) target: String,

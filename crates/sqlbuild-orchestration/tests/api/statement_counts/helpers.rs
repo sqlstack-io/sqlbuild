@@ -37,12 +37,14 @@ use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
-use crate::store::_helpers::statement_count::STATEMENTS;
-use crate::store::_helpers::test_hooks::with_database_clock;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::warehouse_history::main::costs::read_person_cost_summary::read_person_cost_summary;
 use crate::warehouse_metadata::main::ingest::ingest_resource_costs::ingest_resource_costs;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::testing::STATEMENTS;
+use dagnet_store::store::testing::with_database_clock;
 
 /// Nodes in the target, like the production-scale project.
 pub(crate) const NODES: usize = 3_000;

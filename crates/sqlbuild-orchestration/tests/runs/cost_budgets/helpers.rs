@@ -11,6 +11,10 @@ use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
 use crate::api::tests::helpers::begun;
+use crate::control_store::tests::store_helpers::{
+    close_test_store, costliest_writer_turn, open_test_store,
+};
+use crate::control_store::tests::store_test_types::{Backend, TestStore};
 use crate::credentials::tests::role_helpers::{credentials, role_fixture};
 use crate::runs::_helpers::groups::lifecycle::advance_group;
 use crate::runs::_helpers::lifecycle::unreadable::fail_unreadable_group_page;
@@ -37,17 +41,13 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::main::reads::current_snapshot::current_snapshot;
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::snapshots::models::SnapshotInput;
-use crate::store::_helpers::statement_count::{LONGEST_HOLD, STATEMENTS};
-use crate::store::_helpers::test_hooks::with_database_clock;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
-use crate::store::tests::store_helpers::{
-    close_test_store, costliest_writer_turn, open_test_store,
-};
-use crate::store::tests::store_test_types::{Backend, TestStore};
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::testing::with_database_clock;
+use dagnet_store::store::testing::{LONGEST_HOLD, STATEMENTS};
 
 /// The group's job key.
 const WIDE_GROUP: &str = "wide_job_group";
@@ -313,7 +313,7 @@ async fn retrying(
 }
 
 /// A migrated store of `backend`.
-async fn fresh(backend: Backend) -> crate::store::tests::store_test_types::TestStore {
+async fn fresh(backend: Backend) -> crate::control_store::tests::store_test_types::TestStore {
     let fixture = open_test_store(backend).await.expect("required backend");
     migrate_store(&fixture.store).await.expect("migrate");
     fixture

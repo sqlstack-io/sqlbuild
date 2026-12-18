@@ -9,13 +9,13 @@ use crate::api::tests::test_types::WarehouseMetadataTestCase;
 use crate::api::tests::warehouse_history_helpers::{
     batch, cost_groups, cost_observations, fixture, get, login, seed_target, start_password_api,
 };
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::models::RunKind;
 use crate::runs::tests::helpers::{request, request_run, rows, snapshot};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::models::Parameter;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::warehouse_metadata::main::ingest::ingest_resource_costs::ingest_resource_costs;
+use dagnet_store::store::models::Parameter;
 
 #[test]
 fn given_refreshed_and_unpriced_costs_when_people_read_cost_then_latest_observations_are_grouped() {

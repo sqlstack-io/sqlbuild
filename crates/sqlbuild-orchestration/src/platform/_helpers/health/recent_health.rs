@@ -8,10 +8,10 @@ use crate::platform::constants::{LOCATION_RETENTION_DAYS, RECENT_HEALTH_LIMIT};
 const SINK_REPORTS_EXCLUDED: &str =
     " AND payload->'report'->'health'->>'kind' NOT IN ('sink_deliveries','recall_delivery')";
 use crate::platform::models::{LocationHealth, LocationHealthObservation, LocationHealthReport};
-use crate::store::errors::ControlError;
-use crate::store::main::decode_row::decode_row;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// At most 100, newest first, from the health retention window (a sync follows only runs) plus instance check-ins.
 pub(crate) async fn recent_health(

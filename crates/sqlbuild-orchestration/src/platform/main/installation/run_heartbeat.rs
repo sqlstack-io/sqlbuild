@@ -8,11 +8,11 @@ use uuid::Uuid;
 use crate::health::main::control_outage::control_outage;
 use crate::health::models::ServerHealth;
 use crate::platform::_helpers::maintenance::watchdog::heartbeat;
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 /// Records `server`'s heartbeat every 30 seconds until shutdown, riding out control database outages.
 pub async fn run_heartbeat(

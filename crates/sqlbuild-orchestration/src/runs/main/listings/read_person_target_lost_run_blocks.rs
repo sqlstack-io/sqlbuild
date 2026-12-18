@@ -6,8 +6,8 @@ use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::lost_runs::models::{LostRunBlock, StaleClaimTimeout};
 use crate::runs::_helpers::lifecycle::takeovers::target_lost_run_blocks;
 use crate::snapshots::main::reads::listing_read::listing_read;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// Every lost run in location `location_id` still blocking nodes on `target`, with when each block clears under `limit`, the oldest loss first.
 pub async fn read_person_target_lost_run_blocks(

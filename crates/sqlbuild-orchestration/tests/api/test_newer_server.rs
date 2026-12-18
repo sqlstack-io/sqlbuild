@@ -8,6 +8,8 @@ use uuid::Uuid;
 use crate::api::tests::helpers::{start_api, stop_api};
 use crate::api::tests::newer_server_helpers::{newer_server, refusal};
 use crate::api::tests::test_types::NewerServerTestCase;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::credentials::main::tokens::issue_token::issue_token;
 use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::credentials::tests::location_helpers::create_location;
@@ -20,8 +22,6 @@ use crate::runs::models::{
 use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::worker::main::connect_worker::connect_worker;
 use crate::worker::main::start_worker::start_worker;

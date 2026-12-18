@@ -12,10 +12,10 @@ use crate::declarations::models::{EditableTriggerState, TriggerChange, TriggerCh
 use crate::sensors::main::read_sensor_cursor::read_sensor_cursor;
 use crate::sensors::main::sensor_choice_needed::sensor_choice_needed;
 use crate::sensors::models::{EventScope, SensorChoiceNeeded};
-use crate::store::errors::ControlError;
-use crate::store::main::decode_row::decode_row;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 pub(crate) async fn change_trigger_in(
     transaction: ControlTransaction,

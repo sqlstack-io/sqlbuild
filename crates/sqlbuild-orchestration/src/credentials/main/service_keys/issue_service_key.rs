@@ -7,9 +7,9 @@ use crate::credentials::_helpers::service_keys::{
     check_imported_key, key_hash, key_prefix, new_service_key,
 };
 use crate::credentials::models::{AuditContext, NewServiceKey, ServiceKeyOrigin};
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Stores a new key for `principal_id`, or `chosen` once it passes the import rules, and returns it.
 pub(crate) async fn issue_service_key(

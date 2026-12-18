@@ -1,7 +1,7 @@
 //! Snapshot retention keeps recent publications per location and target, collected in small batches.
 
 use crate::discovered_sets::constants::{DISCOVERED_ASSETS_DOCUMENT, DISCOVERED_DOCUMENT};
-use crate::store::models::UnreadableWording;
+use dagnet_store::store::models::UnreadableWording;
 
 pub(crate) const DEFAULT_SNAPSHOT_RETENTION_COUNT: u16 = 10;
 pub(crate) const SNAPSHOT_RETENTION_BATCH: usize = 10;
