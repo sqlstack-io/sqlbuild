@@ -11,9 +11,9 @@ use crate::sql_values::constants::{
 };
 use crate::sql_values::errors::SqlValueFailure;
 use crate::sql_values::models::{RawKey, RawSqlValue, SqlValueLimits};
-use sqlbuild_core::json::main::python_float_repr::python_float_repr;
+use dagnet_core::json::main::python_float_repr::python_float_repr;
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 use sqlbuild_core::models::{SqlLogicalType, SqlValue, SqlValueKind};
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
 
 type Normalized = Result<SqlValue, SqlValueFailure>;
 

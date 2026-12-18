@@ -1,6 +1,6 @@
 //! The warehouse a `--warehouse` name means on the selected target.
 
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 
 use crate::command_connection::_helpers::named_warehouse::named_warehouse;
 use crate::command_connection::constants::WAREHOUSE_ERROR_CODE;

@@ -51,7 +51,7 @@ executable = "/usr/local/bin/sqb"
 
 | Section | Keys |
 | --- | --- |
-| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per launcher worker), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `slow_request_ms` (`1000`), `server_request_threshold_ms` (`1000`), `snapshot_cache` (`"512MiB"`), `allow_anonymous_republish` (`false`) |
+| `[server]` | `host` (`127.0.0.1`), `port` (`8000`), `database_env` (`SQLBUILD_CONTROL_DATABASE_URL`), `database_connections` (10 plus 2 per launcher worker), `password_origin`, `default_role` (`none`), `scheduler` (`true`), `attention_snooze` (`"24h"`), `stale_claim_timeout` (`"30m"`, at least `"15m"`), `max_cancel_grace` (`"10m"`, at least `"1m"`), `slow_request_ms` (`1000`), `server_request_threshold_ms` (`1000`), `snapshot_cache` (`"512MiB"`), `allow_anonymous_republish` (`false`) |
 | `[server.anonymous_republish_locations]` | A location ID per key, `true` or `false`, overriding `allow_anonymous_republish`; see [Republish without credentials](../../cli/location.md#republish-without-credentials) |
 | `[server.anonymous_run_reads]` | `enabled` (`false`), `permissions` (`"view.runs"`, optionally `"view.evidence"`); see [Read runs without credentials](../../cli/runs.md#read-runs-without-credentials) |
 | `[retention]` | `statistics_days`, `audit_days`, `snapshot_count`, `run_log_days`, `run_log_count`, `state_history_versions`, `run_output_days`, `snapshot_files_days`, `server_request_days` |
@@ -195,14 +195,14 @@ the defaults rarely need changing, and each `_seconds` value is at most `86400`:
 - **Lost worker:** if a worker stops before finishing (or is silent for 10 minutes), the server
   marks in-flight nodes `failed` (`R013`) and unreached nodes `not_run`, releasing write claims only
   after the worker exits. A cancelled worker killed for not stopping in time ends the same way, with
-  its in-flight nodes `cancelled`.
+  its in-flight nodes `cancelled`; Python nodes still running cancel callbacks fail with `R016`.
 - **Taking over a lost run's nodes:** its warehouse statements may outlive the worker, so the next
   run to write one of those nodes first cancels the lost run's statements, found by their run tag
   and warehouse user. Runs that take over no such node never look. When the warehouse can't confirm
   they stopped, the node is blocked; see [Clear a lost run's block](#clear-a-lost-runs-block).
 - **Stopping the server:** `SIGINT`, `SIGTERM`, or `SIGHUP` stops scheduling, asks local workers to
   cancel in-flight statements cleanly, records outcomes, and releases claims. A second signal forces
-  immediate exit.
+  immediate exit. A stopping worker gets 60 seconds, or its Python nodes' [cancel grace](../python-nodes/overview.md#stopping-on-cancel) up to `max_cancel_grace`, before the server kills it.
 
 ### Clear a lost run's block
 

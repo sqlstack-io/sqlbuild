@@ -1,6 +1,6 @@
 [package]
 name = "sqlbuild-python"
-version = "0.381.0"
+version = "0.382.1"
 description = "The sqlbuild._native Python extension module."
 edition.workspace = true
 license.workspace = true
@@ -16,6 +16,8 @@ default = []
 extension-module = ["pyo3/extension-module"]
 
 [dependencies]
+dagnet-history.workspace = true
+dagnet-core.workspace = true
 sqlbuild-python-load.workspace = true
 chrono.workspace = true
 fensu-policy.workspace = true
@@ -38,7 +40,7 @@ sqlbuild-pysource.workspace = true
 sqlbuild-python-base.workspace = true
 sqlbuild-python-front.workspace = true
 sqlbuild-python-project.workspace = true
-sqlbuild-selector-syntax.workspace = true
+dagnet-selector-syntax.workspace = true
 sqlbuild-python-planner.workspace = true
 sqlbuild-python-compile.workspace = true
 sqlbuild-python-output.workspace = true

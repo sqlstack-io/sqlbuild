@@ -12,5 +12,6 @@ workspace = true
 
 [dependencies]
 chrono.workspace = true
+dagnet-core.workspace = true
 regex.workspace = true
 sqlbuild-core.workspace = true

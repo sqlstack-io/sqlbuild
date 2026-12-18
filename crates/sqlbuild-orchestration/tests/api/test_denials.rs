@@ -9,7 +9,7 @@ use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
 use crate::api::tests::test_types::{DenialRequest, DenialTestCase};
 use crate::credentials::tests::location_helpers::create_location;
 use crate::credentials::tests::role_helpers::role_fixture;
-use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::JobRunRequest;
 use crate::runs::tests::helpers::snapshot;

@@ -1,6 +1,6 @@
 //! Python check results as the command renders them.
 
-use crate::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 /// How one check ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

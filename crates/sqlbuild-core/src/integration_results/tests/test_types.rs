@@ -1,4 +1,4 @@
-use crate::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 pub(super) struct NormalizeTestCase {
     pub(super) description: &'static str,

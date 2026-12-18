@@ -1,8 +1,8 @@
 //! The capture document, written as shared nodes followed by its root.
 
-use sqlbuild_core::json::errors::JsonEmitError;
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::errors::JsonEmitError;
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::JsonValue;
 
 use crate::stage_capture::_helpers::dialect::capture_dialect;
 use crate::stage_capture::constants::{ROOT_KEY, SHARED_NODES_KEY};

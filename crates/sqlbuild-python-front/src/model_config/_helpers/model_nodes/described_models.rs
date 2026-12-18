@@ -5,9 +5,9 @@ use crate::model_config::main::config::config_object::config_object;
 use crate::model_config::main::model_nodes::raised_config_error::raised_config_error;
 use std::collections::HashMap;
 
+use dagnet_core::text::main::python_strip::python_strip;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyDict, PyDictMethods, PyListMethods, PyStringMethods};
-use sqlbuild_core::text::main::python_strip::python_strip;
 use sqlbuild_model_config::config_values::main::config_entry::config_entry;
 use sqlbuild_model_config::config_values::main::layered_config::layered_config;
 use sqlbuild_model_config::path_defaults::main::select_path_default::select_path_default;

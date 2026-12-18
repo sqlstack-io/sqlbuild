@@ -1,6 +1,6 @@
 //! The cache payload of a full scope index in the lookup's canonical order.
 
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 use crate::scope_cache::_helpers::json::{integer, object, optional_integer, optional_text, text};
 use crate::scope_cache::constants::{COMPLETENESS_KEYS, DECLARATION_IDENTITY, RESOURCE_IDENTITY};

@@ -16,8 +16,8 @@ use crate::node_set_dependencies::models::{
 };
 use crate::python_selection::main::resolve_python_sql_nodes::resolve_python_sql_nodes;
 use crate::python_selection::models::{PythonSelectionGraph, RunSelection, SqlSelectionGraph};
-use sqlbuild_selector_syntax::selector::constants::JOB_GROUP_KIND;
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::constants::JOB_GROUP_KIND;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 
 pub(crate) fn failure(message: String, help: Option<String>) -> SelectorError {
     SelectorError {

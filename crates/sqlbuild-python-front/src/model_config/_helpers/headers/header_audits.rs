@@ -2,8 +2,8 @@
 
 use crate::model_config::main::config::config_node::config_node;
 use crate::model_config::main::config::config_object::config_object;
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 use pyo3::prelude::{PyResult, Python};
-use sqlbuild_core::json::models::{JsonInteger, JsonValue};
 use sqlbuild_discovery::model_files::main::config_value::config_value;
 use sqlbuild_discovery::model_files::models::NativeAudit;
 use sqlbuild_model_config::config_values::models::ConfigNode;

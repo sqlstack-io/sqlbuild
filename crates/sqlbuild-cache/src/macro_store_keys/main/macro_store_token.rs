@@ -1,7 +1,7 @@
 //! `macro_store_token`: a macro named by its name, file, identity and exact source.
 
-use sqlbuild_core::json::errors::JsonEmitError;
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::errors::JsonEmitError;
+use dagnet_core::json::models::JsonValue;
 
 use crate::digest::main::content_digest::content_digest;
 use crate::digest::main::hex_digest::hex_digest;

@@ -1,6 +1,6 @@
 //! The outputs and default target one `profiles.yml` profile defines.
 
-use sqlbuild_core::text::main::python_strip::python_strip;
+use dagnet_core::text::main::python_strip::python_strip;
 
 use crate::dbt_profile::errors::DbtProfileError;
 use crate::dbt_profile::models::{DbtProfileOutputs, DbtYamlValue, LoadedDbtProfile};

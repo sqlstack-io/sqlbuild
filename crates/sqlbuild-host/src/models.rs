@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use sqlbuild_core::json::models::JsonInteger;
+use dagnet_core::json::models::JsonInteger;
 use sqlbuild_core::node_failures::models::FailureRecord;
 
 use crate::types::ResultEnum;

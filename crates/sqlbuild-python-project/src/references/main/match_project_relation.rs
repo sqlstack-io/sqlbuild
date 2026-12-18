@@ -1,9 +1,9 @@
 //! The project relation `relation` names, resolving missing qualifiers from the defaults.
 
 use crate::references::_helpers::relations::parts_compatible;
+use dagnet_core::text::main::python_casefold::python_casefold;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::pyfunction;
-use sqlbuild_core::text::main::python_casefold::python_casefold;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 /// The project relation `relation` names, resolving missing qualifiers from the defaults.

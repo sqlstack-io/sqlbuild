@@ -1,6 +1,6 @@
 //! The message of a rejected qualified identity.
 
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 
 use crate::scope_index::models::IdentityFailure;
 

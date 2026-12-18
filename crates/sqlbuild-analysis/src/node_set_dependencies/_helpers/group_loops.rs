@@ -11,7 +11,7 @@ use crate::node_set_dependencies::_helpers::labels::{listed, node_label};
 use crate::node_set_dependencies::_helpers::sets::{SetMembers, failure};
 use crate::node_set_dependencies::constants::JOB_SET;
 use crate::node_set_dependencies::models::GraphNode;
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 
 /// Each member job and the nodes it selects.
 type Members = Vec<(String, HashSet<GraphNode>)>;

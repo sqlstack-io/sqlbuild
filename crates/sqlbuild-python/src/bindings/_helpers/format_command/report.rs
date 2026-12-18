@@ -3,9 +3,9 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
+use dagnet_core::text::main::python_splitlines::python_splitlines;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use sqlbuild_core::format_command::models::{LintFinding, LintReport, RuleFixLine};
-use sqlbuild_core::text::main::python_splitlines::python_splitlines;
 
 use crate::bindings::_helpers::format_command::run::FormatOutcome;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;

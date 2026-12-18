@@ -1,6 +1,6 @@
 //! Whether one string constant names a renamed model or column.
 
-use sqlbuild_core::text::main::python_strip::python_strip;
+use dagnet_core::text::main::python_strip::python_strip;
 
 use crate::string_literals::_helpers::python_re::{has_word, python_lower, sql_like};
 use crate::string_literals::models::StringQuery;

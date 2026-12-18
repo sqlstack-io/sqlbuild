@@ -2,7 +2,7 @@
 
 use crate::declaration_files::_helpers::checks::stops::ParseStop;
 use crate::models::{DiscoveryFailure, FailureKind};
-use sqlbuild_core::text::main::is_decimal_digit::is_decimal_digit;
+use dagnet_core::text::main::is_decimal_digit::is_decimal_digit;
 use sqlbuild_sqltext::compiler::models::AuthoredValue;
 
 /// The Python whose `\d` decides bare-word numbers, and the file a rejected word is reported in.

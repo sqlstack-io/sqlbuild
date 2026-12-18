@@ -9,7 +9,7 @@ use sqlbuild_orchestration::scheduler::models::SchedulerLease;
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::models::ControlStore;
 
-use sqlbuild_process_ownership::ownership::main::recover_worker::recover_worker;
+use dagnet_process::ownership::main::recover_worker::recover_worker;
 
 use crate::workers::models::{ClaimedWorker, DockerWorker, Launcher, WorkerChild, Workers};
 

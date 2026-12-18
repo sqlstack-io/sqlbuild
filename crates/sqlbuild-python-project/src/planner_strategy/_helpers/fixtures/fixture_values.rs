@@ -1,9 +1,9 @@
 //! Fixture boundary records and adapter callbacks.
 
+use dagnet_core::text::main::python_casefold::python_casefold;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_analysis::planner_fixtures::models::FixtureColumn;
-use sqlbuild_core::text::main::python_casefold::python_casefold;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;

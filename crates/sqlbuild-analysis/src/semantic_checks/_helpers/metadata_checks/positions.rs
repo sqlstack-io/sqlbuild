@@ -1,6 +1,6 @@
 //! Python's `_text_position`: the first whole-word occurrence of a name, in code points.
 
-use sqlbuild_core::text::main::is_word_char::is_word_char;
+use dagnet_core::text::main::is_word_char::is_word_char;
 
 use crate::semantic_checks::models::SemanticFailure;
 

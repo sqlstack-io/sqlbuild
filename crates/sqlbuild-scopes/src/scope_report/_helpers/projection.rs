@@ -1,6 +1,6 @@
 //! The value-free metadata projection of one full scope index.
 
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 use crate::scope_index::main::format_identity::format_identity;
 use crate::scope_index::models::{

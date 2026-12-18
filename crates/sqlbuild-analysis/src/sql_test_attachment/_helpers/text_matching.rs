@@ -2,8 +2,8 @@
 
 use std::collections::HashSet;
 
-use sqlbuild_core::text::main::ignorecase_key::ignorecase_key;
-use sqlbuild_core::text::main::is_word_char::is_word_char;
+use dagnet_core::text::main::ignorecase_key::ignorecase_key;
+use dagnet_core::text::main::is_word_char::is_word_char;
 
 const DOLLAR: char = '$';
 const QUOTE_CHARACTERS: [char; 2] = ['"', '`'];
