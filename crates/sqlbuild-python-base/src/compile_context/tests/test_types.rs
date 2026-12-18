@@ -1,4 +1,4 @@
-use sqlbuild_config::models::ConfigValue;
+use dagnet_discovery::models::ConfigValue;
 
 /// A loaded YAML document kept by the delta compile's document store.
 pub(crate) struct DocumentTestCase {

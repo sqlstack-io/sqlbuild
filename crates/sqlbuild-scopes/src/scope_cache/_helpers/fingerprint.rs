@@ -2,8 +2,8 @@
 
 use dagnet_core::json::models::{JsonInteger, JsonValue};
 use dagnet_core::posix_path::main::posix_suffix::posix_suffix;
-use sqlbuild_config::models::ConfigValue;
-use sqlbuild_config::toml::main::load_toml::load_toml;
+use dagnet_discovery::models::ConfigValue;
+use dagnet_discovery::toml::main::load_toml::load_toml;
 
 use std::collections::HashSet;
 

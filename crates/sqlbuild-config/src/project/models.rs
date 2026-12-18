@@ -1,6 +1,6 @@
 //! The loaded project configuration, described as the Python objects it projects to.
 
-use crate::models::ConfigValue;
+use dagnet_discovery::models::ConfigValue;
 
 /// One configuration file a loader reads or names in a message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,6 +1,5 @@
 //! Help text naming an exact setting, and change-policy value checks.
 
-use crate::models::ConfigValue;
 use crate::project::_helpers::durations::parse_duration;
 use crate::project::constants::{
     ADDITIONAL_HELP_SEPARATOR, BOUNDED_REPLAY_PREFIX, ON_SCHEMA_CHANGE_EXAMPLE,
@@ -8,8 +7,9 @@ use crate::project::constants::{
     REPLAY_ON_CHANGE_VALUES, SETTING_SNIPPET_INDENT,
 };
 use crate::project::errors::ConfigFailure;
-use crate::toml::main::toml_literal::toml_literal;
-use crate::toml::models::TomlLiteral;
+use dagnet_discovery::models::ConfigValue;
+use dagnet_discovery::toml::main::toml_literal::toml_literal;
+use dagnet_discovery::toml::models::TomlLiteral;
 
 /// A setting value as TOML shows it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
