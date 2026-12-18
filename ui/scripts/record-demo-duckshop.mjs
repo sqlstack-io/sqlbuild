@@ -167,8 +167,13 @@ try {
 		if (!requests.has(key)) requests.set(key, { request: { method: request.method(), url: request.url(), ...(postData === null ? {} : { postData: { text: postData } }) }, response: { status: 0, content: {} } });
 		return requests.get(key);
 	};
+	// The demo reads no statement's SQL (DEMO_OFF in src/lib/api/index.ts), so the crawl doesn't ask the server for
+	// it: each read is refused in the browser, and the run page's node drawer shows the compiled SQL, as the demo does.
+	const statementSql = (url) => /\/runs\/[^/]+\/statements\/sql$/.test(url.pathname);
+	await context.route(statementSql, (route) => route.fulfill({ status: 403, json: { detail: 'The demo reads no statement SQL' } }));
 	context.on('request', (request) => {
-		if (new URL(request.url()).pathname.startsWith('/api/')) entryOf(request);
+		const url = new URL(request.url());
+		if (url.pathname.startsWith('/api/') && !statementSql(url)) entryOf(request);
 	});
 	// The server keeps one unfinished plan per person and replaces it when the person plans another command, so
 	// two pages planning at once leave one plan recorded as "Replaced by a newer plan". Plans are made one at a

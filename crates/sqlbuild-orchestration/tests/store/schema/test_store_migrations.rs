@@ -137,6 +137,22 @@ const SQLITE_CHECKSUMS: &[(i64, &str)] = &[
         26,
         "28838a4391f2c297d363e5a660a7485efaafeea65694586f512851370196e81b",
     ),
+    (
+        27,
+        "ab355e3776140c035c8e5bd978661a3ff2a024d78f5c2b29be8fc3a138e47fe9",
+    ),
+    (
+        28,
+        "6bbbb867b6c1f34dcd57b7c2d297f4d4718d1acaf25480dcc688fd91b6817d17",
+    ),
+    (
+        29,
+        "89ede3e597f5de3f756e3ab172c0c991bf77093f90dafed370ae51bc472a2630",
+    ),
+    (
+        30,
+        "4ca1cba8aabcece8f8bce161de65c409829c376c34f1199d8f354fcfe802b8fd",
+    ),
 ];
 const POSTGRES_CHECKSUMS: &[(i64, &str)] = &[
     (
@@ -243,6 +259,22 @@ const POSTGRES_CHECKSUMS: &[(i64, &str)] = &[
     (
         26,
         "473c004361fab0ab4ce60389d14b01ccf29392efe66b42f276173d9e2593a483",
+    ),
+    (
+        27,
+        "73aa8e40bcd2dd94ee43e9d627ea7ba0bfd11339c81dcab695eaa3f454419ecb",
+    ),
+    (
+        28,
+        "47df4b071570e52ffed0d579c334ed88e5b6b23ed55476c526d4c9a09e009f3d",
+    ),
+    (
+        29,
+        "adbf657a322b9745d6e14399950a74ff8e38c607554115bc3d45d46b420ab10a",
+    ),
+    (
+        30,
+        "b452225419c7f8dafdd6ad0b28b836d05c5fe5a00d3ee73f66e123c62bfe23c6",
     ),
 ];
 /// A version 1 store mid-run: a child run holding a concurrency slot, a jobs document and an audit result.

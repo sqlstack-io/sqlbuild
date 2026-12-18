@@ -7,7 +7,7 @@ use crate::adhoc::tests::helpers::{
     audited_orders_publication, orders_publication, owned_evaluation,
 };
 use crate::adhoc::tests::test_types::{
-    RefusedPartTestCase, SelectionEvaluationTestCase, VocabularyTestCase,
+    RefusedPartTestCase, RefusedWordTestCase, SelectionEvaluationTestCase, VocabularyTestCase,
 };
 
 #[test]
@@ -178,9 +178,13 @@ fn given_a_publication_when_its_vocabulary_is_read_then_each_value_counts_the_no
 #[test]
 fn given_audits_when_the_vocabulary_is_read_then_each_audit_name_counts_its_targets() {
     let test_cases = [VocabularyTestCase {
-        description: "a singular audit and an attached audit are each listed once, by name",
+        description: "each audit is listed once by name, counting every node it is attached to",
         entries_of: |vocabulary| &vocabulary.audits,
-        expected_entries: &[("not_null_orders_id", 1), ("orders_match_payments", 1)],
+        expected_entries: &[
+            ("not_null", 2),
+            ("not_null_orders_id", 1),
+            ("orders_match_payments", 1),
+        ],
     }];
     let vocabulary = audited_orders_publication().vocabulary();
     for test_case in test_cases {
@@ -292,6 +296,94 @@ fn given_refused_selectors_when_evaluated_then_the_refused_part_its_type_and_val
                     }),
             ),
             "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_refused_command_when_checked_then_the_word_it_comes_from_is_located() {
+    let test_cases = [
+        RefusedWordTestCase {
+            description: "a refused comma part is located inside its word",
+            command: &["build", "-s", "job:carrier_sync,zzz"],
+            expected_location: Some((2, "job:carrier_sync,zzz", 17, 20)),
+        },
+        RefusedWordTestCase {
+            description: "offsets count UTF-16 code units, as JavaScript indexes strings",
+            command: &["build", "-s", "customers,tag:📦"],
+            expected_location: Some((2, "customers,tag:📦", 10, 16)),
+        },
+        RefusedWordTestCase {
+            description: "the refused selector, not the first one, among several words",
+            command: &["build", "-s", "customers", "tag:ordrs"],
+            expected_location: Some((3, "tag:ordrs", 0, 9)),
+        },
+        RefusedWordTestCase {
+            description: "a flag ad-hoc runs refuse",
+            command: &["build", "-s", "customers", "--target", "production"],
+            expected_location: Some((3, "--target", 0, 8)),
+        },
+        RefusedWordTestCase {
+            description: "an abbreviated flag with an attached value covers only the flag",
+            command: &["build", "--targ=production"],
+            expected_location: Some((1, "--targ=production", 0, 6)),
+        },
+        RefusedWordTestCase {
+            description: "an unknown flag",
+            command: &["build", "--everything"],
+            expected_location: Some((1, "--everything", 0, 12)),
+        },
+        RefusedWordTestCase {
+            description: "a flag missing its value is the last one typed",
+            command: &["build", "--vars", "day=1", "--vars"],
+            expected_location: Some((3, "--vars", 0, 6)),
+        },
+        RefusedWordTestCase {
+            description: "a bad value of a repeated flag is its first occurrence",
+            command: &["build", "--concurrency", "x", "--concurrency", "4"],
+            expected_location: Some((1, "--concurrency", 0, 13)),
+        },
+        RefusedWordTestCase {
+            description: "a bad attached value of a repeated flag is the occurrence that has it",
+            command: &["build", "--concurrency=4", "--concurrency=x"],
+            expected_location: Some((2, "--concurrency=x", 0, 13)),
+        },
+        RefusedWordTestCase {
+            description: "a value given to a flag that takes none is the occurrence that has it",
+            command: &["build", "--full-refresh", "--full-refresh=x"],
+            expected_location: Some((2, "--full-refresh=x", 0, 14)),
+        },
+        RefusedWordTestCase {
+            description: "a flag's value that repeats the refused selector is not the selector",
+            command: &["build", "--warehouse", "staging", "-s", "staging"],
+            expected_location: Some((4, "staging", 0, 7)),
+        },
+        RefusedWordTestCase {
+            description: "a refusal of the whole selection names no word",
+            command: &["seed", "orders"],
+            expected_location: None,
+        },
+    ];
+    let publication = orders_publication();
+    for test_case in test_cases {
+        let command: Vec<String> = test_case
+            .command
+            .iter()
+            .map(|word| (*word).to_owned())
+            .collect();
+        let refusal: String = publication
+            .plan(&command, &PastRuns::new())
+            .expect_err(test_case.description);
+        let located: Option<(u32, String, u32, u32)> = publication
+            .refused_word(&command, &PastRuns::new(), &refusal)
+            .map(|location| (location.word, location.token, location.start, location.end));
+        assert_eq!(
+            located,
+            test_case
+                .expected_location
+                .map(|(word, token, start, end)| (word, token.to_owned(), start, end)),
+            "{}: {refusal}",
             test_case.description
         );
     }

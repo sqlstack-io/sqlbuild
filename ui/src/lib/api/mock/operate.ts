@@ -27,7 +27,7 @@ import { CI_ACCOUNT, DEMO_USER, OPS_USER, SCHEDULER, SENSOR_DAEMON } from './pri
 import { DISCOVERED_PLANS } from './discovered';
 import { BIG_GROUP, bigGroupFile, bigGroupSelect, bigGroupShape } from './big-group';
 import { resolveSelection, setJobResolver, writeSetOf } from './operate-graph';
-import type { RunEnd, RunRecord, RunScript } from './run-detail';
+import { NEVER_STARTED_REASON, WORKER_LOST_REASON, type RunEnd, type RunRecord, type RunScript } from './run-detail';
 import { NOT_RUN_AUDIT_RUN_ID, SEED_AUDIT_JOB, SEED_AUDIT_RUN_ID } from './seed-audit-run';
 
 const MIN = 60_000;
@@ -41,13 +41,15 @@ export const SNAPSHOT_GENERATION = 42;
 type Known<T, K extends keyof T> = Omit<T, K> & { [P in K]-?: NonNullable<T[P]> };
 
 type JobDef = Known<
-	Omit<JobDetail, 'nodeCount' | 'nodes' | 'resolvedNodes' | 'lastRun' | 'triggerIds' | 'pools' | 'concurrency' | 'resolvedConcurrency' | 'poolHolders' | 'memberOf' | 'cursorType' | 'groupMembers' | 'ignoreAuditFailures' | 'work' | 'snapshotId'>,
+	Omit<JobDetail, 'nodeCount' | 'nodes' | 'resolvedNodes' | 'lastRun' | 'triggerIds' | 'pools' | 'concurrency' | 'resolvedConcurrency' | 'poolHolders' | 'memberOf' | 'cursorType' | 'groupMembers' | 'ignoreAuditFailures' | 'work' | 'snapshotId' | 'variables'>,
 	'members' | 'overlap' | 'priority' | 'sourceFile' | 'declaration' | 'settings'
 > & {
 	/** Each pool the job takes, with its amount. */
 	pools: Record<string, number>;
 	/** The job's own `ignore_audit_failures`, when it sets one. */
 	ignoreAuditFailures?: boolean;
+	/** The variables the job sets, with their values; each reader sees the values only with view.sql. */
+	variables?: { name: string; value: unknown }[];
 	/** What a run does, when it isn't a build. */
 	work?: RunWork;
 };
@@ -219,6 +221,7 @@ export const JOB_DEFS: JobDef[] = [
 		priority: 0,
 		sourceFile: 'orchestration/activity.py',
 		settings: { '--max-microbatches': '4' },
+		variables: [{ name: 'lookback_days', value: '7' }],
 		targets: null,
 		owner: 'analytics',
 		declaration: decl(
@@ -360,20 +363,23 @@ concurrency = 4`
 		onFailure: null,
 		pools: {},
 		priority: 0,
-		sourceFile: 'orchestration/groups.py',
+		sourceFile: 'orchestration/job_groups/nightly_all.toml',
 		settings: {},
 		targets: ['prod'],
 		owner: 'data-platform',
+		// As its runs go: after a failure the activity models build what they can, as by default, and reporting is skipped.
 		declaration: decl(
-			'orchestration/groups.py',
-			5,
-			`nightly_all = job_group(
-    "nightly_all",
-    description="Sources, the core build, activity models, then reporting",
-    jobs=[load_sources, core_build, activity_microbatch, reporting_exports],
-    targets=["prod"],
-    schedule=schedule(cron="{cron:nightly_all}", timezone="UTC"),
-)`
+			'orchestration/job_groups/nightly_all.toml',
+			1,
+			`name = "nightly_all"
+description = "Sources, the core build, activity models, then reporting"
+jobs = ["load_sources", "core_build", "activity_microbatch", "reporting_exports"]
+targets = ["prod"]
+owner = "data-platform"
+schedule = { cron = "{cron:nightly_all}", timezone = "UTC" }
+
+[dependencies.reporting_exports]
+on_failure = "skip"`
 		)
 	},
 	{
@@ -957,16 +963,18 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			pools: job?.pools ?? {}
 		};
 		const run: Run = {
+			variables: [],
 			id: seed.id,
 			kind: seed.job === null ? 'adhoc' : job?.kind === 'job_group' ? 'job_group' : 'job',
 			origin: seed.origin,
 			// Terminal statuses are derived from node outcomes by the store.
 			status: ended ? 'success' : started != null ? 'running' : launched != null ? 'launched' : 'queued',
-			statusReason: seed.reason ?? null,
+			statusReason: seed.reason ?? (seed.end === 'worker_lost' ? WORKER_LOST_REASON : seed.end === 'never_started' ? NEVER_STARTED_REASON : null),
 			cancelRequestedAt: null,
 			cancelForced: false,
+			...(seed.cancel ? { cancelledBy: { name: seed.cancel.by.displayName, group: false, reason: null } } : {}),
 			// As the server reports a failure no node explains: a run that never started, or stopped before building.
-			failure: seed.end === 'never_started' ? { phase: 'worker_start', code: null, message: seed.reason ?? null } : seed.end === 'crashed' ? { phase: 'planning', code: 'ConnectionError', message: seed.reason ?? null } : null,
+			failure: seed.end === 'never_started' ? { phase: 'worker_start', code: null, message: seed.reason ?? NEVER_STARTED_REASON } : seed.end === 'crashed' ? { phase: 'planning', code: 'ConnectionError', message: seed.reason ?? null } : null,
 			jobKey: seed.job,
 			parentRunId: seed.parent ?? null,
 			rootRunId: seed.parent ?? seed.id,
@@ -1011,7 +1019,8 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			ignoredAuditFailures: seed.ignored ?? 0,
 			versionPolicy: null,
 			skippedVersions: [],
-			staleReads: []
+			staleReads: [],
+			notWaitedFor: []
 		};
 		const rec = { run, script };
 		records.push(rec);
@@ -1051,6 +1060,14 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		record({ ...seed, startedAgo: parentStart, durationMin: offset + 0.3 });
 	}
 
+	/** nightly_all's reporting_exports never starts after `upstream` failed: the group skips it, as its declaration's `on_failure = "skip"` says. */
+	function skipReporting(groupId: string, upstream: string): void {
+		const last = records.find((r) => r.run.id === `${groupId}-rep`)!;
+		const before = Date.parse(records.find((r) => r.run.id === `${groupId}-act`)!.run.endedAt!);
+		Object.assign(last.run, { status: 'skipped', startedAt: null, launchedAt: null, endedAt: new Date(before).toISOString(), statusReason: `skipped because ${upstream} did not succeed` });
+		last.script.end = 'never_started';
+	}
+
 	// ---- fixture runs: the ones the overview, checks and queue point at ----
 
 	const at = (name: string, index: number, delaySec = 8) => {
@@ -1087,7 +1104,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 	record({ id: 'run-e3f8', origin: 'schedule', job: 'activity_microbatch', trigger: 'activity_microbatch', tick: 101, by: SCHEDULER, queuedAgo: at('activity_microbatch', 101, 0), startedAgo: at('activity_microbatch', 101, 6), durationMin: 11, end: 'worker_lost', lastHeartbeatAgoSec: (at('activity_microbatch', 101, 6) - 0.6) * 60 });
 	record({ id: 'run-a7c1', origin: 'schedule', job: 'revenue_refresh', trigger: 'revenue_refresh', tick: 0, by: SCHEDULER, queuedAgo: at('revenue_refresh', 0, 0), startedAgo: at('revenue_refresh', 0, 8), durationMin: 2, fail: ['daily_revenue'], errors: { daily_revenue: 'Warehouse error: the warehouse was suspended while the statement ran' } });
 	record({ id: 'run-7e14', origin: 'manual', job: 'marts_only', by: DEMO_USER, queuedAgo: 300, startedAgo: 299.8, durationMin: 1, end: 'crashed', reason: 'worker executor completed and closed its connections', crashError: "Couldn't connect to the warehouse: role TRANSFORMER has no access to warehouse REPORTING_WH" });
-	record({ id: 'run-f1a9', origin: 'sensor', job: 'load_sources', trigger: 'partner_feed_poll', runKey: 'orders_part_0398.csv', by: SENSOR_DAEMON, queuedAgo: 50 * 60, end: 'never_started', reason: 'Couldn’t start: the run didn’t report in within 2 minutes of launch (the image couldn’t be downloaded)', image: PREVIOUS_IMAGE_ID, generation: 41 });
+	record({ id: 'run-f1a9', origin: 'sensor', job: 'load_sources', trigger: 'partner_feed_poll', runKey: 'orders_part_0398.csv', by: SENSOR_DAEMON, queuedAgo: 50 * 60, end: 'never_started', image: PREVIOUS_IMAGE_ID, generation: 41 });
 
 	const nightlyStages = [['load_sources'], ['core_build'], ['activity_microbatch'], ['reporting_exports']];
 	groupRun(
@@ -1100,6 +1117,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		},
 		nightlyStages
 	);
+	skipReporting('run-b7a0', 'core_build');
 	groupRun(
 		{ id: 'run-77b3', origin: 'schedule', job: 'nightly_all', trigger: 'nightly_all', tick: 1, by: SCHEDULER, queuedAgo: at('nightly_all', 1, 0), startedAgo: at('nightly_all', 1, 9) },
 		{ load_sources: { durationMin: 3 }, core_build: { durationMin: 8 }, activity_microbatch: { durationMin: 6 }, reporting_exports: { durationMin: 3 } },
@@ -1125,13 +1143,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		},
 		nightlyStages
 	);
-	{
-		// The last member never starts: the group stops it after core_build failed.
-		const last = records.find((r) => r.run.id === 'run-pg40-rep')!;
-		const parentEnd = Date.parse(records.find((r) => r.run.id === 'run-pg40-act')!.run.endedAt!);
-		Object.assign(last.run, { status: 'skipped', startedAt: null, launchedAt: null, endedAt: new Date(parentEnd).toISOString(), statusReason: 'Not started: core_build failed earlier in this group run' });
-		last.script.end = 'never_started';
-	}
+	skipReporting('run-pg40', 'core_build');
 
 	// Two group runs under way, started 8 minutes ago. run-pvskip takes the newest version for each job it starts:
 	// it passed over the next version, which removes one of its jobs, and activity_microbatch read a node that
@@ -1256,6 +1268,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 				const childSeeds: Partial<Record<string, Partial<Seed>>> = Object.fromEntries(stages.flat().map((m) => [m, { durationMin: 2 + rand() * 5 }]));
 				if (failing) childSeeds.activity_microbatch = { ...childSeeds.activity_microbatch, fail: ['daily_activity_rollup'], errors: { daily_activity_rollup: 'Statement timed out after max_duration' } };
 				groupRun({ id, origin: 'schedule', job: t.jobKey, trigger: t.name, by: SCHEDULER, queuedAgo: ageMin, startedAgo: ageMin - 0.15 }, childSeeds, stages);
+				if (failing && t.jobKey === 'nightly_all') skipReporting(id, 'activity_microbatch');
 			} else {
 				record({ id, origin: 'schedule', job: t.jobKey, trigger: t.name, by: SCHEDULER, queuedAgo: ageMin, startedAgo: ageMin - 0.15, durationMin: typical * (0.7 + rand() * 0.6), ...pick(rand, t.jobKey) });
 			}

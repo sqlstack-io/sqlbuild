@@ -77,6 +77,35 @@ pub(super) struct RunSelectorPlanTestCase {
     pub(super) expected_selection: Result<&'static [&'static str], &'static str>,
 }
 
+/// A command that may select from a past run, and the settings it plans with or why it is refused.
+pub(super) struct InheritedSettingsTestCase {
+    pub(super) description: &'static str,
+    pub(super) command: &'static [&'static str],
+    /// The planned settings as JSON, or a fragment of the refusal.
+    pub(super) expected_settings: Result<&'static str, &'static str>,
+}
+
+/// A command selecting from a windowed past run, and whether its plan counts the window as taken from that run.
+pub(super) struct InheritedWindowTestCase {
+    pub(super) description: &'static str,
+    pub(super) command: &'static [&'static str],
+    pub(super) expected_inherited: bool,
+}
+
+/// A local command line, and what inheritance makes of it: the command it runs, none when it starts from no past run, or a fragment of the refusal.
+pub(super) struct InheritedArgvTestCase {
+    pub(super) description: &'static str,
+    pub(super) argv: &'static [&'static str],
+    pub(super) expected_argv: Result<Option<&'static [&'static str]>, &'static str>,
+}
+
+/// A command selecting from a past run launched with `--warehouse BIG`, and the command it runs.
+pub(super) struct InheritedCommandTestCase {
+    pub(super) description: &'static str,
+    pub(super) command: &'static [&'static str],
+    pub(super) expected_command: &'static [&'static str],
+}
+
 /// Command tokens and the run IDs their selectors name.
 pub(super) struct RunSelectorIdsTestCase {
     pub(super) description: &'static str,
@@ -108,4 +137,19 @@ pub(crate) struct NamedJobsTestCase {
     pub(crate) command: &'static [&'static str],
     /// `None` when the build stays one ad hoc build.
     pub(crate) expected_grouping: Option<JobGroupBuild>,
+}
+
+/// A refused command and the word its refusal comes from: index, word, and UTF-16 range in it.
+pub(super) struct RefusedWordTestCase {
+    pub(super) description: &'static str,
+    pub(super) command: &'static [&'static str],
+    pub(super) expected_location: Option<(u32, &'static str, u32, u32)>,
+}
+
+/// A run verb selecting from a past run: whether it reads past runs, and the warehouse its plan takes from that run.
+pub(super) struct RunVerbInheritanceTestCase {
+    pub(super) description: &'static str,
+    pub(super) command: &'static [&'static str],
+    pub(super) expected_reads_past_runs: bool,
+    pub(super) expected_warehouse: &'static str,
 }

@@ -10,6 +10,7 @@ CONVERTED_DIALECT: str = "snowflake"
 
 DIALECT_REASON_CATEGORY: str = "dialect"
 FUNCTION_REASON_CATEGORY: str = "project function"
+SQLBABEL_FUNCTION_CATEGORY: str = "SQLBabel function"
 RELATION_REASON_CATEGORY: str = "warehouse relation"
 SEED_TYPE_REASON_CATEGORY: str = "seed type"
 SEED_FILE_REASON_CATEGORY: str = "seed file"
@@ -32,6 +33,8 @@ SQLBUILD_ALLOW_HELP: str = (
 TIMEZONE_PARAMETER: str = "TIMEZONE"
 SESSION_PARAMETERS_KEY: str = "session_parameters"
 UTC_TIME_ZONE: str = "UTC"
+DUCKDB_27205_SESSION_SQL: str = "SET disabled_optimizers = 'statistics_propagation'"
+LOCAL_SESSION_SQL: tuple[str, ...] = (f"SET TimeZone = '{UTC_TIME_ZONE}'", DUCKDB_27205_SESSION_SQL)
 
 STATEMENT_CONSTRUCT: str = "statement"
 
@@ -62,3 +65,4 @@ GENERATED_SQL_NOTE: str = (
     "SQLBuild wrote this construct in the comparison it generates for the test, not in the "
     "project's SQL"
 )
+SQLBABEL_PREFIX: str = "__SQLBABEL_"

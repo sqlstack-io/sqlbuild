@@ -40,19 +40,30 @@ from tests.unit.src.sqlbuild.executor.run._helpers.helpers import (
             expected_statements=("ALTER TABLE main.orders_stage RENAME TO orders",),
         ),
         StagedPromotionTestCase(
-            description="rename adapters move the live target aside before renaming the stage",
+            description=(
+                "rename adapters read the live target's access, then move it aside before "
+                "renaming the stage"
+            ),
             adapter_name="postgres",
             target_exists=True,
             expected_statements=(
+                "SELECT pg_get_userbyid(relation.relowner), current_user FROM pg_class AS relation "
+                "JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace "
+                "WHERE relation.relkind IN ('r', 'p') AND namespace.nspname = 'main' "
+                "AND relation.relname = 'orders'",
                 "ALTER TABLE main.orders RENAME TO orders_previous",
                 "ALTER TABLE main.orders_stage RENAME TO orders",
             ),
         ),
         StagedPromotionTestCase(
-            description="snowflake swaps then keeps the displaced target under the displaced name",
+            description=(
+                "snowflake reads the live target's grants, swaps, then keeps the displaced "
+                "target under the displaced name"
+            ),
             adapter_name="snowflake",
             target_exists=True,
             expected_statements=(
+                "SHOW GRANTS ON TABLE main.orders",
                 "ALTER TABLE main.orders SWAP WITH main.orders_stage",
                 "ALTER TABLE main.orders_stage RENAME TO main.orders_previous",
             ),
@@ -71,6 +82,7 @@ def test_given_staged_relation_when_promoting_then_nothing_is_dropped(
     promote_staged_relation(
         adapter=adapter,
         connection=connection,
+        target=(None, "main", "orders"),
         target_qualified="main.orders",
         staged_qualified="main.orders_stage",
         displaced_qualified="main.orders_previous",
@@ -104,10 +116,14 @@ def test_given_staged_relation_when_promoting_then_nothing_is_dropped(
             ),
         ),
         FullRefreshPromotionTestCase(
-            description="snowflake drops the previous copy, names the rebuild prev, then swaps",
+            description=(
+                "snowflake reads the live grants, drops the previous copy, names the rebuild "
+                "prev, then swaps"
+            ),
             adapter_name="snowflake",
             target_exists=True,
             expected_statements=(
+                "SHOW GRANTS ON TABLE main.orders",
                 "DROP TABLE IF EXISTS main.__sqb_prev__orders",
                 "DROP VIEW IF EXISTS main.__sqb_prev__orders",
                 "ALTER TABLE main.__sqb_rebuild__orders RENAME TO main.__sqb_prev__orders",

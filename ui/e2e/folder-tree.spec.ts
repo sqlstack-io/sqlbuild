@@ -13,6 +13,30 @@ const open = async (page: Page) => {
 /** The first top-level folder with subfolders. */
 const parentRow = (page: Page) => page.getByTestId('folder-tree').locator('tr[aria-level="1"]', { has: page.getByTestId('folder-toggle') }).first();
 
+test('the folder view opened from the Overview draws once its stylesheet has loaded, not before', async ({ page }) => {
+	// Stylesheets answer late from here on, as on a busy machine, so the folder view's code is ready
+	// before its stylesheet, and the click has to wait for the stylesheet.
+	let late = false;
+	await page.route('**/*.css', async (route) => {
+		if (late) await new Promise((done) => setTimeout(done, 300));
+		await route.continue();
+	});
+	await page.addInitScript(() => {
+		const w = window as unknown as { __unstyled?: boolean };
+		new MutationObserver(() => {
+			if (w.__unstyled !== undefined || !document.querySelector('[data-testid="folder-tree"]')) return;
+			w.__unstyled = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].some((link) => !link.sheet);
+		}).observe(document, { childList: true, subtree: true });
+	});
+	await page.goto('/?mock&still');
+	const link = page.getByTestId('all-folders');
+	await expect(link).toBeVisible({ timeout: 20_000 });
+	late = true;
+	await link.click();
+	await expect(page.getByTestId('folder-tree').locator('tr[data-path]').first()).toBeVisible();
+	expect(await page.evaluate(() => (window as unknown as { __unstyled?: boolean }).__unstyled)).toBe(false);
+});
+
 test('a click anywhere on a folder’s label, but its name, opens and closes it', async ({ page }) => {
 	await open(page);
 	const row = parentRow(page);

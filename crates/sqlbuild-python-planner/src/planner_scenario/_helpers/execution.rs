@@ -19,6 +19,7 @@ use crate::planner_scenario::constants::CURSOR_TYPE_KEY;
 use crate::planner_scenario::constants::INCREMENTAL_MODE_KEY;
 use crate::planner_scenario::constants::INTEGER_CURSOR_TYPE;
 use crate::planner_scenario::constants::MICROBATCH_INCREMENTAL_MODE;
+use crate::planner_scenario::constants::OPEN_TIMESTAMP_END_DAY;
 use crate::planner_scenario::constants::SCENARIO_EXPECTED_COLUMNS_HELP;
 use crate::planner_scenario::constants::SCENARIO_PLAN_EXPECTED_COLUMNS;
 use crate::planner_scenario::constants::SCENARIO_PLAN_INVALID_FIXTURE;
@@ -56,7 +57,6 @@ use sqlbuild_python_project::planner_strategy::main::complete_fixtures::complete
 use sqlbuild_python_project::planner_strategy::main::planning_context::planning_context;
 use sqlbuild_python_project::sql_test_glue::constants::DEFAULT_INTEGER_END;
 use sqlbuild_python_project::sql_test_glue::constants::DEFAULT_INTEGER_START;
-use sqlbuild_python_project::sql_test_glue::constants::DEFAULT_TIMESTAMP_END;
 use sqlbuild_python_project::sql_test_glue::constants::DEFAULT_TIMESTAMP_START;
 
 #[pyfunction]
@@ -161,13 +161,19 @@ pub(crate) fn build_scenario_execution_plan<'py>(
         )?;
         let query =
             resolve_model_dbt_refs(&query_sql(&model)?.extract::<String>()?, &context.relations)?;
+        let microbatch: bool = builds_in_microbatches(&model)?;
         let cursor_window = scenario_cursor_window(&model)?;
         let record = compiled_model_record(&model)?;
         let changes = PyDict::new(py);
         changes.set_item("destination", destination)?;
         changes.set_item("query_sql", query)?;
         let model = replaced_keywords(&record, &changes)?;
-        let model_context = model_context(&project, &context, (&models, &locations, &columns))?;
+        let model_context = model_context(
+            &project,
+            &context,
+            (&models, &locations, &columns),
+            microbatch,
+        )?;
         let result = object(
             py,
             plan_model(
@@ -278,14 +284,29 @@ fn complete_fixtures<'py>(
     Ok(completion.sql_by_key.into_any())
 }
 
+/// A model's plan context; only a microbatch model binds its window at run time, from inputs.
 fn model_context<'py>(
     project: &Bound<'py, PyAny>,
     context: &SqlContext<'py>,
     inputs: (&Bound<'py, PyDict>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    microbatch: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let (models, locations, columns) = inputs;
     let py = project.py();
     let none = || py.None();
+    let mut produced: Vec<Bound<'py, PyAny>> = Vec::new();
+    let fields: &[&str] = if microbatch {
+        &["model_locations", "seed_locations", "source_map"]
+    } else {
+        &[]
+    };
+    for field in fields {
+        produced.extend(
+            native_field(&context.relations, field)?
+                .cast::<PyDict>()?
+                .keys(),
+        );
+    }
     Ok(Bound::new(
         py,
         ModelPlanContext {
@@ -308,7 +329,7 @@ fn model_context<'py>(
                 .syntax("star_exclude_keyword")?
                 .call0()?
                 .unbind(),
-            runtime_cursor_producer_names: PyFrozenSet::empty(py)?.into_any().unbind(),
+            runtime_cursor_producer_names: PyFrozenSet::new(py, produced)?.into_any().unbind(),
             future_cursor_config: none(),
             start_cursor_config: none(),
             invocation_time: none(),
@@ -424,14 +445,18 @@ fn expectations<'py>(
     ))
 }
 
+/// Whether the model builds in microbatches.
+fn builds_in_microbatches(model: &Bound<'_, PyAny>) -> PyResult<bool> {
+    config_value(model.py(), &model_values(model)?, INCREMENTAL_MODE_KEY)?
+        .eq(MICROBATCH_INCREMENTAL_MODE)
+}
+
 /// The SQL-test wide window for a non-microbatch model whose SQL reads the cursor intrinsics.
 fn scenario_cursor_window<'py>(model: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     let py = model.py();
     let query: String = query_sql(model)?.extract()?;
     let values = model_values(model)?;
-    let microbatch: bool =
-        config_value(py, &values, INCREMENTAL_MODE_KEY)?.eq(MICROBATCH_INCREMENTAL_MODE)?;
-    if microbatch
+    if builds_in_microbatches(model)?
         || !CURSOR_INTRINSIC_NAMES
             .iter()
             .any(|name| query.contains(name))
@@ -442,7 +467,7 @@ fn scenario_cursor_window<'py>(model: &Bound<'py, PyAny>) -> PyResult<Bound<'py,
     let (start, end) = if integer {
         (DEFAULT_INTEGER_START, DEFAULT_INTEGER_END)
     } else {
-        (DEFAULT_TIMESTAMP_START, DEFAULT_TIMESTAMP_END)
+        (DEFAULT_TIMESTAMP_START, OPEN_TIMESTAMP_END_DAY)
     };
     new_record_with(
         py,

@@ -738,7 +738,7 @@ describe('locations', () => {
 						overdue_ticks: []
 					});
 				if (path.includes('/targets/preview/')) return Response.json({ error: 'refused' }, { status: 403 });
-				if (path.endsWith('/health')) return Response.json({ verdict: { fact: 'healthy', tier: null }, warehouse_sync: { failing: false }, state: 'healthy', observations: [report('s-2', 10), report('s-1', 400), report('s-2', 20)] });
+				if (path.endsWith('/health')) return Response.json({ verdict: { fact: 'healthy', tier: null }, warehouse_sync: { failing: false, completed_at: null }, state: 'healthy', observations: [report('s-2', 10), report('s-1', 400), report('s-2', 20)] });
 				return emptyListing(request);
 			})
 		);
@@ -1320,7 +1320,7 @@ describe('listWarehouseConnections', () => {
 				if (path.endsWith('/bootstrap')) return Response.json({ login_mode: 'password', preferences: { job_graph_folders: false }, access: { name: 'ada', principal_id: 'p', actions: [], locations: [access('development'), access('preview')] } });
 				if (path.endsWith('/health')) {
 					health.push(path);
-					return path.includes('/targets/preview/') ? Response.json({ error: 'refused' }, { status: 403 }) : Response.json({ verdict: { fact: 'healthy', tier: null }, warehouse_sync: { failing: false }, state: 'healthy', observations: [] });
+					return path.includes('/targets/preview/') ? Response.json({ error: 'refused' }, { status: 403 }) : Response.json({ verdict: { fact: 'healthy', tier: null }, warehouse_sync: { failing: false, completed_at: null }, state: 'healthy', observations: [] });
 				}
 				return emptyListing(request);
 			})
@@ -1429,7 +1429,7 @@ describe('methods without an endpoint', () => {
 		const unavailable = ['effectiveAccess', 'explainAccess', 'lookupDecision'] as const;
 		expect([...UNAVAILABLE].sort()).toEqual([...unavailable].sort());
 		for (const method of unavailable) expect(client.supports(method)).toBe(false);
-		expect((['listProviders', 'searchNodeOutput', 'readDiscovered'] satisfies (keyof ApiClient)[]).map((m) => client.supports(m))).toEqual([true, true, true]);
+		expect((['listProviders', 'searchNodeOutput', 'readDiscovered', 'selectionVariables'] satisfies (keyof ApiClient)[]).map((m) => client.supports(m))).toEqual([true, true, true, true]);
 		await expect(client.effectiveAccess('jordan')).rejects.toMatchObject({ status: 501, message: 'effectiveAccess is not available on this server yet' });
 		expect(fetch).not.toHaveBeenCalled();
 	});

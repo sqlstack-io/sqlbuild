@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { RealServer, type RunRecord } from './server';
+import { confirmRerun, RealServer, type RunRecord } from './server';
 
 // A job run that fails, rerun from its page two ways: the whole run and what didn't succeed. Each rerun is a run
 // of the same job, not an ad-hoc run: its title is the job's name on one line, it is in the job's runs, it applied
@@ -35,17 +35,10 @@ test.afterAll(async () => {
 
 const ended = (status: string | undefined) => !['queued', 'launched', 'running'].includes(status ?? 'queued');
 
-/** Picks `row` from the Rerun menu of `source`, runs the plan it opens, and returns the new run once it has ended. */
+/** Picks `row` from the Rerun menu of `source`, confirms it, and returns the new run once it has ended. */
 async function rerunFromPage(page: Page, row: RegExp, source = sourceRunId): Promise<RunRecord> {
 	await page.goto(`${server.uiUrl}/runs/${source}`);
-	await page.getByTestId('rerun-menu').click();
-	await page.getByRole('menuitem', { name: row }).click();
-	await expect(page.getByTestId('index-will-run')).toBeVisible({
-		timeout: 60_000
-	});
-	await page.getByRole('button', { name: 'Run', exact: true }).click();
-	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}/, { timeout: 30_000 });
-	const runId = page.url().match(/\/runs\/([0-9a-f-]{36})/)![1];
+	const runId = await confirmRerun(page, row);
 	expect(runId).not.toBe(source);
 	await server.until('the rerun to end', async () => ended(await server.status(runId)));
 	return (await server.runs()).find((r) => r.run_id === runId)!;

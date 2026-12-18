@@ -423,6 +423,111 @@ _MIXED_CURSOR_PROJECT_FILES: dict[str, str] = {
                 ),
             ),
         ),
+        AppendCursorBuildE2ETestCase(
+            description=(
+                "first build keeps rows with a NULL integer cursor and reruns leave new ones out"
+            ),
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "append_cursor_project"\nadapter = "duckdb"\n\n'
+                    '[connection]\ndatabase = "append_cursor.duckdb"\n'
+                ),
+                "sql/sources/raw.yml": dedent(
+                    """
+                    sources:
+                      - name: raw_orders
+                        description: Test source raw_orders.
+                        schema: main
+                        table: raw_orders
+                    """
+                ).strip()
+                + "\n",
+                "sql/models/orders.sql": dedent(
+                    """
+                    MODEL (description "Test model orders.",
+                      materialized incremental,
+                      incremental_strategy append,
+                      cursor id,
+                      cursor_type integer,
+                    );
+
+                    SELECT id, status
+                    FROM __source("raw_orders")
+                    """
+                ).strip()
+                + "\n",
+            },
+            initial_seed_sql=(
+                "CREATE TABLE main.raw_orders (id INTEGER, status VARCHAR); "
+                "INSERT INTO main.raw_orders VALUES (-3, 'placed'), (2, 'paid'), (NULL, 'held')"
+            ),
+            mutation_sql=("INSERT INTO main.raw_orders VALUES (5, 'shipped'), (NULL, 'lost')",),
+            command=("--no-color", "build"),
+            expected_exit_code=0,
+            expected_runtime_sql_fragment="WHERE id >= 2 AND id < 6)",
+            expected_query_results=(
+                (
+                    "SELECT id, status FROM main.orders ORDER BY status, id",
+                    (
+                        (None, "held"),
+                        (2, "paid"),
+                        (2, "paid"),
+                        (-3, "placed"),
+                        (5, "shipped"),
+                    ),
+                ),
+            ),
+        ),
+        AppendCursorBuildE2ETestCase(
+            description=(
+                "keyless delete_insert first build leaves out rows with a NULL cursor it would refuse"
+            ),
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "append_cursor_project"\nadapter = "duckdb"\n\n'
+                    '[connection]\ndatabase = "append_cursor.duckdb"\n'
+                ),
+                "sql/sources/raw.yml": dedent(
+                    """
+                    sources:
+                      - name: raw_orders
+                        description: Test source raw_orders.
+                        schema: main
+                        table: raw_orders
+                    """
+                ).strip()
+                + "\n",
+                "sql/models/orders.sql": dedent(
+                    """
+                    MODEL (description "Test model orders.",
+                      materialized incremental,
+                      incremental_strategy delete_insert,
+                      cursor id,
+                      cursor_type integer,
+                      cursor_start 1,
+                    );
+
+                    SELECT id, status
+                    FROM __source("raw_orders")
+                    """
+                ).strip()
+                + "\n",
+            },
+            initial_seed_sql=(
+                "CREATE TABLE main.raw_orders (id INTEGER, status VARCHAR); "
+                "INSERT INTO main.raw_orders VALUES (1, 'placed'), (2, 'paid'), (NULL, 'held')"
+            ),
+            mutation_sql=("INSERT INTO main.raw_orders VALUES (5, 'shipped')",),
+            command=("--no-color", "build"),
+            expected_exit_code=0,
+            expected_runtime_sql_fragment="WHERE id >= 2 AND id < 6)",
+            expected_query_results=(
+                (
+                    "SELECT id, status FROM main.orders ORDER BY id",
+                    ((1, "placed"), (2, "paid"), (5, "shipped")),
+                ),
+            ),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -537,7 +642,7 @@ def test_given_append_cursor_project_when_rerunning_build_then_boundary_behavior
             expected_exit_code=0,
             expected_runtime_sql_fragment=(
                 "WHERE ordered_at >= TIMESTAMP '2026-01-01T01:00:00' "
-                "AND ordered_at < TIMESTAMP '2026-01-01T03:00:01'"
+                "AND ordered_at < TIMESTAMP '2026-01-01T03:00:00'"
             ),
             expected_query_results=(
                 (
@@ -612,7 +717,7 @@ def test_given_append_cursor_project_when_rerunning_build_then_boundary_behavior
             expected_exit_code=0,
             expected_runtime_sql_fragment=(
                 "WHERE ordered_at >= TIMESTAMP '2026-01-01T01:00:00' "
-                "AND ordered_at < TIMESTAMP '2026-01-01T03:00:01'"
+                "AND ordered_at < TIMESTAMP '2026-01-01T03:00:00'"
             ),
             expected_query_results=(
                 (

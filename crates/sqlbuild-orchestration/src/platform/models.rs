@@ -136,6 +136,12 @@ pub enum LocationHealth {
         oldest_missing_at: Option<DateTime<Utc>>,
         /// Invocations the pass copied.
         delivered: u64,
+        /// Of those, invocations whose worker never recorded their header, copied with one from their first heartbeat and marked `history_incomplete`; absent when none.
+        #[serde(
+            default,
+            skip_serializing_if = "crate::platform::_helpers::location::health_events::is_zero"
+        )]
+        incomplete: u64,
         /// Why the pass stopped early, redacted and bounded; absent when it finished.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error: Option<String>,
@@ -439,6 +445,9 @@ pub struct WarehouseSyncState {
     pub running: Option<RunningSync>,
     /// The newest report is a failure.
     pub failing: bool,
+    /// When the target last completed a full sync, as the server received it; null before its first since the server recorded these.
+    #[schema(required = true)]
+    pub completed_at: Option<DateTime<Utc>>,
 }
 
 /// When a target last reported a connection check, as the health read finds it.
@@ -632,6 +641,21 @@ pub struct PlanMember {
     /// The nodes the members it waits for, directly or through others, build before it, which its plan counts as built.
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub upstream: std::collections::BTreeSet<String>,
+    /// The members it waits for, from the lineage between their nodes, as the group's job record lists them.
+    #[serde(default)]
+    pub waits_for: std::collections::BTreeSet<String>,
+    /// Members upstream of it by lineage that `wait_for = { exclude }` keeps it from waiting for.
+    #[serde(default)]
+    pub not_waited_for: std::collections::BTreeSet<String>,
+    /// Node by node, why it waits for, or reads without waiting for, each upstream member.
+    #[serde(default)]
+    pub reasons: Vec<crate::declarations::models::WaitReason>,
+    /// The earliest it starts in a run a schedule or sensor started; a plan, as a person's run, doesn't wait for it.
+    #[serde(default)]
+    pub not_before: Option<crate::declarations::models::StartBy>,
+    /// When it starts in such a run whether or not the members it waits for have ended.
+    #[serde(default)]
+    pub start_by: Option<crate::declarations::models::StartBy>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -659,6 +683,9 @@ pub struct LocationWorkPoll {
     pub target: String,
     /// Which work this poll takes.
     pub scope: LocationWorkScope,
+    /// Plans this session's other plan slots are working on, which this poll leaves to them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<Uuid>,
 }
 
 /// Which work a location takes in one poll.
@@ -667,19 +694,12 @@ pub struct LocationWorkPoll {
 pub enum LocationWorkScope {
     /// Every kind of work, while the location serves a publication of its current files.
     All,
+    /// Every kind of work but plans, which the location's plan slots take.
+    Work,
+    /// Only plans, taken by one of the location's plan slots.
+    Plans,
     /// Only republishes, while the location has no publication of its current files.
     RepublishOnly,
-}
-
-impl LocationWorkScope {
-    /// The scope's name as the claim query compares it.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::All => "all",
-            Self::RepublishOnly => "republish_only",
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -1815,7 +1835,10 @@ pub enum PlanRowSection {
     HeldBack,
     /// `--changed` nodes that run only when something they read changed.
     Unchanged,
+    /// Plan warnings of `warning` or `error` severity.
     Warnings,
+    /// Plan warnings of `info` severity, which inform rather than warn.
+    Notes,
 }
 
 /// One page of a section's rows whose name contains `name`, ignoring case; `offset` defaults to 0 and `limit` to the cap.

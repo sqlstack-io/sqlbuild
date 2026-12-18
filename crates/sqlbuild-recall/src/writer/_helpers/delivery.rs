@@ -1,6 +1,8 @@
 //! The delivery thread: table setup, batched writes with retries, heartbeats, the final delivery rows and maintenance. It alone opens and uses the store connection.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::records::main::delivery_row::delivery_row;
@@ -30,6 +32,9 @@ use crate::writer::constants::{
 };
 use crate::writer::models::{DeliveryStream, SessionConfig, SessionStore, SetupOutcome};
 use crate::writer::types::OutputReplacement;
+
+/// Delivery threads that have not finished: each counts until it has dropped everything it owned, the store and its opener included.
+pub(crate) static LIVE_DELIVERIES: AtomicUsize = AtomicUsize::new(0);
 
 /// State shared by producers, the session handle and the delivery thread.
 #[derive(Debug)]
@@ -324,6 +329,24 @@ fn final_rows(config: &SessionConfig, state: &WriterState) -> Vec<RecallRow> {
         .collect()
 }
 
+/// Start the delivery thread, counted in `LIVE_DELIVERIES` until it has dropped everything it owns.
+pub(crate) fn spawn_delivery(
+    shared: Arc<Shared>,
+    config: SessionConfig,
+) -> std::io::Result<JoinHandle<()>> {
+    LIVE_DELIVERIES.fetch_add(1, Ordering::SeqCst);
+    let spawned = std::thread::Builder::new()
+        .name("sqlbuild-recall".to_owned())
+        .spawn(move || {
+            deliver(&shared, &config);
+            drop((shared, config));
+            LIVE_DELIVERIES.fetch_sub(1, Ordering::SeqCst);
+        });
+    spawned.inspect_err(|_| {
+        LIVE_DELIVERIES.fetch_sub(1, Ordering::SeqCst);
+    })
+}
+
 /// The delivery thread body.
 pub(crate) fn deliver(shared: &Arc<Shared>, config: &SessionConfig) {
     let mut store: Box<dyn RecallStore> = match open_store(shared, config) {
@@ -348,10 +371,15 @@ pub(crate) fn deliver(shared: &Arc<Shared>, config: &SessionConfig) {
     };
     let mut next_heartbeat: SystemTime = SystemTime::now();
     let mut first_heartbeat: bool = true;
+    let mut context_sent: bool = !config.heartbeats_after_context;
     let mut materializer = Materializer::new(config.envelope.clone(), config.audit_evidence);
     let batching: Batching = batching(config);
     loop {
-        let (batch, closing) = next_batch(shared, next_heartbeat, batching);
+        let heartbeat_due: SystemTime = match context_sent {
+            true => next_heartbeat,
+            false => SystemTime::now() + config.heartbeat_interval,
+        };
+        let (batch, closing) = next_batch(shared, heartbeat_due, batching);
         let built: Built =
             materializer.build(batch, shared.output_replacement.get().map(Arc::as_ref));
         if !built.settled.is_empty()
@@ -368,8 +396,9 @@ pub(crate) fn deliver(shared: &Arc<Shared>, config: &SessionConfig) {
             state.account_filtered(&built.filtered);
         }
         let mut rows: Vec<RecallRow> = built.rows;
+        context_sent = context_sent || built.written.contains(&DeliveryStream::Invocation);
         let now: SystemTime = SystemTime::now();
-        if now >= next_heartbeat && !closing {
+        if context_sent && now >= next_heartbeat && !closing {
             rows.push(heartbeat(config, now, first_heartbeat));
             first_heartbeat = false;
             next_heartbeat = now + config.heartbeat_interval;

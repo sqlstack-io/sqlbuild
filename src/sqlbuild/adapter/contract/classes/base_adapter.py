@@ -138,6 +138,7 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
     comment_columns_read_from_catalog: ClassVar[bool] = False
     state_timestamp_type: ClassVar[str | None] = None
     untyped_column_type: ClassVar[str | None] = None
+    stored_bare_text_type: ClassVar[str | None] = None
     _snapshot_sql_dialect: ClassVar[SnapshotSqlDialect] = SnapshotSqlDialect(
         timestamp_type="TIMESTAMP",
         distinct_condition=render_is_distinct_from,
@@ -1632,6 +1633,46 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
         exclude_columns: tuple[str, ...] = (),
     ) -> int | None:
         raise AdapterUserError(message="merge requires an engine-specific implementation")
+
+    def apply_declared_nullability(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        columns: tuple[str, ...],
+        not_null: frozenset[str],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Store a new table's declared ``columns`` NOT NULL when in ``not_null``, else nullable."""
+
+        self._set_declared_not_null(
+            connection=connection,
+            destination=destination,
+            columns=columns,
+            not_null=not_null,
+            statement_recorder=statement_recorder,
+        )
+
+    def _set_declared_not_null(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        columns: tuple[str, ...],
+        not_null: frozenset[str],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Run ANSI ``ALTER COLUMN ... SET NOT NULL`` for each of ``columns`` in ``not_null``."""
+
+        statements: tuple[str, ...] = tuple(
+            f"ALTER TABLE {destination} ALTER COLUMN {self.render_identifier(column)} SET NOT NULL"
+            for column in columns
+            if column_name_key(column) in not_null
+        )
+        statement_recorder.record_many(statements)
+        statement: str
+        for statement in statements:
+            self.execute(connection=connection, sql=statement)
 
     def widen_target_nullability(
         self,

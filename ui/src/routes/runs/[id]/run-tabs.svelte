@@ -18,17 +18,22 @@
 	import { nodeLabel } from '$lib/operate/labels';
 	import { skipCauses } from './utils';
 	import type { RunTerm } from './utils/run-terms';
+	import type { NodelessJobs } from './utils/run-tree';
 
 	let {
 		view,
 		narrowed = null,
+		nodeless = null,
 		narrowedBy = '',
 		selectionOnly = true,
 		terms = [],
 		tagsOf = () => []
 	}: {
 		view: RunDetailState;
+		/** The nodes the tree shows, as `<job> <node key>` (`narrowedKeys`); null when nothing narrows it. */
 		narrowed?: ReadonlySet<string> | null;
+		/** Jobs a job figure picked that have no nodes: the log shows their own lines. */
+		nodeless?: NodelessJobs | null;
 		narrowedBy?: string;
 		selectionOnly?: boolean;
 		/** The run's jobs, nodes, tags and states with their counts, for the log filter's suggestions. */
@@ -55,9 +60,23 @@
 		Object.assign(mem, { ignoreNarrowing, lastNarrowing });
 	});
 	/** Null while nothing narrows the tabs; an empty list when the narrowing matches no node. */
-	const filterKeys = $derived(view.focus ? view.focus.keys : ignoreNarrowing || !narrowed ? null : [...narrowed]);
+	const filterKeys = $derived(view.focus ? view.focus.keys : ignoreNarrowing || !narrowed ? null : [...narrowed].map((id) => id.slice(id.indexOf(' ') + 1)));
 	const sel = $derived(new Set(filterKeys ?? []));
 	const filtering = $derived(filterKeys !== null);
+	/** Each job run of a group run's job, from the members as text, so a fresh read of the same members keeps the map. */
+	const members = $derived((view.detail?.children ?? []).map((c) => `${c.id} ${c.jobKey ?? ''}`).join(','));
+	const jobByRun = $derived(new Map(members ? members.split(',').map((m) => [m.slice(0, m.indexOf(' ')), m.slice(m.indexOf(' ') + 1) || null] as const) : []));
+	/** The run's own job, as text, so a fresh read of the run keeps what follows from it. */
+	const ownJob = $derived(view.run?.jobKey ?? null);
+	/**
+	 * How the tabs follow a node of a run: a narrowing keeps it by its job and key, and a job opened keeps its own nodes,
+	 * since two jobs of a group run can build the same node key; a node picked alone is followed by its key (`job` null).
+	 * A run's job is its member's in a group run, else the run's own. Plain values, so a filter over every node or line
+	 * makes no call of its own, which the group page's call budget counts.
+	 */
+	const follow = $derived(
+		filtering ? { focus: !!view.focus, job: view.focus?.job ?? null, keys: sel, narrowed: narrowed ?? new Set<string>(), jobOf: jobByRun, own: ownJob } : null
+	);
 	// One line per node outcome, with its checks folded in. A building node's time so far is drawn by its row, so a
 	// clock tick redraws the running rows in view rather than rebuilding every line.
 	const edges = $derived(view.edges);
@@ -167,20 +186,49 @@
 		const next = setTimeout(() => slices++);
 		return () => clearTimeout(next);
 	});
-	const statements = $derived(filtering ? view.statements.filter((s) => sel.has(s.nodeKey)) : view.statements);
+	const statements = $derived.by(() => {
+		const f = follow;
+		if (!f) return view.statements;
+		return view.statements.filter((s) =>
+			f.focus ? f.keys.has(s.nodeKey) && (f.job === null || f.jobOf.get(s.runId) === f.job) : f.narrowed.has(`${(f.jobOf.has(s.runId) ? f.jobOf.get(s.runId) : f.own) ?? ''} ${s.nodeKey}`)
+		);
+	});
+	/**
+	 * Each job run's cost of the nodes the tabs follow, matched by its job and key as the statements are; null while
+	 * nothing narrows them. A group run's row that names none of its job runs counts in the run's total only.
+	 */
+	const costShown = $derived.by(() => {
+		const f = follow;
+		if (!f || !view.cost) return null;
+		return view.cost.resources.filter((r) => {
+			if (f.jobOf.size > 0 && (r.runId === null || !f.jobOf.has(r.runId))) return false;
+			const job = r.runId !== null && f.jobOf.has(r.runId) ? f.jobOf.get(r.runId) : f.own;
+			return f.focus ? f.keys.has(r.nodeKey) && (f.job === null || (r.runId !== null && f.jobOf.get(r.runId) === f.job)) : f.narrowed.has(`${job ?? ''} ${r.nodeKey}`);
+		});
+	});
 	/** Whether the log follows the selection: something is selected and nothing is typed in its box. */
 	const logFollows = $derived(filtering && !view.logQuery.trim());
 	/** The selected nodes' lines, and the run lines of the job runs holding them (started, compiled, finished…). */
 	const followed = $derived.by(() => {
 		if (!logFollows) return null;
-		const runs = new Set(view.nodes.filter((n) => sel.has(n.nodeKey)).map((n) => n.runId));
+		const f = follow!;
+		const runs = new Set<string>(f.focus ? [] : (nodeless?.runs ?? []));
+		for (const n of view.nodes) if (f.focus ? f.keys.has(n.nodeKey) && (f.job === null || n.jobKey === f.job) : f.narrowed.has(`${n.jobKey ?? ''} ${n.nodeKey}`)) runs.add(n.runId);
 		// A group's fact about one of its jobs follows that job.
 		const jobs = new Set(view.detail?.children.filter((c) => runs.has(c.id)).map((c) => c.jobKey));
-		return { runs, jobs, key: `${filterKeys!.join(',')}|${[...runs].sort().join(',')}` };
+		return { runs, jobs, f, key: `${view.focus ? `${filterKeys!.join(',')}|${view.focus.job ?? ''}` : [...(narrowed ?? [])].join(',')}|${[...runs].sort().join(',')}` };
 	});
 	const followOf = perPart((part) => {
-		const { runs, jobs } = followed!;
-		return part.filter((e) => (e.nodeKey ? sel.has(e.nodeKey) : e.jobKey ? jobs.has(e.jobKey) : runs.has(e.runId)));
+		const { runs, jobs, f } = followed!;
+		return part.filter((e) =>
+			e.nodeKey
+				? f.focus
+					? f.keys.has(e.nodeKey) && (f.job === null || f.jobOf.get(e.runId) === f.job)
+					: f.narrowed.has(`${(f.jobOf.has(e.runId) ? f.jobOf.get(e.runId) : f.own) ?? ''} ${e.nodeKey}`)
+				: e.jobKey
+					? jobs.has(e.jobKey)
+					: runs.has(e.runId)
+		);
 	});
 	// A node a retry failed again is one row, at its latest attempt: the earlier attempt's line and events go, while what
 	// it printed stays in Output. A part is one run's, kept while that run's folded nodes are the same.
@@ -192,7 +240,6 @@
 	const unfolded = $derived(foldedByRun.size ? parts.map((p) => foldOf(p, [...(foldedIn(p) ?? [])].join('\n'))) : parts);
 	const logPartsShown = $derived(followed ? unfolded.map((p) => followOf(p, followed.key)) : unfolded);
 	const grouped = $derived((view.detail?.children.length ?? 0) > 0);
-	const jobByRun = $derived(new Map((view.detail?.children ?? []).map((c) => [c.id, c.jobKey ?? null])));
 	// Kept here so the choice survives switching tabs, and the Log count matches the rows shown.
 	// Events | Output: the log opens on its events, one line per node; Output is what sqb printed.
 	let printed = $state((mem.printed as boolean) ?? false);
@@ -211,9 +258,13 @@
 		t === 'statements'
 			? view.whole ? statements.length : undefined
 			: t === 'cost'
-				? view.cost ? view.cost.resources.filter((r) => !filtering || sel.has(r.nodeKey)).length : undefined
+				? view.cost ? (costShown ?? view.cost.resources).length : undefined
 				: view.whole ? logCount : undefined;
-	const chipText = $derived(view.focus ? view.focus.label : sel.size === 1 ? filterKeys![0] : !sel.size ? 'no nodes' : selectionOnly ? `${sel.size} selected nodes` : `the ${plural(sel.size, 'node')} in the tree`);
+	/** The nodes the tabs follow, counted as the tree counts them: a node two jobs build is two. */
+	const followedCount = $derived(view.focus ? sel.size : (narrowed?.size ?? 0));
+	const chipText = $derived(
+		view.focus ? view.focus.label : nodeless ? nodeless.jobs : followedCount === 1 ? filterKeys![0] : !followedCount ? 'no nodes' : selectionOnly ? `${followedCount} selected nodes` : `the ${plural(followedCount, 'node')} in the tree`
+	);
 	function showAll() {
 		if (view.focus) view.clearFocus();
 		else ignoreNarrowing = true;
@@ -321,7 +372,7 @@
 		tabs={TABS.map((t) => ({ value: t.value, label: t.label, count: count(t.value), title: t.value === 'statements' ? 'SQL statements the run sent to the warehouse' : t.value === 'cost' ? 'Estimated query cost of this run, by node and warehouse' : undefined }))}
 	/>
 	{#if filtering && (view.tab !== 'log' || logFollows)}
-		<span class="chip" title={filterKeys?.join(', ')}>
+		<span class="chip" title={[...sel].join(', ')}>
 			Filtered to <b>{chipText}</b>
 			<Button variant="ghost" size="icon-xs" class="rounded-full" onclick={showAll} aria-label="Show all" title="Show the whole log"><XIcon /></Button>
 		</span>
@@ -338,7 +389,7 @@
 		<StatementsTab {statements} total={view.statements.length} {grouped} focusId={view.statementFocus} />
 	{:else if view.tab === 'cost'}
 		{#if view.cost}
-			<CostTab cost={view.cost} filteredBy={filtering ? sel : null} onnode={(key) => view.focusNode(key, 'cost')} />
+			<CostTab cost={view.cost} shown={costShown} jobOf={grouped ? jobByRun : null} {attemptOf} onnode={(key, job) => view.focusNode(key, 'cost', job)} />
 		{:else if view.costRes.error}
 			<p class="err">Couldn't load this run's cost: {view.costRes.error}</p>
 		{/if}

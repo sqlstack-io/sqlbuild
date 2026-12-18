@@ -57,14 +57,6 @@ export function runsNamed(text: string): string[] {
 	return [...new Set(runs)];
 }
 
-/** The plan page with `sqb build -s … [--exclude …]` filled in; its command line splits on spaces, so nothing is quoted. */
-export function buildHref(s: Selection): string {
-	const out = ['sqb', 'build'];
-	if (s.select.trim()) out.push('-s', s.select.trim());
-	if (s.exclude.trim()) out.push('--exclude', s.exclude.trim());
-	return `/plan?cmd=${encodeURIComponent(out.join(' '))}`;
-}
-
 const NAMED: Record<string, string> = { tag: 'tag', job: 'job', job_group: 'job group', kind: 'node kind', source: 'source', seed: 'seed', test: 'test' };
 
 /**

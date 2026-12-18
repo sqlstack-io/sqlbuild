@@ -24,7 +24,7 @@ import { roleDetailOf, toRoleDefinition } from './http-roles';
 import { jobDetailOf, runWindowOf, toJob, toTick, toTrigger, toTriggerStateEvent, triggerDetailOf } from './http-jobs';
 import { timelineOf } from './http-timeline';
 import { RUN_WINDOW, fullWindow, groupRunNodes, toUnreadableRuns, windowEnd, parseRunCursor, planResultOf, queueEntriesOf, toAdhocCheck, runDetailOf, toRootFailure, runRowPageOver, runsMatching, runTabCountsOf, toRunNode, toRuns, toRunEvent, wireEventType, toRunOutput, toRunStatements, toIgnoredAuditFailures, toRunCostRows, toCostSummary, toNodeBuildCosts } from './http-runs';
-import { toSelectionEvaluation, toSelectionVocabulary } from './http-selection';
+import { toSelectionEvaluation, toSelectionVariables, toSelectionVocabulary } from './http-selection';
 import { costSeriesGroups, toCostSelection } from './http-cost';
 import type { ChangeSubscription, ChangedChannel, ChangedSignal, ConnectionState } from './signals';
 import { channelMatches } from './signals';
@@ -32,7 +32,7 @@ import { throttled, type Throttled } from '$lib/state/throttle';
 import type { AuthMode, Bootstrap, BuiltInRole, Capability, DiscoveredSet, Location, MemberRetryScope, NavCounts, PlatformEvent, RepublishResult, Scope, Snapshot, WarehouseSync } from './types';
 import type { Account, AuditEntry, AuditQuery, ConnectionTest, EffectiveWarehouse, IssuedToken, KeyRotation, LocationDetail, NewPasswordAccount, NewServiceAccount, ServiceAccount, ServerSettings, WarehouseConnection, LocationSummary, PlatformEventQuery, PlatformEventRecord, PlatformHealth, ServerHealth, HealthComponentDetails, MaintenanceHistory, ProviderConnection, RoleAssignment, RoleAssignmentRequest, RoleDefinition, RoleDetail } from './types/platform';
 import type { Acknowledgement, CatalogNode, CatalogNodeDetail, Check, CheckDetail, CheckEvidence, CheckSql, NodeStates, NodeStatusDelta, Overview, Publication, SnapshotChange, ColumnLineage, AttentionAcknowledgement, ConditionShape, AutomaticWithdrawal } from './types/build';
-import type { GroupRootFailure, NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanJob, PlanOptions, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, SensorResume, RunFollowFrom, RunFollowRead, RunNodeErrorRead, RunOutputLine, RunStatementPage, IgnoredAuditFailure, RunCostRow, LostRunBlock, LostRunBlocks, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
+import type { GroupRootFailure, NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVariables, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanJob, PlanOptions, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, SensorResume, RunFollowFrom, RunFollowRead, RunNodeErrorRead, RunOutputLine, RunStatementPage, IgnoredAuditFailure, RunCostRow, LostRunBlock, LostRunBlocks, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
 import { newRequestId } from '$lib/browser/request-id';
 
 type Wire = components['schemas'];
@@ -425,10 +425,11 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		},
 		getRunEdges: (scope: Scope, runId: string, nodeCount: number): Promise<RunEdge[]> => runEdges(scope, runId, nodeCount),
 		listQueue: (scope: Scope): Promise<QueueEntry[]> => queueEntries(scope),
-		async navCounts(scope: Scope): Promise<NavCounts> {
+		async navCounts(scope: Scope, newVersion = false): Promise<NavCounts> {
 			// The nodes listing goes first: a person who can't list the whole target gets one audited refusal, not five.
 			// A held listing has the count already; only a new snapshot changes it, and that reads the listing again.
-			const nodes = listings.get(scope.locationId)?.nodes ?? (await implemented.listCatalogNodes(scope));
+			const held = newVersion ? undefined : listings.get(scope.locationId)?.nodes;
+			const nodes = held ?? (await implemented.listCatalogNodes(scope));
 			const [checks, runs, triggers] = await Promise.all([implemented.listChecks(scope), runStatuses(scope), listedTriggers(scope)]);
 			return {
 				catalogNodes: nodes.length,
@@ -777,6 +778,13 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			if (!data) throw new ApiError(errorText(error, response), response.status);
 			return toSelectionVocabulary(data);
 		},
+		async selectionVariables(scope: Scope): Promise<SelectionVariables> {
+			const { locationId, target } = parseLocationKey(scope.locationId);
+			const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/selection/variables', { params: { path: { location_id: locationId, target } } });
+			if (response.status === 401) onUnauthorized();
+			if (!data) throw new ApiError(errorText(error, response), response.status);
+			return toSelectionVariables(data);
+		},
 		async checkAdhocRun(scope: Scope, request: AdhocRunRequest): Promise<AdhocRunCheck> {
 			const { locationId, target } = parseLocationKey(scope.locationId);
 			const body = { location_id: locationId, target, command: request.command, priority: request.priority };
@@ -1053,7 +1061,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				locations.map(async (location) => {
 					const [{ data, response }, snapshot] = await locationHealth(location.id);
 					if (response.status === 403) healthRefused.add(location.id);
-					return data ? [toWarehouseConnection(location, data.observations, snapshot)] : [];
+					return data ? [toWarehouseConnection(location, data.observations, data.warehouse_sync, snapshot)] : [];
 				})
 			);
 			return read.flat();

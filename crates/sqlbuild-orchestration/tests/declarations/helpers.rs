@@ -106,5 +106,10 @@ pub(crate) fn waits(
 ) -> Result<BTreeMap<String, BTreeSet<String>>, ControlError> {
     let jobs = jobs(selections);
     let members: BTreeSet<String> = jobs.keys().cloned().collect();
-    group_dependencies(("orders_job_group", &input(lineage)), &jobs, &members)
+    group_dependencies(
+        ("orders_job_group", &input(lineage)),
+        &jobs,
+        (&members, &BTreeMap::new()),
+    )
+    .map(|waits| waits.waits)
 }

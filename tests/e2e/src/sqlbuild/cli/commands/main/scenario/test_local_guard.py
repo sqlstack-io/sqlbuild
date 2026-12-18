@@ -33,7 +33,11 @@ _LOCAL_LINE: str = "table     order_id_lists__guarded/order_id_lists START"
             description="--run-on local lists it under Can't run locally",
             run_on="local",
             expected_exit_code=2,
-            expected_text="Can't run locally (1 scenario):\n\nTool gaps (1 scenario):\n",
+            expected_text=(
+                "Can't run locally (1 scenario):\n"
+                "  fixable in your project: 0 · needs SQLBabel or SQLBuild: 1\n\n"
+                "Tool gaps (1 scenario):\n"
+            ),
             expected_local_lines=0,
         ),
         GuardedScenarioRunOnTestCase(

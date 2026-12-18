@@ -11,12 +11,13 @@ use crate::model_validation::_helpers::cursor_bounds::{
 };
 use crate::model_validation::_helpers::microbatch::check_incremental_batching;
 use crate::model_validation::constants::{
-    APPEND_STRATEGY, BOUNDED_REPLAY_PREFIX, CURSOR_GRAIN_BATCH_SIZES, CURSOR_INPUT_KEYS,
-    CURSOR_POLICY_DISABLED, CURSOR_TYPES, DELETE_INSERT_STRATEGY, EFFECTIVE_BATCH_SIZE,
-    ENFORCED_CONTRACT, FUTURE_CURSOR_ACTIONS, INCREMENTAL_MATERIALIZATION, INCREMENTAL_STRATEGIES,
-    MERGE_STRATEGY, MICROBATCH_MODE, ON_SCHEMA_CHANGE_EXAMPLE, ON_SCHEMA_CHANGE_POLICIES,
-    REPLAY_ON_CHANGE_ACTIONS, REPLAY_ON_CHANGE_EXAMPLE, REPLAY_ON_CHANGE_VALID_VALUES,
-    TABLE_MATERIALIZATION, TIMESTAMP_CURSOR, VIEW_MATERIALIZATION,
+    APPEND_STRATEGY, BOUNDED_REPLAY_PREFIX, CALENDAR_GRAINS, CURSOR_GRAIN_BATCH_SIZES,
+    CURSOR_INPUT_KEYS, CURSOR_POLICY_DISABLED, CURSOR_TYPES, DATE_FORMATS, DELETE_INSERT_STRATEGY,
+    EFFECTIVE_BATCH_SIZE, ENFORCED_CONTRACT, FUTURE_CURSOR_ACTIONS, INCREMENTAL_MATERIALIZATION,
+    INCREMENTAL_STRATEGIES, MERGE_STRATEGY, MICROBATCH_MODE, ON_SCHEMA_CHANGE_EXAMPLE,
+    ON_SCHEMA_CHANGE_POLICIES, REPLAY_ON_CHANGE_ACTIONS, REPLAY_ON_CHANGE_EXAMPLE,
+    REPLAY_ON_CHANGE_VALID_VALUES, TABLE_MATERIALIZATION, TIMESTAMP_CURSOR, TIMESTAMP_FORMATS,
+    VIEW_MATERIALIZATION,
 };
 use crate::model_validation::models::{
     ModelValidationFacts, ProjectValidationFacts, ValidationStop,
@@ -30,6 +31,7 @@ const REPLAY_ON_CHANGE_KEY: &str = "replay_on_change";
 const CURSOR_SAFETY_DURATION_KEYS: [&str; 2] =
     ["cursor_start_max_ahead", "cursor_future_max_distance"];
 const CURSOR_SAFETY_ACTION_KEYS: [&str; 2] = ["cursor_start_max_action", "cursor_future_action"];
+const CURSOR_SAFETY_WARN_KEYS: [&str; 2] = ["cursor_start_warn_after", "cursor_future_warn_after"];
 
 /// The incremental config values `_resolve_incremental_config_values` reads, in its order.
 pub(crate) struct IncrementalValues<N> {
@@ -250,6 +252,21 @@ fn check_cursor_rules<N: AuthoredNode>(
             sorted_values(&grains)
         )));
     }
+    if let Some(format) = config.string("cursor_format")? {
+        if cursor.is_none() || cursor_type != Some(TIMESTAMP_CURSOR) {
+            return Err(config.error("cursor_format requires a cursor with cursor_type=timestamp"));
+        }
+        if one_of(&format, &DATE_FORMATS) {
+            if !grain.is_some_and(|value| one_of(value, &CALENDAR_GRAINS)) {
+                return Err(config
+                    .error("a date-only cursor_format requires cursor_grain day, month or year"));
+            }
+        } else if !one_of(&format, &TIMESTAMP_FORMATS) {
+            return Err(config.error(format!(
+                "cursor_format '{format}' must sort chronologically as text; use a fixed-width, year-first format such as %Y-%m-%d or %Y-%m-%d %H:%M:%S"
+            )));
+        }
+    }
     if let Some(start) = &values.cursor_start {
         if cursor.is_none() {
             return Err(config.error("cursor_start requires cursor"));
@@ -329,7 +346,8 @@ fn check_cursor_safety<N: AuthoredNode>(
 ) -> Check {
     if values.cursor.is_none()
         && (config.first_present(&CURSOR_SAFETY_DURATION_KEYS).is_some()
-            || config.first_present(&CURSOR_SAFETY_ACTION_KEYS).is_some())
+            || config.first_present(&CURSOR_SAFETY_ACTION_KEYS).is_some()
+            || config.first_present(&CURSOR_SAFETY_WARN_KEYS).is_some())
     {
         return Err(config.error("cursor safety overrides require cursor"));
     }
@@ -338,6 +356,14 @@ fn check_cursor_safety<N: AuthoredNode>(
             && !safety_duration_check(config, key, value)?
         {
             return Err(config.error(format!("{key} must be a duration or 'disabled'")));
+        }
+    }
+    for key in CURSOR_SAFETY_WARN_KEYS {
+        if let Some(value) = config.get(key)
+            && (!safety_duration_check(config, key, value)?
+                || value.is_text(CURSOR_POLICY_DISABLED))
+        {
+            return Err(config.error(format!("{key} must be a duration like 0d, 7d, 12h, or 1mo")));
         }
     }
     for key in CURSOR_SAFETY_ACTION_KEYS {

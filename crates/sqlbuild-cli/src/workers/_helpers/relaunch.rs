@@ -76,6 +76,7 @@ impl ClaimedWorker {
                         reason,
                         reason_code: Some(RunReasonCode::LauncherUnavailable),
                         exit_code: None,
+                        help: None,
                     },
                 ),
             )
@@ -199,6 +200,7 @@ impl Workers {
                         reason: "the run was cancelled while it waited for the container API to launch its worker".into(),
                         reason_code: Some(RunReasonCode::Cancelled),
                         exit_code: None,
+                        help: None,
                     },
                 ),
             )
@@ -356,6 +358,7 @@ impl Workers {
                         ),
                         reason_code: Some(RunReasonCode::LaunchFailed),
                         exit_code: None,
+                        help: None,
                     },
                 ),
             )

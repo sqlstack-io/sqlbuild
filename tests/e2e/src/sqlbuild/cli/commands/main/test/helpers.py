@@ -2664,8 +2664,9 @@ def python_udf_files(
     `imports` heads its Python file, such as a module only the warehouse runtime has, and
     `runtime_version` is the Python it declares, by default the one running the tests.
 
-    `test_loud_customers` expects the shouted names, a NULL name staying NULL; and
-    `test_quiet_customers` expects an unshouted one, so it fails wherever the UDF really runs.
+    `test_loud_customers` and scenario `loud_customers__shouted` expect the shouted names, a NULL
+    name staying NULL; `test_quiet_customers` and `loud_customers__quiet` expect an unshouted one,
+    so they fail wherever the UDF really runs.
     """
 
     return {
@@ -2694,12 +2695,18 @@ def python_udf_files(
         ),
         "tests/unit/test_loud_customers.sql": _loud_customers_test(shouted_bob="'BOB!'"),
         "tests/unit/test_quiet_customers.sql": _loud_customers_test(shouted_bob="'bob!'"),
+        "tests/scenarios/loud_customers__shouted.sql": _loud_customers_test(
+            shouted_bob="'BOB!'", header="SCENARIO (description 'Names are shouted.');"
+        ),
+        "tests/scenarios/loud_customers__quiet.sql": _loud_customers_test(
+            shouted_bob="'bob!'", header="SCENARIO (description 'Bob stays quiet.');"
+        ),
     }
 
 
-def _loud_customers_test(*, shouted_bob: str) -> str:
+def _loud_customers_test(*, shouted_bob: str, header: str = "TEST();") -> str:
     return (
-        "TEST();\n\nWITH\n"
+        f"{header}\n\nWITH\n"
         "__source__raw_customers AS (\n"
         "  SELECT 1 AS customer_id, 'ada' AS name\n"
         "  UNION ALL SELECT 2 AS customer_id, NULL AS name\n"
@@ -2801,6 +2808,30 @@ EVENT_FILES: dict[str, str] = {
         "__expected__stg_events AS (SELECT 1 AS event_id),\n"
         "__expected__event_ids AS (\n"
         "  SELECT 1 AS event_id, '2026-01-01 10:00:00'::TIMESTAMP_NTZ AS event_at\n"
+        ")\n"
+        "SELECT 1\n"
+    ),
+    "sql/models/marts/event_time_lists.sql": (
+        "MODEL (\n"
+        "  description 'The times of each day, in order.',\n"
+        "  columns (event_day (type DATE), event_times (type ARRAY)),\n"
+        ");\n\n"
+        "SELECT s.event_at::DATE AS event_day,\n"
+        "  ARRAY_AGG(s.event_at) WITHIN GROUP (ORDER BY s.event_at)::ARRAY AS event_times\n"
+        'FROM __ref("stg_events") AS s\n'
+        "GROUP BY s.event_at::DATE\n"
+    ),
+    "tests/unit/test_event_time_lists.sql": (
+        "TEST();\n\nWITH\n"
+        "__source__raw_events AS (\n"
+        "  SELECT 2 AS event_id, '2026-01-01 11:00:00'::TIMESTAMP_NTZ AS event_at\n"
+        "  UNION ALL\n"
+        "  SELECT 1 AS event_id, '2026-01-01 10:00:00'::TIMESTAMP_NTZ AS event_at\n"
+        "),\n"
+        "__expected__event_time_lists AS (\n"
+        "  SELECT '2026-01-01'::DATE AS event_day,\n"
+        '    PARSE_JSON(\'["2026-01-01 10:00:00.000", '
+        '"2026-01-01 11:00:00.000"]\')::ARRAY AS event_times\n'
         ")\n"
         "SELECT 1\n"
     ),

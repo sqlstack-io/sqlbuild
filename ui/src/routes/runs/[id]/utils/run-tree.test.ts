@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogNode, Run, RunEdge, RunNode } from '$lib/api';
-import { attentionKeys, countsText, jobTree, narrowedKeys, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, runTree, UPSTREAM_FOLD, visibleRows, type TreeRow, type TreeView, type VisibleRow } from './run-tree';
+import { attentionKeys, countsText, jobTree, narrowedKeys, NEXT_FOLD, prepLineId, QUEUED_FOLD, queueNote, queueParts, runTree, UPSTREAM_FOLD, visibleRows, type TreeRow, type TreeView, type VisibleRow } from './run-tree';
 import type { QueuedJob } from './members';
+import type { Preparation } from './preparing';
 
 const run = (id: string, jobKey: string, status: Run['status']) => ({ id, jobKey, status }) as unknown as Run;
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 28, 1, minute)).toISOString();
 const node = (runId: string, name: string, status: RunNode['status'], start: number | null = null, end: number | null = null) =>
-	({ runId, nodeKey: `model:${name}`, status, startedAt: start === null ? null : at(start), endedAt: end === null ? null : at(end) }) as unknown as RunNode;
+	({ runId, jobKey: `${runId}_job`, nodeKey: `model:${name}`, status, startedAt: start === null ? null : at(start), endedAt: end === null ? null : at(end) }) as unknown as RunNode;
 const entry = (name: string, path: string) => [`model:${name}`, { key: `model:${name}`, kind: 'table', path, group: null } as unknown as CatalogNode] as const;
 
 // A big job: 60 nodes, 50 under sql/models/core/staging (one folder chain) and 10 under
@@ -31,7 +32,8 @@ function rollup(row: TreeRow, below = false): Pick<TreeRow, 'counts' | 'start' |
 }
 
 const view = (over: Partial<TreeView> = {}): TreeView => ({ open: new Set(), closed: new Set(), state: null, search: '', selected: null, ...over });
-const labels = (rows: VisibleRow[]) => rows.map((r) => `${'  '.repeat(r.depth)}${r.kind === 'fold' ? `[${r.id}: ${r.jobs} jobs · ${r.nodes}]` : r.row.label}`);
+const labels = (rows: VisibleRow[]) =>
+	rows.map((r) => `${'  '.repeat(r.depth)}${r.kind === 'fold' ? `[${r.id}: ${r.jobs} jobs · ${r.nodes}]` : r.kind === 'row' ? r.row.label : r.kind === 'prep' ? 'Preparing' : `step ${r.index}`}`);
 
 describe('runTree', () => {
 	it('brings a live tree up to date as building it afresh would, rebuilding only the jobs and folders that moved', () => {
@@ -227,9 +229,9 @@ describe('visibleRows', () => {
 		const prior = run('first', 'retry_job', 'failed');
 		// The retry is further back in the queue than the other ready job, and still comes first.
 		const queued = new Map<string, QueuedJob>([
-			['up', { upstream: true, position: 1, retry: null, waits: [] }],
-			['ready', { upstream: false, position: 2, retry: null, waits: [] }],
-			['again', { upstream: false, position: 3, retry: { prior, failed: 2 }, waits: [] }]
+			['up', { upstream: true, notBefore: null, position: 1, retry: null, waits: [] }],
+			['ready', { upstream: false, notBefore: null, position: 2, retry: null, waits: [] }],
+			['again', { upstream: false, notBefore: null, position: 3, retry: { prior, failed: 2 }, waits: [] }]
 		]);
 		const jobTree = runTree(jobs, nodes, new Map());
 		expect(labels(visibleRows(jobTree, view({ queued })))).toEqual(['busy_job', '[fold:next: 2 jobs · 3]', '  retry_job', '  ready_job', 'bad_job', 'done_job', '[fold:upstream: 1 jobs · 1200]']);
@@ -248,22 +250,40 @@ describe('visibleRows', () => {
 		const queuedRun = { queuedAt: new Date('2026-11-28T14:06:00').toISOString() } as Run;
 		const prior = run('first', 'retry_job', 'failed');
 		const holder = '7f3a12bc-0000-4000-8000-000000000001';
-		expect(queueNote({ upstream: false, position: 1, retry: { prior, failed: 12 }, waits: [] }, queuedRun, now)).toBe('retry · 12 failed nodes · #1 · queued 14:06');
-		expect(queueNote({ upstream: false, position: null, retry: { prior, failed: 1 }, waits: [] }, queuedRun, now)).toBe('retry · 1 failed node · queued 14:06');
+		expect(queueNote({ upstream: false, notBefore: null, position: 1, retry: { prior, failed: 12 }, waits: [] }, queuedRun, now)).toBe('retry · 12 failed nodes · #1 · queued 14:06');
+		expect(queueNote({ upstream: false, notBefore: null, position: null, retry: { prior, failed: 1 }, waits: [] }, queuedRun, now)).toBe('retry · 1 failed node · queued 14:06');
 		// Nothing holds it back, so it says no more than its place: it starts as soon as it is claimed.
-		expect(queueNote({ upstream: false, position: 4, retry: null, waits: [] }, queuedRun, now)).toBe('#4 · queued 14:06');
+		expect(queueNote({ upstream: false, notBefore: null, position: 4, retry: null, waits: [] }, queuedRun, now)).toBe('#4 · queued 14:06');
 		// A pool's slots are the reason only when the scheduler says so, with the runs holding them.
-		expect(queueNote({ upstream: false, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'warehouse', holders: [holder] }] }, queuedRun, now)).toBe('warehouse pool full · run 7f3a12bc · #2 · queued 14:06');
-		expect(queueNote({ upstream: false, position: 3, retry: null, waits: [{ kind: 'earlier_run', runId: holder, pool: 'warehouse' }] }, queuedRun, now)).toBe('behind run 7f3a12bc · warehouse pool · #3 · queued 14:06');
-		expect(queueNote({ upstream: false, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'Supplier_API', holders: [holder] }] }, queuedRun, now)).toBe('Supplier_API pool full · run 7f3a12bc · #2 · queued 14:06');
-		expect(queueNote({ upstream: false, position: 5, retry: { prior, failed: 1 }, waits: [{ kind: 'job_running', runId: holder }] }, queuedRun, now)).toBe('retry · 1 failed node · job running · run 7f3a12bc · #5 · queued 14:06');
+		expect(queueNote({ upstream: false, notBefore: null, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'warehouse', holders: [holder] }] }, queuedRun, now)).toBe('warehouse pool full · run 7f3a12bc · #2 · queued 14:06');
+		expect(queueNote({ upstream: false, notBefore: null, position: 3, retry: null, waits: [{ kind: 'earlier_run', runId: holder, pool: 'warehouse' }] }, queuedRun, now)).toBe('behind run 7f3a12bc · warehouse pool · #3 · queued 14:06');
+		expect(queueNote({ upstream: false, notBefore: null, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'Supplier_API', holders: [holder] }] }, queuedRun, now)).toBe('Supplier_API pool full · run 7f3a12bc · #2 · queued 14:06');
+		expect(queueNote({ upstream: false, notBefore: null, position: 5, retry: { prior, failed: 1 }, waits: [{ kind: 'job_running', runId: holder }] }, queuedRun, now)).toBe('retry · 1 failed node · job running · run 7f3a12bc · #5 · queued 14:06');
 	});
 
 	it("links each run a ready job's wait names", () => {
 		const queuedRun = { queuedAt: new Date('2026-11-28T14:06:00').toISOString() } as Run;
 		const holder = '7f3a12bc-0000-4000-8000-000000000001';
-		const parts = queueParts({ upstream: false, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'warehouse', holders: [holder] }] }, queuedRun, Date.parse('2026-11-28T15:00:00'));
+		const parts = queueParts({ upstream: false, notBefore: null, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'warehouse', holders: [holder] }] }, queuedRun, Date.parse('2026-11-28T15:00:00'));
 		expect(parts.filter((p) => p.href)).toEqual([{ text: 'run 7f3a12bc', href: `/runs/${holder}` }]);
+	});
+
+	it("opens a job of a group run on its worker's Preparing line, whose steps open apart, and leaves it out of a narrowed tree", () => {
+		const part = { start: 0, end: 1, name: 'compile', done: 'compiled', label: 'Compiled project' };
+		const prepared = new Map<string, Preparation>([['big', { start: 0, firstStart: null, ended: false, last: 1, steps: ['Compiled project', 'Connected'], timed: [], parts: [part, { ...part, name: 'connect' }], under: null }]]);
+		const open = new Set(['j:big', 'j:small']);
+		// Only the job that launched has the line; the queued one opens straight on its nodes.
+		expect(labels(visibleRows(tree, view({ open, prepared }))).slice(0, 4)).toEqual(['big_job', '  Preparing', '  core/staging', '  core/marts']);
+		expect(labels(visibleRows(tree, view({ open, prepared }))).slice(-4)).toEqual(['small_job', '  a', '  b', '  c']);
+		expect(labels(visibleRows(tree, view({ open: new Set([...open, prepLineId('big')]), prepared }))).slice(0, 5)).toEqual(['big_job', '  Preparing', '    step 0', '    step 1', '  core/staging']);
+		// A step under way while the job prepares opens as a line after those done; once its nodes start, it's gone.
+		const preparing = (firstStart: number | null) => new Map([['big', { ...prepared.get('big')!, firstStart, under: { start: 1, name: 'inspecting warehouse' } }]]);
+		const opened = new Set([...open, prepLineId('big')]);
+		expect(labels(visibleRows(tree, view({ open: opened, prepared: preparing(null) }))).slice(0, 6)).toEqual(['big_job', '  Preparing', '    step 0', '    step 1', '    step 2', '  core/staging']);
+		expect(labels(visibleRows(tree, view({ open: opened, prepared: preparing(2) }))).slice(0, 5)).toEqual(['big_job', '  Preparing', '    step 0', '    step 1', '  core/staging']);
+		// A closed job draws none of it, and a state or search, which narrow to nodes, leaves it out.
+		expect(labels(visibleRows(tree, view({ prepared })))).toEqual(['big_job', 'small_job']);
+		expect(labels(visibleRows(tree, view({ state: 'failed', prepared })))).toEqual(['big_job', '  core/marts', '    mart_failed']);
 	});
 
 	it('narrows to one state, opening the branches that hold it', () => {
@@ -284,15 +304,21 @@ describe('visibleRows', () => {
 	});
 
 	it('keeps for the graph and the log the nodes the tree shows: under a job or folder the search names, and only those in a state', () => {
-		expect(narrowedKeys(tree, { search: 'stg_49', state: null, selected: null })).toEqual(['model:stg_49']);
+		expect(narrowedKeys(tree, { search: 'stg_49', state: null, selected: null })).toEqual(['big_job model:stg_49']);
 		// A job's name holds the search: every node of that job, and none of the other job.
-		expect(narrowedKeys(tree, { search: 'small_j', state: null, selected: null })).toEqual(['model:a', 'model:b', 'model:c']);
+		expect(narrowedKeys(tree, { search: 'small_j', state: null, selected: null })).toEqual(['small_job model:a', 'small_job model:b', 'small_job model:c']);
 		// A folder's name holds it: that folder's nodes, with a state on top only the failed one.
 		expect(narrowedKeys(tree, { search: 'marts', state: null, selected: null })).toHaveLength(10);
-		expect(narrowedKeys(tree, { search: 'marts', state: 'failed', selected: null })).toEqual(['model:mart_failed']);
+		expect(narrowedKeys(tree, { search: 'marts', state: 'failed', selected: null })).toEqual(['big_job model:mart_failed']);
 		// The tree shows the same nodes under a job its search names.
 		const open = new Set(['j:small']);
 		expect(labels(visibleRows(tree, view({ search: 'small_j', open })))).toEqual(['small_job', '  a', '  b', '  c']);
+	});
+
+	it('keeps a node by its job when two jobs build the same node key', () => {
+		const both = runTree([run('small', 'small_job', 'failed'), run('other', 'other_job', 'success')], [node('small', 'a', 'failed'), node('small', 'b', 'success'), node('other', 'a', 'success')], catalog);
+		expect(narrowedKeys(both, { search: 'small_j', state: null, selected: null })).toEqual(['small_job model:a', 'small_job model:b']);
+		expect(narrowedKeys(both, { search: '', state: 'built', selected: null }).sort()).toEqual(['other_job model:a', 'small_job model:b']);
 	});
 });
 

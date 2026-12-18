@@ -1,8 +1,8 @@
 <script lang="ts">
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
 	import type { RunNode } from '$lib/api';
-	import { formatAgo, formatDuration, formatStamp } from '$lib/format/time';
-	import { nodeLabel, outcomeCounts, shortRunId } from '$lib/operate/labels';
+	import { formatAgo, formatDuration, formatIn, formatStamp } from '$lib/format/time';
+	import { nodeLabel, outcomeCounts, shortRunId, waitTechnical } from '$lib/operate/labels';
 	import { groupedCount } from '$lib/format/plural';
 	import { to } from '$lib/paths';
 	import { app } from '$lib/state/app.svelte';
@@ -14,7 +14,7 @@
 	import type { RunDetailState } from './state.svelte';
 	import { countsText, type TreeRow } from './utils/run-tree';
 	import { heldBy, rootFailed } from './utils/job-outcomes';
-	import { attemptFailure, failureLine } from '$lib/run/failure';
+	import { attemptFailure, failureLine, failureMessage, sentence, unrunFact } from '$lib/run/failure';
 	import Modal from '$lib/components/platform/modal.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
@@ -33,6 +33,7 @@
 		blocker,
 		nodes,
 		retriable,
+		resumes = null,
 		restartable,
 		onretry,
 		onclose,
@@ -50,6 +51,8 @@
 		nodes: RunNode[];
 		/** It built nothing and its group run is under way, so it can be retried on its own. */
 		retriable: boolean;
+		/** The line a retry names what it resumes with; null when nothing waits for this job alone. */
+		resumes?: string | null;
 		/** It is running in a group run under way, so a retry stops it first and runs what it hasn't built. */
 		restartable: boolean;
 		onretry: () => void;
@@ -188,6 +191,7 @@
 			<!-- It built nothing, so a retry runs its nodes again in this run. -->
 			<div class="retry" data-testid="job-retry">
 				<Button size="sm" disabled={view.busy !== null} aria-busy={view.busy === 'retry'} title="Runs its nodes again in this run" onclick={onretry}>Retry job</Button>
+				{#if resumes}<span class="resumes" data-testid="job-retry-resumes">{resumes}</span>{/if}
 			</div>
 		{:else if restartable}
 			<!-- Running: the retry stops it, and the jobs after it wait for the new attempt instead of being skipped. -->
@@ -205,10 +209,15 @@
 			<p class="said" data-testid="job-forced" title={run.statusReason ?? undefined}>Cancelled (forced)</p>
 		{/if}
 		{#if run?.failure}
-			<!-- Its latest attempt failed before any node could; the server says where and why. -->
+			<!-- Its latest attempt failed outside any node. As on the run's banner, the server's words lead only with advice
+			     on fixing it; otherwise where it stopped leads. What it left unrun follows. -->
+			{@const message = failureMessage(run.failure)}
+			{@const advised = run.failure.help && message}
+			{@const facts = [advised ? attemptFailure(run) : message, unrunFact(run.nodeCounts)].filter(Boolean).join(' · ')}
 			<div class="error" data-testid="job-error">
-				<p class="said">{attemptFailure(run)}</p>
-				{#if run.failure.message}<p class="faint">{run.failure.message}</p>{/if}
+				<p class="said">{advised ? sentence(advised) : attemptFailure(run)}</p>
+				{#if run.failure.help}<p class="faint" data-testid="job-error-help">Fix: {run.failure.help}</p>{/if}
+				{#if facts}<p class="faint" data-testid="job-error-facts">{facts}</p>{/if}
 			</div>
 		{:else if failures.length}
 			{@const first = failures[0]}
@@ -261,6 +270,19 @@
 					{/each}
 				</ul>
 			</div>
+		{/if}
+		{#if run && view.queued?.get(run.id)?.notBefore}
+			{@const held = view.queued.get(run.id)!.notBefore!}
+			<!-- Held on purpose, not stuck: the time it starts at, and how soon. -->
+			<p class="aside" data-testid="job-not-before" title={waitTechnical(held)}>Waiting until {held.time} {held.timezone} · {formatIn(held.dueAt, app.now)}</p>
+		{/if}
+		{#if run?.notWaitedFor.length}
+			<!-- Chosen on purpose, so no warning: each upstream it reads without waiting for, as it stood when this one started.
+			     One the viewer can't see, or that had no attempt, is named alone. -->
+			<p class="aside muted" data-testid="job-not-waited">
+				Not waited for (by design):
+				{#each run.notWaitedFor as n, i (n.jobKey)}{#if i}{', '}{/if}<span class="mono">{n.jobKey}</span>{#if n.status && n.runId}{' '}<a class="link" href={to(`/runs/${n.runId}`)}>▸ {runStatusLabel[n.status].toLowerCase()} at start</a>{/if}{/each}
+			</p>
 		{/if}
 		<div class="bar" title={countsText(job.counts, view.active)} aria-hidden="true">
 			{#each BAR as [k, colour] (k)}{#if job.counts[k]}<i style:flex-grow={job.counts[k]} style:background={colour}></i>{/if}{/each}
@@ -335,6 +357,10 @@
 </Modal>
 
 <style>
+	.resumes {
+		color: var(--muted-foreground);
+		font-size: 12px;
+	}
 	.cancel,
 	.retry {
 		display: flex;
@@ -388,6 +414,17 @@
 		padding: 8px 10px;
 		border-left: 2px solid var(--sb-warning);
 		font-size: 12.5px;
+	}
+	.aside {
+		margin: 0 0 10px;
+		font-size: 12.5px;
+	}
+	.aside.muted {
+		color: var(--muted-foreground);
+	}
+	.mono {
+		font-family: var(--font-mono);
+		font-size: 12px;
 	}
 	.stale ul {
 		margin-top: 4px;

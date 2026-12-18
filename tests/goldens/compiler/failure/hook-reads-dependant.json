@@ -160,8 +160,8 @@
          "name": "note_refresh",
          "kwargs": {},
          "relative_path": "sql/models/staging/_sqlbuild/_hooks/python/notes.py",
-         "definition_hash": "5d9bbe39d4017828edf4fac4743dc8253cd0f9b3d65779e5f9cff6100bee89dd",
-         "version_hash": "38cb2db363acaa4f13ad2ac96e920b672895acf529c55e86c75d1ab2c73137a9"
+         "definition_hash": "8f981a07b33c0639eaaa09827fdf3794547eb3740b895a81ab2dc964fa6774b0",
+         "version_hash": "447e8a210ebf28beb01859755bf7da37e77852e55359f88e86b4b9ec69132202"
         }
        ]
       }

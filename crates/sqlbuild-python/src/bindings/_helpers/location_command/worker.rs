@@ -14,10 +14,11 @@ use std::time::Duration;
 
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
-use pyo3::types::PyString;
+use pyo3::types::{PyBool, PyString};
 use sqlbuild_cli::dispatch::main::command_dispatch::command_dispatch;
 use sqlbuild_cli::dispatch::models::Dispatch;
 use sqlbuild_host::entries::models::ExecutorHost;
+use sqlbuild_orchestration::runs::main::requests::applied_build_settings::applied_build_settings;
 use sqlbuild_orchestration::runs::models::{RunChange, RunCommand, RunOutcome, RunRequest};
 use sqlbuild_orchestration::snapshots::main::reads::node_hashes::node_hashes;
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
@@ -153,12 +154,18 @@ fn command_request<'py>(
         ));
     }
     let mut request = Invocation::new(&args)?.value(route.arguments[0].source)?;
+    let (name, inherited): (&str, bool) = (frozen.command_name(), frozen.inherits_window());
     request = match command {
         RunCommand::Build => replaced(
             &request,
             &[
                 ("discovered_inputs", discovered.clone()),
                 ("compiled_project", compiled.clone()),
+                ("command_name", PyString::new(py, name).into_any()),
+                (
+                    "inherited_window",
+                    PyBool::new(py, inherited).to_owned().into_any(),
+                ),
             ],
         )?,
         RunCommand::Clone | RunCommand::Janitor => {
@@ -267,22 +274,22 @@ fn run_cancellable<'py>(
     result
 }
 
-/// Compile the verified project again with a person's run's variables and record its nodes' hashes on the run.
+/// Compile the verified project again with the variables a person's run applies, its jobs' merged under its own, and record its nodes' hashes on the run.
 fn record_compiled_vars<'py>(
     py: Python<'py>,
     (owner, frozen): (&Bound<'py, NativeOrchestrationWorker>, &RunRequest),
     (arguments, input, project): (&KeywordArguments<'py>, &SnapshotInput, &ProjectAdapter<'py>),
 ) -> PyResult<()> {
-    let Some(vars) = frozen
-        .settings
+    let settings = applied_build_settings(frozen);
+    let Some(vars) = settings
         .get("vars")
-        .filter(|_| frozen.person_build())
+        .filter(|_| frozen.person_build() && frozen.settings.contains_key("vars"))
     else {
         return Ok(());
     };
     write_stderr(py, "Compiling with the run's variables...\n")?;
     let vars = json_value_to_python(py, vars)?;
-    let (compiled, _, _) = compile_snapshot(py, arguments, (input, project), Some(&vars))?;
+    let (compiled, _, _) = compile_snapshot(arguments, (input, project), Some(&vars))?;
     let node_hashes: BTreeMap<String, String> = node_hashes(&compiled.input)
         .map_err(|error| PyValueError::new_err(error.to_string()))?
         .into_iter()

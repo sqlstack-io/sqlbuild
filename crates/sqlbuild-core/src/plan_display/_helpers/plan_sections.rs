@@ -12,7 +12,8 @@ use crate::plan_display::_helpers::plan_pages::{
 use crate::plan_display::_helpers::warning_groups::{group_json, warning_groups};
 use crate::plan_display::constants::{
     CHANGED_ROW_LISTS, CONFIG_CHANGE_FIELD, DIFF_STATS_FIELD, MAX_SECTION_NOTES,
-    MAX_WARNING_GROUPS, METADATA_FIELD, MODEL_DIFF_FIELDS, PLAN_ROW_LISTS, WARNING_GROUPS_FIELD,
+    MAX_WARNING_GROUPS, METADATA_FIELD, MODEL_DIFF_FIELDS, NOTE_GROUPS_FIELD, PLAN_ROW_LISTS,
+    WARNING_GROUPS_FIELD,
 };
 use crate::plan_display::models::PlanPageSection;
 
@@ -73,17 +74,22 @@ pub(crate) fn emptied(fields: &Map<String, Value>) -> Map<String, Value> {
     summary
 }
 
-/// The summary's largest warning groups, at most `MAX_WARNING_GROUPS`; the warnings section pages the rest after them.
+/// The summary's largest warning and note groups, at most `MAX_WARNING_GROUPS` each; each section pages the rest after them.
 pub(crate) fn with_warning_groups(
     plan: &PlanRows<'_>,
     mut summary: Map<String, Value>,
 ) -> Map<String, Value> {
-    let groups: Vec<Value> = warning_groups(&plan.rows(PlanPageSection::Warnings))
-        .iter()
-        .take(MAX_WARNING_GROUPS)
-        .map(group_json)
-        .collect();
-    summary.insert(WARNING_GROUPS_FIELD.to_owned(), Value::Array(groups));
+    for (section, field) in [
+        (PlanPageSection::Warnings, WARNING_GROUPS_FIELD),
+        (PlanPageSection::Notes, NOTE_GROUPS_FIELD),
+    ] {
+        let groups: Vec<Value> = warning_groups(&plan.rows(section))
+            .iter()
+            .take(MAX_WARNING_GROUPS)
+            .map(group_json)
+            .collect();
+        summary.insert(field.to_owned(), Value::Array(groups));
+    }
     summary
 }
 

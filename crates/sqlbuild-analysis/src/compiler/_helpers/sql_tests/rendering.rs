@@ -12,6 +12,7 @@ use crate::compiler::_helpers::sql_tests::cte_slices::{
     used_ctes,
 };
 use crate::compiler::_helpers::sql_tests::cte_sql::{cte_definition_sql, leading_with_prefix_end};
+use crate::compiler::_helpers::sql_tests::expected_columns::normalized_identifier;
 use crate::compiler::_helpers::sql_tests::helper_names::HELPER_PREFIX;
 use crate::compiler::_helpers::sql_tests::planning::REF_PREFIX;
 use crate::compiler::models::{SqlTestAssertionStep, SqlTestChainStep};
@@ -785,9 +786,25 @@ fn pruned_statement(statement: &str, dialect: SliceDialect) -> String {
     )
 }
 
-/// Columns compared for an expected-output step: the listed expected columns, else every column.
+/// Columns an expected-output step compares: its listed columns, VARIANT, OBJECT and ARRAY ones as JSON text.
 fn compared_projection(step: &SqlTestChainStep) -> String {
-    compared_columns_projection(step.expected_columns.as_deref())
+    let Some(columns) = step.expected_columns.as_deref() else {
+        return compared_columns_projection(None);
+    };
+    let mut compared: Vec<String> = Vec::with_capacity(columns.len());
+    for column in columns {
+        let folded = normalized_identifier(column);
+        let variant = step
+            .variant_columns
+            .iter()
+            .any(|name| normalized_identifier(name) == folded);
+        compared.push(if variant {
+            format!("TO_JSON({column}) AS {column}")
+        } else {
+            column.clone()
+        });
+    }
+    compared_columns_projection(Some(&compared))
 }
 
 /// The projection comparing `columns` by name, or every column positionally without a list.

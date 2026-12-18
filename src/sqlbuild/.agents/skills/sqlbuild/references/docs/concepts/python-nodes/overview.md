@@ -97,8 +97,10 @@ All Python node decorators accept `name` (default: function name), `depends_on` 
 `model()`/`source()`/`seed()` refs, or [`job()`/`tag()`](sql-references.md#depending-on-a-job-or-a-tag)),
 `tags`, `group`, `description` (required; defaults to docstring), and `meta`.
 
-Every Python node is fingerprinted by its source, decorator config, and first-party transitive
-imports so `sqb plan` surfaces code diffs. Because external inputs are unobserved, runtime skipping
+Every Python node is fingerprinted by its decorator config and the whole source of every project
+module it reaches through calls and imports, including module-level constants, so `sqb plan`
+surfaces code diffs and names the modules that changed
+([Planning](../planning.md#python-nodes)). Because external inputs are unobserved, runtime skipping
 is controlled by the node via `ctx.skip()` ([Planning](../planning.md#python-nodes)).
 
 ## Running a node on some targets only

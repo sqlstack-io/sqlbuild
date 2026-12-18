@@ -11,7 +11,7 @@
 	import { plural } from '$lib/format/plural';
 	import { planSectionCounts, planTotals } from './plan-totals';
 	import { migrationSteps } from './plan-steps';
-	import { WARNINGS_SHOWN, diffPreview, planGroups, selectedGroup, withoutRows, type PlanGroupKey, type PlanRow, type WarningGroup } from './plan-index';
+	import { MESSAGE_GROUPS, WARNINGS_SHOWN, diffPreview, planGroups, selectedGroup, withoutRows, type PlanGroupKey, type PlanRow, type WarningGroup } from './plan-index';
 	import PlanRenames from './plan-renames.svelte';
 	import PlanCantRun from './plan-cant-run.svelte';
 	import { cantRunKeys, sinkBlocks, willRunCount } from './cant-run';
@@ -79,13 +79,17 @@
 	/** The Renames and migrations pane lists renamed models and migration steps apart, and loads its own sections. */
 	const renamesPane = $derived(group?.key === 'renames');
 	const warningGroups = $derived(group?.warningGroups ?? []);
-	/** A server summary's groups come counted; each one's warnings are read when it opens, by where they start. */
-	let readWarnings = $state<Record<number, PlanWarning[]>>({});
-	/** Which warning groups are open, and which show all their warnings, by where their warnings start. */
-	let openWarnings = $state<Record<number, boolean>>({});
-	let allWarnings = $state<Record<number, boolean>>({});
-	/** The groups being read, by where their warnings start, one read each, and the summary groups they were read for. */
-	const readingWarnings = new Set<number>();
+	/** The Warnings or Notes pane whose message groups are shown. */
+	const messageSection = $derived<'warnings' | 'notes'>(group?.key === 'notes' ? 'notes' : 'warnings');
+	/** A message group's place: its section and where its rows start there. */
+	const slot = (w: WarningGroup, section: 'warnings' | 'notes' = messageSection) => `${section}:${w.offset}`;
+	/** A server summary's groups come counted; each one's rows are read when it opens, by their slot. */
+	let readWarnings = $state<Record<string, PlanWarning[]>>({});
+	/** Which message groups are open, and which show all their rows, by their slot. */
+	let openWarnings = $state<Record<string, boolean>>({});
+	let allWarnings = $state<Record<string, boolean>>({});
+	/** The groups being read, by slot, one read each, and the summary groups they were read for. */
+	const readingWarnings = new Set<string>();
 	let readFor: unknown = null;
 	// Another plan's groups start closed and unread; a page of this plan's rows keeps the same groups.
 	$effect.pre(() => {
@@ -96,35 +100,36 @@
 		openWarnings = {};
 		allWarnings = {};
 	});
-	function readGroup(w: WarningGroup, limit: number) {
+	function readGroup(w: WarningGroup, limit: number, section: 'warnings' | 'notes' = messageSection) {
+		const id = slot(w, section);
 		const want = Math.min(limit, w.count);
-		const have = readWarnings[w.offset]?.length ?? 0;
-		if (w.warnings.length || !load || have >= want || readingWarnings.has(w.offset)) return;
+		const have = readWarnings[id]?.length ?? 0;
+		if (w.warnings.length || !load || have >= want || readingWarnings.has(id)) return;
 		const read = readWarnings;
-		readingWarnings.add(w.offset);
-		load('warnings', w.offset + have, want - have, '')
+		readingWarnings.add(id);
+		load(section, w.offset + have, want - have, '')
 			.then((page) => {
 				// A read another plan replaced lands nowhere.
 				if (read !== readWarnings) return;
-				readingWarnings.delete(w.offset);
-				readWarnings[w.offset] = [...(readWarnings[w.offset] ?? []), ...(page.rows as PlanWarning[])];
+				readingWarnings.delete(id);
+				readWarnings[id] = [...(readWarnings[id] ?? []), ...(page.rows as PlanWarning[])];
 				// "show all" asked while the first rows were read.
-				if (page.rows.length) readGroup(w, allWarnings[w.offset] ? WARNINGS_READ : limit);
+				if (page.rows.length) readGroup(w, allWarnings[id] ? WARNINGS_READ : limit, section);
 			})
 			.catch((e: unknown) => {
-				if (read === readWarnings) readingWarnings.delete(w.offset);
-				if (read === readWarnings) loadErrors.warnings = e instanceof Error ? e.message : String(e);
+				if (read === readWarnings) readingWarnings.delete(id);
+				if (read === readWarnings) loadErrors[section] = e instanceof Error ? e.message : String(e);
 			});
 	}
 	function toggleWarnings(w: WarningGroup) {
-		openWarnings[w.offset] = !openWarnings[w.offset];
-		if (openWarnings[w.offset]) readGroup(w, WARNINGS_SHOWN);
+		openWarnings[slot(w)] = !openWarnings[slot(w)];
+		if (openWarnings[slot(w)]) readGroup(w, WARNINGS_SHOWN);
 	}
 	function showAllWarnings(w: WarningGroup) {
-		allWarnings[w.offset] = true;
+		allWarnings[slot(w)] = true;
 		readGroup(w, WARNINGS_READ);
 	}
-	const warningsOf = (w: WarningGroup) => (w.warnings.length ? w.warnings : (readWarnings[w.offset] ?? []));
+	const warningsOf = (w: WarningGroup) => (w.warnings.length ? w.warnings : (readWarnings[slot(w)] ?? []));
 
 	/** Per group: rows shown, the filter typed and the one asked for, and which diffs are open. */
 	let shownOf = $state<Record<string, number>>({});
@@ -146,7 +151,7 @@
 	function retry(key: string) {
 		delete loadErrors[key];
 		if (view?.key === key) view = null;
-		if (key === 'warnings') for (const w of warningGroups) if (openWarnings[w.offset]) readGroup(w, allWarnings[w.offset] ? WARNINGS_READ : WARNINGS_SHOWN);
+		if (key === 'warnings' || key === 'notes') for (const w of warningGroups) if (openWarnings[slot(w, key)]) readGroup(w, allWarnings[slot(w, key)] ? WARNINGS_READ : WARNINGS_SHOWN, key);
 	}
 
 	const shown = $derived(group ? (shownOf[group.key] ?? PAGE) : PAGE);
@@ -220,7 +225,7 @@
 		const g = shownGroup;
 		const page = nextPage;
 		// After a failed read nothing more is read until Retry, so a lasting failure doesn't repeat its request.
-		if (!g || !page || loading || loadErrors[g.key] || renamesPane || g.key === 'warnings' || g.rows.length >= Math.min(shown, g.count)) return;
+		if (!g || !page || loading || loadErrors[g.key] || renamesPane || MESSAGE_GROUPS.has(g.key) || g.rows.length >= Math.min(shown, g.count)) return;
 		if (filtering && !serverFilter) return;
 		const current = view;
 		const step = filtering
@@ -250,7 +255,7 @@
 		}
 	}
 	const href = (r: PlanRow) => (r.linked && !/^\d+$/.test(r.name) ? to(`/catalog/model:${r.name}`) : null);
-	// Once every page is in, the group holds all it can show: a full refresh's rows fold into one per materialization.
+	// Once every page is in, the group holds all it can show, even when the server sent fewer rows than it counted.
 	const remaining = $derived((nextPage ? rowCount : Math.min(rowCount, shownGroup?.rows.length ?? 0)) - visible.length);
 
 	// The index under Will run and Won't run, each entry counting nodes once (plan-totals.ts), warnings apart.
@@ -258,10 +263,10 @@
 	const totals = $derived(planTotals(counts, migrationSteps(plan)));
 	const WONT_GROUPS = new Set<PlanGroupKey>(['errors', 'window', 'held_back', 'skipped']);
 	const FUNCTION_SECTIONS = new Set<PlanPageSection>(['functions', 'changed_functions']);
-	const runGroups = $derived(groups.filter((g) => !WONT_GROUPS.has(g.key) && g.key !== 'warnings'));
+	const runGroups = $derived(groups.filter((g) => !WONT_GROUPS.has(g.key) && !MESSAGE_GROUPS.has(g.key)));
 	const wontGroups = $derived(groups.filter((g) => WONT_GROUPS.has(g.key)));
-	const warningGroup = $derived(groups.find((g) => g.key === 'warnings'));
-	/** A group's nodes, as its heading counts them; warnings count themselves. */
+	const messageGroups = $derived(groups.filter((g) => MESSAGE_GROUPS.has(g.key)));
+	/** A group's nodes, as its heading counts them; warnings and notes count themselves. */
 	const nodesOf = (g: (typeof groups)[number]) => [...totals.runParts, ...totals.wontParts].filter((p) => p.group === g.key).reduce((n, p) => n + p.count, 0);
 	/** A group's functions, which are listed but are not nodes the build runs. */
 	const functionsOf = (g: (typeof groups)[number]) => counts.filter((c) => FUNCTION_SECTIONS.has(c.section) && g.sections.includes(c.section)).reduce((n, c) => n + c.total, 0);
@@ -270,7 +275,7 @@
 	 * Renames group's migration steps, or a group's functions.
 	 */
 	function entryCount(g: (typeof groups)[number]): { text: string; muted: boolean } {
-		if (g.key === 'warnings') return { text: g.count.toLocaleString(), muted: false };
+		if (MESSAGE_GROUPS.has(g.key)) return { text: g.count.toLocaleString(), muted: g.key === 'notes' };
 		const nodes = nodesOf(g);
 		if (nodes) return { text: nodes.toLocaleString(), muted: false };
 		if (g.key === 'renames' && totals.steps) return { text: plural(totals.steps, 'step'), muted: true };
@@ -309,9 +314,9 @@
 				<span class="count">{cantCount}</span>
 			</button>
 		{/if}
-		{#if warningGroup}
+		{#if messageGroups.length}
 			{#if runGroups.length || wontGroups.length}<hr />{/if}
-			{@render entry(warningGroup)}
+			{#each messageGroups as g (g.key)}{@render entry(g)}{/each}
 		{/if}
 	</nav>
 
@@ -325,25 +330,25 @@
 			{#if renamesPane}
 				<PlanRenames {plan} {counts} {more} {load} />
 			{:else}
-			{@const c = group.key === 'warnings' ? null : paneCount(group)}
+			{@const c = MESSAGE_GROUPS.has(group.key) ? null : paneCount(group)}
 			<header>
 				<h3>{group.title} <span class="count">{#if c}{#if c.nodes || !c.functions}{plural(c.nodes, 'node')}{/if}{#if c.functions}<span class="muted">{c.nodes ? ' · ' : ''}{plural(c.functions, 'function')}</span>{/if}{:else}{group.count.toLocaleString()}{/if}</span></h3>
 				{#if group.subtitle}<p class="subtitle">{group.subtitle}</p>{/if}
 			</header>
 
-			{#if group.key === 'warnings'}
+			{#if MESSAGE_GROUPS.has(group.key)}
 				{#each warningGroups as w (w.offset)}
 					<div class="warning-group">
 						<div class="row">
-							<span class="template">{w.template}</span>
+							<span class="template">{w.summary}</span>
 							<span class="detail">{w.label}</span>
-							<Button variant="link" size="inline" class="text-[11.5px]" onclick={() => toggleWarnings(w)}>{openWarnings[w.offset] ? 'hide' : 'show'}</Button>
+							<Button variant="link" size="inline" class="text-[11.5px]" onclick={() => toggleWarnings(w)}>{openWarnings[slot(w)] ? 'hide' : 'show'}</Button>
 						</div>
-						{#if openWarnings[w.offset]}
-							{@const all = allWarnings[w.offset]}
+						{#if openWarnings[slot(w)]}
+							{@const all = allWarnings[slot(w)]}
 							{@const listed = warningsOf(w)}
 							<ul class="warning-list">
-								{#each all ? listed : listed.slice(0, WARNINGS_SHOWN) as one, i (i)}<li class:err={one.severity === 'error'}>{#if one.code}<code>{one.code}</code> {/if}{one.message}</li>{/each}
+								{#each all ? listed : listed.slice(0, WARNINGS_SHOWN) as one, i (i)}<li class:err={one.severity === 'error'}>{#if one.code}<code>{one.code}</code>{' '}{/if}{#if one.model_name && !one.message.startsWith(`${one.model_name}:`)}<span class="model">{one.model_name}</span>{': '}{/if}{one.message}</li>{/each}
 							</ul>
 							{#if all && listed.length >= WARNINGS_READ && listed.length < w.count}
 								<p class="hint">The first {listed.length.toLocaleString()} of {w.count.toLocaleString()}.</p>
@@ -353,7 +358,7 @@
 						{/if}
 					</div>
 				{/each}
-				{#if loadErrors.warnings}<p class="hint err" data-testid="plan-rows-error">Couldn't read the warnings: {loadErrors.warnings} <Button variant="link" size="inline" class="text-[12px]" onclick={() => retry('warnings')}>Retry</Button></p>{/if}
+				{#if loadErrors[group.key]}<p class="hint err" data-testid="plan-rows-error">Couldn't read the {group.key}: {loadErrors[group.key]} <Button variant="link" size="inline" class="text-[12px]" onclick={() => retry(group.key)}>Retry</Button></p>{/if}
 			{:else}
 				<label class="filter">
 					<SearchIcon size={13} />
@@ -377,7 +382,7 @@
 								<span class="detail">{r.detail}{#if r.diff || r.fetch}{r.detail ? ' · ' : ''}<Button variant="link" size="inline" class="text-[11.5px]" onclick={() => toggleDiff(r)}>{open ? 'hide diff' : 'diff'}</Button>{/if}</span>
 							</div>
 							{#each r.notes as note, i (i)}<div class="note">{note}</div>{/each}
-							{#each r.warnings as w, i (i)}<p class="row-warning" class:err={w.severity === 'error'}>{warningText(w)}</p>{/each}
+							{#each r.warnings as w, i (i)}<p class="row-warning" class:err={w.severity === 'error'} class:note={w.severity === 'info'}>{warningText(w)}</p>{/each}
 							{#if open && r.diff}
 								{@const preview = open === 'full' ? { lines: r.diff, cut: false, more: 0 } : diffPreview(r.diff)}
 								<pre class="diff">{#each preview.lines as l, i (i)}<span class={l.cls}>{l.text}</span>{'\n'}{/each}</pre>
@@ -604,6 +609,11 @@
 		color: var(--muted-foreground);
 		font-size: 12px;
 		line-height: 1.5;
+		overflow-wrap: anywhere;
+	}
+	.warning-list .model {
+		color: var(--foreground);
+		font-family: var(--font-mono);
 	}
 	.warning-list li.err,
 	.row-warning.err {
@@ -615,6 +625,12 @@
 		border-left: 2px solid var(--sb-warning);
 		background: color-mix(in srgb, var(--sb-warning) 8%, transparent);
 		font-size: 12px;
+	}
+	/* A note informs: muted, with no warning colour. */
+	.row-warning.note {
+		border-left-color: var(--border);
+		background: none;
+		color: var(--muted-foreground);
 	}
 	.diff {
 		margin: 4px 0 2px 16px;

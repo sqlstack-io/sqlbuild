@@ -1,6 +1,7 @@
 <script lang="ts">
 	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
 	import SelectionChips from '$lib/components/selection/selection-chips.svelte';
+	import VariableValues from '$lib/components/operate/variable-values.svelte';
 	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
 	import { createSelection } from '$lib/state/selection.svelte';
 	import { pickNode } from '$lib/selection/graph-pick';
@@ -31,11 +32,11 @@
 	import { formatAgo, formatDuration, formatIn, formatStamp } from '$lib/format/time';
 	import { formatNodeCounts, isActiveRun, nodeOutcomeLabel, nodeOutcomeTone, runOriginLabel, runStatusLabel, runStatusTone } from '$lib/status';
 	import { kindLine, shortName } from '$lib/build-area/labels';
-	import { jobSelectionHref, planHref } from '$lib/run/command';
+	import { planHref, selectionHref } from '$lib/run/command';
 	import { CONCURRENCY_DOCS, formatCost, narrowingTag, onFailureText, overlapHelp, overlapPlain, poolText, runConcurrencyHelp, shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import MemberGraph from '$lib/lineage/member-graph.svelte';
-	import { waitLinks, waitReasons, type MemberInfo, type MemberSelection } from '$lib/lineage/member-graph';
+	import { notWaitedLinks, waitLinks, waitReasons, type MemberInfo, type MemberSelection } from '$lib/lineage/member-graph';
 	import InspectorHead from '$lib/components/lineage/inspector-head.svelte';
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
 	import HelpTip from '$lib/components/help-tip.svelte';
@@ -115,7 +116,14 @@
 	const memberFacts = $derived(selectedMember ? (memberJobs.data?.get(selectedMember) ?? null) : null);
 	const memberWaits = $derived(selectedMember && def?.groupMembers ? waitReasons(selectedMember, def.groupMembers, links) : []);
 	/** The time of day the selected member stops waiting in a run a schedule or sensor starts, as `start_by` sets it; null when it always waits. */
-	const memberStartBy = $derived(def?.groupMembers?.find((m) => m.jobKey === selectedMember)?.startBy ?? null);
+	const memberDef = $derived(def?.groupMembers?.find((m) => m.jobKey === selectedMember) ?? null);
+	const memberStartBy = $derived(memberDef?.startBy ?? null);
+	/** The time of day the selected member doesn't start before in a run a schedule or sensor starts, as `not_before` sets it. */
+	const memberNotBefore = $derived(memberDef?.notBefore ?? null);
+	/** Upstream members the selected member reads without waiting for, each with the node links it reads through. */
+	const memberNotWaited = $derived(
+		memberDef ? (memberDef.notWaitedFor ?? []).map((upstream) => ({ upstream, reasons: (notWaitedLinks([memberDef]).get(`${upstream}>${memberDef.jobKey}`) ?? []).slice(0, 5) })) : []
+	);
 	const byKey = $derived(new Map((catalog.data ?? []).map((n) => [n.key, n])));
 	const pickedNodes = $derived(picked.map((k) => byKey.get(k)).filter((n) => !!n));
 	const latest = $derived(runs[0] ?? null);
@@ -145,7 +153,7 @@
 	const pools = $derived(def?.pools ?? []);
 	/** Runs holding a pool's slots now, where the server reports them. */
 	const holdersOf = (pool: string) => def?.poolHolders?.find((g) => g.pool === pool)?.holders ?? [];
-	const hasSettings = $derived(!!def && (!!def.onFailure || !!def.ignoreAuditFailures || def.priority !== null || !!def.targets || !!(def.settings && Object.keys(def.settings).length)));
+	const hasSettings = $derived(!!def && (!!def.onFailure || !!def.ignoreAuditFailures || def.priority !== null || !!def.targets || !!(def.settings && Object.keys(def.settings).length) || def.variables.length > 0));
 	// Turning on a paused sensor with missed events asks what to do with them first.
 	const changes = new TriggerChanges(() => triggers.refresh());
 	function toggleTrigger(trigger: Trigger) {
@@ -170,7 +178,7 @@
 
 <AppTopbar title="Jobs" subject="{name} · Job">
 	{#if selection.active && selection.countWithin && !selection.problem}
-		<GatedButton size="bar" requires="job.run" variant="default" disabled={targetBlocked} reason={targetBlocked ? `This job only runs on ${def?.targets?.join(', ')}` : undefined} onclick={() => goto(to(jobSelectionHref(name, selection, def?.kind === 'job_group')))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run {groupedCount(selection.countWithin)} selected</GatedButton>
+		<GatedButton size="bar" requires="job.run" variant="default" disabled={targetBlocked} reason={targetBlocked ? `This job only runs on ${def?.targets?.join(', ')}` : undefined} onclick={() => goto(to(selectionHref(selection, { job: name, jobGroup: def?.kind === 'job_group' })))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run {groupedCount(selection.countWithin)} selected</GatedButton>
 	{:else}
 		<GatedButton
 			size="bar"
@@ -295,10 +303,30 @@
 							{:else}
 								<p class="faint">Doesn't wait for another job in this group.</p>
 							{/if}
+							{#if memberNotBefore !== null}
+								<p class="start-by" data-testid="member-not-before">Doesn't start before {memberNotBefore.time} {memberNotBefore.timezone} in runs a schedule or sensor starts.</p>
+							{/if}
 							{#if memberStartBy !== null}
 								<p class="start-by">Starts by {memberStartBy.time} {memberStartBy.timezone} in runs a schedule or sensor starts, even if these jobs are still running.</p>
 							{/if}
 						</InspectorSection>
+						{#if memberNotWaited.length}
+							<InspectorSection title="Not waited for">
+								<p class="faint">Reads their last output; they never hold it back.</p>
+								{#each memberNotWaited as w (w.upstream)}
+									<div class="wait" data-testid="member-not-waited">
+										<a class="mono" href={to(`/jobs/${w.upstream}`)}>{w.upstream}</a>
+										{#if w.reasons.length}
+											<ul class="reasons">
+												{#each w.reasons as r (`${r.from}>${r.to}`)}
+													<li><a class="mono" href={to(`/catalog/${r.to}`)} title={r.to}>{shortName(r.to)}</a> reads <a class="mono" href={to(`/catalog/${r.from}`)} title={r.from}>{shortName(r.from)}</a></li>
+												{/each}
+											</ul>
+										{/if}
+									</div>
+								{/each}
+							</InspectorSection>
+						{/if}
 						<InspectorSection title="Last run">
 							{#if memberFacts?.lastRun}
 								{@const r = memberFacts.lastRun}
@@ -424,6 +452,10 @@
 									{#each Object.entries(def.settings) as [flag, value] (flag)}
 										<p class="setting"><code>{flag}{value === true ? '' : ` ${value}`}</code></p>
 									{/each}
+								{/if}
+								{#if def.variables.length}
+									<p class="label">Variables</p>
+									<VariableValues variables={def.variables} testid="job-variables" />
 								{/if}
 							</InspectorSection>
 						{/if}
@@ -563,7 +595,8 @@
 		font-size: 13px;
 		line-height: 1.5;
 	}
-	.wait + .wait {
+	.wait + .wait,
+	.start-by {
 		margin-top: 10px;
 	}
 	.wait.implied + .wait.implied {

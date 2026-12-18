@@ -1,11 +1,9 @@
-// Splits the plan page's command line into the tokens the server checks, and
-// produces autocomplete suggestions from the command table and the snapshot's
-// nodes. The server resolves selectors and refuses flags; nothing here decides
-// whether a command may run. Pure: no side effects.
+// Splits the plan page's command line into the tokens the server checks, and reads and rewrites the command for
+// the page's own controls; its suggestions are in `assist.ts`. The server resolves selectors and refuses flags;
+// nothing here decides whether a command may run. Pure: no side effects.
 
-import { canSelectByPath } from '$lib/project-layout';
-import type { ChangedBuild, CursorWindow, LaunchVerb, SnapshotNode } from '$lib/api';
-import { flagSpec, verbSpec, VERBS, type FlagSpec } from './command-table';
+import type { ChangedBuild, CursorWindow, LaunchVerb } from '$lib/api';
+import { flagSpec, verbSpec, VERBS } from './command-table';
 import { plural } from '$lib/format/plural';
 
 /** The command line read for the panel's own controls: verb tabs, flag hints and verb switching. */
@@ -18,8 +16,6 @@ export type CommandParts = {
 	/** Each `--vars` value exactly as typed and in order, a JSON object or `KEY=VALUE`, which the CLI merges with `mergeVars`'s rule. */
 	vars?: string[];
 };
-
-const SELECTOR_FLAGS = new Set(['--select', '-s', '--exclude']);
 
 /**
  * The words a POSIX shell splits `text` into, so a command pasted from a terminal reaches the server as the
@@ -67,6 +63,24 @@ export function shellQuote(word: string): string {
 	return word && !/[\s'"\\]/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
 }
 
+/**
+ * `text`, a command as written, in the pieces a line of it may wrap between: each word as written, quotes kept, and
+ * an option with its value as one, such as `--warehouse WH_LARGE`. A switch and a word written `--flag=value` stand alone.
+ */
+export function commandUnits(text: string): string[] {
+	const words = text.match(/(?:[^\s'"\\]+|'[^']*'?|"(?:\\.|[^"\\])*"?|\\.?)+/g) ?? [];
+	const verb = (words[0] === 'sqb' ? words[1] : words[0]) as LaunchVerb;
+	const isOption = (word: string | undefined) => !!word && word.startsWith('-') && !/^-\d/.test(word);
+	const units: string[] = [];
+	for (let i = 0; i < words.length; i++) {
+		const word = words[i];
+		const type = VERBS.some((v) => v.name === verb) ? flagSpec(verb, word)?.type : undefined;
+		const takesValue = isOption(word) && !word.includes('=') && type !== 'bool' && type !== 'attached';
+		units.push(takesValue && i + 1 < words.length && !isOption(words[i + 1]) ? `${word} ${words[++i]}` : word);
+	}
+	return units;
+}
+
 /** The argument tokens after `sqb`, exactly as the server receives them. */
 export function commandTokens(text: string): string[] {
 	const tokens = tokenize(text);
@@ -85,14 +99,16 @@ export function parseCommand(text: string): CommandParts {
 	for (let i = 0; i < tokens.length; i++) {
 		const token = tokens[i];
 		if (token.startsWith('-')) {
-			if (SELECTOR_FLAGS.has(token)) {
-				mode = token === '--exclude' ? 'exclude' : 'select';
-				continue;
-			}
-			mode = 'select';
 			const equals = token.indexOf('=');
 			const name = equals > 0 ? token.slice(0, equals) : token;
 			const spec = flagSpec(verb, name);
+			// `--select` and `--exclude`, as the CLI's table types them: the words after one, or its `=` value, are selectors.
+			if (spec?.type === 'selector') {
+				mode = spec.dest === 'exclude' ? 'exclude' : 'select';
+				if (equals > 0) (mode === 'exclude' ? exclude : select).push(token.slice(equals + 1));
+				continue;
+			}
+			mode = 'select';
 			let value: string | true = true;
 			if (equals > 0) value = token.slice(equals + 1);
 			else if (spec && spec.type !== 'bool' && spec.type !== 'attached' && tokens[i + 1] !== undefined && !tokens[i + 1].startsWith('-')) value = tokens[++i];
@@ -153,8 +169,6 @@ export function withVerb(text: string, verb: LaunchVerb): string {
 	return buildCommand({ ...parts, verb, flags, vars }) + ' ';
 }
 
-export type Suggestion = { value: string; label: string; hint: string };
-
 export type TokenContext = { start: number; end: number; text: string; previousFlag: string | null };
 
 export function tokenAt(text: string, caret: number): TokenContext {
@@ -168,21 +182,22 @@ export function tokenAt(text: string, caret: number): TokenContext {
 }
 
 /**
- * The plan page for a command, opened by every Run button before anything runs. With `job`, the command
- * selects within that job (`job:<name>,<selector>`), which makes it a run of the job: the page reads that
- * from the command alone.
+ * The plan page for a command, opened by every Run button before anything runs. `selection` and `exclude` are
+ * selectors as `sqb` reads them, kept as written; a caller holding node keys passes them through `selectorOf`.
+ * With `job`, the command selects within that job (`job:<name>,<selector>`), which makes it a run of the job:
+ * the page reads that from the command alone.
  */
 export function planHref(selection: string[] = [], verb: LaunchVerb = 'build', narrowing: { job?: string; jobGroup?: boolean; exclude?: string[]; flags?: CommandParts['flags']; work?: JobCommandWork | null } = {}): string {
-	const parts: CommandParts = { verb, select: selection.map(selectorOf), exclude: (narrowing.exclude ?? []).map(selectorOf), flags: narrowing.flags ?? {} };
+	const parts: CommandParts = { verb, select: selection, exclude: narrowing.exclude ?? [], flags: narrowing.flags ?? {} };
 	const job = narrowing.job && (narrowing.jobGroup ? jobBuildTokens(narrowing.job, parts, true) : jobCommandTokens(narrowing.job, parts, narrowing.work ?? null));
 	const command = job ? `sqb ${job.map(shellQuote).join(' ')}` : buildCommand(parts);
 	return `/plan?cmd=${encodeURIComponent(command)}`;
 }
 
-/** The plan of a job's or job group's run narrowed by a selection: each selector intersected with `job:<name>` or `job_group:<name>`, as `sqb build` reads it. */
-export function jobSelectionHref(job: string, selection: { select: string; exclude: string }, jobGroup = false): string {
+/** The plan of `sqb build` over a selection bar's selection, its selectors as typed; with `job`, within that job's or job group's run. */
+export function selectionHref(selection: { select: string; exclude: string }, narrowing: { job?: string; jobGroup?: boolean } = {}): string {
 	const words = (text: string) => text.split(/\s+/).filter(Boolean);
-	return `/plan?cmd=${encodeURIComponent(`sqb ${jobBuildTokens(job, { verb: 'build', select: words(selection.select), exclude: words(selection.exclude), flags: {} }, jobGroup).map(shellQuote).join(' ')}`)}`;
+	return planHref(words(selection.select), 'build', { ...narrowing, exclude: words(selection.exclude) });
 }
 
 /** The plan of `sqb build --changed`: what changed, what runs downstream of it, and what waits for its job. */
@@ -227,46 +242,31 @@ export function changedBuildLabel({ changed, neverBuilt, downstream, failing }: 
 }
 
 /** An RFC 3339 timestamp with a zone, the form the server reads a job run's window in. */
-const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/i;
 
 /** The cursor-window flags of each cursor type, as `sqb build` names them. */
-const WINDOW_FLAGS = {
+export const WINDOW_FLAGS = {
 	timestamp: ['--start-cursor-ts', '--end-cursor-ts'],
 	integer: ['--start-cursor-int', '--end-cursor-int']
 } as const;
 
-/** The options a job run adds to the job's own settings: a rebuild from scratch, or a cursor window. */
-export const JOB_RUN_FLAGS: readonly string[] = ['--full-refresh', ...WINDOW_FLAGS.timestamp, ...WINDOW_FLAGS.integer];
+/** The cursor-window flags typed by the selected models' cursor, as `sqb build` names them. */
+export const PLAIN_WINDOW_FLAGS: readonly string[] = ['--start-cursor', '--end-cursor'];
 
-/** The command's cursor window, from its window flags, or null when it has none. */
-export function windowOf(parts: CommandParts): CursorWindow | null {
-	for (const type of ['timestamp', 'integer'] as const) {
-		const [startFlag, endFlag] = WINDOW_FLAGS[type];
+/** The options a job run adds to the job's own settings: a rebuild from scratch, or a cursor window. */
+export const JOB_RUN_FLAGS: readonly string[] = ['--full-refresh', ...WINDOW_FLAGS.timestamp, ...WINDOW_FLAGS.integer, ...PLAIN_WINDOW_FLAGS];
+
+/**
+ * The command's cursor window, from its window flags, or null when it has none. The plain pair takes the job's
+ * `cursorType`, as `sqb build` types it from the selected models; without one it gives no window.
+ */
+export function windowOf(parts: CommandParts, cursorType: CursorWindow['type'] | null = null): CursorWindow | null {
+	const flagged = (type: CursorWindow['type'], [startFlag, endFlag]: readonly string[]): CursorWindow | null => {
 		const start = parts.flags[startFlag];
 		const end = parts.flags[endFlag];
-		if (start !== undefined || end !== undefined) return { type, start: typeof start === 'string' ? start : null, end: typeof end === 'string' ? end : null };
-	}
-	return null;
-}
-
-/** The command with its cursor window replaced by `window`, or removed when it is null. */
-export function withWindow(text: string, window: CursorWindow | null): string {
-	const parts = parseCommand(text);
-	const flags = Object.fromEntries(Object.entries(parts.flags).filter(([flag]) => flag === '--full-refresh' || !JOB_RUN_FLAGS.includes(flag)));
-	if (window) {
-		const [startFlag, endFlag] = WINDOW_FLAGS[window.type];
-		if (window.start) flags[startFlag] = window.start;
-		if (window.end) flags[endFlag] = window.end;
-	}
-	return buildCommand({ ...parts, flags });
-}
-
-/** The command with `--full-refresh` set or removed. */
-export function withFullRefresh(text: string, on: boolean): string {
-	const parts = parseCommand(text);
-	const flags = Object.fromEntries(Object.entries(parts.flags).filter(([flag]) => flag !== '--full-refresh'));
-	if (on) flags['--full-refresh'] = true;
-	return buildCommand({ ...parts, flags });
+		return start !== undefined || end !== undefined ? { type, start: typeof start === 'string' ? start : null, end: typeof end === 'string' ? end : null } : null;
+	};
+	return flagged('timestamp', WINDOW_FLAGS.timestamp) ?? flagged('integer', WINDOW_FLAGS.integer) ?? (cursorType && flagged(cursorType, PLAIN_WINDOW_FLAGS));
 }
 
 /** Options a job run takes, for telling an option still being typed from one it can't take. */
@@ -358,8 +358,15 @@ function janitorJob(parts: CommandParts): { job: string; jobGroup: boolean; narr
 const CLONE_ADHOC_ONLY = ['--vars', '--warehouse', '--verbose'];
 
 /** Why a job run's options can't run as given, or null: a rebuild and a date range together, or a range without both bounds. */
-export function jobRunProblem(parts: CommandParts): string | null {
-	const window = windowOf(parts);
+export function jobRunProblem(parts: CommandParts, cursorType: CursorWindow['type'] | null = null): string | null {
+	const window = windowOf(parts, cursorType);
+	const plain = PLAIN_WINDOW_FLAGS.some((f) => f in parts.flags);
+	if (plain && [...WINDOW_FLAGS.timestamp, ...WINDOW_FLAGS.integer].some((f) => f in parts.flags)) {
+		return '--start-cursor/--end-cursor cannot be combined with the -ts or -int cursor flags.';
+	}
+	if (!window && plain) {
+		return 'This job has no single cursor type, so give the range with --start-cursor-ts and --end-cursor-ts, or --start-cursor-int and --end-cursor-int.';
+	}
 	if (window && parts.flags['--full-refresh']) return 'A run rebuilds from scratch or reprocesses a date range, not both.';
 	if (window && !(window.start && window.end)) return 'Give the range a start and an end.';
 	const valid = (v: string | null) => (window?.type === 'integer' ? /^-?\d+$/.test(v ?? '') && Number.isSafeInteger(Number(v)) : TIMESTAMP.test(v ?? ''));
@@ -369,53 +376,57 @@ export function jobRunProblem(parts: CommandParts): string | null {
 	return null;
 }
 
+const DAY = 86_400_000;
+const WHOLE = /^-?\d+$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The instant a date or a time means, or NaN for a value `sqb` won't read, such as 30 Feb, or reads finer than a
+ * millisecond, which `Date.parse` can't tell apart: those are left to `sqb`.
+ */
+function instant(value: string): number {
+	const at = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}):(\d{2}):(\d{2})(\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2}))?$/i.exec(value);
+	const day = at ? Date.parse(at[1]) : NaN;
+	if (!at || Number.isNaN(day) || new Date(day).toISOString().slice(0, 10) !== at[1] || Number(at[2] ?? 0) > 23 || Number(at[3] ?? 0) > 59 || Number(at[4] ?? 0) > 59) return NaN;
+	return Date.parse(value.toUpperCase());
+}
+
+/** `sqb`'s P001 refusal of a range that builds nothing, word for word as the page shows `sqb`'s refusals: values as typed. */
+const P001 = {
+	equal: (end: string) => `The end cursor ${end} equals the start, so nothing would build`,
+	wholeDay: (day: string) => `For the whole day, use \`--end-cursor ${day}\` (or \`--end-cursor-ts ${day}\`)`,
+	before: (start: string, end: string) => `The end cursor ${end} comes before the start cursor ${start}, so nothing would build. Pass an end cursor at or after the start cursor`
+};
+
+/**
+ * Why a range written in the right form builds nothing, as `sqb` refuses it (P001) and nothing more. A time end is
+ * the cutoff and isn't included; a date end includes its whole day, and an integer end its value. The `-ts` pair is
+ * judged as days and times only, the `-int` pair as whole numbers only, and the plain pair as either. `flag` is the
+ * end it is about, to underline.
+ */
+export function rangeProblem(parts: CommandParts): { text: string; flag: string } | null {
+	const pairs = [
+		[WINDOW_FLAGS.timestamp, true, false],
+		[WINDOW_FLAGS.integer, false, true],
+		[PLAIN_WINDOW_FLAGS, true, true]
+	] as const;
+	for (const [[startFlag, endFlag], times, numbers] of pairs) {
+		const [start, end] = [parts.flags[startFlag], parts.flags[endFlag]];
+		if (typeof start !== 'string' || typeof end !== 'string') continue;
+		const [from, to] = times ? [instant(start), instant(end)] : [NaN, NaN];
+		if (!Number.isNaN(from) && !Number.isNaN(to)) {
+			const stop = DATE.test(end) ? to + DAY : to;
+			// A time end at the start: the start's day as a date includes it whole, as P001's hint says.
+			if (stop === from && stop === to) return { text: `${P001.equal(end)}. ${P001.wholeDay(start.slice(0, 10))}`, flag: endFlag };
+			if (stop <= from) return { text: P001.before(start, end), flag: endFlag };
+		} else if (numbers && WHOLE.test(start) && WHOLE.test(end) && BigInt(end) < BigInt(start)) {
+			return { text: P001.before(BigInt(start).toString(), BigInt(end).toString()), flag: endFlag };
+		}
+	}
+	return null;
+}
+
 /** How `sqb` names a node in a selector: seeds and sources by kind, everything else by bare name. */
 export function selectorOf(key: string): string {
 	return key.startsWith('seed:') || key.startsWith('source:') ? key : key.slice(key.indexOf(':') + 1);
-}
-
-function selectorPool(nodes: SnapshotNode[]): { value: string; hint: string }[] {
-	const unique = (values: string[]) => [...new Set(values)].sort();
-	return [
-		...unique(nodes.flatMap((n) => n.tags)).map((t) => ({ value: `tag:${t}`, hint: 'tag' })),
-		// Only folders a `path:` selector accepts, below `sql/models/` or `python/nodes/`.
-		...unique(nodes.map((n) => n.path.replace(/\/?[^/]*$/, '')).filter(canSelectByPath)).map((p) => ({ value: `path:${p}`, hint: 'folder' })),
-		...nodes.map((n) => ({ value: selectorOf(n.key), hint: n.kind }))
-	];
-}
-
-export function suggest(text: string, caret: number, nodes: SnapshotNode[]): Suggestion[] {
-	const parts = parseCommand(text);
-	const ctx = tokenAt(text, caret);
-	const verb = VERBS.find((v) => v.name === parts.verb)!;
-	const tokens = tokenize(text);
-	if (ctx.text.startsWith('-')) {
-		return verb.flags
-			.filter((f) => f.flag.startsWith(ctx.text) && (f.repeatable || !tokens.includes(f.flag) || ctx.text === f.flag))
-			.slice(0, 14)
-			.map((f) => ({ value: f.flag, label: f.flag, hint: `${f.type}${f.requires ? ` · needs ${f.requires}` : ''} · ${f.description}` }));
-	}
-	const spec: FlagSpec | undefined = ctx.previousFlag ? flagSpec(parts.verb, ctx.previousFlag) : undefined;
-	const prevToken = tokenize(text.slice(0, ctx.start)).at(-1) ?? '';
-	if (spec && spec.type !== 'selector' && spec.type !== 'attached' && prevToken === ctx.previousFlag) {
-		if (spec.choices) return spec.choices.filter((c) => c.startsWith(ctx.text)).map((c) => ({ value: c, label: c, hint: spec.flag }));
-		if (spec.type === 'timestamp' && !ctx.text) return [{ value: new Date().toISOString().slice(0, 10) + 'T00:00:00Z', label: 'today 00:00 UTC', hint: 'timestamp' }];
-		return [];
-	}
-	const inSelector = !ctx.previousFlag || SELECTOR_FLAGS.has(ctx.previousFlag);
-	if (!inSelector || !ctx.text) return [];
-	const match = ctx.text.match(/^(\+?)(.*?)(\+?)$/);
-	const [, pre = '', body = '', post = ''] = match ?? [];
-	if (!body) return [];
-	return selectorPool(nodes)
-		.filter((p) => p.value.toLowerCase().includes(body.toLowerCase()))
-		.slice(0, 12)
-		.map((p) => ({ value: `${pre}${p.value}${post}`, label: `${pre}${p.value}${post}`, hint: p.hint }));
-}
-
-/** Inserts `value` in place of the token at the caret; returns the new text and caret. */
-export function applySuggestion(text: string, caret: number, value: string): { text: string; caret: number } {
-	const ctx = tokenAt(text, caret);
-	const next = `${text.slice(0, ctx.start)}${value} ${text.slice(ctx.end).replace(/^\s+/, '')}`;
-	return { text: next, caret: ctx.start + value.length + 1 };
 }

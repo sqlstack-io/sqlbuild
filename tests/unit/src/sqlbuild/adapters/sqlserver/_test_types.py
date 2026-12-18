@@ -198,3 +198,33 @@ class SqlServerLoginTimeoutTestCase:
     description: str
     config: dict[str, object]
     expected_login_timeout: int
+
+
+@dataclass(frozen=True)
+class SqlServerColumnstoreRefusalTestCase:
+    description: str
+    sql: str
+    error_args: tuple[int, str]
+    expected_code: str | None
+    expected_message: str | None
+
+
+@dataclass(frozen=True)
+class SqlServerTableIndexSettingTestCase:
+    description: str
+    config: dict[str, object]
+    expected_outcome: str
+
+
+@dataclass(frozen=True)
+class SqlServerConnectionErrorTestCase:
+    description: str
+    config: dict[str, object]
+    expected_error: str
+
+
+@dataclass(frozen=True)
+class SqlServerEndpointTestCase:
+    description: str
+    config: dict[str, object]
+    expected_server: str

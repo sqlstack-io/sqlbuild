@@ -8,6 +8,7 @@ use crate::planner_resolution::_helpers::cursor::cursor_safety::horizon;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::replace;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::safety_duration;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::safety_error;
+use crate::planner_resolution::_helpers::cursor::cursor_safety::safety_grain;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::timestamp_bound;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::utc_clock;
 use crate::planner_resolution::_helpers::references::values::string;
@@ -20,6 +21,7 @@ use pyo3::prelude::Python;
 use pyo3::types::PyDict;
 use pyo3::{IntoPyObject, pyfunction};
 use sqlbuild_cursor::algebra::main::compare::compare;
+use sqlbuild_cursor::algebra::main::floor_to_grain::floor_to_grain;
 use sqlbuild_cursor::planner::main::eligible_start::eligible_start;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
@@ -35,6 +37,7 @@ use sqlbuild_python_front::cursor::models::CursorSession;
 use sqlbuild_python_project::planner_phases::main::object::object;
 use std::cmp::Ordering;
 
+/// Caps a start past the horizon, or refuses it; only an applied cap within `warn_after` is a note, every refusal warns.
 #[pyfunction]
 #[pyo3(signature = (**kwargs))]
 pub(crate) fn apply_maximum_start_policy<'py>(
@@ -94,14 +97,13 @@ pub(crate) fn apply_maximum_start_policy<'py>(
         ));
     }
     let session = CursorSession::new(py)?;
-    let horizon = horizon(
-        &session,
-        &physical,
-        (&clock, &args.value("cursor_grain")?),
-        &duration,
-    )?;
-    let physical_typed = session.scalar(&physical)?;
-    if session.checked(compare(&physical_typed, &horizon, &session))? != Ordering::Greater {
+    let grain = args.value("cursor_grain")?;
+    let horizon = horizon(&session, &physical, (&clock, &grain), &duration)?;
+    let bucket = floor_to_grain(
+        &session.scalar(&physical)?,
+        Some(safety_grain(&session, &grain)?),
+    );
+    if session.checked(compare(&bucket, &horizon, &session))? != Ordering::Greater {
         return Ok(bounds);
     }
     let target = optional_scalar(&session, &native_field(&snapshot, "target_eligible_max")?)?;
@@ -150,6 +152,7 @@ pub(crate) fn apply_maximum_start_policy<'py>(
     } else {
         native_field(&bounds, "start")?
     };
+    let warn_after = native_field(&config, "warn_after")?;
     let relation = native_field(&snapshot, "target_relation")?;
     let column = native_field(&snapshot, "destination_cursor_column")?;
     let evidence = new_record_with(
@@ -165,7 +168,7 @@ pub(crate) fn apply_maximum_start_policy<'py>(
                     &[("value", utc_clock(&clock)?)],
                 )?,
             ),
-            ("physical_target_max", physical),
+            ("physical_target_max", physical.clone()),
             (
                 "highest_eligible_target_max",
                 native_field(&snapshot, "target_eligible_max")?,
@@ -188,6 +191,8 @@ pub(crate) fn apply_maximum_start_policy<'py>(
                     string(py, "")
                 },
             ),
+            ("warn_after", warn_after.clone()),
+            ("warns", true.into_pyobject(py)?.to_owned().into_any()),
         ],
     )?;
     let error = |non_idempotent: bool| -> PyResult<Bound<'py, PyAny>> {
@@ -213,6 +218,23 @@ pub(crate) fn apply_maximum_start_policy<'py>(
     if !strategy.eq("delete_insert")? && !strategy.eq("merge")? {
         return error(true);
     }
+    let within_warn_after = !warn_after.is_none() && {
+        let warn_horizon = crate::planner_resolution::_helpers::cursor::cursor_safety::horizon(
+            &session,
+            &physical,
+            (&clock, &grain),
+            &safety_duration(&warn_after, false)?,
+        )?;
+        session.checked(compare(&bucket, &warn_horizon, &session))? != Ordering::Greater
+    };
+    let evidence = if within_warn_after {
+        replace(
+            &evidence,
+            &[("warns", false.into_pyobject(py)?.to_owned().into_any())],
+        )?
+    } else {
+        evidence
+    };
     replace(
         &bounds,
         &[("start", effective), ("maximum_start_safety", evidence)],

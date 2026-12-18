@@ -46,11 +46,12 @@ const SOURCE_SHAPE_FIELDS: [&str; 3] = ["columns", "contract", "type_enforcement
 /// Project-local adapter modules.
 const ADAPTERS_DIRECTORY: &str = sqlbuild_core::constants::ADAPTERS_PATH;
 /// Project configuration fields that other nodes fingerprint, or that do not shape compiled SQL.
-const PROJECT_CONFIG_ELSEWHERE: [&str; 13] = [
+const PROJECT_CONFIG_ELSEWHERE: [&str; 14] = [
     "name",
     "settings",
     "setting_keys",
     "vars",
+    "var_declarations",
     "defaults",
     "path_defaults",
     "cost",

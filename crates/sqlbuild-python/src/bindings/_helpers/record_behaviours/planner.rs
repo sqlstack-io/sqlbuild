@@ -4,6 +4,7 @@ use pyo3::IntoPyObjectExt;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple};
 use sqlbuild_python_base::records::main::construct::new_plain_error::new_plain_error;
+use sqlbuild_python_front::cursor::main::overrides::refuse_empty_window::refuse_empty_window;
 
 use sqlbuild_core::migration_values::main::migration_decision_traits::migration_decision_traits;
 use sqlbuild_core::migration_values::main::model_migration_blocks_build::model_migration_blocks_build as blocks_build;
@@ -229,6 +230,9 @@ pub(crate) fn finish_cursor_overrides(
     for (offset, flag_name) in INTEGER_FLAGS.iter().enumerate() {
         let parsed: Bound<'_, PyAny> = override_integer(flag_name, values[2 + offset].bind(py))?;
         values[2 + offset] = parsed.unbind();
+    }
+    for pair in values.chunks(2) {
+        refuse_empty_window(pair[0].bind(py), pair[1].bind(py))?;
     }
     Ok(values)
 }

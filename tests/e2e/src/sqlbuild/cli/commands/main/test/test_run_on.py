@@ -51,8 +51,80 @@ _UNVERSIONED_PACKAGE: tuple[tuple[str, str], ...] = (
         "Metadata-Version: 2.1\nName: sqlbuild_unversioned\n",
     ),
 )
+# Installed as `sitecustomize`, so the CLI runs as on an install without numpy.
+_WITHOUT_NUMPY: tuple[tuple[str, str], ...] = (
+    ("sitecustomize.py", 'import sys\n\nsys.modules["numpy"] = None\n'),
+)
+# A project with no warehouse connection, as on a CI runner without credentials.
+_NO_CONNECTION: tuple[tuple[str, str], ...] = (
+    (
+        "sqlbuild_project.toml",
+        'name = "orders"\nadapter = "snowflake"\ndefault_target = "dev"\n\n'
+        '[defaults]\ndatabase = "ANALYTICS"\n\n[targets.dev]\nschema = "dev"\n',
+    ),
+)
 _PROJECTS: dict[str, dict[str, str]] = {"snowflake": SNOWFLAKE_FILES}
 _ALLOW_HASH: str = "\n[testing.local]\nallow = { hash = true }\n"
+# A scenario's NOT IN over a seed column declared NOT NULL: the declaration is no proof that the
+# loaded rows hold no NULL, so the scenario needs `not_in_nullable` allowed to run locally.
+_NOT_IN_DECLARED: dict[str, str] = {
+    "sql/seeds/cancelled_orders.csv": "order_id\n2\n",
+    "sql/seeds/cancelled_orders.yml": (
+        "seeds:\n  - name: cancelled_orders\n    description: Cancelled orders.\n    columns:\n"
+        "      - name: order_id\n        type: NUMBER(38,0)\n        nullable: false\n"
+    ),
+    "sql/models/marts/order_openness.sql": (
+        "MODEL (description 'Whether each order is still open.');\n\n"
+        "SELECT\n"
+        "  order_id,\n"
+        '  order_id NOT IN (SELECT order_id FROM __seed("cancelled_orders")) AS is_open\n'
+        'FROM __source("raw_orders")\n'
+    ),
+    "tests/scenarios/order_openness__cancelled.sql": (
+        "SCENARIO (description 'A cancelled order is not open.');\n\nWITH\n"
+        "__source__raw_orders AS (\n"
+        "  SELECT 1 AS order_id, 'completed' AS status\n"
+        "  UNION ALL SELECT 2 AS order_id, 'cancelled' AS status\n"
+        "),\n"
+        "__expected__order_openness AS (\n"
+        "  SELECT 1 AS order_id, TRUE AS is_open\n"
+        "  UNION ALL SELECT 2 AS order_id, FALSE AS is_open\n"
+        ")\n"
+        "SELECT 1\n"
+    ),
+}
+# CHECK_XML runs in DuckDB through SQLBabel's own Python function, not a project function.
+_XML_CHECK: dict[str, str] = {
+    "sql/sources/raw_notes.yml": (
+        "sources:\n  - name: raw_notes\n    description: Raw order notes.\n"
+        "    database: RAW\n    schema: shop\n    table: notes\n"
+        "    columns:\n"
+        "      - name: order_id\n        type: NUMBER(38,0)\n"
+        "      - name: note\n        type: VARCHAR\n"
+    ),
+    "sql/models/marts/note_checks.sql": (
+        "MODEL (description 'Whether each order note is well-formed XML.');\n\n"
+        'SELECT order_id, CHECK_XML(note) IS NULL AS is_xml\nFROM __source("raw_notes")\n'
+    ),
+    "tests/unit/test_note_checks.sql": (
+        "TEST();\n\nWITH\n"
+        "__source__raw_notes AS (\n"
+        "  SELECT 1 AS order_id, '<note>gift</note>' AS note\n"
+        "  UNION ALL SELECT 2 AS order_id, '<note>gift' AS note\n"
+        "),\n"
+        "__expected__note_checks AS (\n"
+        "  SELECT 1 AS order_id, TRUE AS is_xml\n"
+        "  UNION ALL SELECT 2 AS order_id, FALSE AS is_xml\n"
+        ")\n"
+        "SELECT 1\n"
+    ),
+    "tests/scenarios/note_checks__xml.sql": (
+        "SCENARIO (description 'Only well-formed notes are XML.');\n\nWITH\n"
+        "__source__raw_notes AS (SELECT 1 AS order_id, '<note>gift</note>' AS note),\n"
+        "__expected__note_checks AS (SELECT 1 AS order_id, TRUE AS is_xml)\n"
+        "SELECT 1\n"
+    ),
+}
 _HASH_OVERRIDE: str = (
     "FUNCTION (\n  arguments (x VARCHAR),\n  returns NUMBER(19,0),\n  replaces HASH,\n"
     "  dialect duckdb\n);\nhash(x)\n"
@@ -108,12 +180,13 @@ def test_given_waffle_shop_when_testing_locally_then_unit_tests_run_in_duckdb_wi
     "test_case",
     (
         LocalPlacementE2ETestCase(
-            description="open cursor end, assertion-only read, chained subset, generated-SQL refusal",
+            description="open cursor end, assertion-only read, chained subset, ARRAY by JSON, generated-SQL refusal",
             files=EVENT_FILES,
             expected_checks={
                 "test_events_window": ("pass", "local", None),
                 "test_events_window_asserted": ("pass", "local", None),
                 "test_event_ids": ("pass", "local", None),
+                "test_event_time_lists": ("pass", "local", None),
                 "test_event_times": (
                     "error",
                     "local",
@@ -307,11 +380,217 @@ def test_given_snowflake_project_when_tests_need_conversion_then_reports_sqlbabe
             expected_text="PASS=0  FAIL=1  TOTAL=1",
         ),
         LocalPythonUdfE2ETestCase(
+            description="a scenario calling the UDF runs it in DuckDB",
+            packages="[]",
+            command=("scenario", "test", "--run-on", "local", "loud_customers__shouted"),
+            expected_exit_code=0,
+            expected_text="PASS=1  FAIL=0  TOTAL=1",
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="a scenario compares the UDF's own result, so a wrong expectation fails",
+            packages="[]",
+            command=("scenario", "test", "--run-on", "local", "loud_customers__quiet"),
+            expected_exit_code=1,
+            expected_text="PASS=0  FAIL=1  TOTAL=1",
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="a scenario calling a UDF whose package is missing names it",
+            packages='["sqlbuild-absent-package"]',
+            command=(
+                "scenario",
+                "test",
+                "--run-on",
+                "local",
+                "--verbose",
+                "loud_customers__shouted",
+            ),
+            expected_exit_code=2,
+            expected_text="whose package sqlbuild-absent-package is not installed where the tests",
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="without numpy a test calling the UDF is refused before it runs",
+            packages="[]",
+            command=(
+                "test",
+                "--sql",
+                "--run-on",
+                "local",
+                "--verbose",
+                "--select",
+                "test_loud_customers",
+            ),
+            expected_exit_code=2,
+            expected_text="which DuckDB registers only with numpy, not installed where the tests run",
+            site_files=_WITHOUT_NUMPY,
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="without numpy a scenario calling the UDF is refused before it runs",
+            packages="[]",
+            command=(
+                "scenario",
+                "test",
+                "--run-on",
+                "local",
+                "--verbose",
+                "loud_customers__shouted",
+            ),
+            expected_exit_code=2,
+            expected_text="which DuckDB registers only with numpy, not installed where the tests run",
+            site_files=_WITHOUT_NUMPY,
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="without numpy a test calling CHECK_XML can't run locally and says why",
+            packages="[]",
+            command=(
+                "test",
+                "--sql",
+                "--run-on",
+                "local",
+                "--verbose",
+                "--select",
+                "test_note_checks",
+            ),
+            expected_exit_code=2,
+            expected_text="the test calls SQLBabel function CHECK_XML, which DuckDB could not register",
+            site_files=_WITHOUT_NUMPY,
+            project_files=tuple(_XML_CHECK.items()),
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="without numpy a scenario calling CHECK_XML can't run locally and says why",
+            packages="[]",
+            command=("scenario", "test", "--run-on", "local", "--verbose", "note_checks__xml"),
+            expected_exit_code=2,
+            expected_text="the test calls SQLBabel function CHECK_XML, which DuckDB could not register",
+            site_files=_WITHOUT_NUMPY,
+            project_files=tuple(_XML_CHECK.items()),
+        ),
+        LocalPythonUdfE2ETestCase(
             description="a UDF whose packages are installed locally runs in DuckDB",
             packages='["duckdb"]',
             command=("test", "--sql", "--inspect", "--select", "test_loud_customers"),
             expected_exit_code=0,
             expected_text="test_loud_customers\n  runs on: local\n",
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="inspect --json reports a plan that runs fully locally",
+            packages='["duckdb"]',
+            command=("test", "--sql", "--inspect", "--json", "--select", "test_loud_customers"),
+            expected_exit_code=0,
+            expected_text='"routing": "local",\n  "selected": 1,',
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="inspect --json without numpy names the warehouse function setup",
+            packages='["duckdb"]',
+            command=("test", "--sql", "--inspect", "--json", "--select", "test_loud_customers"),
+            expected_exit_code=0,
+            expected_text=(
+                '"routing": "warehouse",\n  "selected": 1,\n  "errors": 0,\n'
+                '  "warehouse_setup": {\n    "needed": true,\n    "functions": [\n      "shout"\n'
+            ),
+            site_files=_WITHOUT_NUMPY,
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="--run-on local inspect --json never asks for warehouse setup",
+            packages='["duckdb"]',
+            command=(
+                "test",
+                "--sql",
+                "--run-on",
+                "local",
+                "--inspect",
+                "--json",
+                "--select",
+                "test_loud_customers",
+            ),
+            expected_exit_code=0,
+            expected_text=(
+                '"routing": "local",\n  "selected": 1,\n  "errors": 0,\n'
+                '  "warehouse_setup": {\n    "needed": false,\n    "functions": []\n'
+            ),
+            site_files=_WITHOUT_NUMPY,
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="scenario --run-on local inspect --json never asks for warehouse setup",
+            packages='["duckdb"]',
+            command=(
+                "scenario",
+                "test",
+                "--run-on",
+                "local",
+                "--inspect",
+                "--json",
+                "loud_customers__shouted",
+            ),
+            expected_exit_code=0,
+            expected_text=(
+                '"routing": "local",\n  "selected": 1,\n  "errors": 0,\n'
+                '  "warehouse_setup": {\n    "needed": false,\n    "functions": []\n'
+            ),
+            site_files=_WITHOUT_NUMPY,
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="inspect --json reports an empty selection",
+            packages='["duckdb"]',
+            command=(
+                "test",
+                "--sql",
+                "--inspect",
+                "--json",
+                "--exclude",
+                "test_loud_customers",
+                "test_quiet_customers",
+            ),
+            expected_exit_code=0,
+            expected_text='"routing": "empty",\n  "selected": 0,',
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="scenario inspect --json reports a scenario that runs locally",
+            packages='["duckdb"]',
+            command=("scenario", "test", "--inspect", "--json", "loud_customers__shouted"),
+            expected_exit_code=0,
+            expected_text='"routing": "local",\n  "selected": 1,',
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="scenario inspect --json without numpy names the warehouse function setup",
+            packages='["duckdb"]',
+            command=("scenario", "test", "--inspect", "--json", "loud_customers__shouted"),
+            expected_exit_code=0,
+            expected_text=(
+                '"routing": "warehouse",\n  "selected": 1,\n  "errors": 0,\n'
+                '  "warehouse_setup": {\n    "needed": true,\n    "functions": [\n      "shout"\n'
+            ),
+            site_files=_WITHOUT_NUMPY,
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="scenario inspect --json plans warehouse routing with no connection",
+            packages='["duckdb"]',
+            command=(
+                "scenario",
+                "test",
+                "--run-on",
+                "warehouse",
+                "--inspect",
+                "--json",
+                "loud_customers__shouted",
+            ),
+            expected_exit_code=0,
+            expected_text='"routing": "warehouse",\n  "selected": 1,',
+            project_files=_NO_CONNECTION,
+        ),
+        LocalPythonUdfE2ETestCase(
+            description="scenario inspect --json reports an empty selection",
+            packages='["duckdb"]',
+            command=(
+                "scenario",
+                "test",
+                "--inspect",
+                "--json",
+                "--exclude",
+                "loud_customers__shouted",
+                "loud_customers__quiet",
+            ),
+            expected_exit_code=0,
+            expected_text='"routing": "empty",\n  "selected": 0,',
         ),
         LocalPythonUdfE2ETestCase(
             description="a UDF whose package is missing locally needs the warehouse",
@@ -405,11 +684,14 @@ def test_given_snowflake_python_udf_when_testing_locally_then_duckdb_runs_it_or_
     project: Path = prepare_inline_project(
         tmp_path=tmp_path,
         project_name="run_on_python_udf",
-        repo_files=python_udf_files(
-            packages=test_case.packages,
-            imports=test_case.imports,
-            runtime_version=test_case.runtime_version or LOCAL_PYTHON,
-        ),
+        repo_files={
+            **python_udf_files(
+                packages=test_case.packages,
+                imports=test_case.imports,
+                runtime_version=test_case.runtime_version or LOCAL_PYTHON,
+            ),
+            **dict(test_case.project_files),
+        },
     )
 
     site: Path = tmp_path / "site"
@@ -710,6 +992,30 @@ if __name__ == "__main__":
             command=("test", "--sql", "--run-on", "local", "--select", "test_stg_orders"),
             expected_exit_code=0,
             expected_text="relied on: HASH (override)  1 real model",
+        ),
+        LocalTestInputsE2ETestCase(
+            description="a scenario's NOT IN over a column only declared NOT NULL can't run locally",
+            project_toml_suffix="",
+            extra_files=_NOT_IN_DECLARED,
+            command=("scenario", "test", "--run-on", "local"),
+            expected_exit_code=2,
+            expected_text="SBL0003  SQLBabel can't convert IN for these types",
+        ),
+        LocalTestInputsE2ETestCase(
+            description="allowing not_in_nullable runs that scenario locally",
+            project_toml_suffix="\n[testing.local]\nallow = { not_in_nullable = true }\n",
+            extra_files=_NOT_IN_DECLARED,
+            command=("scenario", "test", "--run-on", "local"),
+            expected_exit_code=0,
+            expected_text="order_openness__cancelled  PASS     local",
+        ),
+        LocalTestInputsE2ETestCase(
+            description="SQLBabel's own Python functions, such as CHECK_XML, run locally",
+            project_toml_suffix="",
+            extra_files=_XML_CHECK,
+            command=("test", "--sql", "--run-on", "local", "--select", "test_note_checks"),
+            expected_exit_code=0,
+            expected_text="test_note_checks      PASS     local",
         ),
         LocalTestInputsE2ETestCase(
             description="warehouse runs ignore the allowance",

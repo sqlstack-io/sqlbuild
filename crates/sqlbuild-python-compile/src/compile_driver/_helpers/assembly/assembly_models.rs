@@ -86,6 +86,7 @@ fn compiled_model<'py>(
             py,
             &input_analysis_sql(model_input, &profile_dialect(&context.profile)?)?,
             &mapping_get(&config_values, "cursor_type")?,
+            !mapping_get(&config_values, "cursor_format")?.is_none(),
         )?,
     )
     .into_any();

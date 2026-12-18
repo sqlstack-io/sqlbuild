@@ -7,7 +7,7 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -424,12 +424,18 @@ class _Context(dict[str, Any]):
 
 # How the release checks' wait ends, by its exit code.
 _WAIT_DECISIONS: dict[int, str] = {0: "wait", 1: "build"}
+_DISPATCHED: str = r"^api --method POST repos/\S+/actions/workflows/release-please.yml/dispatches"
+_FREEZE_DISPATCHED: str = (
+    r"^api --method POST repos/\S+/actions/workflows/release-freeze.yml/dispatches"
+)
+_REQUEUEING_RUN: int = 8
 
 
 class ReleaseReplay:
-    """A release pull request opened 10 minutes ago behind groups queued before it, each standing
-    in for the history's group #1769 when it merges, and the Release Please runs their pushes
-    start, each checking the release in turn."""
+    """A release pull request opened `minutes` ago (10 until `at` moves the clock) behind groups
+    queued before it, each standing in for the history's group #1769 when it reaches hold, and the
+    Release Please runs their pushes, or a Release Freeze restart, start, each checking the release
+    in turn."""
 
     def __init__(self, harness: FreezeHarness, queued: tuple[tuple[int, int], ...]) -> None:
         self.harness: FreezeHarness = harness
@@ -437,34 +443,49 @@ class ReleaseReplay:
         self.queue: dict[int, int] = dict(queued)
         self.runs: list[int] = [100]
         self.verify: str | None = None
+        self.verify_description: str = "Waiting for queued merges: #2297"
+        self.minutes: int = 10
         self.merged: list[int] = []
         self.decisions: list[str] = []
         self.held: list[int] = []
+
+    def at(self, minutes: int) -> None:
+        """The clock moves to `minutes` after the release opened."""
+        self.minutes = minutes
 
     def merge(self, number: int) -> None:
         """The group of `number` passes its last hold under the release's Verify then, merges, and
         its push starts a Release Please run; a held one stays out of the queue."""
         others: dict[int, int] = dict(self.queue)
         queued_at: int = others.pop(number)
-        held: subprocess.CompletedProcess[str] = run_freeze(
-            self.harness,
-            state=freeze_state(
-                verify=self.verify,
-                verify_description="Waiting for queued merges: #2297",
-                release_please_runs=tuple((run, "in_progress") for run in self.runs),
-                merge_queue=((1769, queued_at), *others.items()),
-                opened_minutes_ago=10,
-            ),
-            run_id=500,
-            arguments=("hold", *self.group),
-        )
-        self.held.extend([number] * held.returncode)
-        self.merged.extend([number] * (1 - held.returncode))
+        held: int = self._hold(((1769, queued_at), *others.items()))
+        self.held.extend([number] * held)
+        self.merged.extend([number] * (1 - held))
         self.queue = others
-        self.runs.append(100 + len(self.runs) + len(self.merged))
+        self.runs.extend([100 + len(self.runs) + len(self.merged)] * (1 - held))
+
+    def fail(self, number: int) -> None:
+        """The group of `number` fails its checks and leaves the queue without reaching hold."""
+        self.queue.pop(number)
+
+    def late(self, number: int) -> None:
+        """The group of `number`, queued 20 minutes after the release opened, reaches hold."""
+        self.held.extend([number] * self._hold(((1769, 20), *self.queue.items())))
+
+    def restart(self, _: int = 0) -> None:
+        """The scheduled Release Freeze run restarts checks left waiting."""
+        self._started(
+            lambda: run_freeze(
+                self.harness,
+                state=self._state(tuple(self.queue.items())),
+                run_id=_REQUEUEING_RUN,
+                arguments=("restart",),
+            )
+        )
 
     def checks(self, _: int = 0) -> None:
-        """The oldest Release Please run's checks wait or build; then that run ends."""
+        """The oldest Release Please run's checks wait, and that run ends, or build, and it keeps
+        working until the release merges."""
         run, *later = self.runs
         waited: subprocess.CompletedProcess[str] = run_freeze(
             self.harness,
@@ -475,15 +496,54 @@ class ReleaseReplay:
                     *((other, "queued", self.group[1]) for other in later),
                 ),
                 merge_queue=tuple(self.queue.items()),
-                opened_minutes_ago=10,
+                opened_minutes_ago=self.minutes,
             ),
             run_id=run,
             arguments=("wait",),
             github_sha=self.group[0],
         )
-        self.decisions.append(_WAIT_DECISIONS[waited.returncode])
-        self.runs = later
+        built: int = waited.returncode
+        self.decisions.append(_WAIT_DECISIONS[built])
+        self.runs = [run] * built + later
         self.verify = "pending"
+        self.verify_description = (
+            self.verify_description,
+            "Validating trusted release metadata and distributions",
+        )[built]
+
+    def _hold(self, merge_queue: tuple[tuple[int, int], ...]) -> int:
+        """How hold exits for #1769 with `merge_queue`; when it starts Release Freeze, that
+        workflow's restart runs next, one at a time however many holds started it."""
+        before: int = len(logged(self.harness, _FREEZE_DISPATCHED))
+        held: int = run_freeze(
+            self.harness,
+            state=self._state(merge_queue),
+            run_id=500,
+            arguments=("hold", *self.group),
+        ).returncode
+        started: int = min(len(logged(self.harness, _FREEZE_DISPATCHED)) - before, 1)
+        (lambda: None, self.restart)[started]()
+        return held
+
+    def _state(self, merge_queue: tuple[tuple[int, int], ...]) -> dict[str, object]:
+        return freeze_state(
+            verify=self.verify,
+            verify_description=self.verify_description,
+            release_please_runs=tuple((run, "in_progress") for run in self.runs),
+            merge_queue=merge_queue,
+            opened_minutes_ago=self.minutes,
+        )
+
+    def _started(
+        self, call: Callable[[], subprocess.CompletedProcess[str]]
+    ) -> subprocess.CompletedProcess[str]:
+        """Runs `call`; a Release Please run it dispatches is recorded as `start` and joins."""
+        before: int = len(logged(self.harness, _DISPATCHED))
+        result: subprocess.CompletedProcess[str] = call()
+        started: int = len(logged(self.harness, _DISPATCHED)) - before
+        self.decisions.extend(["start"] * started)
+        self.runs.extend([900 + len(self.decisions)] * started)
+        return result
 
     def late_hold(self) -> int:
         """How hold exits for a group queued 20 minutes after the release opened, once the

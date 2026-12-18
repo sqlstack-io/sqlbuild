@@ -25,6 +25,11 @@ pub(crate) const FIX_TITLE: &str = "Fix in your SQL";
 pub(crate) const ALLOW_TITLE: &str = "Allow a known difference";
 pub(crate) const GAP_TITLE: &str = "Tool gaps";
 pub(crate) const INTERNAL_TITLE: &str = "Internal errors";
+pub(crate) const DEFECT_TITLE: &str = "DuckDB defects";
+/// The opening count of items a change to the project would let run locally.
+pub(crate) const FIXABLE_LABEL: &str = "fixable in your project";
+/// The opening count of items that wait on SQLBabel, SQLBuild or DuckDB.
+pub(crate) const NEEDS_TOOLS_LABEL: &str = "needs SQLBabel or SQLBuild";
 /// How many causes a summary section lists before it counts the rest.
 pub(crate) const SUMMARY_ROWS: usize = 6;
 /// How many constructs a row of an unplaced cause names before it counts the rest.

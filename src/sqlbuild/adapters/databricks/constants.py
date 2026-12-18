@@ -1,5 +1,8 @@
 """Databricks adapter constants."""
 
+RENAMED_CONNECTION_KEYS: dict[str, str] = {"host": "server_hostname", "warehouse_id": "http_path"}
+OAUTH_CLIENT_KEYS: tuple[str, str] = ("client_id", "client_secret")
+TOKEN_KEY: str = "token"
 NON_ROW_RESULT_COLUMN_NAMES: frozenset[str] = frozenset({"status", "result"})
 TABLE_RELATION_METADATA_TYPES: frozenset[str] = frozenset({"managed", "external", "base table"})
 DELTA_RELATION_FORMAT: str = "delta"
@@ -7,6 +10,7 @@ DELTA_DEFAULT_LOG_RETENTION_DAYS: int = 30
 DELTA_DEFAULT_DELETED_FILE_RETENTION_DAYS: int = 7
 DELTA_COLUMN_MAPPING_PROPERTY: str = "delta.columnMapping.mode"
 DELTA_COLUMN_MAPPING_NAME_MODE: str = "name"
+DELTA_ENABLED_PROPERTY_VALUE: str = "true"
 RELATION_NOT_FOUND_ERROR_CLASSES: tuple[str, ...] = (
     "TABLE_OR_VIEW_NOT_FOUND",
     "SCHEMA_NOT_FOUND",

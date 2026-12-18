@@ -72,7 +72,7 @@ test('a selection is typed, picked, widened, copied, narrowed and built', async 
 
 	await page.getByRole('button', { name: 'Build these' }).click();
 	await page.waitForURL(/\/plan\?/);
-	expect(new URL(page.url()).searchParams.get('cmd')).toBe('sqb build -s +tag:finance --exclude tag:revenue');
+	expect(new URL(page.url()).searchParams.get('cmd')).toBe('sqb build --select +tag:finance --exclude tag:revenue');
 });
 
 // What the graph draws, card by card: no folder cards, boxes or stubs, as the mock project draws node by node.
@@ -126,6 +126,42 @@ test('a selection draws exactly its nodes; the tree and path: are one state; Sho
 	await page.getByRole('button', { name: 'Show all' }).click();
 	await expect.poll(() => drawn(page)).toEqual(all);
 	await expect(page.getByRole('button', { name: 'Show all' })).toHaveCount(0);
+});
+
+test('plain text dims the graph as it is typed, and Enter selects the names containing it', async ({ page }) => {
+	await openLineage(page);
+	await expect(page.locator('.svelte-flow__node').first()).toBeVisible();
+	const all = await drawn(page);
+	const dimmed = () => page.locator('.svelte-flow__node').evaluateAll((els) => els.filter((e) => e.querySelector('.dimmed, [data-dimmed="true"]') || e.classList.contains('dimmed')).map((e) => e.getAttribute('data-id')));
+
+	await field(page).click();
+	await field(page).pressSequentially('revenue');
+	await expect(page.getByRole('listbox', { name: 'Selection suggestions' })).toContainText('Names containing revenue');
+	// While typing, the selection is unchanged and only names without the text dim.
+	await expect.poll(async () => (await dimmed()).length).toBeGreaterThan(0);
+	expect(await dimmed()).not.toContain('daily_revenue');
+	expect(await drawn(page)).toEqual(all);
+	await shot(page, 'typing');
+
+	await page.keyboard.press('Enter');
+	await expect(chips(page)).toHaveText([/^\*revenue\*/]);
+	await expect.poll(() => new URL(page.url()).searchParams.get('select')).toBe('*revenue*');
+	await expect.poll(() => matchesCount(page)).toBe(true);
+	const revenue = await drawn(page);
+	expect(revenue).toEqual(expect.arrayContaining(['daily_revenue', 'revenue_report']));
+	expect(revenue.every((id) => id.includes('revenue'))).toBe(true);
+	expect(await dimmed()).toEqual([]);
+	await page.getByRole('button', { name: /Copy as/ }).click();
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("sqb build -s '*revenue*'");
+	await shot(page, 'searched');
+
+	// A highlighted row is taken exactly.
+	await page.getByRole('button', { name: 'Show all' }).click();
+	await field(page).click();
+	await field(page).pressSequentially('daily_rev');
+	await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('Enter');
+	await expect.poll(() => new URL(page.url()).searchParams.get('select')).toBe('daily_revenue');
 });
 
 test('a selection of whole folders and a node outside them draws all of it, by folder when large', async ({ page }) => {

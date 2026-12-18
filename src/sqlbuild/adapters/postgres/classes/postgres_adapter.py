@@ -6,6 +6,7 @@ import csv
 import json
 import logging
 import os
+import string
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -64,6 +65,7 @@ from sqlbuild.adapter.contract.constants import (
     CANCELLABLE_DURATION_LIMIT_SECONDS,
     DIFF_LEFT_SIDE,
     DIFF_RIGHT_SIDE,
+    OWNER_PRIVILEGE,
     QUALIFIED_NAME_SEPARATOR,
 )
 from sqlbuild.adapter.contract.exceptions import AdapterUserError, RunStatementsUnconfirmedError
@@ -81,6 +83,8 @@ from sqlbuild.adapter.contract.models import (
     ExpressionInferenceProfile,
     FunctionDefinition,
     FunctionInfo,
+    LoadDestination,
+    LoadPrivilegeVerdict,
     MigrationStagePlan,
     QueryResult,
     RelationGrant,
@@ -131,6 +135,10 @@ from sqlbuild.adapters.postgres._helpers.grants import (
     postgres_relation_grants,
     render_postgres_grants,
     render_postgres_revokes,
+)
+from sqlbuild.adapters.postgres._helpers.load_privileges import (
+    load_privilege_verdict,
+    render_load_privileges_query,
 )
 from sqlbuild.adapters.postgres._helpers.view_rebind import render_postgres_view_rebind
 from sqlbuild.adapters.postgres.classes.postgres_connection import _PostgresConnection
@@ -484,7 +492,7 @@ class PostgresAdapter(
         cursor: Any = connection.execute(
             "SELECT 1 FROM information_schema.tables "
             f"WHERE table_name IN ({', '.join(_quote_sql_string(stored) for stored in reachable)})"
-            + (f" AND table_schema = {_quote_sql_string(schema)}" if schema else "")
+            + (f" AND table_schema = {_quote_sql_string(_stored_schema(schema))}" if schema else "")
             + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
         )
         return cursor.fetchone() is not None
@@ -500,7 +508,7 @@ class PostgresAdapter(
         query: str = (
             "SELECT table_name, table_schema, table_type "
             "FROM information_schema.tables WHERE 1=1"
-            + _build_schemas_filter(schemas=schemas)
+            + _build_schemas_filter(schemas=_stored_schemas(schemas))
             + _build_names_filter(names=names, fold_unquoted=True)
             + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
         )
@@ -534,7 +542,7 @@ class PostgresAdapter(
         query: str = (
             "SELECT routine_name, routine_schema, routine_type "
             "FROM information_schema.routines WHERE 1=1"
-            + _build_schemas_filter(schemas=schemas, column_name="routine_schema")
+            + _build_schemas_filter(schemas=_stored_schemas(schemas), column_name="routine_schema")
             + _build_names_filter(names=names, column_name="routine_name", fold_unquoted=True)
             + (f" AND routine_catalog = {_quote_sql_string(database)}" if database else "")
         )
@@ -558,7 +566,9 @@ class PostgresAdapter(
         name: str,
     ) -> tuple[ColumnInfo, ...]:
         cursor: Any = connection.execute(
-            information_schema_columns_sql(database=database, schema=schema, name=name)
+            information_schema_columns_sql(
+                database=database, schema=schema and _stored_schema(schema), name=name
+            )
         )
         return tuple(ColumnInfo(name=row[0], type=row[1]) for row in cursor.fetchall())
 
@@ -590,7 +600,7 @@ class PostgresAdapter(
         query: str = (
             "SELECT table_name, column_name, data_type "
             "FROM information_schema.columns WHERE 1=1"
-            + _build_schemas_filter(schemas=schemas)
+            + _build_schemas_filter(schemas=_stored_schemas(schemas))
             + _build_names_filter(names=names, fold_unquoted=True)
             + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
             + " ORDER BY table_name, ordinal_position"
@@ -616,6 +626,21 @@ class PostgresAdapter(
             self.render_state_ddl(
                 schema=schema, table=None, sql=f"CREATE SCHEMA IF NOT EXISTS {schema}"
             ),
+        )
+
+    def check_load_privileges(
+        self, *, connection: Any, destinations: tuple[LoadDestination, ...]
+    ) -> tuple[LoadPrivilegeVerdict, ...]:
+        """What the connection's role lacks to load each destination, from one catalog query."""
+
+        if not destinations:
+            return ()
+        cursor: Any = self.execute(
+            connection=connection, sql=render_load_privileges_query(destinations=destinations)
+        )
+        return tuple(
+            load_privilege_verdict(destination=destination, row=tuple(row))
+            for destination, row in zip(destinations, cursor.fetchall(), strict=True)
         )
 
     def render_drop_schema(
@@ -874,7 +899,7 @@ class PostgresAdapter(
             "AND dependency.refclassid = 'pg_class'::regclass "
             "AND dependent.relkind = 'v' "
             "AND dependent.oid <> referenced.oid "
-            f"AND referenced_namespace.nspname = {_quote_sql_string(schema)} "
+            f"AND referenced_namespace.nspname = {_quote_sql_string(_stored_schema(schema))} "
             f"AND referenced.relname = {_quote_sql_string(name)} "
             "ORDER BY 1, 2"
         )
@@ -909,7 +934,7 @@ class PostgresAdapter(
             "AND dependency.refclassid = 'pg_class'::regclass "
             "AND dependent.relkind IN ('v', 'm') "
             "AND dependent.oid <> referenced.oid "
-            f"AND referenced_namespace.nspname = {_quote_sql_string(schema)} "
+            f"AND referenced_namespace.nspname = {_quote_sql_string(_stored_schema(schema))} "
             f"AND referenced.relname = {_quote_sql_string(name)} "
             "ORDER BY 1, 2"
         )
@@ -931,7 +956,7 @@ class PostgresAdapter(
             "JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace "
         )
         where: str = (
-            f"WHERE namespace.nspname = {_quote_sql_string(schema)} "
+            f"WHERE namespace.nspname = {_quote_sql_string(_stored_schema(schema))} "
             f"AND relation.relname = {_quote_sql_string(name)} "
             "AND acl.grantee <> relation.relowner "
         )
@@ -953,6 +978,62 @@ class PostgresAdapter(
             + "ORDER BY attribute.attnum, 3 NULLS FIRST, 2"
         ).fetchall()
         return postgres_relation_grants(relation_rows=relation_rows, column_rows=column_rows)
+
+    def read_kept_table_grants(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> tuple[RelationGrant, ...]:
+        """Table and column grants on the live table, then its owner when not the build's user."""
+
+        table_schema: str = schema or str(
+            connection.execute("SELECT current_schema()").fetchone()[0]
+        )
+        live: list[tuple[Any, ...]] = connection.execute(
+            "SELECT pg_get_userbyid(relation.relowner), current_user FROM pg_class AS relation "
+            "JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace "
+            "WHERE relation.relkind IN ('r', 'p') "
+            f"AND namespace.nspname = {_quote_sql_string(_stored_schema(table_schema))} "
+            f"AND relation.relname = {_quote_sql_string(name)}"
+        ).fetchall()
+        if not live:
+            return ()
+        owner, user = (str(value) for value in live[0])
+        grants: tuple[RelationGrant, ...] = self.read_relation_grants(
+            connection=connection,
+            database=database,
+            schema=table_schema,
+            name=name,
+            relation_type="TABLE",
+        )
+        if owner == user:
+            return grants
+        return (*grants, RelationGrant(privilege=OWNER_PRIVILEGE, grantee=owner))
+
+    def render_kept_table_grants(
+        self, *, connection: Any, grants: tuple[RelationGrant, ...], destination: str
+    ) -> tuple[str, ...]:
+        """Grants on columns ``destination`` still has, then its owner."""
+
+        columns: tuple[str, ...] = tuple(
+            str(row[0])
+            for row in connection.execute(
+                "SELECT attname FROM pg_attribute "
+                f"WHERE attrelid = to_regclass({_quote_sql_string(destination)}) "
+                "AND attnum > 0 AND NOT attisdropped"
+            ).fetchall()
+        )
+        return (
+            *render_postgres_grants(
+                grants=tuple(grant for grant in grants if grant.privilege != OWNER_PRIVILEGE),
+                destination=destination,
+                columns=columns,
+                render_identifier=self.render_identifier,
+            ),
+            *(
+                f"ALTER TABLE {destination} OWNER TO {self.render_identifier(grant.grantee or '')}"
+                for grant in grants
+                if grant.privilege == OWNER_PRIVILEGE
+            ),
+        )
 
     def render_relation_grants(
         self, *, grants: tuple[RelationGrant, ...], destination: str, columns: tuple[str, ...]
@@ -976,7 +1057,8 @@ class PostgresAdapter(
         rows: list[tuple[Any, ...]] = connection.execute(
             "SELECT pg_get_viewdef(relation.oid) FROM pg_class AS relation "
             "JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace "
-            f"WHERE relation.relkind = 'v' AND namespace.nspname = {_quote_sql_string(schema)} "
+            "WHERE relation.relkind = 'v' "
+            f"AND namespace.nspname = {_quote_sql_string(_stored_schema(schema))} "
             f"AND relation.relname = {_quote_sql_string(name)}"
         ).fetchall()
         return None if not rows else str(rows[0][0])
@@ -2517,25 +2599,26 @@ class PostgresAdapter(
             for key in keys
         )
         source_select_sql: str = f"({sql}) AS __source"
-        if update_columns:
-            update_set: str = ", ".join(
-                f"{self.render_identifier(col)} = __source.{self.render_identifier(col)}"
-                for col in update_columns
+        with self.transaction(connection):
+            if update_columns:
+                update_set: str = ", ".join(
+                    f"{self.render_identifier(col)} = __source.{self.render_identifier(col)}"
+                    for col in update_columns
+                )
+                update_sql: str = (
+                    f"UPDATE {destination} AS __target SET {update_set} "
+                    f"FROM {source_select_sql} WHERE {key_match_sql}"
+                )
+                statement_recorder.record(update_sql)
+                self.execute(connection=connection, sql=update_sql)
+            insert_sql: str = (
+                f"INSERT INTO {destination} ({col_list}) "
+                f"SELECT {col_list} FROM {source_select_sql} "
+                f"WHERE NOT EXISTS (SELECT 1 FROM {destination} AS __target WHERE {key_match_sql})"
             )
-            update_sql: str = (
-                f"UPDATE {destination} AS __target SET {update_set} "
-                f"FROM {source_select_sql} WHERE {key_match_sql}"
-            )
-            statement_recorder.record(update_sql)
-            self.execute(connection=connection, sql=update_sql)
-        insert_sql: str = (
-            f"INSERT INTO {destination} ({col_list}) "
-            f"SELECT {col_list} FROM {source_select_sql} "
-            f"WHERE NOT EXISTS (SELECT 1 FROM {destination} AS __target WHERE {key_match_sql})"
-        )
-        statement_recorder.record(insert_sql)
-        insert_cursor: Any = self.execute(connection=connection, sql=insert_sql)
-        return self.affected_row_count(cursor=insert_cursor)
+            statement_recorder.record(insert_sql)
+            insert_cursor: Any = self.execute(connection=connection, sql=insert_sql)
+            return self.affected_row_count(cursor=insert_cursor)
 
     def add_columns(
         self,
@@ -2587,6 +2670,25 @@ class PostgresAdapter(
     def column_rename_unavailable_reason(self, *, connection: Any, destination: str) -> str | None:
         del connection, destination
         return None
+
+    def apply_declared_nullability(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        columns: tuple[str, ...],
+        not_null: frozenset[str],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Store a new table's declared ``columns`` NOT NULL when in ``not_null``, else nullable."""
+
+        self._set_declared_not_null(
+            connection=connection,
+            destination=destination,
+            columns=columns,
+            not_null=not_null,
+            statement_recorder=statement_recorder,
+        )
 
     def widen_target_nullability(
         self,
@@ -2649,7 +2751,7 @@ class PostgresAdapter(
         schema_filter: str = (
             "namespace.nspname = current_schema()"
             if schema is None
-            else f"namespace.nspname = {_quote_sql_string(schema)}"
+            else f"namespace.nspname = {_quote_sql_string(_stored_schema(schema))}"
         )
         row: tuple[Any, ...] | None = self.execute(
             connection=connection,
@@ -2678,7 +2780,7 @@ class PostgresAdapter(
                     "SELECT relation.relname, relation.relkind, relation.reltuples, "
                     "pg_relation_size(relation.oid) FROM pg_class AS relation "
                     "JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace "
-                    f"WHERE namespace.nspname = {_quote_sql_string(schema)} "
+                    f"WHERE namespace.nspname = {_quote_sql_string(_stored_schema(schema))} "
                     f"AND relation.relname IN ({listed})"
                 ),
             ).fetchall(),
@@ -3105,3 +3207,16 @@ class PostgresAdapter(
             output_columns=output_columns,
             invalidate_hard_deletes=invalidate_hard_deletes,
         )
+
+
+_ASCII_FOLD: dict[int, int] = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
+
+
+def _stored_schema(schema: str) -> str:
+    """The schema as PostgreSQL stores it unquoted: ASCII capitals folded, others such as Ü kept."""
+
+    return schema.translate(_ASCII_FOLD)
+
+
+def _stored_schemas(schemas: tuple[str, ...] | None) -> tuple[str, ...] | None:
+    return None if schemas is None else tuple(_stored_schema(schema) for schema in schemas)

@@ -157,16 +157,27 @@ def raw_payments(ctx):
 
 ### Loading a chosen window
 
-Pass `--start-cursor` (inclusive) and `--end-cursor` (exclusive) to [`sqb load`](../../cli/load.md)
-or `sqb build` to override the automatic target maximum:
+Pass `--start-cursor` and `--end-cursor` to [`sqb load`](../../cli/load.md) or `sqb build` to
+override the automatic target maximum. The window includes its start. An end written as a date
+includes that whole day, and an integer end includes that value, as in an
+[incremental model](../incremental.md#explicit-cursor-windows); an end written with a time
+stops just before it:
 
 ```bash
-sqb load --select raw_daily_sales --start-cursor 2026-05-01 --end-cursor 2026-05-08
+# 1 to 7 May, both days included
+sqb load --select raw_daily_sales --start-cursor 2026-05-01 --end-cursor 2026-05-07
 ```
 
-Every selected loader must declare `cursor_column` (text cursor columns are rejected). Bounds
-arrive on `ctx.cursor_value` and `ctx.cursor_end` typed to match the source's declared cursor
-column (`DATE` -> `datetime.date`, timestamp -> `datetime.datetime`, integer -> `int`).
+Bounds arrive on `ctx.cursor_value` and `ctx.cursor_end` typed to match the source's declared
+cursor column (`DATE` -> `datetime.date`, timestamp -> `datetime.datetime`, integer -> `int`).
+`ctx.cursor_end` is not included: for a date end it is the next day, and for an integer end one
+more than it, so a decimal cursor loads every value below that next integer. An end before the
+start, or a time end equal to it, fails with `P001` before anything runs; an integer end equal to
+the start loads that value. Text cursor columns are rejected.
+
+| Loader without `cursor_column` | `sqb load` | `sqb build` |
+|--------------------------------|------------|-------------|
+| With `--start-cursor`/`--end-cursor` | Fails before loading, naming the loader | Loads everything with its `write_strategy`, shown as `unbounded` in the plan; the window still bounds models and loaders that have a cursor. Fails with `P001` when no selected node has a cursor |
 
 ## Loading from an HTTP API
 
@@ -334,6 +345,26 @@ warehouse refuses a load for privileges, the error names the role, the table and
 `sqb plan` and `sqb build` plan loads through `connection`, which only reads, so that role needs
 to read the raw tables but not write them. DuckDB and MotherDuck reject `loader_connection`: they
 load through the build's own database connection.
+
+### Checked before the run
+
+`sqb plan` and `sqb build` check, before any node runs, that the load identity (`loader_connection`,
+or `connection` without it) can write what each planned SQLLoad load and loader needs: create a new
+table in its schema, and on an existing table `INSERT`, plus `DELETE` for `delete_insert`,
+`UPDATE` for `merge`, and for `replace` ownership on Snowflake or `DELETE` on PostgreSQL, which
+keeps the table and rewrites its rows. A load the identity definitely can't write fails with `N011`
+before it starts, naming the role, the table and the missing privilege; its downstream is blocked
+and other nodes run. `sqb plan` lists the refusal with its warnings, in text and `--json`.
+
+| Warehouse | What decides |
+| --- | --- |
+| PostgreSQL | One catalog query for every destination. |
+| Snowflake | The database's information schema, read once. A table without the `_SQLLOAD_LOAD_ID` column also needs ownership, since SQLLoad adds it. |
+| BigQuery, ClickHouse, DuckDB, MotherDuck | Not checked; the warehouse's own error names what is missing. |
+
+When the catalog can't decide or can't be read, the load goes ahead. On Snowflake that is the case with secondary
+roles in use, a schema the role can't see, or a grant to a database role that could cover what is
+missing.
 
 ## Limitations
 

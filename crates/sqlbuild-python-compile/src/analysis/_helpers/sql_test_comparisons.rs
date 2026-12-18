@@ -159,6 +159,7 @@ pub(crate) fn chain_step_request(step: &Bound<'_, PyAny>) -> PyResult<Value> {
         "comparisonBodySql": native_field(step, "comparison_body_sql")?.extract::<Option<String>>()?,
         "expectedColumns": native_field(step, "expected_columns")?.extract::<Option<Vec<String>>>()?,
         "expectedLiftedCtes": native_field(step, "expected_lifted_ctes")?.extract::<Vec<(String, String)>>()?,
+        "variantColumns": native_field(step, "variant_columns")?.extract::<Vec<String>>()?,
     }))
 }
 

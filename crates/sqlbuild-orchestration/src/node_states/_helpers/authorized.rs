@@ -21,7 +21,7 @@ pub(crate) async fn authorized_view(
         &cache.store,
         (credentials, default_role),
         scope,
-        |transaction| read_current_record(transaction, scope),
+        |transaction, _| read_current_record(transaction, scope),
     )
     .await?;
     current_view(

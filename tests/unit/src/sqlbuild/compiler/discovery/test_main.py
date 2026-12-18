@@ -44,7 +44,7 @@ _SHOP_PROJECT: str = (
     'name = "demo"\nadapter = "duckdb"\n\n'
     '[connections.local]\ndatabase = "demo.duckdb"\n\n'
     '[connections.shop_db]\nkind = "postgres"\nhost = "db"\nuser = "reader"\n'
-    'database = "shop"\npassword = "${ENV:SHOP_PASSWORD_NOT_SET}"\n\n'
+    'dbname = "shop"\npassword = "${ENV:SHOP_PASSWORD_NOT_SET}"\n\n'
     '[targets.dev]\nconnection = "local"\nschema = "dev"\n'
 )
 _SHOP_LOAD: str = """load:
@@ -853,6 +853,21 @@ def test_given_ambiguous_target_connection_when_discovering_then_config_error_is
             ),
         ),
         DiscoverProjectInputsErrorTestCase(
+            description="a load_method on a warehouse whose SQLLoad session takes none",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "demo"\nadapter = "duckdb"\n\n'
+                    '[connections.local]\ndatabase = "demo.duckdb"\n'
+                    'load_method = { type = "local" }\n\n'
+                    '[targets.dev]\nconnection = "local"\nschema = "dev"\n'
+                )
+            },
+            expected_error_fragment=(
+                "connections.local: load_method is only for motherduck and snowflake "
+                "connections; SQLLoad picks each table's route on duckdb itself"
+            ),
+        ),
+        DiscoverProjectInputsErrorTestCase(
             description="an http setting on the top-level connection",
             repo_files={
                 "sqlbuild_project.toml": (
@@ -1052,7 +1067,7 @@ def test_given_a_load_sqlload_refuses_when_discovering_then_its_file_and_line_ar
                 "sqlbuild_project.toml": (
                     'name = "demo"\nadapter = "duckdb"\n\n'
                     '[connections.erp]\nkind = "postgres"\nhost = "db"\nuser = "reader"\n'
-                    'database = "erp"\n'
+                    'dbname = "erp"\n'
                 ),
                 "sqlbuild_local.toml": '[connections.erp]\nport = "${env:ERP_PORT}"\n',
             },
@@ -1067,7 +1082,7 @@ def test_given_a_load_sqlload_refuses_when_discovering_then_its_file_and_line_ar
                 "sqlbuild_project.toml": (
                     'name = "demo"\nadapter = "duckdb"\n\n'
                     '[connections.erp]\nkind = "postgres"\nhost = "db"\nuser = "reader"\n'
-                    'database = "erp"\n\n[targets.dev]\nschema = "dev"\n'
+                    'dbname = "erp"\n\n[targets.dev]\nschema = "dev"\n'
                 ),
                 "sqlbuild_local.toml": '[targets.dev.connections.erp]\nport = "${env:ERP_PORT}"\n',
             },
@@ -1075,6 +1090,18 @@ def test_given_a_load_sqlload_refuses_when_discovering_then_its_file_and_line_ar
                 '(target dev) invalid type: string "${env:ERP_PORT}", expected u16'
             ),
             expected_file="sqlbuild_local.toml",
+        ),
+        SourceConnectionErrorTestCase(
+            description="a Postgres source connection naming its database as database, not dbname",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "demo"\nadapter = "duckdb"\n\n'
+                    '[connections.erp]\nkind = "postgres"\nhost = "db"\nuser = "reader"\n'
+                    'database = "erp"\n'
+                ),
+            },
+            expected_error_fragment="unknown field `database`, expected one of",
+            expected_file="sqlbuild_project.toml",
         ),
         SourceConnectionErrorTestCase(
             description="a target's values for a connection that isn't a source connection",

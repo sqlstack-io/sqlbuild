@@ -15,4 +15,6 @@ pub struct RecallSection {
     pub max_output_bytes: Option<u64>,
     /// Which audit outcomes keep their evidence rows: one of [`AUDIT_EVIDENCE_MODES`](crate::recall::constants::AUDIT_EVIDENCE_MODES).
     pub audit_evidence: Option<String>,
+    /// Whether each command records its run settings, `--vars` values included, so a later command naming its run starts from them.
+    pub record_settings: Option<bool>,
 }

@@ -693,6 +693,7 @@ fn given_a_running_member_when_its_group_snapshot_becomes_unreadable_then_the_gr
                     reason: "cancelled".into(),
                     reason_code: None,
                     exit_code: Some(143),
+                    help: None,
                 }],
             )
             .await;

@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
-use sqlbuild_core::constants::{FINGERPRINT_TABLE_NAME, MIGRATION_TABLE_NAME, STATE_TABLE_NAMES};
+use sqlbuild_core::constants::{
+    FINGERPRINT_TABLE_NAME, MIGRATION_TABLE_NAME, OLD_NAME_VIEW_TABLE_NAME, STATE_TABLE_NAMES,
+};
 
 use crate::consumption::models::{
     ConsumedInput, ConsumptionAppend, ConsumptionRow, NodeKey, RelationKey,
@@ -13,7 +15,8 @@ use crate::observations::constants::{CURSOR_MAX_KIND, SOURCE_COLUMNS_KIND};
 use crate::warehouse_state::_helpers::indexes::folded;
 use crate::warehouse_state::models::{
     DescribedColumns, InvalidObservation, RelationFilter, StateConsumption, StateFingerprint,
-    StateLocation, StateMigration, StateRelation, WarehouseState, WarehouseStateParts,
+    StateLocation, StateMigration, StateOldNameView, StateRelation, WarehouseState,
+    WarehouseStateParts,
 };
 
 fn same(left: &str, right: &str) -> bool {
@@ -33,11 +36,28 @@ fn any_same(wanted: Option<&[String]>, value: &str) -> bool {
     wanted.is_none_or(|wanted| wanted.iter().any(|item| same(value, item)))
 }
 
-/// Whether a listing hides a state table: all but fingerprints, and moves when the facts hold them.
-fn hidden(relation: &StateRelation, has_migrations: bool) -> bool {
-    STATE_TABLE_NAMES.contains(&relation.name.as_str())
-        && relation.name != FINGERPRINT_TABLE_NAME
-        && !(has_migrations && relation.name == MIGRATION_TABLE_NAME)
+/// Whether a listing hides a state table: all but fingerprints and the history the facts hold.
+fn hidden(relation: &StateRelation, parts: &WarehouseStateParts) -> bool {
+    let name: &str = relation.name.as_str();
+    STATE_TABLE_NAMES.contains(&name)
+        && name != FINGERPRINT_TABLE_NAME
+        && !(parts.migrations.is_some() && name == MIGRATION_TABLE_NAME)
+        && !(parts.old_name_views.is_some() && name == OLD_NAME_VIEW_TABLE_NAME)
+}
+
+/// The rows stored in `location`, in source order.
+fn located<'rows, T>(
+    rows: &'rows [T],
+    location: &StateLocation,
+    stored_at: fn(&T) -> &StateLocation,
+) -> Vec<&'rows T> {
+    rows.iter()
+        .filter(|row| {
+            let stored: &StateLocation = stored_at(row);
+            same(&stored.schema, &location.schema)
+                && database_matches(stored.database.as_deref(), location.database.as_deref())
+        })
+        .collect()
 }
 
 /// A stored consumption row as `--changed` reads it; a missing text column reads as empty.
@@ -95,22 +115,22 @@ impl WarehouseState {
         self.parts.has_consumption
     }
 
-    /// The model moves recorded in a state location, in source order; `None` without migration history.
+    /// The model moves recorded in a state location, in source order; `None` without them.
     pub fn migrations(&self, location: &StateLocation) -> Option<Vec<&StateMigration>> {
-        Some(
-            self.parts
-                .migrations
-                .as_ref()?
-                .iter()
-                .filter(|migration| {
-                    same(&migration.location.schema, &location.schema)
-                        && database_matches(
-                            migration.location.database.as_deref(),
-                            location.database.as_deref(),
-                        )
-                })
-                .collect(),
-        )
+        Some(located(
+            self.parts.migrations.as_deref()?,
+            location,
+            |row| &row.location,
+        ))
+    }
+
+    /// The old-name view steps recorded in a state location, in source order; `None` without them.
+    pub fn old_name_views(&self, location: &StateLocation) -> Option<Vec<&StateOldNameView>> {
+        Some(located(
+            self.parts.old_name_views.as_deref()?,
+            location,
+            |row| &row.location,
+        ))
     }
 
     /// The relations `filter` names, in source order; state tables other than fingerprints are hidden.
@@ -135,7 +155,7 @@ impl WarehouseState {
         candidates
             .into_iter()
             .filter(|relation| {
-                !hidden(relation, self.parts.migrations.is_some())
+                !hidden(relation, &self.parts)
                     && filter.database.is_none_or(|database| {
                         database_matches(relation.database.as_deref(), Some(database))
                     })

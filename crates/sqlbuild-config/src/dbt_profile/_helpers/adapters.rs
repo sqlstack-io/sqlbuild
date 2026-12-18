@@ -126,7 +126,7 @@ pub(crate) fn bigquery(output: &Output<'_>) -> Result<NormalizedProfile, DbtProf
             ConnectionSource::Entry(index),
         ));
     }
-    connection.extend(renamed(output, ("location", "location")));
+    connection.extend(copied(output, &["location", "impersonate_service_account"]));
     connection.extend(renamed(output, ("keyfile", "credentials_path")));
     if let Some(method) = &method
         && !BIGQUERY_SUPPORTED_METHODS.contains(&method.as_str())
@@ -190,12 +190,21 @@ pub(crate) fn sqlserver(output: &Output<'_>) -> Result<NormalizedProfile, DbtPro
             "dbt SQL Server authentication mode '{authentication}' is not supported by SQLBuild dbt-profile normalization yet. Supported authentication: sql"
         )));
     }
-    let values: [(&'static str, Option<usize>); 5] = [
+    let values: [(&'static str, Option<usize>); 7] = [
         ("host", output.first_value(&["server", "host"])),
         ("port", output.first_value(&["port"])),
         ("user", output.first_value(&["UID", "user", "username"])),
         ("password", output.first_value(&["PWD", "password", "pass"])),
         ("database", output.first_value(&["database"])),
+        ("encrypt", output.first_value(&["encrypt"])),
+        (
+            "trust_server_certificate",
+            output.first_value(&[
+                "trust_cert",
+                "TrustServerCertificate",
+                "trust_server_certificate",
+            ]),
+        ),
     ];
     let mut connection: Vec<(ConnectionKey, ConnectionSource)> = Vec::new();
     for (key, index) in values {

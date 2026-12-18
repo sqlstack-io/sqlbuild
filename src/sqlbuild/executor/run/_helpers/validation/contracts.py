@@ -16,6 +16,7 @@ from sqlbuild.adapter.contract.main.column_name_key import column_name_key
 from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
 from sqlbuild.adapter.contract.models import ColumnInfo
 from sqlbuild.adapter.contract.types import TypeDialect
+from sqlbuild.adapter.type_system.main.stored_declared_type import stored_declared_type
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.run.constants import (
@@ -63,6 +64,25 @@ def declared_order_sql(
         f"SELECT {projection} FROM (\n{body}\n) AS "
         f"{adapter.render_identifier(DECLARED_ORDER_ALIAS)}"
     )
+
+
+def stored_declared_names(*, adapter: BaseAdapter, entry: ModelPlanEntry) -> dict[str, str]:
+    """Each declared column's name key, and the name the warehouse stores that column under."""
+
+    declared: dict[str, str] = {
+        column_name_key(column.name): _stored_name(adapter=adapter, name=column.name)
+        for column in entry.contract_columns
+    }
+    if entry.contract_enforced and not entry.contract_dynamic_columns:
+        return declared
+    inferred_names_resolved: bool = adapter.sql_analysis_dialect_name != TypeDialect.SNOWFLAKE
+    inferred: tuple[str, ...] = tuple(
+        name if inferred_names_resolved else _stored_name(adapter=adapter, name=name)
+        for name in entry.expected_output_columns or ()
+    )
+    return declared | {
+        column_name_key(name): name for name in inferred if column_name_key(name) in declared
+    }
 
 
 def _inferred_stored_names(
@@ -129,6 +149,7 @@ def validate_runtime_contract(
     dialect: TypeDialect | str | None = None,
     declared_dialect: str | None = None,
     check_types: bool = True,
+    bare_text_type: str | None = None,
 ) -> None:
     """Validate actual columns against an enforced contract; types match in either dialect."""
 
@@ -199,6 +220,8 @@ def validate_runtime_contract(
             declared=declared_column.type,
             listed=actual_column.type,
             dialects=dialects,
+        ) or declared_column.type != stored_declared_type(
+            declared=declared_column.type, bare_text_type=bare_text_type, stored=actual_column.type
         ):
             continue
         mismatches.append(

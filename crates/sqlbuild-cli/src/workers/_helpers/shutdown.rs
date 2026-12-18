@@ -128,6 +128,7 @@ impl ClaimedWorker {
                             RunReasonCode::WorkerLost
                         }),
                         exit_code: self.exit.and_then(WorkerExit::code),
+                        help: None,
                     },
                 ),
             )

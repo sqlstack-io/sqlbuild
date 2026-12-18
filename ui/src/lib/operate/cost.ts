@@ -26,7 +26,9 @@ export function runCostOf(rows: RunCostRow[]): RunCostBreakdown {
 	const warehouses = new Map<string, RunCostBreakdown['warehouses'][number]>();
 	for (const r of parts) {
 		const nodeKey = r.nodeKey ?? r.resourceName;
-		const resource = resources.get(nodeKey) ?? { nodeKey, credits: 0, usd: 0, priceSource: null, seconds: 0, queryCount: 0, bytesScanned: 0, warehouses: [] };
+		// Per server run: two jobs of a group run that build the same node each keep their own cost of it.
+		const key = `${r.runId ?? ''} ${nodeKey}`;
+		const resource = resources.get(key) ?? { runId: r.runId, nodeKey, credits: 0, usd: 0, priceSource: null, seconds: 0, queryCount: 0, bytesScanned: 0, warehouses: [] };
 		resource.credits += r.credits;
 		resource.usd = sumUsd(resource.usd, r.usd);
 		resource.priceSource = combinedSource([resource.priceSource, r.priceSource]);
@@ -34,7 +36,7 @@ export function runCostOf(rows: RunCostRow[]): RunCostBreakdown {
 		resource.queryCount += r.queryCount;
 		resource.bytesScanned += r.bytesScanned;
 		if (r.warehouseName && !resource.warehouses.includes(r.warehouseName)) resource.warehouses.push(r.warehouseName);
-		resources.set(nodeKey, resource);
+		resources.set(key, resource);
 		const warehouseKey = `${r.warehouseName}|${r.warehouseSize}`;
 		const warehouse = warehouses.get(warehouseKey) ?? { name: r.warehouseName, size: r.warehouseSize, credits: 0, usd: 0, priceSource: null, seconds: 0, queryCount: 0 };
 		warehouse.credits += r.credits;
@@ -56,6 +58,15 @@ export function runCostOf(rows: RunCostRow[]): RunCostBreakdown {
 		statementsObserved: runs.reduce((total, r) => total + r.statementsObserved, 0),
 		resources: [...resources.values()].sort(byCost),
 		warehouses: [...warehouses.values()].sort(byCost)
+	};
+}
+
+/** What some of a run's resources cost together, such as those a narrowing shows; dollars only when each has them. */
+export function costOf(resources: readonly RunCostBreakdown['resources'][number][]): { credits: number; usd: number | null; priceSource: PriceSource | null } {
+	return {
+		credits: resources.reduce((total, r) => total + r.credits, 0),
+		usd: resources.length === 0 ? 0 : resources.map((r) => r.usd).reduce(sumUsd),
+		priceSource: combinedSource(resources.map((r) => r.priceSource))
 	};
 }
 

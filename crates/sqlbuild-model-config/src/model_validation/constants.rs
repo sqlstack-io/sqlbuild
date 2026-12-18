@@ -77,6 +77,10 @@ pub const CURSOR_TYPES: [&str; 2] = ["timestamp", "integer"];
 pub const TIMESTAMP_CURSOR: &str = "timestamp";
 /// The integer cursor type.
 pub const INTEGER_CURSOR: &str = "integer";
+/// Fixed-width calendar dates and timestamps whose text order matches time order.
+pub const DATE_FORMATS: [&str; 3] = ["%Y-%m-%d", "%Y%m%d", "%Y/%m/%d"];
+pub const TIMESTAMP_FORMATS: [&str; 3] = ["%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y%m%d%H%M%S"];
+pub const CALENDAR_GRAINS: [&str; 3] = ["day", "month", "year"];
 /// `CursorGrain` values with their `GRAIN_BATCH_SIZE` durations.
 pub const CURSOR_GRAIN_BATCH_SIZES: [(&str, &str); 6] = [
     ("second", "1s"),
@@ -317,12 +321,17 @@ pub const BIGQUERY_LAYOUT_BLOCK: &str = "bigquery";
 pub const SNOWFLAKE_LAYOUT_BLOCK: &str = "snowflake";
 /// The MODEL header block of a Databricks table's layout.
 pub const DATABRICKS_LAYOUT_BLOCK: &str = "databricks";
-/// Table layout blocks, each named after the SQL dialect whose targets apply it.
-pub const LAYOUT_BLOCK_KEYS: [&str; 4] = [
+/// The MODEL header block of a SQL Server table's layout.
+pub const SQLSERVER_LAYOUT_BLOCK: &str = "sqlserver";
+/// SQL Server's SQL dialect, whose targets apply the `sqlserver` block.
+pub const SQLSERVER_DIALECT: &str = "tsql";
+/// Table layout blocks, each named after the warehouse whose targets apply it.
+pub const LAYOUT_BLOCK_KEYS: [&str; 5] = [
     BIGQUERY_LAYOUT_BLOCK,
     CLICKHOUSE_LAYOUT_BLOCK,
     DATABRICKS_LAYOUT_BLOCK,
     SNOWFLAKE_LAYOUT_BLOCK,
+    SQLSERVER_LAYOUT_BLOCK,
 ];
 /// The table engine field.
 pub const ENGINE_KEY: &str = "engine";
@@ -340,6 +349,12 @@ pub const CLUSTER_BY_KEY: &str = "cluster_by";
 pub const OPTIONS_KEY: &str = "options";
 /// The Databricks table properties field.
 pub const TABLE_PROPERTIES_KEY: &str = "table_properties";
+/// The SQL Server table index field.
+pub const INDEX_KEY: &str = "index";
+/// The fields of a `sqlserver (...)` block.
+pub const SQLSERVER_LAYOUT_FIELDS: [&str; 1] = [INDEX_KEY];
+/// The named SQL Server table indexes; a list of columns names a clustered rowstore index instead.
+pub const SQLSERVER_INDEX_KINDS: [&str; 2] = ["clustered_columnstore", "heap"];
 /// The fields of a `clickhouse (...)` block.
 pub const CLICKHOUSE_LAYOUT_FIELDS: [&str; 5] = [
     ENGINE_KEY,

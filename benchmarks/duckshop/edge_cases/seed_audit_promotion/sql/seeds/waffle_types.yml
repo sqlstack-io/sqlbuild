@@ -1,0 +1,15 @@
+seeds:
+  - name: waffle_types
+    description: Waffle types and their prices.
+    columns:
+      - name: waffle_type_id
+        type: INTEGER
+        audits:
+          - not_null
+          - unique
+      - name: price_cents
+        type: INTEGER
+    audits:
+      - expression_is_true:
+          expression: "price_cents >= 0"
+          severity: error

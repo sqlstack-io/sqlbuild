@@ -63,6 +63,26 @@ CLI: ResolvedCrate = ResolvedCrate(package="sqlbuild-cli v0.1.0", side="target")
                 ResolvedCrate(package="libc v0.2.189", side="target"): frozenset({"std"}),
             },
         ),
+        ParseTreeTestCase(
+            description="a crate Cargo already printed keeps its features and side where it repeats",
+            output=(
+                "sqlbuild-cli v0.1.0 (/work/crates/sqlbuild-cli)|\n"
+                "├── regex v1.12.2|default,std\n"
+                "│   └── memchr v2.8.3|alloc,std\n"
+                "├── serde_derive v1.0.229 (proc-macro)|default\n"
+                "│   └── memchr v2.8.3|std\n"
+                "└── aho-corasick v1.1.4|std\n"
+                "    └── memchr v2.8.3|alloc,std (*)\n"
+            ),
+            expected_crates={
+                CLI: frozenset({""}),
+                ResolvedCrate(package="regex v1.12.2", side="target"): frozenset({"default,std"}),
+                ResolvedCrate(package="memchr v2.8.3", side="target"): frozenset({"alloc,std"}),
+                ResolvedCrate(package="serde_derive v1.0.229", side="host"): frozenset({"default"}),
+                ResolvedCrate(package="memchr v2.8.3", side="host"): frozenset({"std"}),
+                ResolvedCrate(package="aho-corasick v1.1.4", side="target"): frozenset({"std"}),
+            },
+        ),
     ],
     ids=lambda case: case.description,
 )

@@ -1,0 +1,3 @@
+name = "payment_totals_job"
+description = "Total the loaded payments."
+select = "payment_totals"

@@ -17,6 +17,7 @@ import {
 	memberGraph,
 	memberLinks,
 	memberNodeId,
+	notWaitedLinks,
 	waitLinks,
 	memberReach,
 	needsBuilding,
@@ -88,6 +89,38 @@ describe('published wait reasons', () => {
 		const derived = waitLinks(members, info, catalog);
 		expect(derived).toEqual(links);
 		expect(derived.get(pairKey('customers', 'orders'))?.length).toBeGreaterThan(0);
+	});
+});
+
+describe('upstreams a member does not wait for', () => {
+	it("keeps the server's reasons for an excluded upstream apart from those for the jobs it waits for", () => {
+		const ratings: JobGroupMember = {
+			jobKey: 'ratings',
+			stage: 1,
+			upstream: [{ jobKey: 'orders', source: 'lineage' }],
+			notWaitedFor: ['monitoring'],
+			reasons: [
+				{ upstreamJob: 'orders', fromNode: 'model:orders', toNode: 'model:ratings' },
+				{ upstreamJob: 'monitoring', fromNode: 'model:alerts', toNode: 'model:ratings' }
+			]
+		};
+		expect([...notWaitedLinks([ratings])]).toEqual([[pairKey('monitoring', 'ratings'), [{ from: 'model:alerts', to: 'model:ratings' }]]]);
+	});
+
+	it('draws one dashed edge per pair of drawn ends, and none where a real wait joins the same ends', () => {
+		const reason = (up: string) => ({ upstreamJob: up, fromNode: `model:${up}`, toNode: 'model:x' });
+		const grouped: JobGroupMember[] = [
+			{ jobKey: 'up_a', stage: 0, upstream: [], reasons: [] },
+			{ jobKey: 'up_b', stage: 0, upstream: [], reasons: [] },
+			{ jobKey: 'c', stage: 1, upstream: [{ jobKey: 'up_a', source: 'lineage' }], notWaitedFor: ['up_b'], reasons: [reason('up_a'), reason('up_b')] },
+			{ jobKey: 'd', stage: 1, upstream: [], notWaitedFor: ['up_a', 'up_b'], reasons: [reason('up_a'), reason('up_b')] }
+		];
+		const tree = memberFolderTree(grouped.map((m) => m.jobKey), (k) => (k.startsWith('up_') ? 'jobs/up' : `jobs/${k}`));
+		const { edges } = memberGraph(grouped, new Map(), { folders: { tree, open: new Set() } });
+		expect(edges.map((e) => [e.id.split(':')[0], e.target, (e.data as MemberEdgeData).pairs?.map((p) => p.from)])).toEqual([
+			['wait', memberNodeId('c'), ['up_a']],
+			['nowait', memberNodeId('d'), ['up_a', 'up_b']]
+		]);
 	});
 });
 

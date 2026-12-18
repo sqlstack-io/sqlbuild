@@ -111,6 +111,7 @@ fn given_a_runs_check_results_when_a_person_reads_them_then_counts_say_what_they
                     setup_budget: Duration::from_secs(2),
                     maintenance: false,
                     defer_context: false,
+                    heartbeats_after_context: false,
                     maintenance_owner: "test-worker".into(),
                     audit_evidence: AuditEvidence::Error,
                 });

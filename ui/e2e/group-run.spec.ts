@@ -198,6 +198,9 @@ test("Rerun on a group run under way retries the failed job inside it, and says 
 	// Fixed words: no job named, so the menu reads the same for one failed job or forty.
 	await expect(page.getByRole('menu')).not.toContainText('stage_orders');
 	await expect(page.getByRole('menuitem', { name: /^Rerun failed job\b/ })).toContainText('3 nodes');
+	// The version the job ran on and the one its retry takes, here the same.
+	await expect(page.getByTestId('retry-version')).toHaveText('Current: v1, the newest version.');
+	await page.screenshot({ path: test.info().outputPath('retry-menu.png') });
 	await nodes.click();
 
 	await expect.poll(() => fake.writes.filter((w) => w.path === '/runs/retry-member').map((w) => w.body)).toEqual([
@@ -250,8 +253,11 @@ test("Rerun on a group run under way retries the failed job inside it, and says 
 	await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test("a retry next to start shows under Next, marked and placed, a job held by a full pool says so, a job waiting on upstream jobs folds away last, and the header and the log say so", async ({ page }) => {
+/** A retry next to start shows under Next, marked and placed, a job held by a full pool says so, a job waiting on upstream jobs folds away last, and the header and the log say so, with the run queued two minutes before `now`: the time alone on that day, with its date once midnight has passed. */
+async function retryNextToStart(page: Page, now: string, queued: string) {
 	const { fake, run } = server(['load_orders', 'stage_orders', 'publish_orders', 'report_orders'], 2);
+	fake.clock = () => Date.parse(now);
+	await page.clock.setFixedTime(now);
 	const [running, failing, waiting, ready] = run.members;
 	fake.advance(running);
 	const [broken, held] = Object.keys(failing.nodes);
@@ -274,10 +280,10 @@ test("a retry next to start shows under Next, marked and placed, a job held by a
 	await expect(tree.locator('[data-row="fold:upstream"]')).toHaveAttribute('aria-expanded', 'false');
 	const retry = tree.locator('.line.job').filter({ has: page.getByRole('button', { name: 'stage_orders', exact: true }) });
 	await expect(retry.getByTestId('retry-mark')).toHaveText('retry');
-	await expect(retry).toContainText(/retry · 1 failed node · #3 · queued \d\d:\d\d/);
+	await expect(retry).toContainText(`retry · 1 failed node · #3 · queued ${queued} · `);
 	// The scheduler's reason, linked to the run holding the pool; a slot wait only because the server says so.
 	const pooled = tree.locator('.line.job').filter({ has: page.getByRole('button', { name: 'report_orders', exact: true }) }).locator('.note');
-	await expect(pooled).toHaveText(new RegExp(`^warehouse pool full · run ${running.id.slice(0, 8)} · #2 · queued \\d\\d:\\d\\d · `));
+	await expect(pooled).toHaveText(new RegExp(`^warehouse pool full · run ${running.id.slice(0, 8)} · #2 · queued ${queued} · `));
 	await expect(pooled.getByRole('link')).toHaveAttribute('href', `/runs/${running.id}`);
 	// The running figure's hover says how many workers the run's jobs hold.
 	await expect(page.getByTestId('job-count').filter({ hasText: 'running' })).toHaveAttribute('title', /\nWorkers in use now: 1$/);
@@ -299,6 +305,12 @@ test("a retry next to start shows under Next, marked and placed, a job held by a
 	fake.notify(`run:${again.id}`);
 	await expect(attempt).toHaveText('attempt 1/2 → attempt 2');
 	await expect(attempt.getByRole('link', { name: 'attempt 2' })).toHaveAttribute('href', new RegExp(`/runs/${again.id}$`));
+}
+
+test.describe('on a fixed UTC clock', () => {
+	test.use({ timezoneId: 'UTC' });
+	test("a retry next to start shows under Next, marked and placed, a job held by a full pool says so, a job waiting on upstream jobs folds away last, and the header and the log say so, queued the same day", ({ page }) => retryNextToStart(page, '2026-12-15T12:00:00Z', '11:58'));
+	test("a retry next to start shows under Next, marked and placed, a job held by a full pool says so, a job waiting on upstream jobs folds away last, and the header and the log say so, queued before midnight", ({ page }) => retryNextToStart(page, '2026-12-15T00:01:00Z', '2026-12-14 23:59'));
 });
 
 test('a group run whose cancel was requested offers no Rerun, and its Cancel says the cancel is already requested', async ({ page }) => {
@@ -375,6 +387,30 @@ test("a person without run.cancel sees a job's cancel under way but can't cancel
 	await tree.getByRole('button', { name: 'stage_orders', exact: true }).click();
 	await expect(detail.getByTestId('job-cancel')).toHaveText('Cancelling…');
 	await expect(detail.getByRole('button', { name: 'Force cancel' })).toHaveCount(0);
+});
+
+test("a node's rerun in a group run with no job of its own, which an ad-hoc build started, needs run.adhoc, not job.run", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders'], 3);
+	run.jobKey = null;
+	run.failed = true;
+	for (const member of run.members) {
+		const [first, broken, last] = Object.keys(member.nodes);
+		Object.assign(member.nodes, { [first]: 'success', [broken]: 'failed', [last]: 'success' });
+		member.failed = true;
+	}
+	// Its rerun launches a new ad-hoc build, so a person allowed those but not to run jobs may rerun it.
+	fake.actions = fake.actions.filter((a) => a !== 'job.run');
+	const [member] = run.members;
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const tree = page.getByTestId('run-tree');
+	await tree.getByRole('button', { name: `Open ${member.jobKey}`, exact: true }).click({ timeout: 20_000 });
+	await tree.locator(`[data-row="n:${member.id}:${Object.keys(member.nodes)[1]}"]`).click({ button: 'right' });
+	const choice = page.getByTestId('node-menu').locator('[data-testid^="node-menu-"]').first();
+	await expect(choice).toBeVisible();
+	await expect(choice).not.toHaveAttribute('data-disabled');
+	await choice.click();
+	await expect(page.getByRole('dialog', { name: 'Rerun 1 node?' })).toContainText('starts a new ad-hoc build');
 });
 
 test("Rerun replaces a failed job's automatic retry that is still waiting out its delay", async ({ page }) => {
@@ -1121,6 +1157,216 @@ test("a job figure narrows the graph and the log to its jobs, as it narrows the 
 	await expect(boxes).toHaveCount(1);
 });
 
+test("a job figure keeps its own jobs' nodes when another job builds the same node keys", async ({ page }) => {
+	// Without a count every job builds the same five models.
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	const [bad, good] = run.members;
+	for (const k of Object.keys(bad.nodes)) bad.nodes[k] = 'success';
+	bad.nodes['model:orders'] = 'failed';
+	bad.failed = true;
+	for (const k of Object.keys(good.nodes)) good.nodes[k] = 'success';
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
+	const rows = page.locator('.log tbody tr');
+	await expect(page.locator('.svelte-flow__node-member')).toHaveCount(2, { timeout: 20_000 });
+	await expect(rows.filter({ hasText: 'stage_orders' }).first()).toBeVisible();
+
+	await page.getByTestId('run-summary').getByTestId('job-count').filter({ hasText: 'failed' }).click();
+	const boxes = page.locator('.svelte-flow__node-memberBox');
+	await expect(boxes).toHaveCount(1);
+	await expect(boxes).toContainText('load_orders');
+	await expect(page.locator('.svelte-flow__node-member')).toHaveCount(0);
+	await expect(rows.filter({ hasText: 'load_orders' }).first()).toBeVisible();
+	await expect(rows.filter({ hasText: 'stage_orders' })).toHaveCount(0);
+	await expect(page.getByText(/^Filtered to/)).toContainText('the 5 nodes in the tree');
+});
+
+test('a job figure that picks only jobs with no nodes says so, and the log shows those jobs', async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders'], 3);
+	const [running, waiting] = run.members;
+	running.nodes['model:load_orders_0'] = 'running';
+	Object.assign(waiting, { queued: true, nodes: {}, waits: [{ kind: 'upstream_job', run_id: running.id, job_key: 'load_orders' }] });
+	queuedLines(fake, run);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tablist', { name: 'View' }).getByRole('tab', { name: 'Graph' }).click({ timeout: 20_000 });
+
+	await page.getByTestId('run-summary').getByTestId('job-count').filter({ hasText: 'waiting on upstream' }).click();
+	await expect(page.getByTestId('run-tree').getByRole('treeitem', { name: /stage_orders/ }).first()).toBeVisible();
+	await expect(page.getByTestId('graph-nothing')).toHaveText('1 job waiting on upstream: no nodes yet.');
+	await expect(page.getByText(/^Filtered to/)).toContainText('1 job waiting on upstream');
+	const rows = page.locator('.log tbody tr');
+	await expect(rows.filter({ hasText: 'stage_orders' }).first()).toBeVisible();
+	await expect(rows.filter({ hasText: 'load_orders' })).toHaveCount(0);
+});
+
+/** One run cost row as the server lists it: the build's own run ID, and the job run that spent it. */
+function costRow(jobRun: string | null, build: string, resource: string, credits: number) {
+	const [type, name] = resource.split(':');
+	return {
+		state_database: null, state_schema: 'sqb_state', observation_id: `${build}/${resource}`, run_id: build, orchestration_run_id: jobRun, attempt: 1,
+		resource_type: type, resource_name: name, warehouse_name: 'TRANSFORM_WH', warehouse_size: 'X-Small', warehouse_type: 'STANDARD', cluster_number: 1,
+		query_count: 2, attributed_seconds: String(credits * 10), bytes_scanned: 1000, estimated_credits: String(credits), estimated_usd: String(credits * 3),
+		usd_per_credit: '3', usd_per_credit_source: 'config', status: 'complete', statements_expected: 2, statements_observed: 2, limitations: '', target_name: 'dev',
+		run_started_at: '2026-12-13T10:00:00Z', run_completed_at: '2026-12-13T10:05:00Z', observed_at: '2026-12-13T11:00:00Z'
+	};
+}
+
+test("a group run's Cost tab keeps each job's cost of a node two jobs build, narrowed and not", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	const [load, stage] = run.members;
+	for (const k of Object.keys(load.nodes)) load.nodes[k] = 'success';
+	load.nodes['model:orders'] = 'failed';
+	load.failed = true;
+	for (const k of Object.keys(stage.nodes)) stage.nodes[k] = 'success';
+	// Both jobs build orders and customers, at different costs: load_orders $10.50 in all, stage_orders $9.00.
+	fake.runCost[run.id] = [
+		costRow(load.id, 'build-load', '_total:dev', 3.5),
+		costRow(load.id, 'build-load', 'model:orders', 3),
+		costRow(load.id, 'build-load', 'model:customers', 0.5),
+		costRow(stage.id, 'build-stage', '_total:dev', 3),
+		costRow(stage.id, 'build-stage', 'model:orders', 1),
+		costRow(stage.id, 'build-stage', 'model:customers', 2)
+	];
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const tab = page.getByRole('tab', { name: /^Cost/ });
+	await tab.click({ timeout: 20_000 });
+	const cost = page.getByTestId('run-cost');
+	const total = cost.locator('.total strong');
+	const subtotal = cost.getByTestId('cost-subtotal');
+	const rows = cost.locator('table').first().locator('tbody tr');
+	const shown = () => rows.evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll('td')].slice(0, 2).map((td) => td.textContent!.replace(/\s+/g, ' ').trim()).join(' | ')));
+	const all = ['model:orders load_orders | $9.00', 'model:customers stage_orders | $6.00', 'model:orders stage_orders | $3.00', 'model:customers load_orders | $1.50'];
+
+	await expect(total).toHaveText('$19.50');
+	await expect.poll(shown).toEqual(all);
+	await expect(subtotal).toHaveCount(0);
+
+	// The failed job's figure: only its own cost of each node, beside the run's total.
+	const failed = page.getByTestId('run-summary').getByTestId('job-count').filter({ hasText: 'failed' });
+	await failed.click();
+	await expect.poll(shown).toEqual(['model:orders load_orders | $9.00', 'model:customers load_orders | $1.50']);
+	await expect(subtotal).toHaveText('$10.50 for the nodes shown');
+	await expect(total).toHaveText('$19.50');
+	await expect(tab).toContainText('2');
+
+	// Show all clears it.
+	await page.getByRole('button', { name: 'Show all' }).click();
+	await expect.poll(shown).toEqual(all);
+	await expect(subtotal).toHaveCount(0);
+	await failed.click();
+
+	// The other job, found by name.
+	const find = page.getByPlaceholder('Find a job, folder or node');
+	await find.fill('stage_orders');
+	await expect.poll(shown).toEqual(['model:customers stage_orders | $6.00', 'model:orders stage_orders | $3.00']);
+	await expect(subtotal).toHaveText('$9.00 for the nodes shown');
+
+	// One node both jobs build: each job's cost of it.
+	await find.fill('customers');
+	await expect.poll(shown).toEqual(['model:customers stage_orders | $6.00', 'model:customers load_orders | $1.50']);
+	await expect(subtotal).toHaveText('$7.50 for the nodes shown');
+
+	// A node opened from its row follows that job's alone; clearing it shows every job again.
+	await find.fill('');
+	await expect.poll(shown).toEqual(all);
+	await rows.filter({ hasText: 'stage_orders' }).getByRole('button', { name: 'model:orders' }).click();
+	await expect.poll(shown).toEqual(['model:orders stage_orders | $3.00']);
+	await expect(subtotal).toHaveText('$3.00 for the nodes shown');
+	await page.getByRole('button', { name: 'Show all' }).click();
+	await expect.poll(shown).toEqual(all);
+	await expect(subtotal).toHaveCount(0);
+	await expect(total).toHaveText('$19.50');
+	// A node's panel shows its own job run's cost of it, as it shows that run's statements and checks.
+	await page.goto(`/runs/${run.id}?node=model:customers`);
+	const panel = page.getByTestId('node-drawer');
+	await expect(panel.getByRole('link', { name: /^load_orders/ })).toBeVisible({ timeout: 20_000 });
+	await expect(panel.locator('div:has(> span:text-is("Cost")) > b')).toHaveText('$1.50');
+});
+
+test("a group run's cost rows outside its job runs are named so and count in its total only", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	const [load, stage] = run.members;
+	for (const m of [load, stage]) for (const k of Object.keys(m.nodes)) m.nodes[k] = 'success';
+	load.nodes['model:orders'] = 'failed';
+	load.failed = true;
+	// A member with no job key, whose node opens alone, by its key across every job run.
+	const loose: FakeMemberRun = { id: `${stage.id.slice(0, -3)}999`, jobKey: '', cursor: 1, nodes: { 'model:orders': 'success' }, waits: [] };
+	run.members.push(loose);
+	// One row per owner of model:orders: job runs of the group, the group run itself (not one of its jobs), and none.
+	fake.runCost[run.id] = [
+		costRow(loose.id, 'build-keyless', '_total:dev', 0.5),
+		costRow(loose.id, 'build-keyless', 'model:orders', 0.5),
+		costRow(load.id, 'build-load', '_total:dev', 3),
+		costRow(load.id, 'build-load', 'model:orders', 3),
+		costRow(run.id, 'build-group', '_total:dev', 1),
+		costRow(run.id, 'build-group', 'model:orders', 1),
+		costRow(null, 'build-loose', '_total:dev', 2),
+		costRow(null, 'build-loose', 'model:orders', 2)
+	];
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tab', { name: /^Cost/ }).click({ timeout: 20_000 });
+	const cost = page.getByTestId('run-cost');
+	const rows = cost.locator('table').first().locator('tbody tr');
+	await expect(rows).toHaveText([/model:orders\s*load_orders\s*\$9\.00/, /model:orders\s*No job run\s*\$6\.00/, /model:orders\s*Unmatched job run\s*\$3\.00/, /^\s*model:orders\s*\$1\.50/]);
+	await expect(rows.nth(1).getByRole('button')).toHaveCount(0);
+	await expect(rows.nth(2).getByRole('button')).toHaveCount(0);
+	await expect(cost.getByTestId('cost-unowned')).toHaveText("1 row names no job run and 1 row names a job run that isn't one of this group's jobs, so they count in the run's total only.");
+	const total = cost.locator('.total strong');
+	await expect(total).toHaveText('$19.50');
+
+	// Narrowed by the failed job, or to its node of model:orders, neither unowned row counts.
+	await page.getByTestId('run-summary').getByTestId('job-count').filter({ hasText: 'failed' }).click();
+	await expect(rows).toHaveText([/model:orders\s*load_orders\s*\$9\.00/]);
+	await expect(cost.getByTestId('cost-subtotal')).toHaveText('$9.00 for the nodes shown');
+	await page.getByRole('button', { name: 'Show all' }).click();
+	await rows.first().getByRole('button', { name: 'model:orders' }).click();
+	await expect(rows).toHaveText([/model:orders\s*load_orders\s*\$9\.00/]);
+	await expect(cost.getByTestId('cost-subtotal')).toHaveText('$9.00 for the nodes shown');
+	// The keyless member's node, opened alone, keeps every member's cost of it and neither unowned row.
+	await page.getByRole('button', { name: 'Show all' }).click();
+	await rows.last().getByRole('button', { name: 'model:orders' }).click();
+	await expect(rows).toHaveText([/load_orders\s*\$9\.00/, /^\s*model:orders\s*\$1\.50/]);
+	await expect(cost.getByTestId('cost-subtotal')).toHaveText('$10.50 for the nodes shown');
+	await expect(total).toHaveText('$19.50');
+});
+
+test("a retried job's cost rows name each attempt, and its narrowing counts both", async ({ page }) => {
+	const { fake, run } = server(['load_orders', 'stage_orders']);
+	const [load, stage] = run.members;
+	for (const m of [load, stage]) for (const k of Object.keys(m.nodes)) m.nodes[k] = 'success';
+	load.nodes['model:orders'] = 'failed';
+	load.failed = true;
+	const again: FakeMemberRun = { id: `${load.id.slice(0, -3)}999`, jobKey: 'load_orders', cursor: 2, nodes: { ...load.nodes, 'model:orders': 'success' }, retry: { of: load.id, attempt: 2 }, waits: [] };
+	run.members.push(again);
+	fake.runCost[run.id] = [
+		costRow(load.id, 'build-load', '_total:dev', 3),
+		costRow(load.id, 'build-load', 'model:orders', 3),
+		costRow(again.id, 'build-again', '_total:dev', 2),
+		costRow(again.id, 'build-again', 'model:orders', 2),
+		costRow(stage.id, 'build-stage', '_total:dev', 1),
+		costRow(stage.id, 'build-stage', 'model:orders', 1)
+	];
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('tab', { name: /^Cost/ }).click({ timeout: 20_000 });
+	const cost = page.getByTestId('run-cost');
+	const rows = cost.locator('table').first().locator('tbody tr');
+	await expect(rows).toHaveText([
+		/model:orders\s*load_orders · attempt 1\/2\s*\$9\.00/,
+		/model:orders\s*load_orders · attempt 2\/2\s*\$6\.00/,
+		/model:orders\s*stage_orders\s*\$3\.00/
+	]);
+	await expect(cost.getByTestId('cost-unowned')).toHaveCount(0);
+	await expect(cost.locator('.total strong')).toHaveText('$18.00');
+	await page.getByPlaceholder('Find a job, folder or node').fill('load_orders');
+	await expect(rows).toHaveText([/attempt 1\/2\s*\$9\.00/, /attempt 2\/2\s*\$6\.00/]);
+	await expect(cost.getByTestId('cost-subtotal')).toHaveText('$15.00 for the nodes shown');
+});
+
 test('Show all holds while nodes move under the same narrowing, until the reader narrows again', async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders'], 60);
 	const busy = run.members[1];
@@ -1631,4 +1877,49 @@ test('a group run names the jobs a failure held back, says on each row what held
 	const chain = page.getByTestId('job-detail').getByTestId('job-error').getByRole('listitem');
 	await expect(chain).toHaveText([/^job_00\s*·\s*job_00_10 failed \(\+1\)\s*$/, new RegExp(`^${job}_0,\\s*${job}_1\\s*\\+148\\s*skipped$`), '150 nodes in this job skipped · 0 ran']);
 	await page.screenshot({ path: test.info().outputPath('held-back-panel.png') });
+});
+
+// A retry says which jobs it lets go on, only when that is certain. The server files a held-back job under one failure
+// though it may wait on another, so with a second failed job a retry of one names nothing that might still wait.
+test('a retry names the jobs it lets go on, and none while another failure may still hold them', async ({ page }) => {
+	const job = (key: string, waitsFor: string[] = []) => ({ key, kind: 'job' as const, concurrency: null, limit: 4, waitsFor });
+	const setup = (customersFailed: boolean) => {
+		// orders_mart also waits on load_customers only where that failed too.
+		const jobs = [job('load_orders'), job('load_customers'), job('stage_orders', ['load_orders']), job('orders_mart', customersFailed ? ['stage_orders', 'load_customers'] : ['stage_orders'])];
+		const fake = new FakeControl({ shop: { jobs: [...jobs, { key: GROUP, kind: 'job_group', concurrency: null, limit: 4 }] } });
+		const run = fake.startGroupRun(GROUP, 2);
+		const [orders, customers, stage, mart] = run.members;
+		// load_orders built nothing before it failed, so it can be retried on its own.
+		for (const k of Object.keys(orders.nodes)) orders.nodes[k] = 'not_run';
+		orders.failed = true;
+		if (customersFailed) {
+			for (const k of Object.keys(customers.nodes)) customers.nodes[k] = 'failed';
+			customers.failed = true;
+		} else for (const k of Object.keys(customers.nodes)) customers.nodes[k] = 'success';
+		stage.blockedBy = 'load_orders';
+		mart.blockedBy = customersFailed ? ['load_orders', 'load_customers'] : 'load_orders';
+		for (const m of [stage, mart]) for (const k of Object.keys(m.nodes)) m.nodes[k] = 'skipped';
+		return { fake, run };
+	};
+	const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog')).last();
+	const open = async (customersFailed: boolean) => {
+		const { fake, run } = setup(customersFailed);
+		await fake.install(page);
+		await page.goto(`/runs/${run.id}`);
+		await page.getByTestId('run-tree').getByRole('button', { name: 'load_orders', exact: true }).click({ timeout: 20_000 });
+		await page.getByTestId('job-rerun').click();
+		await page.getByTestId('node-menu-retry-unfinished').click();
+		await expect(dialog).toContainText('Retry load_orders?');
+	};
+
+	await open(false);
+	await expect(dialog).toContainText('If it succeeds, stage_orders and orders_mart resume.');
+	await page.keyboard.press('Escape');
+	await expect(page.getByTestId('job-detail').getByTestId('job-retry-resumes')).toHaveText('If it succeeds, stage_orders and orders_mart resume.');
+
+	await open(true);
+	await expect(dialog).not.toContainText('resume');
+	await page.keyboard.press('Escape');
+	await expect(page.getByTestId('job-detail').getByTestId('job-retry')).toBeVisible();
+	await expect(page.getByTestId('job-detail').getByTestId('job-retry-resumes')).toHaveCount(0);
 });

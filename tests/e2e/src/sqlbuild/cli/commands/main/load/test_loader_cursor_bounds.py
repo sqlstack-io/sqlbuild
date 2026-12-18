@@ -12,12 +12,16 @@ import pytest
 from tests.e2e.src.sqlbuild.cli.commands.main.load._test_types import (
     IntermediateLoaderCursorBoundsE2ETestCase,
     LoaderCursorBoundsE2ETestCase,
+    RerunLoadE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.load.helpers import (
+    FAIL_MARKER_FILE,
     LOADER_CALLS_FILE,
     build_cursor_bounds_project_files,
     build_intermediate_cursor_bounds_project_files,
+    build_rerun_load_project_files,
     declared_cursor_columns,
+    latest_recalled_run_id,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     prepare_inline_project,
@@ -28,6 +32,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
 _DAYS: str = "[datetime.date(2026, 1, day) for day in range(1, 7)]"
 _MIDNIGHTS: str = "[datetime.datetime(2026, 1, day) for day in range(1, 7)]"
 _FULL_CALL: str = "None None"
+_FAILED_CALL: str = "2 5 b7"
 
 
 _DAY_KEYS: tuple[datetime.date, ...] = tuple(datetime.date(2026, 1, day) for day in range(1, 7))
@@ -44,10 +49,10 @@ _UNCHANGED_DAYS: tuple[tuple[object, ...], ...] = tuple(zip(_DAY_KEYS, _FULL_PAS
     "test_case",
     [
         LoaderCursorBoundsE2ETestCase(
-            description="a DATE cursor's window loads its dates, the end excluded",
+            description="a DATE cursor's window loads its dates through the end date",
             columns=declared_cursor_columns(cursor_type="DATE"),
             values=_DAYS,
-            bounds=("--start-cursor", "2026-01-02", "--end-cursor", "2026-01-05"),
+            bounds=("--start-cursor", "2026-01-02", "--end-cursor", "2026-01-04"),
             expected_return_code=0,
             expected_fragment="rows=3",
             expected_calls=(_FULL_CALL, "datetime.date(2026, 1, 2) datetime.date(2026, 1, 5)"),
@@ -72,10 +77,10 @@ _UNCHANGED_DAYS: tuple[tuple[object, ...], ...] = tuple(zip(_DAY_KEYS, _FULL_PAS
             expected_rows=tuple(zip(_MIDNIGHT_KEYS, _WINDOW_PASSES, strict=True)),
         ),
         LoaderCursorBoundsE2ETestCase(
-            description="an integer cursor's window loads its integers, the end excluded",
+            description="an integer cursor's window loads its integers through the end",
             columns=declared_cursor_columns(cursor_type="BIGINT"),
             values="list(range(1, 7))",
-            bounds=("--start-cursor", "2", "--end-cursor", "5"),
+            bounds=("--start-cursor", "2", "--end-cursor", "4"),
             expected_return_code=0,
             expected_fragment="rows=3",
             expected_calls=(_FULL_CALL, "2 5"),
@@ -121,10 +126,10 @@ _UNCHANGED_DAYS: tuple[tuple[object, ...], ...] = tuple(zip(_DAY_KEYS, _FULL_PAS
             expected_rows=tuple(zip(_INTEGER_KEYS, _FULL_PASSES, strict=True)),
         ),
         LoaderCursorBoundsE2ETestCase(
-            description="a DECIMAL cursor's window loads its numbers, the end excluded",
+            description="a DECIMAL cursor's window loads its numbers through the end",
             columns=declared_cursor_columns(cursor_type="DECIMAL(10,2)"),
             values="[decimal.Decimal(key) for key in range(1, 7)]",
-            bounds=("--start-cursor", "2", "--end-cursor", "5"),
+            bounds=("--start-cursor", "2", "--end-cursor", "4"),
             expected_return_code=0,
             expected_fragment="rows=3",
             expected_calls=(_FULL_CALL, "Decimal('2') Decimal('5')"),
@@ -245,6 +250,78 @@ def test_given_an_intermediate_cursor_loader_when_its_window_is_refused_then_it_
     output: str = bounded.stdout + bounded.stderr
     assert bounded.returncode == 1, output
     assert test_case.expected_fragment in output
+    calls: list[str] = (project_dir / LOADER_CALLS_FILE).read_text().splitlines()
+    assert tuple(calls) == test_case.expected_calls
+    rows: list[tuple[object, ...]] = query_duckdb(
+        db_path=project_dir / "cursor_bounds.duckdb",
+        sql="SELECT sale_key, pass FROM raw_sales ORDER BY sale_key",
+    )
+    assert tuple(rows) == test_case.expected_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RerunLoadE2ETestCase(
+            description="failed: reloads the failed load's window with its variables",
+            arguments=("--select", "failed:{run}"),
+            expected_calls=(_FAILED_CALL, _FAILED_CALL),
+            expected_rows=((2, "bounded"), (3, "bounded"), (4, "bounded")),
+        ),
+        RerunLoadE2ETestCase(
+            description="a typed --vars key wins and the run's window still applies",
+            arguments=("--select", "failed:{run}", "--vars", '{"batch": "b8"}'),
+            expected_calls=(_FAILED_CALL, "2 5 b8"),
+            expected_rows=((2, "bounded"), (3, "bounded"), (4, "bounded")),
+        ),
+        RerunLoadE2ETestCase(
+            description="--no-inherit reloads with only the command's own settings",
+            arguments=("--select", "failed:{run}", "--no-inherit"),
+            expected_calls=(_FAILED_CALL, "None None default"),
+            expected_rows=tuple((value, "full") for value in range(1, 7)),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_failed_cursor_load_when_rerun_from_its_failures_then_it_starts_from_its_settings(
+    tmp_path: Path, test_case: RerunLoadE2ETestCase
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="cursor_bounds",
+        repo_files=build_rerun_load_project_files(),
+    )
+    marker: Path = project_dir / FAIL_MARKER_FILE
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.touch()
+    failed: subprocess.CompletedProcess[str] = run_sqb(
+        command=(
+            "--no-color",
+            "load",
+            "--start-cursor",
+            "2",
+            "--end-cursor",
+            "4",
+            "--vars",
+            '{"batch": "b7"}',
+        ),
+        project_dir=project_dir,
+    )
+    run_id: str = latest_recalled_run_id(project_dir)
+    marker.unlink()
+
+    rerun: subprocess.CompletedProcess[str] = run_sqb(
+        command=(
+            "--no-color",
+            "load",
+            *(argument.replace("{run}", run_id) for argument in test_case.arguments),
+        ),
+        project_dir=project_dir,
+    )
+
+    assert (failed.returncode, rerun.returncode) == (1, 0), (
+        failed.stdout + failed.stderr + rerun.stdout + rerun.stderr
+    )
     calls: list[str] = (project_dir / LOADER_CALLS_FILE).read_text().splitlines()
     assert tuple(calls) == test_case.expected_calls
     rows: list[tuple[object, ...]] = query_duckdb(

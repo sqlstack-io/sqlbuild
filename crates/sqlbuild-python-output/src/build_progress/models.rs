@@ -75,6 +75,7 @@ use sqlbuild_core::build_progress::models::SpinnerRow;
 use sqlbuild_core::build_progress::models::StatementText;
 use sqlbuild_core::build_progress::models::TestResultText;
 use sqlbuild_core::cli_text::models::CliStyle;
+use sqlbuild_core::constants::SPINNER_FRAMES;
 use sqlbuild_core::nested_progress::main::audit_group_name::audit_group_name;
 use sqlbuild_core::nested_progress::main::render_audit_aggregate::render_audit_aggregate;
 use sqlbuild_core::nested_progress::main::render_audit_row::render_audit_row;
@@ -100,7 +101,6 @@ use sqlbuild_python_base::boundary::models::{KeywordArguments, Status};
 use sqlbuild_python_base::build_progress::constants::CLEAR_LINE;
 use sqlbuild_python_base::build_progress::constants::HIDE_CURSOR;
 use sqlbuild_python_base::build_progress::constants::SHOW_CURSOR;
-use sqlbuild_python_base::build_progress::constants::SPINNER_FRAMES;
 use sqlbuild_python_base::build_progress::constants::SPINNER_TICK_SECONDS;
 use sqlbuild_python_base::build_progress::main::progress::current_projector::current_projector;
 use sqlbuild_python_base::build_progress::main::progress::projector_operation_active::projector_operation_active;
@@ -122,6 +122,7 @@ use sqlbuild_python_base::build_progress::models::NativeProgressProjector;
 use sqlbuild_python_base::build_progress::models::PhaseProgress;
 use sqlbuild_python_base::build_progress::models::TransientStatusReporter;
 use sqlbuild_python_base::invocation_phases::constants::CONNECTED_PHASE;
+use sqlbuild_python_base::invocation_phases::main::start_phase::start_phase;
 use sqlbuild_python_base::invocation_phases::models::InvocationPhase;
 use sqlbuild_python_base::native_host::main::logging_logger::logging_logger;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
@@ -1729,6 +1730,7 @@ impl ConnectionProgressReporter {
         py: Python<'_>,
         connection_count: i64,
     ) -> PyResult<()> {
+        start_phase(py, CONNECTED_PHASE)?;
         if self.blank_line_before_start {
             self.write(py, "")?;
         }
@@ -1751,6 +1753,7 @@ impl ConnectionProgressReporter {
                 count: Some(connection_count),
                 name: Some(self.adapter_name.clone()),
                 detail: None,
+                started: false,
             },
         )?;
         let line: String =

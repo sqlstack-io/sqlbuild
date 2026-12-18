@@ -17,3 +17,6 @@ pub(crate) const NAME_FIELD: &str = "name";
 /// Opening and closing quotes of identifiers SQL tests list as expected columns.
 pub(crate) const SQL_TEST_IDENTIFIER_QUOTES: [(char, char); 3] =
     [('"', '"'), ('`', '`'), ('[', ']')];
+
+/// The SQL-analysis dialect whose VARIANT, OBJECT and ARRAY test columns compare by `TO_JSON`.
+pub(crate) const JSON_COMPARED_DIALECT: &str = "snowflake";

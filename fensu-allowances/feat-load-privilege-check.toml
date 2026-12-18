@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 18
+reason = "Checking each planned load's privileges at plan and build time, and handing the refusals to loader nodes."

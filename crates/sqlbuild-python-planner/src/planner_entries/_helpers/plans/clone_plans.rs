@@ -32,6 +32,7 @@ use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::invocation_phases::constants::INSPECTED_PHASE;
 use sqlbuild_python_base::invocation_phases::main::phase_since::phase_since;
+use sqlbuild_python_base::invocation_phases::main::start_phase::start_phase;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::native_host::types::Syntax;
@@ -52,7 +53,7 @@ use sqlbuild_python_project::graph::models::PyNodeSet;
 use sqlbuild_python_project::planner_identity::main::execution_deps::execution_deps;
 use sqlbuild_python_project::planner_identity::main::execution_order::execution_order;
 use sqlbuild_python_project::planner_phases::main::object::object;
-use sqlbuild_python_project::planner_selection::main::resolve_graph_selection::resolve_graph_selection;
+use sqlbuild_python_project::planner_selection::main::select_with_past_runs::select_with_past_runs;
 use sqlbuild_python_project::resource_views::main::seed_reads::schema_entry::schema_entry;
 use sqlbuild_python_project::resource_views::main::seed_reads::seed_file::seed_file;
 use sqlbuild_python_project::resource_views::main::source_reads::source_entry::source_entry;
@@ -103,10 +104,12 @@ fn clone_plan_output<'py>(
     let upstream = edge_dict(&cache, &upstream)?.into_any();
     let selected = object(
         py,
-        resolve_graph_selection(
-            native_field(project, "lineage_graph")?.extract::<PyRef<NativeProjectGraph>>()?,
-            select,
-            exclude,
+        select_with_past_runs(
+            project,
+            native_field(project, "lineage_graph")?
+                .extract::<PyRef<NativeProjectGraph>>()?
+                .graph(),
+            (select, exclude),
         )?,
     )?;
     planner_model(
@@ -614,6 +617,7 @@ pub(crate) fn timed_clone_planning<'py>(
     let reads = PlannerReads::passed(args.value("reads")?)?;
     let destination_sources = args.value("destination_source_project")?;
     let plan = clone_plan_output(&project, &args.value("select")?, &args.value("exclude")?)?;
+    start_phase(py, INSPECTED_PHASE)?;
     let inspection_started = checked_step(READING_WAREHOUSE)?;
     let resolution = clone_resolution((&project, &plan), &destination_sources, &reads)?;
     let inspection_seconds = inspection_started.elapsed().as_secs_f64();

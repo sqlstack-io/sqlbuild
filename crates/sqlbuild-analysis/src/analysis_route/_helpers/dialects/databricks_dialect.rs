@@ -2,14 +2,15 @@
 
 use sqlbabel_semantics::dialects::constants::DATABRICKS;
 use sqlbabel_semantics::dialects::types::DialectProfile;
+use sqlbabel_syntax::expressions::columns::models::{ColumnConstraint, ColumnDef};
 use sqlbabel_syntax::{DataType, Expression};
 use sqlbabel_syntax_databricks::{Parsed, StrictFailure, parse_strict};
 
 use crate::analysis_route::_helpers::dialects::type_spelling::family_session_type;
 use crate::analysis_route::constants::{
-    DATABRICKS_BOOLEAN_TYPE, DATABRICKS_CAST_TYPE_PREFIX, DATABRICKS_DATE_TYPE,
-    DATABRICKS_DEFAULT_DECIMAL, DATABRICKS_DIALECT, DATABRICKS_STRING_TYPE, UNQUOTED_STUB_PREFIX,
-    UNSCANNED_CONSTRUCT,
+    DATABRICKS_BOOLEAN_TYPE, DATABRICKS_CAST_TYPE_PREFIX, DATABRICKS_COLUMN_TYPE_PREFIX,
+    DATABRICKS_DATE_TYPE, DATABRICKS_DEFAULT_DECIMAL, DATABRICKS_DIALECT, DATABRICKS_STRING_TYPE,
+    UNQUOTED_STUB_PREFIX, UNSCANNED_CONSTRUCT,
 };
 use crate::analysis_route::models::{DatabricksDialect, ParserGap};
 use crate::analysis_route::types::NativeDialect;
@@ -100,6 +101,39 @@ fn cast_target(spelling: &str) -> Option<DataType> {
     }
 }
 
+/// The string type a collated spelling names, such as `VARCHAR(10)` for `VARCHAR(10) COLLATE UTF8_LCASE`, which the parser reads as a custom type at any depth.
+fn collated_string_type(spelling: &str) -> Option<DataType> {
+    let parsed: Parsed = match parse_strict(&format!("{DATABRICKS_COLUMN_TYPE_PREFIX}{spelling})"))
+    {
+        Ok(parsed) => parsed,
+        Err(StrictFailure::Parse(_) | StrictFailure::Uncovered { .. }) => return None,
+    };
+    let ([Expression::CreateTable(table)], []) =
+        (parsed.statements.as_slice(), parsed.gaps.as_slice())
+    else {
+        return None;
+    };
+    let ([column], []) = (table.columns.as_slice(), table.constraints.as_slice()) else {
+        return None;
+    };
+    let collated: bool = matches!(
+        column.constraints.as_slice(),
+        [ColumnConstraint::Collate(_)]
+    );
+    let string: bool = matches!(
+        column.data_type,
+        DataType::String { .. } | DataType::Char { .. } | DataType::VarChar { .. }
+    );
+    let mut bare: ColumnDef = column.clone();
+    bare.constraints.clear();
+    bare.constraint_order.clear();
+    let plain: ColumnDef = ColumnDef {
+        name: column.name.clone(),
+        ..ColumnDef::new(String::new(), column.data_type.clone())
+    };
+    (collated && string && bare == plain).then(|| column.data_type.clone())
+}
+
 /// One spelling for every way of writing a Databricks type, in Polyglot's names where they agree.
 fn canonical(data_type: &DataType) -> Option<String> {
     Some(match data_type {
@@ -164,7 +198,10 @@ fn canonical(data_type: &DataType) -> Option<String> {
         DataType::Binary { .. } => "BINARY".to_owned(),
         DataType::Geography { srid, .. } => spatial("GEOGRAPHY", *srid),
         DataType::Geometry { srid, .. } => spatial("GEOMETRY", *srid),
-        DataType::Custom { name } => name.to_ascii_uppercase(),
+        DataType::Custom { name } => match collated_string_type(name) {
+            Some(string) => return canonical(&string),
+            None => name.to_ascii_uppercase(),
+        },
         DataType::UserDefined { .. } => return canonical(&user_defined_custom(data_type)?),
         _ => return None,
     })

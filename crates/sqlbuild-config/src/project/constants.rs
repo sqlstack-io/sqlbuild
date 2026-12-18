@@ -114,17 +114,20 @@ pub(crate) const SETTINGS_KEYS: [&str; 26] = [
     WAREHOUSE_COMMENTS_KEY,
     REQUIRE_DESCRIPTIONS_KEY,
 ];
-pub(crate) const DEFAULTS_KEYS: [&str; 34] = [
+pub(crate) const DEFAULTS_KEYS: [&str; 37] = [
     "append_cursor_inclusive",
     "batch_concurrency",
     "batch_size",
     "contract",
     "cursor_end",
+    "cursor_format",
     "cursor_future_action",
     "cursor_future_max_distance",
+    "cursor_future_warn_after",
     "cursor_start",
     "cursor_start_max_action",
     "cursor_start_max_ahead",
+    "cursor_start_warn_after",
     "cursor_watermark_mode",
     "database",
     "full_refresh",
@@ -151,7 +154,7 @@ pub(crate) const DEFAULTS_KEYS: [&str; 34] = [
     "unaccounted_partition_policy",
 ];
 /// The MODEL header keys, which `[path_defaults]` entries may set.
-pub(crate) const MODEL_HEADER_KEYS: [&str; 74] = [
+pub(crate) const MODEL_HEADER_KEYS: [&str; 78] = [
     "alias",
     "append_cursor_inclusive",
     "audit_factories",
@@ -167,13 +170,16 @@ pub(crate) const MODEL_HEADER_KEYS: [&str; 74] = [
     "contract",
     "cursor",
     "cursor_end",
+    "cursor_format",
     "cursor_future_action",
     "cursor_future_max_distance",
+    "cursor_future_warn_after",
     "cursor_grain",
     "cursor_inputs",
     "cursor_start",
     "cursor_start_max_action",
     "cursor_start_max_ahead",
+    "cursor_start_warn_after",
     "cursor_type",
     "cursor_watermark_mode",
     "database",
@@ -217,6 +223,7 @@ pub(crate) const MODEL_HEADER_KEYS: [&str; 74] = [
     "snowflake",
     "sql_analysis",
     "sql_validation",
+    "sqlserver",
     "table_type",
     "tags",
     "time_travel_retention",
@@ -274,11 +281,12 @@ pub(crate) const TARGET_KEYS: [&str; 37] = [
     TEST_RUN_ON_KEY,
     SCENARIO_RUN_ON_KEY,
 ];
-pub(crate) const CONTROL_KEYS: [&str; 4] = [
+pub(crate) const CONTROL_KEYS: [&str; 5] = [
     "location",
     "server",
     "sync_at_least_every",
     "sync_retry_after",
+    "plan_slots",
 ];
 pub(crate) const CHANGES_KEYS: [&str; 2] = ["counts", "reach"];
 /// What `[changes] counts` may list, in the order `--changed` prints them.
@@ -394,6 +402,9 @@ pub(crate) const RENAMED_SECTIONS: [(&str, &str); 2] = [
     ("event_exporters", "was replaced by event_sinks.lifecycle"),
     ("sinks", "was renamed event_sinks"),
 ];
+
+/// The most plans a location may run at once, each in its own interpreter.
+pub const MAX_PLAN_SLOTS: i64 = 32;
 /// The target key naming the schema SQLBuild keeps its own tables in when `schema = "preserve"`.
 pub(crate) const DEFAULT_SCHEMA_KEY: &str = "default_schema";
 /// The `schema` value that keeps each node's own schema.

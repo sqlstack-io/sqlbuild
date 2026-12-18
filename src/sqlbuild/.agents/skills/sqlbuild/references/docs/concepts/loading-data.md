@@ -65,7 +65,7 @@ when the target loads; local config's keys apply over the project's:
 [connections.shop_db]
 kind = "postgres"
 host = "shop.internal"
-database = "shop"
+dbname = "shop"
 
 [targets.dev.connections.shop_db]
 host = "shop-staging.internal"
@@ -102,6 +102,7 @@ load:
   path: orders/
   format: parquet
   write_strategy: append
+  table_name: lake__orders
 sources:
   - name: lake__orders
     description: Orders exported to the lake
@@ -110,7 +111,7 @@ sources:
 `sqb plan` checks the stage through the target's session and shows the route under the table:
 
 ```text
-└── ORDERS   append   12 new of 40 files
+└── LAKE__ORDERS   append   12 new of 40 files
     └── route  Snowflake COPYs directly from s3://orders-lake/orders/ (nothing through the loader)
 ```
 
@@ -131,7 +132,9 @@ find new ones, and reads them to work out their columns.
   masked columns, still load through SQLLoad.
 - A table with masked columns or checks loads through SQLLoad, which has to see its rows; the plan
   says why.
-- On MotherDuck, `load_method` takes only `{ type = "local" }`; other warehouses have none.
+- On MotherDuck, `load_method` takes only `{ type = "local" }`. Warehouses other than Snowflake
+  and MotherDuck have no `load_method`: SQLLoad picks each table's route itself, and a connection
+  that sets one fails before anything runs.
 
 See [SQLLoad's Snowflake target](https://sqlload.io/docs/targets/snowflake/) for the stage's
 grants.

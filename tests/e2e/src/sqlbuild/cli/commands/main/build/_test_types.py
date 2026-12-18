@@ -432,6 +432,18 @@ class SourceColumnObservationE2ETestCase:
 
 
 @dataclass(frozen=True)
+class TextCursorWindowTestCase:
+    description: str
+    cursor_format: str
+    promotion: str
+    query: str
+    command: tuple[str, ...]
+    expected_exit_code: int
+    expected_fragment: str
+    expected_ids: tuple[int, ...]
+
+
+@dataclass(frozen=True)
 class AppendCursorBuildE2ETestCase:
     """Test case for append cursor lower-bound behavior across reruns."""
 
@@ -869,6 +881,16 @@ class StatelessSerialMicrobatchE2ETestCase:
 
 
 @dataclass(frozen=True)
+class MicrobatchDeclaredTypeE2ETestCase:
+    """A microbatch model declaring a type its source does not produce, built over two loads."""
+
+    description: str
+    on_schema_change: str
+    expected_rows: tuple[tuple[object, ...], ...] = ((1, "a"), (2, "b"))
+    expected_id_type: str = "BIGINT"
+
+
+@dataclass(frozen=True)
 class MicrobatchReconciliationPolicyE2ETestCase:
     """Expected state facts after rebuilding with missing completion history."""
 
@@ -1080,6 +1102,7 @@ class PythonHelperPackageIdentityE2ETestCase:
     edited_text: str
     expected_identity_status: str
     expected_version_count: int
+    expected_changed_modules: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -2500,3 +2523,62 @@ class KeptCommentsE2ETestCase:
     edited_description: str
     expected_unchanged_note: str
     expected_edited: dict[str, object]
+
+
+@dataclass(frozen=True)
+class CrossTableAuditGateE2ETestCase:
+    """A build whose singular audit checks two tables that don't read each other."""
+
+    description: str
+    audit_severity: str
+    unknown_customer_id: int
+    expected_exit_code: int
+    expected_tables: frozenset[str]
+    expected_output_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class CrossTableAuditPlanE2ETestCase:
+    """A plan of the cross-table audit edge case, and the gates it shows."""
+
+    description: str
+    plan_options: tuple[str, ...]
+    expected_gate_shown: bool
+    expected_json_gates: dict[str, list[str]]
+
+
+@dataclass(frozen=True)
+class DecimalWideningE2ETestCase:
+    """An incremental decimal built from one value, then from another that may need more room."""
+
+    description: str
+    on_schema_change: str
+    first_value: str
+    second_value: str
+    expected_exit_code: int
+    expected_type: str
+    expected_rows: tuple[tuple[object, ...], ...]
+    columns_config: str = ""
+    expected_fragment: str = ""
+    second_columns_config: str = ""
+
+
+@dataclass(frozen=True)
+class DeclaredNullabilityTestCase:
+    description: str
+    materialized: str
+    contract: str
+    builds: tuple[tuple[str, str], ...]
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_nullable: tuple[tuple[str, bool], ...]
+
+
+@dataclass(frozen=True)
+class DuckDbDeclaredNullabilityModelTestCase:
+    description: str
+    settings: str
+    model_sql: str
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_nullable: tuple[tuple[str, bool], ...]

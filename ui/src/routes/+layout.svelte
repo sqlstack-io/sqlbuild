@@ -4,7 +4,7 @@
 	import './layout.css';
 	import { onMount } from 'svelte';
 	import { page, updated } from '$app/state';
-	import { beforeNavigate } from '$app/navigation';
+	import { beforeNavigate, onNavigate } from '$app/navigation';
 	import AppNav from '$lib/components/shell/app-nav.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import { pageAvailable, pageLabel } from '$lib/nav';
@@ -35,6 +35,20 @@
 	beforeNavigate(({ willUnload, from, to }) => {
 		if (!updated.current || willUnload || !to?.url || to.route.id === from?.route.id) return;
 		location.href = to.url.href;
+	});
+
+	// A page's stylesheet can still be loading when its code is ready: the router asks the bundler's loader
+	// for a page twice, and the loader waits for a stylesheet only the first time it asks for it. The new
+	// page then waits for it here, rather than drawing unstyled and drawing again when it lands. A disabled
+	// stylesheet never gets a sheet, so it is skipped, and the wait gives up after 3 s on anything else.
+	// Reading a style then applies the sheet to the page leaving, so the new page mounts with nothing of
+	// the sheet's still to apply.
+	onNavigate(async () => {
+		const loading = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].filter((link) => !link.sheet && !link.disabled);
+		if (!loading.length) return;
+		const landed = loading.map((link) => new Promise((done) => (link.addEventListener('load', done, { once: true }), link.addEventListener('error', done, { once: true }))));
+		await Promise.race([Promise.all(landed), new Promise((done) => setTimeout(done, 3_000))]);
+		void getComputedStyle(document.body).color;
 	});
 </script>
 

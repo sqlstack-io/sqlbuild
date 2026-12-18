@@ -4,13 +4,15 @@
 
 import { SEED_AUDIT_CHECK, SEED_AUDIT_RUN_ID, seedAuditSql } from './seed-audit-run';
 import { bigAvailable, bigDownloadUrl, bigIndex, bigPage, bigSearch } from './big-output';
-import { mergeVars, parseCommand, shellQuote, type CommandParts } from '$lib/run/command';
+import { mergeVars, parseCommand, PLAIN_WINDOW_FLAGS, shellQuote, WINDOW_FLAGS, type CommandParts } from '$lib/run/command';
 import { isUnfinishedNode } from '$lib/status';
-import { flagSpec, VERBS } from '$lib/run/command-table';
+import { flagSpec, verbSpec, VERBS } from '$lib/run/command-table';
 import { ApiError } from '../client';
+import { WITHHELD } from '../types';
 import type { LocalChangeBus } from '../signals';
 import { memberLinks, pairKey } from '$lib/lineage/member-graph';
 import type {
+	RunVariable,
 	GroupRootFailure,
 	MemberRetryScope,
 	Acknowledgement,
@@ -22,6 +24,7 @@ import type {
 	AdhocRunCheck,
 	SelectionEvaluation,
 	SelectionRequest,
+	SelectionVariables,
 	SelectionVocabulary,
 	PlanChanged,
 	PlanResult,
@@ -103,7 +106,60 @@ import {
 import { SCHEDULER } from './principals';
 import { costFolder, costPeriod, costSelectionOf, costSeriesOf, type CostRowIn } from './cost-rows';
 import { resolveRunId, setRunResolver, type RunResults } from './operate-graph';
-import { ancestors, descendants, evaluateMockSelection, isWritable, mockVocabulary, resolveSelection, SNAPSHOT_NODES, snapshotNode, sortTopologically, edgesWithin, writeSetOf } from './operate-graph';
+import { ancestors, descendants, END_CHECKS, evaluateMockSelection, isWritable, mockVocabulary, MOCK_VARIABLES, resolveSelection, SNAPSHOT_NODES, snapshotNode, sortTopologically, edgesWithin, writeSetOf } from './operate-graph';
+import ADHOC_REFUSALS from './adhoc-refusals.json';
+import CURSOR_WINDOWS from './cursor-windows.json';
+
+/** The values each recorded refusal names, which the mock's own refusal puts in their place, in order. */
+const RECORDED_VALUES: Partial<Record<keyof typeof ADHOC_REFUSALS, string[]>> = {
+	unknownVerb: ['deploy'],
+	unknownFlag: ['--zz'],
+	refusedFlag: ['--debug', 'it prints executed SQL'],
+	badValue: ['build', '--concurrency', "'x'"],
+	unknownName: ['zzz'],
+	unknownTag: ['zzz'],
+	unknownJob: ['zzz'],
+	loneAudit: ['zzz'],
+	badVars: ['notjson']
+};
+
+/**
+ * An incremental model's cursor in a plan, as a real server gives it (cursor-windows.json, recorded by
+ * e2e/real/plan-cursor-warnings.spec.ts): the window as typed, and the range it resolves to, whose end takes in a
+ * date's whole day and an integer's value. With one bound or none the server reads the rest from the warehouse,
+ * which the mock doesn't have, so it resolves nothing; nor does a bound that doesn't read as the cursor's type.
+ * A timestamp cursor declares no grain here, so its effective grain is the server's default, a second.
+ */
+function planCursor(type: 'timestamp' | 'integer', flags: CommandParts['flags']) {
+	const value = (flag: string) => {
+		const typed = flags[flag];
+		return typeof typed === 'string' ? typed : null;
+	};
+	const [startFlag, endFlag] = WINDOW_FLAGS[type];
+	const start = value(startFlag) ?? value(PLAIN_WINDOW_FLAGS[0]);
+	const end = value(endFlag) ?? value(PLAIN_WINDOW_FLAGS[1]);
+	const reads = (bound: string) => (type === 'integer' ? /^-?\d+$/ : /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/).test(bound);
+	const resolvedEnd = (end: string) =>
+		type === 'integer' ? String(BigInt(end) + 1n) : /^\d{4}-\d{2}-\d{2}$/.test(end) ? new Date(Date.parse(`${end}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10) : end;
+	const { models } = CURSOR_WINDOWS.none;
+	const base = (models.find((m) => m.cursor_type === type) ?? models[0]).cursor;
+	return {
+		...base,
+		...(type === 'timestamp' ? { declared_grain: null, effective_grain: 'second' } : {}),
+		requested_bounds: { start, end },
+		...(start && end && reads(start) && reads(end) ? { resolved_bounds: { start, end: resolvedEnd(end) }, resolution_status: 'resolved' } : {})
+	};
+}
+
+/** A refused launch as a real server words it (launch-refusals.json), with the ID of the decision it audited. */
+const launchRefused = (reason: string) => new ApiError(`${reason}; decision ${newRequestId()}`, 403);
+
+/** A refusal as a real server words it (adhoc-refusals.json, which e2e/real/adhoc-refusals.spec.ts records and checks), naming `values`. */
+function serverRefusal(name: keyof typeof ADHOC_REFUSALS, ...values: string[]): string {
+	let error = ADHOC_REFUSALS[name].error!;
+	for (const [i, recorded] of (RECORDED_VALUES[name] ?? []).entries()) error = error.split(recorded).join(values[i] ?? '');
+	return error;
+}
 import {
 	commandOf,
 	computeNodes,
@@ -118,12 +174,11 @@ import {
 	auditEvidence,
 	auditSql,
 	statusReason,
+	WORKER_LOST_REASON,
 	type RunRecord
 } from './run-detail';
 
 const MIN = 60_000;
-/** Members that start by a time of day in a group run a schedule or sensor starts, as `[dependencies.<member>] start_by` sets it. */
-const MEMBER_START_BY: Record<string, { time: string; timezone: string }> = { 'nightly_all/reporting_exports': { time: '05:00', timezone: 'Europe/London' } };
 
 function plainTick(t: TickRecord): Tick {
 	const { triggerName, ...tick } = t;
@@ -361,7 +416,7 @@ export class MockOperate {
 			parent: parentRec ? this.#view(parentRec, scope) : null,
 			children,
 			nodes,
-			invocations: ownRecords.flatMap((r) => invocations(r)),
+			invocations: ownRecords.flatMap((r) => invocations(this.#shownRecord(r))),
 			cancel: rec.script.cancel ? structuredClone(rec.script.cancel) : null,
 			provenance: {
 				snapshotId: rec.run.snapshotId,
@@ -372,7 +427,7 @@ export class MockOperate {
 				sqbVersion: rec.script.snapshotGeneration === SNAPSHOT_GENERATION ? '0.185.0' : '0.184.2',
 				selection: rec.script.select,
 				exclude: rec.script.exclude,
-				command: rec.script.nodes.length ? commandOf(rec) : `group ${rec.run.jobKey}: ${this.#children(rec).length} child runs`
+				command: rec.script.nodes.length ? commandOf(this.#shownRecord(rec)) : `group ${rec.run.jobKey}: ${this.#children(rec).length} child runs`
 			},
 			selection: rec.script.select,
 			waits: rec.run.status === 'queued' ? this.#queue().get(rec.run.id) ?? [] : [],
@@ -391,7 +446,7 @@ export class MockOperate {
 		const rec = this.#require(runId);
 		const now = Date.now();
 		// Each run's own, as the server returns; the run page gathers a group's job runs itself.
-		const all = execution(rec, this.#nodesOf(rec, now), undefined, this.#waitingFor(rec))
+		const all = execution(this.#shownRecord(rec), this.#nodesOf(rec, now), undefined, this.#waitingFor(rec))
 			.events.filter((e) => !query.types || query.types.includes(e.type))
 			.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.storageId - b.storageId)
 			.map((e, i) => ({ ...e, storageId: i + 1 }));
@@ -541,6 +596,7 @@ export class MockOperate {
 		// Mock node keys are bare names, so each resource row carries its name as its node key.
 		const row = (resourceType: string, resourceName: string, seconds: number, queryCount: number, warehouse: [string, string], credits: number): RunCostRow => ({
 			buildRunId,
+			runId: rec.run.id,
 			resourceType,
 			resourceName,
 			nodeKey: resourceType === '_total' ? null : resourceName,
@@ -622,7 +678,7 @@ export class MockOperate {
 	listRunOutput(scope: Scope, runId: string): Promise<RunOutputLine[]> {
 		const rec = this.#require(runId);
 		const now = Date.now();
-		return this.#ctx.reply(execution(rec, this.#nodesOf(rec, now)).output);
+		return this.#ctx.reply(execution(this.#shownRecord(rec), this.#nodesOf(rec, now)).output);
 	}
 
 	listQueue(scope: Scope): Promise<QueueEntry[]> {
@@ -706,6 +762,14 @@ export class MockOperate {
 		return this.#ctx.reply({ snapshotId: 'mock-snapshot', jobs: entries('job'), jobGroups: entries('job_group'), ...mockVocabulary() });
 	}
 
+	selectionVariables(scope: Scope): Promise<SelectionVariables> {
+		void scope;
+		// As Core proposes: values for people who may read SQL, which holds them substituted; names for everyone.
+		const shown = (value: string | null) => (value === null || this.#ctx.can('view.sql') ? value : WITHHELD);
+		const variables = MOCK_VARIABLES.map((v) => ({ ...v, projectDefault: shown(v.projectDefault), targetValue: shown(v.targetValue), jobs: v.jobs.map((j) => ({ ...j, value: shown(j.value)! })) }));
+		return this.#ctx.reply({ snapshotId: 'mock-snapshot', anyReaders: 1, variables });
+	}
+
 	// ---- actions: runs ----
 
 	/** As the server: the job's next attempt inside its group run, while the group runs, once its latest attempt has ended or, stopping it first, while it runs. */
@@ -756,6 +820,8 @@ export class MockOperate {
 		const now = Date.now();
 		for (const r of [rec, ...this.#children(rec)]) {
 			if (isTerminal(r.run.status)) continue;
+			// As on the server: the person cancels the run, and the group's cancel stops each member it finds uncancelled.
+			r.run.cancelledBy ??= r === rec ? { name: this.#ctx.user().displayName, group: false, reason: 'Cancelled from the web UI' } : { name: null, group: true, reason: 'parent group cancellation requested' };
 			r.script.cancel = {
 				requestedAt: new Date(now).toISOString(),
 				requestedBy: this.#ctx.user(),
@@ -792,11 +858,13 @@ export class MockOperate {
 		const cancel = member.script.cancel;
 		if (force) {
 			if (!cancel) throw new ApiError('only a run being cancelled can be forced; cancel it first', 400);
+			member.run.cancelledBy = { name: this.#ctx.user().displayName, group: false, reason: 'Force cancelled from the web UI' };
 			cancel.sigkillAt = cancel.terminatedAt = new Date(now).toISOString();
 			cancel.exitCode = 137;
 			member.run.cancelForced = true;
 			this.#finish(member, now, 'cancelled', 'the cancel was forced, so the worker was killed without waiting for it to stop');
 		} else if (!cancel) {
+			member.run.cancelledBy ??= { name: this.#ctx.user().displayName, group: false, reason: 'Cancelled from the web UI' };
 			const requestedAt = new Date(now).toISOString();
 			member.script.cancel = { requestedAt, requestedBy: this.#ctx.user(), sigtermAt: null, graceSeconds: 60, stoppingUntil: null, sigkillAt: null, exitCode: null, terminatedAt: null };
 			if (!member.run.startedAt) {
@@ -810,7 +878,7 @@ export class MockOperate {
 	}
 
 	launchJob(scope: Scope, key: string, options: JobLaunchOptions & { fullRefresh?: boolean } = {}): Promise<Run> {
-		this.#need('job.run');
+		if (!this.#ctx.can('job.run')) throw launchRefused('missing job.run permission for this target');
 		const job = jobDef(key);
 		if (!job) throw new ApiError(`Unknown job ${key}`, 404);
 		if (job.targets && !job.targets.includes(this.#ctx.target(scope))) throw new ApiError(`${key} is limited to targets ${job.targets.join(', ')}`, 422);
@@ -854,14 +922,27 @@ export class MockOperate {
 	}
 
 	checkAdhocRun(scope: Scope, request: AdhocRunRequest): Promise<AdhocRunCheck> {
-		return this.#ctx.reply(this.#check(scope, request));
+		const check = this.#check(scope, request);
+		return this.#ctx.reply({ ...check, variables: this.#shownVariables(check.variables) });
+	}
+
+	/** `rec` as a reader sees its command: its `--vars` value withheld without view.sql. */
+	#shownRecord(rec: RunRecord): RunRecord {
+		const vars = rec.script.flags['--vars'];
+		if (typeof vars !== 'string' || this.#ctx.can('view.sql')) return rec;
+		return { ...rec, script: { ...rec.script, flags: { ...rec.script.flags, '--vars': withheldVars(['--vars', vars])[1] } } };
+	}
+
+	/** Variables as a reader sees them, as on the server: their values only with view.sql. */
+	#shownVariables(variables: RunVariable[]): RunVariable[] {
+		return this.#ctx.can('view.sql') ? variables : variables.map(({ name }) => ({ name }));
 	}
 
 	launchAdhocRun(scope: Scope, request: AdhocRunRequest, runId?: string): Promise<Run> {
 		const check = this.#check(scope, request);
 		if (check.error) throw new ApiError(check.error, 400);
 		const denied = check.permissions.find((p) => !p.allowed);
-		if (denied) throw new ApiError(denied.reason ?? `missing ${denied.action} permission for this target`, 403);
+		if (denied) throw launchRefused(denied.reason ?? `missing ${denied.action} permission for this target`);
 		const parts = parseCommand(request.command.map(shellQuote).join(' '));
 		const fit = this.#rerunFit(parts, check.selection.filter((n) => !n.startsWith('audit:')));
 		// A build naming only jobs runs as a group of them, each member that job's run, as the server runs it.
@@ -873,6 +954,7 @@ export class MockOperate {
 			const parent = this.#create(scope, { id, origin: 'manual', jobKey: null, by, select: parts.select, exclude: [], flags: parts.flags, nodes: [], priority: request.priority, command: request.command });
 			parent.run.kind = 'job_group';
 			parent.run.adhocJobs = jobs;
+			parent.run.variables = check.variables;
 			jobs.forEach((j, i) => {
 				const job = jobDef(j)!;
 				this.#create(scope, { id: `${id}-${i + 1}`, origin: 'manual', jobKey: j, parent: id, by, select: selectorTerms(job), exclude: job.exclude, flags: parts.flags, nodes: jobNodes(j), priority: request.priority });
@@ -888,12 +970,13 @@ export class MockOperate {
 			by: this.#ctx.user(),
 			select: parts.select,
 			exclude: parts.exclude,
-			flags: typeof check.settings.vars === 'string' ? { ...parts.flags, '--vars': check.settings.vars } : parts.flags,
+			flags: check.variables.length ? { ...parts.flags, '--vars': JSON.stringify(Object.fromEntries(check.variables.map((v) => [v.name, v.value]))) } : parts.flags,
 			nodes: check.writeSet.length ? check.writeSet : check.selection.filter((n) => snapshotNode(n)?.kind !== 'source'),
 			priority: request.priority,
 			verb: parts.verb,
 			command: request.command
 		});
+		rec.run.variables = check.variables;
 		this.#ctx.changes.emit('runs');
 		return this.#ctx.reply(this.#view(rec, scope));
 	}
@@ -907,8 +990,10 @@ export class MockOperate {
 		const reason = command.includes('--full-refresh') ? 'full_refresh' : 'no_change';
 		const decision = changed ? changedDecision(check.selection, changed) : null;
 		const modelKinds = new Set(['view', 'table', 'incremental']);
+		const { flags } = parseCommand(command.map(shellQuote).join(' '));
 		const models = check.selection.filter((key) => modelKinds.has(snapshotNode(key)?.kind ?? '')).map((key) => {
 			const incremental = snapshotNode(key)?.kind === 'incremental';
+			const integer = snapshotNode(key)?.cursor === 'integer';
 			return {
 				name: key,
 				materialization_type: incremental ? 'incremental' : 'table',
@@ -916,14 +1001,14 @@ export class MockOperate {
 				reason: changed?.get(key) === 'definition changed' && reason === 'no_change' ? 'query_changed' : incremental && reason === 'no_change' ? 'normal_incremental' : reason,
 				backfill: { action: reason === 'full_refresh' ? 'full' : 'forward', duration: null },
 				qualified_name: `main.${key}`,
-				...(incremental ? { incremental_strategy: 'append', cursor_column: 'updated_at', cursor_type: 'timestamp' } : {})
+				...(incremental ? { incremental_strategy: 'append', cursor_column: integer ? 'movement_id' : 'updated_at', cursor_type: integer ? 'integer' : 'timestamp', cursor: planCursor(integer ? 'integer' : 'timestamp', flags) } : {})
 			};
 		});
 		// Locations plan from the server's synced copy: incremental windows start at the synced cursor.
 		const windowStart = new Date(Date.now() - 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
 		const synced_copy = {
 			synced_at: partlySynced() ? null : new Date(Date.now() - 300_000).toISOString(),
-			cursor_window_starts: Object.fromEntries(models.filter((m) => m.materialization_type === 'incremental' && reason !== 'full_refresh').map((m) => [m.name, windowStart])),
+			cursor_window_starts: Object.fromEntries(models.filter((m) => m.materialization_type === 'incremental' && reason !== 'full_refresh').map((m) => [m.name, m.cursor_type === 'integer' ? '48211' : windowStart])),
 			unknown_until_run: ['source freshness', 'retention', 'column rename support', 'sources outside mirrored schemas', 'recorded migrations']
 		};
 		return this.#ctx.reply({
@@ -1110,6 +1195,11 @@ export class MockOperate {
 	#view(rec: RunRecord, scope: Scope): Run {
 		const nodes = this.#nodesOf(rec, Date.now());
 		const run = { ...rec.run, locationId: scope.locationId, target: this.#ctx.target(scope) };
+		// As on the server: a reader without view.sql gets each variable's name, and its value withheld in the command.
+		if (!this.#ctx.can('view.sql')) {
+			run.variables = this.#shownVariables(run.variables);
+			run.command = run.command && withheldVars(run.command);
+		}
 		run.nodeCounts = countNodes(nodes);
 		run.waitingFor = this.#waitingFor(rec);
 		run.lastHeartbeatAt = lastHeartbeatAt(rec, Date.now());
@@ -1165,8 +1255,8 @@ export class MockOperate {
 			return;
 		}
 		if (run.status === 'running' && script.lastHeartbeatAt != null && now - script.lastHeartbeatAt > UNRESPONSIVE_MS) {
+			// The server marks the run and leaves its reason; the page says how long it has been quiet.
 			run.status = 'unresponsive';
-			run.statusReason = `No heartbeat for ${Math.round((now - script.lastHeartbeatAt) / 1000)}s`;
 		}
 	}
 
@@ -1217,7 +1307,7 @@ export class MockOperate {
 					changed.add(rec);
 				}
 			} else if (run.status === 'unresponsive' && script.lastHeartbeatAt != null && now - script.lastHeartbeatAt > WORKER_GONE_MS) {
-				this.#finish(rec, script.lastHeartbeatAt + WORKER_GONE_MS, 'worker_lost', null);
+				this.#finish(rec, script.lastHeartbeatAt + WORKER_GONE_MS, 'worker_lost', WORKER_LOST_REASON);
 				changed.add(rec);
 			}
 		}
@@ -1354,6 +1444,7 @@ export class MockOperate {
 				memberAttempt: null,
 				narrowing: spec.narrowing ?? null,
 				settings: {},
+				variables: [],
 				command: spec.command ?? null,
 				adhocJobs: [],
 				work: { command: 'build', cloneFrom: null },
@@ -1376,7 +1467,8 @@ export class MockOperate {
 				ignoredAuditFailures: 0,
 				versionPolicy: null,
 				skippedVersions: [],
-				staleReads: []
+				staleReads: [],
+				notWaitedFor: []
 			},
 			script: {
 				verb: spec.verb ?? 'build',
@@ -1449,23 +1541,64 @@ export class MockOperate {
 	/** The server's dry run, simplified: the same shape, verbs and permission rules. */
 	#check(scope: Scope, request: AdhocRunRequest): AdhocRunCheck {
 		void scope;
-		const refused = (error: string): AdhocRunCheck => ({ verb: null, selection: [], writeSet: [], settings: {}, permissions: [], error, launchable: false, stillRunning: [] });
+		// As on the server: the word refused, by its index in the command as sent, and the refused part of it.
+		const wordOf = (matches: (token: string) => boolean, part?: (token: string) => { start: number; end: number }): AdhocRunCheck['errorLocation'] => {
+			const word = request.command.findLastIndex(matches);
+			if (word < 0) return null;
+			const token = request.command[word];
+			return { word, token, ...(part ? part(token) : { start: 0, end: token.length }) };
+		};
+		const refused = (error: string, errorLocation: AdhocRunCheck['errorLocation'] = null): AdhocRunCheck => ({ verb: null, selection: [], writeSet: [], settings: {}, variables: [], permissions: [], error, errorLocation, launchable: false, stillRunning: [] });
 		const verbName = request.command[0] ?? '';
-		if (!VERBS.some((v) => v.name === verbName)) return refused(`sqb ${verbName} is not available for ad-hoc runs`);
+		// As the server words it (adhoc-refusals.json); it locates no word for a missing or unknown verb.
+		if (!verbName) return refused(serverRefusal('noCommand'));
+		if (!VERBS.some((v) => v.name === verbName)) return refused(serverRefusal('unknownVerb', verbName));
+		// Help ends the server's parse before anything is checked; its answer names no word.
+		if (request.command.some((t) => t === '-h' || t === '--help')) return refused(serverRefusal('help'));
 		const parts = parseCommand(request.command.map(shellQuote).join(' '));
+		const flagWord = (flag: string) => wordOf((t) => t === flag || t.startsWith(`${flag}=`), () => ({ start: 0, end: flag.length }));
+		for (const flag of Object.keys(parts.flags)) {
+			const named = verbSpec(parts.verb).refused.find((r) => r.flag === flag || r.aliases.includes(flag));
+			if (named) return refused(serverRefusal('refusedFlag', named.flag, named.reason), flagWord(flag));
+		}
 		const unknownFlag = Object.keys(parts.flags).find((f) => !flagSpec(parts.verb, f));
-		if (unknownFlag) return refused(`${unknownFlag} is not available for ad-hoc runs`);
+		if (unknownFlag) return refused(serverRefusal('unknownFlag', unknownFlag), flagWord(unknownFlag));
+		const notWhole = Object.entries(parts.flags).find(([f, v]) => flagSpec(parts.verb, f)?.type === 'int' && typeof v === 'string' && !/^-?\d+$/.test(v));
+		if (notWhole) return refused(serverRefusal('badValue', parts.verb, notWhole[0], `'${notWhole[1]}'`), flagWord(notWhole[0]));
 		// Run and audit selectors resolve as the selection bar's evaluation does; the rest as before.
 		const pastToken = (t: string) => /^\+?(failed|skipped|run|audit):/.test(t);
 		const past = parts.select.filter(pastToken);
 		const plain = parts.select.filter((t) => !pastToken(t));
 		const resolution = plain.length || !past.length ? resolveSelection(plain, parts.exclude.filter((t) => !pastToken(t))) : { nodes: [], unknown: [] };
 		const fromRuns = past.length ? evaluateMockSelection(past.join(' '), parts.exclude.filter(pastToken).join(' ')) : { keys: [], error: null };
-		if (fromRuns.error) return refused(fromRuns.error.message);
-		if (resolution.unknown.length) return refused(`no nodes match selector '${resolution.unknown[0]}'`);
+		if (fromRuns.error) {
+			// As on the server: an unknown audit is S007 by its name and its word, and a run ID it can't read has no code or word.
+			const { refused: part, location } = fromRuns.error;
+			if (part?.type === 'audit') return refused(serverRefusal('loneAudit', part.value), location ? wordOf((t) => t === location.token) : null);
+			return refused(fromRuns.error.message);
+		}
+		// The first comma part the server refuses: an unknown name, job or audit (S007), or a tag no node has (S000), named
+		// without its graph operators.
+		const tags = new Set(SNAPSHOT_NODES.flatMap((n) => n.tags));
+		for (const term of [...plain, ...parts.exclude.filter((t) => !pastToken(t))]) {
+			let at = 0;
+			for (const part of term.split(',')) {
+				const bare = part.replace(/^\d*\+|\+\d*$/g, '').replace(/^@/, '');
+				const [, kind, value] = /^(tag|job|audit):(.*)$/.exec(bare) ?? [null, null, bare];
+				const known = kind === 'tag' ? tags.has(value) : kind === 'audit' ? END_CHECKS.has(value) : resolveSelection([part]).unknown.length === 0;
+				if (!known) {
+					const said = kind === 'tag' ? serverRefusal('unknownTag', value) : kind === 'job' ? serverRefusal('unknownJob', value) : kind === 'audit' ? serverRefusal('loneAudit', value) : serverRefusal('unknownName', value);
+					const start = term.includes(',') ? at : 0;
+					return refused(said, wordOf((t) => t === term, () => ({ start, end: term.includes(',') ? at + part.length : term.length })));
+				}
+				at += part.length + 1;
+			}
+		}
+		// What the parts above don't model (such as an audit inside a list) is still refused, never silently dropped.
+		if (resolution.unknown.length) return refused(serverRefusal('unknownName', resolution.unknown[0]), wordOf((t) => t === resolution.unknown[0]));
 		const audits = fromRuns.keys.filter((k) => k.startsWith('audit:'));
 		resolution.nodes = [...new Set([...resolution.nodes, ...fromRuns.keys.filter((k) => !k.startsWith('audit:'))])];
-		if (!resolution.nodes.length && !audits.length) return refused('the selection resolves to no nodes');
+		if (!resolution.nodes.length && !audits.length) return refused(serverRefusal('emptySelection'));
 		const isSource = (n: string) => snapshotNode(n)?.kind === 'source';
 		const isManaged = (n: string) => snapshotNode(n)?.kind === 'loader';
 		const selection =
@@ -1476,7 +1609,7 @@ export class MockOperate {
 					: parts.verb === 'load'
 						? resolution.nodes.filter(isManaged)
 						: resolution.nodes;
-		const empty = { seed: 'the selectors match no seeds in the current publication', load: 'the selectors match no managed sources in the current publication' } as Partial<Record<LaunchVerb, string>>;
+		const empty = { seed: serverRefusal('noSeeds'), load: serverRefusal('noManaged') } as Partial<Record<LaunchVerb, string>>;
 		if (!selection.length && !(audits.length && parts.verb === 'build')) return refused(empty[parts.verb] ?? 'no sources are selected or upstream of the selection');
 		const writable = selection.filter((n) => !isSource(n));
 		const writeSet =
@@ -1497,14 +1630,20 @@ export class MockOperate {
 		delete settings.load;
 		delete settings.no_load;
 		const merged = mergeVars(parts.vars ?? []);
-		if ('error' in merged) return refused(`argument --vars: ${merged.error}`);
-		// One object reaches the server as typed; more values reach it merged, as the CLI writes them.
-		if (Object.keys(merged.vars).length) settings.vars = parts.vars?.length === 1 && parts.vars[0].trimStart().startsWith('{') ? parts.vars[0] : JSON.stringify(merged.vars);
+		if ('error' in merged) return refused(serverRefusal('badVars', parts.vars?.find((v) => 'error' in mergeVars([v])) ?? parts.vars?.at(-1) ?? ''), wordOf((t) => t === '--vars' || t.startsWith('--vars='), () => ({ start: 0, end: '--vars'.length })));
+		// The variables go apart from the settings, by name, as the server sends them. As on the server, every verb but
+		// janitor, which selects nothing, starts from the stored variables of the past runs it selects from, whoever
+		// starts it, and what was typed goes on top.
+		const inherits = parts.verb !== 'janitor' && !Object.keys(parts.flags).some((f) => f.length >= 7 && '--no-inherit'.startsWith(f));
+		const stored = inherits ? this.#namedRuns(parts.select).flatMap(({ id }) => this.#require(id).run.variables) : [];
+		const variables = Object.entries({ ...Object.fromEntries(stored.map((v) => [v.name, v.value])), ...merged.vars })
+			.sort(([a], [b]) => a.localeCompare(b))
+			.map(([name, value]) => ({ name, value }));
 		if (parts.verb === 'load') Object.assign(settings, settings.reload ? {} : { load_sources: true }, { run_tests: false, run_audits: false });
 		// As on the server: run.vars for variables, and run.load over the managed sources an explicit load writes.
 		const loads = settings.load_sources === true || settings.reload === true ? writeSet.filter(isManaged) : [];
 		const flagGates = Object.keys(parts.flags).flatMap((f) => flagSpec(parts.verb, f)?.requires ?? []).filter((a) => a !== 'run.vars' && a !== 'run.load');
-		const gates = [...new Set([...flagGates, ...('vars' in settings ? ['run.vars' as const] : []), ...(loads.length ? ['run.load' as const] : [])])];
+		const gates = [...new Set([...flagGates, ...(Object.keys(merged.vars).length ? ['run.vars' as const] : []), ...(loads.length ? ['run.load' as const] : [])])];
 		const fit = this.#rerunFit(parts, selection);
 		const launch =
 			fit && !fit.beyond && (this.#ctx.can('run.rerun') || !covered)
@@ -1520,8 +1659,10 @@ export class MockOperate {
 			selection: [...selection, ...audits],
 			writeSet,
 			settings,
+			variables,
 			permissions,
 			error: null,
+			errorLocation: null,
 			launchable: permissions.every((p) => p.allowed),
 			// As on the server: every run the command names, in --exclude too, that is still under way.
 			stillRunning: this.#namedRuns([...parts.select, ...parts.exclude]).flatMap(({ written, id }) => {
@@ -1556,7 +1697,7 @@ export class MockOperate {
 			stage.set(m, s);
 			return s;
 		};
-		const members = job.members.map((m) => ({ jobKey: m, upstream: upstream.get(m) ?? [], stage: stageOf(m), reasons: [] as WaitReason[], startBy: MEMBER_START_BY[`${key}/${m}`] ?? null }));
+		const members = job.members.map((m) => ({ jobKey: m, upstream: upstream.get(m) ?? [], stage: stageOf(m), reasons: [] as WaitReason[], startBy: null }));
 		// Published as the server publishes them: node by node, from the snapshot's lineage.
 		const info = new Map(job.members.map((m) => [m, { nodeCount: null, lastRun: null, nodes: jobNodes(m) }]));
 		const links = memberLinks(members, info, SNAPSHOT_NODES as unknown as CatalogNode[]);
@@ -1593,6 +1734,7 @@ export class MockOperate {
 			memberOf: JOB_DEFS.filter((g) => g.members.includes(key)).map((g) => g.key),
 			cursorType: resolved.map((n) => snapshotNode(n)?.cursor).find((c) => c) ?? null,
 			groupMembers: this.#groupMembers(key),
+			variables: this.#shownVariables(job.variables ?? []),
 			declaration: { ...job.declaration, code: this.#fillCrons(job.declaration.code) }
 		});
 	}
@@ -1754,6 +1896,27 @@ export class MockOperate {
 			stateHistory: structuredClone(rt.history)
 		};
 	}
+}
+
+/**
+ * `command` with each `--vars` value withheld in the form it was typed, as the server sends it to a reader without
+ * view.sql: `{"region": "[REDACTED]"}` for an object, `region=[REDACTED]` for a pair. `--v` to `--vars` all count.
+ */
+function withheldVars(command: readonly string[]): string[] {
+	const hide = (value: string) => {
+		if (!value.trimStart().startsWith('{')) return `${value.split('=')[0]}=${WITHHELD}`;
+		try {
+			return JSON.stringify(Object.fromEntries(Object.keys(JSON.parse(value)).map((k) => [k, WITHHELD])));
+		} catch {
+			return WITHHELD;
+		}
+	};
+	const isVars = (name: string) => name.length >= 3 && '--vars'.startsWith(name);
+	return command.map((word, i) => {
+		const equals = word.indexOf('=');
+		if (word.startsWith('--') && equals > 0 && isVars(word.slice(0, equals))) return `${word.slice(0, equals)}=${hide(word.slice(equals + 1))}`;
+		return i > 0 && isVars(command[i - 1]) && !word.startsWith('-') ? hide(word) : word;
+	});
 }
 
 /** A node as `sqb plan --changed` names it, such as `model:orders`. */

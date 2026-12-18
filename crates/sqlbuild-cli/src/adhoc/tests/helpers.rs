@@ -40,7 +40,7 @@ pub(super) fn orders_publication()
     publication_of(orders_resources())
 }
 
-/// [`orders_publication`] with a singular audit and an audit attached to a column of `orders`.
+/// [`orders_publication`] with a singular audit, an audit attached to a column of `orders`, a `not_null` audit on a column of both `orders` and `customers`, and a seed.
 pub(super) fn audited_orders_publication()
 -> std::sync::Arc<dyn sqlbuild_orchestration::runs::types::PreparedPublication> {
     let mut resources = orders_resources();
@@ -52,6 +52,19 @@ pub(super) fn audited_orders_publication()
             &[],
             None,
         ),
+        resource(
+            "audit:not_null:model:orders:order_id",
+            &["model:orders"],
+            &[],
+            None,
+        ),
+        resource(
+            "audit:not_null:model:customers:customer_id",
+            &["model:customers"],
+            &[],
+            None,
+        ),
+        resource("seed:countries", &[], &[], Some("sql/seeds")),
     ]);
     publication_of(resources)
 }
@@ -177,23 +190,33 @@ pub(super) fn expected_pins(
         .map_err(str::to_owned)
 }
 
-/// A past run where `stg_orders` and the end-of-build audit failed and `orders` was skipped.
+/// A past run where `stg_orders` and the end-of-build audit failed and `orders` was skipped, and one that built `orders` and ran its `not_null` audit.
 pub(super) fn past_runs() -> PastRuns {
     let keys = |keys: &[&str]| {
         keys.iter()
             .map(|key| (*key).to_owned())
             .collect::<BTreeSet<String>>()
     };
-    PastRuns::from([(
-        "01a1d3b9".to_owned(),
-        PastRunResults {
-            run_id: uuid::Uuid::nil(),
-            selected: keys(&["model:stg_orders", "model:orders", "model:customers"]),
-            failed: keys(&["model:stg_orders", "audit:orders_match_payments"]),
-            skipped: keys(&["model:orders"]),
-            ..Default::default()
-        },
-    )])
+    PastRuns::from([
+        (
+            "01a1d3b9".to_owned(),
+            PastRunResults {
+                run_id: uuid::Uuid::nil(),
+                selected: keys(&["model:stg_orders", "model:orders", "model:customers"]),
+                failed: keys(&["model:stg_orders", "audit:orders_match_payments"]),
+                skipped: keys(&["model:orders"]),
+                ..Default::default()
+            },
+        ),
+        (
+            "01a1d3c2".to_owned(),
+            PastRunResults {
+                run_id: uuid::Uuid::nil(),
+                selected: keys(&["model:orders", "audit:not_null:model:orders:order_id"]),
+                ..Default::default()
+            },
+        ),
+    ])
 }
 
 /// The `reports` group of `nightly`, which builds the orders and their totals, and `weekly`, which builds the customers; a singular audit reads models of both members, and another audit is attached to `orders`.
@@ -260,8 +283,81 @@ pub(super) fn failed_reports_run(failed: &[&str], ran_by: &[(&str, &[&str])]) ->
                 .iter()
                 .map(|(audit, jobs)| ((*audit).to_owned(), keys(jobs)))
                 .collect(),
+            ..Default::default()
         },
     )])
+}
+
+/// [`past_runs`]'s run `01a1d3b9` launched with `--vars`, `--warehouse` and `--full-refresh`, run `02b2e4c0`, which failed `customers` over an integer cursor window, read as its cursor settings, and run `04d4a6e2`, which failed a node of every kind a run verb selects with all of those settings.
+pub(super) fn past_runs_with_settings() -> PastRuns {
+    let mut past = past_runs();
+    let every_kind: BTreeSet<String> = [
+        "model:orders",
+        "audit:orders_match_payments",
+        "source:raw_shipments",
+        "seed:countries",
+    ]
+    .map(str::to_owned)
+    .into();
+    let first = past.get_mut("01a1d3b9").expect("the past run");
+    first.settings = std::collections::BTreeMap::from([
+        (
+            "vars".to_owned(),
+            serde_json::json!({"day": 7, "region": "eu"}),
+        ),
+        ("warehouse".to_owned(), serde_json::json!("BIG")),
+        ("full_refresh".to_owned(), serde_json::json!(true)),
+    ]);
+    past.insert(
+        "02b2e4c0".to_owned(),
+        PastRunResults {
+            run_id: uuid::Uuid::from_u128(2),
+            selected: BTreeSet::from(["model:customers".to_owned()]),
+            failed: BTreeSet::from(["model:customers".to_owned()]),
+            settings: std::collections::BTreeMap::from([
+                ("start_cursor_int".to_owned(), serde_json::json!("1")),
+                ("end_cursor_int".to_owned(), serde_json::json!("9")),
+                ("ignore_audit_failures".to_owned(), serde_json::json!(true)),
+            ]),
+            ..Default::default()
+        },
+    );
+    past.insert(
+        "04d4a6e2".to_owned(),
+        PastRunResults {
+            run_id: uuid::Uuid::from_u128(4),
+            selected: every_kind.clone(),
+            failed: every_kind,
+            settings: std::collections::BTreeMap::from([
+                ("vars".to_owned(), serde_json::json!({"day": 7})),
+                ("warehouse".to_owned(), serde_json::json!("BIG")),
+                ("full_refresh".to_owned(), serde_json::json!(true)),
+                ("start_cursor_int".to_owned(), serde_json::json!("1")),
+                ("end_cursor_int".to_owned(), serde_json::json!("9")),
+            ]),
+            ..Default::default()
+        },
+    );
+    past.insert(
+        "03c3f5d1".to_owned(),
+        PastRunResults {
+            run_id: uuid::Uuid::from_u128(3),
+            selected: BTreeSet::from(["model:customers".to_owned()]),
+            failed: BTreeSet::from(["model:customers".to_owned()]),
+            settings: std::collections::BTreeMap::from([
+                (
+                    "start_cursor_ts".to_owned(),
+                    serde_json::json!("2026-01-01T00:00:00+00:00"),
+                ),
+                (
+                    "end_cursor_ts".to_owned(),
+                    serde_json::json!("2026-01-08T00:00:00+00:00"),
+                ),
+            ]),
+            ..Default::default()
+        },
+    );
+    past
 }
 
 /// One group split into each member with the command building it alone.

@@ -10,10 +10,12 @@ use crate::model_validation::constants::{
     BIGQUERY_MAX_CLUSTER_COLUMNS, BIGQUERY_OPTIONS, BIGQUERY_PARTITION_FUNCTIONS,
     CLICKHOUSE_LAYOUT_BLOCK, CLICKHOUSE_LAYOUT_FIELDS, CLUSTER_BY_KEY, DATABRICKS_LAYOUT_BLOCK,
     DATABRICKS_LAYOUT_FIELDS, DELTA_COLUMN_MAPPING_PROPERTY, DELTA_PROPERTY_PREFIX,
-    DELTA_TABLE_PROPERTIES, ENGINE_FAMILY_SUFFIX, ENGINE_KEY, LAYOUT_BLOCK_KEYS, OPTIONS_KEY,
-    ORDER_BY_KEY, OWNED_LAYOUT_SETTINGS, PARTITION_BY_KEY, PHYSICAL_STORAGE_MATERIALIZATIONS,
-    PRIMARY_KEY_KEY, SNOWFLAKE_LAYOUT_BLOCK, SNOWFLAKE_LAYOUT_FIELDS, SNOWFLAKE_OPTIONS,
-    TABLE_PROPERTIES_KEY, TABLE_SETTINGS_KEY, UNSUPPORTED_ENGINE_PREFIXES,
+    DELTA_TABLE_PROPERTIES, ENGINE_FAMILY_SUFFIX, ENGINE_KEY, INDEX_KEY, LAYOUT_BLOCK_KEYS,
+    OPTIONS_KEY, ORDER_BY_KEY, OWNED_LAYOUT_SETTINGS, PARTITION_BY_KEY,
+    PHYSICAL_STORAGE_MATERIALIZATIONS, PRIMARY_KEY_KEY, SNOWFLAKE_LAYOUT_BLOCK,
+    SNOWFLAKE_LAYOUT_FIELDS, SNOWFLAKE_OPTIONS, SQLSERVER_INDEX_KINDS, SQLSERVER_LAYOUT_BLOCK,
+    SQLSERVER_LAYOUT_FIELDS, TABLE_BACKED_MATERIALIZATIONS, TABLE_PROPERTIES_KEY,
+    TABLE_SETTINGS_KEY, UNSUPPORTED_ENGINE_PREFIXES,
 };
 use crate::model_validation::models::ValidationStop;
 use crate::model_validation::types::Check;
@@ -39,28 +41,35 @@ impl<'a, N: AuthoredNode> LayoutBlock<'a, '_, N> {
 
 /// Check every layout block a model sets, whichever adapter its targets use.
 pub(crate) fn check_layout_blocks<N: AuthoredNode>(config: &ConfigView<'_, N>) -> Check {
-    let Some(first) = config.first_present(&LAYOUT_BLOCK_KEYS) else {
+    if config.first_present(&LAYOUT_BLOCK_KEYS).is_none() {
         return Ok(());
-    };
-    let materialized: Option<String> = config.string("materialized")?;
-    if !materialized
-        .as_deref()
-        .is_some_and(|value| one_of(value, &PHYSICAL_STORAGE_MATERIALIZATIONS))
-    {
-        return Err(config.error(format!(
-            "{first} (...) is only valid for table and incremental models"
-        )));
     }
+    let materialized: Option<String> = config.string("materialized")?;
     for name in LAYOUT_BLOCK_KEYS {
         let Some(value) = config.get(name) else {
             continue;
         };
+        let (materializations, kinds): (&[&str], &str) = if name == SQLSERVER_LAYOUT_BLOCK {
+            (
+                &TABLE_BACKED_MATERIALIZATIONS,
+                "table, incremental and snapshot",
+            )
+        } else {
+            (&PHYSICAL_STORAGE_MATERIALIZATIONS, "table and incremental")
+        };
+        if !materialized
+            .as_deref()
+            .is_some_and(|value| one_of(value, materializations))
+        {
+            return Err(config.error(format!("{name} (...) is only valid for {kinds} models")));
+        }
         let block = layout_block(config, name, value)?;
         match name {
             CLICKHOUSE_LAYOUT_BLOCK => check_clickhouse(&block)?,
             BIGQUERY_LAYOUT_BLOCK => check_bigquery(&block)?,
             SNOWFLAKE_LAYOUT_BLOCK => check_snowflake(&block)?,
             DATABRICKS_LAYOUT_BLOCK => check_databricks(&block)?,
+            SQLSERVER_LAYOUT_BLOCK => check_sqlserver(&block)?,
             _ => {}
         }
     }
@@ -77,6 +86,7 @@ fn layout_block<'a, 'v, N: AuthoredNode>(
         CLICKHOUSE_LAYOUT_BLOCK => &CLICKHOUSE_LAYOUT_FIELDS,
         BIGQUERY_LAYOUT_BLOCK => &BIGQUERY_LAYOUT_FIELDS,
         SNOWFLAKE_LAYOUT_BLOCK => &SNOWFLAKE_LAYOUT_FIELDS,
+        SQLSERVER_LAYOUT_BLOCK => &SQLSERVER_LAYOUT_FIELDS,
         _ => &DATABRICKS_LAYOUT_FIELDS,
     };
     if value.kind() != NodeKind::Map {
@@ -473,6 +483,25 @@ fn check_snowflake<N: AuthoredNode>(block: &LayoutBlock<'_, '_, N>) -> Check {
         }
     }
     Ok(())
+}
+
+/// `index` names a table index kind, or lists the columns of a clustered rowstore index.
+fn check_sqlserver<N: AuthoredNode>(block: &LayoutBlock<'_, '_, N>) -> Check {
+    let Some(value) = block.get(INDEX_KEY) else {
+        return Ok(());
+    };
+    if value.kind() != NodeKind::Str {
+        let _ = columns(block, INDEX_KEY)?;
+        return Ok(());
+    }
+    if text_if_string(value).is_some_and(|kind| one_of(&kind, &SQLSERVER_INDEX_KINDS)) {
+        return Ok(());
+    }
+    Err(block.error(
+        INDEX_KEY,
+        "must be 'clustered_columnstore', 'heap', or a list of columns for a clustered index, \
+         like [order_id]",
+    ))
 }
 
 fn check_databricks<N: AuthoredNode>(block: &LayoutBlock<'_, '_, N>) -> Check {

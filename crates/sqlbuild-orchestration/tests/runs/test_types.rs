@@ -8,6 +8,7 @@ use crate::credentials::models::BuiltinRole;
 use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::runs::models::{
     NodeOutcome, RerunRequest, RunChange, RunOrigin, RunOutcome, RunReasonCode, RunStatus,
+    RunWindow,
 };
 
 pub(crate) use crate::store::tests::fault_types::TransactionFault;
@@ -436,6 +437,7 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
             settings: Default::default(),
             jobs: Default::default(),
             job_settings: Default::default(),
+            inherited_window: false,
         };
         let mut excluded: std::collections::BTreeSet<String> = Default::default();
         let mut excluding = false;
@@ -495,6 +497,7 @@ impl crate::runs::types::PreparedPublication for ExactKeyPublication {
                     excluding = token == "--exclude";
                     continue;
                 }
+                "--no-inherit" => continue,
                 term => {
                     let mut parts = term.split(',').map(|part| self.part_keys(part, past));
                     let mut keys = parts.next().unwrap_or_else(|| Ok(Default::default()))?;
@@ -656,6 +659,8 @@ pub(crate) struct PinnedPermissionTestCase {
     /// Each pinned job: its name, nodes and settings as JSON.
     pub(crate) jobs: &'static [(&'static str, &'static [&'static str], &'static str)],
     pub(crate) job_settings: &'static str,
+    /// The command line's own settings, as JSON.
+    pub(crate) settings: &'static str,
     /// The dry run's `[action, allowed, reason]` for each permission, as JSON.
     pub(crate) expected_permissions: &'static str,
     /// The launch, or the reason it is refused.
@@ -1030,7 +1035,12 @@ pub(crate) struct RunFailureSummary {
     pub(crate) first_audit: Option<(String, Option<String>, Option<String>)>,
     pub(crate) failed_audit_count: i64,
     pub(crate) succeeded_node_count: i64,
-    pub(crate) error: Option<(crate::runs::models::RunFailurePhase, Option<String>)>,
+    /// Why the run failed outside any node: where, its message and the help its worker sent.
+    pub(crate) error: Option<(
+        crate::runs::models::RunFailurePhase,
+        Option<String>,
+        Option<String>,
+    )>,
 }
 
 /// A typed run ID's run, and the keys it selected, failed and skipped.
@@ -1043,6 +1053,24 @@ pub(crate) struct PastRunLookupTestCase {
     pub(crate) ids: &'static [&'static str],
     /// Each typed ID's run, or the refusal.
     pub(crate) expected_runs: Result<Vec<ExpectedPastRun>, &'static str>,
+}
+
+/// A past run launched with cursor flags, and with or without a cursor window.
+pub(crate) struct PastRunSettingsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) window: Option<RunWindow>,
+    /// The settings a command selecting from the run starts from, as JSON.
+    pub(crate) expected_settings: &'static str,
+}
+
+/// A finished run whose attached checks failed, some of them with errors its Recall marks as ignored.
+pub(crate) struct IgnoredAuditFailuresTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The audit results on `orders.order_id` the run's Recall holds: an ignored error, or else a warning.
+    pub(crate) audits: &'static [(&'static str, bool)],
+    pub(crate) expected_failed: &'static [&'static str],
 }
 
 /// A rerun of a node that failed mid-run, and of what it blocked, while its job's run keeps building.
@@ -1151,6 +1179,13 @@ pub(crate) struct MemberRetryScopeTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) scope: crate::runs::models::RetryMemberScope,
+    /// The DuckShop orchestration case the group publishes.
+    pub(crate) fixture: &'static str,
+    /// How the failed attempt's customers and products nodes ended; inventory was skipped because of customers.
+    pub(crate) outcomes: (
+        crate::runs::models::NodeOutcome,
+        crate::runs::models::NodeOutcome,
+    ),
     /// The nodes the person's attempt builds.
     pub(crate) expected_selection: &'static [&'static str],
 }
@@ -1822,6 +1857,8 @@ pub(crate) struct LoadGateTestCase {
     pub(crate) expected_slowest_health_ms_at_most: u64,
     /// How long after its last member ends the group may take to end.
     pub(crate) expected_finalised_ms_at_most: u64,
+    /// The restarted location's sync: the record hashes the server held, the records it sent and removed, and the builds mirrored after it.
+    pub(crate) expected_history: (u64, u64, u64, u64),
 }
 
 pub(crate) struct LoadCancelTestCase {
@@ -1832,4 +1869,62 @@ pub(crate) struct LoadCancelTestCase {
     pub(crate) expected_slowest_health_ms_at_most: u64,
     /// How long after the person's cancel the group may take to end: running workers see it at their next heartbeat, 10 s apart.
     pub(crate) expected_settled_ms_at_most: u64,
+}
+
+/// A recorded command and its settings, and how a run read shows them to a reader with or without view.sql.
+#[derive(Debug)]
+pub(crate) struct WithheldVarsTestCase {
+    pub(crate) description: &'static str,
+    /// Whether the reader holds view.sql on every current node of the target.
+    pub(crate) values: bool,
+    pub(crate) command: &'static [&'static str],
+    pub(crate) settings: serde_json::Value,
+    pub(crate) expected_command: &'static [&'static str],
+    pub(crate) expected_settings: serde_json::Value,
+    pub(crate) expected_variables: serde_json::Value,
+}
+
+/// A group run whose staging_job may start no earlier than a time of day.
+pub(crate) struct NotBeforeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// What started the group run.
+    pub(crate) origin: RunOrigin,
+    /// Whether it is rerun once before its members are claimed: `Some(true)` by its automatic retry, `Some(false)` by a person.
+    pub(crate) rerun: Option<bool>,
+    /// How long before now the group run was due: its tick's time, or when it was queued.
+    pub(crate) due_minutes_ago: i64,
+    /// staging_job's `not_before`, this many minutes from now, written in UTC.
+    pub(crate) not_before_minutes_from_now: i64,
+    /// The members claimable now, sorted; marts_job and inventory_job read from staging_job and wait for it.
+    pub(crate) expected_claimed: Vec<&'static str>,
+    /// When staging_job still waits: the range of hours from now its wait is due in.
+    pub(crate) expected_due_in_hours: Option<(i64, i64)>,
+}
+
+/// A group run whose marts_job may start no earlier than a time of day still ahead, after staging_job, which it reads from, ends.
+pub(crate) struct NotBeforeUpstreamTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How staging_job ends.
+    pub(crate) staging: (NodeOutcome, RunOutcome),
+    /// The members claimable once it has, sorted.
+    pub(crate) expected_claimed: Vec<&'static str>,
+}
+
+/// A group whose member `member` is given `value` as `setting` in the published document.
+pub(crate) struct MemberSettingTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) setting: &'static str,
+    pub(crate) member: &'static str,
+    pub(crate) value: serde_json::Value,
+    pub(crate) expected_published: bool,
+}
+
+/// A group run whose orders_job excludes products_job, which fails, from its waits.
+pub(crate) struct NotWaitedForTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The member orders_job records it read without waiting for, and that member's status when it started.
+    pub(crate) expected_not_waited_for: (&'static str, RunStatus),
 }

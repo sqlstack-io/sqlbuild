@@ -74,6 +74,12 @@ def test_given_debug_command_when_running_then_outputs_checks(
     "test_case",
     [
         DebugCliTestCase(
+            description="SQL Server shows the TLS defaults without a login",
+            command=("debug", "--no-connection"),
+            expected_stdout_fragment="  encrypt: True\n  trust_server_certificate: False\n",
+            project_toml='name = "debug_defaults"\nadapter = "sqlserver"\n[connection]\nuser = "reader"\n',
+        ),
+        DebugCliTestCase(
             description="reports the defaults location models use, not the connection's",
             command=("debug", "--no-connection"),
             expected_stdout_fragment=(

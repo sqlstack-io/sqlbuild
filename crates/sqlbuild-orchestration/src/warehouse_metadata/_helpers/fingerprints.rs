@@ -166,7 +166,12 @@ pub(crate) async fn insert_fingerprints(
             ],
         ));
     }
-    let transaction = insert_bodies(transaction, ("sqb_source_texts", "text_hash"), bodies).await?;
+    let transaction = insert_bodies(
+        transaction,
+        ("sqb_source_texts", "text_hash"),
+        ControlTransaction::body_rows(bodies),
+    )
+    .await?;
     let columns: [(&str, &str); 13] = [
         ("event_id", "UUID"),
         ("source_event_id", "TEXT"),

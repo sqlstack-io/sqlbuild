@@ -5,6 +5,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { expect, type Page } from '@playwright/test';
 import type { components } from '$control/schema.d.ts';
 
 // A real `sqb server` with a local location on a copy of ./project, and this checkout's built UI in front
@@ -35,6 +36,7 @@ export type RunRecord = {
 	failure?: { phase: string; code?: string | null; message?: string | null } | null;
 	snapshot_generation: number | null;
 	queued_at: string;
+	priority: number;
 };
 /** The scheduler's lease while a server holds it: which server process, and which term. */
 export type Lease = { holder: string; epoch: number };
@@ -131,6 +133,19 @@ export type RealServerOptions = {
 	/** Who the UI signs in as: the administrator, or a colleague with only the roles the test gives them. */
 	uiUser?: 'tester' | 'colleague';
 };
+
+/** The first bytes waiting on process `pid`'s standard input pipe, copied with `tee` so the process still reads them. */
+function waiting(pid: number): string {
+	const script =
+		'import ctypes,os,sys\nfd=os.open(f"/proc/{sys.argv[1]}/fd/0",os.O_RDONLY|os.O_NONBLOCK)\nr,w=os.pipe()\n' +
+		'n=ctypes.CDLL(None,use_errno=True).tee(fd,w,ctypes.c_size_t(16),ctypes.c_uint(2))\nsys.stdout.write(os.read(r,n).decode("utf-8","replace") if n>0 else "")';
+	return spawnSync('python3', ['-I', '-c', script, String(pid)], { encoding: 'utf8' }).stdout;
+}
+
+/** Whether a plan request waits unread for runtime `pid`; the location's other runtimes, such as recall delivery's, wait on other requests. */
+function waitingPlan(pid: number): boolean {
+	return waiting(pid).startsWith('{"plan":');
+}
 
 export class RealServer {
 	/** The project's copy; the location publishes whatever is in it, so nothing else goes there. */
@@ -388,6 +403,100 @@ export class RealServer {
 		this.locationChild!.kill('SIGCONT');
 	}
 
+	/** The location's `sqb location runtime` processes, oldest first, so the compiler's comes first. */
+	private runtimes(): number[] {
+		const rows = spawnSync('ps', ['-eo', 'pid=,ppid=,etimes=,args='], { encoding: 'utf8' })
+			.stdout.split('\n')
+			.map((line) => line.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/))
+			.filter((match) => match !== null)
+			.map(([, pid, ppid, age, args]) => ({ pid: Number(pid), ppid: Number(ppid), age: Number(age), args }));
+		const descendants = new Set([this.locationChild!.pid!]);
+		for (let grew = true; grew; ) {
+			grew = false;
+			for (const row of rows)
+				if (descendants.has(row.ppid) && !descendants.has(row.pid)) {
+					descendants.add(row.pid);
+					grew = true;
+				}
+		}
+		return rows
+			.filter((row) => descendants.has(row.pid) && / location runtime /.test(row.args))
+			.sort((a, b) => b.age - a.age || a.pid - b.pid)
+			.map((row) => row.pid);
+	}
+
+	/**
+	 * Holds the `count` plans `queue` asks for unfinished, wherever the location plans them. Pauses each of its runtimes,
+	 * and each one it starts, and keeps paused those whose unread input is a plan request. Recall delivery and other
+	 * location work run in runtimes of their own, so input waiting on a runtime is a plan only when it reads as one. The
+	 * compiler's holds one when a plan waits on it once every plan is claimed and the others hold all but one; it is let
+	 * go within five seconds otherwise, before the location's sink check gives up on it, since a sync it holds keeps the
+	 * server from handing out plans. A runtime started for a held plan may read it before it is paused, so a slot should
+	 * have planned once before its plans are held. Returns the paused runtimes for `thawRuntimes`.
+	 */
+	async holdPlans(count: number, queue: () => Promise<string[]>): Promise<number[]> {
+		const compiler = this.runtimes()[0];
+		const paused = new Set<number>();
+		let compilerPaused = true;
+		const pause = () => {
+			for (const pid of this.runtimes())
+				if (!paused.has(pid) && (pid !== compiler || compilerPaused)) {
+					process.kill(pid, 'SIGSTOP');
+					paused.add(pid);
+				}
+		};
+		const started = Date.now();
+		pause();
+		const pausing = setInterval(pause, 50);
+		let holding: number[] = [];
+		try {
+			const plans = await queue();
+			const claimed = () =>
+				Number(this.query(`SELECT count(*) FROM sqb_location_work WHERE claim_id IS NOT NULL AND request_id IN (${plans.map((id) => `'${id}'`).join(', ')})`).trim());
+			let seen = '';
+			let since = Date.now();
+			await this.until(
+				`${count} runtimes to hold an unread plan`,
+				async () => {
+					const others = [...paused].filter((pid) => pid !== compiler && waitingPlan(pid));
+					const withCompiler = compilerPaused && waitingPlan(compiler) && others.length === count - 1 && claimed() === count;
+					holding = withCompiler ? [compiler, ...others] : others;
+					if (holding.join() !== seen) [seen, since] = [holding.join(), Date.now()];
+					if (holding.length >= count && Date.now() - since >= 1_000) return true;
+					if (compilerPaused && !withCompiler && Date.now() - started >= 5_000) {
+						compilerPaused = false;
+						paused.delete(compiler);
+						this.thawRuntimes([compiler]);
+					}
+					return false;
+				},
+				60_000
+			);
+		} catch (error) {
+			this.thawRuntimes([...paused]);
+			throw error;
+		} finally {
+			clearInterval(pausing);
+		}
+		this.thawRuntimes([...paused].filter((pid) => !holding.includes(pid)));
+		return holding;
+	}
+
+	/** Lets runtimes `holdPlans` paused carry on; one the location stopped meanwhile needs nothing. */
+	thawRuntimes(pids: number[]): void {
+		for (const pid of pids)
+			try {
+				process.kill(pid, 'SIGCONT');
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+			}
+	}
+
+	/** The API path of `path` on the location's target, such as `/plans`. */
+	targetPath(path: string): string {
+		return `/api/control/locations/${this.locationId}/targets/${TARGET}${path}`;
+	}
+
 	/** Stops `sqb server` alone; `startServerAgain` brings it back. */
 	async stopServer(): Promise<void> {
 		await this.stop(this.serverChild);
@@ -460,8 +569,10 @@ export class RealServer {
 		this.serverArgs = { config, env };
 		this.locationArgs = { serverUrl, token, env };
 		this.startServer();
-		this.startLocation();
 		this.startUi(serverUrl);
+		// The location checks in once as it starts, and again 30 s later if the server wasn't serving yet.
+		await this.until('the server to serve', async () => (await fetch(`${serverUrl}/api/health`).catch(() => null))?.ok === true);
+		this.startLocation();
 		await this.until('the first version to publish', async () => (await this.generation()) === 1);
 		// The location reports in a moment after it publishes, and a plan is refused until it has.
 		await this.until('the location to report in', async () => this.psql(`SELECT count(*) FROM sqb_location_instances WHERE target = '${TARGET}'`, this.control).trim() !== '0');
@@ -566,9 +677,9 @@ export class RealServer {
 		return (await this.runs()).find((r) => r.run_id === runId)?.status;
 	}
 
-	startGroupRun(group: string): string {
+	startGroupRun(group: string, priority?: number): string {
 		const runId = randomUUID();
-		this.admin('request-run', this.locationId, group, '--target', TARGET, '--run-id', runId, '--reason', 'Real-server UI test');
+		this.admin('request-run', this.locationId, group, '--target', TARGET, '--run-id', runId, '--reason', 'Real-server UI test', ...(priority === undefined ? [] : ['--priority', String(priority)]));
 		return runId;
 	}
 
@@ -630,6 +741,11 @@ export class RealServer {
 		writeFileSync(this.gate, '');
 	}
 
+	/** Holds the next run of the `hold` asset until `release` again, as before the first release. */
+	hold(): void {
+		rmSync(this.gate, { force: true });
+	}
+
 	/**
 	 * Records `count` finished ad-hoc runs of the current version, queued after every run so far and selecting
 	 * no node, straight into the control database: a location's history, without running each one.
@@ -662,4 +778,18 @@ export class RealServer {
 		const result = spawnSync('pkill', [`-${signal}`, '-f', `run-id ${runId}`]);
 		if (result.status !== 0) throw new Error(`no worker process for run ${runId} to signal ${signal} (pkill exit ${result.status})`);
 	}
+}
+
+/**
+ * On the run page `page` has open, picks `row` from the Rerun menu, or presses the plain Rerun when `row` is null,
+ * confirms, and returns the new run's ID once its page is open.
+ */
+export async function confirmRerun(page: Page, row: RegExp | null): Promise<string> {
+	const from = page.url();
+	await page.getByTestId('rerun-menu').click({ timeout: 30_000 });
+	if (row) await page.getByRole('menuitem', { name: row }).click();
+	await page.getByTestId('confirm-dialog').getByRole('button', { name: 'Rerun', exact: true }).click();
+	await expect(page).not.toHaveURL(from, { timeout: 30_000 });
+	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
+	return page.url().match(/\/runs\/([0-9a-f-]{36})$/)![1];
 }

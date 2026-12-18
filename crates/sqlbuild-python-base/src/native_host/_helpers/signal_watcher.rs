@@ -9,7 +9,7 @@ use sqlbuild_host::entries::models::ExecutorHost;
 
 use crate::boundary::main::imported::imported;
 use crate::native_host::_helpers::adapter_connects::connects_in_progress;
-use crate::native_host::_helpers::forced_exit::{cancel_statements, force_exit};
+use crate::native_host::_helpers::forced_exit::{cancel_statements_at_first_press, force_exit};
 use crate::native_host::_helpers::interrupt::WATCHED_INTERRUPT;
 use crate::native_host::constants::{
     GRACE, INTERRUPT_BYTE, POLL, RECEIVE_BYTES, STEP_THREAD_PREFIX, STOP_BYTE, SYNC_BYTE,
@@ -67,7 +67,7 @@ pub(crate) fn watch_signals(py: Python<'_>, watch: &InterruptWatch) -> PyResult<
     }
 }
 
-/// Count presses; the first notes discovered steps and the connects in progress, and cancels the statements running then, as SIGTERM does, so a driver waiting in native code returns.
+/// Count presses; the first notes discovered steps and the connects in progress, and cancels the statements running then, as SIGTERM does, so a driver waiting in native code returns. That cancel runs late, so it spares the cleanup a handler of the same press has already started.
 fn pressed(py: Python<'_>, presses: Option<InterruptPresses>, count: usize) -> InterruptPresses {
     let last: Instant = Instant::now();
     if let Some(presses) = presses {
@@ -81,7 +81,7 @@ fn pressed(py: Python<'_>, presses: Option<InterruptPresses>, count: usize) -> I
     let stepping: bool = steps_have_threads(py).unwrap_or_default();
     let connecting = connects_in_progress(py).unwrap_or_default();
     if statement_activity(py).is_ok_and(|(_, running)| running) {
-        drop(cancel_statements(py));
+        drop(cancel_statements_at_first_press(py));
     }
     InterruptPresses {
         count,

@@ -82,6 +82,7 @@ fn blocked_cause(plan: &JanitorPlanText) -> FailureCause {
             "target schemas hold active configured sources, so nothing was cleaned up: {}",
             schemas.join("; ")
         ),
+        help: None,
     }
 }
 

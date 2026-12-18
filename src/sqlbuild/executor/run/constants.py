@@ -2,6 +2,8 @@
 
 import re
 
+CURSOR_HOUR_DIRECTIVE: str = "%H"
+
 RUN_PRE_HOOK_FAILED_CODE: str = "R001"
 RUN_STAGING_FAILED_CODE: str = "R002"
 RUN_SCHEMA_CHANGE_FAILED_CODE: str = "R003"
@@ -15,6 +17,7 @@ RUN_FINGERPRINT_FAILED_CODE: str = "R010"
 RUN_CUSTOM_MATERIALIZATION_FAILED_CODE: str = "R011"
 RUN_ROWS_OUTSIDE_WINDOW_CODE: str = "R012"
 RUN_NULL_MERGE_KEY_CODE: str = "R014"
+RUN_NULL_IN_NOT_NULL_COLUMN_CODE: str = "R017"
 RUN_UNKNOWN_FAILED_CODE: str = "X000"
 
 RUNTIME_CONTRACT_MISSING_DECLARATIONS_CODE: str = "K007"
@@ -25,3 +28,7 @@ CLOSING_SEMICOLON: re.Pattern[str] = re.compile(r";(?:\s|--[^\n]*|/\*.*?\*/)*\Z"
 RUNTIME_CONTRACT_TYPE_MISMATCH_CODE: str = "K010"
 
 SNAPSHOT_ALL_CHECK_COLUMNS: tuple[str, ...] = ("*",)
+HOOK_IDENTITY_CACHE_SIZE: int = 256
+TABLE_NOT_REPLACED: str = "target table not replaced"
+TABLE_ALREADY_REPLACED: str = "target table already replaced"
+STAGING_KEPT: str = "staging relation kept for inspection"

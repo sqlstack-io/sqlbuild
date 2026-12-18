@@ -22,7 +22,7 @@ use crate::compiler::tests::helpers::{
 use crate::compiler::tests::planning_helpers::projected_udf_call_sql;
 use crate::compiler::tests::test_types::{
     GlueErrorProjectionTestCase, GluePlanParityTestCase, GluePlannerErrorTestCase,
-    ProjectedUdfTestCase, SqlTestPlanningTestCase,
+    ProjectedUdfTestCase, SqlTestPlanningTestCase, VariantColumnsPlanningTestCase,
 };
 
 /// A mocked model test, a test missing its source mock and a UDF test over two models.
@@ -365,6 +365,43 @@ fn given_real_model_calling_udf_in_projection_when_planning_then_call_targets_th
             ),
             (true, false),
             "{}: {sql}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_model_declaring_variant_columns_when_planning_then_only_snowflake_steps_carry_them() {
+    let test_cases = [
+        VariantColumnsPlanningTestCase {
+            description: "Snowflake compares the model's variant columns by their JSON text",
+            dialect: "snowflake",
+            expected_steps: json!([["stg_orders", []], ["orders", ["order_id"]]]),
+        },
+        VariantColumnsPlanningTestCase {
+            description: "ClickHouse has no TO_JSON, so its steps compare every column as it is",
+            dialect: "clickhouse",
+            expected_steps: json!([["stg_orders", []], ["orders", []]]),
+        },
+    ];
+    for test_case in test_cases {
+        let mut request: Value = serde_json::from_str(GLUE_REQUEST).expect("valid request");
+        request["sqlAnalysisDialect"] = json!(test_case.dialect);
+        request["includePlan"] = json!(true);
+        request["models"][1]["variantColumns"] = json!(["order_id"]);
+        let plans =
+            plan_sql_test_batch(serde_json::from_value(request).expect("typed")).expect("plans");
+        let plans: Value = serde_json::to_value(&plans).expect("serializable");
+        let steps: Vec<Value> = plans["artifacts"][0]["chain"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|step| json!([step["modelName"], step["variantColumns"]]))
+            .collect();
+        assert_eq!(
+            json!(steps),
+            test_case.expected_steps,
+            "{}",
             test_case.description
         );
     }

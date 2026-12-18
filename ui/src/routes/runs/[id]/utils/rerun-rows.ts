@@ -50,12 +50,11 @@ export function cloneRerunRows(cloneFrom: string | null, unfinished: number, tot
 	return rows;
 }
 
-/** The unfinished states, in the order a breakdown names them. */
-const BREAKDOWN: [RunNodeStatus, string][] = [
-	['failed', 'failed'],
-	['cancelled', 'cancelled'],
-	['not_run', 'not run'],
-	['skipped', 'skipped']
+/** The unfinished states, in the order a breakdown names them; a cancelled node is one not run, as the header counts it. */
+const BREAKDOWN: [RunNodeStatus[], string][] = [
+	[['failed'], 'failed'],
+	[['cancelled', 'not_run'], 'not run'],
+	[['skipped'], 'skipped']
 ];
 
 /**
@@ -74,8 +73,8 @@ export function rerunRows({ failures, unfinished, total, downstream = null }: { 
 	if (runsAgain.length) {
 		const parts = [keys.length ? count(keys.length, 'node', 'nodes') : null, checks.length ? count(checks.length, 'audit', 'audits') : null].filter(Boolean);
 		// Only the states present, then the failed audits: "2 failed · 29 not run · 64 skipped".
-		const states = BREAKDOWN.flatMap(([status, word]) => {
-			const n = unfinished.filter((u) => u.status === status).length;
+		const states = BREAKDOWN.flatMap(([statuses, word]) => {
+			const n = unfinished.filter((u) => statuses.includes(u.status)).length;
 			return n ? [`${groupedCount(n)} ${word}`] : [];
 		});
 		if (checks.length) states.push(count(checks.length, 'failed audit', 'failed audits'));

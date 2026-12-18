@@ -41,6 +41,11 @@ pub fn render_audit_sql(request: Option<&Bound<'_, PyDict>>) -> PyResult<String>
         location.map(|name| name.extract()).transpose()
     })?;
     let resolved: String = replace_reference_calls(&resolved, SEED_FUNCTION, |name| {
+        if let Some(overrides) = &overrides
+            && let Some(relation) = lookup(overrides, name)?
+        {
+            return relation.extract().map(Some);
+        }
         qualified(&seeds, name)?
             .map(|name| name.extract())
             .transpose()

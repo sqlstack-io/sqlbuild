@@ -9,7 +9,6 @@ pub mod graph_from_indexes;
 pub mod match_selector;
 pub mod model_layer_count;
 pub mod named_selector_atoms;
-pub mod parse_selector;
 pub mod reachable_graph_keys;
 pub mod reachable_keys;
 pub mod resolve_selector_tokens;

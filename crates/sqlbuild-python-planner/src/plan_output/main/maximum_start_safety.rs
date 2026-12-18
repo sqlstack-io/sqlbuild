@@ -18,6 +18,8 @@ pub fn maximum_start_safety<'py>(evidence: &Bound<'py, PyAny>) -> PyResult<Bound
         vec![
             ("action", enum_value(evidence, "action")?),
             ("max_ahead", native_field(evidence, "max_ahead")?),
+            ("warn_after", native_field(evidence, "warn_after")?),
+            ("warns", native_field(evidence, "warns")?),
             (
                 "invocation_time",
                 render(native_field(evidence, "invocation_time")?)?,

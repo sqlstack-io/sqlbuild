@@ -10,6 +10,7 @@ pub(crate) fn connection_cause() -> FailureCause {
         error_type: "ConnectionError".to_owned(),
         error_code: "C980".to_owned(),
         message: "connection test: refused".to_owned(),
+        help: None,
     }
 }
 

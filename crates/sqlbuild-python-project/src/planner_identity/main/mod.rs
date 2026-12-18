@@ -9,5 +9,6 @@ pub mod execution_origins_with;
 pub mod function_definition_hash;
 pub mod graph_key;
 pub mod model_definition_hash;
+pub mod python_imported_files;
 pub mod register_graph;
 pub mod register_hashing;

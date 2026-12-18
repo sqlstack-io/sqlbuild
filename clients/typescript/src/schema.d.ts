@@ -1385,6 +1385,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/selection/variables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readSelectionVariables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/selection/vocabulary": {
         parameters: {
             query?: never;
@@ -2372,11 +2388,13 @@ export interface components {
         AdhocCheck: {
             /** @description Why the command cannot run regardless of permissions, such as a refused flag or an unknown selector. */
             error?: string | null;
+            error_location?: null | components["schemas"]["CommandLocation"];
             launchable: boolean;
             /** @description What a clone or janitor check could not know offline, in one line. */
             note?: string | null;
             permissions: components["schemas"]["AdhocPermission"][];
             selection: string[];
+            /** @description The settings the launch would apply other than its variables, which `variables` shows. */
             settings: {
                 [key: string]: unknown;
             };
@@ -2384,6 +2402,8 @@ export interface components {
             snapshot_id?: string | null;
             /** @description The runs the selection names that are still under way, whose `failed:` and `skipped:` take only what ended before the request. */
             still_running?: components["schemas"]["RunSoFar"][];
+            /** @description The variables the launch would set, by name. */
+            variables?: components["schemas"]["ShownVariable"][];
             verb?: string | null;
             write_set: string[];
         };
@@ -2515,6 +2535,10 @@ export interface components {
                 run_id: string;
                 /** @description Every node the run selected. */
                 selected: string[];
+                /** @description The settings the run was launched with, by name, as its request froze them with its cursor window in place of any cursor flags; a command selecting from the run starts from them. */
+                settings?: {
+                    [key: string]: unknown;
+                };
                 /** @description The nodes it skipped because something they depend on failed; for a run still under way, also those its failures keep it from building. */
                 skipped: string[];
             };
@@ -2784,6 +2808,20 @@ export interface components {
             nodes: components["schemas"]["LineageNodeColumns"][];
             /** Format: uuid */
             snapshot_id?: string | null;
+        };
+        /** @description The word of a command a refusal comes from: its index in the command, the verb first, and the refused range of it. */
+        CommandLocation: {
+            /** Format: int32 */
+            end: number;
+            /**
+             * Format: int32
+             * @description Where the refused part starts and ends in the word, in UTF-16 code units, as JavaScript indexes strings.
+             */
+            start: number;
+            /** @description The word as sent. */
+            token: string;
+            /** Format: int32 */
+            word: number;
         };
         /** @description One component's details for administrators: where it is, each cause's message, and the failed requests. */
         ComponentDetails: {
@@ -3409,7 +3447,7 @@ export interface components {
             resolved_concurrency?: null | components["schemas"]["ResolvedConcurrency"];
             select?: string | null;
             selection: string[];
-            /** @description Command settings; `vars` and a `defer_*` value that is not a target name show as `[REDACTED]`, and text values pass through secret redaction. */
+            /** @description Command settings other than `vars`, which `variables` shows; a `defer_*` value that is not a target name shows as `[REDACTED]`, and text values pass through secret redaction. */
             settings: {
                 [key: string]: unknown;
             };
@@ -3417,6 +3455,8 @@ export interface components {
             snapshot_id: string;
             /** @description Empty when the declaration applies to every target. */
             targets: string[];
+            /** @description The variables a run of the job sets, by name. */
+            variables: components["schemas"]["ShownVariable"][];
             /** @description What a run of the job does, as on `JobRecord`. */
             work: components["schemas"]["RunWork"];
         };
@@ -3434,6 +3474,9 @@ export interface components {
         };
         JobMember: {
             job_key: string;
+            not_before?: null | components["schemas"]["StartBy"];
+            /** @description Members upstream of it by lineage that it does not wait for, by `wait_for = { exclude }`; `reasons` names their links too. */
+            not_waited_for: string[];
             /** @description Node by node, why it waits for each of `waits_for`; a wait with none follows lineage through another member. */
             reasons: components["schemas"]["WaitReason"][];
             start_by?: null | components["schemas"]["StartBy"];
@@ -3489,6 +3532,11 @@ export interface components {
             select?: string[];
             target: string;
             window?: null | components["schemas"]["RunWindow"];
+        };
+        /** @description A job's own value for a variable. */
+        JobVariableValue: {
+            job: string;
+            value: unknown;
         };
         LineageColumn: {
             data_type?: string | null;
@@ -3581,6 +3629,11 @@ export interface components {
             delivered: number;
             /** @description Why the pass stopped early, redacted and bounded; absent when it finished. */
             error?: string | null;
+            /**
+             * Format: int64
+             * @description Of those, invocations whose worker never recorded their header, copied with one from their first heartbeat and marked `history_incomplete`; absent when none.
+             */
+            incomplete?: number;
             /** @enum {string} */
             kind: "recall_delivery";
             /**
@@ -3765,6 +3818,8 @@ export interface components {
             kind: "superseded";
         };
         LocationWorkPoll: {
+            /** @description Plans this session's other plan slots are working on, which this poll leaves to them. */
+            held?: string[];
             /** @description Which work this poll takes. */
             scope: components["schemas"]["LocationWorkScope"];
             /** Format: uuid */
@@ -3814,7 +3869,7 @@ export interface components {
          * @description Which work a location takes in one poll.
          * @enum {string}
          */
-        LocationWorkScope: "all" | "republish_only";
+        LocationWorkScope: "all" | "work" | "plans" | "republish_only";
         /**
          * @description How people sign in to this server.
          * @enum {string}
@@ -4113,6 +4168,13 @@ export interface components {
             node_key: string;
             /** Format: uuid */
             run_id?: string | null;
+        };
+        /** @description An upstream member a group member reads without waiting for, by `wait_for = { exclude }`, as it stood when the member was claimed: its latest attempt in the group run and that attempt's status, both absent when it had none. */
+        NotWaitedFor: {
+            job_key: string;
+            /** Format: uuid */
+            run_id?: string | null;
+            status?: null | components["schemas"]["RunStatus"];
         };
         /** @description Output of one stream that was not recorded because it exceeded `max_output_bytes`. */
         OmittedOutput: {
@@ -4585,14 +4647,22 @@ export interface components {
             jobs?: {
                 [key: string]: components["schemas"]["PinnedJob"];
             };
+            not_before?: null | components["schemas"]["StartBy"];
+            /** @description Members upstream of it by lineage that `wait_for = { exclude }` keeps it from waiting for. */
+            not_waited_for?: string[];
+            /** @description Node by node, why it waits for, or reads without waiting for, each upstream member. */
+            reasons?: components["schemas"]["WaitReason"][];
             selection: string[];
             /**
              * Format: int32
              * @description 0 for a member that waits for no other member, else one more than the latest stage it waits for.
              */
             stage: number;
+            start_by?: null | components["schemas"]["StartBy"];
             /** @description The nodes the members it waits for, directly or through others, build before it, which its plan counts as built. */
             upstream?: string[];
+            /** @description The members it waits for, from the lineage between their nodes, as the group's job record lists them. */
+            waits_for?: string[];
         };
         /** @description One planned model's diff text, as `sqb plan` prints it. */
         PlanModelDiff: {
@@ -4942,6 +5012,8 @@ export interface components {
             /** @description Every mirrored model move when asked for; omitted otherwise, as older locations reject it. */
             migrations?: components["schemas"]["WarehouseMigrationRecord"][] | null;
             observations: components["schemas"]["WarehouseObservationRecord"][];
+            /** @description Every mirrored old-name view step when moves are asked for; omitted otherwise. */
+            old_name_views?: components["schemas"]["WarehouseOldNameRecord"][] | null;
             relations: components["schemas"]["WarehouseCatalogRecord"][];
             /** Format: date-time */
             synced_at?: string | null;
@@ -4958,7 +5030,7 @@ export interface components {
             generation: number;
             /** @description The mirror version of the copy the location holds; an unchanged mirror returns no records. */
             known_version?: string | null;
-            /** @description Whether the copy carries recorded model moves; sent only when set, as older servers reject it. */
+            /** @description Whether the copy carries recorded model moves and old-name view history; sent only when set, as older servers reject it. */
             migrations?: boolean;
             /** Format: uuid */
             session_id: string;
@@ -5101,6 +5173,13 @@ export interface components {
             due_at: string;
             /** @enum {string} */
             kind: "retry_delay";
+        } | {
+            /** Format: date-time */
+            due_at: string;
+            /** @enum {string} */
+            kind: "not_before";
+            time: string;
+            timezone: string;
         };
         /** @description A target whose Recall delivery needs attention: its finished server runs have waited too long for its store, or its location's passes keep failing. */
         RecallBacklog: {
@@ -5501,6 +5580,7 @@ export interface components {
         } | {
             /** Format: int64 */
             exit_code?: number | null;
+            help?: string | null;
             /** @enum {string} */
             kind: "finished";
             outcome: components["schemas"]["RunOutcome"];
@@ -5668,9 +5748,10 @@ export interface components {
             /** @description Nodes other runs still hold, left out when none so older workers still read the execution. */
             waiting_nodes?: string[];
         };
-        /** @description Why a run failed outside any node: where, the error's type or code, and its redacted, bounded text. */
+        /** @description Why a run failed outside any node: where, the error's type or code, its redacted, bounded text, and what its error advised doing about it. */
         RunFailureCause: {
             code?: string | null;
+            help?: string | null;
             message?: string | null;
             phase: components["schemas"]["RunFailurePhase"];
         };
@@ -5989,6 +6070,8 @@ export interface components {
             node_counts_json: {
                 [key: string]: number;
             };
+            /** @description A group member's upstream members it reads without waiting for, as each stood when it started, from its claim; empty for any other run. */
+            not_waited_for?: components["schemas"]["NotWaitedFor"][];
             origin: components["schemas"]["RunOrigin"];
             /** Format: uuid */
             parent_run_id?: string | null;
@@ -6041,6 +6124,8 @@ export interface components {
             /** Format: uuid */
             trigger_id?: string | null;
             trigger_name?: string | null;
+            /** @description The variables the run sets, by name; `settings` leaves them out, and reads that may not show their values withhold them from `command` too. */
+            variables?: components["schemas"]["ShownVariable"][];
             version_policy?: null | components["schemas"]["VersionPolicy"];
             /** @description Each node a claimed run waits to write while another run holds it; empty when it waits for none. */
             waiting_for?: components["schemas"]["NodeWait"][];
@@ -6059,6 +6144,8 @@ export interface components {
             chain_run_id?: string | null;
             command?: components["schemas"]["RunCommand"];
             image_id?: string | null;
+            /** @description Set on a person's run whose cursor window came from the past run its selectors name, not from its own flags. */
+            inherited_window?: boolean;
             job_key?: string | null;
             /** @description The build-wide settings those jobs give where `settings` is silent; they decide its gates and write set. */
             job_settings?: {
@@ -6069,6 +6156,8 @@ export interface components {
                 [key: string]: components["schemas"]["PinnedJob"];
             };
             kind: components["schemas"]["RunKind"];
+            /** @description Set on a person's `load`, which workers run as a build that only loads, so its cursor window must bound every loader. */
+            load?: boolean;
             /** Format: uuid */
             location_id: string;
             /**
@@ -6182,7 +6271,7 @@ export interface components {
         };
         /** @enum {string} */
         RunTriggerKind: "schedule" | "sensor" | "manual" | "api";
-        /** @description Inclusive typed CLI cursor bounds; the native planner derives exclusive execution ends. */
+        /** @description Typed CLI cursor bounds: the start is included, a timestamp end is not, and an integer end is. */
         RunWindow: {
             /** Format: date-time */
             end: string;
@@ -6325,6 +6414,34 @@ export interface components {
             type: string;
             /** @description The value the part names, without its type prefix or `+` markers, such as `finanse`. */
             value: string;
+        };
+        /** @description One variable: what declares it, each value set for it, and how many SQL nodes read it. */
+        SelectionVariable: {
+            /** @description The only values it takes, when its declaration lists them; withheld like a value. */
+            allowed?: unknown[] | null;
+            /** @description The project's `[vars]` names it; false for one only a target or job sets, or SQL reads. */
+            declared: boolean;
+            description?: string | null;
+            /** @description The jobs whose settings set it. */
+            jobs: components["schemas"]["JobVariableValue"][];
+            name: string;
+            project_default?: unknown;
+            /** @description SQL nodes that read `@@name`. */
+            read_by: number;
+            /** @description Its value on this target, which overrides the project's; the location's `sqlbuild_local.toml` vars included. */
+            target_value?: unknown;
+        };
+        /** @description The project's variables on a target, as the Plan page offers them after `--vars`. */
+        SelectionVariables: {
+            /** @description Python nodes that may read any variable through `ctx.vars`. */
+            any_readers: number;
+            /**
+             * Format: uuid
+             * @description The publication described; `None` before the first one.
+             */
+            snapshot_id?: string | null;
+            /** @description By name. */
+            variables: components["schemas"]["SelectionVariable"][];
         };
         /** @description The values each selector type takes in the current publication, with how many nodes each one selects. */
         SelectionVocabulary: {
@@ -6685,6 +6802,12 @@ export interface components {
             /** Format: uuid */
             session_id: string;
         };
+        /** @description A variable a run, a dry run or a job sets: its name for every reader, its value only for one who holds view.sql on every current node of the target. */
+        ShownVariable: {
+            name: string;
+            /** @description Absent for a reader without view.sql on every current node of the target. */
+            value?: unknown;
+        };
         /** @description One lifecycle event sink's deliveries in a run. */
         SinkDelivery: {
             /** Format: int64 */
@@ -6855,7 +6978,7 @@ export interface components {
             /** @description Always `needs_attention`, by `LocationFact::tier`. */
             tier: components["schemas"]["ProblemTier"];
         };
-        /** @description The time of day a group member starts whether or not the members it runs after have ended, in a group run a schedule or sensor started. */
+        /** @description A group member's time of day: for `start_by`, when it starts whether or not the members it runs after have ended; for `not_before`, the earliest it starts; both in a group run a schedule or sensor started. */
         StartBy: {
             /** @description The time of day, as `HH:MM`. */
             time: string;
@@ -7230,6 +7353,33 @@ export interface components {
             state_schema: string;
             value: string;
         };
+        /** @description Preserve nullable compatibility-view facts without projecting live warehouse existence. */
+        WarehouseOldNameRecord: {
+            archive_name?: string | null;
+            column_aliases?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            destination_model: string;
+            drop_reason?: string | null;
+            event_id: string;
+            event_type: string;
+            /** Format: date-time */
+            expires_at?: string | null;
+            grants_copied?: string | null;
+            migration_event_id: string;
+            new_database?: string | null;
+            new_name: string;
+            new_schema: string;
+            old_database?: string | null;
+            old_name: string;
+            old_schema?: string | null;
+            run_id: string;
+            state_database?: string | null;
+            state_schema: string;
+            target_name?: string | null;
+            view_retention?: string | null;
+            view_sql?: string | null;
+        };
         /**
          * @description What set a warehouse: the target, the connection, a job, a run's `--warehouse`, or nothing (the user's default).
          * @enum {string}
@@ -7439,6 +7589,11 @@ export interface components {
         };
         /** @description A target's run-history sync now, as people read it. */
         WarehouseSyncState: {
+            /**
+             * Format: date-time
+             * @description When the target last completed a full sync, as the server received it; null before its first since the server recorded these.
+             */
+            completed_at: string | null;
             /** @description The newest report is a failure. */
             failing: boolean;
             requested?: null | components["schemas"]["SyncRequest"];
@@ -10033,7 +10188,7 @@ export interface operations {
         parameters: {
             query: {
                 /** @description The section to page */
-                section: "planning_error" | "window_before_cursor_start" | "full_refresh" | "query_changed" | "function_changed" | "config_changed" | "schema_changed" | "first_run" | "renamed" | "routine_models" | "migrations" | "column_migrations" | "table_type_conversions" | "retention" | "loader_reloads" | "loader_loads" | "source_reloads" | "source_loads" | "changed_functions" | "functions" | "first_run_seeds" | "changed_seeds" | "unchanged_seeds" | "python_nodes" | "held_back" | "unchanged" | "warnings";
+                section: "planning_error" | "window_before_cursor_start" | "full_refresh" | "query_changed" | "function_changed" | "config_changed" | "schema_changed" | "first_run" | "renamed" | "routine_models" | "migrations" | "column_migrations" | "table_type_conversions" | "retention" | "loader_reloads" | "loader_loads" | "source_reloads" | "source_loads" | "changed_functions" | "functions" | "first_run_seeds" | "changed_seeds" | "unchanged_seeds" | "python_nodes" | "held_back" | "unchanged" | "warnings" | "notes";
                 /** @description Rows to skip; 0 by default */
                 offset?: number;
                 /** @description At most this many rows, capped at 1000 */
@@ -11487,6 +11642,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PastRunsRead"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    readSelectionVariables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project's variables on the target, with values for a reader who holds view.sql */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionVariables"];
                 };
             };
             /** @description Session rejected */

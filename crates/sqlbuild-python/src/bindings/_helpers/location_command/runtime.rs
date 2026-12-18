@@ -21,9 +21,9 @@ use crate::bindings::_helpers::location_command::command::location_arguments;
 use crate::bindings::_helpers::location_command::command::publish_location;
 use crate::bindings::_helpers::location_command::constants::DUCKDB_LOCK_CONFLICT;
 use crate::bindings::_helpers::location_command::constants::PLAN_REQUEST;
-use crate::bindings::_helpers::location_command::runtime_plan::{runtime_group_plan, runtime_plan};
+use crate::bindings::_helpers::location_command::runtime_plan::plan_reply;
 use crate::bindings::_helpers::location_command::runtime_resume::runtime_resume;
-use crate::bindings::_helpers::location_command::types::HeldProject;
+use crate::bindings::_helpers::location_command::types::{HeldProject, PlannedProject};
 use crate::bindings::_helpers::native_host::orchestration_sensors::{SensorCall, evaluate_sensor};
 use crate::bindings::_helpers::native_host::warehouse_metadata::close_history_session;
 use crate::bindings::_helpers::native_host::warehouse_metadata::open_history_session;
@@ -55,6 +55,7 @@ pub(super) fn run_runtime(py: Python<'_>, options: Bound<'_, PyDict>) -> PyResul
         let mut session = None;
         let mut stream = None;
         let mut held: Option<HeldProject<'_>> = None;
+        let mut planned: PlannedProject<'_> = None;
         let mut reported_busy = false;
         let mut serve = || -> PyResult<i32> {
             loop {
@@ -152,9 +153,19 @@ pub(super) fn run_runtime(py: Python<'_>, options: Bound<'_, PyDict>) -> PyResul
                     let held_discovered = held.as_ref().map(|(discovered, _)| discovered);
                     serde_json::to_string(&checked_set(&arguments, held_discovered, check)?)
                 } else if let Some(plan) = request.get(PLAN_REQUEST) {
-                    serde_json::to_string(&runtime_plan(py, held.as_ref(), plan)?)
+                    serde_json::to_string(&plan_reply(
+                        py,
+                        (held.as_ref(), &mut planned),
+                        plan,
+                        false,
+                    )?)
                 } else if let Some(group) = request.get(GROUP_PLAN_REQUEST) {
-                    serde_json::to_string(&runtime_group_plan(py, held.as_ref(), group)?)
+                    serde_json::to_string(&plan_reply(
+                        py,
+                        (held.as_ref(), &mut planned),
+                        group,
+                        true,
+                    )?)
                 } else if let Some(locations) = request.get(DYNAMIC_RESUME_REQUEST) {
                     serde_json::to_string(&match runtime_resume(py, &options, locations) {
                         Ok(resumed) => DynamicResumeReply::Resumed(resumed),

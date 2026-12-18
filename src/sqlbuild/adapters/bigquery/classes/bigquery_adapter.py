@@ -130,6 +130,7 @@ from sqlbuild.adapter.type_system.main.first_arg_nullability import first_arg_nu
 from sqlbuild.adapter.type_system.main.normalize_numeric_family import normalize_numeric_family
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.adapters.bigquery._helpers.clone_refusal import is_bigquery_clone_refusal
+from sqlbuild.adapters.bigquery._helpers.credentials import bigquery_credentials
 from sqlbuild.adapters.bigquery._helpers.declared_keys import declared_key_actions
 from sqlbuild.adapters.bigquery._helpers.grants import (
     bigquery_relation_grants,
@@ -930,6 +931,19 @@ class BigQueryAdapter(
         del connection, destination
         return None
 
+    def apply_declared_nullability(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        columns: tuple[str, ...],
+        not_null: frozenset[str],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Keep the columns NULLABLE: BigQuery can't make an existing column REQUIRED."""
+
+        del connection, destination, columns, not_null, statement_recorder
+
     def widen_target_nullability(
         self,
         *,
@@ -1493,7 +1507,7 @@ class BigQueryAdapter(
         self._location: str | None = None
 
     def connect(self, config: dict[str, Any]) -> _BigQueryConnection:
-        """Open a BigQuery client from ADC or an optional service account file."""
+        """Open a BigQuery client with the configured identity and billing project."""
 
         project: object | None = config.get("project")
         if not isinstance(project, str) or not project.strip():
@@ -1518,24 +1532,9 @@ class BigQueryAdapter(
             ) from error
 
         location: object | None = config.get("location")
-        credentials_path: object | None = config.get("credentials_path")
         project_name: str = project.strip()
         location_name: str | None = str(location) if location is not None else None
-        if credentials_path is not None:
-            try:
-                from google.oauth2 import service_account
-            except ImportError as error:
-                raise AdapterUserError(
-                    message=(
-                        "BigQuery credentials_path requires google-auth service account support"
-                    ),
-                    code="A103",
-                ) from error
-            credentials: Any | None = service_account.Credentials.from_service_account_file(
-                str(credentials_path)
-            )
-        else:
-            credentials = None
+        credentials: Any | None = bigquery_credentials(config)
 
         self._location = location_name
         return _BigQueryConnection(
@@ -1960,6 +1959,11 @@ class BigQueryAdapter(
     ) -> str:
         """The condition that `column_sql` lies in the cursor window a delete_insert replaces."""
 
+        if cursor_type == CursorKind.TEXT:
+            return (
+                f"{column_sql} >= {self._quote_sql_string(cursor_start)} "
+                f"AND {column_sql} < {self._quote_sql_string(cursor_end)}"
+            )
         return (
             f"{column_sql} >= {self._render_cursor_bound_string(cursor_start)} "
             f"AND {column_sql} < {self._render_cursor_bound_string(cursor_end)}"

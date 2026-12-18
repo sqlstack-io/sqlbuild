@@ -1,4 +1,4 @@
-//! A production-sized job group run on PostgreSQL behind network latency, with simulated workers reporting and `/api/health` polled, ends cleanly without pool exhaustion, a fence or a late heartbeat, and a person's cancel midway stops it promptly: waiting members are cancelled, running ones stop at their next heartbeat, and nothing is left open. It runs only where `SQLBUILD_TEST_LOAD_GATE` names its size: `pull_request` for the slice pull requests run, `nightly` for the production size.
+//! A production-sized job group run on PostgreSQL behind network latency, with simulated workers reporting and `/api/health` polled, ends cleanly without pool exhaustion, a fence or a late heartbeat while its location restarts and reconciles its warehouse history, and a person's cancel midway stops it promptly: waiting members are cancelled, running ones stop at their next heartbeat, and nothing is left open. It runs only where `SQLBUILD_TEST_LOAD_GATE` names its size: `pull_request` for the slice pull requests run, `nightly` for the production size.
 
 use crate::runs::tests::load_gate_helpers::measured_in_own_process;
 use crate::runs::tests::load_gate_test_types::LoadScenario;
@@ -22,9 +22,12 @@ fn given_a_production_sized_group_on_postgresql_behind_latency_when_simulated_wo
                 node_work_ms: 20,
                 latency_us: 2_500,
                 cancel_after_ms: None,
+                history_builds: 7,
+                restart_after_ms: Some(30_000),
             },
             expected_slowest_health_ms_at_most: 1_000,
             expected_finalised_ms_at_most: 10_000,
+            expected_history: (7_000, 200, 200, 7_000),
         },
         LoadGateTestCase {
             description: "66 members on 5,016 nodes, 16 workers, 2.5 ms each way",
@@ -37,9 +40,12 @@ fn given_a_production_sized_group_on_postgresql_behind_latency_when_simulated_wo
                 node_work_ms: 20,
                 latency_us: 2_500,
                 cancel_after_ms: None,
+                history_builds: 7,
+                restart_after_ms: Some(30_000),
             },
             expected_slowest_health_ms_at_most: 1_000,
             expected_finalised_ms_at_most: 10_000,
+            expected_history: (35_112, 1_004, 1_004, 35_112),
         },
     ];
     let gate = std::env::var(GATE_VARIABLE).unwrap_or_default();
@@ -95,6 +101,26 @@ fn given_a_production_sized_group_on_postgresql_behind_latency_when_simulated_wo
             test_case.description,
             observed.finalised_ms
         );
+        let synced = observed
+            .location_sync
+            .expect("the restarted location's sync ended");
+        assert!(
+            test_case.scenario.restart_after_ms.unwrap_or_default() + synced.sync_ms
+                < observed.wall_ms,
+            "{}: the location's restart and sync ran while the group did: {observed:?}",
+            test_case.description
+        );
+        assert_eq!(
+            (
+                synced.held,
+                synced.sent,
+                synced.removed,
+                observed.mirrored_builds
+            ),
+            test_case.expected_history,
+            "{}: the restarted location read every mirrored build, sent only the new ones and removed the gone ones: {observed:?}",
+            test_case.description
+        );
     }
 }
 
@@ -112,6 +138,8 @@ fn given_a_production_sized_group_running_under_load_when_a_person_cancels_it_th
             node_work_ms: 20,
             latency_us: 2_500,
             cancel_after_ms: Some(20_000),
+            history_builds: 0,
+            restart_after_ms: None,
         },
         expected_slowest_health_ms_at_most: 1_000,
         expected_settled_ms_at_most: 30_000,

@@ -63,6 +63,7 @@ use sqlbuild_python_front::discovery::main::project::discover_configured_provide
 use sqlbuild_python_front::discovery::main::sources::orchestration_declarations::orchestration_declarations;
 use sqlbuild_python_front::discovery::models::SecretPolicy;
 
+const SQLSERVER_ADAPTER: &str = "sqlserver";
 const DEBUG_OPTIONS: (&[&str], &[&str]) = (
     &[],
     &[
@@ -413,6 +414,11 @@ fn build_report(
     let connection_config: Bound<'_, PyDict> =
         effective_connection(&context, (&adapter_name, &base_connection))?.cast_into()?;
     let adapter_text: String = adapter_name.str()?.extract()?;
+    let displayed_config: Bound<'_, PyDict> = connection_config.copy()?;
+    if adapter_text == SQLSERVER_ADAPTER {
+        displayed_config.set_default("encrypt", true)?;
+        displayed_config.set_default("trust_server_certificate", false)?;
+    }
     let namespace: Bound<'_, PyTuple> = effective_target_namespace(
         (&context.discovered_inputs, &context.selected_target),
         (&adapter_text, connection_config.as_any(), &context.adapter),
@@ -460,7 +466,7 @@ fn build_report(
             .filter(|(_, set)| !set)
             .count(),
         providers: debug_provider_lines(&providers, verbose),
-        connection: debug_connection_lines(&connection_settings(&connection_config)?, &check),
+        connection: debug_connection_lines(&connection_settings(&displayed_config)?, &check),
     })
 }
 
@@ -517,6 +523,7 @@ pub(crate) fn run_debug_command(
             error_type: failure.error_type,
             error_code: failure.error_code,
             message: failure.message,
+            help: None,
         });
     }
     Ok(if report.success() { 0 } else { 1 })

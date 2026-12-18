@@ -12,9 +12,11 @@ from sqlbuild.adapter.contract.models import (
 from sqlbuild.adapter.contract.types import (
     DynamicListing,
     DynamicOperation,
+    LoadPrivilege,
     TableFreshnessStatus,
 )
 from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter
+from sqlbuild.adapters.snowflake.models import SnowflakeLoadCatalog
 from sqlbuild.cost.types import CostStatus
 from tests.unit.src.sqlbuild.adapters.snowflake.inspection.helpers import FakeRelation
 
@@ -587,6 +589,36 @@ class SnowflakeUntaggedStatementTestCase:
 
 
 @dataclass(frozen=True)
+class SnowflakeLoadPrivilegeTestCase:
+    description: str
+    needs: frozenset[LoadPrivilege]
+    catalog: SnowflakeLoadCatalog
+    expected_missing: tuple[tuple[LoadPrivilege, str], ...]
+    expected_checked: bool = True
+
+
+@dataclass(frozen=True)
+class SnowflakeLoadCatalogTestCase:
+    description: str
+    rows: tuple[list[tuple[object, ...]], ...]
+    expected_catalog: SnowflakeLoadCatalog
+
+
+@dataclass(frozen=True)
+class SnowflakeCatalogNameTestCase:
+    description: str
+    name: str
+    expected_key: str
+
+
+@dataclass(frozen=True)
+class SnowflakeSecondaryRolesTestCase:
+    description: str
+    value: object
+    expected_secondary: bool
+
+
+@dataclass(frozen=True)
 class SnowflakeRenderRelationCommentsTestCase:
     description: str
     comments: RelationComments
@@ -602,3 +634,46 @@ class SnowflakeExpiredLoginTestCase:
     expiries: tuple[str, ...]
     expected_logins: int
     expected_last_login_sql: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SnowflakeKeptTableGrantsTestCase:
+    description: str
+    show_grants_rows: tuple[tuple[object, ...], ...]
+    current_role: str
+    expected_statements: tuple[str, ...]
+    staged_grants_rows: tuple[tuple[object, ...], ...] = ()
+
+
+@dataclass(frozen=True)
+class SnowflakeKeptTableGrantsRefusalTestCase:
+    description: str
+    show_grants_rows: tuple[tuple[object, ...], ...]
+    expected_error: str
+
+
+@dataclass(frozen=True)
+class SnowflakeKeptTableGrantsMissingTestCase:
+    description: str
+    error_message: str
+    errno: int
+    expected_statements: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SnowflakeTypeWideningTestCase:
+    """A stored and a widened number type, and whether ALTER can apply the widening."""
+
+    description: str
+    stored_type: str
+    widened_type: str
+    expected_in_place: bool
+
+
+@dataclass(frozen=True)
+class SnowflakeRebuildLossesTestCase:
+    """A table's GET_DDL and what a rebuild that swaps the table out would drop."""
+
+    description: str
+    ddl: str
+    expected_losses: tuple[str, ...]

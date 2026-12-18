@@ -218,6 +218,11 @@ fn given_a_field_name_with_nul_when_classified_then_nul_is_ignored() {
             expected_secret: true,
         },
         FieldNameTestCase {
+            description: "inline service account key",
+            name: "service_account_key",
+            expected_secret: true,
+        },
+        FieldNameTestCase {
             description: "an ordinary name",
             name: "order\0_id",
             expected_secret: false,

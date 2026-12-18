@@ -83,8 +83,19 @@ function mockConnectionDetails(c: MockWarehouse): ConnectionDetails {
 		warehouse: value('warehouse'),
 		database: value('database') ?? value('dbname'),
 		authMethod: secret === 'private_key' ? 'key_pair' : secret === 'password' ? 'password' : 'none',
-		// Snowflake connects with session warehouses; these fixtures' connections read theirs from the environment.
-		warehouses: c.adapter === 'snowflake' ? [{ group: 'build', job: null, warehouse: value('warehouse'), name: null, origin: 'connection', setting: `${c.sourceFile} warehouse`, environment: ['SNOWFLAKE_WAREHOUSE'] }] : []
+		// Snowflake connects with session warehouses: a target names its own, builds and queries each take one,
+		// and a job may set its own. A catalog connection reads its warehouse from the environment.
+		warehouses:
+			c.adapter !== 'snowflake'
+				? []
+				: c.purpose === 'target'
+					? [
+							{ group: 'build', job: null, warehouse: 'TRANSFORM_WH', name: 'transform', origin: 'target', setting: `${c.sourceFile} [targets.${c.target}] build_warehouse = "transform"`, environment: [] },
+							{ group: 'query', job: null, warehouse: 'ADHOC_WH', name: 'adhoc', origin: 'target', setting: `${c.sourceFile} [targets.${c.target}] query_warehouse = "adhoc"`, environment: [] },
+							{ group: 'build', job: 'core_build', warehouse: 'LARGE_WH', name: 'large', origin: 'job', setting: 'core_build [settings] warehouse = "large"', environment: [] }
+						]
+					: [{ group: 'build', job: null, warehouse: value('warehouse'), name: null, origin: 'connection', setting: `${c.sourceFile} warehouse`, environment: ['SNOWFLAKE_WAREHOUSE'] }],
+		names: c.adapter === 'snowflake' && c.purpose === 'target' ? { adhoc: 'ADHOC_WH', large: 'LARGE_WH', transform: 'TRANSFORM_WH' } : {}
 	};
 }
 import {
@@ -777,6 +788,7 @@ export class MockPlatformApi implements PlatformApi {
 						lastTest: this.#connectionTests.get(`${l.id}/${c.name}`) ?? (broken ? failedTest : c.lastTest),
 						nextSyncAt: new Date(Date.now() + 26 * 60_000).toISOString(),
 						halted: false,
+						completedAt: synced,
 						tables: tableNames.map((table, i) =>
 							broken && table === 'statistics'
 								? { table, at: failedAt, recordsSent: 0, elapsedMs: 30_000, failure: 'Failed while reading the warehouse: no reply within 30 s, on a page of 100 relations', error: 'canceling statement due to statement timeout', waiting: false, lastSyncedAt: lastGood, mirroredTotal: 21_400 }
@@ -1121,7 +1133,8 @@ export class MockPlatformApi implements PlatformApi {
 			target: location.target,
 			snapshot: location.snapshot ?? null,
 			connectionTest: this.#connectionTests.get(`${location.id}/${extras.warehouseConnection}`) ?? extras.connectionTest,
-			warehouses: conn ? mockConnectionDetails(conn).warehouses : []
+			warehouses: conn ? mockConnectionDetails(conn).warehouses : [],
+			warehouseNames: conn ? mockConnectionDetails(conn).names : {}
 		});
 	}
 

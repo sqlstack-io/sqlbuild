@@ -3,13 +3,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::assembly::project::types::ObjectKey;
-use crate::graph::_helpers::selectors::{Keys, error, matching_names, parse};
-use crate::graph::constants::{
+use crate::graph::_helpers::selectors::{Keys, error, matching_names};
+use crate::graph::constants::UNMAPPED_KIND_CODE;
+use crate::graph::models::{ProjectGraph, RunResults};
+use sqlbuild_selector_syntax::selector::constants::{
     AUDIT_KIND, FAILED_KIND, INTERSECTION_SEPARATOR, KIND_SEPARATOR, RUN_SELECTOR_KINDS,
-    SKIPPED_KIND, UNMAPPED_KIND_CODE, UNMAPPED_KINDS,
+    SKIPPED_KIND, UNMAPPED_KINDS,
 };
-use crate::graph::errors::SelectorError;
-use crate::graph::models::{ParsedSelector, ProjectGraph, RunResults};
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
+use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector as parse;
+use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 
 type Resolved = Result<Keys, SelectorError>;
 
@@ -20,7 +23,7 @@ pub(crate) fn audit(graph: &ProjectGraph, value: &str) -> Resolved {
             UNMAPPED_KIND_CODE,
             format!(
                 "selector '{AUDIT_KIND}{KIND_SEPARATOR}{value}' selects an audit; \
-                 only plan, build, test, audit and check select audits"
+                 only plan, build, test, audit, seed and load select audits"
             ),
         ));
     };
@@ -37,7 +40,7 @@ pub(crate) fn run_results(graph: &ProjectGraph, (kind, value): (&str, &str)) -> 
             UNMAPPED_KIND_CODE,
             format!(
                 "selector '{kind}{KIND_SEPARATOR}{value}' selects from a past run; \
-                 only plan, build, test, audit and check read past runs"
+                 only plan, check and the commands that run nodes read past runs"
             ),
         ));
     };

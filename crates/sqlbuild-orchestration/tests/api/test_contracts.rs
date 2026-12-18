@@ -2,6 +2,8 @@
 
 #[path = "anonymous_republish/helpers.rs"]
 pub(crate) mod anonymous_republish_helpers;
+#[path = "anonymous_run_reads/helpers.rs"]
+mod anonymous_run_reads_helpers;
 #[path = "changes/helpers.rs"]
 pub(crate) mod changes_helpers;
 #[path = "check_lists/helpers.rs"]
@@ -60,6 +62,8 @@ mod statistics_retention;
 mod test_acknowledgements;
 #[path = "test_anonymous_republish.rs"]
 mod test_anonymous_republish;
+#[path = "test_anonymous_run_reads.rs"]
+mod test_anonymous_run_reads;
 #[path = "test_attention_acknowledgements.rs"]
 mod test_attention_acknowledgements;
 #[path = "test_catalog_reads.rs"]
@@ -130,6 +134,8 @@ mod test_person_plans;
 mod test_person_sessions;
 #[path = "test_plan_abandonment.rs"]
 mod test_plan_abandonment;
+#[path = "test_plan_queue.rs"]
+mod test_plan_queue;
 #[path = "test_plan_replacement.rs"]
 mod test_plan_replacement;
 #[path = "test_providers.rs"]
@@ -162,6 +168,8 @@ mod test_resource_costs;
 mod test_run_check_evidence;
 #[path = "test_run_ids.rs"]
 mod test_run_ids;
+#[path = "test_selection_variables.rs"]
+mod test_selection_variables;
 #[path = "test_server_errors.rs"]
 mod test_server_errors;
 #[path = "test_server_requests.rs"]

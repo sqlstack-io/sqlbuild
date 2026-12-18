@@ -121,13 +121,13 @@ A connection's use decides whether it is a warehouse connection or a SQLLoad sou
 | Connection | Role | Settings |
 | --- | --- | --- |
 | Referenced by a target (`connection`/`catalog_connection`/`loader_connection`), `[recall]`, or top-level `[connection]`, or any connection without `kind` | Warehouse connection | Adapter-specific settings ([Adapters](adapters.md)); optional `kind` must match `adapter` |
-| Any other connection with `kind` | Source connection (for loads and `@loader`) | SQLLoad settings for `kind` (`postgres`, `s3`, `gcs`, `filesystem`, `sftp`, `odbc`, `google_sheets`, `http`, `duckdb`, `motherduck`, `clickhouse`, `snowflake`, `databricks`, `bigquery`), checked with SQLLoad's own rules when the project compiles |
+| Any other connection with `kind` | Source connection (for loads and `@loader`) | SQLLoad settings for `kind` (`postgres`, `s3`, `gcs`, `filesystem`, `sftp`, `google_sheets`, `http`, `duckdb`, `motherduck`, `clickhouse`, `snowflake`, `databricks`, `bigquery`). SQLBuild checks these settings at compile time and rejects `kind = "odbc"`. |
 
 ```toml
 [connections.shop_db]
 kind = "postgres"
 host = "shop.internal"
-database = "shop"
+dbname = "shop"
 user = "${ENV:SHOP_USER}"
 password = "${ENV:SHOP_PASSWORD}"
 
@@ -323,7 +323,7 @@ or `MODEL()`. Unknown keys fail compilation (`D001`):
 - **Incremental:** `incremental_strategy`, `incremental_mode`, `merge_exclude_columns`,
   `append_cursor_inclusive`, `lookback`, `unaccounted_partition_policy`
 - **Cursors:** `cursor_start`, `cursor_end`, `cursor_watermark_mode`, `cursor_future_action`,
-  `cursor_future_max_distance`, `cursor_start_max_action`, `cursor_start_max_ahead`
+  `cursor_future_max_distance`, `cursor_future_warn_after`, `cursor_start_max_action`, `cursor_start_max_ahead`, `cursor_start_warn_after`
 - **Microbatch:** `microbatch_strategy`, `batch_size`, `batch_concurrency`, `max_microbatches`
 - **Row diff:** `row_diff_exclude_columns`, `row_diff_tolerances`, `row_diff_sample_rows`,
   `row_diff_sample_seed`
@@ -444,13 +444,14 @@ project relation names in Python SQL fail (`P008` at compile time, warning at ru
 ```toml
 [vars]
 schema_prefix = "analytics"
+lookback_days = { default = 7, allowed = [7, 14, 30] }
 
 [targets.prod.vars]
 schema_prefix = "prod_analytics"
 ```
 
-Substituted in SQL via `@@name`; target vars override project vars. See
-[Variables and placeholders](interpolation.md).
+Substituted in SQL via `@@name`; target vars override project vars. A table declares a variable: its
+`default` fixes its type. See [Declaring a variable](interpolation.md#declaring-a-variable).
 
 ## Janitor
 
@@ -626,5 +627,4 @@ concurrency = 4
 debug_mode = "true"
 ```
 
-Supports `target`, `adapter`, `[connections.<name>]`, `[targets.<name>]`, `[settings]`, and
-`[vars]`.
+Supports `target`, `adapter`, `[connections.<name>]`, `[targets.<name>]`, `[settings]` and `[vars]`.

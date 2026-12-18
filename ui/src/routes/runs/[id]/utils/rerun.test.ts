@@ -20,7 +20,7 @@ describe('rerun of a cancelled run', () => {
 	});
 });
 
-// A rerun opens the plan page on a plain build, which never rewrites history: run.rerun covers it within
+// A rerun is a plain build, which never rewrites history: run.rerun covers it within
 // the run and run.adhoc covers it whole, whatever the run it came from did.
 describe('who may open a rerun of a run that rewrote history', () => {
 	const rewrote = { ...detail('failed', ['model:orders']), run: { status: 'failed', kind: 'job', rewriteHistory: true } } as unknown as RunDetail;

@@ -1260,6 +1260,9 @@ def test_given_a_member_whose_assets_failed_when_a_person_retries_them_on_a_vers
         )
         assert str(first_reason).startswith(test_case.expected_first_reasons), first_reason
         assert "unreachable" not in str(first_reason), "the reason never quotes the error"
+        # gate_job checks the files against its pinned snapshot before it runs, so changing
+        # them earlier refuses it and ends the group run before the retry.
+        wait_until_gate_read(group)
         write_files(project_dir=group.worker.project, files=exports(self_skipping))
         published: subprocess.CompletedProcess[str] = publish_generation(
             group.worker.project, group.worker.api, 2
@@ -1889,7 +1892,7 @@ def test_given_a_failing_seed_audit_when_a_worker_builds_then_its_seed_fails_wit
                 "seed:order_codes",
                 "failed",
                 "R006",
-                "accepted_values (code) found 1 row, severity error; seed already loaded",
+                "accepted_values (code) found 1 row, severity error; target table not replaced",
             ),
         ], worker.log.read_text()
         with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
@@ -2748,6 +2751,7 @@ def test_given_a_load_the_job_does_not_claim_when_a_worker_plans_then_the_run_is
             "phase": "planning",
             "code": "ValueError",
             "message": run["status_reason"],
+            "help": None,
         }, log
         assert run_write_set(worker.control_store, run["run_id"]) == test_case.expected_write_set
     with duckdb.connect(str(worker.project / "warehouse.duckdb")) as warehouse:
@@ -2760,7 +2764,7 @@ def test_given_a_load_the_job_does_not_claim_when_a_worker_plans_then_the_run_is
     "test_case",
     [
         WorkerExecutionTestCase(
-            "a worker that can't open its warehouse fails with what never ran, not a housekeeping reason",
+            "a worker that can't open its warehouse fails with the connection error and its advice",
             "SELECT 3 AS amount",
             "SELECT amount FROM orders",
             "failed",
@@ -2769,7 +2773,7 @@ def test_given_a_load_the_job_does_not_claim_when_a_worker_plans_then_the_run_is
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_warehouse_a_worker_cannot_open_when_a_run_fails_then_its_reason_names_what_never_ran(
+def test_given_a_warehouse_a_worker_cannot_open_when_a_run_fails_then_it_says_why_and_what_to_do(
     test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
@@ -2808,12 +2812,18 @@ def test_given_a_warehouse_a_worker_cannot_open_when_a_run_fails_then_its_reason
             )
         finally:
             lock.close()
-    assert run["status"] == test_case.expected_status, worker.log.read_text()
-    assert run["status_reason"] == "model:orders never ran", worker.log.read_text()
+    log: str = worker.log.read_text()
+    assert (run["status"], run["reason_code"]) == (test_case.expected_status, "command_failed"), log
+    # The command's own error, never a node that didn't start, says why the run failed.
+    assert run["status_reason"].startswith("could not connect to the duckdb warehouse: "), log
+    assert "never ran" not in run["status_reason"], log
     failure: dict[str, Any] = run["failure"]
     assert failure["phase"] in {"load", "planning"}, failure
     assert failure["code"], failure
-    assert failure["message"] == run["status_reason"], failure
+    assert (failure["message"], failure["help"]) == (
+        run["status_reason"],
+        "Check the connection settings of the target; `sqb debug` tests the connection.",
+    ), failure
 
 
 @pytest.mark.parametrize(

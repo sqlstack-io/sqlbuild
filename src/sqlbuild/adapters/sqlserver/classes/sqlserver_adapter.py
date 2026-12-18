@@ -51,12 +51,15 @@ from sqlbuild.adapter.contract.constants import (
     CANCELLABLE_DURATION_LIMIT_SECONDS,
     DIFF_LEFT_SIDE,
     DIFF_RIGHT_SIDE,
+    OWNER_PRIVILEGE,
+    PHYSICAL_STORAGE_CONFIG_KEY,
 )
 from sqlbuild.adapter.contract.exceptions import (
     AdapterUserError,
     RunStatementsUnconfirmedError,
     UnsupportedTypedSqlRenderingError,
 )
+from sqlbuild.adapter.contract.main.column_name_key import column_name_key
 from sqlbuild.adapter.contract.main.columns_of_existing_relation import (
     columns_of_existing_relation,
 )
@@ -65,6 +68,7 @@ from sqlbuild.adapter.contract.main.information_schema_columns_sql import (
     information_schema_columns_sql,
 )
 from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_seed_csv_value
+from sqlbuild.adapter.contract.main.physical_layout import physical_layout
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
 from sqlbuild.adapter.contract.main.same_view_definition import same_view_definition
 from sqlbuild.adapter.contract.main.unsupported_relation_usage import unsupported_relation_usage
@@ -118,31 +122,46 @@ from sqlbuild.adapter.relations.classes.run_relation_listings import RunRelation
 from sqlbuild.adapter.relations.main.get_columns_for_relations import (
     get_columns_for_relations_bulk,
 )
+from sqlbuild.adapter.type_system.main.stored_declared_type import stored_declared_type
 from sqlbuild.adapters.sqlserver._helpers.grants import (
-    render_sqlserver_view_grants,
+    render_sqlserver_grants,
     render_sqlserver_view_revokes,
     sqlserver_relation_grants,
 )
 from sqlbuild.adapters.sqlserver._helpers.relation_comments import render_relation_comments
+from sqlbuild.adapters.sqlserver._helpers.table_index import (
+    columnstore_refusal,
+    copied_index_sql,
+    table_index,
+    table_index_sql,
+)
 from sqlbuild.adapters.sqlserver.classes.sqlserver_connection import _SqlServerConnection
 from sqlbuild.adapters.sqlserver.constants import (
     BOOLEAN_RETURN_TYPE,
+    CERTIFICATE_ERROR,
     CREATE_RACE_CONFLICTS,
+    DBNAME_KEY,
     DEFAULT_LOGIN_TIMEOUT_SECONDS,
     DIFF_CHARACTER_LENGTH_TYPES,
     DIFF_DATETIME_PRECISION_TYPES,
     DIFF_NUMERIC_PRECISION_TYPES,
     DIFF_UNSUPPORTED_COMPARISON_TYPES,
+    DRIVER_BOOLEANS,
+    DRIVER_PREFIX,
+    ENCRYPTION_MODES,
     ENDED_SESSION_ERROR,
     HIDDEN_SESSIONS_MESSAGE,
+    INDEX_FIELD,
     INFORMATION_SCHEMA_NULLABLE_VALUE,
     INTEGER_TYPE_TOKEN,
     ISO8601_CONVERT_STYLE,
     KILL_SESSION_SQL,
+    LOCAL_SERVER_NAMES,
     LOGIN_TIMEOUT_KEY,
     PROGRAM_NAME_CHARACTERS,
     RUN_SESSION_PREFIX,
     RUN_SESSIONS_SQL,
+    SCHEMA_AND_NAME_PARTS,
     SEES_ALL_SESSIONS_SQL,
     SEES_ALL_SESSIONS_VALUE,
     TABLE_FUNCTION_RETURN_TYPE,
@@ -173,7 +192,7 @@ class SqlServerAdapter(
     UnkeyedDiffMixin,
     BaseAdapter,
 ):
-    """Microsoft SQL Server adapter backed by pymssql."""
+    """Microsoft SQL Server adapter backed by mssql-python."""
 
     def get_columns_for_relations(
         self,
@@ -189,6 +208,7 @@ class SqlServerAdapter(
     adapter_name: ClassVar[str] = BuiltinAdapter.SQLSERVER.value
     comment_columns_read_from_catalog: ClassVar[bool] = True
     sql_analysis_dialect_name: ClassVar[str | None] = "tsql"
+    stored_bare_text_type: ClassVar[str | None] = "NVARCHAR(MAX)"
     sql_lexical_syntax: ClassVar[SqlLexicalSyntax] = SqlLexicalSyntax(nested_block_comments=True)
     max_identifier_length: ClassVar[int] = 128
     _snapshot_sql_dialect: ClassVar[SnapshotSqlDialect] = SnapshotSqlDialect(
@@ -214,7 +234,7 @@ class SqlServerAdapter(
     @staticmethod
     def _classify_relation_not_found(error: BaseException) -> RelationReadStatus | None:
         invalid_object_name: int = 208
-        not_found: bool = bool(error.args) and error.args[0] == invalid_object_name
+        not_found: bool = getattr(error, "native_error", None) == invalid_object_name
         return RelationReadStatus.MISSING if not_found else None
 
     def get_table_freshness_metadata(
@@ -259,32 +279,70 @@ class SqlServerAdapter(
         )
 
     def connect(self, config: dict[str, Any]) -> _SqlServerConnection:
+        if DBNAME_KEY in config:
+            raise AdapterUserError("Unknown SQL Server connection key 'dbname'. Use 'database'.")
+        user: Any = config.get("user", config.get("username"))
+        if user is None or not str(user).strip():
+            raise AdapterUserError("SQL Server requires a user. Set user or username.")
+        password: Any = config.get("password", "")
+        if password is None:
+            raise AdapterUserError("SQL Server password cannot be null.")
+
+        encrypt: str = str(config.get("encrypt", True)).lower()
+        if encrypt not in ENCRYPTION_MODES:
+            raise AdapterUserError("Set encrypt to true, false, 'on', 'off' or 'required'.")
+        trust: str = str(config.get("trust_server_certificate", False)).lower()
+        if trust not in DRIVER_BOOLEANS:
+            raise AdapterUserError("Set trust_server_certificate to true or false.")
         try:
-            import pymssql
-        except ImportError as error:
+            import mssql_python
+            from mssql_python.pooling import PoolingManager
+        except (ImportError, OSError) as error:
             raise AdapterUserError(
-                message="SQL Server adapter requires optional dependency pymssql. "
-                "Install with: pip install sqlbuild[sqlserver]",
+                message="SQL Server needs mssql-python. Install with: pip install "
+                "'sqlbuild[sqlserver]'. Use macOS 15 or later, Linux x64 or ARM64 with "
+                "glibc 2.28 or later, or Windows x64.",
                 code="A401",
             ) from error
 
-        raw_connection: Any = pymssql.connect(
-            server=str(config.get("host", config.get("server", "localhost"))),
-            port=str(config.get("port", 1433)),
-            user=str(config.get("user", config.get("username", "sa"))),
-            password=str(config.get("password", "")),
-            database=str(config.get("database", config.get("dbname", "master"))),
-            appname=session_name(user_name=None, limit=PROGRAM_NAME_CHARACTERS),
-            login_timeout=_login_timeout(config.get(LOGIN_TIMEOUT_KEY)),
-            autocommit=True,
-        )
-        return _SqlServerConnection(raw_connection)
+        default_index: str = table_index(config)
+        if not PoolingManager.is_initialized():
+            mssql_python.pooling(enabled=False)
+        host: str = str(config.get("host", config.get("server", "localhost")))
+        timeout: int = _login_timeout(config.get(LOGIN_TIMEOUT_KEY))
+        try:
+            raw_connection: Any = mssql_python.connect(
+                server=_server_address(host=host, port=str(config.get("port", 1433))),
+                uid=str(user),
+                pwd=str(password),
+                database=str(config.get("database", "master")),
+                app=session_name(user_name=None, limit=PROGRAM_NAME_CHARACTERS),
+                encrypt=ENCRYPTION_MODES[encrypt],
+                trustservercertificate=DRIVER_BOOLEANS[trust],
+                attrs_before={mssql_python.SQL_ATTR_LOGIN_TIMEOUT: timeout},
+                autocommit=True,
+            )
+        except mssql_python.OperationalError as error:
+            if CERTIFICATE_ERROR not in str(error).lower():
+                raise
+            raise AdapterUserError(
+                "SQL Server certificate verification failed. Use a trusted certificate matching "
+                "the server name. Only for a server you trust, set trust_server_certificate = true "
+                "to skip certificate verification."
+            ) from error
+        return _SqlServerConnection(raw_connection, table_index=default_index)
 
     def _execute(self, *, connection: _SqlServerConnection, sql: str) -> Any:
         log_sql(logger=_LOGGER, sql=sql)
-        return self._rerun_lost_create(
-            run=lambda: connection.execute(sql), sql=sql, conflicts=CREATE_RACE_CONFLICTS
-        )
+        try:
+            return self._rerun_lost_create(
+                run=lambda: connection.execute(sql), sql=sql, conflicts=CREATE_RACE_CONFLICTS
+            )
+        except Exception as error:
+            refusal: AdapterUserError | None = columnstore_refusal(error=error, sql=sql)
+            if refusal is None:
+                raise
+            raise refusal from error
 
     def close(self, connection: _SqlServerConnection) -> None:
         connection.close()
@@ -851,7 +909,14 @@ class SqlServerAdapter(
         )
 
     def render_create_view_as(self, *, destination: str, sql: str) -> tuple[str, ...]:
-        return (f"DROP VIEW IF EXISTS {destination}", f"CREATE VIEW {destination} AS {sql}")
+        return (
+            self._in_database(
+                relation=destination, statement=lambda name: f"DROP VIEW IF EXISTS {name}"
+            ),
+            self._in_database(
+                relation=destination, statement=lambda name: f"CREATE VIEW {name} AS {sql}"
+            ),
+        )
 
     def render_create_function(
         self,
@@ -878,10 +943,15 @@ class SqlServerAdapter(
             body_query = re.sub(rf"\b{re.escape(str(arg.name))}\b", f"@{arg.name}", body_query)
         if returns.upper() == TABLE_FUNCTION_RETURN_TYPE:
             return (
-                f"CREATE OR ALTER FUNCTION {destination}({arg_sql})\n"
-                "RETURNS TABLE\n"
-                "AS\n"
-                f"RETURN (\n{body_query}\n)",
+                self._in_database(
+                    relation=destination,
+                    statement=lambda name: (
+                        f"CREATE OR ALTER FUNCTION {name}({arg_sql})\n"
+                        "RETURNS TABLE\n"
+                        "AS\n"
+                        f"RETURN (\n{body_query}\n)"
+                    ),
+                ),
             )
         body_expression: str = body_query.removeprefix("SELECT").strip()
         if returns.upper() == BOOLEAN_RETURN_TYPE and not body_expression.upper().startswith(
@@ -889,11 +959,16 @@ class SqlServerAdapter(
         ):
             body_expression = f"CASE WHEN {body_expression} THEN 1 ELSE 0 END"
         return (
-            f"CREATE OR ALTER FUNCTION {destination}({arg_sql})\n"
-            f"RETURNS {returns}\n"
-            "AS\nBEGIN\n"
-            f"    RETURN ({body_expression})\n"
-            "END",
+            self._in_database(
+                relation=destination,
+                statement=lambda name: (
+                    f"CREATE OR ALTER FUNCTION {name}({arg_sql})\n"
+                    f"RETURNS {returns}\n"
+                    "AS\nBEGIN\n"
+                    f"    RETURN ({body_expression})\n"
+                    "END"
+                ),
+            ),
         )
 
     def render_drop(self, *, destination: str, if_exists: bool = True) -> tuple[str, ...]:
@@ -902,7 +977,11 @@ class SqlServerAdapter(
 
     def render_drop_view(self, *, destination: str, if_exists: bool = True) -> tuple[str, ...]:
         exists_clause: str = " IF EXISTS" if if_exists else ""
-        return (f"DROP VIEW{exists_clause} {destination}",)
+        return (
+            self._in_database(
+                relation=destination, statement=lambda name: f"DROP VIEW{exists_clause} {name}"
+            ),
+        )
 
     def render_rename(self, *, origin: str, destination: str) -> tuple[str, ...]:
         origin_name: str = self._sp_rename_relation_name(origin)
@@ -938,12 +1017,12 @@ class SqlServerAdapter(
         escaped_schema: str = schema.replace("'", "''")
         escaped_table: str = table_name.replace("'", "''")
         exists_sql: str = (
-            "SELECT 1 FROM information_schema.tables "
-            f"WHERE table_schema = '{escaped_schema}' AND table_name = '{escaped_table}'"
+            "SELECT 1 FROM INFORMATION_SCHEMA.TABLES "
+            f"WHERE TABLE_SCHEMA = '{escaped_schema}' AND TABLE_NAME = '{escaped_table}'"
         )
         if database is not None:
             escaped_database: str = database.replace("'", "''")
-            exists_sql += f" AND table_catalog = '{escaped_database}'"
+            exists_sql += f" AND TABLE_CATALOG = '{escaped_database}'"
         return f"IF NOT EXISTS ({exists_sql}) {create_sql}"
 
     def render_add_columns(
@@ -1105,36 +1184,36 @@ class SqlServerAdapter(
         name: str = parts[-1]
         schema_and_relation_part_count: int = 2
         schema: str | None = parts[-2] if len(parts) >= schema_and_relation_part_count else None
-        cursor: Any = connection.execute(
-            "SELECT column_name, data_type FROM information_schema.columns "
-            f"WHERE table_name = {_quote_sql_string(name)}"
-            + (f" AND table_schema = {_quote_sql_string(schema)}" if schema else "")
-            + " ORDER BY ordinal_position"
-        )
-        return tuple(ColumnInfo(name=row[0], type=row[1]) for row in cursor.fetchall())
+        return self.get_columns(connection=connection, database=None, schema=schema, name=name)
 
     def _describe_relation_for_diff(
         self, *, connection: Any, relation: str
     ) -> tuple[ColumnInfo, ...]:
+        return tuple(
+            ColumnInfo(name=str(row[0]), type=self._format_diff_column_type(row=row))
+            for row in self._catalog_column_rows(connection=connection, relation=relation)
+        )
+
+    def _catalog_column_rows(self, *, connection: Any, relation: str) -> list[Any]:
+        """Each column's name, type parts, nullability, collation and whether it is an identity."""
+
         parts: list[str] = [part.strip("[]") for part in relation.split(".")]
         name: str = parts[-1]
         schema_and_relation_part_count: int = 2
         schema: str | None = parts[-2] if len(parts) >= schema_and_relation_part_count else None
-        cursor: Any = self.execute(
+        return self.execute(
             connection=connection,
             sql=(
-                "SELECT column_name, data_type, character_maximum_length, "
-                "numeric_precision, numeric_scale, datetime_precision, is_nullable "
-                "FROM information_schema.columns "
-                f"WHERE table_name = {_quote_sql_string(name)}"
-                + (f" AND table_schema = {_quote_sql_string(schema)}" if schema else "")
-                + " ORDER BY ordinal_position"
+                "SELECT COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, "
+                "NUMERIC_PRECISION, NUMERIC_SCALE, DATETIME_PRECISION, IS_NULLABLE, "
+                "COLLATION_NAME, COLUMNPROPERTY(OBJECT_ID(QUOTENAME(TABLE_SCHEMA) + '.' + "
+                "QUOTENAME(TABLE_NAME)), COLUMN_NAME, 'IsIdentity') "
+                "FROM INFORMATION_SCHEMA.COLUMNS "
+                f"WHERE TABLE_NAME = {_quote_sql_string(name)}"
+                + (f" AND TABLE_SCHEMA = {_quote_sql_string(schema)}" if schema else "")
+                + " ORDER BY ORDINAL_POSITION"
             ),
-        )
-        return tuple(
-            ColumnInfo(name=str(row[0]), type=self._format_diff_column_type(row=row))
-            for row in cursor.fetchall()
-        )
+        ).fetchall()
 
     def _format_diff_column_type(self, *, row: Any) -> str:
         data_type: str = str(row[1]).lower()
@@ -1169,6 +1248,41 @@ class SqlServerAdapter(
     ) -> None:
         raise AdapterUserError(message="add_columns requires an engine-specific implementation")
 
+    def apply_declared_nullability(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        columns: tuple[str, ...],
+        not_null: frozenset[str],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Alter declared columns whose nullability differs, keeping collation; skip identities."""
+
+        declared: frozenset[str] = frozenset(column_name_key(column) for column in columns)
+        statements: list[str] = []
+        row: Any
+        for row in self._catalog_column_rows(connection=connection, relation=destination):
+            key: str = column_name_key(str(row[0]))
+            not_null_wanted: bool = key in not_null
+            stored: str = self._format_diff_column_type(row=row)
+            if (
+                key not in declared
+                or row[8] == 1
+                or stored.endswith(" NOT NULL") == not_null_wanted
+            ):
+                continue
+            data_type: str = stored.removesuffix(" NOT NULL").removesuffix(" NULL")
+            collation: str = f" COLLATE {row[7]}" if row[7] else ""
+            statements.append(
+                f"ALTER TABLE {destination} ALTER COLUMN {self.render_identifier(str(row[0]))} "
+                f"{data_type}{collation} {'NOT NULL' if not_null_wanted else 'NULL'}"
+            )
+        statement_recorder.record_many(statements)
+        statement: str
+        for statement in statements:
+            self.execute(connection=connection, sql=statement)
+
     def widen_target_nullability(
         self,
         *,
@@ -1191,9 +1305,69 @@ class SqlServerAdapter(
         columns: tuple[ColumnInfo, ...],
         statement_recorder: StatementRecorder,
     ) -> None:
-        raise AdapterUserError(
-            message="alter_column_types requires an engine-specific implementation"
+        """ALTER COLUMN each column, restating whether it allows NULL, which it otherwise resets."""
+
+        nullable: dict[str, bool] = {
+            str(row[0]).lower(): bool(row[1])
+            for row in self.execute(
+                connection=connection,
+                sql="SELECT name, is_nullable FROM sys.columns "
+                f"WHERE object_id = OBJECT_ID(N'{destination.replace("'", "''")}')",
+            ).fetchall()
+        }
+        statements: tuple[str, ...] = tuple(
+            f"ALTER TABLE {destination} ALTER COLUMN {self.render_identifier(column.name)} "
+            f"{column.type} {'NULL' if nullable[column.name.lower()] else 'NOT NULL'}"
+            for column in columns
         )
+        statement_recorder.record_many(statements)
+        statement: str
+        for statement in statements:
+            self.execute(connection=connection, sql=statement)
+
+    def column_alter_blockers(
+        self, *, connection: Any, destination: str, column_names: tuple[str, ...]
+    ) -> tuple[str, ...]:
+        """The indexes, statistics, keys and bound objects that block ALTER COLUMN on a column."""
+
+        table: str = f"OBJECT_ID(N'{destination.replace("'", "''")}')"
+        names: str = ", ".join(f"N'{name.replace("'", "''")}'" for name in column_names)
+        rows: list[tuple[Any, ...]] = self.execute(
+            connection=connection,
+            sql=(
+                "SELECT CASE WHEN i.index_id = 0 THEN N'partition scheme' ELSE N'index' END, "
+                "COALESCE(i.name, ds.name), c.name FROM sys.index_columns AS ic "
+                "JOIN sys.indexes AS i ON i.object_id = ic.object_id AND i.index_id = ic.index_id "
+                "JOIN sys.data_spaces AS ds ON ds.data_space_id = i.data_space_id "
+                "JOIN sys.columns AS c ON c.object_id = ic.object_id "
+                "AND c.column_id = ic.column_id "
+                f"WHERE ic.object_id = {table} AND i.type <> 5 AND c.name IN ({names}) "
+                "UNION ALL SELECT N'statistics', s.name, c.name FROM sys.stats AS s "
+                "JOIN sys.stats_columns AS sc ON sc.object_id = s.object_id "
+                "AND sc.stats_id = s.stats_id "
+                "JOIN sys.columns AS c ON c.object_id = sc.object_id "
+                "AND c.column_id = sc.column_id "
+                f"WHERE s.object_id = {table} AND s.user_created = 1 AND c.name IN ({names}) "
+                "UNION ALL SELECT N'foreign key', fk.name, c.name "
+                "FROM sys.foreign_key_columns AS fkc "
+                "JOIN sys.foreign_keys AS fk ON fk.object_id = fkc.constraint_object_id "
+                "JOIN sys.columns AS c ON c.object_id = fkc.parent_object_id "
+                "AND c.column_id = fkc.parent_column_id "
+                f"WHERE fkc.parent_object_id = {table} AND c.name IN ({names}) "
+                "UNION ALL SELECT CASE WHEN d.referencing_id = d.referenced_id "
+                "THEN N'computed column' "
+                "ELSE N'schema-bound ' + LOWER(REPLACE(o.type_desc, N'_', N' ')) END, "
+                "COALESCE(COL_NAME(d.referencing_id, NULLIF(d.referencing_minor_id, 0)), "
+                "OBJECT_NAME(d.referencing_id)), c.name "
+                "FROM sys.sql_expression_dependencies AS d "
+                "JOIN sys.objects AS o ON o.object_id = d.referencing_id "
+                "JOIN sys.columns AS c ON c.object_id = d.referenced_id "
+                "AND c.column_id = d.referenced_minor_id "
+                f"WHERE d.referenced_id = {table} AND d.is_schema_bound_reference = 1 "
+                f"AND o.type NOT IN ('C', 'D') AND c.name IN ({names}) ORDER BY 1, 2, 3"
+            ),
+        ).fetchall()
+        return tuple(f"{kind} {name} uses {column}" for kind, name, column in rows)
 
     def append(
         self,
@@ -1359,6 +1533,30 @@ class SqlServerAdapter(
             statements=self.render_create_table_as(destination=destination, sql=sql),
             statement_recorder=statement_recorder,
         )
+        if PHYSICAL_STORAGE_CONFIG_KEY in (config or {}):
+            self.create_table_index(
+                connection=connection,
+                destination=destination,
+                layout=physical_layout(config),
+                statement_recorder=statement_recorder,
+            )
+
+    def create_table_index(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        layout: dict[str, Any],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        statements: tuple[str, ...] = table_index_sql(
+            destination=destination,
+            index=layout.get(INDEX_FIELD, connection.table_index),
+            render_identifier=self.render_identifier,
+        )
+        statement_recorder.record_many(statements)
+        for statement in statements:
+            self.execute(connection=connection, sql=statement)
 
     def create_view_as(
         self,
@@ -1765,12 +1963,12 @@ class SqlServerAdapter(
         names: tuple[str, ...] | None = None,
     ) -> dict[str, tuple[ColumnInfo, ...]]:
         query: str = (
-            "SELECT table_name, column_name, data_type "
-            "FROM information_schema.columns WHERE 1=1"
-            + _build_schemas_filter(schemas=schemas)
-            + _build_names_filter(names=names)
-            + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
-            + " ORDER BY table_name, ordinal_position"
+            "SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE "
+            "FROM INFORMATION_SCHEMA.COLUMNS WHERE 1=1"
+            + _build_schemas_filter(schemas=schemas, column_name="TABLE_SCHEMA")
+            + _build_names_filter(names=names, column_name="TABLE_NAME")
+            + (f" AND TABLE_CATALOG = {_quote_sql_string(database)}" if database else "")
+            + " ORDER BY TABLE_NAME, ORDINAL_POSITION"
         )
         cursor: Any = connection.execute(query)
         result: dict[str, list[ColumnInfo]] = {}
@@ -1790,9 +1988,28 @@ class SqlServerAdapter(
         schema: str | None,
         name: str,
     ) -> tuple[ColumnInfo, ...]:
-        query: str = information_schema_columns_sql(database=database, schema=schema, name=name)
-        cursor: Any = connection.execute(query)
-        return tuple(ColumnInfo(name=row[0], type=row[1]) for row in cursor.fetchall())
+        """Columns in order, decimals with their precision and scale so a widening is seen."""
+
+        cursor: Any = connection.execute(
+            information_schema_columns_sql(
+                database=database,
+                schema=schema,
+                name=name,
+                uppercase_catalog=True,
+                numeric_detail=True,
+            )
+        )
+        return tuple(
+            ColumnInfo(
+                name=row[0],
+                type=(
+                    f"{row[1]}({row[2]},{row[3]})"
+                    if str(row[1]).lower() in DIFF_NUMERIC_PRECISION_TYPES
+                    else row[1]
+                ),
+            )
+            for row in cursor.fetchall()
+        )
 
     def existing_relation_columns(
         self, *, connection: Any, database: str | None, schema: str | None, name: str
@@ -1820,11 +2037,11 @@ class SqlServerAdapter(
         names: tuple[str, ...] | None = None,
     ) -> tuple[FunctionInfo, ...]:
         query: str = (
-            "SELECT routine_name, routine_schema, routine_type "
-            "FROM information_schema.routines WHERE 1=1"
-            + _build_schemas_filter(schemas=schemas, column_name="routine_schema")
-            + _build_names_filter(names=names, column_name="routine_name")
-            + (f" AND routine_catalog = {_quote_sql_string(database)}" if database else "")
+            "SELECT ROUTINE_NAME, ROUTINE_SCHEMA, ROUTINE_TYPE "
+            "FROM INFORMATION_SCHEMA.ROUTINES WHERE 1=1"
+            + _build_schemas_filter(schemas=schemas, column_name="ROUTINE_SCHEMA")
+            + _build_names_filter(names=names, column_name="ROUTINE_NAME")
+            + (f" AND ROUTINE_CATALOG = {_quote_sql_string(database)}" if database else "")
         )
         cursor: Any = connection.execute(query)
         return tuple(
@@ -1846,11 +2063,11 @@ class SqlServerAdapter(
         names: tuple[str, ...] | None = None,
     ) -> tuple[RelationInfo, ...]:
         query: str = (
-            "SELECT table_name, table_schema, table_type "
-            "FROM information_schema.tables WHERE 1=1"
-            + _build_schemas_filter(schemas=schemas)
-            + _build_names_filter(names=names)
-            + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
+            "SELECT TABLE_NAME, TABLE_SCHEMA, TABLE_TYPE "
+            "FROM INFORMATION_SCHEMA.TABLES WHERE 1=1"
+            + _build_schemas_filter(schemas=schemas, column_name="TABLE_SCHEMA")
+            + _build_names_filter(names=names, column_name="TABLE_NAME")
+            + (f" AND TABLE_CATALOG = {_quote_sql_string(database)}" if database else "")
         )
         cursor: Any = connection.execute(query)
         return tuple(
@@ -1912,10 +2129,10 @@ class SqlServerAdapter(
             if answered and same_spelling_or_absent:
                 return listed is not None
         cursor: Any = connection.execute(
-            "SELECT 1 FROM information_schema.tables "
-            f"WHERE table_name = {_quote_sql_string(name)}"
-            + (f" AND table_schema = {_quote_sql_string(schema)}" if schema else "")
-            + (f" AND table_catalog = {_quote_sql_string(database)}" if database else "")
+            "SELECT 1 FROM INFORMATION_SCHEMA.TABLES "
+            f"WHERE TABLE_NAME = {_quote_sql_string(name)}"
+            + (f" AND TABLE_SCHEMA = {_quote_sql_string(schema)}" if schema else "")
+            + (f" AND TABLE_CATALOG = {_quote_sql_string(database)}" if database else "")
         )
         return cursor.fetchone() is not None
 
@@ -2080,7 +2297,10 @@ class SqlServerAdapter(
         del origin_is_transient, stage_is_transient
         return MigrationStagePlan(
             transfer=MigrationTransfer.COPY,
-            statements=(f"SELECT * INTO {stage} FROM {origin}",),
+            statements=(
+                f"SELECT * INTO {stage} FROM {origin}",
+                copied_index_sql(origin=origin, destination=stage),
+            ),
         )
 
     def capture_dependent_view_rebinds(
@@ -2110,7 +2330,69 @@ class SqlServerAdapter(
         del relation_type
         relation: str = ".".join(
             self.render_identifier(part) for part in (database, schema, name) if part
-        ).replace("'", "''")
+        )
+        return sqlserver_relation_grants(
+            rows=self._permission_rows(connection=connection, relation=relation)
+        )
+
+    def read_kept_table_grants(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> tuple[RelationGrant, ...]:
+        """The live table's explicit owner, then every grant and deny on it."""
+
+        relation: str = ".".join(
+            self.render_identifier(part) for part in (database, schema, name) if part
+        )
+        live: list[tuple[Any, ...]] = self.execute(
+            connection=connection,
+            sql="SELECT USER_NAME(principal_id) FROM sys.objects "
+            f"WHERE object_id = OBJECT_ID(N'{relation.replace("'", "''")}', N'U')",
+        ).fetchall()
+        if not live:
+            return ()
+        owners: tuple[RelationGrant, ...] = tuple(
+            RelationGrant(privilege=OWNER_PRIVILEGE, grantee=str(row[0]))
+            for row in live
+            if row[0] is not None
+        )
+        return (
+            *owners,
+            *sqlserver_relation_grants(
+                rows=self._permission_rows(connection=connection, relation=relation),
+                every_permission=True,
+            ),
+        )
+
+    def render_kept_table_grants(
+        self, *, connection: Any, grants: tuple[RelationGrant, ...], destination: str
+    ) -> tuple[str, ...]:
+        """The owner first, because changing it drops permissions, then grants on kept columns."""
+
+        columns: tuple[str, ...] = tuple(
+            str(row[0])
+            for row in self.execute(
+                connection=connection,
+                sql="SELECT name FROM sys.columns "
+                f"WHERE object_id = OBJECT_ID(N'{destination.replace("'", "''")}')",
+            ).fetchall()
+        )
+        return (
+            *(
+                f"ALTER AUTHORIZATION ON OBJECT::{destination} "
+                f"TO {self.render_identifier(grant.grantee or '')}"
+                for grant in grants
+                if grant.privilege == OWNER_PRIVILEGE
+            ),
+            *render_sqlserver_grants(
+                grants=tuple(grant for grant in grants if grant.privilege != OWNER_PRIVILEGE),
+                destination=destination,
+                columns=columns,
+            ),
+        )
+
+    def _permission_rows(self, *, connection: Any, relation: str) -> list[tuple[Any, ...]]:
+        """Object and column permission rows on ``relation``, decoded by the grants helper."""
+
         query: str = (
             "SELECT permission.state_desc, permission.permission_name, grantee.name, "
             "COL_NAME(permission.major_id, NULLIF(permission.minor_id, 0)) "
@@ -2118,21 +2400,24 @@ class SqlServerAdapter(
             "JOIN sys.database_principals AS grantee "
             "ON grantee.principal_id = permission.grantee_principal_id "
             "WHERE permission.class = 1 "
-            f"AND permission.major_id = OBJECT_ID(N'{relation}') "
+            f"AND permission.major_id = OBJECT_ID(N'{relation.replace("'", "''")}') "
             "ORDER BY permission.minor_id, grantee.name, permission.permission_name"
         )
-        rows: list[tuple[Any, ...]] = self.execute(connection=connection, sql=query).fetchall()
-        return sqlserver_relation_grants(rows)
+        return self.execute(connection=connection, sql=query).fetchall()
 
     def render_relation_grants(
         self, *, grants: tuple[RelationGrant, ...], destination: str, columns: tuple[str, ...]
     ) -> tuple[str, ...]:
-        return render_sqlserver_view_grants(grants=grants, destination=destination, columns=columns)
+        return render_sqlserver_grants(grants=grants, destination=destination, columns=columns)
 
     def render_replace_view_keeping_grants(
         self, *, destination: str, sql: str
     ) -> tuple[str, ...] | None:
-        return (f"ALTER VIEW {destination} AS {sql}",)
+        return (
+            self._in_database(
+                relation=destination, statement=lambda name: f"ALTER VIEW {name} AS {sql}"
+            ),
+        )
 
     def read_view_definition(
         self, *, connection: Any, database: str | None, schema: str, name: str
@@ -2557,9 +2842,12 @@ class SqlServerAdapter(
     def render_source_expression_cast(
         self, *, expression: str, target_type: str, alias: str
     ) -> str:
-        """Render a generic cast projection for source expression type enforcement."""
+        """Keep bare text comparable and avoid SQL Server's default CAST length."""
 
-        return f"CAST({expression} AS {target_type}) AS {alias}"
+        cast_type: str = stored_declared_type(
+            declared=target_type, bare_text_type=self.stored_bare_text_type, stored=None
+        )
+        return f"CAST({expression} AS {cast_type}) AS {alias}"
 
     def render_source_expression_cast_subquery(
         self, *, source_relation: str, projections: tuple[str, ...]
@@ -2646,9 +2934,11 @@ class SqlServerAdapter(
         return True
 
     def render_seed_column_type(self, column_type: str) -> str:
-        """Seed columns load as their declared type."""
+        """Seed columns load as their declared type; a bare text type is NVARCHAR(MAX)."""
 
-        return column_type
+        return stored_declared_type(
+            declared=column_type, bare_text_type=self.stored_bare_text_type, stored=None
+        )
 
     def render_swap(self, *, left: str, right: str) -> tuple[str, ...]:
         staging: str = self._with_replaced_relation_name(
@@ -2674,6 +2964,15 @@ class SqlServerAdapter(
         if len(parts) >= schema_and_relation_part_count:
             return ".".join(parts[-2:])
         return relation
+
+    def _in_database(self, *, relation: str, statement: Callable[[str], str]) -> str:
+        """Run DDL that refuses a database prefix inside the relation's own database."""
+
+        parts: list[str] = relation.split(".")
+        if len(parts) <= SCHEMA_AND_NAME_PARTS:
+            return statement(relation)
+        local: str = statement(".".join(parts[-SCHEMA_AND_NAME_PARTS:])).replace("'", "''")
+        return f"EXEC {parts[0]}.sys.sp_executesql N'{local}'"
 
     def _unquote_relation_part(self, part: str) -> str:
         return part.strip().strip('"').strip("`").removeprefix("[").removesuffix("]")
@@ -2985,11 +3284,11 @@ class SqlServerAdapter(
         """Return whether the named schema exists in the warehouse."""
 
         query: str = (
-            "SELECT 1 FROM information_schema.schemata "
-            f"WHERE schema_name = {_quote_sql_string(schema)}"
+            "SELECT 1 FROM INFORMATION_SCHEMA.SCHEMATA "
+            f"WHERE SCHEMA_NAME = {_quote_sql_string(schema)}"
         )
         if database is not None:
-            query += f" AND catalog_name = {_quote_sql_string(database)}"
+            query += f" AND CATALOG_NAME = {_quote_sql_string(database)}"
         cursor: Any = self.execute(connection=connection, sql=query)
         return cursor.fetchone() is not None
 
@@ -3034,6 +3333,11 @@ class SqlServerAdapter(
 
         del principal
         program_name: str = f"{RUN_SESSION_PREFIX}{run_id}"
+        if len(program_name) >= PROGRAM_NAME_CHARACTERS + len(DRIVER_PREFIX):
+            return RunStatementsCancellation(
+                confirmed=False,
+                reason="Cannot identify SQL Server sessions uniquely: the run ID is too long.",
+            )
         return self._stop_run_statements(
             untagged_statements=untagged_statements,
             run_id=run_id,
@@ -3072,7 +3376,9 @@ class SqlServerAdapter(
                 error.__cause__,
                 getattr(error, "original_error", None),
             )
-            if not any(getattr(link, "args", ())[:1] == (ENDED_SESSION_ERROR,) for link in links):
+            if not any(
+                getattr(link, "native_error", None) == ENDED_SESSION_ERROR for link in links
+            ):
                 raise
 
     def lists_relations_authoritatively(self, *, database: str | None, schema: str) -> bool:
@@ -3214,14 +3520,15 @@ class SqlServerAdapter(
                 statement_recorder=statement_recorder,
             )
         column_defs: str = ", ".join(
-            f"{self.render_identifier(col.name)} {col.type}" for col in columns
+            f"{self.render_identifier(col.name)} {self.render_seed_column_type(col.type)}"
+            for col in columns
         )
         create_sql: str = f"CREATE TABLE {destination} ({column_defs})"
         statement_recorder.record(create_sql)
         self.execute(connection=connection, sql=create_sql)
 
         column_names: tuple[str, ...] = tuple(col.name for col in columns)
-        placeholders: str = ", ".join(["%s"] * len(column_names))
+        placeholders: str = ", ".join(["?"] * len(column_names))
         column_sql: str = ", ".join(self.render_identifier(col) for col in column_names)
         insert_sql: str = f"INSERT INTO {destination} ({column_sql}) VALUES ({placeholders})"
         rows: list[tuple[object, ...]] = []
@@ -3269,6 +3576,18 @@ def _row_count_estimate(row: tuple[Any, ...] | None) -> RelationRowCountEstimate
     if str(row[0]).strip().upper() != USER_TABLE_OBJECT_TYPE or row[1] is None:
         return RelationRowCountEstimate(row_count=None, detail="no row count (view)")
     return RelationRowCountEstimate(row_count=int(row[1]))
+
+
+def _server_address(*, host: str, port: str) -> str:
+    """Keep named instances and embedded ports when translating to driver syntax."""
+    server, separator, instance = host.partition("\\")
+    if server in LOCAL_SERVER_NAMES:
+        server = "localhost"
+    if separator:
+        return f"{server}\\{instance}"
+    if server.count(":") == 1 and server.rpartition(":")[2].isdigit():
+        return server.replace(":", ",")
+    return f"{server},{port}"
 
 
 def _login_timeout(configured: Any) -> int:

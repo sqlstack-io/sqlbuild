@@ -60,6 +60,7 @@ import type {
 	SnapshotChange,
 	SelectionEvaluation,
 	SelectionRequest,
+	SelectionVariables,
 	SelectionVocabulary,
 	SnapshotNode,
 	StatementSql,
@@ -88,7 +89,8 @@ export interface ApiClient extends PlatformApi {
 	/** Sets whether the signed-in person's job graphs draw their jobs by folder. */
 	setJobGraphFolders(on: boolean): Promise<void>;
 
-	navCounts(scope: Scope): Promise<NavCounts>;
+	/** The sidebar's counts; `newVersion` reads the node listing again instead of counting the one held. */
+	navCounts(scope: Scope, newVersion?: boolean): Promise<NavCounts>;
 
 	// ---- BUILD: overview, catalog and lineage, checks, changes (types/build.ts) ----
 	/**
@@ -204,7 +206,7 @@ export interface ApiClient extends PlatformApi {
 	retryGroupMember(scope: Scope, groupRunId: string, jobKey: string, retry: MemberRetryScope): Promise<string>;
 	/**
 	 * Runs an ended run's frozen request again, with its job's settings: every node, or from the failure only what didn't
-	 * succeed. Resolves to the new run's ID. How a clone or janitor run is rerun; a build's reruns are selections on the plan page.
+	 * succeed. Resolves to the new run's ID. How a clone or janitor run is rerun; a build's reruns are plain builds of a selection.
 	 */
 	rerunRun(scope: Scope, sourceRunId: string, fromFailure: boolean): Promise<string>;
 
@@ -213,6 +215,8 @@ export interface ApiClient extends PlatformApi {
 	evaluateSelection(scope: Scope, request: SelectionRequest): Promise<SelectionEvaluation>;
 	/** Tags, folders, jobs, sources, seeds and kinds of the current publication, with node counts. */
 	selectionVocabulary(scope: Scope): Promise<SelectionVocabulary>;
+	/** The project's variables on the scope's target, as `--vars` sets them. */
+	selectionVariables(scope: Scope): Promise<SelectionVariables>;
 	/** The server's pre-launch check: resolution, write set and authorization. */
 	checkAdhocRun(scope: Scope, request: AdhocRunRequest): Promise<AdhocRunCheck>;
 	/** `runId` is the run's ID, picked by the caller so it can open the run's page before the server answers; a new one when unset. */

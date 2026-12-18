@@ -1,0 +1,4 @@
+# Only a Python asset, which may read the window at run time, so a backfill is not refused.
+name = "refund_window_job_group"
+description = "Note the refund window."
+jobs = ["refund_window_job"]

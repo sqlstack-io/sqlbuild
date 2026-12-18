@@ -86,6 +86,14 @@ pub(super) struct NoteTestCase {
     pub(super) expected_note: serde_json::Value,
 }
 
+/// Warnings of one group and the summary their group shows.
+pub(super) struct WarningSummaryTestCase {
+    pub(super) description: &'static str,
+    /// Each warning's model and message.
+    pub(super) messages: Vec<(&'static str, String)>,
+    pub(super) expected_summary: &'static str,
+}
+
 /// A summary field and the value it carries in place of rows.
 pub(super) struct SummaryFieldTestCase {
     pub(super) description: &'static str,
@@ -134,4 +142,14 @@ pub(super) struct RunNodesTestCase {
     pub(super) description: &'static str,
     pub(super) plan: fn() -> serde_json::Value,
     pub(super) expected_lists: [&'static [&'static str]; 5],
+}
+
+/// An `info` warning added to a plan, and how the summary splits warnings from notes.
+pub(super) struct SeverityTestCase {
+    pub(super) description: &'static str,
+    pub(super) info_message: &'static str,
+    /// The `warnings` and `notes` section totals.
+    pub(super) expected_totals: (usize, usize),
+    /// The size of the warning group with the info row's template, and that template as the first note group's.
+    pub(super) expected_groups: (usize, &'static str),
 }

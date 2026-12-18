@@ -2391,6 +2391,67 @@ LOADED_ORDER_FILES: dict[str, str] = {
 }
 
 
+CURSORLESS_GROUP: Path = Path("benchmarks/duckshop/edge_cases/orchestration/cursorless_group")
+
+
+def cursorless_group_case(description: str) -> WorkerExecutionTestCase:
+    """The cursorless group edge case's loaders, models, jobs and groups for a worker."""
+    files: dict[str, str] = {
+        "sql/sources/raw.yml": (CURSORLESS_GROUP / "sources.yml").read_text(),
+        **node_module_files(
+            "python/nodes/loaders/raw.py", (CURSORLESS_GROUP / "loaders.py").read_text()
+        ),
+        **node_module_files(
+            "python/nodes/reports/refund_window.py",
+            (CURSORLESS_GROUP / "refund_window.py").read_text(),
+        ),
+        "sql/models/order_counts.sql": (CURSORLESS_GROUP / "order_counts.sql").read_text(),
+        "sql/models/payment_totals.sql": (CURSORLESS_GROUP / "payment_totals.sql").read_text(),
+    }
+    for folder in ("jobs", "job_groups"):
+        for path in sorted((CURSORLESS_GROUP / folder).glob("*.toml")):
+            files[f"orchestration/{folder}/{path.name}"] = path.read_text()
+    return WorkerExecutionTestCase(
+        description=description,
+        model_sql="SELECT 1 AS amount",
+        warehouse_query="SELECT 1",
+        expected_status="success",
+        expected_rows=[],
+        default_job_files={},
+        files=files,
+    )
+
+
+def group_request(location_id: str, group: str, run_id: str) -> list[str]:
+    """`sqb admin request-run` of `group` as run `run_id`, without a window."""
+    return [
+        str(Path(sys.executable).with_name("sqb")),
+        "admin",
+        "--database-env",
+        "SQLBUILD_SCHEDULER_TEST_STORE",
+        "request-run",
+        location_id,
+        group,
+        "--target",
+        "development",
+        "--run-id",
+        run_id,
+        "--reason",
+        "Backfill a window of the group",
+        "--json",
+    ]
+
+
+def windowed_totals_warehouse(database: Path) -> None:
+    """Orders in four batches, and an order flag that doesn't read as a number yet."""
+    with duckdb.connect(str(database)) as warehouse:
+        _ = warehouse.execute(
+            "CREATE TABLE raw_orders AS SELECT * FROM (VALUES (11, 2), (23, 3), (37, 6), (41, 7)) "
+            "t(amount, batch_id)"
+        )
+        _ = warehouse.execute("CREATE TABLE order_flags AS SELECT 'x' AS flag")
+
+
 INTERMEDIATE_LOADER_FILES: dict[str, str] = {
     "sql/sources/shipments.yml": Path(
         "benchmarks/duckshop/edge_cases/orchestration/intermediate_loader_sources.yml"
@@ -2523,13 +2584,14 @@ def _orders_model(header: str, extra: str = "", where: str = "") -> str:
 
 
 def moved_model_plans(
-    tmp_path: Path, header: str, *, moved_builds: int
-) -> list[tuple[str, bool, list[str]]]:
+    tmp_path: Path, header: str, *, moved_builds: int, dropped_types: tuple[str, ...]
+) -> list[tuple[str, bool, list[str], str, str | None]]:
     """Build `orders_old`, rename it to `orders_new` with `migrate_from` and build that
-    `moved_builds` times, drop the old name outside SQLBuild and edit the model.
+    `moved_builds` times, drop the old name outside SQLBuild when it is one of `dropped_types`,
+    and edit the model.
 
-    Returns the migration decision, whether it completed, and the warning codes, from a live plan
-    and from the location's plan of the synced copy.
+    Returns the migration decision, whether it completed, the warning codes, the old-name view
+    entry as JSON and its action, from a live plan and from the location's plan of the synced copy.
     """
     project: Path = tmp_path / "project"
     write_files(
@@ -2549,7 +2611,9 @@ def moved_model_plans(
     with duckdb.connect(project / "warehouse.db") as warehouse:
         drops: list[tuple[str]] = warehouse.execute(
             "SELECT 'DROP ' || CASE table_type WHEN 'VIEW' THEN 'VIEW' ELSE 'TABLE' END "
-            "|| ' main.orders_old' FROM information_schema.tables WHERE table_name = 'orders_old'"
+            "|| ' main.orders_old' FROM information_schema.tables WHERE table_name = 'orders_old' "
+            "AND list_contains(?, table_type)",
+            [list(dropped_types)],
         ).fetchall()
         for (drop,) in drops:
             _ = warehouse.execute(drop)
@@ -2564,15 +2628,31 @@ def moved_model_plans(
         project,
         ["model:orders_new"],
         {},
-        synced=("catalog", "consumption", "fingerprints", "observations", "migrations"),
+        synced=(
+            "catalog",
+            "consumption",
+            "fingerprints",
+            "observations",
+            "migrations",
+            "old_name_views",
+        ),
     )
-    plans: list[tuple[str, bool, list[str]]] = []
+    plans: list[tuple[str, bool, list[str], str, str | None]] = []
     for document in (live, preview):
         migration: dict[str, Any] = document["migrations"][0]
         codes: list[str] = list(
             filter(None, (warning.get("code") for warning in document["warnings"]))
         )
-        plans.append((migration["decision"], migration["completed_at"] is not None, codes))
+        old_name: dict[str, Any] = dict(migration["old_name"] or {})
+        plans.append(
+            (
+                migration["decision"],
+                migration["completed_at"] is not None,
+                codes,
+                json.dumps(old_name, sort_keys=True),
+                old_name.get("action"),
+            )
+        )
     return plans
 
 
@@ -2742,6 +2822,33 @@ def every_reason_files(project_toml: str) -> dict[str, str]:
         path.relative_to(EVERY_REASON_FIXTURE).as_posix(): path.read_text()
         for path in sorted(EVERY_REASON_FIXTURE.rglob("*.*"))
     } | {"sqlbuild_project.toml": project_toml}
+
+
+FAN_OUT_FIXTURE: Path = Path("benchmarks/duckshop/edge_cases/changed_builds_python_fan_out")
+FAN_OUT_RATES: str = "python/nodes/shared/rates.py"
+FAN_OUT_ASSET: Path = Path("python/nodes/scoring/score_orders")
+
+
+def fan_out_rates(rows: int, step: int) -> dict[str, str]:
+    """The shared helper's file with `rows` rates, each `step` above its row number."""
+    rates: str = "".join(f'        "region_{row:05d}": {row + step},\n' for row in range(rows))
+    template: str = (FAN_OUT_FIXTURE / FAN_OUT_RATES).read_text()
+    return {FAN_OUT_RATES: template.replace('        "region_00000": 100,\n', rates)}
+
+
+def fan_out_files(project_toml: str, assets: int, rows: int) -> dict[str, str]:
+    """The DuckShop fan-out edge case with `assets` copies of its asset and `rows` rates."""
+    files: dict[str, str] = {
+        path.relative_to(FAN_OUT_FIXTURE).as_posix(): path.read_text()
+        for path in sorted(FAN_OUT_FIXTURE.rglob("*.py"))
+    }
+    for copy in range(assets):
+        name: str = f"score_orders_{copy:03d}"
+        for module in ("__init__.py", "asset.py"):
+            files[(FAN_OUT_ASSET.with_name(name) / module).as_posix()] = files[
+                (FAN_OUT_ASSET / module).as_posix()
+            ].replace("score_orders", name)
+    return files | fan_out_rates(rows, 0) | {"sqlbuild_project.toml": project_toml}
 
 
 def failed_load(tmp_path: Path, project: Path) -> tuple[dict[str, Any], int, str]:
@@ -3399,6 +3506,13 @@ def runtime_plan_member(project: Path, command: list[str]) -> dict[str, object]:
         "given": [],
         "upstream": [],
     }
+
+
+def runtime_plan_document(reply: dict[str, Any]) -> tuple[object, dict[str, object]]:
+    """A runtime plan reply's exit code and plan document, without the document's timings."""
+    document: dict[str, object] = json.loads(reply["output"])
+    del document["timings"]
+    return reply["exit_code"], document
 
 
 def runtime_plan_replies(
@@ -4689,6 +4803,63 @@ def recall_table_rows(database: Path, invocations: set[str]) -> dict[str, int]:
             listed,
         ).fetchone()[0]
     return counts
+
+
+def remove_recall_header(control_store: Path, invocation: str) -> dict[str, Any]:
+    """Delete the invocation's header from the server's control store, as a worker killed before
+    writing it leaves it, and return the row."""
+    with closing(sqlite3.connect(control_store, timeout=30)) as store, store:
+        store.row_factory = sqlite3.Row
+        header: sqlite3.Row = store.execute(
+            "SELECT * FROM recall_invocations WHERE invocation_id = ?", (invocation,)
+        ).fetchone()
+        _ = store.execute("DELETE FROM recall_invocations WHERE invocation_id = ?", (invocation,))
+    return dict(header)
+
+
+def restore_recall_header(control_store: Path, header: dict[str, Any]) -> None:
+    """Write a header back into the server's control store, as a late worker write does."""
+    columns: str = ", ".join(f'"{column}"' for column in header)
+    marks: str = ", ".join("?" for _ in header)
+    with closing(sqlite3.connect(control_store, timeout=30)) as store, store:
+        _ = store.execute(
+            f"INSERT INTO recall_invocations ({columns}) VALUES ({marks})", tuple(header.values())
+        )
+
+
+def recall_headers(database: Path, invocations: set[str]) -> dict[str, tuple[Any, ...]]:
+    """Each invocation's header in a SQLite Recall store: its command, subcommand and whether it
+    stands in for one the invocation never recorded."""
+    marks: str = ", ".join("?" for _ in invocations)
+    with closing(sqlite3.connect(f"file:{database}?mode=ro", uri=True)) as store:
+        rows: list[tuple[Any, ...]] = store.execute(
+            "SELECT invocation_id, command, subcommand, history_incomplete FROM recall_invocations "
+            f"WHERE invocation_id IN ({marks})",
+            sorted(invocations),
+        ).fetchall()
+    return {row[0]: row[1:] for row in rows}
+
+
+def orphaned_delivery(
+    worker: ScheduledWorker, blocked_mode: int
+) -> tuple[Path, set[str], str, dict[str, Any], list[dict[str, Any]]]:
+    """With the target's store refusing writes until the run ends, delete one worker
+    invocation's header on the server, as a worker killed before writing it leaves it, then let
+    the store take writes again. Returns the store, the listed invocations, the orphan, its
+    deleted header and the delivery reports so far, the last of them a refused pass that still
+    counts every listed invocation as missing."""
+    store: Path = worker.project.parent / "recall.sqlite3"
+    store.chmod(blocked_mode)
+    run: dict[str, Any] = wait_for_run(worker.api, worker.process, worker.log)
+    assert run["status"] == "success", worker.log.read_text()
+    listed: set[str] = recall_delivery_invocations(worker)
+    orphan: str = sorted(listed)[-1]
+    header: dict[str, Any] = remove_recall_header(worker.control_store, orphan)
+    blocked: list[dict[str, Any]] = wait_for_recall_delivery(
+        worker, 0, lambda report: report["missing"] == len(listed) and bool(report.get("error"))
+    )
+    store.chmod(0o644)
+    return store, listed, orphan, header, blocked
 
 
 def recall_view_rows(database: Path, sql: str, invocations: set[str]) -> list[tuple[Any, ...]]:

@@ -1,5 +1,8 @@
 //! The text plan: planner objects read by attribute into the native plan report.
 
+use std::collections::BTreeSet;
+
+use crate::plan_output::_helpers::window_use::window_use;
 use crate::plan_output::main::cursor_bound_display::cursor_bound_display;
 use crate::plan_output::main::inclusive_cursor_end::inclusive_cursor_end;
 use crate::plan_output::main::items::items;
@@ -25,6 +28,7 @@ use crate::plan_output::_helpers::display::model_materialization_label;
 use crate::plan_output::_helpers::migrations::pre_build_lines;
 use crate::plan_output::_helpers::plan_json::unified_diff;
 use crate::plan_output::_helpers::plan_json::{ERROR_ACTION, PLANNING_ERROR_REASON};
+use crate::plan_output::_helpers::python_identity::changed_modules;
 use crate::plan_output::_helpers::python_identity::definition_source_text;
 use crate::plan_output::_helpers::python_identity::dependency_source_text;
 use crate::plan_output::_helpers::values::optional_text;
@@ -336,8 +340,12 @@ fn function_text(entry: &Bound<'_, PyAny>) -> PyResult<FunctionPlanText> {
     })
 }
 
-fn source_load_text(entry: &Bound<'_, PyAny>) -> PyResult<SourceLoadPlanText> {
+fn source_load_text(
+    entry: &Bound<'_, PyAny>,
+    unbounded: &BTreeSet<String>,
+) -> PyResult<SourceLoadPlanText> {
     let strategy: Bound<'_, PyAny> = native_field(entry, "write_strategy")?;
+    let loader: Option<String> = native_field(entry, "loader")?.extract()?;
     Ok(SourceLoadPlanText {
         name: text(&native_field(entry, "name")?)?,
         resource_kind: text(&native_field(
@@ -352,6 +360,7 @@ fn source_load_text(entry: &Bound<'_, PyAny>) -> PyResult<SourceLoadPlanText> {
         },
         cursor_column: optional_text(&native_field(entry, "cursor_column")?)?,
         unique_key: texts(&native_field(entry, "unique_key")?)?,
+        unbounded: loader.is_some_and(|loader| unbounded.contains(&loader)),
     })
 }
 
@@ -362,6 +371,7 @@ fn load_text(entry: &Bound<'_, PyAny>) -> PyResult<LoadPlanText> {
         sources: texts(&native_field(entry, "sources")?)?,
         is_reload: native_field(entry, "is_reload")?.is_truthy()?,
         lines: texts(&native_field(entry, "plan_lines")?)?,
+        ready: native_field(entry, "plan_ready")?.is_truthy()?,
     })
 }
 
@@ -379,7 +389,9 @@ fn python_text(entry: &Bound<'_, PyAny>) -> PyResult<PythonPlanText> {
         "value",
     )?)?;
     let mut diffs: [Vec<String>; 2] = [Vec::new(), Vec::new()];
+    let mut modules: Vec<String> = Vec::new();
     if identity_status == CHANGED_IDENTITY {
+        modules = changed_modules(entry)?;
         let sources = [
             (
                 definition_source_text(&native_field(entry, "previous_definition_json")?)?,
@@ -412,6 +424,7 @@ fn python_text(entry: &Bound<'_, PyAny>) -> PyResult<PythonPlanText> {
         identity_status,
         source_diff,
         dependency_diff,
+        changed_modules: modules,
         skip_reason: native_field(entry, "skip_reason")?.extract()?,
     })
 }
@@ -548,6 +561,7 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
         }
     };
     let metadata: Bound<'_, PyAny> = native_field(&plan, "metadata")?;
+    let unbounded: BTreeSet<String> = window_use(&plan)?.unzip().0.unwrap_or_default();
     let mut warnings: Vec<PlanWarningText> = Vec::new();
     let mut planning_errors: Vec<Bound<'_, PyAny>> = Vec::new();
     for entry in items(&native_field(&plan, "model_entries")?)? {
@@ -570,6 +584,14 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
             model_name: optional_text(&native_field(&warning, "model_name")?)?,
             code: optional_text(&native_field(&warning, "code")?)?,
         });
+    }
+    for entries in ["source_load_entries", "load_entries"] {
+        for entry in items(&native_field(&plan, entries)?)? {
+            let refusal: Bound<'_, PyAny> = native_field(&entry, "privilege_refusal")?;
+            if !refusal.is_none() {
+                warnings.push(planning_error_text(&refusal)?);
+            }
+        }
     }
     let mut seeds: Vec<SeedPlanText> = Vec::new();
     for seed in items(&native_field(&plan, "seed_entries")?)? {
@@ -597,7 +619,7 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
         seeds,
         source_loads: items(&native_field(&plan, "source_load_entries")?)?
             .iter()
-            .map(source_load_text)
+            .map(|entry| source_load_text(entry, &unbounded))
             .collect::<PyResult<_>>()?,
         loads: items(&native_field(&plan, "load_entries")?)?
             .iter()
@@ -627,6 +649,7 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
         model_warehouses: named_warehouses(&metadata, MODEL_WAREHOUSES_KEY)?,
         audits: native_field(&plan, "selected_audit_names")?.extract()?,
         audits_not_run: audits_not_run(&plan)?,
+        audit_gates: audit_gates(&plan)?,
         connection_functions: connection_function_names(&plan)?,
     })
 }
@@ -639,6 +662,34 @@ pub(crate) fn audits_not_run(plan: &Bound<'_, PyAny>) -> PyResult<Vec<(String, V
         .collect();
     not_run.sort();
     Ok(not_run)
+}
+
+/// The plan's gating end-of-build audits whose failures count, sorted by name, each with the names of the models it holds back in build order.
+pub(crate) fn audit_gates(plan: &Bound<'_, PyAny>) -> PyResult<Vec<(String, Vec<String>)>> {
+    let mut ignored: Vec<String> = Vec::new();
+    for entry in native_field(plan, "audit_entries")?.try_iter()? {
+        let entry: Bound<'_, PyAny> = entry?;
+        if native_field(&entry, "ignore_failure")?.is_truthy()? {
+            ignored.push(native_field(&entry, "name")?.extract()?);
+        }
+    }
+    let mut gates: Vec<(String, Vec<String>)> = Vec::new();
+    for (audit, gated) in native_field(plan, "audit_gates")?
+        .cast_into::<PyDict>()?
+        .iter()
+    {
+        let audit: String = audit.extract()?;
+        if ignored.contains(&audit) {
+            continue;
+        }
+        let names: Vec<String> = gated
+            .try_iter()?
+            .map(|key| native_field(&key?, "name")?.extract())
+            .collect::<PyResult<_>>()?;
+        gates.push((audit, names));
+    }
+    gates.sort();
+    Ok(gates)
 }
 
 /// The names of the Python functions the build registers on each connection, sorted.

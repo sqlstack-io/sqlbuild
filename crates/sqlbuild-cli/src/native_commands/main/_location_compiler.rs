@@ -3,7 +3,6 @@
 use std::path::Path;
 
 use sqlbuild_cache::project_snapshot::models::PathStamp;
-use sqlbuild_orchestration::platform::constants::PLAN_PROGRESS_KEY;
 use sqlbuild_orchestration::store::errors::ControlError;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
@@ -12,16 +11,11 @@ use crate::native_commands::_helpers::location::compiler_discovery::{
     check_discovered, sleep_until,
 };
 use crate::native_commands::_helpers::location::compiler_publish::publish;
-use crate::native_commands::_helpers::location::compiler_restart::restarted_for_changes;
 use crate::native_commands::_helpers::location::discovery_state::LocationDiscovery;
-use crate::native_commands::_helpers::location::execution::exchange_reply;
-use crate::native_commands::_helpers::location::execution::{
-    open_location_runtime, stop_location_runtime,
-};
+use crate::native_commands::_helpers::location::execution::stop_location_runtime;
 use crate::native_commands::_helpers::location::health::{report_compiler_sinks, sink_due};
-use crate::native_commands::models::{
-    LocationCompiler, LocationPlanRequest, LocationRuntimeRequest, LocationServe,
-};
+use crate::native_commands::_helpers::location::plan_compiler::plan_in_runtime;
+use crate::native_commands::models::{LocationCompiler, LocationRuntimeRequest, LocationServe};
 use crate::native_commands::types::DiscoveryControls;
 
 pub(crate) async fn run_location_compiler(
@@ -70,7 +64,7 @@ pub(crate) async fn run_location_compiler(
                     .await?
                 }
                 LocationRuntimeRequest::Plan(request) => {
-                    plan(
+                    plan_in_runtime(
                         (options, script),
                         (compiler.take(), &sources),
                         (request, &requests),
@@ -87,48 +81,4 @@ pub(crate) async fn run_location_compiler(
     .await;
     stop_location_runtime(compiler).await?;
     result
-}
-
-/// Plan one preview; an ended lease lets it finish so the held project survives, and only shutdown stops it. A group plan is one call, so an ended lease waits for all its remaining members, which usually costs less than compiling the project again.
-async fn plan(
-    (options, script): (&LocationServe, &Path),
-    (compiler, sources): (Option<LocationCompiler>, &[PathStamp]),
-    (mut request, requests): (LocationPlanRequest, &mpsc::Receiver<LocationRuntimeRequest>),
-) -> Result<(Option<LocationCompiler>, bool), ControlError> {
-    let compiler: Option<LocationCompiler> =
-        restarted_for_changes(options, compiler, sources).await?;
-    let mut active = match compiler {
-        Some(active) => active,
-        None => open_location_runtime(options, script, sources.to_vec())?,
-    };
-    let result = {
-        let exchange = exchange_reply::<serde_json::Value>(
-            &mut active,
-            &request.request,
-            ("plan", Some((PLAN_PROGRESS_KEY, &request.progress))),
-        );
-        tokio::pin!(exchange);
-        tokio::select! {
-            () = request.reply.closed() => {
-                if requests.is_closed() {
-                    None
-                } else {
-                    Some((&mut exchange).await)
-                }
-            },
-            result = &mut exchange => Some(result),
-        }
-    };
-    let Some(result) = result else {
-        return Ok((Some(active), false));
-    };
-    let failed = result.is_err();
-    let _ = request
-        .reply
-        .send(result.map_err(|error| error.to_string()));
-    if failed {
-        stop_location_runtime(Some(active)).await?;
-        return Ok((None, true));
-    }
-    Ok((Some(active), true))
 }

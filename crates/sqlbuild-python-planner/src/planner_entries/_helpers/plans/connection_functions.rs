@@ -35,7 +35,11 @@ fn node_key(key: &Bound<'_, PyAny>) -> PyResult<NodeKey> {
 /// The Python functions selected nodes call, directly or through unselected views, that the build registers per connection.
 pub(crate) fn connection_function_entries<'py>(
     (project, dialect): (&Bound<'py, PyAny>, &Bound<'py, Dialect>),
-    (scope, relations, changes): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (upstream_deps, relations, changes): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
     selected_keys: &Bound<'py, PyAny>,
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
     let py = project.py();
@@ -50,8 +54,7 @@ pub(crate) fn connection_function_entries<'py>(
         .map(|key| node_key(&key?))
         .collect::<PyResult<_>>()?;
     let mut upstream: HashMap<NodeKey, Vec<NodeKey>> = HashMap::new();
-    let edges = native_field(scope, "upstream_deps")?;
-    for (key, deps) in edges.cast::<PyDict>()?.iter() {
+    for (key, deps) in upstream_deps.cast::<PyDict>()?.iter() {
         let deps: Vec<NodeKey> = deps
             .try_iter()?
             .map(|dep| node_key(&dep?))

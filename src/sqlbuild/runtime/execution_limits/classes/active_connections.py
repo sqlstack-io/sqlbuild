@@ -12,6 +12,7 @@ class ActiveConnections:
 
     def __init__(self) -> None:
         self._connections: dict[int, tuple[Any, Any, int]] = {}
+        self._interrupt_cleanup: set[int] = set()
         self._lock: threading.Lock = threading.Lock()
         self._used: bool = False
 
@@ -26,9 +27,11 @@ class ActiveConnections:
         with self._lock:
             self._used = True
 
-    def add(self, *, adapter: Any, connection: Any) -> None:
+    def add(self, *, adapter: Any, connection: Any, interrupt_cleanup: bool = False) -> None:
         with self._lock:
             self._used = True
+            if interrupt_cleanup:
+                self._interrupt_cleanup.add(id(connection))
             _, _, count = self._connections.get(id(connection), (adapter, connection, 0))
             self._connections[id(connection)] = (adapter, connection, count + 1)
 
@@ -40,13 +43,18 @@ class ActiveConnections:
             adapter, _, count = entry
             if count <= 1:
                 del self._connections[id(connection)]
+                self._interrupt_cleanup.discard(id(connection))
             else:
                 self._connections[id(connection)] = (adapter, connection, count - 1)
 
-    def cancel_running[ResultT](self, *, cancel: Callable[[Any, Any], ResultT]) -> list[ResultT]:
-        """Cancel each still-registered statement, holding the lock so none can be replaced."""
+    def cancel_running[ResultT](
+        self, *, cancel: Callable[[Any, Any], ResultT], spare_interrupt_cleanup: bool = False
+    ) -> list[ResultT]:
+        """Cancel each registered statement under the lock, optionally sparing interrupt cleanup."""
 
         with self._lock:
             return [
-                cancel(adapter, connection) for adapter, connection, _ in self._connections.values()
+                cancel(adapter, connection)
+                for key, (adapter, connection, _) in self._connections.items()
+                if not (spare_interrupt_cleanup and key in self._interrupt_cleanup)
             ]

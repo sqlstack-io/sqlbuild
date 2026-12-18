@@ -18,6 +18,10 @@ current_bookkeeping_context: ContextVar[bool] = ContextVar(
     "sqlbuild_bookkeeping_statements",
     default=False,
 )
+current_interrupt_cleanup_context: ContextVar[bool] = ContextVar(
+    "sqlbuild_interrupt_cleanup_statements",
+    default=False,
+)
 current_invocation_connections_context: ContextVar[ActiveConnections | None] = ContextVar(
     "sqlbuild_invocation_connections",
     default=None,

@@ -4,7 +4,7 @@ import { backspace, choose, comma, commit, EMPTY, fieldOf, fieldText, finished, 
 import { readingText } from './reading';
 import { parseSelection } from './syntax';
 import { pickedValues, setValuesIn, toggleValueIn } from './picker';
-import { buildHref, copyCommand, runsNamed, problemParts, problemText, problemToken, readSelectionParams, writeSelectionParams } from './command';
+import { copyCommand, runsNamed, problemParts, problemText, problemToken, readSelectionParams, writeSelectionParams } from './command';
 import { suggest } from './suggest';
 
 const typing = (s: FieldState, text: string) => ({ ...s, text });
@@ -18,6 +18,16 @@ describe('selection syntax', () => {
 		]);
 		expect(parseSelection('a  b+').map((t) => [t.raw, t.start])).toEqual([['a', 0], ['b+', 3]]);
 		expect(parseSelection('+a~b+')[0].parts[0]).toMatchObject({ between: ['a', 'b'], up: true, down: true });
+	});
+
+	// sqb's parser trims a folder's slashes and refuses half-typed parts, but editing a part keeps what was typed.
+	it('keeps a part as typed when sqb refuses it or reads it differently', () => {
+		const toggled = (text: string, side: 'up' | 'down') => fieldText(toggleExpansion(fieldOf(text), 0, 0, side));
+		expect(toggled('+tags:finance', 'up')).toBe('tags:finance');
+		expect(toggled('staging/', 'down')).toBe('staging/+');
+		expect(parseSelection('tag:')[0].parts[0]).toMatchObject({ type: 'tag', value: '', kind: null, error: { code: 'S006' } });
+		expect(parseSelection('staging/')[0].parts[0]).toMatchObject({ type: null, value: 'staging/', kind: 'path' });
+		expect(parseSelection('a~')[0].parts[0]).toMatchObject({ between: ['a', ''], error: { code: 'S003' } });
 	});
 });
 
@@ -53,7 +63,7 @@ describe('selection field', () => {
 		let s = commit(typing(EMPTY, '+tag:finance'));
 		expect(s).toEqual({ tokens: ['+tag:finance'], parts: [], text: '' });
 		s = backspace(s);
-		expect(s).toEqual({ tokens: [], parts: [], text: '+tag:finance' });
+		expect(s).toEqual({ tokens: [], parts: [], text: '+tag:finance', exact: true });
 		expect(fieldText(s)).toBe('+tag:finance');
 		expect(finished(s)).toBe('');
 	});
@@ -70,9 +80,9 @@ describe('selection field', () => {
 
 	it('peels an and-group one part at a time on Backspace', () => {
 		let s = backspace(fieldOf('x tag:a,path:b'));
-		expect(s).toEqual({ tokens: ['x'], parts: ['tag:a'], text: 'path:b' });
+		expect(s).toEqual({ tokens: ['x'], parts: ['tag:a'], text: 'path:b', exact: true });
 		s = backspace({ ...s, text: '' });
-		expect(s).toEqual({ tokens: ['x'], parts: [], text: 'tag:a' });
+		expect(s).toEqual({ tokens: ['x'], parts: [], text: 'tag:a', exact: true });
 	});
 
 	it('keeps text and chips in sync through edits', () => {
@@ -101,6 +111,19 @@ describe('selection field', () => {
 		expect(operator(commit(typing(EMPTY, 'tag:b')), '+')).toBeNull();
 		// A leading + then a pick: upstream on the picked chip.
 		expect(finished(choose(typing(EMPTY, '+'), '+tag:b', true))).toBe('+tag:b');
+	});
+
+	it('finishes plain text typed as a search as the names containing it, and selector text as written', () => {
+		const searched = (s: FieldState) => finished(commit(s, true));
+		expect(searched(typing(EMPTY, 'revenue'))).toBe('*revenue*');
+		expect(searched(typing(fieldOf('tag:a'), ' revenue '))).toBe('tag:a *revenue*');
+		for (const text of ['+revenue', 'revenue+', 'tag:revenue', 'a~b', 'rev*', 'sql/models', 'order?']) expect(searched(typing(EMPTY, text))).toBe(text);
+		// A comma part and a chip turned back into its text by Backspace stay exact.
+		expect(searched({ ...EMPTY, parts: ['tag:a'], text: 'revenue' })).toBe('tag:a,revenue');
+		expect(searched(backspace(fieldOf('daily_revenue')))).toBe('daily_revenue');
+		// A picked row stays exact, and without `search` plain text is a name, as `--select` reads it.
+		expect(finished(choose(EMPTY, 'daily_revenue', true))).toBe('daily_revenue');
+		expect(finished(commit(typing(EMPTY, 'revenue')))).toBe('revenue');
 	});
 
 	it('never finishes operators alone as a chip', () => {
@@ -140,10 +163,8 @@ describe('selection outside the bar', () => {
 		expect(readSelectionParams(new URLSearchParams('select=orders'))).toEqual({ select: 'orders', exclude: '' });
 	});
 
-	it('copies a shell command and opens the plan page with the same selection', () => {
+	it('copies a shell command', () => {
 		expect(copyCommand({ select: '+tag:a,path:b stg_*', exclude: 'tag:x' })).toBe("sqb build -s +tag:a,path:b 'stg_*' --exclude tag:x");
-		expect(decodeURIComponent(buildHref({ select: '+tag:a stg_*', exclude: '' }))).toBe('/plan?cmd=sqb build -s +tag:a stg_*');
-		expect(decodeURIComponent(buildHref({ select: 'a', exclude: 'b c' }))).toBe('/plan?cmd=sqb build -s a --exclude b c');
 	});
 
 	it('finds the token and part a refusal points at', () => {

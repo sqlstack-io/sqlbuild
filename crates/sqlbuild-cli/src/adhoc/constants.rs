@@ -68,6 +68,13 @@ pub(crate) const FRESHNESS_VERB: &str = "freshness";
 
 /// The parser destination holding the verb itself, which is not a setting.
 pub(crate) const COMMAND_DEST: &str = "command";
+/// `--no-inherit` clears it: the command takes a past run's nodes, not its settings. It is not a run setting.
+pub(crate) const INHERIT_DEST: &str = "inherit";
+/// The flag that clears [`INHERIT_DEST`], found by a raw scan when the ad-hoc grammar can't read a command.
+pub(crate) const NO_INHERIT_FLAG: &str = "--no-inherit";
+
+/// Commands whose run selectors read past runs and select audits though they take no `--no-inherit`: they check what they select rather than run it.
+pub(crate) const PAST_RUN_ONLY_COMMANDS: [&str; 1] = ["check"];
 
 /// The destination holding the kinds `--changed=` counts; the job setting carries them as `changed`.
 pub(crate) const CHANGED_COUNTS_DEST: &str = "changed_counts";
@@ -259,3 +266,14 @@ pub(crate) const SHORT_SELECT_FLAG: &str = "-s";
 
 /// The key prefix of a published load, whose deps may name Python nodes.
 pub(crate) const LOAD_KEY_PREFIX: &str = "load:";
+
+/// What follows the program name in the command parser's own refusals, as in `sqb build: error[C900]: unrecognized arguments: --everything`.
+pub(crate) const PARSER_ERROR: &str = ": error[";
+/// What ends the code of a parser refusal, before its message.
+pub(crate) const PARSER_ERROR_END: &str = "]: ";
+/// How the command parser starts a refusal of words it does not know.
+pub(crate) const UNRECOGNIZED_ARGUMENTS: &str = "unrecognized arguments: ";
+/// How the command parser starts a refusal of one option's value, as in `argument --vars: expected one argument`.
+pub(crate) const ARGUMENT_ERROR: &str = "argument ";
+/// What separates a named job from its member's refusal, as in `limited_job: S007: unknown selector name 'zzz'`.
+pub(crate) const MEMBER_REFUSAL_SEPARATOR: &str = ": ";

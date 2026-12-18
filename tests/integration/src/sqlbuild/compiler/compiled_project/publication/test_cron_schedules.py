@@ -25,6 +25,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
                     "test_worker.py::test_given_a_scheduled_group_when_workers_execute_then_dependencies_and_failure_policy_hold",
                     "development_orders/jobs/annual_orders_job.toml",
                     "deadline_member/job_groups/deadline_orders_job_group.toml",
+                    "held_member/job_groups/held_orders_job_group.toml",
                 }
             ),
         )

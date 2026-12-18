@@ -14,6 +14,8 @@ pub(crate) mod helpers;
 pub(crate) mod load_gate_helpers;
 #[path = "load_gate/test_types.rs"]
 pub(crate) mod load_gate_test_types;
+#[path = "location_sync/helpers.rs"]
+pub(crate) mod location_sync_helpers;
 #[path = "monitor/helpers.rs"]
 mod monitor_helpers;
 #[path = "retries/helpers.rs"]
@@ -44,6 +46,8 @@ mod test_group_dependencies;
 mod test_group_filters;
 #[path = "test_group_finish.rs"]
 mod test_group_finish;
+#[path = "test_group_member_waits.rs"]
+mod test_group_member_waits;
 #[path = "test_group_retries.rs"]
 mod test_group_retries;
 #[path = "test_group_root_failures.rs"]
@@ -122,3 +126,5 @@ mod test_takeovers;
 pub(crate) mod test_types;
 #[path = "test_unreadable_runs.rs"]
 mod test_unreadable_runs;
+#[path = "test_withheld_vars.rs"]
+mod test_withheld_vars;

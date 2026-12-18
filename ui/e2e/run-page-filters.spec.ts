@@ -114,35 +114,114 @@ for (const how of ['✕', 'Esc'] as const) {
 	});
 }
 
-// A rerun is a selection on the one plan page: the Rerun menu opens it on what didn't succeed and what
-// depends on it within the run, it starts no job of its own, someone who may build by hand is told how to
-// widen it, and Run sends exactly the command shown, which the new run names as where it came from.
-test('Rerun opens the plan page on what failed, and Run sends the command shown', async ({ page }) => {
+// A choice on the Rerun menu says what it reruns and asks first; confirming starts the run straight away, with
+// no Plan page between, and the new run names where it came from.
+test('Rerun asks first, then starts a rerun of what failed without the plan page', async ({ page }) => {
+	const visited: string[] = [];
+	page.on('framenavigated', (frame) => frame === page.mainFrame() && visited.push(new URL(frame.url()).pathname));
 	await open(page, '/runs/run-pa93?mock');
 	await expect(page.getByTestId('rerun-menu')).toHaveText('Rerun failed');
 	await page.getByTestId('rerun-menu').click();
 	await page.getByRole('menuitem', { name: /Rerun what didn't succeed/ }).click();
-	const command = page.getByRole('textbox', { name: 'Command' });
+	const confirm = page.getByTestId('confirm-dialog');
+	await expect(confirm).toContainText("Rerun what didn't succeed?");
+	await expect(confirm).toContainText('Starts a new run now.');
+	await confirm.getByRole('button', { name: 'Rerun', exact: true }).click();
+	await expect(page).toHaveURL(/\/runs\/(?!run-pa93)[^/?]+/, { timeout: 20_000 });
 	// It failed one audit and nothing depends on an audit, so the rerun is that failure alone.
-	await expect(command).toHaveValue('sqb build -s failed:run-pa93', { timeout: 20_000 });
-	await expect(page.getByTestId('plan-runs-job')).toHaveCount(0);
-	// The plan opens on the audit rather than an empty list of nodes.
-	await expect(page.getByRole('cell', { name: 'orders_match_payments' })).toBeVisible({ timeout: 20_000 });
-	await page.getByRole('button', { name: 'Run', exact: true }).click();
-	await expect(page).toHaveURL(/\/runs\/(?!run-pa93)[^/?]+/);
-	await expect(page.getByTitle('sqb build -s failed:run-pa93')).toHaveText('from run pa93', { timeout: 20_000 });
+	await expect(page.getByTitle('sqb build --select failed:run-pa93')).toHaveText('from run pa93', { timeout: 20_000 });
+	expect(visited.filter((p) => p.endsWith('/plan')), 'no plan page on the way').toEqual([]);
+});
+
+// A rerun repeats its run faithfully. A run started with --full-refresh reruns through the Plan page with the flag
+// kept, to be reviewed there: the menu starts nothing itself. (The run waits on run 9d21's dim_customers, so it is
+// cancelled before it starts and ends with its node not run.)
+test('a rerun of a run with --full-refresh opens the Plan page with the flag kept, and starts nothing', async ({ page }) => {
+	await page.goto(`/plan?mock&cmd=${encodeURIComponent('sqb build -s dim_customers --full-refresh')}`);
+	await expect(page.getByTestId('plan-loading')).toHaveCount(0, { timeout: 20_000 });
+	const run = page.getByRole('button', { name: 'Run', exact: true });
+	await expect(run).toBeEnabled({ timeout: 20_000 });
+	await run.click();
+	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+	const source = page.url().match(/\/runs\/([0-9a-f-]{36})$/)![1];
+	await page.getByRole('button', { name: 'Cancel run' }).click();
+	await page.getByRole('button', { name: 'Confirm cancel' }).click();
+	const visited: string[] = [];
+	page.on('framenavigated', (frame) => frame === page.mainFrame() && visited.push(new URL(frame.url()).pathname));
+	await page.getByTestId('rerun-menu').click({ timeout: 20_000 });
+	const row = page.getByRole('menuitem', { name: /^Rerun what didn't succeed/ });
+	await expect(row).toContainText('Repeats --full-refresh: review on the Plan page');
+	await row.click();
+	await expect(page.getByRole('textbox', { name: 'Command' })).toHaveValue(`sqb build -s failed:${source}+,run:${source} --full-refresh`, { timeout: 20_000 });
+	await expect(page.getByTestId('confirm-dialog')).toHaveCount(0);
+	expect(visited.filter((p) => p.startsWith('/runs/')), 'no new run opened').toEqual([]);
+});
+
+// A run's details list its variables with their values for someone who may read the project's SQL. Its rerun leaves
+// them out of the command: the rerun selects from the run, so sqb takes the stored values from the run itself.
+test("a run lists its variables, and its rerun leaves them for sqb to take from the run", async ({ page }) => {
+	await page.goto(`/plan?mock&cmd=${encodeURIComponent(`sqb build -s dim_customers --full-refresh --vars '{"amount": 10, "region": "eu"}'`)}`);
+	await expect(page.getByTestId('plan-loading')).toHaveCount(0, { timeout: 20_000 });
+	const run = page.getByRole('button', { name: 'Run', exact: true });
+	await expect(run).toBeEnabled({ timeout: 20_000 });
+	await run.click();
+	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+	const source = page.url().match(/\/runs\/([0-9a-f-]{36})$/)![1];
+	await page.getByRole('button', { name: 'Cancel run' }).click();
+	await page.getByRole('button', { name: 'Confirm cancel' }).click();
+	await page.getByRole('button', { name: 'Details' }).click();
+	await expect(page.getByTestId('run-variables')).toHaveText('amount = 10region = eu');
+	await expect(page.getByTestId('details-drawer')).toContainText(`--vars '{"amount":10,"region":"eu"}'`);
+	await page.getByTestId('rerun-menu').click({ timeout: 20_000 });
+	const row = page.getByRole('menuitem', { name: /^Rerun what didn't succeed/ });
+	await expect(row).toContainText('Repeats --full-refresh: review on the Plan page');
+	await row.click();
+	await expect(page.getByRole('textbox', { name: 'Command' })).toHaveValue(`sqb build -s failed:${source}+,run:${source} --full-refresh`, { timeout: 20_000 });
+	// The rerun starts from the run's stored variables.
+	const rerun = page.getByRole('button', { name: 'Run', exact: true });
+	await expect(rerun).toBeEnabled({ timeout: 20_000 });
+	await rerun.click();
+	await expect(page).not.toHaveURL(new RegExp(source), { timeout: 20_000 });
+	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
+	await page.getByRole('button', { name: 'Details' }).click();
+	await expect(page.getByTestId('run-variables')).toHaveText('amount = 10region = eu');
+});
+
+// sqb seed takes a past run's settings too, so its rerun is reviewed on the Plan page, as every verb but build is,
+// and starts with the run's stored variables.
+test("a seed run's rerun starts from the run's variables", async ({ page }) => {
+	await page.goto(`/plan?mock&cmd=${encodeURIComponent(`sqb seed -s country_codes --vars region=eu`)}`);
+	const run = page.getByRole('button', { name: 'Run', exact: true });
+	await expect(run).toBeEnabled({ timeout: 20_000 });
+	await run.click();
+	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+	const source = page.url().match(/\/runs\/([0-9a-f-]{36})$/)![1];
+	await page.getByRole('button', { name: 'Cancel run' }).click();
+	await page.getByRole('button', { name: 'Confirm cancel' }).click();
+	await page.getByTestId('rerun-menu').click({ timeout: 20_000 });
+	const row = page.getByRole('menuitem').first();
+	await expect(row).toContainText('Reruns as sqb seed: review on the Plan page');
+	await row.click();
+	await expect(page.getByRole('textbox', { name: 'Command' })).toHaveValue(new RegExp(`^sqb seed -s \\S*${source}\\S*$`), { timeout: 20_000 });
+	const rerun = page.getByRole('button', { name: 'Run', exact: true });
+	await expect(rerun).toBeEnabled({ timeout: 20_000 });
+	await rerun.click();
+	await expect(page).not.toHaveURL(new RegExp(source), { timeout: 20_000 });
+	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
+	await page.getByRole('button', { name: 'Details' }).click();
+	await expect(page.getByTestId('run-variables')).toHaveText('region = eu');
 });
 
 // An Operator holds run.rerun, not run.adhoc. dim_customers failed in core_build, and jobs other than
-// core_build build what depends on it: the menu's default rerun stays within the run, so it can run, and
+// core_build build what depends on it: the menu's default rerun stays within the run, so it starts, and
 // the same failure with all its downstream is refused, naming the nodes outside the run.
 test('an Operator can run the default rerun of a failure whose downstream other jobs build', async ({ page }) => {
 	await open(page, '/runs/run-4f2a?mock&as=operator');
 	await page.getByTestId('rerun-menu').click();
 	await page.getByRole('menuitem', { name: /Rerun what didn't succeed/ }).click();
-	await expect(page.getByRole('textbox', { name: 'Command' })).toHaveValue('sqb build -s failed:run-4f2a+,run:run-4f2a', { timeout: 20_000 });
-	await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled({ timeout: 20_000 });
-	await expect(page.getByTestId('plan-within-run')).toHaveCount(0);
+	await page.getByTestId('confirm-dialog').getByRole('button', { name: 'Rerun', exact: true }).click();
+	await expect(page).toHaveURL(/\/runs\/(?!run-4f2a)[^/?]+/, { timeout: 20_000 });
+	await expect(page.getByText('from run 4f2a')).toBeVisible({ timeout: 20_000 });
 	// Someone who may build by hand is told how to widen it.
 	await page.goto(`/plan?mock&cmd=${encodeURIComponent('sqb build -s failed:run-4f2a+,run:run-4f2a')}`);
 	await expect(page.getByTestId('plan-within-run')).toHaveText('Within run 4f2a. Remove ,run:run-4f2a to also rebuild downstream outside it.', { timeout: 20_000 });
@@ -171,7 +250,7 @@ test('a rerun of several runs from the list opens one plan of their combined sel
 	await page.getByRole('checkbox', { name: 'Select run pa93' }).check();
 	await page.getByRole('button', { name: /^Rerun 2 of 2/ }).click();
 	const command = page.getByRole('textbox', { name: 'Command' });
-	await expect(command).toHaveValue(/^sqb build -s run:\S+ run:\S+$/, { timeout: 20_000 });
+	await expect(command).toHaveValue(/^sqb build --select run:\S+ run:\S+$/, { timeout: 20_000 });
 	await expect(command).toHaveValue(/run:run-pa93( |$)/);
 	await expect(command).toHaveValue(/run:\S*4f2a/);
 });
@@ -300,4 +379,13 @@ test('the log filter offers the run’s states and tags for a word, and tag: fil
 	await expect.poll(() => logNodes(page)).toEqual(['dim_customers']);
 	await logFilter(page).fill('tag:finance ');
 	await expect.poll(() => logNodes(page)).toEqual(['daily_revenue', 'fact_orders']);
+});
+
+// A job's variables show with their values to someone who may read the project's SQL, and by name to anyone else.
+test('a job page shows its variables’ values only with view.sql', async ({ page }) => {
+	await page.goto('/jobs/activity_microbatch?mock');
+	await expect(page.getByTestId('job-variables')).toHaveText('lookback_days = 7', { timeout: 20_000 });
+	await page.goto('/jobs/activity_microbatch?mock&as=viewer');
+	await expect(page.getByTestId('job-variables')).toHaveText('lookback_days Hidden', { timeout: 20_000 });
+	await expect(page.getByTestId('job-variables').getByText('Hidden')).toBeVisible();
 });

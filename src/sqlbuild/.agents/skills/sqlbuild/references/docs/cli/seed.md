@@ -6,7 +6,8 @@
 
 Online: https://sqlbuild.com/docs/cli/seed/
 
-Loads seed CSV files into the warehouse as tables. Seeds are fully replaced on every run.
+Loads seed CSV files into the warehouse as tables. Seeds are fully replaced on every run, without
+running their audits; `sqb build` audits seeds before replacing them.
 
 ## Usage
 
@@ -24,6 +25,7 @@ Positional `SELECTOR` arguments work like `--select`, and both forms can be comb
 | `--select`, `-s` | Select specific seeds by name |
 | `--exclude` | Exclude specific seeds |
 | `--warehouse <name>` | Name of a warehouse of the selected target to run on; overrides the target's `build_warehouse` and the connection warehouse ([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)) |
+| `--no-inherit` | Select a past run's nodes without [starting from its settings](../concepts/selectors.md#starting-from-the-runs-settings) |
 
 ## Examples
 

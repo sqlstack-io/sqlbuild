@@ -4,7 +4,7 @@ use crate::credentials::models::PermissionScope;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::runs::models::{
-    CommandPlan, PastRunResults, PlannerResource, PublishedJobs, SelectionProblem,
+    CommandLocation, CommandPlan, PastRunResults, PlannerResource, PublishedJobs, SelectionProblem,
     SelectionVocabulary,
 };
 use crate::snapshots::models::{CachedPublication, PublicationCache};
@@ -49,6 +49,16 @@ pub trait PreparedPublication: std::fmt::Debug + Send + Sync {
         past: &PastRuns,
     ) -> Result<Vec<String>, Box<SelectionProblem>>;
 
+    /// The word of `command` that [`plan`](Self::plan) or [`grouped_build`](Self::grouped_build) refused it for with `refusal`; `None` when no one word causes it.
+    fn refused_word(
+        &self,
+        _command: &[String],
+        _past: &PastRuns,
+        _refusal: &str,
+    ) -> Option<CommandLocation> {
+        None
+    }
+
     /// Every value each selector type takes here, with its node count; `snapshot_id` is left for the caller.
     fn vocabulary(&self) -> SelectionVocabulary;
 
@@ -77,7 +87,10 @@ pub enum JobGroupBuild {
 pub(crate) type FrozenJobGroup = Option<crate::adhoc_groups::models::FrozenGroup>;
 
 /// A frozen command and, when it names one group, the group with each member's own frozen request.
-pub(crate) type FrozenCommand = (crate::runs::models::FrozenAdhoc, FrozenJobGroup);
+pub(crate) type FrozenCommand = (
+    crate::runs::_helpers::requests::adhoc::FrozenAdhoc,
+    FrozenJobGroup,
+);
 
 /// Which runs of one location and target to list.
 #[derive(Clone, Debug)]
@@ -136,3 +149,6 @@ pub(crate) enum GroupVerdict {
     Warn,
     Success,
 }
+
+/// One scheduler event of a listed run, read once for the listing: its type, its run and its payload.
+pub(crate) type SchedulerEvent = (String, uuid::Uuid, serde_json::Value);

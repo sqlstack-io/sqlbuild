@@ -14,6 +14,7 @@ from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     JobOutputTestCase,
     JobSettingsBuildTestCase,
     JobSettingsConflictTestCase,
+    JobVarsMergeTestCase,
 )
 from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
     CONCURRENCY_VARIABLE,
@@ -106,6 +107,25 @@ _PROJECT_FILES: dict[str, str] = {
     "orchestration/jobs/slow_job.toml": (
         'name = "slow_job"\ndescription = "Slow."\nselect = "slow_a slow_b"\n\n'
         "[settings]\nconcurrency = 1\n"
+    ),
+}
+
+_REGIONAL_FILES: dict[str, str] = {
+    "sql/models/regional_orders.sql": (
+        "MODEL (description 'Regional orders.', materialized table);\n"
+        "SELECT CAST(@@amount AS INTEGER) AS amount, '@@region' AS region\n"
+    ),
+    "orchestration/jobs/north_job.toml": (
+        'name = "north_job"\ndescription = "North."\nselect = "regional_orders"\n\n'
+        '[settings]\nvars = { amount = "5", region = "north" }\n'
+    ),
+    "orchestration/jobs/north_daily_job.toml": (
+        'name = "north_daily_job"\ndescription = "North, daily."\nselect = "regional_orders"\n\n'
+        '[settings]\nvars = { amount = "9", region = "north" }\n'
+    ),
+    "orchestration/jobs/south_job.toml": (
+        'name = "south_job"\ndescription = "South."\nselect = "regional_orders"\n\n'
+        '[settings]\nvars = { amount = "9", region = "south" }\n'
     ),
 }
 
@@ -247,6 +267,55 @@ def test_given_a_named_job_when_building_then_its_settings_apply_below_the_comma
 @pytest.mark.parametrize(
     "test_case",
     [
+        JobVarsMergeTestCase(
+            description="without --vars the job's variables apply",
+            build_args=("--select", "job:north_job"),
+            expected_row=(5, "north"),
+        ),
+        JobVarsMergeTestCase(
+            description="--vars setting every variable the job sets replaces them all",
+            build_args=("--select", "job:north_job", "--vars", "amount=3", "--vars", "region=east"),
+            expected_row=(3, "east"),
+        ),
+        JobVarsMergeTestCase(
+            description="--vars sets one variable and the job's other variable still applies",
+            build_args=("--select", "job:north_job", "--vars", "amount=3"),
+            expected_row=(3, "north"),
+        ),
+        JobVarsMergeTestCase(
+            description="jobs that differ only on a variable --vars sets build together",
+            build_args=("--select", "job:north_job", "job:north_daily_job", "--vars", "amount=3"),
+            expected_row=(3, "north"),
+        ),
+        JobVarsMergeTestCase(
+            description="a JSON --vars merges with the job's variables the same way",
+            build_args=("--select", "job:north_job", "--vars", '{"region": "east"}'),
+            expected_row=(5, "east"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_named_job_and_vars_when_building_then_they_merge_by_name_and_vars_wins(
+    test_case: JobVarsMergeTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write_project_files(project_dir=tmp_path, files={**_PROJECT_FILES, **_REGIONAL_FILES})
+
+    exit_code: int = main(
+        ["--project-dir", str(tmp_path), "--no-color", "build", *test_case.build_args]
+    )
+    captured: str = "".join(capsys.readouterr())
+
+    assert exit_code == 0, captured
+    assert query_duckdb_rows(
+        db_path=tmp_path / "demo.duckdb", sql="SELECT amount, region FROM regional_orders"
+    ) == (test_case.expected_row,)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
         JobSettingsConflictTestCase(
             description="two named jobs with different vars cannot build together",
             command_args=("build", "--select", "job:orders_job", "job:crm_job"),
@@ -254,6 +323,27 @@ def test_given_a_named_job_when_building_then_its_settings_apply_below_the_comma
                 'error[S027]: jobs orders_job and crm_job set vars differently ({"amount":"5"} '
                 'and {"amount":"9"}); a build applies vars to everything it runs'
             ),
+        ),
+        JobSettingsConflictTestCase(
+            description="jobs that differ on a variable --vars does not set still conflict",
+            command_args=(
+                "build",
+                "--select",
+                "job:north_job",
+                "job:south_job",
+                "--vars",
+                "amount=3",
+            ),
+            expected_fragment=(
+                'error[S027]: jobs north_job and south_job set vars differently ({"region":"north"} '
+                'and {"region":"south"}); a build applies vars to everything it runs'
+            ),
+            extra_files={
+                **_REGIONAL_FILES,
+                "sqlbuild_project.toml": _PROJECT_FILES["sqlbuild_project.toml"].replace(
+                    'amount = "1"\n', 'amount = "1"\nregion = "west"\n'
+                ),
+            },
         ),
         JobSettingsConflictTestCase(
             description="a plan naming jobs with different vars fails the same way",

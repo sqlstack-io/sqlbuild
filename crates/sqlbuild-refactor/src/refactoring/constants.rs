@@ -1,7 +1,7 @@
 //! Constants of project refactorings, mirroring `sqlbuild.compiler.refactoring.constants`.
 
 use sqlbuild_model_config::model_validation::constants::{
-    CLUSTER_BY_KEY, ENGINE_KEY, ORDER_BY_KEY, PARTITION_BY_KEY, PRIMARY_KEY_KEY,
+    CLUSTER_BY_KEY, ENGINE_KEY, INDEX_KEY, ORDER_BY_KEY, PARTITION_BY_KEY, PRIMARY_KEY_KEY,
 };
 
 pub const MODEL_KIND_PREFIX: &str = "model:";
@@ -44,9 +44,10 @@ pub const COLUMN_VALUED_CONFIG_KEYS: [&str; 8] = [
     "row_diff_exclude_columns",
 ];
 /// Fields of a table layout block such as `clickhouse (...)` whose values name columns.
-pub const LAYOUT_COLUMN_FIELDS: [&str; 5] = [
+pub const LAYOUT_COLUMN_FIELDS: [&str; 6] = [
     CLUSTER_BY_KEY,
     ENGINE_KEY,
+    INDEX_KEY,
     ORDER_BY_KEY,
     PARTITION_BY_KEY,
     PRIMARY_KEY_KEY,

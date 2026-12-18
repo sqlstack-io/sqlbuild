@@ -63,7 +63,6 @@ pub(crate) const CONCURRENCY_COMMANDS: [&str; 6] =
 pub(crate) const CURSOR_COMMANDS: [&str; 3] = ["build", "load", "plan"];
 pub(crate) const RENAME_COMMAND: &str = "rename";
 pub(crate) const SCOPE_COMMAND: &str = "scope";
-pub(crate) const TEST_COMMAND: &str = "test";
 pub(crate) const JANITOR_COMMAND: &str = "janitor";
 pub(crate) const CONCURRENCY_ENV_VAR: &str = "SQLBUILD_CONCURRENCY";
 pub(crate) const SCOPE_GLOBAL_SUMMARY: &str = "summary";
@@ -78,7 +77,7 @@ pub(crate) const INT_CONVERTER: &str = "int";
 pub(crate) const PATH_CONVERTER: &str = "Path";
 
 /// Every `CliNamespace` attribute with a default, in declaration order.
-pub(crate) const CLI_NAMESPACE_DEFAULTS: [(&str, NamespaceDefault); 188] = [
+pub(crate) const CLI_NAMESPACE_DEFAULTS: [(&str, NamespaceDefault); 189] = [
     ("command", NamespaceDefault::None),
     ("project_dir", NamespaceDefault::None),
     ("dbt_project_dir", NamespaceDefault::None),
@@ -138,6 +137,7 @@ pub(crate) const CLI_NAMESPACE_DEFAULTS: [(&str, NamespaceDefault); 188] = [
     ("fail_fast", NamespaceDefault::Bool(false)),
     ("full_refresh", NamespaceDefault::Bool(false)),
     ("job_settings", NamespaceDefault::Bool(true)),
+    ("inherit", NamespaceDefault::Bool(true)),
     ("changed", NamespaceDefault::Bool(false)),
     ("changed_counts", NamespaceDefault::None),
     ("reach", NamespaceDefault::None),
@@ -286,3 +286,5 @@ pub(crate) const CLI_NAMESPACE_DEFAULTS: [(&str, NamespaceDefault); 188] = [
 
 /// Columns for the help text of a parse that only reads options, which nothing shows.
 pub(crate) const UNSHOWN_COLUMNS: i64 = 80;
+/// What a long option starts with; only long options may be abbreviated.
+pub(crate) const LONG_OPTION_PREFIX: &str = "--";

@@ -14,7 +14,17 @@ fn given_a_command_line_when_reading_its_own_settings_then_every_written_option_
                 "3",
                 "orders_job",
             ],
-            expected_given: Some(&["concurrency", "no_color", "vars"]),
+            expected_given: Some(&["concurrency", "no_color", "vars.a"]),
+        },
+        GivenSettingsTestCase {
+            description: "each variable of every --vars on its own, so a job's others still apply",
+            argv: &["build", "--vars", "a=1", "--vars", "{\"b\": 2, \"a\": 3}"],
+            expected_given: Some(&["vars.a", "vars.b"]),
+        },
+        GivenSettingsTestCase {
+            description: "--vars with no variables gives none",
+            argv: &["build", "--vars", "{}"],
+            expected_given: Some(&[]),
         },
         GivenSettingsTestCase {
             description: "an abbreviated option names its full option's setting",

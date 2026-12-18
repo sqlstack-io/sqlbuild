@@ -11,6 +11,9 @@ use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyFrozenSetMethods, PyTupl
 use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_compile::compile_driver::main::setup::build_python_relation_targets::build_python_relation_targets;
+use sqlbuild_cli::run_selectors::main::names_audits_or_runs::names_audits_or_runs;
+use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph_from_compiled_project::build_project_graph_from_compiled_project;
+use sqlbuild_python_project::graph::main::python_nodes::python_sql_nodes::python_sql_nodes;
 use sqlbuild_python_project::graph::main::python_nodes::resolve_python_check_excludes::resolve_python_check_excludes;
 use sqlbuild_python_project::planner_phases::main::object::object;
 
@@ -186,18 +189,34 @@ pub(crate) fn build_check_relation_targets<'py>(
     )
 }
 
-/// Non-excluded checks whose Python and SQL dependencies all ran in this build.
+/// The Python nodes `exclude` names: through the project graph, as the build's own selection, when it names a past run or an audit, else among the Python nodes alone.
+fn excluded_python_nodes<'py>(
+    python_graph: &Bound<'py, PyAny>,
+    (exclude, project): (Vec<String>, &Bound<'py, PyAny>),
+) -> PyResult<Bound<'py, PyAny>> {
+    let py: Python<'py> = python_graph.py();
+    if !names_audits_or_runs(&exclude) {
+        return object(py, resolve_python_check_excludes(python_graph, exclude)?);
+    }
+    let project_graph: Bound<'py, PyAny> = build_project_graph_from_compiled_project(
+        py,
+        Some(keywords(py, &[("project", project.clone())])?),
+    )?;
+    let names: Vec<String> =
+        python_sql_nodes(&project_graph, python_graph, (&exclude, &[]))?.python_node_names;
+    object(py, PyFrozenSet::new(py, names)?)
+}
+
+/// Non-excluded checks whose Python and SQL dependencies all ran in this build of `project`.
 pub(crate) fn relevant_check_functions<'py>(
     discovered_inputs: &Bound<'py, PyAny>,
     python_graph: &Bound<'py, PyAny>,
-    exclude: Bound<'py, PyAny>,
+    (exclude, project): (Bound<'py, PyAny>, &Bound<'py, PyAny>),
     (selected_dependency_names, completed_sql_names): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
     let py: Python<'py> = discovered_inputs.py();
-    let excluded: Bound<'py, PyAny> = object(
-        py,
-        resolve_python_check_excludes(python_graph, exclude.extract::<Vec<String>>()?)?,
-    )?;
+    let excluded: Bound<'py, PyAny> =
+        excluded_python_nodes(python_graph, (exclude.extract::<Vec<String>>()?, project))?;
     let check_kind: Bound<'py, PyAny> =
         host_entry(py, UserCodeHost::PythonNodeKind)?.getattr("CHECK")?;
     let upstream_deps: Bound<'py, PyAny> = native_field(python_graph, "upstream_deps")?;

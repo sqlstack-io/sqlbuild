@@ -1,0 +1,43 @@
+{
+  "description": "The member-retry group with fail-fast staging: a stopped build records the nodes it never reached as not run, so a person's retry of its unfinished nodes builds them and leaves a node that skipped itself alone.",
+  "jobs": {
+    "staging_job": {
+      "description": "Stage customers, inventory and products",
+      "selection": [
+        "customers",
+        "inventory",
+        "products"
+      ],
+      "on_failure": {
+        "retries": 1,
+        "retry_delay_seconds": 900
+      },
+      "settings": {
+        "fail_fast": true
+      }
+    },
+    "marts_job": {
+      "description": "Build orders",
+      "selection": [
+        "orders"
+      ]
+    }
+  },
+  "groups": {
+    "nightly_job_group": {
+      "description": "Stage then build orders",
+      "selection": [
+        "customers",
+        "inventory",
+        "orders",
+        "products"
+      ],
+      "jobs": {
+        "staging_job": [],
+        "marts_job": [
+          "staging_job"
+        ]
+      }
+    }
+  }
+}

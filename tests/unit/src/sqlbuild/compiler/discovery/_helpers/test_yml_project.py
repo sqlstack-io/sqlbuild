@@ -170,6 +170,27 @@ def test_given_no_cost_config_when_loading_project_then_default_rate_is_flagged(
             expected_max_distance="0d",
             expected_action="cap",
         ),
+        FutureCursorConfigTestCase(
+            description="warn_after keeps a cap within it out of the warnings",
+            future_toml='max_distance = "1d"\naction = "cap"\nwarn_after = "7d"',
+            expected_max_distance="1d",
+            expected_action="cap",
+            expected_warn_after="7d",
+        ),
+        FutureCursorConfigTestCase(
+            description="warn_after may equal the cap in other units",
+            future_toml='max_distance = "1d"\naction = "cap"\nwarn_after = "24h"',
+            expected_max_distance="1d",
+            expected_action="cap",
+            expected_warn_after="24h",
+        ),
+        FutureCursorConfigTestCase(
+            description="a short warn_after is accepted when the action refuses instead of capping",
+            future_toml='max_distance = "1d"\naction = "error"\nwarn_after = "12h"',
+            expected_max_distance="1d",
+            expected_action="error",
+            expected_warn_after="12h",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -185,6 +206,7 @@ def test_given_future_cursor_config_when_loading_project_then_policy_is_typed(
 
     assert config.cursors.future.max_distance == test_case.expected_max_distance
     assert config.cursors.future.action == test_case.expected_action
+    assert config.cursors.future.warn_after == test_case.expected_warn_after
 
 
 @pytest.mark.parametrize(
@@ -320,6 +342,23 @@ def test_given_invalid_microbatch_limit_when_loading_project_then_error_is_raise
             description="invalid action",
             future_toml='max_distance = "7d"\naction = "warn"',
             expected_error_fragment="action must be one of: cap, error",
+        ),
+        FutureCursorConfigErrorTestCase(
+            description="invalid warn_after",
+            future_toml='max_distance = "1d"\naction = "cap"\nwarn_after = "soon"',
+            expected_error_fragment="cursors.future.warn_after must be a duration",
+        ),
+        FutureCursorConfigErrorTestCase(
+            description="warn_after shorter than the cap",
+            future_toml='max_distance = "1d"\naction = "cap"\nwarn_after = "12h"',
+            expected_error_fragment=re.escape(
+                "cursors.future.warn_after '12h' must be at least cursors.future.max_distance '1d'"
+            ),
+        ),
+        FutureCursorConfigErrorTestCase(
+            description="warn_after shorter than a month cap, a month counted as 30 days",
+            future_toml='max_distance = "1mo"\naction = "cap"\nwarn_after = "29d"',
+            expected_error_fragment="cursors.future.warn_after '29d' must be at least",
         ),
     ],
     ids=lambda case: case.description,
@@ -1404,15 +1443,15 @@ staging = "view"
             expected_error_fragment="path_defaults",
         ),
         LoadProjectConfigErrorTestCase(
-            description="raises when project vars contain non string value",
+            description="raises when project vars contain a date",
             project_file_contents="""
 name = "demo"
 adapter = "duckdb"
 
 [vars]
-user = 123
+user = 2026-12-16
 """.strip(),
-            expected_error_fragment="expected string value for 'user'",
+            expected_error_fragment="variable 'user' can't be a date or time",
         ),
         LoadProjectConfigErrorTestCase(
             description="raises when connection is not a mapping",
@@ -1455,15 +1494,15 @@ clone = "nope"
             expected_error_fragment="targets.dev.clone must be a mapping",
         ),
         LoadProjectConfigErrorTestCase(
-            description="raises when environment vars contain non string value",
+            description="raises when environment vars contain a time",
             project_file_contents="""
 name = "demo"
 adapter = "duckdb"
 
 [targets.dev.vars]
-user = false
+user = 08:00:00
 """.strip(),
-            expected_error_fragment="expected string value for 'user'",
+            expected_error_fragment="variable 'user' can't be a date or time",
         ),
         LoadProjectConfigErrorTestCase(
             description="raises when environment connection is blank",
@@ -1901,12 +1940,12 @@ def test_given_legacy_project_config_file_when_loading_project_config_then_it_ra
             expected_error_fragment="Expected 'target' to be a non-empty string when provided",
         ),
         LoadLocalConfigErrorTestCase(
-            description="raises when local vars contain non string value",
+            description="raises when local vars contain a date",
             local_file_contents="""
 [vars]
-user = 123
+user = 2026-12-16
 """.strip(),
-            expected_error_fragment="expected string value for 'user'",
+            expected_error_fragment="variable 'user' can't be a date or time",
         ),
         LoadLocalConfigErrorTestCase(
             description="raises when local connection is not a mapping",

@@ -1,0 +1,4 @@
+# No member builds a node a cursor window bounds, so a backfill of this group is refused.
+name = "orders_job_group"
+description = "Load and count orders."
+jobs = ["orders_load_job", "order_counts_job"]

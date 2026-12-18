@@ -1,0 +1,10 @@
+name = "nested_extra_paths"
+adapter = "duckdb"
+extra_paths = ["storage/exact"]
+
+[connections.local]
+database = "storage/exact/orders.db"
+
+[targets.dev]
+connection = "local"
+schema = "main"

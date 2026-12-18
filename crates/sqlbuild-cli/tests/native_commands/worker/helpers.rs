@@ -681,6 +681,7 @@ pub(crate) fn finish_while_cancel_ends_launch(harness: &LaunchHarness) {
                     reason: "the worker saw the cancel".into(),
                     reason_code: Some(RunReasonCode::Cancelled),
                     exit_code: None,
+                    help: None,
                 },
             )
             .await
@@ -888,6 +889,7 @@ async fn finish_as_worker(
                 reason: "the orders build completed".into(),
                 reason_code: None,
                 exit_code: Some(0),
+                help: None,
             },
         )
         .await

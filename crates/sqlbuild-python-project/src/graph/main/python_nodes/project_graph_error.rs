@@ -7,12 +7,12 @@ use crate::graph::main::python_nodes::python_node_graph::python_node_graph;
 use crate::graph::main::python_nodes::resolve_node_sets::resolve_node_sets;
 use crate::graph::models::{CompiledProjectGraph, NativeProjectGraph};
 use pyo3::prelude::{Bound, PyAny, PyResult, Python};
-use sqlbuild_analysis::graph::errors::SelectorError;
 use sqlbuild_analysis::python_selection::main::python_sql_graph_error::python_sql_graph_error;
 use sqlbuild_analysis::python_selection::models::{PythonSelectionGraph, SqlSelectionGraph};
 use sqlbuild_python_base::boundary::main::compiler_guard::compiler_guard;
 use sqlbuild_python_base::types::NodeSetOutcome;
 use sqlbuild_python_front::discovery::main::records::stored_node_sets::stored_node_sets;
+use sqlbuild_selector_syntax::selector::errors::SelectorError;
 
 /// The project's first whole-graph boundary error across SQL resources and Python nodes, as every selection reports it.
 pub fn project_graph_error(

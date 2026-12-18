@@ -246,6 +246,21 @@ pub(crate) async fn preview_copy_scope(
         ),
     )
     .await;
+    post(
+        client,
+        (&metadata, bearer),
+        batch(
+            "old_name_views",
+            vec![json!({"state_database": null, "state_schema": "main", "event_id": "copy-view-1",
+            "target_name": "preview", "event_type": "view_created", "migration_event_id": "copy-move-1",
+            "destination_model": NODE, "old_database": null, "old_schema": "main",
+            "old_name": "old_orders", "new_database": null, "new_schema": "main", "new_name": NODE,
+            "view_retention": "30d", "archive_name": null, "column_aliases": null,
+            "grants_copied": null, "view_sql": null, "expires_at": "2026-03-31T10:00:03Z",
+            "drop_reason": null, "run_id": "copy-run-1", "created_at": "2026-03-01T10:00:04Z"})],
+        ),
+    )
+    .await;
     let mut moves: Vec<Option<Vec<(String, String)>>> = Vec::new();
     for migrations in [true, false] {
         let copy = outbound
@@ -258,18 +273,32 @@ pub(crate) async fn preview_copy_scope(
             )
             .await
             .expect("preview copy with or without moves");
+        let views: Option<Vec<(String, String)>> = copy.old_name_views.map(|records| {
+            records
+                .into_iter()
+                .filter(|record| record.event_id.starts_with("copy-"))
+                .map(|record| (record.event_id, record.event_type))
+                .collect()
+        });
         moves.push(copy.migrations.map(|records| {
             records
                 .into_iter()
                 .filter(|record| record.event_id.starts_with("copy-"))
                 .map(|record| (record.event_id, record.decision))
+                .chain(views.into_iter().flatten())
                 .collect()
         }));
     }
     assert_eq!(
         moves,
-        [Some(vec![("copy-move-1".into(), "renamed".into())]), None],
-        "recorded moves reach a copy that asks for them, and only one that asks"
+        [
+            Some(vec![
+                ("copy-move-1".into(), "renamed".into()),
+                ("copy-view-1".into(), "view_created".into())
+            ]),
+            None
+        ],
+        "recorded moves and old-name views reach a copy that asks for them, and only one that asks"
     );
     let versioned = |known_version: Option<String>| PreviewCopyRead {
         known_version,

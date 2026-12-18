@@ -1,4 +1,5 @@
 pub mod config_str;
+pub mod cursor_cap_notes;
 pub mod cursor_safety_configs;
 pub mod empty_cursor_inputs;
 pub mod microbatch_range;
@@ -12,5 +13,6 @@ pub mod register_cursor_warnings;
 pub mod register_cursor_windows;
 pub mod resolve_effective_timestamp_grain;
 pub mod resolve_start_cursor_config;
+pub mod text_bound;
 pub mod type_cursor_overrides;
 pub mod with_cursor_safety_warnings;

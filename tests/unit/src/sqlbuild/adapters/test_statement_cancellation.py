@@ -139,7 +139,7 @@ def test_given_sqlserver_running_statement_when_interrupted_then_driver_cancel_i
     test_case: StatementCancellationTestCase,
 ) -> None:
     raw: CancellableRawConnection = CancellableRawConnection()
-    connection: _SqlServerConnection = _SqlServerConnection(raw)
+    connection: _SqlServerConnection = _SqlServerConnection(raw, table_index="heap")
 
     cancel_from_watchdog(adapter=SqlServerAdapter(), connection=connection, raw=raw)
 

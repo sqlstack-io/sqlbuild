@@ -1,0 +1,165 @@
+{
+	"timestamp": {
+		"command": [
+			"build",
+			"--select",
+			"daily_orders",
+			"--start-cursor",
+			"2026-04-01",
+			"--end-cursor",
+			"2026-05-01"
+		],
+		"models": [
+			{
+				"name": "daily_orders",
+				"cursor_type": "timestamp",
+				"cursor_column": "ordered_at",
+				"cursor": {
+					"bounds_owner": "planner",
+					"empty_inputs": [],
+					"declared_grain": "day",
+					"effective_grain": "day",
+					"resolved_bounds": {
+						"end": "2026-05-02",
+						"start": "2026-04-01"
+					},
+					"requested_bounds": {
+						"end": "2026-05-01",
+						"start": "2026-04-01"
+					},
+					"resolution_status": "resolved",
+					"declared_batch_size": null,
+					"planned_batch_count": null,
+					"effective_batch_size": null,
+					"waiting_on_empty_inputs": false
+				}
+			}
+		]
+	},
+	"timestampTimes": {
+		"command": [
+			"build",
+			"--select",
+			"daily_orders",
+			"--start-cursor-ts",
+			"2026-04-01T06:00:00",
+			"--end-cursor-ts",
+			"2026-04-03T12:30:00"
+		],
+		"models": [
+			{
+				"name": "daily_orders",
+				"cursor_type": "timestamp",
+				"cursor_column": "ordered_at",
+				"cursor": {
+					"bounds_owner": "planner",
+					"empty_inputs": [],
+					"declared_grain": "day",
+					"effective_grain": "day",
+					"resolved_bounds": {
+						"end": "2026-04-03T12:30:00",
+						"start": "2026-04-01T06:00:00"
+					},
+					"requested_bounds": {
+						"end": "2026-04-03T12:30:00",
+						"start": "2026-04-01T06:00:00"
+					},
+					"resolution_status": "resolved",
+					"declared_batch_size": null,
+					"planned_batch_count": null,
+					"effective_batch_size": null,
+					"waiting_on_empty_inputs": false
+				}
+			}
+		]
+	},
+	"integer": {
+		"command": [
+			"build",
+			"--select",
+			"orders_by_id",
+			"--start-cursor",
+			"2",
+			"--end-cursor",
+			"4"
+		],
+		"models": [
+			{
+				"name": "orders_by_id",
+				"cursor_type": "integer",
+				"cursor_column": "order_id",
+				"cursor": {
+					"bounds_owner": "planner",
+					"empty_inputs": [],
+					"declared_grain": null,
+					"effective_grain": null,
+					"resolved_bounds": {
+						"end": "5",
+						"start": "2"
+					},
+					"requested_bounds": {
+						"end": "4",
+						"start": "2"
+					},
+					"resolution_status": "resolved",
+					"declared_batch_size": null,
+					"planned_batch_count": null,
+					"effective_batch_size": null,
+					"waiting_on_empty_inputs": false
+				}
+			}
+		]
+	},
+	"none": {
+		"command": [
+			"build",
+			"--select",
+			"daily_orders",
+			"orders_by_id"
+		],
+		"models": [
+			{
+				"name": "daily_orders",
+				"cursor_type": "timestamp",
+				"cursor_column": "ordered_at",
+				"cursor": {
+					"bounds_owner": "planner",
+					"empty_inputs": [],
+					"declared_grain": "day",
+					"effective_grain": "day",
+					"resolved_bounds": null,
+					"requested_bounds": {
+						"end": null,
+						"start": null
+					},
+					"resolution_status": "unavailable",
+					"declared_batch_size": null,
+					"planned_batch_count": null,
+					"effective_batch_size": null,
+					"waiting_on_empty_inputs": false
+				}
+			},
+			{
+				"name": "orders_by_id",
+				"cursor_type": "integer",
+				"cursor_column": "order_id",
+				"cursor": {
+					"bounds_owner": "planner",
+					"empty_inputs": [],
+					"declared_grain": null,
+					"effective_grain": null,
+					"resolved_bounds": null,
+					"requested_bounds": {
+						"end": null,
+						"start": null
+					},
+					"resolution_status": "unavailable",
+					"declared_batch_size": null,
+					"planned_batch_count": null,
+					"effective_batch_size": null,
+					"waiting_on_empty_inputs": false
+				}
+			}
+		]
+	}
+}

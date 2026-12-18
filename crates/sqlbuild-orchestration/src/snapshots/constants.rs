@@ -28,10 +28,13 @@ pub const CONNECTION_DOCUMENT: &str = "connection";
 pub(crate) const JOBS_DOCUMENT: &str = "jobs";
 /// The janitor's retention days and state-history versions as the project sets them, after defaults.
 pub const JANITOR_DOCUMENT: &str = "janitor";
+/// The project's variables for the target, a `PublishedVariables`.
+pub const VARIABLES_DOCUMENT: &str = "variables";
 /// Snapshot document kinds: per-snapshot metadata that never changes a node hash or node change.
-pub(crate) const SNAPSHOT_DOCUMENT_KINDS: [&str; 11] = [
+pub(crate) const SNAPSHOT_DOCUMENT_KINDS: [&str; 12] = [
     JOBS_DOCUMENT,
     JANITOR_DOCUMENT,
+    VARIABLES_DOCUMENT,
     "groups",
     "triggers",
     "roles",
@@ -110,6 +113,12 @@ pub(crate) const CONTENT: [((&str, &str), &str, &str); 3] = [
         "sqb_documents",
         "",
     ),
+];
+/// The content-addressed tables a publication's bodies go in, with their hash columns: node definitions, source texts and documents, in the order `snapshot_bodies` lists them.
+pub(crate) const BODY_TABLES: [(&str, &str); 3] = [
+    ("sqb_node_definitions", "node_hash"),
+    ("sqb_source_texts", "text_hash"),
+    ("sqb_documents", "document_hash"),
 ];
 /// Node kinds a build writes when they are selected.
 pub(crate) const WRITER_NODE_KINDS: [&str; 4] = ["model", "seed", "udf", "table_fn"];

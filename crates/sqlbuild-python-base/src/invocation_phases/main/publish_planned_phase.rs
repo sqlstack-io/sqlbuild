@@ -20,6 +20,7 @@ pub fn publish_planned_phase(py: Python<'_>, (summary, count): (String, usize)) 
             count: Some(i64::try_from(count).unwrap_or(i64::MAX)),
             name: Some(summary),
             detail: held.detail,
+            started: false,
         },
     )
 }

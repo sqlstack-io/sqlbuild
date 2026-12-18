@@ -199,6 +199,7 @@ pub(crate) fn group_finished(verdict: &GroupVerdict, reason: String) -> RunChang
         reason,
         reason_code,
         exit_code: None,
+        help: None,
     }
 }
 
@@ -349,6 +350,7 @@ pub(crate) fn member_skipped(
         reason,
         reason_code: Some(RunReasonCode::UpstreamNotSucceeded),
         exit_code: None,
+        help: None,
     };
     (nodes, finished)
 }

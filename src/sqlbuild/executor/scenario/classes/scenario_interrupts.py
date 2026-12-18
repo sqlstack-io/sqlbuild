@@ -6,9 +6,12 @@ import signal
 import sys
 import threading
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 
 from sqlbuild._native import shared_transient_line_coordinator
+from sqlbuild.runtime.execution_limits.main.interrupt_cleanup_statements import (
+    interrupt_cleanup_statements,
+)
 
 _STOP_NOTICE: str = "Interrupted; cleaning up running scenarios...\n"
 _ABANDON_NOTICE: str = (
@@ -48,6 +51,13 @@ class ScenarioInterrupts:
         """Ask running scenarios to stop at their next step."""
 
         self.stop_requested.set()
+
+    def cleanup_statements(self) -> AbstractContextManager[None]:
+        """Once stopping, spare cleanup from the first press's late cancel; a repeat still stops."""
+
+        if self.stop_requested.is_set():
+            return interrupt_cleanup_statements()
+        return nullcontext()
 
     def abandon(self) -> None:
         """Skip all remaining cleanup and tell the user once."""

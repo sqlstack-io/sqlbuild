@@ -475,6 +475,28 @@ for (const width of [1440, 390]) {
 	});
 }
 
+// A run's command wraps between its words, each option with its value whole, and a piece wider than the line
+// breaks inside rather than running out of the panel.
+for (const width of [1440, 390]) {
+	test(`${width}px: a run's command wraps only between whole options, and a too-long one still fits`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 900 });
+		const long = `region=${'x'.repeat(120)}`;
+		await page.goto(`/plan?mock&cmd=${encodeURIComponent(`sqb build -s dim_customers --full-refresh --max-microbatches 4 --warehouse WH_LARGE --fail-fast --vars ${long}`)}`);
+		const run = page.getByRole('button', { name: 'Run', exact: true });
+		await expect(run).toBeEnabled({ timeout: 20_000 });
+		await run.click();
+		await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+		await page.getByRole('button', { name: 'Details' }).click();
+		const command = page.getByTestId('details-drawer').locator('dd code').first();
+		await expect(command).toContainText('--warehouse WH_LARGE');
+		const pieces = await command.locator('.unit').evaluateAll((units) => units.map((u) => ({ text: u.textContent!, lines: Math.round(u.getBoundingClientRect().height / parseFloat(getComputedStyle(u).lineHeight)) })));
+		const broken = pieces.filter((p) => p.lines > 1).map((p) => p.text);
+		expect(broken, 'only the piece wider than the line breaks inside').toEqual([expect.stringMatching(/^--vars .*x{120}/)]);
+		const [code, panel] = await Promise.all([command.boundingBox(), page.getByTestId('details-drawer').boundingBox()]);
+		expect(code!.x + code!.width, 'the command stays inside the panel').toBeLessThanOrEqual(panel!.x + panel!.width);
+	});
+}
+
 // On a phone the lists scroll sideways; their cells still never cut a value off part-way.
 test.describe('390px', () => {
 	test.use({ viewport: { width: 390, height: 844 } });

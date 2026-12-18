@@ -156,6 +156,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
                     reason: "staging completed".into(),
                     reason_code: None,
                     exit_code: Some(0),
+                    help: None,
                 },
             ] {
                 change_run(
@@ -302,6 +303,7 @@ fn given_a_pinned_group_when_redeployed_and_cancelled_then_children_keep_scope_a
                         reason: "worker confirmed its executor stopped".into(),
                         reason_code: None,
                         exit_code: Some(143),
+                        help: None,
                     },
                 },
             )

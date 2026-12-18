@@ -23,11 +23,13 @@ sqb test [SELECTOR ...] [flags]
 | `--run-on auto\|local\|warehouse` | Override `test_run_on` ([Local and warehouse runs](#local-and-warehouse-runs)) |
 | `--since <ref>` | Run only tests affected since `<ref>` (`@base` reads `[git] base_ref`; see [Run only affected tests](#run-only-affected-tests)) |
 | `--explain` | Show where each test runs and why (and selection reasons with `--since`) |
+| `--inspect` | Show each selected test's plan and where it would run, without connecting or running it ([Inspect the plan](#inspect-the-plan)) |
 | `--sql`, `--python` | Run only SQL tests or only [Python tests](#python-tests) (`--python` is incompatible with `--inspect` and `--since`) |
 | `--test-timeout <duration>` | Per-test timeout (`30s`, `2m`, or `disabled`) |
 | `--no-sql-analysis` | Disable compile-time SQL analysis (`--no-sql-validation` alias) |
 | `--verbose`, `--json` | Print full local-refusal details and passing expectations; emit structured JSON |
 | `--server`, `--location-id`, `--ca-cert` | Resolve [`run:` / `failed:` / `skipped:`](/docs/concepts/selectors#selecting-from-a-past-run) selectors against a server |
+| `--no-inherit` | Select a past run's nodes without [starting from its settings](/docs/concepts/selectors#starting-from-the-runs-settings) |
 | `--warehouse <name>` | Name of a warehouse of the selected target to run on; overrides the target's `query_warehouse` and the connection warehouse ([Command-group warehouses](/docs/concepts/adapters/snowflake#command-group-warehouses)) |
 
 Parameterized cases report as `<parent> [<case>]` in text and as separate checks in `--json`
@@ -72,11 +74,39 @@ Each SQL test runs locally in DuckDB or on the warehouse ([Running tests locally
   unsupported constructs (also retrying on the warehouse if local execution hits a SQLBabel guard
   or DuckDB error). Use `--explain` to see exact source locations causing warehouse fallback.
 - **`local`:** Never connects to the warehouse. Unconvertible tests are not run (`NOT_RUN=`),
-  grouped by actionable category (**Fix in your SQL**, **Allow a known difference**, **Tool gaps**,
-  **Internal errors**), written in full to `target/test-refusals.txt` (or printed with `--verbose`),
-  and exit `2` if no executed test failed.
+  and exit `2` if no executed test failed. The summary and `target/test-refusals.txt` (printed in
+  full with `--verbose`) open with `fixable in your project: N · needs SQLBabel or SQLBuild: M`:
+  a test counts as fixable when every cause keeping it off DuckDB is a change to your SQL or an
+  allowed known difference; every other test, DuckDB defects included, counts as needing the tools.
+  The summary then groups causes by who can act (**Fix in your SQL**,
+  **Allow a known difference**, **Tool gaps**, **Internal errors** for constructs in the comparison
+  SQLBuild generates, and **DuckDB defects** for internal errors DuckDB raises on converted SQL).
 - **`--json`:** Adds `run_on`, `run_on_reason`, `summary.local_count`, `summary.warehouse_count`,
   and a deduplicated `refusals` list.
+
+## Inspect the plan
+
+`--inspect` compiles offline and shows what each selected test mocks, which real models it runs,
+and where it would run and why. It never connects to the warehouse:
+
+```bash
+sqb test --select fct_orders --inspect --run-on local --json
+```
+
+- `--json` prints one JSON document on stdout instead of the text. `--json-output PATH` writes the
+  document to `PATH` and still prints the text.
+- With `--run-on local`, the JSON document reports every test as local, with what keeps it off
+  DuckDB listed under `refusals`, and `warehouse_setup.needed` is `false`.
+- The command exits `1` when the plan has errors, otherwise `0`.
+
+| Field | Meaning |
+| --- | --- |
+| `command` | `test`, or `scenario test` for [`sqb scenario test --inspect`](/docs/cli/scenario#flags) |
+| `routing` | `local` when every test runs in DuckDB, `warehouse` when one needs the warehouse, `unresolved` when the plan has errors, `empty` when nothing is selected |
+| `selected`, `errors` | Number of selected tests and of plan errors |
+| `warehouse_setup` | `needed`, and the project `functions` the warehouse tests call |
+| `cases` | Per test: `name`, `run_on`, `reason`, `refusals` (`code`, `category`, `construct`, `reason`, `help`), `functions` and `selected_because` |
+| `warnings` | Each plan warning's `severity` and `message` |
 
 ## Statement summary
 

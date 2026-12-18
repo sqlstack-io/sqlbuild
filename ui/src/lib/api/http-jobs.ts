@@ -1,6 +1,7 @@
 import type { components } from '$control/schema.d.ts';
 import { ApiError } from './client';
 import type { Iso } from './types';
+import { variablesOf } from './types/operate';
 import type { CursorWindow, Job, JobDetail, JobGroupMember, Run, RunRef, SensorEvaluation, SensorEvaluationOutcome, SensorFailing, Tick, Trigger, TriggerDetail, TriggerKind, TriggerStateEvent, TriggerStateEventKind } from './types/operate';
 import { plural } from '$lib/format/plural';
 
@@ -261,7 +262,7 @@ function groupMembersOf(members: Wire['JobMember'][]): JobGroupMember[] {
 		stageOf.set(m.job_key, stage);
 		// The server reports the waits, not whether lineage or `after` caused each one.
 		const reasons = (m.reasons ?? []).map((r) => ({ upstreamJob: r.upstream_job, fromNode: r.from_node, toNode: r.to_node }));
-		return { jobKey: m.job_key, upstream: m.waits_for.map((jobKey) => ({ jobKey, source: null })), stage, reasons, startBy: m.start_by ?? null };
+		return { jobKey: m.job_key, upstream: m.waits_for.map((jobKey) => ({ jobKey, source: null })), stage, reasons, startBy: m.start_by ?? null, notBefore: m.not_before ?? null, notWaitedFor: m.not_waited_for ?? [] };
 	});
 }
 
@@ -274,6 +275,7 @@ export function jobDetailOf(job: Job, wire: Wire['JobDetailRecord']): JobDetail 
 		declaration: null,
 		exclude: wire.exclude?.split(/\s+/).filter(Boolean) ?? [],
 		settings: Object.fromEntries(Object.entries(wire.settings).map(([name, value]) => [name, shownSetting(value)])),
+		variables: variablesOf(wire),
 		resolvedNodes: wire.selection,
 		poolHolders: null,
 		targets: wire.targets.length ? wire.targets : null,

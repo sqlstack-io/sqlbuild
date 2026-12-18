@@ -133,11 +133,16 @@ class WatchRunTestCase:
 
 @dataclass(frozen=True)
 class AheadOfReleaseTestCase:
-    """The pull requests queued ahead of the release pull request in its merge group, and which
-    of them its hold labels and takes out of the queue."""
+    """The pull requests queued ahead of the release pull request in its merge group, the
+    group's base as GitHub gives it, an index into main and then the commits before the release (0
+    for main, -1 for the release's parent), the merge queue as "(number, calls answered queued)",
+    where one still queued answers twice, and which of them its hold labels and takes out of the
+    queue."""
 
     description: str
     ahead: tuple[str, ...]
+    base: int
+    queued: tuple[tuple[int, int], ...]
     expected_held: tuple[str, ...]
 
 
@@ -224,9 +229,10 @@ class WaitingRequeueTestCase:
 
 @dataclass(frozen=True)
 class ReleaseReplayTestCase:
-    """Groups queued that many minutes before a release opened, the merges and release checks in
-    the order they happen, and what merged, what each check decided and whether a later group is
-    held once the release builds."""
+    """Groups queued that many minutes before a release opened, the clock, merges, failures, later
+    arrivals, restarts and release checks in the order they happen, and what merged, what each
+    check decided or which run a restart or hold started, what was held, and whether a later group
+    is held once the release builds."""
 
     description: str
     queued: tuple[tuple[int, int], ...]
@@ -234,3 +240,4 @@ class ReleaseReplayTestCase:
     expected_merged: tuple[int, ...]
     expected_decisions: tuple[str, ...]
     expected_late_exit_code: int
+    expected_held: tuple[int, ...] = ()

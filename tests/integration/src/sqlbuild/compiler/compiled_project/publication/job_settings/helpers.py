@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -67,6 +68,11 @@ JOB_PROJECT_FILES: dict[str, str] = {
         'select = "orders"\n'
         '[settings]\nfull_refresh = true\nvars = { amount = "5" }\n'
     ),
+    "orchestration/jobs/regional_job.toml": (
+        'name = "regional_job"\ndescription = "Rebuild orders for a region."\n'
+        'select = "orders"\n'
+        '[settings]\nfull_refresh = true\nvars = { amount = "5", region = "north" }\n'
+    ),
     "orchestration/jobs/limited_job.toml": (
         'name = "limited_job"\ndescription = "Orders, one at a time."\nselect = "orders"\n'
         "[settings]\nconcurrency = 1\n"
@@ -105,7 +111,7 @@ LOADER_PROJECT_FILES: dict[str, str] = {
         "from sqlbuild.loaders import loader\n"
         "def _record(name):\n"
         '    with Path(os.environ["WAREHOUSE_LOG"]).open("a") as log:\n'
-        '        log.write(f"LOAD {name}\\n")\n'
+        '        log.write(f"{os.getpid()} LOAD {name}\\n")\n'
         "\n"
         "\n"
         "@loader(write_strategy='replace')\n"
@@ -121,7 +127,7 @@ LOADER_PROJECT_FILES: dict[str, str] = {
         "from sqlbuild.loaders import loader\n"
         "def _record(name):\n"
         '    with Path(os.environ["WAREHOUSE_LOG"]).open("a") as log:\n'
-        '        log.write(f"LOAD {name}\\n")\n'
+        '        log.write(f"{os.getpid()} LOAD {name}\\n")\n'
         "\n"
         "\n"
         "@loader(write_strategy='replace')\n"
@@ -137,7 +143,7 @@ LOADER_PROJECT_FILES: dict[str, str] = {
         "from sqlbuild.loaders import loader\n"
         "def _record(name):\n"
         '    with Path(os.environ["WAREHOUSE_LOG"]).open("a") as log:\n'
-        '        log.write(f"LOAD {name}\\n")\n'
+        '        log.write(f"{os.getpid()} LOAD {name}\\n")\n'
         "\n"
         "\n"
         '@loader(write_strategy="replace")\n'
@@ -224,7 +230,7 @@ WAREHOUSE_HOOK: str = (
     "DuckDbAdapter.supports_session_warehouse = True\n"
     "def use_session_warehouse(self, *, connection, warehouse):\n"
     '    with Path(os.environ["WAREHOUSE_LOG"]).open("a") as log:\n'
-    '        log.write(f"USE {warehouse}\\n")\n'
+    '        log.write(f"{os.getpid()} USE {warehouse}\\n")\n'
     "    self._session_warehouse = warehouse\n"
     "def current_session_warehouse(self, *, connection):\n"
     '    return getattr(self, "_session_warehouse", "HOME_WH")\n'
@@ -234,7 +240,7 @@ WAREHOUSE_HOOK: str = (
     "_connect = DuckDbAdapter.connect\n"
     "def connect(self, config):\n"
     '    with Path(os.environ["WAREHOUSE_LOG"]).open("a") as log:\n'
-    "        log.write(f\"CONNECT {config.get('warehouse') or 'HOME_WH'}\\n\")\n"
+    "        log.write(f\"{os.getpid()} CONNECT {config.get('warehouse') or 'HOME_WH'}\\n\")\n"
     "    return _connect(self, config)\n"
     "DuckDbAdapter.connect = connect\n"
 )
@@ -532,6 +538,65 @@ def adhoc_run(location: JobSettingsLocation, command: list[str]) -> dict[str, An
     return wait_for_run(api, location.scheduler, location.scheduler_log, run_id=run_id)
 
 
+def operator_session(location: JobSettingsLocation, control: Path) -> tuple[str, str]:
+    """A signed-in Operator on the location's development target, who may view but not read SQL."""
+    operator: dict[str, Any] = provision_person(control, "create-principal", "orders-operator")
+    assert person_request(
+        location.api,
+        "/api/admin/roles",
+        body={
+            "principal_id": operator["principal_id"],
+            "role": "operator",
+            "location_id": location.api.location_id,
+            "target": "development",
+            "revoke": False,
+        },
+        session=location.session,
+    ) == {"applied": True}
+    return person_login(location.api, operator["name"])
+
+
+def operator_check(
+    location: JobSettingsLocation, control: Path, run_id: str, flags: tuple[str, ...]
+) -> dict[str, Any]:
+    """An Operator's dry run of rebuilding run `run_id` with `flags`, as the Plan page checks it."""
+    return person_request(
+        location.api,
+        "/api/control/runs/adhoc/check",
+        body={
+            "location_id": location.api.location_id,
+            "target": "development",
+            "command": ["build", "--select", f"run:{run_id}", *flags],
+            "priority": 0,
+        },
+        session=operator_session(location, control),
+    )
+
+
+def person_run(
+    location: JobSettingsLocation, run_id: str, session: tuple[str, str]
+) -> dict[str, Any]:
+    """Run `run_id` as its page and the run list read it for the person signed in with `session`."""
+    api: SnapshotApi = location.api
+    family: dict[str, Any] = person_read(
+        api,
+        f"/api/control/locations/{api.location_id}/targets/development/runs/{run_id}/family",
+        session=session,
+    )
+    listed: list[dict[str, Any]] = person_read(
+        api,
+        f"/api/control/locations/{api.location_id}/targets/development/runs",
+        session=session,
+    )["runs"]
+    from_family: dict[str, Any] = {run["run_id"]: run for run in family["runs"]}[run_id]
+    from_list: dict[str, Any] = {run["run_id"]: run for run in listed}[run_id]
+    assert (from_list["command"], from_list["variables"]) == (
+        from_family["command"],
+        from_family["variables"],
+    ), (from_list, from_family)
+    return from_family
+
+
 def rerun_nodes(
     location: JobSettingsLocation, source_run_id: str, nodes: list[str]
 ) -> dict[str, Any]:
@@ -590,8 +655,11 @@ def adhoc_attempt(location: JobSettingsLocation, command: list[str]) -> tuple[in
     )
 
 
-def job_run(location: JobSettingsLocation, job_key: str) -> dict[str, Any]:
-    """A person's run of the published job `job_key`, once the scheduler's worker finished it."""
+def job_run(
+    location: JobSettingsLocation, job_key: str, select: tuple[str, ...] = ()
+) -> dict[str, Any]:
+    """A person's run of the published job `job_key`, narrowed to `select` when given, once the
+    scheduler's worker finished it."""
     api: SnapshotApi = location.api
     run_id: str = str(uuid4())
     _ = person_request(
@@ -604,6 +672,7 @@ def job_run(location: JobSettingsLocation, job_key: str) -> dict[str, Any]:
             "run_id": run_id,
             "reason": "Run the job now",
             "priority": 0,
+            "select": list(select),
         },
         session=location.session,
     )
@@ -651,26 +720,35 @@ def error_code(document: dict[str, Any]) -> str | None:
 
 
 def warehouse_switches(log: str) -> list[str]:
-    """Each warehouse the warehouse log records a switch to, in order."""
-    used: Iterable[str] = filter(lambda line: line.startswith("USE "), log.splitlines())
-    return [line.removeprefix("USE ") for line in used]
+    """Each warehouse the warehouse log records a switch to, in order. Each line is the writing
+    process's id, then USE, CONNECT or LOAD, then a warehouse or loader name."""
+    lines: Iterable[list[str]] = (line.split(" ", 2) for line in log.splitlines())
+    return [line[2] for line in filter(lambda line: line[1] == "USE", lines)]
 
 
 def loader_warehouses(log: str, loaders: Iterable[str]) -> dict[str, str]:
     """Each of `loaders` with the warehouse current when the warehouse log records it ran: the last
-    switch or connection opened before it."""
-    lines: list[list[str]] = [line.split(" ", 1) for line in log.splitlines()]
-    current: list[str] = list(
+    switch or connection its own process opened before it. Other processes, such as the served
+    location's warehouse sync, write to the same log at the same time."""
+    lines: list[list[str]] = [line.split(" ", 2) for line in log.splitlines()]
+    current: list[dict[str, str]] = list(
         accumulate(
             lines,
-            lambda warehouse, line: {"USE": line[1], "CONNECT": line[1]}.get(line[0], warehouse),
-            initial="HOME_WH",
+            lambda by_process, line: (
+                by_process
+                | {
+                    line[0]: {"USE": line[2], "CONNECT": line[2]}.get(
+                        line[1], by_process.get(line[0], "HOME_WH")
+                    )
+                }
+            ),
+            initial={},
         )
     )
     ran: dict[str, str] = dict(
-        (line[1], warehouse)
-        for line, warehouse in filter(
-            lambda pair: pair[0][0] == "LOAD", zip(lines, current[1:], strict=True)
+        (line[2], by_process.get(line[0], "HOME_WH"))
+        for line, by_process in filter(
+            lambda pair: pair[0][1] == "LOAD", zip(lines, current[1:], strict=True)
         )
     )
     return {loader: ran.get(loader, "did not run") for loader in loaders}
@@ -691,12 +769,17 @@ def wait_for_changed_build(control_store: Path) -> None:
     time.sleep(2)
 
 
-def runtime_pid(supervisor: int) -> int:
-    """The interpreter `sqb location serve` compiles and plans in: its `location runtime` child."""
+def runtime_pids(supervisor: int) -> list[int]:
+    """The interpreters `sqb location serve` compiles and plans in: its runtime children."""
     found: bytes = subprocess.check_output(
         ["pgrep", "-P", str(supervisor), "-f", "location runtime"]
     )
-    return int(found.split()[0])
+    return [int(pid) for pid in found.split()]
+
+
+def signal_runtimes(interpreters: list[int], number: signal.Signals) -> None:
+    """Send `number` to each of `interpreters`."""
+    _ = [os.kill(interpreter, number) for interpreter in interpreters]
 
 
 def work_path(location: JobSettingsLocation, kind: str) -> str:

@@ -80,6 +80,8 @@ pub fn invocation_row(envelope: &RowEnvelope, context: &InvocationContext) -> Re
                 "command_mode",
                 optional_text(context.command_mode.as_deref()),
             ),
+            ("settings", optional_text(context.settings.as_deref())),
+            ("history_incomplete", boolean(context.history_incomplete)),
         ],
     )
 }

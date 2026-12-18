@@ -20,6 +20,7 @@ fn chain_step<'py>(py: Python<'py>, step: SqlTestChainStep) -> PyResult<Bound<'p
         lifted_ctes: lifted,
         comparison_body_sql: body,
         expected_columns,
+        variant_columns,
     } = step;
     new_record_with(
         py,
@@ -40,6 +41,10 @@ fn chain_step<'py>(py: Python<'py>, step: SqlTestChainStep) -> PyResult<Bound<'p
             (
                 "expected_lifted_ctes",
                 PyTuple::new(py, expected_lifted)?.into_any(),
+            ),
+            (
+                "variant_columns",
+                PyTuple::new(py, variant_columns)?.into_any(),
             ),
         ],
     )

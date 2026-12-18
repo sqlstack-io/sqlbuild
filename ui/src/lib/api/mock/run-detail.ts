@@ -344,21 +344,18 @@ export function deriveTerminalStatus(end: RunEnd, nodes: RunNode[]): RunStatus {
 	return c.warn ? 'warn' : 'success';
 }
 
+/**
+ * Why a run failed, as the server words it (run-events.json): its first failed node, by key, and that node's code;
+ * else its first node a failure outside it blocked.
+ */
 export function statusReason(status: RunStatus, nodes: RunNode[]): string | null {
-	const c = countNodes(nodes);
-	if ((status === 'failed' || status === 'blocked') && c.success + c.warn > 0 && (c.failed || nodes.some((n) => n.skippedBecauseOf)))
-		return c.failed
-			? `${c.failed} node${c.failed === 1 ? '' : 's'} failed and ${c.skipped} that depend on ${c.failed === 1 ? 'it' : 'them'} were skipped; the other ${c.success + c.warn} finished`
-			: `${c.skipped} node${c.skipped === 1 ? '' : 's'} skipped because something they depend on failed; the other ${c.success + c.warn} finished`;
-	if (status === 'failed' && c.failed) {
-		const first = nodes.find((n) => n.status === 'failed');
-		return first ? `${first.nodeKey} failed: ${first.errorMessage}` : null;
-	}
-	if ((status === 'failed' || status === 'blocked') && c.skipped) {
-		const why = nodes.find((n) => n.skippedBecauseOf)?.skippedBecauseOf;
-		return why ? `Every node was skipped: ${why.nodeKey} failed in run ${why.runId.replace(/^run-/, '')}` : null;
-	}
-	return null;
+	if (status !== 'failed' && status !== 'blocked') return null;
+	const byKey = [...nodes].sort((a, b) => a.nodeKey.localeCompare(b.nodeKey));
+	const failed = byKey.find((n) => n.status === 'failed');
+	if (failed) return `${failed.nodeKey} failed${failed.errorCode ? ` (${failed.errorCode})` : ''}`;
+	const keys = new Set(nodes.map((n) => n.nodeKey));
+	const blocked = byKey.find((n) => n.status === 'skipped' && n.skippedBecauseOf && !keys.has(n.skippedBecauseOf.nodeKey));
+	return blocked ? `${blocked.nodeKey} was blocked by ${blocked.skippedBecauseOf!.nodeKey}, which failed` : null;
 }
 
 // ---- Recall events, statements and output ----
@@ -367,6 +364,7 @@ const LEVEL: Record<RunEvent['type'], RunEventLevel> = {
 	node_log: 'info',
 	invocation_started: 'info',
 	invocation_phase: 'info',
+	invocation_phase_started: 'debug',
 	invocation_completed: 'info',
 	invocation_failed: 'error',
 	resource_attempt_started: 'debug',
@@ -421,7 +419,7 @@ export function invocations(record: RunRecord): RunInvocation[] {
 		: run.status === 'cancelled'
 			? 143
 			: record.script.end === 'worker_lost'
-				? 137
+				? LOST_EXIT_CODE
 				: run.status === 'success' || run.status === 'warn'
 					? 0
 					: 1;
@@ -580,12 +578,13 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number, wai
 	}
 
 	if (record.script.end === 'worker_lost' && record.script.lastHeartbeatAt != null) fact('unresponsive', record.script.lastHeartbeatAt + 45_000, '');
-	if (record.script.end === 'worker_lost' && run.endedAt) fact('worker_lost', Date.parse(run.endedAt) - 100, `Worker ${workerOf(run)} exited with code 137`);
+	if (record.script.end === 'worker_lost' && run.endedAt) fact('worker_lost', Date.parse(run.endedAt) - 100, `Worker ${workerOf(run)} exited with code ${LOST_EXIT_CODE}`);
 	if (run.endedAt) fact('terminated', run.endedAt, `Terminated: ${run.status}${run.statusReason ? ` (${run.statusReason})` : ''}`);
 
 	const events = drafts
 		.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
 		.map((d, i): RunEvent => ({
+			...asSent(d, run.startedAt),
 			id: `${run.id}-e${i + 1}`,
 			storageId: i + 1,
 			runId: run.id,
@@ -602,13 +601,30 @@ export function execution(record: RunRecord, nodes: RunNode[], now?: number, wai
 			nodeKey: d.nodeKey,
 			statementId: d.statementId,
 			attempt: d.attempt,
-			message: d.message,
 			...(d.type === 'audit_completed' ? { check: d.check ?? mockCheck(d.message) } : {}),
 			...(d.phase ? { phase: d.phase } : {}),
 			...(d.nodeWaits ? { nodeWaits: d.nodeWaits } : {}),
 			...(d.jobKey ? { jobKey: d.jobKey } : {})
 		}));
 	return { events, statements, output: output.sort((a, b) => a.at.localeCompare(b.at)) };
+}
+
+/**
+ * What the server sends of an event this mock words for itself (recorded in run-events.json): a run's end and an
+ * audit's result carry no text, a failed attempt its error's code and type, and the command's end how long it took.
+ */
+function asSent(d: { type: RunEvent['type']; message: string; occurredAt: string; check?: RunEventCheck }, startedAt: string | null): { message: string; errorCode?: string } {
+	if (d.type === 'terminated') return { message: '' };
+	if (d.type === 'audit_completed') return { message: (d.check ?? mockCheck(d.message)).outcome === 'not-run' ? d.message : '' };
+	if (d.type === 'resource_attempt_failed') {
+		const code = /^([A-Z]\d{3,4}): /.exec(d.message)?.[1];
+		return code ? { message: `ExecutionFailed: ${code}`, errorCode: code } : { message: 'ExecutionFailed' };
+	}
+	if ((d.type === 'invocation_completed' || d.type === 'invocation_failed') && startedAt) {
+		const ms = Date.parse(d.occurredAt) - Date.parse(startedAt);
+		return { message: ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s` };
+	}
+	return { message: d.message };
 }
 
 type Emit = {
@@ -837,10 +853,19 @@ export function lastHeartbeatAt(record: RunRecord, now: number): string | null {
 
 const workerOf = (run: Run) => `3bfa${run.id.replace(/\W/g, '').slice(-4).padStart(4, '0')}-66d0-5030-8df4-c901f5e2bda3`;
 
+/** How a lost worker ended, as the mock has it: killed for running out of memory. */
+const LOST_EXIT_CODE = 137;
+
+/** Why a run whose worker was lost ended, as the server words it. */
+export const WORKER_LOST_REASON = `the worker exited with code ${LOST_EXIT_CODE} without reporting a result`;
+
+/** Why a run whose worker never started ended, as the server words it when the worker left no exit code. */
+export const NEVER_STARTED_REASON = 'the worker stopped without reporting a result';
+
 /** The server's R013 message for the node a lost worker was building. */
 function workerLostMessage(run: Run, lastHeartbeat: number | null | undefined): string {
 	const heard = lastHeartbeat == null ? 'no heartbeat from it reached the server' : `its last heartbeat reached the server at ${new Date(lastHeartbeat).toISOString().slice(0, 19).replace('T', ' ')} UTC`;
-	return `Worker lost while building this node: worker ${workerOf(run)} exited with code 137 before finishing it; ${heard}`;
+	return `Worker lost while building this node: worker ${workerOf(run)} exited with code ${LOST_EXIT_CODE} before finishing it; ${heard}`;
 }
 
 /** The check an `audit_completed` message of this mock describes, as the server reports it. */

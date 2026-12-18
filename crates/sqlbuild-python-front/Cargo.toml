@@ -8,9 +8,11 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+sqlbuild-selector-syntax.workspace = true
 chrono.workspace = true
 chrono-tz.workspace = true
 pyo3.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 sqlbuild-analysis.workspace = true
 sqlbuild-attachments.workspace = true

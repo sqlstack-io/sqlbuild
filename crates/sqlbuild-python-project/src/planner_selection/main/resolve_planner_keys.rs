@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use crate::planner_selection::_helpers::selectors::resolve_graph_keys;
 use pyo3::prelude::{Bound, PyAny, PyResult};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
-use sqlbuild_analysis::graph::constants::AUDIT_KIND;
 use sqlbuild_analysis::graph::models::ProjectGraph;
+use sqlbuild_selector_syntax::selector::constants::AUDIT_KIND;
 
 /// The graph keys `select` and `exclude` pick, and apart from them the names of the audits they pick.
 pub fn resolve_planner_keys<'py>(
@@ -15,7 +15,7 @@ pub fn resolve_planner_keys<'py>(
     selectors: (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<(Vec<ObjectKey>, BTreeSet<String>)> {
     let (audits, nodes): (Vec<ObjectKey>, Vec<ObjectKey>) =
-        resolve_graph_keys(Some(project), graph, selectors)?
+        resolve_graph_keys(Some(project), graph, selectors, true)?
             .into_iter()
             .partition(|key| key.0 == AUDIT_KIND);
     Ok((nodes, audits.into_iter().map(|(_, name)| name).collect()))

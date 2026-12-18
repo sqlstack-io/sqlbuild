@@ -47,3 +47,6 @@ pub const SQL_TEST_EXPECTED_MODELS_SCAN_ALGORITHM: &str = "sql-test-expected-mod
 
 /// The diagnostic code of an expected CTE whose output columns can't be read.
 pub const SQL_TEST_EXPECTED_COLUMNS_CODE: &str = "P028";
+
+/// The semi-structured types a test compares by their JSON text.
+pub(crate) const VARIANT_TYPES: [&str; 3] = ["VARIANT", "OBJECT", "ARRAY"];

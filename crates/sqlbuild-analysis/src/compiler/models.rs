@@ -87,6 +87,9 @@ pub struct SqlTestPlanModel {
     pub query_sql: String,
     #[serde(default)]
     pub model_dependencies: Vec<String>,
+    /// Output columns typed VARIANT, OBJECT or ARRAY, which a test compares by their JSON text.
+    #[serde(default)]
+    pub variant_columns: Vec<String>,
 }
 
 /// One project function and the adapter's call templates around its arguments.
@@ -197,6 +200,8 @@ pub struct SqlTestChainStep {
     pub comparison_body_sql: Option<String>,
     #[serde(default)]
     pub expected_columns: Option<Vec<String>>,
+    #[serde(default)]
+    pub variant_columns: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

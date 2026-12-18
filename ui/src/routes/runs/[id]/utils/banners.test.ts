@@ -24,6 +24,25 @@ describe('the banner of a run that failed as a whole', () => {
 		);
 		expect(banner(failed(null), 'Binder Error')).toBeUndefined();
 	});
+
+	it('never names a node that never ran as the cause, keeps the advice and counts what was left when a build stops part way', () => {
+		const failure: RunFailure = { phase: 'build', code: 'X000', message: 'model:orders and 2 more never ran', help: 'retry once the warehouse is back' };
+		const detail = failed(failure);
+		detail.run.nodeCounts = { success: 2, warn: 0, failed: 0, running: 0, notRun: 3 } as RunDetail['run']['nodeCounts'];
+		const say = (b: ReturnType<typeof banner>) => [b?.title, b?.body.map((p) => p.text).join(''), b?.help, b?.facts];
+		expect(say(banner(detail, 'sqb lost its connection to the warehouse'))).toEqual([
+			'The run stopped while building.',
+			'sqb lost its connection to the warehouse',
+			'retry once the warehouse is back',
+			"X000 · 3 nodes didn't run"
+		]);
+		expect(say(banner(detail, null))).toEqual([
+			'The run stopped while building.',
+			'Failed with X000. Its output has the details.',
+			'retry once the warehouse is back',
+			"3 nodes didn't run"
+		]);
+	});
 });
 
 describe('the banner of a run whose worker has gone quiet', () => {

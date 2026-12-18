@@ -404,6 +404,20 @@ class LocalFixtureTypeTestCase:
 
 
 @dataclass(frozen=True)
+class CursorWindowScenarioTestCase:
+    """Scenarios of a microbatch model whose first-build window comes from its fixture's rows."""
+
+    description: str
+    project_toml: str
+    timestamp_type: str
+    run_on: str
+    scenarios: tuple[str, ...]
+    expected_exit_code: int
+    expected_text: str
+    expected_network_attempts: bool
+
+
+@dataclass(frozen=True)
 class LocalSeedScenarioTestCase:
     """A scenario over a seed it doesn't mock, run locally, and what the run reports."""
 

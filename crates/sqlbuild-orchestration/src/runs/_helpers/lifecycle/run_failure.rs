@@ -12,8 +12,8 @@ use crate::runs::_helpers::groups::versions::group_skipped_versions;
 use crate::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::runs::main::listings::run_root_causes::run_root_causes;
 use crate::runs::models::{
-    RunChangeRequest, RunFailureCause, RunFailurePhase, RunKind, RunNodeFailure, RunOrigin,
-    RunOutcome, RunTrigger, RunTriggerKind, SkippedVersion,
+    RunChange, RunChangeRequest, RunFailureCause, RunFailurePhase, RunKind, RunNodeFailure,
+    RunOrigin, RunOutcome, RunTrigger, RunTriggerKind, SkippedVersion,
 };
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store::errors::ControlError;
@@ -134,9 +134,13 @@ pub(crate) async fn publish_run_failure(
         serde_json::from_value(run[column].clone()).map_err(invalid)
     };
     let (started_at, ended_at) = (time("started_at")?, time("ended_at")?);
+    let help = match &request.change {
+        RunChange::Finished { help, .. } => help.as_deref(),
+        _ => None,
+    };
     let error = failure_cause(
         (run["launched_at"].is_null(), started_at.is_none()),
-        (failed_node_count, run["status_reason"].as_str()),
+        (failed_node_count, run["status_reason"].as_str(), help),
         &recall,
     );
     let run_kind: RunKind = serde_json::from_value(run["kind"].clone()).map_err(invalid)?;
@@ -244,10 +248,10 @@ fn percent_encoded(text: &str) -> String {
     encoded
 }
 
-/// Why a failed run failed outside any node; `None` when its failed nodes or audits say why.
+/// Why a failed run failed outside any node, with the help its worker sent, both redacted as warehouse error text; `None` when its failed nodes or audits say why.
 pub(in crate::runs) fn failure_cause(
     never: (bool, bool),
-    (failed_node_count, status_reason): (i64, Option<&str>),
+    (failed_node_count, status_reason, help): (i64, Option<&str>, Option<&str>),
     recall: &RunFailureRecall,
 ) -> Option<RunFailureCause> {
     (failed_node_count == 0 && recall.audit_count == 0).then(|| {
@@ -256,6 +260,7 @@ pub(in crate::runs) fn failure_cause(
             phase: failure_phase(never, &recall.phases),
             code,
             message: message.or_else(|| status_reason.map(redact_error_text)),
+            help: help.map(redact_error_text),
         }
     })
 }

@@ -7,32 +7,41 @@
 	type Props = {
 		open: boolean;
 		title: string;
-		description?: string;
+		/** Text under the title, or lines of it as a snippet. */
+		description?: string | Snippet;
+		/** A small icon beside the title. */
+		icon?: Snippet;
+		/** A narrower dialog for a short question, with a divider above its buttons. */
+		compact?: boolean;
 		/** Called when it closes by Escape, the close button or a click outside. */
 		onclose: () => void;
 		children: Snippet;
 		footer?: Snippet;
 		testid?: string;
 	};
-	let { open, title, description, onclose, children, footer, testid }: Props = $props();
+	let { open, title, description, icon, compact = false, onclose, children, footer, testid }: Props = $props();
 </script>
 
 <Dialog.Root {open} onOpenChange={(next) => !next && onclose()}>
 	<Dialog.Portal>
 		<Dialog.Overlay class="data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 fixed inset-0 z-50 bg-black/45 duration-100" />
 		<Dialog.Content
-			class="data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 bg-popover text-popover-foreground ring-foreground/10 fixed top-1/2 left-1/2 z-50 flex w-[min(460px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-md p-5 shadow-lg ring-1 duration-100 outline-none"
+			class={[
+				"data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 bg-popover text-popover-foreground ring-foreground/10 fixed top-1/2 left-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 flex-col gap-4 p-5 shadow-lg ring-1 duration-100 outline-none",
+				compact ? "w-[min(396px,calc(100vw-32px))] rounded-lg" : "w-[min(460px,calc(100vw-32px))] rounded-md"
+			]}
 			data-testid={testid}
 		>
-			<div class="head">
+			<div class="head" class:compact>
+				{#if icon}<span class="icon">{@render icon()}</span>{/if}
 				<div class="min-w-0 flex-1">
 					<Dialog.Title class="title">{title}</Dialog.Title>
-					{#if description}<Dialog.Description class="description">{description}</Dialog.Description>{/if}
+					{#if description}<Dialog.Description class="description">{#if typeof description === 'string'}{description}{:else}{@render description()}{/if}</Dialog.Description>{/if}
 				</div>
 				<Dialog.Close class="close" aria-label="Close"><XIcon size={15} /></Dialog.Close>
 			</div>
 			{@render children()}
-			{#if footer}<div class="footer">{@render footer()}</div>{/if}
+			{#if footer}<div class="footer" class:divided={compact}>{@render footer()}</div>{/if}
 		</Dialog.Content>
 	</Dialog.Portal>
 </Dialog.Root>
@@ -42,6 +51,9 @@
 		display: flex;
 		align-items: flex-start;
 		gap: 12px;
+	}
+	.head.compact {
+		gap: 10px;
 	}
 	.head :global(.title) {
 		margin: 0;
@@ -54,6 +66,11 @@
 		color: var(--muted-foreground);
 		font-size: 12.5px;
 		line-height: 1.5;
+	}
+	.icon {
+		display: flex;
+		margin-top: 3px;
+		color: var(--muted-foreground);
 	}
 	.head :global(.close) {
 		display: grid;
@@ -71,5 +88,11 @@
 		display: flex;
 		justify-content: flex-end;
 		gap: 8px;
+	}
+	/* Edge to edge under the body, as wide as the dialog's padding allows. */
+	.footer.divided {
+		margin: 0 -20px -20px;
+		padding: 10px 16px;
+		border-top: 1px solid var(--border);
 	}
 </style>

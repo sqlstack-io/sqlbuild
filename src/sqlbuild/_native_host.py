@@ -456,6 +456,10 @@ _TARGETS: dict[str, tuple[str, str]] = {
     ),
     "run_build_pipeline": ("sqlbuild.executor.pipeline.main.run", "run_build_pipeline"),
     "plan_loads": ("sqlbuild.executor.loads.main.plan_loads", "plan_loads"),
+    "refuse_unwritable_loads": (
+        "sqlbuild.executor.load_privileges.main.refuse_unwritable_loads",
+        "refuse_unwritable_loads",
+    ),
     "run_scenario_local_test_pipeline": (
         "sqlbuild.executor.pipeline.main.run",
         "run_scenario_local_test_pipeline",

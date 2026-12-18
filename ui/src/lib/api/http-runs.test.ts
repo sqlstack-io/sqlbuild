@@ -461,12 +461,20 @@ describe('planResultOf', () => {
 		{ description: 'a plan without its section counts is refused', outcome: { kind: 'plan', document: { selected_count: 1, models: [{ name: 'orders', reason: 'first_run' }] } }, expected: { plan: null, error: 'The server sent a plan without its section counts' } },
 		{ description: "sqb plan's own error is the result", outcome: { kind: 'plan', document: { error: { code: 'S007', message: "unknown selector name 'ordrs'" } } }, expected: { plan: null, error: "S007: unknown selector name 'ordrs'" } },
 		{ description: 'the help line follows the error', outcome: { kind: 'plan', document: { error: { code: 'S000', message: 'no cursor interval', help: 'pass --start-cursor-ts' } } }, expected: { plan: null, error: 'S000: no cursor interval\nhelp: pass --start-cursor-ts' } },
-		{ description: 'a superseded plan asks to plan again', outcome: { kind: 'superseded' }, expected: { plan: null, error: 'The project changed on the location while it was planning; plan again' } }
+		{ description: 'a superseded plan asks to plan again', outcome: { kind: 'superseded' }, expected: { plan: null, error: 'A new version was published or the project files changed. Please plan again.' } }
 	])('$description', ({ outcome, expected }) => {
 		const result = planResultOf(outcome as never);
 		expect(result.error).toBe(expected.error);
 		expect(result.plan?.models[0]?.name ?? null).toBe(expected.plan);
 		if (result.plan) expect(result.plan.warnings).toEqual([]);
+	});
+
+	it("keeps a server summary's warning and note groups apart", () => {
+		const warning_groups = [{ template: 'stg_orders drops column …', count: 1, subject: null }];
+		const note_groups = [{ template: 'uses table layout block …', count: 2, subject: null }];
+		const document = { selected_count: 0, models: [], sections: [{ section: 'warnings', total: 1, notes: [] }, { section: 'notes', total: 2, notes: [] }], migration_steps: 0, warning_groups, note_groups };
+		const { plan } = planResultOf({ kind: 'plan', document } as never);
+		expect([plan?.warning_groups, plan?.note_groups]).toEqual([warning_groups, note_groups]);
 	});
 });
 

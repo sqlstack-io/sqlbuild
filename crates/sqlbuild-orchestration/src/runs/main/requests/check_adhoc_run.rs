@@ -5,16 +5,20 @@ use std::collections::BTreeSet;
 use uuid::Uuid;
 
 use crate::adhoc_groups::models::FrozenGroup;
-use crate::credentials::models::{Action, AuditContext};
+use crate::credentials::models::AuditContext;
 use crate::runs::_helpers::lifecycle::publications::current_publication;
-use crate::runs::_helpers::requests::adhoc::{group_refusal, named_members, permission_decisions};
+use crate::runs::_helpers::lifecycle::withheld_vars::shown_settings_variables;
+use crate::runs::_helpers::requests::adhoc::FrozenAdhoc;
+use crate::runs::_helpers::requests::adhoc::{
+    group_refusal, named_members, permission_decisions, viewed_nodes,
+};
 use crate::runs::_helpers::requests::group_plan::frozen_command;
+use crate::runs::_helpers::requests::refused_check::refused_check;
 use crate::runs::constants::CLONE_CHECK_NOTE;
 use crate::runs::models::{
-    AdhocCheck, AdhocCheckRequest, AdhocPermission, FrozenAdhoc, RerunFit, RunCommand, RunRequest,
+    AdhocCheck, AdhocCheckRequest, AdhocPermission, RerunFit, RunCommand, RunRequest,
 };
 use crate::runs::types::{CommandPlanner, FrozenJobGroup};
-use crate::snapshots::main::write_sets::holds_on_nodes::holds_on_nodes;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::{ControlStore, ControlTransaction, TransactionMode};
@@ -33,19 +37,19 @@ pub async fn check_adhoc_run(
         .as_ref()
         .map(|(_, publication)| publication.node_keys.clone())
         .unwrap_or_default();
-    let (transaction, viewing) = holds_on_nodes(
+    let (transaction, viewing, nodes) = viewed_nodes(
         transaction,
         principal_id,
-        (Action::View, request.location_id, &request.target),
+        (request.location_id, &request.target),
         nodes,
     )
     .await?;
-    let (transaction, frozen) = match current {
+    let (transaction, frozen) = match current.as_ref() {
         Some((snapshot, publication)) if viewing => {
             let (transaction, frozen) = frozen_command(
                 transaction,
                 context,
-                (snapshot.snapshot_id, &publication),
+                (snapshot.snapshot_id, publication),
                 (request, Uuid::nil()),
             )
             .await?;
@@ -71,19 +75,13 @@ pub async fn check_adhoc_run(
     ) = match frozen {
         Ok(frozen) => frozen,
         Err(refusal) => {
+            let prepared = current
+                .as_ref()
+                .map(|(_, publication)| &publication.prepared);
+            let (transaction, refused) =
+                refused_check(transaction, request, (prepared, viewing), refusal).await?;
             commit(transaction).await?;
-            return Ok(AdhocCheck {
-                snapshot_id: None,
-                verb: None,
-                selection: Vec::new(),
-                write_set: Vec::new(),
-                settings: Default::default(),
-                permissions: Vec::new(),
-                error: Some(refusal),
-                launchable: false,
-                still_running: Vec::new(),
-                note: None,
-            });
+            return Ok(refused);
         }
     };
     let note: Option<String> = match frozen.command {
@@ -92,6 +90,13 @@ pub async fn check_adhoc_run(
     };
     let (transaction, permissions) =
         decided_permissions(transaction, principal_id, (&frozen, &group, &fit)).await?;
+    let (transaction, (settings, variables)) = shown_settings_variables(
+        transaction,
+        principal_id,
+        (request.location_id, &request.target, nodes),
+        frozen.settings,
+    )
+    .await?;
     commit(transaction).await?;
     Ok(AdhocCheck {
         snapshot_id: Some(frozen.snapshot_id),
@@ -99,9 +104,11 @@ pub async fn check_adhoc_run(
         verb: Some(verb),
         selection: frozen.selection.into_iter().collect(),
         write_set: frozen.write_set.into_iter().collect(),
-        settings: frozen.settings,
+        settings,
+        variables,
         permissions,
         error: None,
+        error_location: None,
         still_running,
         note,
     })

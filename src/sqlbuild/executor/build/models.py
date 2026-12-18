@@ -30,9 +30,9 @@ from sqlbuild.cost.models import StatementExecutionTelemetry
 from sqlbuild.executor.auditing.models import AuditExecutionResult
 from sqlbuild.executor.build.types import (
     BeforeNodeWriteCallback,
-    BuildNodeResult,
     BuildStatus,
     ScheduledPythonNodes,
+    ScheduledResult,
 )
 from sqlbuild.executor.custom.models import MaterializationResult
 from sqlbuild.executor.dynamic_pauses.classes.dynamic_hold import DynamicHold
@@ -191,6 +191,7 @@ class SeedExecutionResult:
     warning_messages: tuple[str, ...] = field(default_factory=tuple)
     skip_reason: str | None = None
     skipped_because_of: str | None = None
+    build_stopped: bool = False
     failure: FailureRecord | None = field(default=None, compare=False, repr=False)
 
 
@@ -209,6 +210,7 @@ class FunctionExecutionResult:
     lifecycle_events: tuple[LifeCycleEvent, ...] = field(default_factory=tuple)
     skip_reason: str | None = None
     skipped_because_of: str | None = None
+    build_stopped: bool = False
     failure: FailureRecord | None = field(default=None, compare=False, repr=False)
 
 
@@ -247,7 +249,7 @@ class NodeCompletion:
     """A node's result, or the error that escaped it, passed back from a worker."""
 
     key: CompiledObjectKey
-    result: BuildNodeResult | None = None
+    result: ScheduledResult | None = None
     error: BaseException | None = None
 
 

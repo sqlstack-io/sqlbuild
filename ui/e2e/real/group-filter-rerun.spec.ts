@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { RealServer } from './server';
+import { confirmRerun, RealServer } from './server';
 
 // A group of three jobs in a chain, A then B then C, that fails at B. Once it has ended, its page's
-// "Rerun what didn't succeed" opens Plan on a filter of the group, and Run starts one new run of the group
+// "Rerun what didn't succeed", once confirmed, starts one new run of the group, filtered to what didn't succeed,
 // holding only B and C, linked as a rerun of the run that failed, which keeps its outcome. Every wait watches
 // the server's state.
 test.describe.configure({ mode: 'serial' });
@@ -59,22 +59,7 @@ test("Rerun what didn't succeed on an ended group runs only the failed job and t
 	await server.until('the fix to publish', async () => (await server.generation()) === 2);
 
 	await page.goto(`${server.uiUrl}/runs/${failed}`);
-	await page.getByTestId('rerun-menu').click({ timeout: 30_000 });
-	await page.getByRole('menuitem', { name: /^Rerun what didn't succeed/ }).click();
-	await expect(page.getByRole('textbox', { name: 'Command' })).toHaveValue(`sqb build -s job_group:${GROUP},failed:${failed}+,run:${failed}`, { timeout: 30_000 });
-	await expect(page.getByTestId('group-plan').or(page.getByTestId('adhoc-error'))).toBeVisible({ timeout: 90_000 });
-	expect(await page.getByTestId('adhoc-error').allTextContents(), 'the filter plans without an error').toEqual([]);
-	await expect(page.getByTestId('plan-loading')).toHaveCount(0, { timeout: 90_000 });
-	const stages = await page
-		.getByTestId('plan-stage')
-		.evaluateAll((stages) => stages.map((s) => [...s.querySelectorAll('[data-testid=plan-member]')].map((m) => m.getAttribute('data-job'))));
-	expect(stages, 'the plan holds only the failed job and the one after it, in job order').toEqual([['chain_b_job'], ['chain_c_job']]);
-	const run = page.getByRole('button', { name: 'Run', exact: true });
-	await expect(run).toBeEnabled();
-	await run.click();
-	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}/, { timeout: 30_000 });
-	const rerun = page.url().match(/\/runs\/([0-9a-f-]{36})/)![1];
-	expect(rerun).not.toBe(failed);
+	const rerun = await confirmRerun(page, /^Rerun what didn't succeed/);
 	await server.until('the rerun to end', async () => ended(await server.status(rerun)));
 
 	const runs = await server.runs();

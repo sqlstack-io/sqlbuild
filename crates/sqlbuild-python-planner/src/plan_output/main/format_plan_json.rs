@@ -1,18 +1,19 @@
 //! The plan as one JSON document, `json.dumps(indent=2)`.
 
 use crate::plan_output::_helpers::plan_json::IGNORE_AUDIT_FAILURES_KEY;
-use crate::plan_output::_helpers::plan_json::audits_not_run_json;
 use crate::plan_output::_helpers::plan_json::column_migrations_json;
 use crate::plan_output::_helpers::plan_json::function_json;
 use crate::plan_output::_helpers::plan_json::migrations_json;
 use crate::plan_output::_helpers::plan_json::model_json;
 use crate::plan_output::_helpers::plan_json::old_name_json;
+use crate::plan_output::_helpers::plan_json::plan_findings;
 use crate::plan_output::_helpers::plan_json::providers_json;
 use crate::plan_output::_helpers::plan_json::python_entry_json;
 use crate::plan_output::_helpers::plan_json::retention_json;
 use crate::plan_output::_helpers::plan_json::seed_json;
 use crate::plan_output::_helpers::plan_json::table_type_json;
 use crate::plan_output::_helpers::plan_json::warning_json;
+use crate::plan_output::_helpers::plan_json::{audit_gates_json, audits_not_run_json};
 use crate::plan_output::_helpers::plan_json::{load_json, source_load_json};
 use crate::plan_output::_helpers::plan_text::connection_function_names;
 use crate::plan_output::_helpers::values::mapped;
@@ -23,6 +24,7 @@ use crate::plan_output::constants::{
 use crate::plan_output::main::any::any;
 use crate::plan_output::main::dict::dict;
 use crate::plan_output::main::items::items;
+use crate::planner_entries::main::plans::plan_has_errors::plan_has_errors;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods};
@@ -60,9 +62,11 @@ pub fn format_plan_json(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> P
         Vec::new()
     };
     let length = |field: &str| -> PyResult<usize> { native_field(&plan, field)?.len() };
+    let synced_copy: Bound<'_, PyAny> = arguments.value(SYNCED_COPY_KEY)?;
+    let location_plan: bool = !synced_copy.is_none();
     let python_nodes: Vec<Bound<'_, PyAny>> = python_entries
         .iter()
-        .map(python_entry_json)
+        .map(|entry| python_entry_json(entry, location_plan))
         .collect::<PyResult<_>>()?;
     let result: Bound<'_, PyDict> = dict(
         py,
@@ -110,15 +114,13 @@ pub fn format_plan_json(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> P
                 .into_any(),
             ),
             ("audits_not_run", audits_not_run_json(py, &plan)?),
+            ("audit_gates", audit_gates_json(py, &plan)?),
             (
                 "connection_functions",
                 PyList::new(py, connection_function_names(&plan)?)?.into_any(),
             ),
             ("providers", providers_json(&plan, &python_entries)?),
-            (
-                "warnings",
-                mapped(&native_field(&plan, "warnings")?, warning_json)?,
-            ),
+            ("warnings", mapped(&plan_findings(&plan)?, warning_json)?),
             ("has_errors", any(py, plan_has_errors(&plan)?)?),
             ("retention", retention_json(&plan)?),
             ("table_type_conversions", table_type_json(&plan)?),
@@ -142,8 +144,7 @@ pub fn format_plan_json(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> P
     if metadata.is_truthy()? {
         result.set_item("metadata", &metadata)?;
     }
-    let synced_copy: Bound<'_, PyAny> = arguments.value(SYNCED_COPY_KEY)?;
-    if !synced_copy.is_none() {
+    if location_plan {
         result.set_item(SYNCED_COPY_KEY, synced_copy)?;
     }
     if arguments.passed(CHANGED_KEY)? {
@@ -220,14 +221,4 @@ fn mark_renames(result: &Bound<'_, PyDict>) -> PyResult<()> {
         }
     }
     Ok(())
-}
-
-/// Whether any plan finding has error severity, such as a model that can't be planned.
-fn plan_has_errors(plan: &Bound<'_, PyAny>) -> PyResult<bool> {
-    for warning in native_field(plan, "warnings")?.try_iter()? {
-        if native_field(&native_field(&warning?, "severity")?, "value")?.eq("error")? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
 }

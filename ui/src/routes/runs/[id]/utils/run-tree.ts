@@ -10,8 +10,9 @@ import { describeWait, nodeActionLabel, nodeLabel, type WaitPart } from '$lib/op
 import { canSelectByPath } from '$lib/project-layout';
 import { latestAttempts, type QueuedJob } from './members';
 import { groupedCount, plural } from '$lib/format/plural';
-import { formatClock } from '$lib/format/time';
+import { formatClock, formatIn } from '$lib/format/time';
 import { nodeTimes, nodesTimes, sumTimes, type RowTimes } from './run-timing';
+import type { Preparation } from './preparing';
 
 /**
  * The states a row can be in, the one it shows first: a row takes the first state inside it. Running
@@ -503,15 +504,17 @@ export function attentionKeys(nodes: readonly RunNode[], edges: readonly RunEdge
 
 /**
  * A ready job's words beside its row, each run they name linked: a retry and how many of its last attempt's nodes
- * failed, what the scheduler says holds it back, its place in the queue, and since when.
+ * failed, the time it is held until and how soon that is, what the scheduler says holds it back, its place in the
+ * queue, and since when.
  */
 export function queueParts(q: QueuedJob, run: Run, now: number): WaitPart[] {
 	// Mid-line, a wait's leading word is lower-case; a pool's name leads its wait and keeps its case.
-	const waits = q.waits.map((w) => {
+	const waits = [...(q.notBefore ? [q.notBefore] : []), ...q.waits].map((w) => {
 		const [first, ...rest] = describeWait(w);
 		return w.kind === 'pool_full' ? [first, ...rest] : [{ ...first, text: first.text.charAt(0).toLowerCase() + first.text.slice(1) }, ...rest];
 	});
-	const facts: WaitPart[][] = [...(q.retry ? [[{ text: `retry · ${plural(q.retry.failed, 'failed node')}` }]] : []), ...waits, ...(q.position !== null ? [[{ text: `#${q.position}` }]] : []), [{ text: `queued ${formatClock(run.queuedAt, now)}` }]];
+	const soon = q.notBefore ? [[{ text: formatIn(q.notBefore.dueAt, now) }]] : [];
+	const facts: WaitPart[][] = [...(q.retry ? [[{ text: `retry · ${plural(q.retry.failed, 'failed node')}` }]] : []), ...waits.slice(0, q.notBefore ? 1 : 0), ...soon, ...waits.slice(q.notBefore ? 1 : 0), ...(q.position !== null ? [[{ text: `#${q.position}` }]] : []), [{ text: `queued ${formatClock(run.queuedAt, now)}` }]];
 	return facts.flatMap((parts, i) => (i ? [{ text: ' · ' }, ...parts] : parts));
 }
 
@@ -523,16 +526,28 @@ export function queueNote(q: QueuedJob, run: Run, now: number): string {
 }
 
 /** One drawn line of the tree: a row at its depth, and whether it is open. */
-/** A line to draw: a row, or a line queued jobs fold into, opened or closed like a job's. */
-export type VisibleRow = { kind: 'row'; row: TreeRow; depth: number; open: boolean } | { kind: 'fold'; id: QueueFold; jobs: number; nodes: number; depth: 0; open: boolean };
+/**
+ * A line to draw: a row; a line queued jobs fold into, opened or closed like a job's; or in a group run, a job's
+ * Preparing line, first under the job and opening to a line per step its worker reported.
+ */
+export type VisibleRow =
+	| { kind: 'row'; row: TreeRow; depth: number; open: boolean }
+	| { kind: 'fold'; id: QueueFold; jobs: number; nodes: number; depth: 0; open: boolean }
+	| { kind: 'prep'; id: string; runId: string; depth: number; open: boolean }
+	| { kind: 'step'; id: string; runId: string; index: number; depth: number };
+
+/** The ID of a job's Preparing line in a group run, in `open` when the reader opened its steps. */
+export const prepLineId = (runId: string) => `p:${runId}`;
 
 /** The ID of the line the queued jobs fold into while what each waits on is unread; in `open` when the reader opened it. */
 export const QUEUED_FOLD = 'fold:queued';
 /** The section of jobs ready to start, under the running ones; open unless the reader closed it. */
 export const NEXT_FOLD = 'fold:next';
+/** The section of jobs held on purpose until their `not_before` time, their upstream jobs done; open unless the reader closed it. */
+export const HELD_FOLD = 'fold:held';
 /** The section of jobs waiting on upstream jobs, last; closed unless the reader opened it. */
 export const UPSTREAM_FOLD = 'fold:upstream';
-export type QueueFold = typeof QUEUED_FOLD | typeof NEXT_FOLD | typeof UPSTREAM_FOLD;
+export type QueueFold = typeof QUEUED_FOLD | typeof NEXT_FOLD | typeof HELD_FOLD | typeof UPSTREAM_FOLD;
 
 export type TreeView = {
 	/** Rows the reader opened. */
@@ -551,6 +566,8 @@ export type TreeView = {
 	queued?: ReadonlyMap<string, QueuedJob> | null;
 	/** The rows are the jobs a header figure picked: shown as rows, never folded, since the reader asked for them. */
 	picked?: boolean;
+	/** A group run's jobs' preparations, by run ID: an open job's first line is its own. */
+	prepared?: ReadonlyMap<string, Preparation> | null;
 };
 
 /** What narrows a run's nodes: a state, a search and a selection, each when set. */
@@ -563,15 +580,19 @@ const named = (r: TreeRow, n: Narrowing) =>
 /** Whether a node is in the narrowing; `under` when a row above it holds the search in its name. */
 const nodeIn = (r: TreeRow, n: Narrowing, under: boolean) => (!n.state || r.worst === n.state) && (!n.selected || n.selected.has(r.node!.nodeKey)) && (!n.search || under || named(r, n));
 
+/** Jobs a job figure picked that have no nodes, such as jobs still waiting to start: what to say of them, and their runs. */
+export type NodelessJobs = { jobs: string; note: string; runs: ReadonlySet<string> };
+
 /**
- * The keys of the nodes a narrowing keeps, the ones the tree shows: a search keeps the nodes whose name
- * holds it and every node under a job or folder whose name does. The graph and the log narrow to these.
+ * The nodes a narrowing keeps, the ones the tree shows: a search keeps the nodes whose name holds it and every
+ * node under a job or folder whose name does. The graph and the log narrow to these. Each is `<job> <node key>`,
+ * its job empty for a run of no job, since two jobs of a group run can build the same node; keys hold no space.
  */
 export function narrowedKeys(rows: readonly TreeRow[], n: Narrowing): string[] {
 	const out: string[] = [];
 	const walk = (r: TreeRow, under: boolean) => {
 		if (r.kind === 'node') {
-			if (nodeIn(r, n, under)) out.push(r.node!.nodeKey);
+			if (nodeIn(r, n, under)) out.push(`${r.node!.jobKey ?? ''} ${r.node!.nodeKey}`);
 		} else for (const c of r.children) walk(c, under || named(r, n));
 	};
 	for (const r of rows) walk(r, false);
@@ -604,6 +625,16 @@ export function visibleRows(rows: readonly TreeRow[], view: TreeView): VisibleRo
 		const open = r.kind !== 'node' && (narrowed ? !view.closed.has(r.id) : view.open.has(r.id));
 		out.push({ kind: 'row', row: r, depth, open });
 		if (!open) return;
+		// A job's preparation isn't a node, so a state, search or selection, which narrow to nodes, leaves it out.
+		const prep = r.kind === 'job' && !narrowed && !view.selected ? view.prepared?.get(r.runId) : undefined;
+		if (prep) {
+			const id = prepLineId(r.runId);
+			// A step under way while the job still prepares is a line of its own after those done.
+			const steps = prep.parts.length + (prep.under && prep.firstStart === null && !prep.ended ? 1 : 0);
+			const stepsOpen = !!steps && view.open.has(id);
+			out.push({ kind: 'prep', id, runId: r.runId, depth: depth + 1, open: stepsOpen });
+			if (stepsOpen) for (let i = 0; i < steps; i++) out.push({ kind: 'step', id: `${id}:${i}`, runId: r.runId, index: i, depth: depth + 2 });
+		}
 		const inner = under || named(r, view);
 		for (const c of r.children) if (matches(c, inner)) walk(c, depth + 1, inner);
 	};
@@ -624,11 +655,14 @@ export function visibleRows(rows: readonly TreeRow[], view: TreeView): VisibleRo
 		return out;
 	}
 	// Then the jobs ready to start come right under the running ones, retries first, then by their place in the
-	// queue; the jobs waiting on upstream jobs fold into a section at the end.
+	// queue; the jobs held until their `not_before` time, soonest first, and the jobs waiting on upstream jobs fold
+	// into sections at the end.
 	const info = view.queued;
-	const next = queued.filter((r) => info.get(r.runId)?.upstream === false);
+	const next = queued.filter((r) => info.get(r.runId)?.upstream === false && !info.get(r.runId)!.notBefore);
+	const held = queued.filter((r) => info.get(r.runId)?.upstream === false && !!info.get(r.runId)!.notBefore);
+	held.sort((a, b) => info.get(a.runId)!.notBefore!.dueAt.localeCompare(info.get(b.runId)!.notBefore!.dueAt));
 	next.sort((a, b) => Number(!!info.get(b.runId)!.retry) - Number(!!info.get(a.runId)!.retry) || (info.get(a.runId)!.position ?? Infinity) - (info.get(b.runId)!.position ?? Infinity));
-	const upstream = queued.filter((r) => !next.includes(r));
+	const upstream = queued.filter((r) => !next.includes(r) && !held.includes(r));
 	let nextShown = !next.length;
 	for (const r of rows) {
 		if (queued.includes(r)) continue;
@@ -639,6 +673,7 @@ export function visibleRows(rows: readonly TreeRow[], view: TreeView): VisibleRo
 		if (matches(r, false)) walk(r, 0);
 	}
 	if (!nextShown) section(NEXT_FOLD, next, !view.closed.has(NEXT_FOLD));
+	if (held.length) section(HELD_FOLD, held, !view.closed.has(HELD_FOLD));
 	if (upstream.length) section(UPSTREAM_FOLD, upstream, view.open.has(UPSTREAM_FOLD));
 	return out;
 }

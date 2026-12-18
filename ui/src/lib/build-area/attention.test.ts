@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AttentionItem, AttentionRun, PlatformEvent } from '$lib/api';
 import { attentionViews, staleSentence } from './attention';
-import { CHANGED_PLAN_HREF, planHref } from '$lib/run/command';
+import { CHANGED_PLAN_HREF } from '$lib/run/command';
 
 const now = Date.parse('2026-01-01T12:00:00Z');
 const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
@@ -96,7 +96,7 @@ describe('overview alerts', () => {
 			variant: 'stale'
 		});
 		// `--changed` would build nothing when nodes are only behind, so the rebuild names them.
-		expect(build([], ['model:b', 'model:c'])).toEqual({ label: 'Rebuild 2', extra: null, tooltip: null, href: planHref(['model:b', 'model:c']), variant: 'stale-outline' });
+		expect(build([], ['model:b', 'model:c'])).toEqual({ label: 'Rebuild 2', extra: null, tooltip: null, href: `/plan?cmd=${encodeURIComponent('sqb build --select b c')}`, variant: 'stale-outline' });
 	});
 
 	it('labels the build with the location\'s plan of what changed and how much it reaches downstream', () => {

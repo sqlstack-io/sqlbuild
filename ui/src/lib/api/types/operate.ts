@@ -27,6 +27,15 @@ export type RunStatus = (typeof RUN_STATUSES)[number];
 export const RUN_KINDS = ['job', 'job_group', 'adhoc'] as const;
 export type RunKind = (typeof RUN_KINDS)[number];
 
+/** What a run's command shows in place of a variable's value to someone who may not read the project's SQL. */
+export const WITHHELD = '[REDACTED]';
+
+/** A variable a run, a plan or a job sets, by name: its value comes only to those who may read the project's SQL. */
+export type RunVariable = { name: string; value?: unknown };
+
+/** A run's, a dry run's or a job's variables as the server sends them; none from a server that doesn't yet. */
+export const variablesOf = (wire: object): RunVariable[] => ('variables' in wire && Array.isArray(wire.variables) ? (wire.variables as RunVariable[]) : []);
+
 /** Why the run was requested. Group children inherit their parent's origin. */
 export const RUN_ORIGINS = ['manual', 'schedule', 'sensor', 'rerun', 'backfill'] as const;
 export type RunOrigin = (typeof RUN_ORIGINS)[number];
@@ -54,7 +63,8 @@ export type RunCost = {
 /** Where a run that failed outside any node stopped: launching it, starting its worker, loading the project, planning, or building. */
 export type RunFailurePhase = 'launch' | 'worker_start' | 'load' | 'planning' | 'build';
 /** Why a run failed when no failed node or check of its own says why: where, the error's type or code, and the server's words. */
-export type RunFailure = { phase: RunFailurePhase; code: string | null; message: string | null };
+/** Why a run failed outside any node: where, its code, its redacted, bounded words, and `sqb`'s advice on fixing it (from servers that send it). */
+export type RunFailure = { phase: RunFailurePhase; code: string | null; message: string | null; help?: string | null };
 
 export type Run = {
 	id: string;
@@ -66,6 +76,8 @@ export type Run = {
 	cancelRequestedAt: Iso | null;
 	/** A person forced its cancel, so its worker was stopped without waiting for it. */
 	cancelForced: boolean;
+	/** Who cancelled it, by name, or its group when the group's cancel stopped it, and the reason given; absent until a cancel. */
+	cancelledBy?: { name: string | null; group: boolean; reason: string | null };
 	/** Set by the server only for a failed run its own failed nodes and checks don't explain, such as one whose worker never started. */
 	failure: RunFailure | null;
 	/** Job or group key; null for ad-hoc runs. */
@@ -88,15 +100,17 @@ export type Run = {
 	memberAttempt: number | null;
 	/** How a person narrowed this run of a job, as typed; null when it runs the whole job. */
 	narrowing: { select: string[]; exclude: string[] } | null;
-	/** The build-wide settings the run applies, such as its job's warehouse; empty when it sets none. */
+	/** The build-wide settings the run applies, such as its job's warehouse; empty when it sets none. Never its variables. */
 	settings: Record<string, unknown>;
-	/** An ad-hoc run's command as typed, as the argument tokens after `sqb`; null for every other run. */
+	/** The variables the run sets, by name. */
+	variables: RunVariable[];
+	/** An ad-hoc run's command as typed, as the argument tokens after `sqb`, its `--vars` values WITHHELD where `variables` has none; null for every other run. */
 	command: string[] | null;
 	/** The jobs an ad hoc group run, a build naming jobs, runs, in the order they start; empty for every other run. */
 	adhocJobs: string[];
 	/** What the run does: builds, or copies (clone) or cleans up (janitor) each object as a node. */
 	work: RunWork;
-	/** The cursor window a backfill processes, inclusive; null for every other run. */
+	/** The cursor window a backfill processes: the start is included, a timestamp end is not, an integer end is; null for every other run. */
 	window: { start: string; end: string } | null;
 	requestedBy: Principal;
 	priority: number;
@@ -125,7 +139,12 @@ export type Run = {
 	skippedVersions: SkippedVersion[];
 	/** Nodes this job run read that an earlier job of its group run built on an older version, and that changed since. */
 	staleReads: StaleRead[];
+	/** A group member's upstream members it doesn't wait for, as each stood when it started; empty for every other run. */
+	notWaitedFor: NotWaitedFor[];
 };
+
+/** An upstream member a group member doesn't wait for (`wait_for = { exclude }`), as it stood when the member started; no run or status when the viewer can't see it or it had none. */
+export type NotWaitedFor = { jobKey: string; runId: string | null; status: RunStatus | null };
 
 /**
  * A published version a group run's jobs could not start on: why, as the server's code (`member_removed`,
@@ -339,6 +358,8 @@ export const RECALL_EVENT_TYPES = [
 	'invocation_started',
 	// A finished step of the worker's command: discovered, compiled, matched, connected, inspected, planned, or a saved discovered set.
 	'invocation_phase',
+	// A step of the worker's command starting, named as it will finish: the Preparing line names it while it runs.
+	'invocation_phase_started',
 	'invocation_completed',
 	'invocation_failed',
 	'resource_attempt_started',
@@ -395,6 +416,8 @@ export type RunEvent = {
 	statementId: string | null;
 	attempt: number | null;
 	message: string;
+	/** A failed attempt's error code, such as `N001`; the server sends no error text with an event. */
+	errorCode?: string;
 	/** For `audit_completed`: which check ran, how it came out and how many rows it found. */
 	check?: RunEventCheck | null;
 	/** For `invocation_phase`: which step finished, how long it took, what it counted, what it is about and its sub-steps. */
@@ -477,6 +500,8 @@ export type RunCostStatus = 'complete' | 'partial' | 'pending' | 'collection_fai
 export type RunCostRow = {
 	/** The build's own run ID, which groups the rows of one collection. */
 	buildRunId: string;
+	/** The server run that spent it: the run, or one of a group run's job runs; null for a build no server run started. */
+	runId: string | null;
 	resourceType: string;
 	resourceName: string;
 	/** The resource's catalog node key; null on run rows. */
@@ -496,7 +521,8 @@ export type RunCostRow = {
 	statementsObserved: number;
 };
 
-export type RunCostResource = { nodeKey: string; credits: number; usd: number | null; priceSource: PriceSource | null; seconds: number; queryCount: number; bytesScanned: number; warehouses: string[] };
+/** One node's cost in one server run: a group run's jobs that build the same node each have their own. */
+export type RunCostResource = { runId: string | null; nodeKey: string; credits: number; usd: number | null; priceSource: PriceSource | null; seconds: number; queryCount: number; bytesScanned: number; warehouses: string[] };
 export type RunCostWarehouse = { name: string; size: string; credits: number; usd: number | null; priceSource: PriceSource | null; seconds: number; queryCount: number };
 
 /** A run's estimated query cost, with its resources and warehouses most expensive first. */
@@ -806,7 +832,9 @@ export type QueueWait =
 	/** A child run waits for its group run to start. */
 	| { kind: 'group_parent'; runId: string }
 	/** A retry of a failed run waits out the job's `[retry]` delay. */
-	| { kind: 'retry_delay'; attempt: number; dueAt: Iso };
+	| { kind: 'retry_delay'; attempt: number; dueAt: Iso }
+	/** A group member waits for its `not_before` time of day after the run fell due at `dueAt`. */
+	| { kind: 'not_before'; time: string; timezone: string; dueAt: Iso };
 
 export type QueueEntry = {
 	run: Run;
@@ -949,15 +977,48 @@ export type AdhocRunCheck = {
 	selection: string[];
 	/** Nodes the run would write and reserve; empty for read-only verbs. */
 	writeSet: string[];
-	/** Accepted flags as the worker receives them, by setting name. */
+	/** Accepted flags as the worker receives them, by setting name, without the variables. */
 	settings: Record<string, unknown>;
+	/** The variables the command sets, by name. */
+	variables: RunVariable[];
 	permissions: AdhocPermission[];
 	/** Why the command cannot run regardless of permissions, such as a refused flag or a selection that matches nothing. */
 	error: string | null;
+	/** The word `error` is about; null when it names none, such as a missing publication. */
+	errorLocation: AdhocErrorLocation | null;
 	launchable: boolean;
 	/** The runs the selection names that are still under way: `failed:` and `skipped:` take only what ended before the request. */
 	stillRunning: RunSoFar[];
 };
+
+/**
+ * The word of a refused command: `word` indexes the command's tokens as sent, the verb first, and `token` is that word.
+ * `start` and `end` are JavaScript string indexes in it, covering only the refused comma part of a selector.
+ */
+export type AdhocErrorLocation = { word: number; token: string; start: number; end: number };
+
+/**
+ * A project variable as `--vars` sets it for one target: its declaration, every place that sets it, and how many SQL
+ * nodes read it. Every value is a string; a value the person may not see reads WITHHELD.
+ */
+export type SelectionVariable = {
+	name: string;
+	/** False for a name SQL reads that nothing declares. */
+	declared: boolean;
+	description: string | null;
+	/** The only values it takes, when declared with them. */
+	allowed: string[] | null;
+	projectDefault: string | null;
+	/** Its value on this target, which overrides the project's; the location's `sqlbuild_local.toml` vars included. */
+	targetValue: string | null;
+	/** Jobs whose settings set it, and to what. */
+	jobs: { job: string; value: string }[];
+	/** SQL nodes that read `@@name`. */
+	readBy: number;
+};
+
+/** The variables a target's commands can set. `anyReaders` counts the Python nodes that may read any variable. */
+export type SelectionVariables = { snapshotId: string | null; anyReaders: number; variables: SelectionVariable[] };
 
 /** A run a selection names that is still under way, with what it had failed and skipped so far. */
 export type RunSoFar = {
@@ -1016,8 +1077,11 @@ export type PlanDiff = { model: string; query_diff?: string[]; config_diff?: str
 
 export type PlanWarning = { severity: string; message: string; model_name?: string; code?: string };
 
-/** One warning template and how many warnings fill it in; `subject` counts the named things it opens with, such as scenarios, when they repeat. */
-export type PlanWarningGroup = { template: string; count: number; subject: { noun: string; count: number } | null };
+/**
+ * One warning template and how many warnings fill it in; `summary` is the template with the values all of them share put
+ * back, and `subject` counts the named things it opens with, such as scenarios, when they repeat.
+ */
+export type PlanWarningGroup = { template: string; summary?: string; count: number; subject: { noun: string; count: number } | null };
 
 /** What a build does at a moved model's old name: keep a view there (`view`) reading the new one, until `expires_at`. */
 export type PlanOldName = { action: string; view?: string | null; reads?: string | null; expires_at?: string | null };
@@ -1081,7 +1145,8 @@ type PlanFields = {
 	seeds: { name: string; reason: string; qualified_name?: string }[];
 	source_loads: { name: string; kind: string; write_strategy?: string; cursor_column?: string; is_reload: boolean }[];
 	functions: { name: string; language: string; reason?: string }[];
-	python_nodes: { name: string; kind: string; phase: string; identity_status: string }[];
+	/** `changed_modules` names each project module whose code changed a `changed` node, e.g. `imported module python/nodes/constants.py`. */
+	python_nodes: { name: string; kind: string; phase: string; identity_status: string; changed_modules?: string[] }[];
 	warnings: PlanWarning[];
 	/** Whether any finding is an error, such as a model that couldn't be planned; a build of the plan is refused. */
 	has_errors?: boolean;
@@ -1101,6 +1166,8 @@ type PlanFields = {
 	pages?: Partial<Record<PlanPageSection, number>>;
 	/** A server summary's warnings by message template, largest first; the warnings section pages them in this order. */
 	warning_groups?: PlanWarningGroup[];
+	/** The summary's `info` warnings grouped as `warning_groups` groups the rest; the notes section pages them. */
+	note_groups?: PlanWarningGroup[];
 	/** Rows of each paged section loaded so far, which is the offset of its next page. */
 	loaded?: Partial<Record<PlanPageSection, number>>;
 	/** Providers missing secrets, with the selected nodes they stop; absent when every node can run. */
@@ -1153,7 +1220,8 @@ export type PlanPageSection =
 	| 'python_nodes'
 	| 'held_back'
 	| 'unchanged'
-	| 'warnings';
+	| 'warnings'
+	| 'notes';
 
 /** A note rows of a section carry, such as `run_reason` "no completed record", and how many rows carry it. */
 export type PlanSectionNote = { kind: string; value: string | null; count: number };
@@ -1210,7 +1278,10 @@ export type PlanSyncedCopy = {
  * One member of a job group's plan, planned on its own as the group's run builds it: its job, its stage (0 for a member
  * that waits for no other, else one more than the latest stage it waits for), and its plan or why it couldn't be planned.
  */
-export type GroupPlanMember = { job: string; stage: number } & ({ plan: PlanDocument; error: null } | { plan: null; error: string });
+export type GroupPlanMember = { job: string; stage: number; waits?: GroupPlanWaits } & ({ plan: PlanDocument; error: null } | { plan: null; error: string });
+
+/** What a planned group member waits for and why, and its time settings; absent from a server that doesn't report them. */
+export type GroupPlanWaits = Pick<JobGroupMember, 'reasons' | 'startBy' | 'notBefore' | 'notWaitedFor'> & { waitsFor: string[] };
 
 /** The location's plan of a build command, a job group's as one plan per member, or why it could not plan it. */
 export type PlanResult =
@@ -1338,6 +1409,10 @@ export type JobGroupMember = {
 	reasons: WaitReason[];
 	/** The time of day, in its zone, when it starts whether or not the jobs it waits for have ended, in a group run a schedule or sensor starts; absent or null when it always waits. */
 	startBy?: { time: string; timezone: string } | null;
+	/** The time of day, in its zone, it doesn't start before in a group run a schedule or sensor starts; absent or null when it has none. */
+	notBefore?: { time: string; timezone: string } | null;
+	/** Members upstream of it by lineage that it doesn't wait for (`wait_for = { exclude }`); `reasons` names their links too. */
+	notWaitedFor?: string[];
 };
 
 export type JobDetail = Job & {
@@ -1346,8 +1421,10 @@ export type JobDetail = Job & {
 	/** Null where the server doesn't report it, as for `declaration`, `poolHolders` and `targets`. */
 	declaration: { sourceFile: string; line: number; code: string } | null;
 	exclude: string[];
-	/** Settings are CLI flags validated against the command table. */
+	/** Settings are CLI flags validated against the command table, without the variables. */
 	settings: Record<string, string | boolean> | null;
+	/** The variables the job sets, by name. */
+	variables: RunVariable[];
 	resolvedNodes: string[];
 	poolHolders: PoolHolders[] | null;
 	/** Null when the job applies to every target. */

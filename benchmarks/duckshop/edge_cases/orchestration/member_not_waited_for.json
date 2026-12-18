@@ -1,0 +1,36 @@
+{
+  "description": "A nightly group whose orders_job reads customers from staging_job and products from products_job, but excludes products_job from its waits: it starts once staging_job ends however products_job ends, and records how products_job stood when it started.",
+  "jobs": {
+    "staging_job": {
+      "description": "Stage customers",
+      "selection": ["customers"]
+    },
+    "products_job": {
+      "description": "Build products",
+      "selection": ["products"]
+    },
+    "orders_job": {
+      "description": "Build orders from customers and the last products",
+      "selection": ["orders"]
+    }
+  },
+  "node_deps": {
+    "customers": [],
+    "products": [],
+    "orders": ["customers", "products"]
+  },
+  "groups": {
+    "nightly_job_group": {
+      "description": "Stage customers and build products, then orders",
+      "selection": ["customers", "orders", "products"],
+      "jobs": {
+        "staging_job": [],
+        "products_job": [],
+        "orders_job": ["staging_job"]
+      },
+      "not_waited_for": {
+        "orders_job": ["products_job"]
+      }
+    }
+  }
+}

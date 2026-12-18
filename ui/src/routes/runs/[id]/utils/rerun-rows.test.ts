@@ -30,7 +30,8 @@ describe('the Rerun menu', () => {
 		const onlyFailed = rerunRows({ failures: [node], unfinished: at('failed', 1), total: 30 });
 		expect(onlyFailed[0].description).toBe('1 failed');
 		const cancelled = rerunRows({ failures: [], unfinished: [...at('not_run', 1), ...at('cancelled', 1_200)], total: 1_500 });
-		expect(cancelled[0].description).toBe('1,200 cancelled · 1 not run');
+		// Cancelled nodes are "not run", as the run's header counts them.
+		expect(cancelled[0].description).toBe('1,201 not run');
 	});
 
 	it('keeps the failed audit on its own, and counts it in what didn’t succeed', () => {
@@ -42,7 +43,7 @@ describe('the Rerun menu', () => {
 		]);
 	});
 
-	it('opens each row on the plan page as a selection within the run: what didn’t succeed and downstream, just that, the audit by name, the whole run', () => {
+	it('selects each row within the run, as its command on the plan page would: what didn’t succeed and downstream, just that, the audit by name, the whole run', () => {
 		const rows = rerunRows({ failures: [check, node], unfinished: at('failed', 1), total: 93, downstream: ['model:after'] });
 		expect(rows.map((r) => [presetText(r, 'run-1'), r.exclude ?? []])).toEqual([
 			['failed:run-1+,run:run-1', []],

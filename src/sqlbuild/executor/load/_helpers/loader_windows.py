@@ -35,10 +35,12 @@ def loader_window(
     window: CursorWindow,
     dialect: str,
 ) -> LoaderCursorWindow:
-    """`window` for `loader`'s `cursor` (column, declared type): typed by family if undeclared."""
+    """`window` for `loader`'s `cursor` (column, type): typed by family, empty without a column."""
 
     start_ts, end_ts, start_int, end_int = window
     column, cursor_type = cursor
+    if column is None:
+        return LoaderCursorWindow()
     if cursor_type is None or all(value is None for value in window):
         return LoaderCursorWindow(
             start_ts=_text(start_ts),

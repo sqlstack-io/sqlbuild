@@ -65,6 +65,7 @@ from sqlbuild.executor.run._helpers.validation.contracts import (
     declared_order_sql,
     validate_runtime_contract,
 )
+from sqlbuild.executor.run._helpers.validation.declared_nullability import refuse_declared_nulls
 from sqlbuild.executor.run.constants import SNAPSHOT_ALL_CHECK_COLUMNS
 from sqlbuild.executor.run.models import (
     FinalAuditRun,
@@ -205,6 +206,9 @@ def execute_snapshot_entry(  # noqa: PLR0915
                 connection=connection,
                 entry=entry,
                 delta_qualified=delta_qualified,
+            )
+            refuse_declared_nulls(
+                adapter=adapter, connection=connection, entry=entry, qualified=delta_qualified
             )
     except Exception as exc:
         return build_failed_result(
@@ -763,6 +767,12 @@ def _create_initial_snapshot_target(
     statement: str
     for statement in statements:
         adapter.execute(connection=connection, sql=statement)
+    adapter.create_table_index(
+        connection=connection,
+        destination=target_qualified,
+        layout=entry.physical_storage,
+        statement_recorder=statement_recorder,
+    )
 
 
 def _apply_snapshot_changes(

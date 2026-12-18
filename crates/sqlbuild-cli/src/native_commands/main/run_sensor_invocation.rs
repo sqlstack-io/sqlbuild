@@ -113,6 +113,7 @@ async fn try_sensor(
         safety_sync_seconds: 0,
         sync_retry_seconds: crate::native_commands::constants::METADATA_POLL_SECONDS,
         dev_events: false,
+        plan_slots: 1,
     };
     let request = json!({
         TRY_SENSOR_REQUEST: SensorTrial {

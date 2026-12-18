@@ -1,11 +1,15 @@
 //! Real control-store integration coverage; both engines exercise the same public contract.
 
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
+
+use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 
 use crate::snapshots::_helpers::preparation::prepare_snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::main::reads::current_snapshot::current_snapshot;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
+use crate::store::_helpers::statement_count::{STATEMENTS, TURNS};
 use crate::store::errors::ControlError;
 use crate::store::main::open_store::open_store;
 use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
@@ -16,7 +20,7 @@ use uuid::Uuid;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::snapshots::main::publication::prune_snapshots::prune_snapshots;
 use crate::snapshots::models::SnapshotRetention;
-use crate::snapshots::tests::test_types::SchemaRejectionCase;
+use crate::snapshots::tests::test_types::{PublicationTurns, SchemaRejectionCase};
 use crate::store::main::{query::query, write::write};
 use crate::store::models::Parameter;
 use crate::store::tests::replica_helpers::second_store;
@@ -626,6 +630,63 @@ pub(super) async fn needed_functions_on_snapshot(
     .expect("needed functions");
     close_test_store(test_store).await;
     Some(needed.into_iter().collect())
+}
+
+/// Hash text per node, which compresses about as poorly as real documentation: enough over 300 nodes that their definitions take several statements.
+const NODE_TEXT_HASHES: usize = 400;
+
+/// `nodes` models with SQL and hash-text descriptions that depend only on their names, so every generation republishes the same content.
+pub(super) fn project(location: Uuid, nodes: usize, generation: i64) -> SnapshotInput {
+    let mut input = snapshot(location);
+    input.generation = generation;
+    for index in 0..nodes {
+        let name = format!("orders_{index:04}");
+        let description: String = (0..NODE_TEXT_HASHES)
+            .map(|piece| sha256_hex(format!("{name}/{piece}").as_bytes()))
+            .collect();
+        let sql = format!("select order_id from main.orders_{index:04}");
+        input.nodes.insert(
+            format!("model:{name}"),
+            SnapshotNode {
+                kind: "model".into(),
+                definition: json!({"name": name, "description": description}),
+                raw_sql: Some(sql.clone()),
+                compiled_sql: Some(sql),
+                python_source: None,
+            },
+        );
+    }
+    input
+}
+
+/// The writer turns publishing `input` took.
+pub(super) async fn publication_turns(
+    store: &ControlStore,
+    input: &SnapshotInput,
+) -> PublicationTurns {
+    let turns = STATEMENTS
+        .scope(
+            Cell::new(0),
+            TURNS.scope(RefCell::new(Vec::new()), async {
+                publish_snapshot(store, input).await.expect("publish");
+                TURNS.with(RefCell::take)
+            }),
+        )
+        .await;
+    let staging: Vec<usize> = turns
+        .iter()
+        .filter(|(mode, _)| *mode == TransactionMode::Write)
+        .map(|(_, statements)| *statements)
+        .collect();
+    PublicationTurns {
+        staging_turns: staging.len(),
+        largest_staging_turn: staging.into_iter().max().unwrap_or_default(),
+        final_turn_statements: turns
+            .iter()
+            .filter(|(mode, _)| *mode == TransactionMode::Publish)
+            .map(|(_, statements)| *statements)
+            .sum(),
+    }
 }
 
 /// On a fresh SQLite store, `snapshots` generations of one target that nothing references, stored as bare snapshot rows, collected down to the newest ten: the VM steps of the costliest collection writer turn, and the snapshots left.

@@ -99,6 +99,16 @@ test('a Cancel the server refuses says why beside the button, and the plan carri
 	const card = page.getByTestId('plan-loading');
 	await card.getByTestId('plan-cancel').click();
 	await expect(card.getByTestId('plan-cancel-error')).toHaveText('the location already took this plan');
+	// The page's error colour, resolved in the card the refusal sits in.
+	const errorColor = await card.evaluate((element) => {
+		const probe = element.appendChild(document.createElement('p'));
+		probe.style.color = 'var(--sb-error)';
+		const resolved = getComputedStyle(probe).color;
+		probe.remove();
+		return resolved;
+	});
+	await expect(card.getByTestId('plan-progress')).toBeVisible();
+	expect(await card.getByTestId('plan-cancel-error').evaluate((element) => getComputedStyle(element).color), 'the refusal reads as an error, not as progress').toBe(errorColor);
 	await expect(card.getByTestId('plan-cancel')).toBeEnabled();
 	expect(plan(first.request_id)).toMatchObject({ code: '', claimed: false });
 
@@ -113,11 +123,16 @@ test('a Cancel the server refuses says why beside the button, and the plan carri
 	await page.getByRole('button', { name: 'Plan again' }).click();
 	await expect(card.getByTestId('plan-cancel')).toBeVisible();
 	await expect(card.getByTestId('plan-cancel-error')).toHaveCount(0);
+	// Cancelled while the location is frozen, so no location takes it once the location carries on, and the next
+	// test, which plans the same command, gets a plan of its own instead of following this one.
+	await card.getByTestId('plan-cancel').click();
+	await expect(page.getByTestId('plan-cancelled')).toBeVisible();
 });
 
 test('leaving the page for more than 30 seconds cancels the plan, and coming back plans afresh', async ({ page }) => {
 	test.setTimeout(180_000);
 	const first = await ask(page);
+	expect(first.applied, 'a plan of its own, not one an earlier test left unfinished').toBe(true);
 	await leave(page);
 	await server.until('the page to say it left', async () => plan(first.request_id)?.left === true, 10_000);
 	const reads = page.waitForRequest((r) => r.url().includes(`/plans/${first.request_id}/summary`), { timeout: 5_000 }).then(

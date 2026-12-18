@@ -35,7 +35,7 @@ _ONE_WINDOW: tuple[str, ...] = (
     "--start-cursor-ts",
     "2026-01-01T10:00:00",
     "--end-cursor-ts",
-    "2026-01-01T10:00:00",
+    "2026-01-01T11:00:00",
 )
 _REBUILD_WINDOWS: tuple[str, ...] = (
     "build",

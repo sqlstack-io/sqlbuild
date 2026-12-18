@@ -35,6 +35,7 @@ schema = "dev"
 |-------|-------------|
 | `database` | MotherDuck database name. Automatically prefixed with `md:` if not already present. Defaults to `md:` (your default MotherDuck database). |
 | `token` | MotherDuck access token. Can also be set via environment variable. |
+| `read_only` | SQLBuild cannot enforce read-only access on MotherDuck. It refuses to connect unless you omit this setting or set it to `false`. |
 
 MotherDuck sessions run in UTC, as DuckDB sessions do. See
 [Time zone](duckdb.md#time-zone).

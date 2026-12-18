@@ -76,7 +76,7 @@ class PythonNodeIdentityTestCase:
     function_name: str
     node_type: str
     expected_source_path: str
-    expected_dependency_qualnames: tuple[str, ...]
+    expected_dependency_paths: tuple[str, ...]
     expected_definition_fragments: tuple[str, ...]
     expected_metadata_fragments: tuple[str, ...]
     unexpected_metadata_fragments: tuple[str, ...] = ()

@@ -308,9 +308,10 @@ MODEL (
 | `clickhouse` | `engine`, `order_by`, `partition_by`, `primary_key`, `table_settings`; see [ClickHouse](../adapters/clickhouse.md#physical-layout) |
 | `databricks` | `cluster_by` or `partition_by`: columns, not both<br/>`table_properties`: custom properties and Delta properties such as `delta.enableChangeDataFeed` |
 | `snowflake` | `cluster_by`: columns or expressions<br/>`options`: `max_data_extension_time_in_days` (whole days) |
+| `sqlserver` | `index`: `'clustered_columnstore'` (default), `'heap'`, or columns for a clustered rowstore index; see [SQL Server](../adapters/sqlserver.md#table-layout) |
 
-Compile rejects a block on a view, snapshot or other materialization, a field the warehouse doesn't
-have, and a malformed value. The error names the block and field, such as
+Compile rejects a block on a view or other materialization, a field the warehouse doesn't have, and
+a malformed value. Snapshots take only the `sqlserver` block. The error names the block and field, such as
 `bigquery.cluster_by takes at most 4 columns`.
 
 `sqb plan` lists the block each model applies under "Table layout", with the `TABLE_LAYOUT_BLOCKS`
@@ -353,12 +354,15 @@ Details:
 | `cursor` | Output column used to track incremental position |
 | `cursor_type` | `timestamp` or `integer` |
 | `cursor_grain` | Timestamp grain such as `second`, `hour`, or `day` |
+| `cursor_format` | [Date or timestamp stored as text](../incremental.md#dates-stored-as-text), such as `%Y-%m-%d` |
 | `cursor_start` | Lower cursor bound |
 | `cursor_end` | Upper cursor bound |
 | `cursor_start_max_ahead` | Largest distance a discovered automatic start may sit ahead of the invocation time, or `disabled` |
 | `cursor_start_max_action` | `cap` or `error` when the start exceeds `cursor_start_max_ahead` |
 | `cursor_future_max_distance` | Largest distance a discovered cursor watermark may sit in the future, or `disabled` |
 | `cursor_future_action` | `cap` or `error` when a watermark exceeds `cursor_future_max_distance` |
+| `cursor_start_warn_after` | With `cursor_start_max_action cap`, how far ahead a start may be and its cap still shows as a note, not a warning; at least `cursor_start_max_ahead`. Unset, every cap warns |
+| `cursor_future_warn_after` | With `cursor_future_action cap`, how far in the future a watermark may be and its cap still shows as a note, not a warning; at least `cursor_future_max_distance`. Unset, every cap warns |
 | `cursor_inputs` | Upstream names mapped to cursor columns |
 | `unique_key` | Row identity. `merge` and `delete_insert` replace rows with a matching key; `append` and microbatch `delete_insert` use it only to match rows in diff and review |
 | `replace_key` | `delete_insert` only: replaces every row whose `replace_key` values appear in the delta. Use it instead of `unique_key` when one key value covers several rows |

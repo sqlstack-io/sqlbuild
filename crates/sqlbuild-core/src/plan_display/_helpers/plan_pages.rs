@@ -7,13 +7,13 @@ use serde_json::Value;
 use crate::plan_display::_helpers::diff_lines::diff_stats;
 use crate::plan_display::_helpers::warning_groups::warning_groups;
 use crate::plan_display::constants::{
-    DIFF_STATS_FIELD, FIRST_RUN_REASON, IS_RENAME_FIELD, NO_CHANGE_REASON, ORIGIN_MODEL_FIELD,
-    SKIP_ACTION,
+    DIFF_STATS_FIELD, FIRST_RUN_REASON, INFO_SEVERITY, IS_RENAME_FIELD, NO_CHANGE_REASON,
+    ORIGIN_MODEL_FIELD, SKIP_ACTION,
 };
 use crate::plan_display::models::PlanPageSection;
 
 /// Every section, in the order the plan reads, with its name in the API.
-pub(crate) const SECTIONS: [(PlanPageSection, &str); 27] = [
+pub(crate) const SECTIONS: [(PlanPageSection, &str); 28] = [
     (PlanPageSection::PlanningError, "planning_error"),
     (
         PlanPageSection::WindowBeforeCursorStart,
@@ -47,6 +47,7 @@ pub(crate) const SECTIONS: [(PlanPageSection, &str); 27] = [
     (PlanPageSection::HeldBack, "held_back"),
     (PlanPageSection::Unchanged, "unchanged"),
     (PlanPageSection::Warnings, "warnings"),
+    (PlanPageSection::Notes, "notes"),
 ];
 
 /// A model's section by its plan reason; reasons without their own section build as routine models.
@@ -126,12 +127,23 @@ impl<'document> PlanRows<'document> {
             PlanPageSection::PythonNodes => self.list("python_nodes"),
             PlanPageSection::HeldBack => self.changed_list("held_back"),
             PlanPageSection::Unchanged => self.changed_list("unchanged"),
-            PlanPageSection::Warnings => warning_groups(&self.list("warnings"))
-                .into_iter()
-                .flat_map(|group| group.warnings)
-                .collect(),
+            PlanPageSection::Warnings => self.grouped_warnings(false),
+            PlanPageSection::Notes => self.grouped_warnings(true),
             model_section => self.models(model_section),
         }
+    }
+
+    /// The plan's `info` warnings when `notes`, else the rest, grouped by template.
+    fn grouped_warnings(&self, notes: bool) -> Vec<&'document Value> {
+        let warnings: Vec<&Value> = self
+            .list("warnings")
+            .into_iter()
+            .filter(|warning| (text(warning, "severity") == INFO_SEVERITY) == notes)
+            .collect();
+        warning_groups(&warnings)
+            .into_iter()
+            .flat_map(|group| group.warnings)
+            .collect()
     }
 
     fn list(&self, field: &str) -> Vec<&'document Value> {
@@ -233,7 +245,9 @@ impl<'document> PlanRows<'document> {
                 ("identity_status", "identity_status"),
                 ("phase", "phase"),
             ],
-            PlanPageSection::Warnings => &[("severity", "severity"), ("code", "code")],
+            PlanPageSection::Warnings | PlanPageSection::Notes => {
+                &[("severity", "severity"), ("code", "code")]
+            }
             PlanPageSection::HeldBack | PlanPageSection::Unchanged => &[],
             _ => &[
                 ("materialization", "materialization_type"),
@@ -404,7 +418,7 @@ pub(crate) fn row_name(section: PlanPageSection, row: &Value) -> String {
         }
         PlanPageSection::HeldBack => key_name(text(row, "node")).to_owned(),
         PlanPageSection::Unchanged => key_name(row.as_str().unwrap_or_default()).to_owned(),
-        PlanPageSection::Warnings => {
+        PlanPageSection::Warnings | PlanPageSection::Notes => {
             format!("{} {}", text(row, "model_name"), text(row, "message"))
         }
         _ => text(row, "name").to_owned(),
