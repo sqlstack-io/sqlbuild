@@ -1,13 +1,12 @@
 //! Planning-time source freshness: observe, compare with latest state and map downstream impact.
 
 use crate::freshness::constants::PREVIEW_MESSAGE;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
-use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
+use dagnet_planner::plan::main::propagate_invalidation::propagate_invalidation;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PySet, PySetMethods, PyTuple};
-use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::planner_identity::constants::{MODEL_RESOURCE, SOURCE_RESOURCE};
 use sqlbuild_host::entries::models::AdapterHost;
 use sqlbuild_state::freshness::main::configuration_error::configuration_error;
@@ -37,6 +36,8 @@ use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::state_rows::main::event_rows::age_policy::age_policy;
 use sqlbuild_python_front::state_rows::main::event_rows::equivalent::equivalent;
 use sqlbuild_python_project::planner_scope::main::scope_data::scope_data;
+use sqlbuild_python_project::planner_scope::main::scope_graph::scope_graph;
+use sqlbuild_python_project::planner_scope::models::ScopeGraph;
 
 const ADAPTER_STRATEGY: &str = "adapter";
 const NO_CONFIG_MESSAGE: &str = "no freshness config and adapter metadata unavailable";
@@ -308,21 +309,17 @@ fn frozen<'py>(items: &Bound<'py, PySet>) -> PyResult<Bound<'py, PyAny>> {
     items.py().get_type::<PyFrozenSet>().call1((items,))
 }
 
-fn downstream_models(
-    source_name: String,
-    downstream_deps: &HashMap<&ObjectKey, &Vec<ObjectKey>>,
-) -> HashSet<String> {
+/// The models downstream of source `source_name`; none when the scope has no such source.
+fn downstream_models(source_name: String, graph: &ScopeGraph) -> HashSet<String> {
     let key = (SOURCE_RESOURCE.to_owned(), source_name);
-    let mut visited: HashSet<&ObjectKey> = HashSet::new();
-    let Ok(()) = breadth_first_reach([&key], None, &mut visited, |node| {
-        Ok(downstream_deps
-            .get(node)
-            .map_or(&[][..], |deps| deps.as_slice()))
-    });
-    visited
+    let Some(&start) = graph.index.get(&key) else {
+        return HashSet::new();
+    };
+    propagate_invalidation(&graph.graph, &[start])
         .into_iter()
-        .filter(|key| key.0 == MODEL_RESOURCE)
-        .map(|key| key.1.clone())
+        .zip(&graph.keys)
+        .filter(|(invalidated, key)| *invalidated && key.0 == MODEL_RESOURCE)
+        .map(|(_, key)| key.1.clone())
         .collect()
 }
 
@@ -335,11 +332,7 @@ pub(crate) fn build_direct_source_freshness_propagation_result<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = scope.py();
     let scope = scope_data(scope)?;
-    let downstream_deps: HashMap<&ObjectKey, &Vec<ObjectKey>> = scope
-        .downstream
-        .iter()
-        .map(|(key, deps)| (key, deps))
-        .collect();
+    let graph: ScopeGraph = scope_graph(&scope);
     let changed: Bound<'py, PyDict> = PyDict::new(py);
     let unknown_sources: Bound<'py, PyDict> = PyDict::new(py);
     let errors: Bound<'py, PyDict> = PyDict::new(py);
@@ -347,16 +340,13 @@ pub(crate) fn build_direct_source_freshness_propagation_result<'py>(
     let mut blocked: HashSet<String> = HashSet::new();
     for identity in native_field(source_freshness, "changed_identities")?.try_iter()? {
         let identity: Bound<'py, PyAny> = identity?;
-        let models = downstream_models(
-            native_field(&identity, "source_name")?.extract()?,
-            &downstream_deps,
-        );
+        let models = downstream_models(native_field(&identity, "source_name")?.extract()?, &graph);
         stale.extend(models.iter().cloned());
         changed.set_item(identity, PyFrozenSet::new(py, models)?)?;
     }
     for name in native_field(source_freshness, "unknown_source_names")?.try_iter()? {
         let name: Bound<'py, PyAny> = name?;
-        let models = downstream_models(name.extract()?, &downstream_deps);
+        let models = downstream_models(name.extract()?, &graph);
         stale.extend(models.iter().cloned());
         unknown_sources.set_item(name, PyFrozenSet::new(py, models)?)?;
     }
@@ -369,10 +359,7 @@ pub(crate) fn build_direct_source_freshness_propagation_result<'py>(
         if status.ne(&error_status)? {
             continue;
         }
-        let models = downstream_models(
-            native_field(&identity, "source_name")?.extract()?,
-            &downstream_deps,
-        );
+        let models = downstream_models(native_field(&identity, "source_name")?.extract()?, &graph);
         blocked.extend(models.iter().cloned());
         errors.set_item(identity, PyFrozenSet::new(py, models)?)?;
     }
