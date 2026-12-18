@@ -112,20 +112,32 @@ export type PreviewItem = {
 	noCode: string;
 };
 
-/** The target a preview reads upstreams from when its own hasn't built them. */
-export const PREVIEW_DEFER_TARGET = 'prod';
+/** Where the prototype keeps the project's Preview setting, which a page's `preview_defer` parameter sets. */
+const DEFER_KEY = 'sb-proto-preview-defer';
+// Read as the module loads, before a page such as Plan rewrites its address: `?preview_defer=prod` turns it on, `=off` off.
+if (typeof location !== 'undefined') {
+	const asked = new URL(location.href).searchParams.get('preview_defer');
+	if (asked !== null) localStorage.setItem(DEFER_KEY, asked);
+}
+
+/** The target the project has Preview read upstreams from when its own target hasn't built them, or null when Preview reads only from its own. */
+export function previewDeferTarget(): string | null {
+	const saved = typeof localStorage === 'undefined' ? null : localStorage.getItem(DEFER_KEY);
+	return saved && saved !== 'off' ? saved : null;
+}
 
 /**
  * A model's preview inputs: the columns its current query returns, and the upstream models this target hasn't built,
- * which the preview reads from prod. The prototype takes every upstream that isn't built here to exist in prod.
+ * which the preview reads from the target the project defers it to. The prototype takes each to exist there.
  */
 export async function previewInputs(client: ApiClient, scope: Scope, model: string): Promise<{ columns: PreviewColumn[]; readFrom: PreviewRows['readFrom'] }> {
 	const [node, { states }] = await Promise.all([client.getCatalogNode(scope, `model:${model}`), client.listNodeStates(scope)]);
 	// An upstream model this target has no build of; a source is read where it is.
 	const unbuilt = (node?.upstream ?? []).filter((key) => key.startsWith('model:') && !states[key]?.lastBuild);
+	const from = previewDeferTarget();
 	return {
 		columns: (node?.queryColumns ?? []).filter((c) => c.type),
-		readFrom: unbuilt.length ? { from: PREVIEW_DEFER_TARGET, models: unbuilt.map((key) => key.slice('model:'.length)) } : null
+		readFrom: from && unbuilt.length ? { from, models: unbuilt.map((key) => key.slice('model:'.length)) } : null
 	};
 }
 

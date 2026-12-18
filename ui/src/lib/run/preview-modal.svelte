@@ -8,10 +8,10 @@
 	import { Button } from '$lib/components/ui/button';
 	import Modal from '$lib/components/platform/modal.svelte';
 	import PreviewTable from './preview-table.svelte';
-	import { PREVIEW_LIMIT, runPreview, type PreviewItem, type PreviewRows, type previewInputs } from './preview-rows';
+	import { PREVIEW_LIMIT, previewDeferTarget, runPreview, type PreviewItem, type PreviewRows, type previewInputs } from './preview-rows';
 
-	// Preview rows of one model, or of a plan's changed models one at a time, beside the model's code. Three
-	// layouts to compare: the code above the rows, side by side, or the rows first with the code folded away.
+	// Preview rows of one model, or of a plan's changed models one at a time: the rows fill the dialog, under one line
+	// for the model's code that opens it.
 	// Previous and Next (or ← and →) step through the models; Rerun runs the query again; Escape closes it.
 	let {
 		items,
@@ -31,22 +31,9 @@
 		onclose: () => void;
 	} = $props();
 
-	type Layout = 'stacked' | 'side' | 'rows';
-	const LAYOUTS: { value: Layout; label: string; title: string }[] = [
-		{ value: 'stacked', label: 'Code above', title: 'The code change above the rows' },
-		{ value: 'side', label: 'Side by side', title: 'The code on the left, the rows on the right' },
-		{ value: 'rows', label: 'Rows first', title: 'The rows fill the dialog; the code folds above them' }
-	];
-	// Kept in the browser, so both pages open the layout last chosen.
-	const LAYOUT_KEY = 'sb-preview-dialog';
-	let layout = $state<Layout>(
-		untrack(() => {
-			const saved = typeof localStorage === 'undefined' ? null : localStorage.getItem(LAYOUT_KEY);
-			return LAYOUTS.find((l) => l.value === saved)?.value ?? 'stacked';
-		})
-	);
-	$effect(() => localStorage.setItem(LAYOUT_KEY, layout));
 	let codeOpen = $state(false);
+	/** The target the project has Preview read unbuilt upstreams from, or null when it reads only its own. */
+	const deferTo = previewDeferTarget();
 	let maximised = $state(false);
 	let limit = $state<number>(PREVIEW_LIMIT);
 
@@ -89,43 +76,27 @@
 </script>
 
 <Modal open title="Preview rows" fill={!maximised} screen={maximised} {onclose} testid="preview-modal">
-	{#snippet description()}<span class="where"><span class="model" title={item?.name}>{item ? shortName(item.name) : ''}</span>{#if items.length > 1}<span> · {at + 1} of {items.length} models</span>{/if}</span>{/snippet}
+	{#snippet description()}<span class="where"><span class="model" title={item?.name}>{item ? shortName(item.name) : ''}</span>{#if items.length > 1}<span> · {at + 1} of {items.length} models</span>{/if}{#if deferTo}<span data-testid="preview-defer"> · Unbuilt upstreams read from <b>{deferTo}</b></span>{/if}</span>{/snippet}
 	{#if item}
-		<div class="body sb-scroll {layout}" data-layout={layout}>
-			{#if layout === 'rows'}
-				<div class="strip">
-					{#if !item.lines}
-						<p class="faint" data-testid="preview-no-code">{item.noCode}</p>
-					{:else}
+		<div class="body">
+			<div class="strip">
+				{#if !item.lines}
+					<p class="faint" data-testid="preview-no-code">{item.noCode}</p>
+				{:else}
 					<button type="button" class="strip-head" aria-expanded={codeOpen} onclick={() => (codeOpen = !codeOpen)} data-testid="preview-code-toggle">
-						<ChevronRightIcon size={14} class={codeOpen ? 'rotate-90' : ''} />
-						{item.codeLabel}{#if item.detail}<span class="faint">{item.detail}</span>{/if}
-						<span class="faint hint">{codeOpen ? 'hide' : 'show'}</span>
+					<ChevronRightIcon size={14} class={codeOpen ? 'rotate-90' : ''} />
+					{item.codeLabel}{#if item.detail}<span class="faint">{item.detail}</span>{/if}
 					</button>
 					{#if codeOpen}{@render code()}{/if}
-					{/if}
-				</div>
-				<section class="rows">
-					{@render grid()}
-				</section>
-			{:else}
-				<section class="code">
-					<!-- Without lines, the one line saying why stands in for the heading and its detail. -->
-					{#if item.lines}<h3>{item.codeLabel}{#if item.detail}<span class="faint">{item.detail}</span>{/if}</h3>{/if}
-					{@render code()}
-				</section>
-				<section class="rows">
-					<h3>Rows</h3>
-					{@render grid()}
-				</section>
-			{/if}
+				{/if}
+			</div>
+			<section class="rows">
+				{@render grid()}
+			</section>
 		</div>
 	{/if}
 	{#snippet footer()}
 		<div class="foot">
-			<span class="switch" role="group" aria-label="Dialog layout" data-testid="preview-layout">
-				{#each LAYOUTS as l (l.value)}<button type="button" class:on={layout === l.value} aria-pressed={layout === l.value} title={l.title} onclick={() => (layout = l.value)}>{l.label}</button>{/each}
-			</span>
 			<span class="spacer"></span>
 			<Button variant="ghost" size="sm" onclick={() => item && run(item.name)} disabled={running} data-testid="preview-rerun"><RotateCwIcon class={running ? 'animate-spin' : ''} /> Rerun</Button>
 			{#if items.length > 1}
@@ -184,40 +155,8 @@
 		flex-direction: column;
 		gap: 8px;
 	}
-	/* Code above: the code keeps one height whatever it holds, so the rows' area is the same for every model. */
-	.stacked section.code {
-		height: 200px;
-		flex: none;
-	}
-	.stacked .diff {
-		max-height: none;
-		flex: 1;
-	}
 	section.rows {
-		flex: 1;
-	}
-	/* Side by side: each column scrolls on its own, so the code and the rows stay in view together. */
-	.side {
-		display: grid;
-		/* The rows get most of the width: a typical model's columns fit whole, and the code scrolls. */
-		grid-template-columns: minmax(0, 3fr) minmax(0, 7fr);
-		grid-template-rows: minmax(0, 1fr);
-		gap: 20px;
-		overflow: hidden;
-	}
-	.side .diff {
-		max-height: none;
-		flex: 1;
-	}
-	h3 {
-		display: flex;
-		gap: 8px;
-		margin: 0;
-		font-size: 12.5px;
-		font-weight: 600;
-	}
-	h3 .faint {
-		font-weight: 400;
+		flex: 1 1 auto;
 	}
 	.faint {
 		margin: 0;
@@ -231,17 +170,17 @@
 		padding-bottom: 12px;
 		border-bottom: 1px solid var(--border);
 	}
+	/* The whole line opens and closes the code, chevron included. */
 	.strip-head {
 		display: flex;
+		min-width: 0;
 		align-items: center;
 		gap: 8px;
 		font-size: 12.5px;
 		font-weight: 600;
 		text-align: left;
-	}
-	.strip-head {
-		min-width: 0;
 		white-space: nowrap;
+		cursor: pointer;
 	}
 	/* The detail gives way first, so the label stays on one line. */
 	.strip-head .faint {
@@ -250,16 +189,13 @@
 		font-weight: 400;
 		text-overflow: ellipsis;
 	}
-	.strip-head .hint {
-		margin-left: auto;
-		color: var(--primary);
-	}
 	.strip-head :global(svg) {
 		flex: none;
 		transition: transform 0.12s;
 	}
+	/* An open diff is as tall as it is, up to about two fifths of the dialog at its largest, and scrolls past that. */
 	.diff {
-		max-height: 220px;
+		max-height: min(340px, 40dvh);
 		margin: 0;
 		overflow: auto;
 		padding: 8px 12px;
@@ -289,44 +225,5 @@
 	}
 	.spacer {
 		flex: 1;
-	}
-	.switch {
-		display: inline-flex;
-		overflow: hidden;
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		font-size: 11.5px;
-	}
-	.switch button {
-		padding: 3px 9px;
-		color: var(--muted-foreground);
-		white-space: nowrap;
-	}
-	.switch button + button {
-		border-left: 1px solid var(--border);
-	}
-	.switch button.on {
-		background: var(--accent);
-		color: var(--foreground);
-		font-weight: 500;
-	}
-	/* Phones: side by side has no room, so its code sits above the rows; the layout switch takes its own row. */
-	@media (max-width: 767px) {
-		.side {
-			display: flex;
-		}
-		.side section.code {
-			height: 160px;
-			flex: none;
-		}
-		.stacked section.code {
-			height: 160px;
-		}
-		.switch {
-			flex: 1 1 100%;
-		}
-		.switch button {
-			flex: 1;
-		}
 	}
 </style>

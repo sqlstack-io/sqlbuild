@@ -15,7 +15,7 @@
 		compact?: boolean;
 		/** A wide dialog for a table, its body scrolling within the window's height. */
 		wide?: boolean;
-		/** A large dialog of one fixed size, so its body can load without the dialog changing shape. */
+		/** A large dialog as tall as what it holds, up to most of the screen, whose body scrolls past that. */
 		fill?: boolean;
 		/** The whole window. */
 		screen?: boolean;
@@ -34,7 +34,7 @@
 		<Dialog.Content
 			class={[
 				"data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 bg-popover text-popover-foreground ring-foreground/10 fixed top-1/2 left-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 flex-col gap-4 p-5 shadow-lg ring-1 duration-100 outline-none",
-				compact ? "w-[min(396px,calc(100vw-32px))] rounded-lg" : screen ? "h-dvh w-screen" : fill ? "h-[min(860px,calc(100dvh-48px))] w-[min(1240px,calc(100vw-32px))] rounded-md" : wide ? "max-h-[calc(100dvh-48px)] w-[min(980px,calc(100vw-32px))] rounded-md" : "w-[min(460px,calc(100vw-32px))] rounded-md"
+				compact ? "w-[min(396px,calc(100vw-32px))] rounded-lg" : screen ? "h-dvh w-screen" : fill ? "max-h-[min(860px,calc(100dvh-48px))] w-[min(1240px,calc(100vw-32px))] rounded-md" : wide ? "max-h-[calc(100dvh-48px)] w-[min(980px,calc(100vw-32px))] rounded-md" : "w-[min(460px,calc(100vw-32px))] rounded-md"
 			]}
 			data-testid={testid}
 		>

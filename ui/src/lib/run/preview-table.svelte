@@ -119,7 +119,7 @@
 		{@render tools?.()}
 	</div>
 
-	<div class="area">
+	<div class="area" class:fit={!!preview}>
 		{#if preview}
 			<div class="scroll sb-scroll" class:dim={running}>
 				<table>
@@ -226,6 +226,11 @@
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		overflow: hidden;
+	}
+	/* With rows to show, the frame ends at the last column and scrolls sideways only when the columns don't fit. */
+	.area.fit {
+		max-width: 100%;
+		align-self: flex-start;
 	}
 	.scroll {
 		min-height: 0;
