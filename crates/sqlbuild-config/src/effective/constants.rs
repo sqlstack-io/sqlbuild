@@ -211,6 +211,20 @@ pub(crate) const TARGET_FIELDS: &[TargetField] = &[
         },
     },
     TargetField {
+        group: LIMITS,
+        name: "cancel_grace",
+        rule: MergeRule::Overlay {
+            decided_by: &["cancel_grace"],
+        },
+    },
+    TargetField {
+        group: LIMITS,
+        name: "cancel_grace_seconds",
+        rule: MergeRule::Overlay {
+            decided_by: &["cancel_grace"],
+        },
+    },
+    TargetField {
         group: Some("diff"),
         name: "max_full_rows",
         rule: MergeRule::Overlay {

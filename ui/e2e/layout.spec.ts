@@ -11,7 +11,6 @@ const MAX_ROWS = 400;
 const PAGES = [
 	'/',
 	'/settings/audit',
-	'/settings/check-access',
 	'/settings/people',
 	'/settings/roles',
 	'/catalog',

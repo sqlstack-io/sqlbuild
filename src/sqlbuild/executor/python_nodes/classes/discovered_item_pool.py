@@ -22,6 +22,8 @@ from sqlbuild.executor.python_nodes.constants import (
     CANCEL_GRACE_SECONDS,
     CANCEL_REPEAT_SECONDS,
 )
+from sqlbuild.executor.python_nodes.exceptions import StepCancelled
+from sqlbuild.executor.python_nodes.main._callbacks_deadline import callbacks_deadline
 from sqlbuild.executor.python_nodes.main._raise_if_stopped import raise_if_stopped
 from sqlbuild.executor.python_nodes.main._ready import run_ready_python_node
 from sqlbuild.executor.python_nodes.main._wait_for_ended import wait_for_ended
@@ -61,6 +63,7 @@ class DiscoveredItemPool:
         self._opened: list[ItemSlot] = []
         self._running: dict[Future[PythonNodeExecutionResult], RunningItem] = {}
         self._cancelled: bool = False
+        self._cancel_started: float = 0.0
 
     def run(self) -> None:
         """Run until no node is ready or running; only a cancel leaves a thread unjoined."""
@@ -191,7 +194,9 @@ class DiscoveredItemPool:
         """Keep successes and report the rest cancelled, even if a cancel or wake comes again."""
 
         self._cancelled = True
-        deadline: float = monotonic() + CANCEL_GRACE_SECONDS
+        cancel_running_statements()
+        self._cancel_started = monotonic()
+        deadline: float = self._stopping_deadline()
         while True:
             try:
                 self._report_until(deadline)
@@ -202,13 +207,24 @@ class DiscoveredItemPool:
                 if not termination_requested():
                     raise
 
+    def _stopping_deadline(self) -> float:
+        """The default wait, or until each running step's cancel callbacks had their grace."""
+
+        return max(monotonic() + CANCEL_GRACE_SECONDS, self._callbacks_deadline())
+
+    def _callbacks_deadline(self) -> float:
+        """When the running steps' started cancel callbacks run out of grace; never if none did."""
+
+        return callbacks_deadline(item.node.name for item in self._running.values())
+
     def _report_until(self, deadline: float) -> None:
         """Report each item as it ends, those already done at `deadline` too, then the rest."""
 
         for item in self._unstarted():
-            self._report_cancelled(item)
+            self._report_cancelled(item=item)
         while self._running:
             cancel_running_statements()
+            deadline = max(deadline, self._callbacks_deadline())
             done: set[Future[PythonNodeExecutionResult]]
             done, _ = wait(
                 self._running,
@@ -223,17 +239,23 @@ class DiscoveredItemPool:
             return
         steps: str = ", ".join(sorted(item.node.name for item in self._running.values()))
         _ = sys.stderr.write(
-            ABANDONED_STEPS_NOTICE.format(steps=steps, seconds=CANCEL_GRACE_SECONDS)
+            ABANDONED_STEPS_NOTICE.format(
+                steps=steps, seconds=round(deadline - self._cancel_started)
+            )
         )
         for item in self._running.values():
-            self._report_cancelled(item)
+            self._report_cancelled(item=item)
 
     def _report_ended(self, future: Future[PythonNodeExecutionResult]) -> None:
         """Report an ended item, its identity write neither blocking steps nor able to stop this."""
 
         item: RunningItem = self._running[future]
-        if future.exception() is not None or future.result().status != PythonNodeStatus.SUCCESS:
-            self._report_cancelled(item)
+        error: BaseException | None = future.exception()
+        if error is not None or future.result().status != PythonNodeStatus.SUCCESS:
+            self._report_cancelled(
+                item=item,
+                external_work=error.external_work if isinstance(error, StepCancelled) else None,
+            )
         elif item.node.name not in self._run_state.results_by_name:
             try:
                 self._callbacks.complete(node=item.node, result=future.result())
@@ -242,9 +264,15 @@ class DiscoveredItemPool:
                     raise
         _ = self._running.pop(future, None)
 
-    def _report_cancelled(self, item: RunningItem) -> None:
-        if self._callbacks.cancelled is not None:
+    def _report_cancelled(self, *, item: RunningItem, external_work: str | None = None) -> None:
+        """Report `item` cancelled; with `external_work`, why work it started may still run."""
+
+        if self._callbacks.cancelled is None:
+            return
+        if external_work is None:
             self._callbacks.cancelled(item.node.name)
+        else:
+            self._callbacks.cancelled(item.node.name, external_work)
 
     def _take_slot(self) -> ItemSlot:
         if self._idle:

@@ -11,6 +11,7 @@ from typing import Any
 
 from sqlbuild._native import CompiledRelationLocation
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
+from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.contract.types import DynamicOperation
 from sqlbuild.executor.dynamic_pauses._helpers.resume import (
@@ -107,6 +108,12 @@ class DynamicHold:
         location: StateLocation | None = self._state_location
         if location is None:
             return
+        self._adapter.ensure_schema(
+            connection=connection,
+            database=location[0],
+            schema=location[1],
+            statement_recorder=StatementRecorder(),
+        )
         for statement in setup_statements(adapter=self._adapter, location=location):
             self._adapter.execute(connection=connection, sql=statement)
         taken: tuple[OpenHold, ...] = self._take_over(connection=connection, location=location)

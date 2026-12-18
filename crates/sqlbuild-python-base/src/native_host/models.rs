@@ -318,6 +318,31 @@ pub(crate) struct InterruptWatch {
     pub(crate) terminated: fn() -> bool,
     pub(crate) pressed: std::sync::atomic::AtomicBool,
     pub(crate) announced: std::sync::atomic::AtomicBool,
+    /// When the watcher last made progress after the first Ctrl+C: it read a press, or took the interpreter back to act on one; `None` before any press.
+    pub(crate) progressed: std::sync::Mutex<Option<std::time::Instant>>,
+    /// Whether SIGUSR1 makes Python's `faulthandler` write every thread's stack to standard error while the command runs.
+    pub(crate) dumps_stacks: bool,
+}
+
+impl InterruptWatch {
+    /// Note that the watcher made progress; before the first press only a press counts.
+    pub(crate) fn progress(&self, press: bool) {
+        let mut progressed = self
+            .progressed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if press || progressed.is_some() {
+            *progressed = Some(std::time::Instant::now());
+        }
+    }
+
+    /// How long the watcher has made no progress since the first press; `None` before any press.
+    pub(crate) fn stalled(&self) -> Option<std::time::Duration> {
+        self.progressed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .map(|progressed| progressed.elapsed())
+    }
 }
 
 /// The Ctrl+C presses so far.
@@ -337,6 +362,8 @@ pub(crate) struct InterruptSession {
     pub(crate) watch: std::sync::Arc<InterruptWatch>,
     pub(crate) watcher: std::thread::JoinHandle<PyResult<()>>,
     pub(crate) previous_wakeup: Py<PyAny>,
+    /// The stuck-process guard: dropping the sender stops its thread.
+    pub(crate) stuck_guard: (std::sync::mpsc::Sender<()>, std::thread::JoinHandle<()>),
 }
 
 /// Python objects kept under a key, each looked up once.

@@ -146,18 +146,26 @@ from sqlbuild.adapters.postgres.constants import (
     APPLICATION_NAME_BYTES,
     APPLICATION_NAME_KEY,
     APPLICATION_NAME_VARIABLE,
+    AUTOCOMMIT_CODE,
+    AUTOCOMMIT_KEY,
     CANCEL_BACKEND_SQL,
     CONNECT_TIMEOUT_KEY,
     CONNECT_TIMEOUT_VARIABLE,
     CONNINFO_KEY,
     DEFAULT_CONNECT_TIMEOUT_SECONDS,
     HIDDEN_BACKENDS_MESSAGE,
+    LOGIN_ROLE_SQL,
+    ROLE_CASE_CODE,
+    ROLE_EXISTS_SQL,
+    ROLE_KEY,
     ROW_COUNT_RELATION_KINDS,
     RUN_BACKENDS_SQL,
     RUN_SESSION_PREFIX,
     RUNNING_BACKEND_STATE,
     SERVICE_KEY,
     SERVICE_VARIABLE,
+    SSH_CODE,
+    SSH_KEY,
     STATE_DDL_SQL,
     STATE_DDL_TAGS,
     TABLE_FUNCTION_RETURN_TYPE,
@@ -252,9 +260,10 @@ class PostgresAdapter(
         principal: str | None,
         untagged_statements: int,
     ) -> RunStatementsCancellation:
-        """Cancel the run's active backends, named by the application_name its sessions carry."""
+        """Cancel the run's active backends as the login user, by whom Postgres lists them."""
 
         del principal
+        self.execute(connection=connection, sql=LOGIN_ROLE_SQL)
         tag: str = f"{RUN_SESSION_PREFIX}{run_id}"
         return self._stop_run_statements(
             untagged_statements=untagged_statements,
@@ -2443,6 +2452,19 @@ class PostgresAdapter(
         from psycopg.conninfo import conninfo_to_dict
 
         connect_config: dict[str, Any] = dict(config)
+        if SSH_KEY in connect_config:
+            raise AdapterUserError(
+                message="Postgres connection sets ssh; SQLBuild can't connect through a bastion",
+                code=SSH_CODE,
+                help="Reach the database directly, or through a tunnel you open before the run.",
+            )
+        if AUTOCOMMIT_KEY in connect_config:
+            raise AdapterUserError(
+                message="Postgres connection sets autocommit, which SQLBuild always turns on",
+                code=AUTOCOMMIT_CODE,
+                help="Remove autocommit from the connection.",
+            )
+        role: object | None = connect_config.pop(ROLE_KEY, None)
         self.temporary_test_functions = bool(
             connect_config.pop(TEMPORARY_TEST_FUNCTIONS_KEY, self.temporary_test_functions)
         )
@@ -2467,8 +2489,38 @@ class PostgresAdapter(
             or os.environ.get(SERVICE_VARIABLE)
         ):
             connect_config.setdefault(CONNECT_TIMEOUT_KEY, DEFAULT_CONNECT_TIMEOUT_SECONDS)
-        raw_connection: Any = psycopg.connect(**connect_config, autocommit=True)
-        return _PostgresConnection(raw_connection)
+        connection: _PostgresConnection = _PostgresConnection(
+            psycopg.connect(**connect_config, autocommit=True)
+        )
+        if role is not None:
+            from psycopg import sql
+
+            try:
+                self._execute(
+                    connection=connection,
+                    sql=sql.SQL("SET ROLE {}").format(sql.Identifier(str(role))).as_string(None),
+                )
+            except BaseException as error:
+                lower_case_role: str | None = None
+                try:
+                    lower_case_role = _lower_case_role(
+                        connection=connection, role=str(role), error=error
+                    )
+                except Exception:
+                    lower_case_role = None
+                finally:
+                    connection.close()
+                if lower_case_role is None:
+                    raise
+                raise AdapterUserError(
+                    message=(
+                        f'role "{role}" does not exist; Postgres role names are case-sensitive '
+                        f'here, did you mean "{lower_case_role}"?'
+                    ),
+                    code=ROLE_CASE_CODE,
+                    help=f'Set role = "{lower_case_role}" on the connection.',
+                ) from error
+        return connection
 
     def _execute(self, *, connection: _PostgresConnection, sql: str) -> Any:
         log_sql(logger=_LOGGER, sql=sql)
@@ -3220,3 +3272,17 @@ def _stored_schema(schema: str) -> str:
 
 def _stored_schemas(schemas: tuple[str, ...] | None) -> tuple[str, ...] | None:
     return None if schemas is None else tuple(_stored_schema(schema) for schema in schemas)
+
+
+def _lower_case_role(
+    *, connection: _PostgresConnection, role: str, error: BaseException
+) -> str | None:
+    """`role` folded as Postgres folds unquoted names, when `SET ROLE` found only that form."""
+
+    from psycopg import errors, sql
+
+    folded: str = _stored_schema(role)
+    if folded == role or not isinstance(error, errors.InvalidParameterValue):
+        return None
+    exists: str = ROLE_EXISTS_SQL.format(sql.Literal(folded).as_string(None))
+    return folded if connection.execute(exists).fetchone() else None

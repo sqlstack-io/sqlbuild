@@ -10,7 +10,7 @@ use crate::runs::_helpers::lifecycle::retries::{
 };
 use crate::runs::_helpers::lifecycle::run_failure::publish_run_failure;
 use crate::runs::_helpers::requests::member_retry::resume_held;
-use crate::runs::constants::WORKER_LOST_ERROR_CODE;
+use crate::runs::constants::{EXTERNAL_WORK_ERROR_CODE, WORKER_LOST_ERROR_CODE};
 use crate::runs::models::{
     ChangingRun, NodeOutcome, RunChange, RunChangeRequest, RunOutcome, RunReasonCode,
 };
@@ -41,7 +41,7 @@ pub(crate) async fn publish_change(
 ) -> Result<ControlTransaction, ControlError> {
     let ids = (request.run_id, request.event_id);
     let (kind, payload) = (request.change.event_type(), change_payload(request));
-    let (mut transaction, mut cursor) = if request.change.is_progress() {
+    let (mut transaction, cursor) = if request.change.is_progress() {
         append_run_progress(transaction, ids, kind, payload).await?
     } else {
         append_run_event(transaction, ids, kind, payload).await?
@@ -146,11 +146,12 @@ pub(crate) async fn publish_change(
         (transaction, _) = query(
             transaction,
             "UPDATE sqb_run_nodes SET finished_storage_id=$1 WHERE run_id=$2 AND kind='node' \
-             AND status='failed' AND error_code=$3 AND finished_storage_id IS NULL",
+             AND status='failed' AND error_code IN ($3,$4) AND finished_storage_id IS NULL",
             vec![
                 Parameter::Integer(cursor),
                 Parameter::Id(request.run_id),
                 Parameter::Text(WORKER_LOST_ERROR_CODE.into()),
+                Parameter::Text(EXTERNAL_WORK_ERROR_CODE.into()),
             ],
         )
         .await?;
@@ -192,14 +193,20 @@ pub(crate) async fn publish_change(
                 help: None,
             },
         };
-        (transaction, cursor) = append_run_event(
+        let (transaction, cursor) = append_run_event(
             transaction,
             (terminal.run_id, terminal.event_id),
             terminal.change.event_type(),
             json!({"change": terminal}),
         )
         .await?;
-        transaction = project_change(transaction, (&terminal, state), cursor).await?;
+        return project_change(transaction, (&terminal, state), cursor).await;
+    }
+    if matches!(
+        request.change,
+        RunChange::WorkerLost { .. } | RunChange::Finished { .. }
+    ) {
+        return Ok(transaction);
     }
     let (transaction, _) = query(
         transaction,

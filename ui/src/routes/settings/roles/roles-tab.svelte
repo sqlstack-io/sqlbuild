@@ -6,7 +6,6 @@
 	import { roleHref, roleSummary } from '$lib/platform/access';
 	import { app } from '$lib/state/app.svelte';
 	import type { RolesState } from './state.svelte';
-	import { plural } from './utils';
 
 	let { rs }: { rs: RolesState } = $props();
 	const tableColumns: TableColumn[] = [
@@ -26,18 +25,9 @@
 						<div class="cell-desc">{r.description}</div>
 					</td>
 					<td><RoleSourceBadge role={r} /></td>
-					<td>
-						{roleSummary(r)}
-						{#if r.recentlyMatched}<div class="cell-desc growth" title="Selectors match more nodes than a week ago">+{plural(r.recentlyMatched, 'node')} this week</div>{/if}
-					</td>
+					<td>{roleSummary(r)}</td>
 					<td class="num">{r.holders}</td>
 				</tr>
 		{/snippet}
 	</DataTable>
 </div>
-
-<style>
-	.growth {
-		color: var(--sb-warning) !important;
-	}
-</style>

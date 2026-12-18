@@ -6,7 +6,6 @@
 import { ORDERS_MATCH_PAYMENTS_SQL, SEED_AUDIT_CHECK } from './seed-audit-run';
 import type {
 	CheckAttachment,
-	CheckKind,
 	CheckOutcome,
 	CheckSeverity,
 	CheckThreshold,
@@ -14,13 +13,11 @@ import type {
 	EnvironmentChange,
 	EvaluationMode,
 	NodeChange,
-	OrchestrationChange,
-	Principal,
 	RoleChange,
 	RunScopePhase,
 	SourceFreshness
 } from '../types';
-import { ALEX, CI_ACCOUNT, DEMO_USER, JORDAN, RILEY, SAM } from './principals';
+import { ALEX, JORDAN, RILEY, SAM } from './principals';
 
 const MIN = 60_000;
 const DAY = 1440;
@@ -413,7 +410,6 @@ export type CheckSpec = {
 	id: string;
 	name: string;
 	definition: string | null;
-	kind: CheckKind;
 	attachment: CheckAttachment;
 	node: string | null;
 	column: string | null;
@@ -435,25 +431,25 @@ export type CheckSpec = {
 };
 
 export const CHECK_SPECS: CheckSpec[] = [
-	{ id: 'chk-fo-not-null', name: 'not_null(order_id)', definition: 'not_null', kind: 'audit', attachment: 'model', node: 'fact_orders', column: 'order_id', severity: 'error', runScopePhase: 'delta_and_final', evaluationMode: 'violations', thresholds: [], description: null, latest: { outcome: 'pass', violations: 0 }, history: {}, sql: 'SELECT order_id FROM {relation} WHERE order_id IS NULL' },
-	{ id: 'chk-fo-unique', name: 'unique(order_id)', definition: 'unique', kind: 'audit', attachment: 'model', node: 'fact_orders', column: 'order_id', severity: 'error', runScopePhase: 'delta_and_final', evaluationMode: 'violations', thresholds: [], description: null, latest: { outcome: 'fail', violations: 3 }, history: { failEvery: 17 }, ignoredIn: 'run-2b70', sql: 'SELECT order_id, count(*) AS n FROM {relation} GROUP BY order_id HAVING count(*) > 1', evidenceColumns: ['order_id', 'n'] },
-	{ id: 'chk-fo-rel', name: 'relationships(customer_id → dim_customers)', definition: 'relationships', kind: 'audit', attachment: 'model', node: 'fact_orders', column: 'customer_id', severity: 'warn', runScopePhase: 'final', evaluationMode: 'violations', thresholds: [], description: 'Every order belongs to a known customer.', latest: { outcome: 'pass', violations: 0 }, history: { warnEvery: 9 }, sql: 'SELECT f.customer_id FROM {relation} f LEFT JOIN "WAFFLE_SHOP"."MARTS"."DIM_CUSTOMERS" d USING (customer_id) WHERE d.customer_id IS NULL', evidenceColumns: ['customer_id'] },
-	{ id: 'chk-sc-not-null', name: 'not_null(customer_id)', definition: 'not_null', kind: 'audit', attachment: 'model', node: 'stg_customers', column: 'customer_id', severity: 'error', runScopePhase: 'final', evaluationMode: 'violations', thresholds: [], description: null, latest: { outcome: 'pass', violations: 0 }, history: {}, sql: 'SELECT customer_id FROM {relation} WHERE customer_id IS NULL' },
-	{ id: 'chk-sp-not-null', name: 'not_null(payment_id)', definition: 'not_null', kind: 'audit', attachment: 'model', node: 'stg_payments', column: 'payment_id', severity: 'warn', runScopePhase: 'final', evaluationMode: 'violations', thresholds: [], description: null, latest: { outcome: 'warn', violations: 2 }, history: { warnEvery: 3 }, sql: 'SELECT order_id, payment_method, amount_cents FROM {relation} WHERE payment_id IS NULL', evidenceColumns: ['order_id', 'payment_method', 'amount_cents'] },
-	{ id: 'chk-so-values', name: 'accepted_values(order_status)', definition: 'accepted_values', kind: 'audit', attachment: 'model', node: 'stg_orders', column: 'order_status', severity: 'error', runScopePhase: 'final', evaluationMode: 'violations', thresholds: [], description: null, latest: { outcome: 'pass', violations: 0 }, history: {}, sql: "SELECT order_status, count(*) AS n FROM {relation} WHERE order_status NOT IN ('completed', 'pending', 'cancelled') GROUP BY 1" },
-	{ id: 'chk-dc-unique', name: 'unique(customer_id)', definition: 'unique', kind: 'audit', attachment: 'model', node: 'dim_customers', column: 'customer_id', severity: 'error', runScopePhase: 'delta_and_final', evaluationMode: 'violations', thresholds: [], description: null, latest: { outcome: 'fail', violations: 1 }, history: {}, ignoredIn: 'run-2b70', sql: 'SELECT customer_id, count(*) AS n FROM {relation} GROUP BY customer_id HAVING count(*) > 1' },
-	{ id: 'chk-dr-positive', name: 'expression_is_true(total_revenue_cents >= 0)', definition: 'expression_is_true', kind: 'audit', attachment: 'model', node: 'daily_revenue', column: 'total_revenue_cents', severity: 'error', runScopePhase: 'delta_and_final', evaluationMode: 'violations', thresholds: [], description: 'Revenue is never negative.', latest: { outcome: 'pass', violations: 0 }, history: {}, errorOnFailure: true, sql: 'SELECT revenue_date, total_revenue_cents FROM {relation} WHERE NOT (total_revenue_cents >= 0)', evidenceColumns: ['revenue_date', 'total_revenue_cents'] },
-	{ id: 'chk-dr-unique', name: 'unique(revenue_date)', definition: 'unique', kind: 'audit', attachment: 'model', node: 'daily_revenue', column: 'revenue_date', severity: 'error', runScopePhase: 'final', evaluationMode: 'violations', thresholds: [], description: null, latest: { outcome: 'pass', violations: 0 }, history: {}, sql: 'SELECT revenue_date, count(*) AS n FROM {relation} GROUP BY 1 HAVING count(*) > 1' },
-	{ id: 'chk-hoa-rows', name: 'row_count(activity_hour)', definition: 'row_count', kind: 'audit', attachment: 'model', node: 'hourly_order_activity', column: null, severity: 'warn', runScopePhase: 'delta_and_final', evaluationMode: 'measurement', thresholds: [{ level: 'warn', operator: 'below', value: 500 }, { level: 'error', operator: 'below', value: 100 }], description: 'Each batch should hold a normal hour of orders.', latest: { outcome: 'warn', measured: 412 }, history: { measuredBase: 640, warnEvery: 6 }, sql: 'SELECT count(*) AS measured_value FROM {relation} WHERE activity_hour >= :batch_start AND activity_hour < :batch_end' },
-	{ id: 'chk-hac-hour', name: 'expression_is_true(activity_hour IS NOT NULL)', definition: 'expression_is_true', kind: 'audit', attachment: 'model', node: 'hourly_activity_ctx', column: 'activity_hour', severity: 'error', runScopePhase: 'delta_and_final', evaluationMode: 'violations', thresholds: [], description: null, latest: { outcome: 'pass', violations: 0 }, history: { failEvery: 23 }, sql: 'SELECT * FROM {relation} WHERE NOT (activity_hour IS NOT NULL)' },
-	{ id: 'chk-cs-not-null', name: 'not_null(status)', definition: 'not_null', kind: 'audit', attachment: 'model', node: 'customer_status', column: 'status', severity: 'error', runScopePhase: 'final', evaluationMode: 'violations', thresholds: [], description: null, latest: { outcome: 'pass', violations: 0 }, history: {}, sql: 'SELECT customer_id FROM {relation} WHERE status IS NULL' },
-	{ id: 'chk-rp-values', name: 'accepted_values(payment_method)', definition: 'accepted_values', kind: 'audit', attachment: 'source', node: 'raw__payments', column: 'payment_method', severity: 'warn', runScopePhase: 'final', evaluationMode: 'violations', thresholds: [], description: null, latest: { outcome: 'pass', violations: 0 }, history: { warnEvery: 11 }, sql: "SELECT payment_method, count(*) AS n FROM {relation} WHERE payment_method NOT IN ('card', 'cash', 'voucher') GROUP BY 1", evidenceColumns: ['payment_method', 'n'] },
-	{ id: 'chk-cc-unique', name: 'unique(code)', definition: 'unique', kind: 'audit', attachment: 'seed', node: 'country_codes', column: 'code', severity: 'error', runScopePhase: 'final', evaluationMode: 'violations', thresholds: [], description: null, latest: { outcome: 'pass', violations: 0 }, history: {}, sql: 'SELECT code, count(*) AS n FROM {relation} GROUP BY 1 HAVING count(*) > 1' },
-	{ id: 'chk-end-reconcile', name: 'revenue_reconciles', definition: null, kind: 'sql_test', attachment: 'end', node: null, column: null, severity: 'error', runScopePhase: 'final', evaluationMode: 'measurement', thresholds: [{ level: 'warn', operator: 'above', value: 0.05 }, { level: 'error', operator: 'above', value: 0.1 }], description: 'Mart revenue matches successful payments within 0.1%.', latest: { outcome: 'pass', measured: 0.02 }, history: { measuredBase: 0.03, warnEvery: 8 }, sql: `SELECT 100 * abs(m.total - p.total) / nullif(p.total, 0) AS measured_value
+	{ id: 'chk-fo-not-null', name: 'not_null(order_id)', definition: 'not_null', attachment: 'model', node: 'fact_orders', column: 'order_id', severity: 'error', runScopePhase: 'delta_and_final', evaluationMode: 'violations', thresholds: [], description: null, latest: { outcome: 'pass', violations: 0 }, history: {}, sql: 'SELECT order_id FROM {relation} WHERE order_id IS NULL' },
+	{ id: 'chk-fo-unique', name: 'unique(order_id)', definition: 'unique', attachment: 'model', node: 'fact_orders', column: 'order_id', severity: 'error', runScopePhase: 'delta_and_final', evaluationMode: 'violations', thresholds: [], description: null, latest: { outcome: 'fail', violations: 3 }, history: { failEvery: 17 }, ignoredIn: 'run-2b70', sql: 'SELECT order_id, count(*) AS n FROM {relation} GROUP BY order_id HAVING count(*) > 1', evidenceColumns: ['order_id', 'n'] },
+	{ id: 'chk-fo-rel', name: 'relationships(customer_id → dim_customers)', definition: 'relationships', attachment: 'model', node: 'fact_orders', column: 'customer_id', severity: 'warn', runScopePhase: 'final', evaluationMode: 'violations', thresholds: [], description: 'Every order belongs to a known customer.', latest: { outcome: 'pass', violations: 0 }, history: { warnEvery: 9 }, sql: 'SELECT f.customer_id FROM {relation} f LEFT JOIN "WAFFLE_SHOP"."MARTS"."DIM_CUSTOMERS" d USING (customer_id) WHERE d.customer_id IS NULL', evidenceColumns: ['customer_id'] },
+	{ id: 'chk-sc-not-null', name: 'not_null(customer_id)', definition: 'not_null', attachment: 'model', node: 'stg_customers', column: 'customer_id', severity: 'error', runScopePhase: 'final', evaluationMode: 'violations', thresholds: [], description: null, latest: { outcome: 'pass', violations: 0 }, history: {}, sql: 'SELECT customer_id FROM {relation} WHERE customer_id IS NULL' },
+	{ id: 'chk-sp-not-null', name: 'not_null(payment_id)', definition: 'not_null', attachment: 'model', node: 'stg_payments', column: 'payment_id', severity: 'warn', runScopePhase: 'final', evaluationMode: 'violations', thresholds: [], description: null, latest: { outcome: 'warn', violations: 2 }, history: { warnEvery: 3 }, sql: 'SELECT order_id, payment_method, amount_cents FROM {relation} WHERE payment_id IS NULL', evidenceColumns: ['order_id', 'payment_method', 'amount_cents'] },
+	{ id: 'chk-so-values', name: 'accepted_values(order_status)', definition: 'accepted_values', attachment: 'model', node: 'stg_orders', column: 'order_status', severity: 'error', runScopePhase: 'final', evaluationMode: 'violations', thresholds: [], description: null, latest: { outcome: 'pass', violations: 0 }, history: {}, sql: "SELECT order_status, count(*) AS n FROM {relation} WHERE order_status NOT IN ('completed', 'pending', 'cancelled') GROUP BY 1" },
+	{ id: 'chk-dc-unique', name: 'unique(customer_id)', definition: 'unique', attachment: 'model', node: 'dim_customers', column: 'customer_id', severity: 'error', runScopePhase: 'delta_and_final', evaluationMode: 'violations', thresholds: [], description: null, latest: { outcome: 'fail', violations: 1 }, history: {}, ignoredIn: 'run-2b70', sql: 'SELECT customer_id, count(*) AS n FROM {relation} GROUP BY customer_id HAVING count(*) > 1' },
+	{ id: 'chk-dr-positive', name: 'expression_is_true(total_revenue_cents >= 0)', definition: 'expression_is_true', attachment: 'model', node: 'daily_revenue', column: 'total_revenue_cents', severity: 'error', runScopePhase: 'delta_and_final', evaluationMode: 'violations', thresholds: [], description: 'Revenue is never negative.', latest: { outcome: 'pass', violations: 0 }, history: {}, errorOnFailure: true, sql: 'SELECT revenue_date, total_revenue_cents FROM {relation} WHERE NOT (total_revenue_cents >= 0)', evidenceColumns: ['revenue_date', 'total_revenue_cents'] },
+	{ id: 'chk-dr-unique', name: 'unique(revenue_date)', definition: 'unique', attachment: 'model', node: 'daily_revenue', column: 'revenue_date', severity: 'error', runScopePhase: 'final', evaluationMode: 'violations', thresholds: [], description: null, latest: { outcome: 'pass', violations: 0 }, history: {}, sql: 'SELECT revenue_date, count(*) AS n FROM {relation} GROUP BY 1 HAVING count(*) > 1' },
+	{ id: 'chk-hoa-rows', name: 'row_count(activity_hour)', definition: 'row_count', attachment: 'model', node: 'hourly_order_activity', column: null, severity: 'warn', runScopePhase: 'delta_and_final', evaluationMode: 'measurement', thresholds: [{ level: 'warn', operator: 'below', value: 500 }, { level: 'error', operator: 'below', value: 100 }], description: 'Each batch should hold a normal hour of orders.', latest: { outcome: 'warn', measured: 412 }, history: { measuredBase: 640, warnEvery: 6 }, sql: 'SELECT count(*) AS measured_value FROM {relation} WHERE activity_hour >= :batch_start AND activity_hour < :batch_end' },
+	{ id: 'chk-hac-hour', name: 'expression_is_true(activity_hour IS NOT NULL)', definition: 'expression_is_true', attachment: 'model', node: 'hourly_activity_ctx', column: 'activity_hour', severity: 'error', runScopePhase: 'delta_and_final', evaluationMode: 'violations', thresholds: [], description: null, latest: { outcome: 'pass', violations: 0 }, history: { failEvery: 23 }, sql: 'SELECT * FROM {relation} WHERE NOT (activity_hour IS NOT NULL)' },
+	{ id: 'chk-cs-not-null', name: 'not_null(status)', definition: 'not_null', attachment: 'model', node: 'customer_status', column: 'status', severity: 'error', runScopePhase: 'final', evaluationMode: 'violations', thresholds: [], description: null, latest: { outcome: 'pass', violations: 0 }, history: {}, sql: 'SELECT customer_id FROM {relation} WHERE status IS NULL' },
+	{ id: 'chk-rp-values', name: 'accepted_values(payment_method)', definition: 'accepted_values', attachment: 'source', node: 'raw__payments', column: 'payment_method', severity: 'warn', runScopePhase: 'final', evaluationMode: 'violations', thresholds: [], description: null, latest: { outcome: 'pass', violations: 0 }, history: { warnEvery: 11 }, sql: "SELECT payment_method, count(*) AS n FROM {relation} WHERE payment_method NOT IN ('card', 'cash', 'voucher') GROUP BY 1", evidenceColumns: ['payment_method', 'n'] },
+	{ id: 'chk-cc-unique', name: 'unique(code)', definition: 'unique', attachment: 'seed', node: 'country_codes', column: 'code', severity: 'error', runScopePhase: 'final', evaluationMode: 'violations', thresholds: [], description: null, latest: { outcome: 'pass', violations: 0 }, history: {}, sql: 'SELECT code, count(*) AS n FROM {relation} GROUP BY 1 HAVING count(*) > 1' },
+	{ id: 'chk-end-reconcile', name: 'revenue_reconciles', definition: null, attachment: 'end', node: null, column: null, severity: 'error', runScopePhase: 'final', evaluationMode: 'measurement', thresholds: [{ level: 'warn', operator: 'above', value: 0.05 }, { level: 'error', operator: 'above', value: 0.1 }], description: 'Mart revenue matches successful payments within 0.1%.', latest: { outcome: 'pass', measured: 0.02 }, history: { measuredBase: 0.03, warnEvery: 8 }, sql: `SELECT 100 * abs(m.total - p.total) / nullif(p.total, 0) AS measured_value
 FROM (SELECT sum(total_revenue_cents) AS total FROM "WAFFLE_SHOP"."MARTS"."DAILY_REVENUE") m,
      (SELECT sum(amount_cents) AS total FROM "WAFFLE_SHOP"."STAGING"."STG_PAYMENTS" WHERE status = 'success') p` },
 	// The run-page failure mock-up's singular audit: it reads two models never built in prod.
-	{ id: 'chk-end-orders-payments', name: SEED_AUDIT_CHECK, definition: null, kind: 'audit', attachment: 'end', node: null, column: null, severity: 'error', runScopePhase: 'final', evaluationMode: 'violations', thresholds: [], description: 'Every order has a payment of the same amount.', latest: { outcome: 'error', violations: 0 }, history: {}, sql: ORDERS_MATCH_PAYMENTS_SQL }
+	{ id: 'chk-end-orders-payments', name: SEED_AUDIT_CHECK, definition: null, attachment: 'end', node: null, column: null, severity: 'error', runScopePhase: 'final', evaluationMode: 'violations', thresholds: [], description: 'Every order has a payment of the same amount.', latest: { outcome: 'error', violations: 0 }, history: {}, sql: ORDERS_MATCH_PAYMENTS_SQL }
 ];
 
 // ---- snapshot change feed (one entry per deploy) ----
@@ -464,9 +460,7 @@ export type DeploySpec = {
 	gitDirty: boolean;
 	gitAuthor: string;
 	minutesAgo: number;
-	publishedBy: Principal;
 	nodes: NodeChange[];
-	orchestration: Omit<OrchestrationChange, 'triggerId'>[];
 	roles: RoleChange[];
 	environment: EnvironmentChange | null;
 };
@@ -489,12 +483,10 @@ export const DEPLOYS: DeploySpec[] = [
 		gitDirty: false,
 		gitAuthor: ALEX.displayName,
 		minutesAgo: 6,
-		publishedBy: CI_ACCOUNT,
 		nodes: [
 			node('fact_orders', 'changed', 'SQL changed: refunded payments now net out of order revenue', { columns: [{ name: 'net_revenue', op: 'changed', detail: 'expression changed' }] }),
 			node('customer_status', 'changed', 'SQL changed: lapsed customers now need 120 days without an order', { columns: [{ name: 'status', op: 'changed', detail: 'expression changed' }] })
 		],
-		orchestration: [],
 		roles: [],
 		environment: null
 	},
@@ -504,16 +496,14 @@ export const DEPLOYS: DeploySpec[] = [
 		gitDirty: false,
 		gitAuthor: ALEX.displayName,
 		minutesAgo: 190,
-		publishedBy: CI_ACCOUNT,
 		nodes: [
 			node('dim_customers', 'changed', 'Column added', { columns: [{ name: 'lifetime_value', op: 'added', detail: 'decimal(18,2)' }] }),
 			node('revenue_report', 'changed', 'SQL changed', { columns: [{ name: 'avg_order_value', op: 'added', detail: 'decimal(18,2)' }] }),
 			node('activity_report', 'changed', 'Compiled SQL changed: macro pct now rounds to one decimal place', { compiledOnly: true })
 		],
-		orchestration: [{ kind: 'trigger', key: 'revenue_refresh', op: 'changed', detail: 'Cron moved from 06:00 to 05:30' }],
 		roles: [
-			{ role: 'finance_operator', op: 'changed', detail: 'Adds run.rewrite_history and widens view.evidence to tag:finance; drops run.adhoc', coverage: { before: 3, after: 3 } },
-			{ role: 'reporting_operator', op: 'changed', detail: 'Adds trigger.toggle on group:reporting', coverage: { before: 2, after: 2 } }
+			{ role: 'finance_operator', op: 'changed' },
+			{ role: 'reporting_operator', op: 'changed' }
 		],
 		environment: null
 	},
@@ -523,12 +513,10 @@ export const DEPLOYS: DeploySpec[] = [
 		gitDirty: false,
 		gitAuthor: SAM.displayName,
 		minutesAgo: 2 * DAY + 20,
-		publishedBy: CI_ACCOUNT,
 		nodes: [
 			node('hourly_activity_ctx', 'renamed', 'Renamed from activity_hourly', { formerKey: 'activity_hourly' }),
 			node('fact_orders', 'changed', 'SQL changed: is_first_order now uses the customer’s first order', { columns: [{ name: 'is_first_order', op: 'changed', detail: 'expression changed' }] })
 		],
-		orchestration: [{ kind: 'sensor', key: 'on_fact_orders_rebuilt', op: 'added', detail: 'Node sensor: requests activity_microbatch when fact_orders is rebuilt' }],
 		roles: [],
 		environment: { before: 'env-3f1c9a', after: 'env-8b2d47', detail: 'Dependencies changed: uv.lock updated 2 packages' }
 	},
@@ -538,16 +526,11 @@ export const DEPLOYS: DeploySpec[] = [
 		gitDirty: false,
 		gitAuthor: JORDAN.displayName,
 		minutesAgo: 5 * DAY + 130,
-		publishedBy: DEMO_USER,
 		nodes: [
 			node('daily_activity_rollup', 'added', 'New incremental microbatch model'),
 			node('customer_status', 'changed', 'Config changed: materialization table → incremental · merge')
 		],
-		orchestration: [
-			{ kind: 'job', key: 'activity_microbatch', op: 'changed', detail: 'Settings: --max-microbatches 4 → 8' },
-			{ kind: 'job_group', key: 'nightly_all', op: 'changed', detail: 'Member added: reporting_exports' }
-		],
-		roles: [{ role: 'reporting_operator', op: 'added', detail: 'Operates the reporting group', coverage: { before: 0, after: 2 } }],
+		roles: [{ role: 'reporting_operator', op: 'added' }],
 		environment: null
 	},
 	{
@@ -556,7 +539,6 @@ export const DEPLOYS: DeploySpec[] = [
 		gitDirty: false,
 		gitAuthor: RILEY.displayName,
 		minutesAgo: 9 * DAY + 15,
-		publishedBy: CI_ACCOUNT,
 		nodes: [
 			node('daily_revenue', 'renamed', 'Renamed from revenue_by_day', {
 				formerKey: 'revenue_by_day',
@@ -567,7 +549,6 @@ export const DEPLOYS: DeploySpec[] = [
 			}),
 			node('weekly_orders', 'removed', 'Model removed')
 		],
-		orchestration: [],
 		roles: [],
 		environment: { before: 'env-1a7e02', after: 'env-3f1c9a', detail: 'sqb 0.184.2 → 0.185.0' }
 	}

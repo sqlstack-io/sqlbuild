@@ -15,17 +15,13 @@ const assignment = (id: string, role: string, locationId: string | null): RoleAs
 	role,
 	scope: { locationId },
 	source: 'manual',
-	ssoGroup: null,
-	definedIn: null,
-	assignedBy: null,
-	assignedAt: null,
-	stale: false
+	ssoGroup: null
 });
 
 describe('toRoleDefinition', () => {
 	it('describes built-in roles itself and keeps a custom role published description', () => {
 		const viewer = toRoleDefinition({ key: 'viewer', builtin: true, grants: [{ nodes: [], permissions: ['view'], matched: {} }], holders: 0 });
-		expect(viewer).toMatchObject({ source: 'built_in', extends: null, recentlyMatched: null });
+		expect(viewer).toMatchObject({ source: 'built_in' });
 		expect(viewer.description).toContain('Sees');
 		expect(toRoleDefinition(support)).toMatchObject({ source: 'project', description: 'Answer order questions', holders: 2 });
 	});
@@ -46,7 +42,7 @@ describe('roleDetailOf', () => {
 			'l1:development'
 		);
 		expect(detail.assignments.map((a) => a.id)).toEqual(['everywhere', 'location', 'target']);
-		expect(detail.selectors).toEqual([{ selector: 'tag:orders', nodes: ['customers', 'orders'], newSinceLastWeek: [] }]);
+		expect(detail.selectors).toEqual([{ selector: 'tag:orders', nodes: ['customers', 'orders'] }]);
 		expect(JSON.parse(detail.definition ?? '')).toEqual({ description: 'Answer order questions', grants: [{ nodes: ['tag:orders'], permissions: ['view', 'view.sql'] }] });
 	});
 

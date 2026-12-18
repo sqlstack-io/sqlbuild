@@ -19,7 +19,7 @@ use crate::credentials::tests::role_helpers::role_fixture;
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{Parameter, TransactionMode};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::store::tests::store_helpers::{analyze_fixture, close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 use crate::tls::main::client_builder::client_builder;
 
@@ -636,10 +636,8 @@ fn given_a_large_audit_log_when_listing_condition_acknowledgements_then_the_atte
                 }
                 commit(transaction).await.expect("commit audit page");
             }
-            let transaction = begin(store, TransactionMode::Write).await.expect("begin");
-            let (transaction, _) = query(transaction, "ANALYZE", vec![])
-                .await
-                .expect("statistics");
+            analyze_fixture(store, "sqb_security_audit").await;
+            let transaction = begin(store, TransactionMode::Read).await.expect("begin");
             let (transaction, plan) = query(
                 transaction,
                 &format!("{}{}", test_case.explain, listing_sql(&ATTENTION_EVENTS)),

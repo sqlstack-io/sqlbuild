@@ -65,7 +65,7 @@
 				<div class="item" class:past={v.generation !== current?.generation}>
 					<div class="line1">
 						<b>v{v.generation}</b>
-						{#if pub}<span class="faint" title={formatStamp(pub.publishedAt)}>published {formatAgo(pub.publishedAt, app.now)}{pub.publishedBy ? ` by ${pub.publishedBy.displayName}` : ''}</span>{/if}
+						{#if pub}<span class="faint" title={formatStamp(pub.publishedAt)}>published {formatAgo(pub.publishedAt, app.now)}</span>{/if}
 					</div>
 					{#each v.messages.slice(0, SHOWN) as message (message)}<div>Not used: {message}</div>{/each}
 					{#if v.messages.length > SHOWN}<div class="faint">and {v.messages.length - SHOWN} more</div>{/if}

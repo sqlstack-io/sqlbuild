@@ -161,3 +161,14 @@ class DownstreamBlockedKeysTestCase:
     downstream_deps: dict[str, tuple[str, ...]]
     selected_names: frozenset[str]
     expected_names: frozenset[str]
+
+
+@dataclass(frozen=True)
+class SettlePythonStepsTestCase:
+    description: str
+    step_grace_seconds: float
+    callback_seconds: float
+    ends_after_seconds: float
+    external_work: str | None
+    expected_abandoned: bool
+    expected_cancelled: tuple[tuple[str, str | None], ...]

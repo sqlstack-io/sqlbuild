@@ -1,6 +1,6 @@
 //! Plan, apply and load a SQLLoad project whose targets write through SQLBuild's sessions.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use sqlload::adapters::session::models::SessionConnection;
 use sqlload::committed_rows::types::CommittedRows;
@@ -19,10 +19,11 @@ use sqlload::table_done::types::TableDone;
 
 use crate::runs::_helpers::stack::on_load_stack;
 use crate::runs::_helpers::tables::{
-    load_messages, loaded_table, missing_tables, planned_tables, unloaded_tables,
+    load_messages, loaded_table, missing_tables, planned_tables, required_by_outcome,
+    unloaded_tables,
 };
 use crate::runs::models::{LoadedTable, ProjectRun};
-use crate::runs::types::TableHeard;
+use crate::runs::types::{TableHeard, TableTold};
 
 /// Each selected table's load of the project `text` with the `python` sources `host` runs, `committed` hearing the rows it has committed after each commit and `heard` each table's load as the report records it (as it finishes, or once the load ends for a table that never ran); nothing loads when the plan lacks a `required` table.
 pub fn run_project(
@@ -64,9 +65,20 @@ pub fn run_project(
             options: &options,
         };
         let load: Option<String> = project.sources.keys().next().cloned();
-        let table_done: Option<TableDone> = heard.clone().map(|heard| -> TableDone {
+        let required_by: Arc<HashMap<String, Vec<String>>> =
+            Arc::new(required_by_outcome(&plan, &required, warehouse));
+        let tell: Option<TableTold> = heard.map(|heard| {
+            let required_by = Arc::clone(&required_by);
+            Arc::new(move |table: &LoadedTable| {
+                heard(
+                    table,
+                    required_by.get(&table.table).map_or(&[][..], Vec::as_slice),
+                );
+            }) as TableTold
+        });
+        let table_done: Option<TableDone> = tell.clone().map(|tell| -> TableDone {
             let load: Option<String> = load.clone();
-            Arc::new(move |outcome: &TableOutcome| heard(&loaded_table(load.as_deref(), outcome)))
+            Arc::new(move |outcome: &TableOutcome| tell(&loaded_table(load.as_deref(), outcome)))
         });
         let mut tables: Vec<LoadedTable> =
             load_tables(&run, &plan, None, (committed.clone(), table_done))
@@ -75,8 +87,8 @@ pub fn run_project(
                 .map(|outcome| loaded_table(load.as_deref(), outcome))
                 .collect();
         let unloaded: Vec<LoadedTable> = unloaded_tables(&project, &plan, &tables);
-        if let Some(heard) = &heard {
-            unloaded.iter().for_each(|table| heard(table));
+        if let Some(tell) = &tell {
+            unloaded.iter().for_each(|table| tell(table));
         }
         tables.extend(unloaded);
         Ok(ProjectRun {
