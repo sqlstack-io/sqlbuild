@@ -731,8 +731,7 @@ export class MockOperate {
 				jobKey: triggerDef(t.triggerName)?.jobKey ?? t.triggerName,
 				scheduledFor: t.scheduledFor,
 				outcome: t.outcome as 'covered' | 'skipped',
-				coveredByRunId: t.coveredByRunId,
-				reason: t.reason
+				coveredByRunId: t.coveredByRunId
 			}));
 		const jobKeys = [...new Set([...JOB_DEFS.map((j) => j.key)])];
 		return this.#ctx.reply({ now: new Date(now).toISOString(), jobKeys, bars: bars.sort((a, b) => a.start.localeCompare(b.start)), markers, unreadable: [] });
@@ -1803,8 +1802,6 @@ export class MockOperate {
 			.map(({ run }) => ({ id: run.id, status: run.status, startedAt: run.startedAt, endedAt: run.endedAt }));
 		const isSchedule = def.kind === 'cron_schedule' || def.kind === 'calendar_schedule';
 		const next = isSchedule && rt.state === 'running' ? (this.#upcoming(def.name, Date.now() + 40 * 1440 * MIN, 1)[0] ?? null) : null;
-		const calendarLow = def.kind === 'calendar_schedule' && this.#fx.calendar.storedUntil - Date.now() < 7 * 1440 * MIN;
-		const overdueMin = next != null && next < Date.now() ? Math.floor((Date.now() - next) / MIN) : null;
 		return {
 			id,
 			name: def.name,
@@ -1824,14 +1821,7 @@ export class MockOperate {
 			lastRun: own[0] ?? null,
 			recentRuns: own,
 			sourceFile: def.sourceFile,
-			definitionChanged: !!def.definitionChanged,
-			warning: calendarLow
-				? `The calendar only has dates until ${new Date(this.#fx.calendar.storedUntil).toISOString().slice(0, 10)}, less than 7 days ahead`
-				: overdueMin != null
-					? `Should have started a run at ${new Date(next!).toISOString().slice(11, 16)} UTC; ${overdueMin} min late`
-					: def.definitionChanged
-						? 'Its code changed since it last checked'
-						: null
+			definitionChanged: !!def.definitionChanged
 		};
 	}
 
@@ -1861,9 +1851,7 @@ export class MockOperate {
 			calendar:
 				def.kind === 'calendar_schedule'
 					? {
-							horizon: '30d',
 							storedUntil: new Date(this.#fx.calendar.storedUntil).toISOString(),
-							lastRefreshedAt: new Date(this.#fx.calendar.lastRefreshedAt).toISOString(),
 							lowHorizonWarningBelow: '7d',
 							low: this.#fx.calendar.storedUntil - Date.now() < 7 * 1440 * MIN
 						}

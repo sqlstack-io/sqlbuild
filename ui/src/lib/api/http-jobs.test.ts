@@ -252,7 +252,7 @@ describe('schedule due times', () => {
 
 	it('reports the last stored calendar time, the next refresh, and whether it is running out of dates', () => {
 		const at = (now: string) => triggerDetailOf(toTrigger(calendar, [], null), calendar, [], [], null, Date.parse(now)).calendar;
-		expect(at('2026-11-08T12:00:00Z')).toMatchObject({ storedUntil: '2026-11-10T09:00:00.000Z', nextRefreshAt: '2026-11-08T00:00:00Z', horizon: null, low: false });
+		expect(at('2026-11-08T12:00:00Z')).toMatchObject({ storedUntil: '2026-11-10T09:00:00.000Z', nextRefreshAt: '2026-11-08T00:00:00Z', low: false });
 		// The last date is 23 hours away: under the server's one-day warning.
 		expect(at('2026-11-09T10:00:00Z')).toMatchObject({ low: true, lowHorizonWarningBelow: '1 day of dates' });
 		// The server warns only about running calendars.

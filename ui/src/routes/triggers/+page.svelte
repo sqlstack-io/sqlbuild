@@ -8,7 +8,6 @@
 	import CalendarIcon from '@lucide/svelte/icons/calendar-days';
 	import RadioIcon from '@lucide/svelte/icons/radio';
 	import CodeIcon from '@lucide/svelte/icons/code';
-	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import PinIcon from '@lucide/svelte/icons/pin';
 	import type { Trigger, TriggerKind, TriggerState } from '$lib/api';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
@@ -210,7 +209,6 @@
 								<a href={to(`/triggers/${t.id}`)}><BreakableName text={t.name} /></a>
 								<div class="cell-desc">{t.cadence}</div>
 							</div>
-							{#if t.warning}<span class="warn-icon" title={t.warning}><TriangleAlertIcon size={14} /></span>{/if}
 						</div>
 					</td>
 					<td>
@@ -229,7 +227,7 @@
 						</span>
 					</td>
 					<td class="muted" title={t.state === 'running' && t.nextDueAt ? formatStamp(t.nextDueAt) : undefined}>{nextDue(t)}</td>
-					<td class="muted" title={t.lastTick ? `${tickOutcomeHelp[t.lastTick.outcome]}${t.lastTick.reason ? `\n${t.lastTick.reason}` : ''}` : undefined}>
+					<td class="muted" title={t.lastTick ? tickOutcomeHelp[t.lastTick.outcome] : undefined}>
 						{#if t.lastTick}
 							<StatusLabel muted tone={tickOutcomeTone[t.lastTick.outcome]} label={tickOutcomeText[t.lastTick.outcome]} />
 							<div class="cell-desc">{formatAgo(t.lastTick.scheduledFor, app.now)}{#if t.lastTick.coveredByRunId}{' · into run '}<a class="link code" href={to(`/runs/${t.lastTick.coveredByRunId}`)}>{shortRunId(t.lastTick.coveredByRunId)}</a>{/if}</div>
@@ -283,9 +281,6 @@
 		display: block;
 		width: fit-content;
 		max-width: 100%;
-	}
-	.warn-icon {
-		color: var(--sb-warning);
 	}
 	.bulk {
 		margin-left: 8px;

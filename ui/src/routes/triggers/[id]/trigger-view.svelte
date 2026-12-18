@@ -117,8 +117,8 @@
 	{/if}
 
 	{#if t}
-		{#if t.warning || full?.calendar?.low}
-			<div class="warning"><TriangleAlertIcon size={14} /> {t.warning}</div>
+		{#if full?.calendar?.low}
+			<div class="warning"><TriangleAlertIcon size={14} /> {full.calendar.storedUntil ? `The calendar only has dates until ${formatStamp(full.calendar.storedUntil)}` : 'The calendar has no dates left'}; the location works out more at its next refresh</div>
 		{/if}
 		<div class="split flex min-h-0 flex-1">
 			<PageBody padding="18px 24px">
@@ -177,9 +177,7 @@
 				{#if full?.calendar}
 					<h3 title="Calendar horizon">Calendar</h3>
 					<dl>
-						{#if full.calendar.horizon}<div><dt title="How far ahead times are computed">Horizon</dt><dd>{full.calendar.horizon}</dd></div>{/if}
 						<div><dt>Known until</dt><dd class:warn={full.calendar.low}>{#if full.calendar.storedUntil}{formatStamp(full.calendar.storedUntil)} <span class="faint">{Date.parse(full.calendar.storedUntil) > app.now ? formatIn(full.calendar.storedUntil, app.now) : formatAgo(full.calendar.storedUntil, app.now)}</span>{:else}—{/if}</dd></div>
-						{#if full.calendar.lastRefreshedAt}<div><dt>Last updated</dt><dd>{formatAgo(full.calendar.lastRefreshedAt, app.now)}</dd></div>{/if}
 						{#if full.calendar.nextRefreshAt}<div><dt>Next update</dt><dd title={formatStamp(full.calendar.nextRefreshAt)}>{Date.parse(full.calendar.nextRefreshAt) > app.now ? formatIn(full.calendar.nextRefreshAt, app.now) : `due ${formatAgo(full.calendar.nextRefreshAt, app.now)}`}</dd></div>{/if}
 						{#if full.calendar.lowHorizonWarningBelow}<div><dt>Warn below</dt><dd>{full.calendar.lowHorizonWarningBelow}</dd></div>{/if}
 					</dl>

@@ -285,8 +285,9 @@ export class MockBuild {
 			attention.push({ kind: 'queue_blocked', runId: entry.run.id, jobKey: entry.run.jobKey, queuedAt: entry.run.queuedAt, waits: entry.waits });
 		}
 		const triggers = await this.#ctx.operate.listTriggers(scope);
-		for (const t of triggers.filter((t) => t.kind === 'calendar_schedule' && t.warning)) {
-			attention.push({ kind: 'calendar_low', triggerId: t.id, triggerName: t.name, detail: t.warning! });
+		for (const t of triggers.filter((t) => t.kind === 'calendar_schedule')) {
+			const calendar = (await this.#ctx.operate.getTrigger(scope, t.id))?.calendar;
+			if (calendar?.low) attention.push({ kind: 'calendar_low', triggerId: t.id, triggerName: t.name, detail: calendar.storedUntil ? `The calendar only has dates until ${calendar.storedUntil.slice(0, 10)}` : 'The calendar has no dates left' });
 		}
 
 		const latest = runs.find((r) => r.endedAt);

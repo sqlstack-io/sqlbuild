@@ -855,7 +855,6 @@ export type TimelineTickMarker = {
 	scheduledFor: Iso;
 	outcome: 'covered' | 'skipped';
 	coveredByRunId: string | null;
-	reason: string | null;
 };
 
 export type Timeline = {
@@ -1446,7 +1445,6 @@ export type Tick = {
 	coveredByRunId: string | null;
 	/** The run a `skipped` tick yielded to, because the job's overlap is `skip`. */
 	activeRunId: string | null;
-	reason: string | null;
 	/** Evaluated after the grace period (scheduler down or behind). */
 	lateBySeconds: number;
 	/** Recorded during catch-up after downtime. */
@@ -1485,8 +1483,6 @@ export type Trigger = {
 	sourceFile: string | null;
 	/** Code changed since the last evaluation (sensors). */
 	definitionChanged: boolean;
-	/** The watchdog's warning, e.g. an overdue tick or a low calendar horizon. */
-	warning: string | null;
 };
 
 export type TriggerStateEventKind = 'enabled' | 'paused' | 'reset_to_default' | 'cursor_set' | 'cursor_reset' | 'event_skipped';
@@ -1580,11 +1576,8 @@ export type TriggerDetail = Trigger & {
 	upcoming: Iso[] | null;
 	/** Calendar schedules: times are computed ahead and stored up to `storedUntil`. */
 	calendar: {
-		/** Null where the server doesn't report it. */
-		horizon: string | null;
 		/** The last stored time; null when none is stored. */
 		storedUntil: Iso | null;
-		lastRefreshedAt: Iso | null;
 		/** When the location next works out the calendar; absent where the server doesn't report it. */
 		nextRefreshAt?: Iso | null;
 		lowHorizonWarningBelow: string | null;

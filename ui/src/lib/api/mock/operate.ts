@@ -872,7 +872,7 @@ export type OperateFixtures = {
 	runRequests: Record<string, SensorRunRequest[]>;
 	stateHistory: Record<string, TriggerStateEvent[]>;
 	cursors: Record<string, { cursor: string | null; updatedAt: number | null }>;
-	calendar: { storedUntil: number; lastRefreshedAt: number; times: number[] };
+	calendar: { storedUntil: number; times: number[] };
 };
 
 export function createOperateFixtures(now: number): OperateFixtures {
@@ -1161,7 +1161,6 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			runId: null,
 			coveredByRunId: null,
 			activeRunId: null,
-			reason: null,
 			lateBySeconds: 0,
 			catchUp: false,
 			missed: null,
@@ -1223,16 +1222,16 @@ export function createOperateFixtures(now: number): OperateFixtures {
 				continue;
 			}
 			if (t.name === 'activity_microbatch' && i === 0) {
-				tick(t.name, due, 'covered', { coveredByRunId: 'run-5f31', reason: 'A run of this job was already waiting' });
+				tick(t.name, due, 'covered', { coveredByRunId: 'run-5f31' });
 				continue;
 			}
 			const active = t.jobKey === 'core_build' && i === 3 ? records.findLast((r) => r.run.jobKey === 'core_build' && !r.run.parentRunId) : undefined;
 			if (active) {
-				tick(t.name, due, 'skipped', { activeRunId: active.run.id, reason: 'A run of core_build was still active (overlap = skip)' });
+				tick(t.name, due, 'skipped', { activeRunId: active.run.id });
 				continue;
 			}
 			if (t.name === 'nightly_all' && i === 4) {
-				tick(t.name, due, 'failed', { reason: 'The code location was unavailable, so no run started for this time' });
+				tick(t.name, due, 'failed');
 				continue;
 			}
 			const id = genId(rand);
@@ -1415,7 +1414,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		runRequests,
 		stateHistory,
 		cursors,
-		calendar: { storedUntil: lastBiz + 5 * 1440 * MIN + 12 * 60 * MIN, lastRefreshedAt: ago(25 * 60), times: calendarTimes.filter((t) => t <= lastBiz + 5.5 * 1440 * MIN) }
+		calendar: { storedUntil: lastBiz + 5 * 1440 * MIN + 12 * 60 * MIN, times: calendarTimes.filter((t) => t <= lastBiz + 5.5 * 1440 * MIN) }
 	};
 }
 
