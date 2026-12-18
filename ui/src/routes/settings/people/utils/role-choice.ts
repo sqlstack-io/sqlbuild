@@ -29,7 +29,7 @@ export function roleChoice(
     return { kind: "mixed" };
   if (only.source !== "manual")
     return { kind: "locked", role: only.role, from: sourceChip(only) };
-  return isBuiltin(only.role) && !only.stale
+  return isBuiltin(only.role)
     ? { kind: "single", role: only.role, given: only }
     : { kind: "mixed" };
 }
@@ -60,7 +60,6 @@ export function isLastAdmin(
         (a) =>
           a.role === "admin" &&
           a.scope.locationId === null &&
-          !a.stale &&
           enabled.has(a.principal.name),
       )
       .map((a) => a.principal.name),

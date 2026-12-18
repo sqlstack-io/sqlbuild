@@ -95,6 +95,7 @@ _RUN_ID: str = "run-7"
             answers=(("pg_stat_activity", ((_ACTIVE, (102, "idle")), ((102, "idle"),))),),
             expected=RunStatementsCancellation(confirmed=True, cancelled=1),
             expected_sent=(
+                ("SET ROLE NONE", 1),
                 ("application_name = 'sqlbuild-run-7'", 2),
                 ("pg_cancel_backend(101)", 1),
                 ("pg_cancel_backend(102)", 0),

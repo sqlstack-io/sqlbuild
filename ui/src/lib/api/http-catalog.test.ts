@@ -234,11 +234,9 @@ describe('catalog node detail', () => {
 		expect(d.warehouse).toEqual({
 			relation: { database: null, schema: 'main', name: 'orders' },
 			objectType: 'table',
-			createdAt: null,
-			lastAlteredAt: null,
 			rows: 12,
 			bytes: null,
-			columns: [{ name: 'order_id', declaredType: null, actualType: 'INTEGER', state: null }],
+			columns: [{ name: 'order_id', actualType: 'INTEGER' }],
 			stats: [
 				{ at: '2026-11-07T01:00:00Z', rows: 10, bytes: 4096 },
 				{ at: '2026-11-07T03:00:00Z', rows: 12, bytes: null }

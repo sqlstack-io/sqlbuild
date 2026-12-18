@@ -7,7 +7,7 @@
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 
-	// The latest audit entries by one account, with denials linking to the checker.
+	// The latest audit entries by one account.
 	let { actor, limit = 8 }: { actor: string; limit?: number } = $props();
 
 	const entries = createResource((client) => (app.can('audit.view') ? client.listAuditEntries({ actor, limit }) : Promise.resolve([] as AuditEntry[])));

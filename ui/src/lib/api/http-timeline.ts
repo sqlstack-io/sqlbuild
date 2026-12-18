@@ -52,8 +52,7 @@ export function timelineOf(reads: TimelineReads, locationId: string, window: { s
 				jobKey: job,
 				scheduledFor: tick.scheduled_for,
 				outcome: 'covered',
-				coveredByRunId: tick.covered_by_run_id ?? null,
-				reason: null
+				coveredByRunId: tick.covered_by_run_id ?? null
 			}
 		];
 	});

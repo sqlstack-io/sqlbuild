@@ -24,7 +24,6 @@
 	const d = createAccessDirectory();
 	const account = $derived(d.accounts.data?.find((a) => a.name === name && a.kind === 'user') ?? null);
 	const canSee = $derived(app.can('user.manage') || app.can('role.assign'));
-
 	function changed() {
 		d.refresh();
 	}
@@ -69,7 +68,6 @@
 								<p class="muted" title="Seeing roles requires “Give roles and approve role changes”"><LockIcon size={12} class="inline" /> No access (role.assign)</p>
 							{/if}
 						</Panel>
-
 					</div>
 
 					<div class="min-w-0">
@@ -77,7 +75,6 @@
 							<KeyValues
 								rows={[
 									{ label: 'Signs in with', value: account.source ? accountSourceLabel[account.source] : '—' },
-									{ label: 'Email', value: account.email ?? '—' },
 									{ label: 'SSO groups', value: account.ssoGroups.join(', ') || '—' },
 									{ label: 'Last active', value: account.lastSeenAt ? formatAgo(account.lastSeenAt, app.now) : 'Never', title: formatStamp(account.lastSeenAt) },
 									{ label: 'Signed in on', value: account.activeSessions === 0 ? 'No devices' : account.activeSessions === 1 ? '1 device' : `${account.activeSessions} devices` },

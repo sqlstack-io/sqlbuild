@@ -276,7 +276,7 @@ export class MockApiClient implements ApiClient {
 	}
 
 	async listPublications(scope: Scope, query: { limit: number }): Promise<Publication[]> {
-		return (await this.listSnapshotChanges(scope, query)).map(({ generation, publishedAt, publishedBy }) => ({ generation, publishedAt, publishedBy }));
+		return (await this.listSnapshotChanges(scope, query)).map(({ generation, publishedAt }) => ({ generation, publishedAt }));
 	}
 
 	// ---- end BUILD ----

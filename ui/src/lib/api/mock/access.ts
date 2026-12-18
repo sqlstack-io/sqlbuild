@@ -1,5 +1,5 @@
 // Mock authorizer: resolves assignments → roles → grants → scopes the way the
-// server does, so role assignments can check what the giver holds. Pure functions over the
+// server does, so the admin pages can check grants. Pure functions over the
 // mock platform data.
 
 import type {
@@ -14,17 +14,11 @@ import type {
 	RoleGrant,
 	SelectorMatch
 } from '../types';
-import { CAPABILITIES } from '../types';
-import { ROLE_CAPABILITIES, SHOP_LOCATIONS } from './fixtures';
+import { SHOP_LOCATIONS } from './fixtures';
 import { jobDef, jobNodes } from './operate';
 import { resolveSelection } from './operate-graph';
 
 export const ADMIN_ONLY: readonly Capability[] = ['location.manage', 'user.manage', 'role.assign', 'audit.view'];
-
-/** Nodes that started matching a selector in the last 7 days (mock history). */
-const RECENTLY_MATCHED: Record<string, string[]> = {
-	'tag:finance': ['revenue_report']
-};
 
 export type AccessData = {
 	roles: RoleDefinition[];
@@ -59,18 +53,13 @@ export function roleAvailableAt(role: RoleDefinition, locationId: string): boole
 	return role.source !== 'project' || SHOP_LOCATIONS.includes(locationId);
 }
 
-export function baseGrantsOf(role: RoleDefinition): RoleGrant[] {
-	return role.extends ? [{ nodes: ['*'], permissions: [...ROLE_CAPABILITIES[role.extends]] }] : [];
-}
-
 function resolvedGrants(role: RoleDefinition, extra: RoleGrant[] = []): ResolvedGrant[] {
 	const out: ResolvedGrant[] = [];
 	const builtIn = role.source === 'built_in';
-	for (const g of baseGrantsOf(role)) out.push({ selector: null, permissions: g.permissions, via: 'base', baseRole: role.extends });
 	for (const g of [...role.grants, ...extra]) {
 		const permissions = builtIn ? g.permissions : g.permissions.filter((p) => !ADMIN_ONLY.includes(p));
 		for (const selector of g.nodes) {
-			out.push({ selector: selector === '*' ? null : selector, permissions, via: builtIn ? 'base' : 'addition', baseRole: builtIn ? (role.name as BuiltInRole) : role.extends });
+			out.push({ selector: selector === '*' ? null : selector, permissions, via: builtIn ? 'base' : 'addition', baseRole: builtIn ? (role.name as BuiltInRole) : null });
 		}
 	}
 	return out;
@@ -89,11 +78,6 @@ function covers(selector: string | null, subject: string | null): boolean {
 
 function appliesAt(a: RoleAssignment, locationId: string): boolean {
 	return a.scope.locationId === null || a.scope.locationId === locationId;
-}
-
-function locationName(data: AccessData, locationId: string | null): string {
-	if (locationId === null) return 'every location';
-	return data.locations.find((l) => l.id === locationId)?.name ?? locationId;
 }
 
 function label(action: Capability): string {
@@ -135,7 +119,7 @@ function roleOf(data: AccessData, name: string): RoleDefinition | undefined {
 function chains(data: AccessData, query: AccessQuery, extra?: { role: string; grants: RoleGrant[] }): AccessGrantPath[] {
 	const out: AccessGrantPath[] = [];
 	for (const a of data.assignments) {
-		if (a.principal.name !== query.principal || a.stale || !appliesAt(a, query.locationId)) continue;
+		if (a.principal.name !== query.principal || !appliesAt(a, query.locationId)) continue;
 		const role = roleOf(data, a.role);
 		if (!role || !roleAvailableAt(role, query.locationId)) continue;
 		const grants = resolvedGrants(role, extra?.role === role.name ? extra.grants : []);
@@ -145,7 +129,6 @@ function chains(data: AccessData, query: AccessQuery, extra?: { role: string; gr
 				assignmentId: a.id,
 				assignmentSource: a.source,
 				ssoGroup: a.ssoGroup,
-				definedIn: a.definedIn,
 				scope: a.scope,
 				role: role.name,
 				via: hit.via,
@@ -162,17 +145,12 @@ export function allows(data: AccessData, query: AccessQuery): boolean {
 	return !!account && !account.disabled && chains(data, query).length > 0;
 }
 
+
 export function selectorMatches(role: RoleDefinition): SelectorMatch[] {
 	const selectors = [...new Set(role.grants.flatMap((g) => g.nodes).filter((n) => n !== '*'))];
 	return selectors.map((selector) => {
-		const nodes = selectorNodes(selector);
-		const recent = selector.split(',').flatMap((part) => RECENTLY_MATCHED[part.trim()] ?? []);
-		return { selector, nodes, newSinceLastWeek: nodes.filter((n) => recent.includes(n)) };
+		return { selector, nodes: selectorNodes(selector) };
 	});
-}
-
-export function recentlyMatchedCount(role: RoleDefinition): number {
-	return new Set(selectorMatches(role).flatMap((m) => m.newSinceLastWeek)).size;
 }
 
 /** The role as written in its policy file or the server config. */
@@ -181,20 +159,10 @@ export function definitionText(role: RoleDefinition, grants: RoleGrant[] = role.
 		return [`# Built in; not defined in a file.`, `# ${role.name}: ${role.description}`, `permissions = [${grants.flatMap((g) => g.permissions).map((p) => `"${p}"`).join(', ')}]`].join('\n');
 	}
 	const lines = [`[roles.${role.name}]`, `description = "${role.description}"`];
-	if (role.extends) lines.push(`extends = "${role.extends}"`);
 	lines.push('grants = [');
 	for (const g of grants) lines.push(`  { nodes = [${g.nodes.map((n) => `"${n}"`).join(', ')}], permissions = [${g.permissions.map((p) => `"${p}"`).join(', ')}] },`);
 	lines.push(']');
 	return lines.join('\n');
-}
-
-const RANK: Record<BuiltInRole, number> = { viewer: 0, operator: 1, developer: 2, admin: 3 };
-
-/** For "highest role": built-in rank, with custom roles just above their base. */
-export function roleRank(role: RoleDefinition | undefined): number {
-	if (!role) return -1;
-	if (role.source === 'built_in') return RANK[role.name as BuiltInRole] ?? 0;
-	return (role.extends ? RANK[role.extends] : 0) + 0.5;
 }
 
 /** Which of the role's actions (with selectors) the account doesn't hold in the scope. */

@@ -187,11 +187,7 @@ export function toNodeRuns(wire: Wire['NodeRunRecord'][]): NodeRunEntry[] {
 	});
 }
 
-/**
- * The node's relation as last synced, with its sampled row counts. The sync records neither
- * declared types nor creation times, so columns are not compared and those times stay null.
- * Null until a sync has observed the relation.
- */
+/** The node's relation as last synced, with its sampled row counts; null until a sync has observed the relation. */
 export function warehouseOf(node: CatalogNode, status: Wire['NodeStatus'] | null, statistics: Wire['WarehouseStatisticsRecord'][]): WarehouseObject | null {
 	if (!node.relation || status?.physical.status !== 'observed') return null;
 	const { observed_at, record } = status.physical.observation;
@@ -200,11 +196,9 @@ export function warehouseOf(node: CatalogNode, status: Wire['NodeStatus'] | null
 	return {
 		relation: node.relation,
 		objectType: record.relation_type.toLowerCase().replace(/^base table$/, 'table'),
-		createdAt: null,
-		lastAlteredAt: null,
 		rows: newest?.row_count ?? null,
 		bytes: newest?.byte_count ?? null,
-		columns: record.columns.map((c) => ({ name: c.name, declaredType: null, actualType: c.data_type, state: null })),
+		columns: record.columns.map((c) => ({ name: c.name, actualType: c.data_type })),
 		stats,
 		syncedAt: observed_at
 	};

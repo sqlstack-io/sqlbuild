@@ -333,7 +333,6 @@
 		<dl>
 			<div><dt>Due</dt><dd>{clock(m.atMs)}</dd></div>
 			{#if m.coveredByRunId}<div><dt>Merged into</dt><dd class="mono">run {m.coveredByRunId.replace(/^run-/, '')} (already waiting)</dd></div>{/if}
-			{#if m.reason && m.outcome !== 'covered'}<div><dt>Why</dt><dd>{m.reason}</dd></div>{/if}
 		</dl>
 	</div>
 {/if}

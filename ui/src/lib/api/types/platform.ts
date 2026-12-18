@@ -40,33 +40,8 @@ export type SchedulerStatus = {
 	instances: SchedulerInstance[];
 };
 
-export type HeartbeatStatus = {
-	intervalSeconds: number;
-	lastEmittedAt: Iso | null;
-};
-
-export type SinkKind = 'webhook' | 'kafka';
-/** The server-side platform-event sink. Server config; read-only in the UI. */
-export type SinkStatus = {
-	kind: SinkKind;
-	/** Where the destination comes from, never the value, e.g. `env: SQB_EVENT_SINK_URL`. */
-	destinationSource: string;
-	/** Platform event kinds forwarded; empty means all. */
-	eventKinds: PlatformEvent['kind'][];
-	lastDeliveredAt: Iso | null;
-	lastAttemptAt: Iso | null;
-	/** Events recorded but not yet delivered (the sink's cursor lag). */
-	pendingEvents: number;
-	consecutiveFailures: number;
-	lastError: string | null;
-};
-
 export type PlatformHealth = {
 	scheduler: SchedulerStatus;
-	/** Null when the server doesn't report its heartbeat. */
-	heartbeat: HeartbeatStatus | null;
-	/** Null when no server-side sink is configured; absent when the server doesn't report forwarding. */
-	sink?: SinkStatus | null;
 };
 
 export type PlatformEventLink =
@@ -75,30 +50,8 @@ export type PlatformEventLink =
 	| { kind: 'run'; id: string; locationId: string }
 	| { kind: 'location'; id: string };
 
-/**
- * How a sensor that consumes platform events handled one event: `consumed`
- * once an evaluation advanced its cursor past it, `failed` while the latest
- * evaluation covering it failed, `pending` until an evaluation reaches it.
- */
-export type PlatformEventReactionOutcome = 'consumed' | 'failed' | 'pending';
-
-export type PlatformEventReaction = {
-	triggerId: string;
-	triggerName: string;
-	locationId: string;
-	outcome: PlatformEventReactionOutcome;
-	/** The evaluation that consumed the event, or the latest one that tried. */
-	evaluationId: string | null;
-	/** Evaluations that covered the event, including failed attempts. */
-	attempts: number;
-	at: Iso | null;
-};
-
 export type PlatformEventRecord = PlatformEvent & {
-	resolvedAt: Iso | null;
 	links: PlatformEventLink[];
-	/** Sensors whose `platform_event` condition matches this event's kind. */
-	reactions: PlatformEventReaction[];
 	/** Typed payload fields of the event kind, rendered as key/value pairs. */
 	payload: Record<string, string>;
 };
@@ -116,8 +69,6 @@ export type PlatformEventQuery = {
 // ---- locations ----
 
 export type TestOutcome = 'ok' | 'failed';
-
-export type BrokenDeployPolicy = 'fallback' | 'queue';
 
 export type FailedDeploy = {
 	gitRevision: string;
@@ -142,10 +93,6 @@ export type ConnectionTest = {
 
 export type LocationInstance = {
 	id: string;
-	/** Null when the server doesn't report what the process runs or when it started. */
-	imageId: string | null;
-	gitRevision: string | null;
-	startedAt: Iso | null;
 	lastSeenAt: Iso;
 	/** `stale` once heartbeats stop; `gone` after deregistering. */
 	state: 'live' | 'stale' | 'gone';
@@ -155,10 +102,6 @@ export type LocationDetail = {
 	id: string;
 	name: string;
 	health: LocationHealth;
-	/** Null when the server doesn't report it. */
-	createdAt: Iso | null;
-	/** Null when the server doesn't report it. */
-	brokenDeployPolicy: BrokenDeployPolicy | null;
 	/** The latest deploy that never published; null when the latest deploy is current. */
 	failedDeploy: FailedDeploy | null;
 	lastLoadError: string | null;
@@ -167,8 +110,6 @@ export type LocationDetail = {
 	snapshot: Snapshot | null;
 	/** Image the current snapshot was published from; runs start from it. Null for local processes; absent when the server doesn't report it. */
 	imageId?: string | null;
-	/** Null when the server doesn't name it. */
-	warehouseConnection: string | null;
 	/** The newest publication's effective warehouses and where each came from; empty without session warehouses. */
 	warehouses: EffectiveWarehouse[];
 	/** The target's warehouse names and the warehouse each means, such as `large` for `LARGE_WH`; empty without session warehouses. */
@@ -208,8 +149,6 @@ export type PoolCapWarning = { jobKey: string; kind: 'job' | 'job_group'; pool: 
 export type LocationSummary = Pick<LocationDetail, 'id' | 'name' | 'failedDeploy' | 'target' | 'snapshot' | 'connectionTest' | 'verdict'> & {
 	/** Null when the server can't report it to this person. */
 	health: LocationHealth | null;
-	/** Null when the server doesn't report the policy. */
-	brokenDeployPolicy: BrokenDeployPolicy | null;
 	/** Unresolved platform events of this location. */
 	activeProblems: number;
 	liveInstances: number;
@@ -425,7 +364,6 @@ export type AccountSource = 'oidc' | 'trusted_proxy' | 'password';
 
 export type Account = Principal & {
 	kind: 'user';
-	email: string | null;
 	/** Null when the server can't tell, such as a person with no password who hasn't used SSO. */
 	source: AccountSource | null;
 	ssoGroups: string[];
@@ -496,30 +434,20 @@ export type RoleSource = 'built_in' | 'server_config' | 'project';
 export type RoleDefinition = {
 	name: string;
 	source: RoleSource;
-	/** Where the role is defined, `path:line`; null for built-in roles. */
-	definedIn: string | null;
 	description: string;
-	/** The built-in role a custom role starts from (flat: no deeper inheritance). Null for built-in roles. */
-	extends: BuiltInRole | null;
-	/** Built-in roles: their actions on every node. Custom roles: the additions on top of the base role. */
+	/** Built-in roles: their actions on every node. Custom roles: their published grants. */
 	grants: RoleGrant[];
 	/** People holding the role somewhere. */
 	holders: number;
-	/** Nodes the role's selectors started matching in the last 7 days; null when unknown. */
-	recentlyMatched: number | null;
 };
 
 /** What one selector of a role matches in the current snapshot. */
 export type SelectorMatch = {
 	selector: string;
 	nodes: string[];
-	/** Nodes matched now that weren't 7 days ago. */
-	newSinceLastWeek: string[];
 };
 
 export type RoleDetail = RoleDefinition & {
-	/** The base role's actions on every node; empty for built-in roles. */
-	baseGrants: RoleGrant[];
 	selectors: SelectorMatch[];
 	assignments: RoleAssignment[];
 	/** The role's definition as published, read-only; null for built-in roles. */
@@ -544,12 +472,6 @@ export type RoleAssignment = {
 	source: AssignmentSource;
 	/** For SSO-derived assignments: the mapped group. */
 	ssoGroup: string | null;
-	/** For policy and built-in assignments: where they are set, `path:line`. */
-	definedIn: string | null;
-	assignedBy: Principal | null;
-	assignedAt: Iso | null;
-	/** The role no longer exists in code; the assignment shows but grants nothing. */
-	stale: boolean;
 };
 
 /** You can only give roles you hold in that scope. */
@@ -586,7 +508,7 @@ export type AuditQuery = {
 	limit?: number;
 };
 
-// ---- access ----
+// ---- access (the mock's authorizer) ----
 
 export type AccessQuery = {
 	principal: string;
@@ -601,10 +523,9 @@ export type AccessGrantPath = {
 	assignmentId: string;
 	assignmentSource: AssignmentSource;
 	ssoGroup: string | null;
-	definedIn: string | null;
 	scope: AssignmentScope;
 	role: string;
-	/** `base`: from the built-in role the role extends (or is); `addition`: one of the role's additions. */
+	/** `base`: from a built-in role; `addition`: one of a custom role's grants. */
 	via: 'base' | 'addition';
 	baseRole: BuiltInRole | null;
 	/** The grant's selector; null when it covers every node. */

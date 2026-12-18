@@ -1,7 +1,6 @@
 <script lang="ts">
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
-	import { to } from '$lib/paths';
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
