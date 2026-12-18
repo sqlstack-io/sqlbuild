@@ -17,16 +17,25 @@ pub(crate) async fn record_start(
     (run_id, claim_id): (Uuid, Uuid),
     event_id: Uuid,
 ) -> Result<bool, ControlError> {
-    let transaction = loop {
-        match start_transaction(store, run_id).await {
+    loop {
+        match try_start(store, (run_id, claim_id), event_id).await {
             Err(ControlError::Database(sqlx_core::Error::Database(error)))
-                if error.code().as_deref() == Some("55P03") =>
+                if matches!(error.code().as_deref(), Some("55P03" | "40P01")) =>
             {
                 tokio::time::sleep(Duration::from_millis(250)).await;
             }
-            result => break result?,
+            result => return result,
         }
-    };
+    }
+}
+
+/// A deadlock can abort the write after the initial locks. Replay the same event in a fresh transaction within the caller's deadline.
+async fn try_start(
+    store: &ControlStore,
+    (run_id, claim_id): (Uuid, Uuid),
+    event_id: Uuid,
+) -> Result<bool, ControlError> {
+    let transaction = start_transaction(store, run_id).await?;
     let request = RunChangeRequest {
         run_id,
         claim_id: Some(claim_id),
