@@ -190,6 +190,8 @@ def test_given_published_orders_when_cli_reads_sql_then_only_live_scoped_authori
                 column: sql["compiled_sql"].encode()[start:end].decode()
                 for column, (start, end) in sql["expression_ranges"].items()
             },
+            sql["python_source"],
+            sql["path"],
         ) == (
             {
                 "snapshot_id",
@@ -201,8 +203,9 @@ def test_given_published_orders_when_cli_reads_sql_then_only_live_scoped_authori
                 "expression_ranges",
             },
             {"amount": "23 AS amount", "description": "'" + "orders " * 400 + "' AS description"},
+            None,
+            "sql/models/orders.sql",
         )
-        assert (sql["python_source"], sql["path"]) == (None, "sql/models/orders.sql")
         assert (
             sql["snapshot_id"]
             == current_snapshot(worker.api, "development")["record"]["snapshot_id"]
