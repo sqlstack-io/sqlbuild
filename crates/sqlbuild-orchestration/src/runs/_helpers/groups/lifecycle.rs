@@ -298,7 +298,8 @@ async fn group_node_rows(
         .collect();
     let placeholders = placeholders.join(", ");
     let (transaction, rows) = query(transaction, &format!(
-        "SELECT n.*, r.rerun_of_run_id AS previous_attempt, COALESCE(r.parent_run_id, r.run_id) AS group_run_id \
+        "SELECT n.run_id, n.node_key, n.status, n.rows_affected, n.table_rows, n.no_change_reason, n.error_code, n.skipped_because_of, \
+         n.warning_count, r.rerun_of_run_id AS previous_attempt, COALESCE(r.parent_run_id, r.run_id) AS group_run_id \
          FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
          WHERE (r.parent_run_id IN ({placeholders}) OR r.run_id IN ({placeholders})) AND n.kind='node' ORDER BY r.run_id, n.node_key"),
         parent_ids.iter().copied().map(Parameter::Id).collect()).await?;

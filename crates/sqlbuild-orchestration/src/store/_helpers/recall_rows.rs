@@ -72,10 +72,17 @@ pub(crate) async fn write_events(
     if stored.is_empty() {
         return Ok((transaction, BTreeMap::new()));
     }
+    // Recall promotes many optional fields. A column absent or NULL throughout the
+    // batch already defaults to NULL, so neither store needs to extract it per row.
+    let populated: HashSet<&str> = stored
+        .iter()
+        .flat_map(|row| &row.values)
+        .filter_map(|(name, value)| (!matches!(value, RecallValue::Null)).then_some(*name))
+        .collect();
     let columns: Vec<(&str, ColumnType)> = table_columns(Table::Events)
         .into_iter()
         .filter(|column| column.name != INGESTED_AT_COLUMN)
-        .filter(|column| held_by_any(&stored, column.name))
+        .filter(|column| populated.contains(column.name))
         .map(|column| (column.name, column.column_type))
         .collect();
     let elements: Vec<Value> = stored
