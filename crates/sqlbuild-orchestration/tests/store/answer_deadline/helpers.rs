@@ -28,6 +28,9 @@ pub(crate) async fn silenceable_store() -> Option<(TestStore, ControlStore, Sile
     let fixture = open_test_store(Backend::Postgres).await?;
     migrate_store(&fixture.store).await.expect("migrate");
     let proxy = silencing_proxy(&fixture.store).await;
-    let silenceable = ControlStore::Postgres(proxy.pool.clone());
+    let silenceable = ControlStore::Postgres(crate::store::models::PostgresStore {
+        pool: proxy.pool.clone(),
+        resolve: crate::changes::main::resolve_changes::resolve_changes,
+    });
     Some((fixture, silenceable, proxy))
 }

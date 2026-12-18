@@ -5,13 +5,14 @@ use uuid::Uuid;
 
 use crate::authorization::_helpers::administrator_changes::apply_change;
 use crate::authorization::main::decisions::deny_authorization::deny;
+use crate::changes::models::Change;
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{
     AdministratorChange, AuditContext, BuiltinRole, RoleAssignmentRequest, RoleKey,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::{commit::commit, query::query};
-use crate::store::models::{Change, ControlTransaction, Parameter};
+use crate::store::models::{ControlTransaction, Parameter};
 
 pub(crate) async fn assign_role_in(
     transaction: ControlTransaction,

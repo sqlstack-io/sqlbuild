@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::changes::models::Change;
 use crate::declarations::main::publish_definitions::publish_definitions;
 use crate::declarations::main::snapshot_definitions::snapshot_definitions;
 use crate::snapshots::_helpers::preparation::prepare_snapshot;
@@ -15,7 +16,7 @@ use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::query::query;
-use crate::store::models::{Change, ControlStore, ControlTransaction, Parameter, TransactionMode};
+use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
 pub(crate) async fn publish_snapshot_with_defaults(
     store: &ControlStore,

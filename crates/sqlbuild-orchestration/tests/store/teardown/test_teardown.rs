@@ -26,7 +26,9 @@ fn given_a_session_still_connected_when_the_test_store_closes_then_its_database_
             let Some(fixture) = open_test_store(Backend::Postgres).await else {
                 return;
             };
-            let ControlStore::Postgres(pool) = &fixture.store else {
+            let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) =
+                &fixture.store
+            else {
                 unreachable!("a PostgreSQL fixture holds a PostgreSQL store");
             };
             let mut listeners = Vec::new();

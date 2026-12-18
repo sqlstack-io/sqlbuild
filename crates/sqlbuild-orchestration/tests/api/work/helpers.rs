@@ -3,7 +3,7 @@
 use crate::store::models::ControlStore;
 
 pub(crate) async fn execute(store: &ControlStore, sql: &str) {
-    let ControlStore::Postgres(pool) = store else {
+    let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = store else {
         let ControlStore::Sqlite(path) = store else {
             unreachable!("SQLite store")
         };

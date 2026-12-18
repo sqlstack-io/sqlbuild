@@ -6,10 +6,11 @@ use uuid::Uuid;
 use crate::authorization::_helpers::service_accounts::{
     audit_change, begin_account_change, finish_change,
 };
+use crate::changes::models::Change;
 use crate::credentials::models::{AuditContext, ServiceAccountAuthority, ServiceAccountSummary};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
-use crate::store::models::{Change, ControlStore, Parameter};
+use crate::store::models::{ControlStore, Parameter};
 
 /// Stops `key_id` of `principal_id` now; a person needs `user.manage` everywhere.
 pub async fn revoke_service_key(

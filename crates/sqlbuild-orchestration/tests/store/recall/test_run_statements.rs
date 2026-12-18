@@ -251,7 +251,8 @@ fn given_a_page_read_under_way_when_the_same_page_is_asked_for_after_a_commit_th
                 return;
             };
             let store = fixture.store.clone();
-            let ControlStore::Postgres(pool) = &store else {
+            let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = &store
+            else {
                 return;
             };
             migrate_store(&store).await.expect("migrate");

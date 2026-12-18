@@ -11,7 +11,9 @@ use crate::store::tests::store_test_types::TestStore;
 
 /// A role that can log in to `fixture`'s PostgreSQL database with password `first`, and the URL for it with any password; no URL when the server lets a wrong password in, so a rotation can't be seen.
 pub(super) async fn password_checked_role(fixture: &TestStore) -> (String, Option<reqwest::Url>) {
-    let ControlStore::Postgres(admin) = &fixture.store else {
+    let ControlStore::Postgres(crate::store::models::PostgresStore { pool: admin, .. }) =
+        &fixture.store
+    else {
         panic!("PostgreSQL fixture")
     };
     let role = format!("sqb_rotation_{}", Uuid::now_v7().simple());
@@ -37,7 +39,8 @@ pub(super) fn with_password(url: &reqwest::Url, password: &str) -> String {
 
 /// Run `statement` as the test database's owner.
 pub(super) async fn administer(store: &ControlStore, statement: &str) {
-    let ControlStore::Postgres(admin) = store else {
+    let ControlStore::Postgres(crate::store::models::PostgresStore { pool: admin, .. }) = store
+    else {
         panic!("PostgreSQL fixture")
     };
     sqlx_core::query::query(statement)

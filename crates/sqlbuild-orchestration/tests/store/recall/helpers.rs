@@ -328,7 +328,7 @@ pub(crate) async fn until_a_read_waits_on_a_lock(pool: &sqlx_postgres::PgPool) {
 
 /// Vacuums and analyzes Recall events as autovacuum would, so plans do not depend on whether it ran yet.
 pub(crate) async fn settle_recall_events(store: &ControlStore) {
-    let ControlStore::Postgres(pool) = store else {
+    let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = store else {
         return;
     };
     sqlx_core::query::query("VACUUM ANALYZE recall_events")

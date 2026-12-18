@@ -10,7 +10,8 @@ pub(super) async fn opened_pools(
     pools: Vec<fn(u32) -> ControlPool>,
 ) -> Option<(u32, Vec<Result<u32, String>>)> {
     let fixture = open_test_store(Backend::Postgres).await?;
-    let ControlStore::Postgres(pool) = &fixture.store else {
+    let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = &fixture.store
+    else {
         unreachable!("a PostgreSQL fixture")
     };
     let (most, reserved): (i32, i32) = sqlx_core::query_as::query_as(
@@ -33,7 +34,7 @@ pub(super) async fn opened_pools(
         stores.extend(opened);
     }
     for store in stores {
-        let ControlStore::Postgres(pool) = store else {
+        let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = store else {
             unreachable!("a PostgreSQL store")
         };
         pool.close().await;
@@ -44,7 +45,7 @@ pub(super) async fn opened_pools(
 
 /// The connections `store`'s pool may open.
 fn pool_size(store: &ControlStore) -> u32 {
-    let ControlStore::Postgres(pool) = store else {
+    let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = store else {
         unreachable!("a PostgreSQL store")
     };
     pool.options().get_max_connections()

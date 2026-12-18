@@ -28,7 +28,8 @@ fn given_statistics_cleanup_when_connection_resets_then_maintenance_and_http_sur
                 .expect("isolated store");
             let store = &fixture.store;
             migrate_store(store).await.expect("migrate");
-            let ControlStore::Postgres(pool) = store else {
+            let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = store
+            else {
                 panic!("PostgreSQL case")
             };
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(

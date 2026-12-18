@@ -3,13 +3,14 @@
 use sqlbuild_recall::records::models::OutputChunk;
 use uuid::Uuid;
 
+use crate::changes::models::Change;
 use crate::run_output::models::OutputPublication;
 use crate::runs::_helpers::lifecycle::output::{claim_envelope, output_rows};
 use crate::store::errors::ControlError;
 use crate::store::main::append_recall::append_recall;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
-use crate::store::models::{Change, ControlStore, TransactionMode};
+use crate::store::models::{ControlStore, TransactionMode};
 
 /// The active-claim check and the complete batch commit share a serialized write transaction.
 pub async fn publish_run_output(

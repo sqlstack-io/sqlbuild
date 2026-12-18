@@ -5,13 +5,14 @@ use serde_json::json;
 use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
+use crate::changes::models::Change;
 use crate::credentials::_helpers::scopes::{scope_is_active, scope_parameters};
 use crate::credentials::_helpers::secrets::new_bearer;
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{AuditContext, CredentialScope, IssuedToken, TokenIdentity};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
-use crate::store::models::{Change, ControlTransaction, Parameter};
+use crate::store::models::{ControlTransaction, Parameter};
 
 pub(crate) async fn issue(
     transaction: ControlTransaction,

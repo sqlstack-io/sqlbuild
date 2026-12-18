@@ -6,14 +6,13 @@ use std::sync::{Arc, Mutex};
 use rusqlite::OpenFlags;
 use rusqlite::config::DbConfig;
 
-use crate::store::_helpers::changes::sqlite_changes;
 use crate::store::_helpers::database::prefixed;
 use crate::store::constants::{SQLITE_BUSY_WAIT, WAL_SWITCH_PAUSE, WRITER_SAVEPOINT};
 use crate::store::errors::ControlError;
 use crate::store::models::{
-    ChangeMessage, Connection, ControlStore, SqliteSession, SqliteStore, TransactionMode,
-    WriterTurn,
+    Connection, ControlStore, SqliteSession, SqliteStore, TransactionMode, WriterTurn,
 };
+use crate::store::types::ResolveChanges;
 
 pub(crate) fn sqlite_path(url: &str) -> Result<PathBuf, ControlError> {
     let path = Path::new(url.strip_prefix("sqlite://").unwrap_or(url)).to_path_buf();
@@ -28,7 +27,10 @@ pub(crate) fn sqlite_path(url: &str) -> Result<PathBuf, ControlError> {
     Ok(path)
 }
 
-pub(crate) fn open_sqlite(path: PathBuf) -> Result<ControlStore, ControlError> {
+pub(crate) fn open_sqlite(
+    path: PathBuf,
+    resolve: ResolveChanges,
+) -> Result<ControlStore, ControlError> {
     if let Some(parent) = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -61,6 +63,7 @@ pub(crate) fn open_sqlite(path: PathBuf) -> Result<ControlStore, ControlError> {
     Ok(ControlStore::Sqlite(SqliteStore {
         path,
         _keeper: Arc::new(Mutex::new(connection)),
+        resolve,
     }))
 }
 
@@ -85,13 +88,7 @@ pub(crate) fn sqlite_session(
     path: &std::path::Path,
     mode: TransactionMode,
     turn: Option<WriterTurn>,
-) -> Result<
-    (
-        Connection,
-        Option<tokio::sync::broadcast::Sender<ChangeMessage>>,
-    ),
-    ControlError,
-> {
+) -> Result<Connection, ControlError> {
     let connection = rusqlite::Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_WRITE
@@ -110,15 +107,10 @@ pub(crate) fn sqlite_session(
         }
         TransactionMode::Read => "PRAGMA foreign_keys=ON; PRAGMA query_only=ON; BEGIN".into(),
     }))?;
-    let notifications = if mode != TransactionMode::Read {
-        Some(sqlite_changes(path)?)
-    } else {
-        None
-    };
     let session = SqliteSession {
         connection,
         hold: None,
         turn,
     };
-    Ok((Connection::Sqlite(session), notifications))
+    Ok(Connection::Sqlite(session))
 }

@@ -391,7 +391,8 @@ fn given_terminated_postgres_listeners_when_reconnecting_then_http_survives_and_
             let scope = (location_id, "development", token.bearer.as_str());
             let mut a = connect(&client, &first, scope).await;
             let mut b = connect(&client, &second, scope).await;
-            let ControlStore::Postgres(pool) = store else {
+            let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = store
+            else {
                 panic!("PostgreSQL fixture")
             };
             let terminated: Vec<bool> = sqlx_core::query_scalar::query_scalar(

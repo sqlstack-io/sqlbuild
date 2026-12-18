@@ -15,6 +15,7 @@ use crate::api::tests::test_types::{
     ChangedBuildTestCase, HeldTargetTestCase, NodeStatesTestCase, OlderChangedBuildTestCase,
     PushedStatesTestCase,
 };
+use crate::changes::models::{ChangeMessage, ChangeTopic};
 use crate::credentials::tests::role_helpers::role_fixture;
 use crate::node_states::_helpers::views::{current_view, refresh_view, target_cache, watch_target};
 use crate::node_states::main::report_changed_build::report_changed_build;
@@ -28,7 +29,6 @@ use crate::runs::models::JobRunRequest;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
 use crate::store::main::migrate_store::migrate_store;
-use crate::store::models::{ChangeMessage, ChangeTopic};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 use crate::tls::main::client_builder::client_builder;

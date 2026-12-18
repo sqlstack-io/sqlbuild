@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::authorization::_helpers::adder_scopes::{authorized, holds_all};
 use crate::authorization::_helpers::principal_names::principal_names;
+use crate::changes::models::Change;
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::main::identities::insert_principal::insert_principal;
 use crate::credentials::models::{
@@ -17,7 +18,7 @@ use crate::credentials::models::{
 };
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, decode_row::decode_row, query::query};
-use crate::store::models::{Change, ControlStore, ControlTransaction, Parameter, TransactionMode};
+use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 use crate::store::types::Row;
 
 /// The longest service account name; names are also audit actors and CLI arguments.

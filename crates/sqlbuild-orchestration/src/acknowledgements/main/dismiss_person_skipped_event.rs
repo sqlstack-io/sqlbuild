@@ -6,12 +6,13 @@ use uuid::Uuid;
 use crate::acknowledgements::constants::SKIP_DISMISSED;
 use crate::acknowledgements::models::SkippedEventDismissalRequest;
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
+use crate::changes::models::Change;
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::platform::main::health::recorded_skip::recorded_skip;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{Change, ControlStore, Parameter, TransactionMode};
+use crate::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// Whether the dismissal changed anything: a skip of this target, or a server-wide one, is dismissed once; a retry or a second dismissal applies nothing.
 pub async fn dismiss_person_skipped_event(

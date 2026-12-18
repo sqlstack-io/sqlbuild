@@ -6,10 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Utc};
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlbuild_recall::store::models::ConflictEvidence;
-use tokio::sync::broadcast;
 use uuid::Uuid;
 
 use crate::store::_helpers::postgres_pool::{dedicated_session, open_dedicated_session};
@@ -17,12 +15,13 @@ use crate::store::_helpers::recall_rows::append_events;
 use crate::store::_helpers::writer_hold::{record_abandoned_postgres, record_abandoned_sqlite};
 use crate::store::constants::JSON_STATEMENT_BYTES;
 use crate::store::errors::ControlError;
+use crate::store::types::{AfterCommit, ResolveChanges};
 
 /// An installation's control store. Workers and locations never receive this handle.
 #[derive(Clone, Debug)]
 pub enum ControlStore {
     Sqlite(SqliteStore),
-    Postgres(sqlx_postgres::PgPool),
+    Postgres(PostgresStore),
 }
 
 /// A scheduler step whose writes need the lease, and the run it changes when it changes one.
@@ -114,6 +113,23 @@ impl ControlPool {
 pub struct SqliteStore {
     pub(crate) path: PathBuf,
     pub(crate) _keeper: Arc<Mutex<rusqlite::Connection>>,
+    /// The host's resolution of each transaction's changes at commit.
+    pub(crate) resolve: ResolveChanges,
+}
+
+/// A PostgreSQL store's pool, and the host's resolution of each transaction's changes at commit.
+#[derive(Clone, Debug)]
+pub struct PostgresStore {
+    pub(crate) pool: sqlx_postgres::PgPool,
+    pub(crate) resolve: ResolveChanges,
+}
+
+impl std::ops::Deref for PostgresStore {
+    type Target = sqlx_postgres::PgPool;
+
+    fn deref(&self) -> &sqlx_postgres::PgPool {
+        &self.pool
+    }
 }
 
 impl std::ops::Deref for SqliteStore {
@@ -176,8 +192,7 @@ pub(crate) struct ControlTransaction {
     pub(crate) now: DateTime<Utc>,
     /// How it began: a read transaction never writes, and takes no turn on the writer gate.
     pub(crate) mode: TransactionMode,
-    pub(crate) changes: BTreeSet<Change>,
-    pub(crate) notifications: Option<broadcast::Sender<ChangeMessage>>,
+    pub(crate) changes: Changes,
     /// The longest writer hold it saw as it began: its own wait for the lock, or this process's current SQLite writer's turn.
     pub(crate) seen_hold: std::time::Duration,
 }
@@ -405,6 +420,14 @@ impl Connection {
 }
 
 impl ControlStore {
+    /// The host's resolution of this store's transactions' changes.
+    pub(crate) fn resolver(&self) -> ResolveChanges {
+        match self {
+            Self::Sqlite(sqlite) => sqlite.resolve,
+            Self::Postgres(postgres) => postgres.resolve,
+        }
+    }
+
     /// On PostgreSQL, this process's session for `purpose` outside the pool and the writer gate, its statements held to `limit`; a SQLite store has one writer, so it has none.
     pub(crate) fn dedicated_session(
         &self,
@@ -593,54 +616,26 @@ impl ControlTransaction {
     }
 }
 
-/// Transaction-local invalidations, not another durable lifecycle or event log.
+/// A change a transaction made, in the host's own encoding; the store keeps each once and hands them to the host's resolver at commit.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Change {
-    /// The run itself changed: queued, claimed, started, ended, cancelled, retried or acknowledged.
-    Run(Uuid),
-    /// Work inside the run moved on, such as a node finishing; run listings never hear of it.
-    RunProgress(Uuid),
-    Trigger(Uuid),
-    Snapshot(Uuid, String),
-    NodeStatus(Uuid, String),
-    /// A condition was acknowledged or withdrawn; the Overview reloads on the runs topic.
-    Attention(Uuid, String),
-    /// A location target checked in or reported health other than a warehouse sync, such as a load or connection check.
-    LocationHealth(Uuid, String),
-    /// A location target reported how its warehouse sync is going.
-    WarehouseSync(Uuid, String),
-    Credentials,
+pub(crate) struct ChangeKey(pub(crate) String);
+
+/// The changes a transaction made, each kept once.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Changes(pub(crate) BTreeSet<ChangeKey>);
+
+impl Changes {
+    /// Keep `change` for the commit; true when the transaction had not made it yet.
+    pub(crate) fn insert(&mut self, change: impl Into<ChangeKey>) -> bool {
+        self.0.insert(change.into())
+    }
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum ChangeTopic {
-    Runs,
-    Run(Uuid),
-    Ticks,
-    Snapshot,
-    NodeStatus,
-    /// Only people's feeds carry it, so the pages they watch reload; a location knows its own health.
-    LocationHealth,
-    /// Only people's feeds carry it, like `LocationHealth`.
-    WarehouseSync,
-}
-
-/// Fixed-size routing payloads fit PostgreSQL NOTIFY even with long target labels.
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum ChangeMessage {
-    Changed {
-        location_id: Uuid,
-        target_hash: String,
-        topic: ChangeTopic,
-    },
-    CredentialsChanged,
-    Resync,
-}
-
-#[derive(Debug, Deserialize)]
-pub(crate) struct ChangedScope {
-    pub(crate) location_id: Uuid,
-    pub(crate) target: String,
+/// What the host made of a transaction's changes: payloads PostgreSQL notifies listeners with inside the transaction, and what a SQLite commit delivers in this process once it succeeds.
+#[derive(Debug, Default)]
+pub(crate) struct ResolvedChanges {
+    pub(crate) notices: Vec<String>,
+    pub(crate) after_commit: Option<Box<dyn AfterCommit>>,
 }
 
 /// The type a NULL parameter binds as.

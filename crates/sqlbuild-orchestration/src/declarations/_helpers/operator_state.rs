@@ -2,6 +2,7 @@
 
 use serde_json::{Value, json};
 
+use crate::changes::models::Change;
 use crate::declarations::_helpers::trigger_state::trigger_timing;
 use crate::declarations::models::{
     EditableTriggerState, TriggerChange, TriggerChangeRequest, TriggerDeclaration, TriggerStatus,
@@ -13,7 +14,7 @@ use crate::sensors::main::skip_sensor_event::skip_sensor_event;
 use crate::sensors::models::{EventScope, SensorCursor, SensorDefinition};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
-use crate::store::models::{Change, ControlTransaction, Parameter};
+use crate::store::models::{ControlTransaction, Parameter};
 
 pub(crate) async fn apply_operator_change(
     transaction: ControlTransaction,

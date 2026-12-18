@@ -11,7 +11,7 @@ pub(crate) async fn second_store(store: &ControlStore) -> ControlStore {
 }
 
 pub(crate) fn store_url(store: &ControlStore) -> String {
-    let ControlStore::Postgres(pool) = store else {
+    let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = store else {
         let ControlStore::Sqlite(path) = store else {
             unreachable!()
         };

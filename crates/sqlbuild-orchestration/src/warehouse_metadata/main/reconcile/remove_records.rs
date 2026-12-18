@@ -2,9 +2,10 @@
 
 use uuid::Uuid;
 
+use crate::changes::models::Change;
 use crate::store::errors::ControlError;
 use crate::store::main::{commit::commit, query::query};
-use crate::store::models::{Change, ControlStore, Parameter};
+use crate::store::models::{ControlStore, Parameter};
 use crate::warehouse_metadata::_helpers::ingestion::begin_ingestion;
 use crate::warehouse_metadata::_helpers::mirror_pages::{namespace, reconciled_table};
 use crate::warehouse_metadata::constants::{RECORD_HASH_CHARS, RECORD_REMOVAL_CHUNK};

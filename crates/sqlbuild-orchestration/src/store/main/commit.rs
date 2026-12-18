@@ -1,16 +1,16 @@
 //! Commit facts and their projections together.
 
-use crate::store::_helpers::changes::resolve_changes;
 use crate::store::_helpers::database::prefixed;
 use crate::store::_helpers::postgres_pool::{answer_deadline, connection_lost, within};
 use crate::store::_helpers::writer_hold::record_long_hold;
 use crate::store::constants::LARGE_WAL_BYTES;
 use crate::store::errors::ControlError;
-use crate::store::models::{Connection, ControlTransaction};
+use crate::store::models::{Connection, ControlTransaction, TransactionMode};
 use crate::store_notes::main::note_session_cut_off::note_session_cut_off;
 
-pub(crate) async fn commit(transaction: ControlTransaction) -> Result<(), ControlError> {
-    let (transaction, messages) = resolve_changes(transaction).await?;
+pub(crate) async fn commit(mut transaction: ControlTransaction) -> Result<(), ControlError> {
+    let keys = std::mem::take(&mut transaction.changes.0);
+    let (transaction, resolved) = (transaction.store.resolver())(transaction, keys).await?;
     let mut transaction = record_long_hold(transaction).await?;
     let store = transaction.store.clone();
     let deadline = answer_deadline(transaction.mode);
@@ -21,25 +21,21 @@ pub(crate) async fn commit(transaction: ControlTransaction) -> Result<(), Contro
     {
         Connection::Sqlite(mut connection) => {
             connection.hold = None;
-            let notifications = transaction.notifications.take();
+            let writes = transaction.mode != TransactionMode::Read;
             tokio::task::spawn_blocking(move || {
                 connection.execute_batch("COMMIT")?;
-                if notifications.is_some() {
+                if writes {
                     drop(truncate_large_wal(&connection));
                 }
-                if let Some(sender) = notifications {
-                    for message in messages {
-                        let _ = sender.send(message);
-                    }
+                if let Some(delivery) = resolved.after_commit {
+                    delivery.deliver();
                 }
                 Ok::<_, rusqlite::Error>(())
             })
             .await??;
         }
         Connection::Postgres(mut session) => {
-            for message in messages {
-                let payload = serde_json::to_string(&message)
-                    .map_err(|error| ControlError::Invalid(error.to_string()))?;
+            for payload in resolved.notices {
                 let notified = within(
                     deadline,
                     sqlx_core::query::query(&prefixed(

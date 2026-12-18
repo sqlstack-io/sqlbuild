@@ -3,9 +3,10 @@
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::changes::models::Change;
 use crate::store::errors::ControlError;
 use crate::store::main::append_control_event::append_control_event;
-use crate::store::models::{Change, ControlEvent, ControlTransaction};
+use crate::store::models::{ControlEvent, ControlTransaction};
 
 /// An event that changes the run itself, such as its status; listings of runs reload on it.
 pub(crate) async fn append_run_event(

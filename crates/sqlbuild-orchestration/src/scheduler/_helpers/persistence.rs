@@ -1,12 +1,13 @@
 //! Deterministic tick insertion gates all run facts; retries cannot queue a second run.
 
+use crate::changes::models::Change;
 use crate::runs::main::requests::frozen_job_inputs::frozen_job_inputs;
 use crate::runs::main::requests::queue_run::queue_run;
 use crate::runs::models::{RunKind, RunOrigin, RunRequest};
 use crate::scheduler::models::{DueTrigger, SchedulerLease, TickDecision, TickPlan};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
-use crate::store::models::{Change, ControlTransaction, NullKind, Parameter};
+use crate::store::models::{ControlTransaction, NullKind, Parameter};
 
 pub(crate) async fn persist_ticks(
     transaction: ControlTransaction,

@@ -3,6 +3,7 @@
 use sqlbuild_recall::store::models::InsertOutcome;
 use uuid::Uuid;
 
+use crate::changes::models::Change;
 use crate::run_output::models::RecallBatch;
 use crate::runs::_helpers::lifecycle::output::claim_envelope;
 use crate::runs::_helpers::lifecycle::recall::{append_records, claim_record};
@@ -10,7 +11,7 @@ use crate::runs::constants::{RECALL_BATCH_ROWS, RECALL_INVOCATION_ID_BYTES};
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
-use crate::store::models::{Change, ControlStore, TransactionMode};
+use crate::store::models::{ControlStore, TransactionMode};
 
 pub async fn publish_run_recall(
     store: &ControlStore,

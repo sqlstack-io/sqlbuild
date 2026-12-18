@@ -16,5 +16,4 @@ pub(crate) mod query_records;
 pub mod read_recall_view;
 pub(crate) mod read_records;
 pub(crate) mod refresh_clock;
-pub(crate) mod subscribe_changes;
 pub(crate) mod write;

@@ -194,7 +194,7 @@ impl LeaseRowLock {
     async fn take(store: &ControlStore) -> Self {
         match store {
             ControlStore::Sqlite(_) => Self::Sqlite,
-            ControlStore::Postgres(pool) => {
+            ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) => {
                 let mut transaction = pool.begin().await.expect("row lock session");
                 sqlx_core::query::query(
                     "SELECT 1 FROM sqb_scheduler_lease WHERE name='scheduler' FOR UPDATE",

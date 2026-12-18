@@ -6,13 +6,14 @@ use serde_json::json;
 use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
+use crate::changes::models::Change;
 use crate::sensors::models::{
     SensorCursor, SensorDefinition, SensorEvaluationFact, SensorEvaluationOutcome,
     SensorEvaluationRequest, SensorEvent,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
-use crate::store::models::{Change, ControlTransaction, Parameter};
+use crate::store::models::{ControlTransaction, Parameter};
 
 /// Evaluations record the fingerprint of the definition they ran, so a later definition shows as changed; where it is written and what a resume does are not part of it.
 pub(crate) fn definition_fingerprint(

@@ -2,10 +2,11 @@
 
 use tokio::sync::broadcast;
 
-use crate::store::_helpers::changes::sqlite_changes;
+use crate::changes::_helpers::resolution::sqlite_changes;
+use crate::changes::models::ChangeMessage;
 use crate::store::errors::ControlError;
 use crate::store::main::listen_changes::listen_changes;
-use crate::store::models::{ChangeMessage, ControlStore};
+use crate::store::models::ControlStore;
 
 pub(crate) async fn subscribe_changes(
     store: &ControlStore,

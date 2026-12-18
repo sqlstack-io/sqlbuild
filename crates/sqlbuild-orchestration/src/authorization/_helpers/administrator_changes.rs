@@ -6,11 +6,12 @@ use uuid::Uuid;
 use crate::authorization::_helpers::administrators::{
     deny_change, grant_installation_admin, remaining_administrator,
 };
+use crate::changes::models::Change;
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{AdministratorChange, AuditContext};
 use crate::store::errors::ControlError;
 use crate::store::main::{commit::commit, query::query};
-use crate::store::models::{Change, ControlTransaction, Parameter};
+use crate::store::models::{ControlTransaction, Parameter};
 
 pub(crate) async fn apply_change(
     transaction: ControlTransaction,

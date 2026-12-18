@@ -3,11 +3,12 @@
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::changes::models::Change;
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::AuditContext;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
-use crate::store::models::{Change, ControlTransaction, Parameter};
+use crate::store::models::{ControlTransaction, Parameter};
 
 /// A missing session ID revokes all mechanisms; the caller audits its password/reset operation.
 pub(crate) async fn revoke_session(

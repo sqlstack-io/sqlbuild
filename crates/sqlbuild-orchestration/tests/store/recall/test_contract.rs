@@ -10,11 +10,13 @@ use std::time::Duration;
 use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
+use crate::changes::main::subscribe_changes::subscribe_changes;
+use crate::changes::models::{Change, ChangeMessage, ChangeTopic};
 use crate::store::main::{
     begin::begin, commit::commit, insert_bodies::insert_bodies, migrate_store::migrate_store,
-    query::query, subscribe_changes::subscribe_changes,
+    query::query,
 };
-use crate::store::models::{Change, ChangeMessage, ChangeTopic, Parameter, TransactionMode};
+use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store};
 use crate::store::tests::test_types::CommitCancellationTestCase;
 

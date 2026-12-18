@@ -6,7 +6,7 @@ use crate::scheduler::models::SchedulerLease;
 use crate::store::models::ControlStore;
 
 pub(crate) async fn expire_lease(store: &ControlStore) {
-    let ControlStore::Postgres(pool) = store else {
+    let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = store else {
         let ControlStore::Sqlite(path) = store else {
             unreachable!()
         };
@@ -32,7 +32,7 @@ pub(crate) async fn extend_lease_through_test(
     lease: SchedulerLease,
 ) -> SchedulerLease {
     let expires_at = Utc::now() + TimeDelta::days(1);
-    let ControlStore::Postgres(pool) = store else {
+    let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = store else {
         let ControlStore::Sqlite(path) = store else {
             unreachable!()
         };

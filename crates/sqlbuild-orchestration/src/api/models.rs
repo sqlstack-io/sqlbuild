@@ -915,7 +915,7 @@ pub struct AuthenticationDenial {
 
 #[derive(Clone, Debug)]
 pub(crate) struct ChangeFeed {
-    pub(crate) sender: tokio::sync::broadcast::Sender<crate::store::models::ChangeMessage>,
+    pub(crate) sender: tokio::sync::broadcast::Sender<crate::changes::models::ChangeMessage>,
     pub(crate) stopped: tokio::sync::watch::Receiver<bool>,
 }
 
@@ -942,7 +942,7 @@ pub(crate) struct ChangeStream {
     pub(crate) location_id: uuid::Uuid,
     pub(crate) target: String,
     pub(crate) target_hash: String,
-    pub(crate) receiver: tokio::sync::broadcast::Receiver<crate::store::models::ChangeMessage>,
+    pub(crate) receiver: tokio::sync::broadcast::Receiver<crate::changes::models::ChangeMessage>,
     pub(crate) updates:
         tokio::sync::broadcast::Receiver<crate::node_states::models::NodeStatusUpdate>,
     /// Keeps the target's node states refreshed while the stream is open.

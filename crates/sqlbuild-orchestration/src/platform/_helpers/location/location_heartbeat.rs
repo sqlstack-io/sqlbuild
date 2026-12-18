@@ -3,11 +3,12 @@
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::changes::models::Change;
 use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::models::LocationHealthReport;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
-use crate::store::models::{Change, ControlTransaction, Parameter};
+use crate::store::models::{ControlTransaction, Parameter};
 
 pub(crate) async fn location_heartbeat(
     transaction: ControlTransaction,

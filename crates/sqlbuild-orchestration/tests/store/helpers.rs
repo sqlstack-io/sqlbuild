@@ -155,7 +155,7 @@ pub(crate) async fn close_test_store(test_store: TestStore) {
 }
 
 pub(crate) async fn close_store(store: ControlStore) {
-    let ControlStore::Postgres(pool) = store else {
+    let ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) = store else {
         return;
     };
     pool.close().await;

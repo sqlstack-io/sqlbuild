@@ -433,7 +433,7 @@ impl OtherProcessLock {
                     .expect("take the lock");
                 Self::Sqlite(connection)
             }
-            ControlStore::Postgres(pool) => {
+            ControlStore::Postgres(crate::store::models::PostgresStore { pool, .. }) => {
                 let mut connection = pool.acquire().await.expect("connection");
                 sqlx_core::query::query(&format!("SELECT pg_advisory_lock({class}, {object})"))
                     .execute(&mut *connection)

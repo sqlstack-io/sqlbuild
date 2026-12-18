@@ -7,11 +7,10 @@ use std::sync::{Mutex, OnceLock};
 use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use tokio::sync::broadcast;
 
+use crate::changes::models::{Change, ChangeMessage, ChangeTopic, ChangedScope};
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
-use crate::store::models::{
-    Change, ChangeMessage, ChangeTopic, ChangedScope, ControlTransaction, Parameter,
-};
+use crate::store::models::{ChangeKey, ControlTransaction, Parameter};
 
 /// Weak entries do not keep deleted test databases or idle subscribers alive.
 pub(crate) fn sqlite_changes(
@@ -33,11 +32,15 @@ pub(crate) fn sqlite_changes(
     Ok(sender)
 }
 
-pub(crate) async fn resolve_changes(
+/// The messages `keys`, the changes `transaction` made, send to subscribers.
+pub(crate) async fn change_messages(
     mut transaction: ControlTransaction,
+    keys: BTreeSet<ChangeKey>,
 ) -> Result<(ControlTransaction, BTreeSet<ChangeMessage>), ControlError> {
     let mut messages: BTreeSet<ChangeMessage> = BTreeSet::new();
-    for change in std::mem::take(&mut transaction.changes) {
+    for key in keys {
+        let change: Change = serde_json::from_str(&key.0)
+            .map_err(|error| ControlError::Invalid(format!("recorded change: {error}")))?;
         if change == Change::Credentials {
             messages.insert(ChangeMessage::CredentialsChanged);
             continue;

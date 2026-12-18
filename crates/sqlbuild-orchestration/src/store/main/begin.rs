@@ -39,9 +39,7 @@ pub(crate) async fn begin(
                 let path = path.clone();
                 tokio::task::spawn_blocking(move || sqlite_session(&path, mode, writer)).await??
             }
-            ControlStore::Postgres(pool) => {
-                (postgres_session_after_rotation(pool, mode).await?, None)
-            }
+            ControlStore::Postgres(pool) => postgres_session_after_rotation(pool, mode).await?,
         })
     }
     .await;
@@ -49,7 +47,7 @@ pub(crate) async fn begin(
     if writes {
         note_writer_wait(waited);
     }
-    let (connection, notifications) = opened?;
+    let connection = opened?;
     let taken: Instant = Instant::now();
     let transaction = ControlTransaction {
         connection: Some(connection),
@@ -57,7 +55,6 @@ pub(crate) async fn begin(
         now: Utc::now(),
         mode,
         changes: Default::default(),
-        notifications,
         seen_hold: current_turn.max(waited),
     };
     let transaction = match mode {
