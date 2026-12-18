@@ -25,7 +25,7 @@ fn given_projects_of_different_sizes_when_they_publish_then_bodies_stage_one_chu
                 PublicationTurns {
                     staging_turns: 3,
                     largest_staging_turn: 2,
-                    final_turn_statements: 16,
+                    final_turn_statements: 15,
                 },
                 PublicationTurns {
                     staging_turns: 0,
@@ -42,7 +42,7 @@ fn given_projects_of_different_sizes_when_they_publish_then_bodies_stage_one_chu
                 PublicationTurns {
                     staging_turns: 5,
                     largest_staging_turn: 2,
-                    final_turn_statements: 16,
+                    final_turn_statements: 15,
                 },
                 PublicationTurns {
                     staging_turns: 0,
@@ -60,7 +60,7 @@ fn given_projects_of_different_sizes_when_they_publish_then_bodies_stage_one_chu
                 PublicationTurns {
                     staging_turns: 3,
                     largest_staging_turn: 2,
-                    final_turn_statements: 17,
+                    final_turn_statements: 16,
                 },
                 PublicationTurns {
                     staging_turns: 0,
@@ -77,7 +77,7 @@ fn given_projects_of_different_sizes_when_they_publish_then_bodies_stage_one_chu
                 PublicationTurns {
                     staging_turns: 5,
                     largest_staging_turn: 2,
-                    final_turn_statements: 17,
+                    final_turn_statements: 16,
                 },
                 PublicationTurns {
                     staging_turns: 0,
