@@ -1,12 +1,12 @@
-//! Reverse ordered execution or lineage edges without projecting Python graph maps.
+//! `downstream_edges`: dependency lists inverted into dependent lists.
 
-use crate::assembly::project::types::ObjectKey;
+use std::hash::Hash;
+
 use crate::graph::models::OrderedEdges;
 
-/// Inverted edges keyed in upstream order, each list sorted by `(resource type, name)`.
-pub fn downstream_edges(
-    upstream: &[(ObjectKey, Vec<ObjectKey>)],
-) -> Vec<(ObjectKey, Vec<ObjectKey>)> {
+/// Inverted edges keyed in upstream order, then dependencies not keyed upstream; each list sorted.
+#[must_use]
+pub fn downstream_edges<K: Eq + Hash + Clone + Ord>(upstream: &[(K, Vec<K>)]) -> Vec<(K, Vec<K>)> {
     let mut inverted = OrderedEdges::default();
     for (key, _) in upstream {
         let _ = inverted.list(key);
