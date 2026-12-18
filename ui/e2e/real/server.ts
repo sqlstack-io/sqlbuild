@@ -110,6 +110,12 @@ class DatabaseGate {
 		this.process = gate;
 	}
 
+	async freeze(): Promise<void> {
+		const gate = this.process!;
+		gate.kill('SIGSTOP');
+		await expect.poll(() => readFileSync(`/proc/${gate.pid}/status`, 'utf8')).toMatch(/^State:\s+T/m);
+	}
+
 	async shut(): Promise<void> {
 		const gate = this.process;
 		this.process = null;
@@ -298,6 +304,29 @@ export class RealServer {
 	/** Runs `sql` on the control database and returns its rows unaligned, one per line, columns split by `|`. */
 	query(sql: string): string {
 		return this.psql(sql, this.control);
+	}
+
+	/** Stop forwarding while COMMIT is inside its deferred trigger. Observe the durable result
+	 * on a separate connection, then discard the undelivered replies with the old sockets. */
+	async loseCommitReply(group: string): Promise<void> {
+		const direct = new URL(this.postgres);
+		direct.username = this.role;
+		direct.password = this.password;
+		direct.pathname = `/${this.database}`;
+		const read = (sql: string) => this.psql(sql, direct.toString()).trim();
+		const committing = `SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database()
+			AND wait_event = 'PgSleep' AND query ILIKE 'COMMIT%')`;
+		await this.until('the deferred trigger inside COMMIT', async () => read(committing) === 't', 60_000);
+		try {
+			await this.databaseGate.freeze();
+			expect(read(committing)).toBe('t');
+			expect(read(`SELECT ended_at IS NULL FROM sqb_runs WHERE run_id = '${group}'`)).toBe('t');
+			await this.until('the verdict to commit behind the frozen gate', async () =>
+				read(`SELECT status FROM sqb_runs WHERE run_id = '${group}'`) === 'success', 10_000);
+		} finally {
+			await this.databaseGate.shut();
+			await this.databaseGate.open();
+		}
 	}
 
 	/** Hold the control writer or one group row from an independent session. */
