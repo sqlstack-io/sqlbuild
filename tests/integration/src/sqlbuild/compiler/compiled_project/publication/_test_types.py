@@ -1784,3 +1784,14 @@ class AdhocAuditGateRerunTestCase:
     reruns: tuple[tuple[str, ...], ...]
     expected_build: tuple[str, list[tuple[str, str, str]], int]
     expected_reruns: list[tuple[str, list[tuple[str, str, str]], int]]
+
+
+@dataclass(frozen=True)
+class PlanWakeTestCase:
+    description: str
+    # The command each plan previews, and how many plans follow the first once the location is idle.
+    command: list[str]
+    plans: int
+    # The longest any of those plans may take from asking to its result, in seconds: well under the
+    # two seconds a plan slot waits between polls.
+    expected_max_seconds: float
