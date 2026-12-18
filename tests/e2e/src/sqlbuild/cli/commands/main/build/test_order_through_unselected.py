@@ -12,19 +12,23 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     OrderThroughUnselectedE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    REPO_ROOT,
     prepare_inline_project,
     query_duckdb,
     run_sqb,
 )
 
-# Slow enough that a reader started beside it finishes first.
-_ORDERS_SQL: str = (
-    "MODEL (description 'Orders.', materialized table);\n\n"
-    "SELECT count(*) + {version} AS amount FROM range(200000000) AS t(i) WHERE i % 7 = 0\n"
-)
+_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/order_through_unselected"
 
 
 def _project(tmp_path: Path, middle_materialized: str) -> Path:
+    models: dict[str, str] = {
+        f"sql/models/{path.name}": path.read_text(encoding="utf-8")
+        for path in sorted((_FIXTURE / "sql/models").glob("*.sql"))
+    }
+    models["sql/models/order_view.sql"] = models["sql/models/order_view.sql"].replace(
+        "materialized view", f"materialized {middle_materialized}"
+    )
     return prepare_inline_project(
         tmp_path=tmp_path,
         project_name="order_project",
@@ -33,15 +37,7 @@ def _project(tmp_path: Path, middle_materialized: str) -> Path:
                 'name = "order_project"\nadapter = "duckdb"\n\n'
                 '[connection]\ndatabase = "orders.duckdb"\n'
             ),
-            "sql/models/orders.sql": _ORDERS_SQL.format(version=1),
-            "sql/models/order_view.sql": (
-                f"MODEL (description 'Orders, passed on.', materialized {middle_materialized});"
-                '\n\nSELECT amount FROM __ref("orders")\n'
-            ),
-            "sql/models/order_totals.sql": (
-                "MODEL (description 'Order totals.', materialized table);\n\n"
-                'SELECT amount FROM __ref("order_view")\n'
-            ),
+            **models,
         },
     )
 
@@ -74,7 +70,8 @@ def test_given_an_unselected_model_between_two_selected_ones_when_built_concurre
         command=("--no-color", "build"), project_dir=project_dir
     )
     assert first.returncode == 0, first.stdout + first.stderr
-    _ = (project_dir / "sql/models/orders.sql").write_text(_ORDERS_SQL.format(version=2))
+    orders: Path = project_dir / "sql/models/orders.sql"
+    _ = orders.write_text(orders.read_text().replace("+ 1 AS", "+ 2 AS"))
 
     built: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "build", "orders", "order_totals", "--concurrency", "2"),

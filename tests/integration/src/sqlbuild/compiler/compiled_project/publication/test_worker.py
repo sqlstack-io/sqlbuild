@@ -4573,3 +4573,115 @@ def test_given_a_build_of_every_node_before_when_a_group_runs_with_one_feed_abse
         test_case.expected_group,
         test_case.expected_members,
     ), report
+
+
+_ORDER_THROUGH_VIEW_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": (
+        'name = "orders"\nadapter = "duckdb"\n'
+        '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+        '[targets.development]\nschema = "main"\nconcurrency = 2\n'
+    ),
+    **{
+        f"sql/models/{name}.sql": Path(
+            f"benchmarks/duckshop/edge_cases/order_through_unselected/sql/models/{name}.sql"
+        ).read_text()
+        for name in ("order_view", "order_totals")
+    },
+}
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WorkerExecutionTestCase(
+            description=description,
+            model_sql=Path(
+                "benchmarks/duckshop/edge_cases/order_through_unselected/sql/models/orders.sql"
+            )
+            .read_text()
+            .split(");", 1)[1]
+            .strip(),
+            warehouse_query="SELECT (SELECT amount FROM orders) = (SELECT amount FROM order_totals)",
+            expected_status="success",
+            expected_rows=[(True,)],
+            files=_ORDER_THROUGH_VIEW_FILES | jobs,
+            default_job_files={},
+            queued=(queued,),
+            warehouse_setup=lambda path: (
+                duckdb.connect(str(path))
+                .execute(
+                    "CREATE TABLE orders AS SELECT 1 AS amount; "
+                    "CREATE VIEW order_view AS SELECT amount FROM orders"
+                )
+                .close()
+            ),
+        )
+        for description, queued, jobs in (
+            (
+                "a job run",
+                "annual_orders_job",
+                {
+                    "orchestration/jobs/annual_orders_job.toml": (
+                        'name = "annual_orders_job"\ndescription = "Build orders and totals."\n'
+                        'select = "orders order_totals"\n'
+                    ),
+                },
+            ),
+            (
+                "a group member building both",
+                "annual_orders_job_group",
+                {
+                    "orchestration/jobs/annual_orders_job.toml": (
+                        'name = "annual_orders_job"\ndescription = "Build orders and totals."\n'
+                        'select = "orders order_totals"\n'
+                    ),
+                    "orchestration/job_groups/annual_orders_job_group.toml": (
+                        'name = "annual_orders_job_group"\ndescription = "Build orders."\n'
+                        'jobs = ["annual_orders_job"]\n'
+                    ),
+                },
+            ),
+            (
+                "two group members split by the view",
+                "annual_orders_job_group",
+                {
+                    "orchestration/jobs/orders_job.toml": (
+                        'name = "orders_job"\ndescription = "Build orders."\nselect = "orders"\n'
+                    ),
+                    "orchestration/jobs/totals_job.toml": (
+                        'name = "totals_job"\ndescription = "Build totals."\n'
+                        'select = "order_totals"\n'
+                    ),
+                    "orchestration/job_groups/annual_orders_job_group.toml": (
+                        'name = "annual_orders_job_group"\ndescription = "Build orders."\n'
+                        'jobs = ["totals_job", "orders_job"]\n'
+                    ),
+                },
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_selected_model_read_through_an_unselected_view_when_a_worker_builds_then_its_reader_starts_after_it(
+    test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
+        run: dict[str, Any] = wait_for_run(
+            worker.api, worker.process, worker.log, job_key=test_case.queued[0]
+        )
+        assert run["status"] == test_case.expected_status, worker.log.read_text()
+        with sqlite3.connect(worker.control_store) as control:
+            times: dict[str, tuple[str, str]] = {
+                key: (started, ended)
+                for key, started, ended in control.execute(
+                    "SELECT n.node_key, n.started_at, n.ended_at FROM sqb_run_nodes n "
+                    "JOIN sqb_runs r ON r.run_id=n.run_id WHERE r.root_run_id=? AND n.kind='node'",
+                    (run["run_id"],),
+                )
+            }
+    assert set(times) == {"model:orders", "model:order_totals"}, times
+    assert times["model:orders"][1] <= times["model:order_totals"][0], times
+    assert (
+        duckdb_rows(worker.project / "warehouse.duckdb", test_case.warehouse_query)
+        == test_case.expected_rows
+    )

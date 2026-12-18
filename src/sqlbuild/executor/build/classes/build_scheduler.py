@@ -54,7 +54,6 @@ from sqlbuild.executor.auditing.main.publish_completed_audit_results import (
 )
 from sqlbuild.executor.auditing.models import AuditExecutionResult
 from sqlbuild.executor.build._helpers.end_audits import run_end_audits
-from sqlbuild.executor.build._helpers.hidden_upstreams import hidden_upstreams
 from sqlbuild.executor.build._helpers.indexes import build_execution_indexes, canonical_resource_id
 from sqlbuild.executor.build._helpers.load_node import (
     execute_build_load_node,
@@ -73,6 +72,7 @@ from sqlbuild.executor.build._helpers.node_errors import (
     node_error_reason,
     stops_build,
 )
+from sqlbuild.executor.build._helpers.pass_through import pass_through_nodes
 from sqlbuild.executor.build._helpers.retention import (
     apply_table_type_conversion,
     materialization_recreates_relation,
@@ -220,6 +220,9 @@ class BuildScheduler:
     _end_audits: EndAudits = EndAudits()
     """The build's end-of-build audits, those that gate models among its nodes; none by default."""
 
+    _pass_through: frozenset[CompiledObjectKey] = frozenset()
+    """Left-out nodes between the build's nodes, which end once what they wait on has."""
+
     def __init__(
         self,
         *,
@@ -343,7 +346,6 @@ class BuildScheduler:
         )
 
         self._in_degree: dict[CompiledObjectKey, int] = {}
-        self._hidden_downstream: dict[CompiledObjectKey, list[CompiledObjectKey]] = {}
         self._selected_execution_keys: frozenset[CompiledObjectKey] = frozenset(
             (*plan.execution_order, *self._end_audits.gates)
         )
@@ -471,8 +473,14 @@ class BuildScheduler:
         return connection
 
     def _compute_in_degrees(self) -> None:
+        self._pass_through = pass_through_nodes(
+            keys=self._selected_execution_keys,
+            selected=self._selected_execution_keys,
+            ended=self._completed_keys,
+            upstream=self._plan.upstream_deps,
+        )
         key: CompiledObjectKey
-        for key in self._selected_execution_keys:
+        for key in (*self._selected_execution_keys, *self._pass_through):
             if key in self._completed_keys:
                 continue
             upstream: tuple[CompiledObjectKey, ...] = self._end_audits.before(
@@ -481,20 +489,11 @@ class BuildScheduler:
             count: int = 0
             dep: CompiledObjectKey
             for dep in upstream:
-                if dep in self._selected_execution_keys and dep not in self._completed_keys:
+                if dep in self._pass_through or (
+                    dep in self._selected_execution_keys and dep not in self._completed_keys
+                ):
                     count += 1
             self._in_degree[key] = count
-        hidden: dict[CompiledObjectKey, frozenset[CompiledObjectKey]] = hidden_upstreams(
-            keys=(*self._plan.execution_order, *self._end_audits.gates),
-            selected=self._selected_execution_keys,
-            upstream=self._plan.upstream_deps,
-        )
-        for key, ancestors in hidden.items():
-            if key in self._completed_keys:
-                continue
-            for dep in ancestors.difference(self._completed_keys):
-                self._in_degree[key] += 1
-                self._hidden_downstream.setdefault(dep, []).append(key)
 
     def _seed_ready_queue(self) -> None:
         key: CompiledObjectKey
@@ -1877,22 +1876,27 @@ class BuildScheduler:
         self._mark_complete(key)
 
     def _mark_complete(self, key: CompiledObjectKey) -> None:
-        """Mark a key complete and enqueue any downstream that become ready."""
+        """Mark a key complete and enqueue what becomes ready, passing through left-out nodes."""
 
         self._completed_keys.add(key)
         self._release_claims((key,))
-        downstream: tuple[CompiledObjectKey, ...] = self._end_audits.after(
-            key=key, deps=self._plan.downstream_deps
-        )
-        neighbor: CompiledObjectKey
-        for neighbor in (*downstream, *self._hidden_downstream.get(key, ())):
-            if neighbor not in self._selected_execution_keys:
-                continue
-            if neighbor in self._completed_keys:
-                continue
-            self._in_degree[neighbor] = self._in_degree.get(neighbor, 1) - 1
-            if self._in_degree[neighbor] <= 0:
-                self._ready.append(neighbor)
+        passed: list[CompiledObjectKey] = [key]
+        while passed:
+            neighbor: CompiledObjectKey
+            for neighbor in self._end_audits.after(
+                key=passed.pop(), deps=self._plan.downstream_deps
+            ):
+                if neighbor in self._completed_keys or not (
+                    neighbor in self._selected_execution_keys or neighbor in self._pass_through
+                ):
+                    continue
+                self._in_degree[neighbor] = self._in_degree.get(neighbor, 1) - 1
+                if self._in_degree[neighbor] > 0:
+                    continue
+                if neighbor in self._pass_through:
+                    passed.append(neighbor)
+                else:
+                    self._ready.append(neighbor)
 
     def _node_skip_reason(self, key: CompiledObjectKey) -> str:
         """Why `key` is skipped: what blocked it, or the stopped build."""
