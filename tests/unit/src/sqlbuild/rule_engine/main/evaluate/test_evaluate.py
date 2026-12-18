@@ -354,6 +354,80 @@ from tests.unit.src.sqlbuild.rule_engine.main.evaluate.helpers import build_proj
             expected_codes=(),
         ),
         PolicyEvaluationTestCase(
+            description="unnamed string in a set operation branch faults",
+            model_name="commerce__mart__orders",
+            relative_path="sql/models/mart/commerce__mart__orders.sql",
+            sql=(
+                "SELECT id FROM items WHERE enabled UNION ALL "
+                "SELECT id FROM items WHERE region IN ('north', 'south')"
+            ),
+            config_values={"materialized": "table", "contract": "enforced"},
+            select=("SQBRDECLARATION103",),
+            expected_codes=("SQBRDECLARATION103",),
+        ),
+        PolicyEvaluationTestCase(
+            description="constant-backed string and empty string pass",
+            model_name="commerce__mart__orders",
+            relative_path="sql/models/mart/commerce__mart__orders.sql",
+            sql="SELECT id FROM items WHERE region = 'north' AND note <> ''",
+            authored_sql=(
+                "SELECT id FROM items WHERE region = @const(\"home_region\") AND note <> ''"
+            ),
+            config_values={"materialized": "table", "contract": "enforced"},
+            select=("SQBRDECLARATION103",),
+            expected_codes=(),
+        ),
+        PolicyEvaluationTestCase(
+            description="enum column string reports only the enum rule",
+            model_name="commerce__mart__orders",
+            relative_path="sql/models/mart/commerce__mart__orders.sql",
+            sql=(
+                'SELECT status FROM __ref("commerce__stg__orders") '
+                "WHERE status BETWEEN 'active' AND 'closed'"
+            ),
+            config_values={"materialized": "table", "contract": "enforced"},
+            select=("SQBRDECLARATION101", "SQBRDECLARATION103"),
+            expected_codes=("SQBRDECLARATION101",),
+            references=(CompileSqlReference(ref_kind="ref", ref_name="commerce__stg__orders"),),
+            enum_columns=("status",),
+        ),
+        PolicyEvaluationTestCase(
+            description="fixed date range in a subquery faults the date rule only",
+            model_name="commerce__mart__orders",
+            relative_path="sql/models/mart/commerce__mart__orders.sql",
+            sql=(
+                "SELECT id FROM (SELECT id FROM items "
+                "WHERE ordered_on BETWEEN '2025-01-01' AND DATE '2025-12-31') AS recent"
+            ),
+            config_values={"materialized": "table", "contract": "enforced"},
+            select=("SQBRDECLARATION103", "SQBRDECLARATION104"),
+            expected_codes=("SQBRDECLARATION104",),
+        ),
+        PolicyEvaluationTestCase(
+            description="relative dates and date function arguments pass",
+            model_name="commerce__mart__orders",
+            relative_path="sql/models/mart/commerce__mart__orders.sql",
+            sql=(
+                "SELECT id FROM items WHERE ordered_on >= CURRENT_DATE - INTERVAL '7 days' "
+                "AND DATE_TRUNC('month', ordered_on) = DATE_TRUNC('month', CURRENT_DATE)"
+            ),
+            config_values={"materialized": "table", "contract": "enforced"},
+            select=("SQBRDECLARATION103", "SQBRDECLARATION104"),
+            expected_codes=(),
+        ),
+        PolicyEvaluationTestCase(
+            description="constant-backed date passes",
+            model_name="commerce__mart__orders",
+            relative_path="sql/models/mart/commerce__mart__orders.sql",
+            sql="SELECT id FROM items WHERE ordered_on >= DATE '2025-01-01'",
+            authored_sql=(
+                'SELECT id FROM items WHERE ordered_on >= @const("history_start_date")'
+            ),
+            config_values={"materialized": "table", "contract": "enforced"},
+            select=("SQBRDECLARATION104",),
+            expected_codes=(),
+        ),
+        PolicyEvaluationTestCase(
             description="view marker mismatch faults",
             model_name="commerce__mart_v__orders",
             relative_path="sql/models/mart/commerce__mart_v__orders.sql",

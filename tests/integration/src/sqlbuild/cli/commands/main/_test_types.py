@@ -248,6 +248,16 @@ class NumericRangeDecisionIntegrationTestCase:
 
 
 @dataclass(frozen=True)
+class NamedValueDecisionIntegrationTestCase:
+    """One predicate checked by the named string and date rules, and how it compiles."""
+
+    description: str
+    predicate: str
+    expected_findings: tuple[tuple[str, str], ...]
+    expected_compiled_predicate: str
+
+
+@dataclass(frozen=True)
 class RulePassIntegrationTestCase:
     """One compiler-integrated Rules command expected to pass."""
 

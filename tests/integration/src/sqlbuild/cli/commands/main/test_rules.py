@@ -37,6 +37,7 @@ from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     ExplicitContractOutputRuleIntegrationTestCase,
     ImplicitAliasRuleIntegrationTestCase,
     NamedSelectorIntegrationTestCase,
+    NamedValueDecisionIntegrationTestCase,
     NumericRangeDecisionIntegrationTestCase,
     PerformanceRulesIntegrationTestCase,
     ProjectRuleScratchStateTestCase,
@@ -442,6 +443,76 @@ def test_given_numeric_range_or_value_list_when_compiling_then_literal_decisions
     assert tuple((diagnostic["message"], diagnostic["help"]) for diagnostic in diagnostics) == (
         test_case.expected_findings
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        NamedValueDecisionIntegrationTestCase(
+            description="fixed date and unnamed strings fault",
+            predicate=(
+                "ordered_on >= @const(\"_start_date\")\n"
+                "  AND ordered_on < '2026-01-01T00:00:00+02:00'\n"
+                "  AND region IN ('north', 'south')"
+            ),
+            expected_findings=(
+                (
+                    "SQBRDECLARATION103",
+                    "unnamed string comparison: region IN ('north', 'south')",
+                ),
+                (
+                    "SQBRDECLARATION104",
+                    "fixed date comparison: ordered_on < '2026-01-01T00:00:00+02:00'",
+                ),
+            ),
+            expected_compiled_predicate="ordered_on < '2026-01-01T00:00:00+02:00'",
+        ),
+        NamedValueDecisionIntegrationTestCase(
+            description="typed date constant passes and compiles to a date literal",
+            predicate='ordered_on >= @const("_start_date")',
+            expected_findings=(),
+            expected_compiled_predicate="ordered_on >= DATE '2025-01-01'",
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_string_or_date_comparison_when_compiling_then_named_value_rules_decide(
+    test_case: NamedValueDecisionIntegrationTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Fixed strings and dates need a name; a typed date constant compiles to a date."""
+    (tmp_path / "sqlbuild_project.toml").write_text(
+        'name = "orders"\nadapter = "duckdb"\n\n[rules]\n'
+        'select = ["SQBRDECLARATION103", "SQBRDECLARATION104"]\n',
+        encoding="utf-8",
+    )
+    model: Path = tmp_path / "sql" / "models" / "orders.sql"
+    model.parent.mkdir(parents=True)
+    model.write_text(
+        "MODEL (\n"
+        '  description "Orders",\n'
+        '  constants (_start_date constant(type date, value "2025-01-01")),\n'
+        ");\n\n"
+        "SELECT order_id\n"
+        "FROM (SELECT 1 AS order_id, DATE '2025-03-01' AS ordered_on, 'north' AS region) AS items\n"
+        f"WHERE {test_case.predicate}\n",
+        encoding="utf-8",
+    )
+
+    exit_code: int = main(["--project-dir", str(tmp_path), "compile", "--json"])
+    result: dict[str, object] = json.loads(capsys.readouterr().out)
+    diagnostics: list[dict[str, object]] = cast(list[dict[str, object]], result["diagnostics"])
+    compiled: str = next(tmp_path.joinpath("target").rglob("orders.sql")).read_text(
+        encoding="utf-8"
+    )
+
+    assert exit_code == (1 if test_case.expected_findings else 0)
+    assert (
+        tuple(sorted((diagnostic["code"], diagnostic["message"]) for diagnostic in diagnostics))
+        == test_case.expected_findings
+    )
+    assert test_case.expected_compiled_predicate in compiled
 
 
 @pytest.mark.parametrize(
