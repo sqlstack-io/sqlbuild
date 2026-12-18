@@ -1,10 +1,12 @@
 //! The stable code, message and help of an expected exception-like object.
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult};
+use pyo3::pyfunction;
 use pyo3::types::PyString;
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
 
 use crate::native_host::main::raised_message::raised_message;
+use crate::records::main::registry::add_functions::add_functions;
 
 /// Return a stable code from an expected exception-like object; a missing, `None` or blank `code` falls back.
 #[pyfunction]
@@ -35,7 +37,13 @@ fn error_message(error: &Bound<'_, PyAny>) -> PyResult<String> {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(error_code, module)?)?;
-    module.add_function(wrap_pyfunction!(error_help, module)?)?;
-    module.add_function(wrap_pyfunction!(error_message, module)?)
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(error_code, module)?,
+            wrap_pyfunction!(error_help, module)?,
+            wrap_pyfunction!(error_message, module)?,
+        ],
+    )?;
+    Ok(())
 }

@@ -68,9 +68,10 @@ def grant_role(ctx):
 
 ### Declaring a variable
 
-Declare a variable in its own `[vars.<name>]` table in `sqlbuild_project.toml` to give it a
-description, a type and the values it may take. Targets, `sqlbuild_local.toml`, jobs and `--vars`
-keep setting plain values.
+A value in `[vars]` in `sqlbuild_project.toml` sets the variable's default and fixes its type.
+For example, `lookback_days = 7` and `lookback_days = { default = 7 }` both require integer
+overrides. Use a `[vars.<name>]` table to add a description or limit the allowed values.
+Targets, `sqlbuild_local.toml`, jobs and `--vars` set plain values.
 
 ```toml
 [vars.lookback_days]

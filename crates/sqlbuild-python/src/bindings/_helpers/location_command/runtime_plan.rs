@@ -30,6 +30,7 @@ use crate::bindings::_helpers::plan_command::plan::location_plan;
 use sqlbuild_cli::dispatch::main::command_dispatch::command_dispatch;
 use sqlbuild_cli::dispatch::models::Dispatch;
 use sqlbuild_orchestration::runs::models::RunCommand;
+use sqlbuild_python_base::native_host::models::AfterPause;
 use sqlbuild_python_base::records::main::fields::attribute_text::attribute_text as attribute;
 use sqlbuild_python_base::records::main::fields::field::field;
 use sqlbuild_python_compile::compile_driver::main::setup::discovered_target_project::discovered_target_project;
@@ -93,7 +94,9 @@ pub(super) fn plan_reply<'py>(
 ) -> PyResult<Value> {
     match plan_project(py, (held, planned), request) {
         Ok(project) if group => runtime_group_plan(py, project, request),
-        Ok(project) => runtime_plan(py, project, request),
+        Ok(project) => {
+            AfterPause::ResumeAndCollect.paused(py, || runtime_plan(py, project, request))?
+        }
         Err(error) if error.is_instance_of::<PyException>(py) => {
             let failure = failure(py, &error)?;
             let message: &str = failure["message"].as_str().unwrap_or_default();

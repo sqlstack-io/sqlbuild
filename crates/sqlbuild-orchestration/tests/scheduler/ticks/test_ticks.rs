@@ -17,4 +17,4 @@ mod test_retention;
 #[path = "test_triggers.rs"]
 mod test_triggers;
 #[path = "test_types.rs"]
-mod test_types;
+pub(crate) mod test_types;

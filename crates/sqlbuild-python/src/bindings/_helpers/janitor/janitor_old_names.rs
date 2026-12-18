@@ -16,10 +16,10 @@ use crate::bindings::_helpers::janitor::janitor_keys::{
     Folded, Key, SchemaKey, optional, record, sorted_schemas, text, tuple,
 };
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_front::state_rows::main::migrations::read_histories::read_histories as read_view_histories;
 use sqlbuild_python_front::state_rows::main::migrations::stored_columns_binding::stored_columns_binding;
+use sqlbuild_python_front::state_rows::models::StateAccess;
 use sqlbuild_python_project::compiled_views::main::compiled_models::name_object::name_object;
 
 const IS_COMPATIBILITY_VIEW: ExecutorHost = ExecutorHost::IsCompatibilityView;
@@ -83,20 +83,15 @@ fn read_histories<'py>(
             text(py, &schema),
         )?
         .into_any();
-        let read = read_view_histories(Some(&keywords(
-            py,
-            &[
-                ("connection", warehouse.connection.clone()),
-                ("execute", native_field(&warehouse.adapter, "execute")?),
-                ("database", optional(py, database.as_deref())?),
-                ("schema", text(py, &schema)),
-                ("stored_columns", stored_columns),
-                (
-                    "render_qualified_name",
-                    native_field(&warehouse.adapter, "render_qualified_name")?,
-                ),
-            ],
-        )?))?;
+        let read = read_view_histories(
+            &StateAccess {
+                connection: warehouse.connection.clone(),
+                execute: native_field(&warehouse.adapter, "execute")?,
+                render_qualified_name: native_field(&warehouse.adapter, "render_qualified_name")?,
+            },
+            (optional(py, database.as_deref())?, text(py, &schema)),
+            stored_columns,
+        )?;
         for history in read.try_iter()? {
             histories.push(history?);
         }

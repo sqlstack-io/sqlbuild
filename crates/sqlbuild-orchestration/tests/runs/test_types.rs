@@ -130,6 +130,12 @@ pub(crate) struct RerunExecutionTestCase {
     pub(crate) expected_jobs: &'static [&'static str],
 }
 
+pub(crate) struct LiveWorkerTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) expected_status: RunStatus,
+    pub(crate) expected_max_age_ms: u64,
+}
+
 pub(crate) struct RunMonitorTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

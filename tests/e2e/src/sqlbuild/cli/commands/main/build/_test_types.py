@@ -432,6 +432,18 @@ class SourceColumnObservationE2ETestCase:
 
 
 @dataclass(frozen=True)
+class TextCursorWindowTestCase:
+    description: str
+    cursor_format: str
+    promotion: str
+    query: str
+    command: tuple[str, ...]
+    expected_exit_code: int
+    expected_fragment: str
+    expected_ids: tuple[int, ...]
+
+
+@dataclass(frozen=True)
 class AppendCursorBuildE2ETestCase:
     """Test case for append cursor lower-bound behavior across reruns."""
 

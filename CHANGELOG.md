@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.381.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.380.0...v0.381.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* a Postgres source connection under [connections.*] in a SQLLoad load names its database with dbname. One that writes database = "..." fails with "unknown field `database`, expected one of ... `dbname` ...". Rename the key to fix it. Warehouse targets, models and sources keep database.
+* **sqlserver:** reject dbname and use database for the connection ([#2494](https://github.com/sqlstack-io/sqlbuild/issues/2494))
+
+### Features
+
+* build on SQLLoad 0.104.0 ([#2490](https://github.com/sqlstack-io/sqlbuild/issues/2490)) ([553431b](https://github.com/sqlstack-io/sqlbuild/commit/553431be8dfe01fe01f2033e5f281298c41be91e))
+* support fixed-width text dates as timestamp cursors ([#2498](https://github.com/sqlstack-io/sqlbuild/issues/2498)) ([da56ad5](https://github.com/sqlstack-io/sqlbuild/commit/da56ad5d9941fb7928c18cf066a1878dec0e754e))
+
+
+### Bug Fixes
+
+* **sqlserver:** reject dbname and use database for the connection ([#2494](https://github.com/sqlstack-io/sqlbuild/issues/2494)) ([fc5fe96](https://github.com/sqlstack-io/sqlbuild/commit/fc5fe967cfa8d103af4f76f2eba57d1f9bc96be1))
+* **ui:** draw the empty Plan page's starting points with its heading ([#2495](https://github.com/sqlstack-io/sqlbuild/issues/2495)) ([07cc30c](https://github.com/sqlstack-io/sqlbuild/commit/07cc30c66d29083d29d12d90f3fc8939a691b6fc))
+* **ui:** follow a new version on Lineage, Plan and the sidebar count ([#2499](https://github.com/sqlstack-io/sqlbuild/issues/2499)) ([7a84f36](https://github.com/sqlstack-io/sqlbuild/commit/7a84f360168bf56d700db09bc5f00a204f3bb388))
+
+
+### Performance Improvements
+
+* build model identity metadata JSON with fewer Python objects ([#2492](https://github.com/sqlstack-io/sqlbuild/issues/2492)) ([3d51044](https://github.com/sqlstack-io/sqlbuild/commit/3d510446e02620c397a6542caf73e7c5eddf2a7f))
+
 ## [0.380.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.379.0...v0.380.0) (2026-12-17)
 
 

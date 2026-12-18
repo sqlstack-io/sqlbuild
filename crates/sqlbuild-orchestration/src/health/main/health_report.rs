@@ -78,6 +78,16 @@ pub fn health_report(health: &ServerHealth, now: DateTime<Utc>) -> HealthReport 
         .max()
         .unwrap_or(HealthStatus::Healthy);
     HealthReport {
+        lease_age_ms: state
+            .lease_renewed_at
+            .map(|at| at.elapsed().as_millis() as u64),
+        writer_held_ms: state
+            .store
+            .as_ref()
+            .and_then(|store| match store.writer_holder() {
+                Ok(Some((_, held))) => Some(held.as_millis() as u64),
+                _ => None,
+            }),
         status,
         checked_at: now,
         retry_seconds: HEALTH_PROBE_INTERVAL.as_secs(),

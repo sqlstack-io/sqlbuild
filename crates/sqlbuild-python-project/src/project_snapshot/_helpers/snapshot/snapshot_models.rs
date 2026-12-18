@@ -136,7 +136,15 @@ fn expression_ranges(
         .values
         .get("cursor_type")
         .and_then(Value::as_str);
-    let Ok((analysis_sql, cursor_splices)) = analysis_cursor_splices(&typed, cursor_type) else {
+    let Ok((analysis_sql, cursor_splices)) = analysis_cursor_splices(
+        &typed,
+        cursor_type,
+        facts
+            .config
+            .values
+            .get("cursor_format")
+            .is_some_and(Value::is_string),
+    ) else {
         return ranges;
     };
     let cleaned: Vec<Option<(usize, usize)>> =

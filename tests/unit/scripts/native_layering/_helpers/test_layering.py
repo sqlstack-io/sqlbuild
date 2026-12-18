@@ -10,6 +10,7 @@ from tests.unit.scripts.native_layering._helpers._test_types import (
 from tests.unit.scripts.native_layering._helpers.helpers import write_workspace
 
 ORDER: tuple[str, ...] = (
+    "dagnet-graph",
     "sqlbuild-core",
     "sqlbuild-sqltext",
     "sqlbuild-analysis",
@@ -17,7 +18,8 @@ ORDER: tuple[str, ...] = (
     "sqlbuild-python",
 )
 LAYERED: dict[str, tuple[str, ...]] = {
-    "sqlbuild-core": (),
+    "dagnet-graph": ("serde",),
+    "sqlbuild-core": ("dagnet-graph",),
     "sqlbuild-sqltext": ("sqlbuild-core",),
     "sqlbuild-analysis": ("sqlbuild-core", "sqlbuild-sqltext", "polyglot-sql"),
     "sqlbuild-python-base": ("sqlbuild-analysis", "pyo3"),
@@ -39,6 +41,15 @@ EXTERNAL: dict[str, tuple[str, ...]] = {
             crate_dependencies=LAYERED,
             external_dependencies=EXTERNAL,
             order=ORDER,
+            expected_errors=(),
+        ),
+        NativeLayeringTestCase(
+            description="product crate may use product features and depend on core crates",
+            crate_dependencies=LAYERED,
+            external_dependencies=EXTERNAL,
+            order=ORDER,
+            manifest_extras={"sqlbuild-core": "\n[features]\nsqlbuild-extra = []\n"},
+            sources={"sqlbuild-core": '#[cfg(feature = "sqlbuild-extra")]\nmod extra;\n'},
             expected_errors=(),
         ),
     ],
@@ -103,6 +114,77 @@ def test_given_layered_workspace_when_checking_then_returns_no_errors(
             expected_errors=(
                 "Workspace crate sqlbuild-extra is missing from the native layer order.",
             ),
+        ),
+        NativeLayeringTestCase(
+            description="core crate depends on an earlier product crate",
+            crate_dependencies={
+                **LAYERED,
+                "dagnet-planner": ("dagnet-graph", "sqlbuild-sqltext"),
+            },
+            external_dependencies=EXTERNAL,
+            order=(*ORDER[:3], "dagnet-planner", *ORDER[3:]),
+            expected_errors=(
+                "dagnet-planner depends on sqlbuild-core; dagnet-* crates must not depend on "
+                "sqlbuild-* crates.",
+                "dagnet-planner depends on sqlbuild-sqltext; dagnet-* crates must not depend on "
+                "sqlbuild-* crates.",
+            ),
+        ),
+        NativeLayeringTestCase(
+            description="core crate reaches a product crate through an external crate",
+            crate_dependencies={**LAYERED, "dagnet-graph": ("serde", "graph-glue")},
+            external_dependencies={**EXTERNAL, "graph-glue": ("sqlbuild-core",)},
+            order=ORDER,
+            expected_errors=(
+                "dagnet-graph depends on sqlbuild-core; dagnet-* crates must not depend on "
+                "sqlbuild-* crates.",
+            ),
+        ),
+        NativeLayeringTestCase(
+            description="core crate declares a product feature",
+            crate_dependencies=LAYERED,
+            external_dependencies=EXTERNAL,
+            order=ORDER,
+            manifest_extras={"dagnet-graph": "\n[features]\nsqlbuild = []\n"},
+            expected_errors=(
+                "dagnet-graph declares feature 'sqlbuild'; dagnet-* crates must not use "
+                "sqlbuild features.",
+            ),
+        ),
+        NativeLayeringTestCase(
+            description="core crate enables a product feature on a target-specific dependency",
+            crate_dependencies=LAYERED,
+            external_dependencies=EXTERNAL,
+            order=ORDER,
+            manifest_extras={
+                "dagnet-graph": (
+                    "\n[target.'cfg(unix)'.dependencies]\n"
+                    'serde = { version = "1", features = ["sqlbuild"] }\n'
+                )
+            },
+            expected_errors=(
+                "dagnet-graph declares feature 'sqlbuild'; dagnet-* crates must not use "
+                "sqlbuild features.",
+            ),
+        ),
+        NativeLayeringTestCase(
+            description="core crate inherits a product feature from the workspace dependency",
+            crate_dependencies=LAYERED,
+            external_dependencies=EXTERNAL,
+            order=ORDER,
+            workspace_dependency_extras='serde = { version = "1", features = ["sqlbuild"] }\n',
+            expected_errors=(
+                "dagnet-graph declares feature 'sqlbuild'; dagnet-* crates must not use "
+                "sqlbuild features.",
+            ),
+        ),
+        NativeLayeringTestCase(
+            description="core crate source tests a product feature",
+            crate_dependencies=LAYERED,
+            external_dependencies=EXTERNAL,
+            order=ORDER,
+            sources={"dagnet-graph": 'pub fn host() {}\n#[cfg(feature = "sqlbuild")]\nmod sql;\n'},
+            expected_errors=("dagnet-graph tests a sqlbuild feature at src/lib.rs:2.",),
         ),
     ],
     ids=lambda case: case.description,

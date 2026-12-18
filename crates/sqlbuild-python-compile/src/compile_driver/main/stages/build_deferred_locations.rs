@@ -2,42 +2,28 @@
 
 use crate::compile_driver::_helpers::stages::deferral::DeferredNaming;
 use crate::compile_driver::_helpers::stages::deferral::deferred_locations;
-use pyo3::prelude::{Bound, PyResult, Python};
-use pyo3::pyfunction;
+use crate::compile_driver::constants::BUILD_DEFERRED_LOCATIONS_OPTIONS;
+use pyo3::prelude::PyAny;
+use pyo3::prelude::{Bound, PyResult};
 use pyo3::types::PyDict;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::python_entry;
 
 /// Build physical locations for all models and seeds under a deferred target.
-#[pyfunction]
-#[pyo3(signature = (**options))]
+#[python_entry("build_deferred_locations", keywords = BUILD_DEFERRED_LOCATIONS_OPTIONS)]
 pub fn build_deferred_locations<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    project: &Bound<'py, PyAny>,
+    (deferred_target_config, effective_vars): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (default_schema, default_database): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    render_qualified_name: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyDict>> {
-    let arguments: KeywordArguments<'py> = KeywordArguments::read(
-        py,
-        "build_deferred_locations",
-        options,
-        (
-            &[
-                "project",
-                "deferred_target_config",
-                "effective_vars",
-                "default_schema",
-                "default_database",
-                "render_qualified_name",
-            ],
-            &[],
-        ),
-    )?;
     deferred_locations(
-        &arguments.value("project")?,
+        project,
         &DeferredNaming {
-            target_config: arguments.value("deferred_target_config")?,
-            effective_vars: arguments.value("effective_vars")?,
-            default_schema: arguments.value("default_schema")?,
-            default_database: arguments.value("default_database")?,
-            render_qualified_name: arguments.value("render_qualified_name")?,
+            target_config: deferred_target_config.clone(),
+            effective_vars: effective_vars.clone(),
+            default_schema: default_schema.clone(),
+            default_database: default_database.clone(),
+            render_qualified_name: render_qualified_name.clone(),
         },
     )
 }

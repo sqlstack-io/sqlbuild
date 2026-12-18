@@ -1,8 +1,9 @@
 //! Compile the origin and destination environments of a clone and plan it.
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
-use pyo3::types::{PyBool, PyDict, PyTuple};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
+use pyo3::pyfunction;
+use pyo3::types::{PyDict, PyTuple};
+use pyo3::wrap_pyfunction;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_planner::live_reads::models::LiveReads;
 
@@ -15,8 +16,10 @@ use sqlbuild_python_base::invocation_phases::models::InvocationPhase;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_compiled_project::build_compiled_project;
+use sqlbuild_python_compile::compile_driver::models::CompiledProjectRequest;
 use sqlbuild_python_front::contracts::main::resolve_target_config::resolve_target_config;
 use sqlbuild_python_planner::planner_entries::main::plans::timed_clone_planning::timed_clone_planning;
 use sqlbuild_python_planner::planner_entries::types::PhaseTimings;
@@ -72,33 +75,23 @@ fn compiled_environment<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = target_name.py();
     let options: &Bound<'py, PyAny> = &pipeline.options;
-    let structural: Bound<'py, PyAny> = PyBool::new(py, true).to_owned().into_any();
     build_compiled_project(
         py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", pipeline.discovered.clone()),
-                ("adapter", pipeline.adapter.clone()),
-                ("selected_target", target_name.clone()),
-                (
-                    "resolved_connection",
-                    native_field(&pipeline.connection, "config")?,
-                ),
-                ("no_sql_validation", structural.clone()),
-                ("skip_column_inference", structural),
-                (
-                    "analysis_selection",
-                    new_record_with(
-                        py,
-                        RecordId::CompileAnalysisSelection,
-                        &[("no_cache", native_field(options, "no_cache")?)],
-                    )?,
-                ),
-                ("cli_vars", native_field(options, "cli_vars")?),
-                ("external_sql_reference_resolver", pipeline.resolver.clone()),
-            ],
-        )?),
+        CompiledProjectRequest {
+            selected_target: target_name.extract()?,
+            resolved_connection: native_field(&pipeline.connection, "config")?.unbind(),
+            no_sql_validation: true,
+            skip_column_inference: true,
+            analysis_selection: new_record_with(
+                py,
+                RecordId::CompileAnalysisSelection,
+                &[("no_cache", native_field(options, "no_cache")?)],
+            )?
+            .unbind(),
+            cli_vars: native_field(options, "cli_vars")?.unbind(),
+            external_sql_reference_resolver: pipeline.resolver.clone().unbind(),
+            ..CompiledProjectRequest::of(&pipeline.discovered, &pipeline.adapter)?
+        },
     )
 }
 
@@ -232,6 +225,9 @@ pub(crate) fn run_clone_pipeline_with_options<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_clone_pipeline_with_options, module)?)?;
+    add_functions(
+        module,
+        [wrap_pyfunction!(run_clone_pipeline_with_options, module)?],
+    )?;
     Ok(())
 }

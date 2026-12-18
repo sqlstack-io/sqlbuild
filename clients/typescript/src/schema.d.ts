@@ -3394,12 +3394,22 @@ export interface components {
             components: components["schemas"]["ComponentHealth"][];
             /**
              * Format: int64
+             * @description Milliseconds since this scheduler acquired or renewed leadership.
+             */
+            lease_age_ms?: number | null;
+            /**
+             * Format: int64
              * @description How often a client should ask again while the server isn't healthy, in seconds.
              */
             retry_seconds: number;
             server: components["schemas"]["ServerSummary"];
             /** @description The worst component's: unavailable when the control database is, degraded when anything else isn't healthy. */
             status: components["schemas"]["HealthStatus"];
+            /**
+             * Format: int64
+             * @description Elapsed milliseconds of the current local writer turn, if any.
+             */
+            writer_held_ms?: number | null;
         };
         /**
          * @description How a component, or the server as a whole, stands.
@@ -13103,7 +13113,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description changed events: all, runs, run:<id>, ticks, snapshot:<location>, node_status:<target>, and a keepalive event every 15 s. Refetch REST on all/reconnect; no durable cursor. node_status carries version, previous_version and the changed states (empty when none changed), or full: refetch node states when full is set or previous_version is not the version held. */
+            /** @description changed events: all, runs, run:<id>, ticks, snapshot:<location>, node_status:<target>, location_work (work was queued for this location), and a keepalive event every 15 s. Refetch REST on all/reconnect; no durable cursor. node_status carries version, previous_version and the changed states (empty when none changed), or full: refetch node states when full is set or previous_version is not the version held. */
             200: {
                 headers: {
                     [name: string]: unknown;

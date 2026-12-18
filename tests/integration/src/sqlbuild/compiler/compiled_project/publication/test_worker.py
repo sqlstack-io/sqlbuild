@@ -2454,7 +2454,7 @@ def test_given_a_project_changed_after_publishing_when_starting_a_worker_then_th
             [(23,)],
             files={
                 "sqlbuild_project.toml": (
-                    'name = "orders"\nadapter = "duckdb"\n[vars]\nbatch = "3"\n'
+                    'name = "orders"\nadapter = "duckdb"\n[vars]\nbatch = 3\n'
                     '[connections.local]\ndatabase = "warehouse.duckdb"\n'
                     '[targets.development]\nschema = "main"\n'
                 ),

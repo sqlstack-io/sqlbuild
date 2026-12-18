@@ -273,6 +273,8 @@ pub(crate) const CHANGED_BUILD_COMMAND: [&str; 2] = ["build", "--changed"];
 
 /// How long an idle location waits between checks for named work; after work it checks at once.
 pub(crate) const LOCATION_WORK_IDLE_POLL: std::time::Duration = std::time::Duration::from_secs(2);
+/// How long a location waits to follow its change feed again after it failed, such as on a server without the feed.
+pub(crate) const WORK_WAKE_RETRY: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// Finished plans a location keeps for identical requests; a newer generation or synced copy drops them.
 pub(crate) const REUSED_PLANS: usize = 16;

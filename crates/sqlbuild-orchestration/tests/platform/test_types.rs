@@ -295,3 +295,11 @@ pub(crate) struct StoredRunKindTestCase {
     /// The field and value the delivered event carries.
     pub(crate) expected_field: (&'static str, serde_json::Value),
 }
+
+pub(crate) struct WorkWakeTestCase {
+    pub(crate) description: &'static str,
+    /// The change feed's bytes, as the chunks they arrive in.
+    pub(crate) chunks: &'static [&'static [u8]],
+    /// Whether the location wakes after each chunk.
+    pub(crate) expected_wakes: &'static [bool],
+}

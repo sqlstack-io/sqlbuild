@@ -1,10 +1,9 @@
 //! Adapter resolution for CLI commands, with adapter configuration failures as `C601`.
 
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
 use sqlbuild_host::entries::models::AdapterHost;
 use std::cell::RefCell;
 
@@ -14,6 +13,7 @@ use crate::boundary::main::call_with::call_with;
 use crate::native_host::main::host_entry::host_entry;
 use crate::records::main::construct::error_class::error_class;
 use crate::records::main::fields::field::field as native_field;
+use crate::records::main::registry::add_functions::add_functions;
 use crate::records::types::ErrorId;
 
 const ADAPTER_CONFIGURATION_CODE: &str = "C601";
@@ -112,5 +112,6 @@ fn resolve_adapter<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(resolve_adapter, module)?)
+    add_functions(module, [wrap_pyfunction!(resolve_adapter, module)?])?;
+    Ok(())
 }

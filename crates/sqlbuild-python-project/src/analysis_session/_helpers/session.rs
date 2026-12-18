@@ -5,7 +5,6 @@ use crate::analysis_session::models::ModelRow;
 use crate::analysis_session::models::ProofRow;
 use crate::analysis_session::models::RequestRow;
 use pyo3::prelude::{Py, PyAny, PyErr, PyRef, PyResult, Python};
-use pyo3::pyfunction;
 use pyo3::types::PyDict;
 use sqlbuild_analysis::assembly::analysis_session::main::expression_shapes::expression_shapes;
 use sqlbuild_analysis::assembly::analysis_session::main::model_reference_facts::model_reference_facts;
@@ -99,8 +98,6 @@ pub(crate) fn internal_error(reason: &str) -> PyErr {
 }
 
 /// Each expression's shape, `None` where it has none; adapter rules run as in the session.
-#[pyfunction]
-#[pyo3(signature = (catalog, request, adapter_rules=None))]
 pub(crate) fn infer_expression_source_shapes(
     py: Python<'_>,
     catalog: PyRef<'_, ProjectCatalog>,

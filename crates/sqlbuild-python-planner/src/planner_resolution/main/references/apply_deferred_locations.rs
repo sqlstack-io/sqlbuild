@@ -1,12 +1,11 @@
 //! Apply deferred locations.
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
-use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods};
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
-#[pyfunction]
-#[pyo3(signature = (*, model_locations, seed_locations, deferred_locations, selected_keys))]
+#[python_entry("apply_deferred_locations", signature = (*, model_locations, seed_locations, deferred_locations, selected_keys))]
 pub fn apply_deferred_locations<'py>(
     model_locations: &Bound<'py, PyDict>,
     seed_locations: &Bound<'py, PyDict>,

@@ -1,12 +1,13 @@
 //! Planner identity constants shared with the Python planner.
 
 /// Model config keys whose values participate in version identity, after `cursor_inputs`; the applied layout block's fields follow them.
-pub const VERSION_IDENTITY_CONFIG_KEYS: [&str; 36] = [
+pub const VERSION_IDENTITY_CONFIG_KEYS: [&str; 37] = [
     "append_cursor_inclusive",
     "batch_size",
     "check_columns",
     "cursor",
     "cursor_grain",
+    "cursor_format",
     "cursor_start",
     "cursor_end",
     "cursor_start_max_ahead",

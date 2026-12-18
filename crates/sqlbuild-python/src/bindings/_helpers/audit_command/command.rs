@@ -4,9 +4,10 @@ use sqlbuild_python_base::native_host::models::Dialect;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyInt, PyString};
-use pyo3::{pyclass, pyfunction, pymethods, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
+use pyo3::{pyclass, pyfunction, pymethods};
 use sqlbuild_core::audit_command::main::audit_exit_code::audit_exit_code;
 use sqlbuild_core::audit_command::main::render_audit_header::render_audit_header;
 use sqlbuild_core::audit_command::main::render_audit_summary::render_audit_summary;
@@ -28,6 +29,7 @@ use sqlbuild_python_base::native_host::types::ReadResult;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_static_pipeline_result::build_static_pipeline_result;
 use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
@@ -175,31 +177,19 @@ fn compile_audits<'py>(
             ("external_sql_reference_resolver", resolver),
         ],
     )?;
-    let context: Bound<'py, PyAny> = compile_static_command_context(Some(&keywords(
-        py,
-        &[
-            ("discovered_inputs", discovered),
-            ("adapter", adapter.clone()),
-            ("options", options),
-            (
-                "on_progress",
-                native_field(invocation, "planning_progress")?.getattr("on_progress")?,
-            ),
-        ],
-    )?))?;
+    let context: Bound<'py, PyAny> = compile_static_command_context(
+        (discovered, adapter.clone()),
+        options,
+        (None, None),
+        Some(native_field(invocation, "planning_progress")?.getattr("on_progress")?),
+    )?;
     let plan_output: Bound<'py, PyAny> = build_audit_command_plan(
         &native_field(&context, "project")?,
         &Dialect::of(&adapter)?,
         &native_field(&context, "scope")?,
         &native_field(&context, "relations")?,
     )?;
-    build_static_pipeline_result(
-        py,
-        Some(keywords(
-            py,
-            &[("context", context), ("plan_output", plan_output)],
-        )?),
-    )
+    build_static_pipeline_result(&context, &plan_output)
 }
 
 /// The audits run with their progress and connection reporters.
@@ -279,18 +269,18 @@ fn write_headers(
     pipeline: &Bound<'_, PyAny>,
     concurrency: i64,
 ) -> PyResult<()> {
-    let py: Python<'_> = invocation.py();
+    let _py: Python<'_> = invocation.py();
     let stream: Bound<'_, PyAny> = native_field(invocation, "progress_stream")?;
     let use_color: Bound<'_, PyAny> = native_field(invocation, "use_color")?;
     stream.call_method1("write", ("\n",))?;
-    let header: Bound<'_, PyDict> = PyDict::new(py);
-    header.set_item("stream", &stream)?;
-    header.set_item("command", EXECUTION_COMMAND)?;
-    header.set_item("target", py.None())?;
-    header.set_item("concurrency", concurrency)?;
-    header.set_item("use_color", &use_color)?;
-    write_execution_header(py, Some(header.clone()))
-        .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
+    write_execution_header(
+        &stream,
+        CliStyle {
+            use_color: use_color.extract()?,
+        },
+        (EXECUTION_COMMAND, None, concurrency),
+        None,
+    )?;
     let entries: Bound<'_, PyAny> =
         native_field(pipeline, "plan_output")?.getattr("audit_entries")?;
     let mut models: BTreeSet<String> = BTreeSet::new();
@@ -562,6 +552,6 @@ pub(crate) fn run_audit<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_audit_command, module)?)?;
+    add_functions(module, [wrap_pyfunction!(run_audit_command, module)?])?;
     Ok(())
 }

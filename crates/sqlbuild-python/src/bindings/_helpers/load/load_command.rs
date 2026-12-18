@@ -1,13 +1,13 @@
 //! `sqb load`: build only the loads, loaders and sources the selection reaches, as `sqb build` loads them.
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
-use pyo3::types::{PyString, PyTuple};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
+use pyo3::pyfunction;
+use pyo3::types::PyTuple;
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::load_command::main::load_selectors::load_selectors;
 use sqlbuild_core::load_command::main::render_empty_load::render_empty_load;
 use sqlbuild_core::load_command::models::LoadKinds;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::build_command::main::boolean::boolean;
 use sqlbuild_python_base::build_command::main::text::text;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
@@ -15,10 +15,12 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::discovery::models::SecretPolicy;
 use sqlbuild_python_project::planner_selection::main::reject_unit_test_selectors::reject_unit_test_selectors;
 
 use crate::bindings::_helpers::build_command::command::run_build_command;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 /// The `sqb load` request fields the build takes as they are.
 const PASSED_FIELDS: [&str; 8] = [
@@ -54,20 +56,12 @@ pub(crate) fn run_load_command(py: Python<'_>, request: &Bound<'_, PyAny>) -> Py
         directory if !directory.is_none() => directory,
         _ => py.import("pathlib")?.getattr("Path")?.call_method0("cwd")?,
     };
-    let discovered: Bound<'_, PyAny> = discover_project_inputs(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("project_dir", project_dir.clone()),
-                ("extract_output_column_locations", boolean(py, false)),
-                (
-                    "secret_policy",
-                    PyString::new(py, SecretPolicy::Defer.name()).into_any(),
-                ),
-            ],
-        )?),
-    )?;
+    let discovery: DiscoveryRequest = DiscoveryRequest {
+        extract_output_column_locations: false,
+        secret_policy: SecretPolicy::Defer,
+        ..DiscoveryRequest::of(&project_dir)?
+    };
+    let discovered: Bound<'_, PyAny> = discover_project_inputs(py, &discovery)?;
     let select: Bound<'_, PyAny> = native_field(request, "select")?;
     reject_unit_test_selectors(&select, &native_field(request, "exclude")?, &discovered)?;
     let selected: Vec<String> = select.extract()?;
@@ -104,6 +98,6 @@ pub(crate) fn run_load_command(py: Python<'_>, request: &Bound<'_, PyAny>) -> Py
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_load_command, module)?)?;
+    add_functions(module, [wrap_pyfunction!(run_load_command, module)?])?;
     Ok(())
 }

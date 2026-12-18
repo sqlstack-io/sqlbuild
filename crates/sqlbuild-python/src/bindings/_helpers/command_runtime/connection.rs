@@ -5,11 +5,10 @@ use sqlbuild_python_base::native_host::main::host_error::host_error;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyString};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
 use sqlbuild_config::command_connection::constants::{
     CONNECTION_SOURCE_KEY, DBT_PROFILE_CONNECTION_SOURCE, DBT_PROFILE_ROUTING_KEYS, DUCKDB_ADAPTER,
     DUCKDB_MEMORY_DATABASE, DUCKDB_PROCESS_MEMORY_DATABASE_PREFIX,
@@ -24,13 +23,13 @@ use sqlbuild_host::entries::models::ThirdPartyHost;
 use crate::bindings::_helpers::command_runtime::warehouses::{
     WarehouseInputs, apply_warehouse, selected_target_name,
 };
-use crate::bindings::_helpers::dbt_interop::profile_connection::resolve_raw_dbt_profile_connection;
+use crate::bindings::_helpers::dbt_interop::profile_connection::raw_dbt_profile_connection;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::command_runtime::main::local_database_path_key::local_database_path_key as resolved_local_database_path_key;
 use sqlbuild_python_base::planner_identity::main::sorted_dumps::sorted_dumps;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_front::compile_attachment::main::build_effective_connection_config::build_effective_connection_config;
 use sqlbuild_python_front::contracts::main::raised_connection_error::raised_connection_error;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
@@ -94,21 +93,13 @@ pub(crate) fn with_dbt_profile<'py>(
     (discovered_inputs, cli_vars): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyDict>> {
     let py: Python<'py> = raw_config.py();
-    let profile: Bound<'py, PyAny> = resolve_raw_dbt_profile_connection(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("raw_config", config.clone().into_any()),
-                ("project_dir", project_dir.clone()),
-                ("adapter_name", adapter_name.clone()),
-                (
-                    "project_config",
-                    native_field(discovered_inputs, "project_config")?,
-                ),
-                ("cli_vars", cli_vars.clone()),
-            ],
-        )?),
+    let profile: Bound<'py, PyAny> = raw_dbt_profile_connection(
+        config.clone(),
+        (project_dir.clone(), adapter_name.clone()),
+        (
+            native_field(discovered_inputs, "project_config")?,
+            cli_vars.clone(),
+        ),
     )?;
     if profile.is_none() {
         return Ok(config);
@@ -540,7 +531,13 @@ pub(crate) fn resolve_target_connection_config<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(resolve_connection_config, module)?)?;
-    module.add_function(wrap_pyfunction!(resolve_project_connection_config, module)?)?;
-    module.add_function(wrap_pyfunction!(resolve_target_connection_config, module)?)
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(resolve_connection_config, module)?,
+            wrap_pyfunction!(resolve_project_connection_config, module)?,
+            wrap_pyfunction!(resolve_target_connection_config, module)?,
+        ],
+    )?;
+    Ok(())
 }

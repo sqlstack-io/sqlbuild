@@ -11,10 +11,11 @@ use sqlbuild_cli::diff_report::main::query_column_problem::query_column_problem;
 use sqlbuild_cli::diff_report::main::read_only_query_problem::read_only_query_problem;
 use sqlbuild_cli::diff_report::models::QueryShapeFacts;
 use sqlbuild_cli::diff_report::types::PhaseSeconds;
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 
 use sqlbuild_host::entries::models::{AdapterHost, ExecutorHost};
 
-use crate::bindings::_helpers::command_runtime::connection::resolve_project_connection_config;
+use crate::bindings::_helpers::command_runtime::connection::project_connection_config;
 use crate::bindings::_helpers::diff_report::support::call;
 use crate::bindings::_helpers::diff_report::support::cli_error;
 use crate::bindings::_helpers::diff_report::support::error_text;
@@ -24,7 +25,6 @@ use crate::bindings::_helpers::diff_report::tolerances::cli_tolerance_overrides;
 use sqlbuild_analysis::diff_selection::main::raw_query_shape::raw_query_shape;
 use sqlbuild_analysis::diff_selection::models::RawQueryShape;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::value_error::value_error;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
@@ -175,17 +175,11 @@ pub(crate) fn prepare_query_diff<'py>(
     let (adapter_name, adapter) = project_adapter(discovered, project_dir)?;
     let selected_target: Bound<'py, PyAny> = native_field(request, "selected_target")?;
     let cli_vars: Bound<'py, PyAny> = native_field(request, "cli_vars")?;
-    let config: Bound<'py, PyAny> = resolve_project_connection_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("project_dir", project_dir.clone()),
-                ("selected_target", selected_target.clone()),
-                ("cli_vars", cli_vars.clone()),
-            ],
-        )?),
+    let config: Bound<'py, PyAny> = project_connection_config(
+        discovered,
+        (project_dir, &selected_target),
+        (&cli_vars, true),
+        ConnectionRole::Writer,
     )?;
     let runtime: Bound<'py, PyTuple> = build_effective_runtime_config(
         discovered,
