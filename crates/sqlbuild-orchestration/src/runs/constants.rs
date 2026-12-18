@@ -15,7 +15,7 @@ pub(crate) const RETRY_ACTOR: &str = "system:retry";
 pub(crate) const MEMBER_RETRY_PLANS: usize = 3;
 
 /// The most group members one scheduler writer turn cancels or skips. The scheduler takes another turn for the rest, so a large group never holds the writer for a turn that grows with its members.
-pub(crate) const MEMBER_CHANGES_PER_TURN: usize = 10;
+pub(crate) const MEMBER_CHANGES_PER_TURN: usize = 1;
 
 pub(crate) const HEARTBEAT_TIMEOUT_SECONDS: i64 = 45;
 pub(crate) const MONITOR_BATCH_SIZE: usize = 100;

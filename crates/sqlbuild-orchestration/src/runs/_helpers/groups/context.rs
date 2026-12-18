@@ -103,6 +103,17 @@ pub(crate) async fn load_group(
     parent_id: Uuid,
 ) -> Result<(ControlTransaction, JobGroupContext), ControlError> {
     let (transaction, parent) = load_parent(transaction, parent_id).await?;
+    let (transaction, mut frozen) =
+        frozen_definitions(transaction, [parent.request_json.snapshot_id]).await?;
+    let definitions = frozen.take(parent.request_json.snapshot_id)?;
+    with_members(transaction, (parent, definitions)).await
+}
+
+pub(crate) async fn with_members(
+    transaction: ControlTransaction,
+    (parent, definitions): (JobGroupRun, Definitions),
+) -> Result<(ControlTransaction, JobGroupContext), ControlError> {
+    let parent_id = parent.request_json.run_id;
     let (transaction, rows) = query(
         transaction,
         &format!(
@@ -113,10 +124,6 @@ pub(crate) async fn load_group(
     )
     .await?;
     let (children, unreadable) = decode_members(rows)?;
-    let (transaction, mut frozen) =
-        frozen_definitions(transaction, [parent.request_json.snapshot_id]).await?;
-    let definitions = frozen.take(parent.request_json.snapshot_id);
-    let definitions = definitions?;
     let has_deadlines = parent
         .request_json
         .group_declaration(&definitions)
@@ -240,7 +247,7 @@ pub(crate) async fn member_states(
     let member = format!("FROM sqb_runs r WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD}");
     let (transaction, rows) = query(transaction,
         &format!("SELECT CASE WHEN EXISTS(SELECT 1 {member}) AND NOT EXISTS(SELECT 1 {member} \
-         AND r.status IN ('queued','launched','running','unresponsive')) THEN 1 ELSE 0 END AS settled, \
+         AND r.status IN ('queued','launched','running','unresponsive')) AND NOT EXISTS(SELECT 1 FROM sqb_runs r WHERE r.parent_run_id=$1 AND {SUPERSEDED_CHILD} AND r.status IN ('launched','running','unresponsive')) THEN 1 ELSE 0 END AS settled, \
          CASE WHEN EXISTS(SELECT 1 {member} AND r.status IN ('failed','cancelled','skipped','blocked')) \
          THEN 1 ELSE 0 END AS unsuccessful"),
         vec![Parameter::Id(parent_id)]).await?;

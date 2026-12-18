@@ -183,6 +183,11 @@ fn given_a_group_of_10_or_100_queued_members_when_its_snapshot_becomes_unreadabl
                 unreadable_group_turn(test_case.backend, test_case.members.1).await,
             )
         });
+        assert!(
+            few.max(many) <= 50,
+            "{}: {few}, {many}",
+            test_case.description
+        );
         assert_eq!(
             many.saturating_sub(few),
             test_case.expected_added_statements,
@@ -221,8 +226,8 @@ fn given_an_unreadable_group_of_100_members_when_the_scheduler_stops_after_one_p
             expected_more: true,
             expected_stopped: &[
                 ("group running", 1),
-                ("job cancelled", 10),
-                ("job queued", 90),
+                ("job cancelled", 1),
+                ("job queued", 99),
             ],
             expected_resumed: &[("group failed", 1), ("job cancelled", 100)],
             expected_claimed: false,
@@ -234,8 +239,8 @@ fn given_an_unreadable_group_of_100_members_when_the_scheduler_stops_after_one_p
             expected_more: true,
             expected_stopped: &[
                 ("group running", 1),
-                ("job cancelled", 10),
-                ("job queued", 90),
+                ("job cancelled", 1),
+                ("job queued", 99),
             ],
             expected_resumed: &[("group failed", 1), ("job cancelled", 100)],
             expected_claimed: false,
@@ -305,6 +310,13 @@ fn given_a_group_of_10_or_100_members_when_a_cancel_or_a_failed_seed_ends_them_t
                 member_turn_costs(test_case.backend, test_case.members.1).await,
             )
         });
+        for (step, cost) in &many {
+            assert!(
+                cost.statements <= 50,
+                "{step}: {} statements",
+                cost.statements
+            );
+        }
         let reads = |costs: &BTreeMap<&'static str, MemberTurnCost>| -> BTreeMap<
             &'static str,
             (usize, usize),
