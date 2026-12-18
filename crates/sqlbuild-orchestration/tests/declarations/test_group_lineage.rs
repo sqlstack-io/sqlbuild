@@ -67,6 +67,54 @@ marts_job  in nightly
 "),
         },
         GroupLineageTestCase {
+            description: "a link names the path through nodes no member builds, not a shorter one through another member's node",
+            lineage: vec![
+                ("model:events", vec![]),
+                ("model:sessions", vec!["model:events"]),
+                ("model:clicks", vec!["model:events"]),
+                ("model:click_days", vec!["model:clicks"]),
+                ("model:report", vec!["model:sessions", "model:click_days"]),
+            ],
+            jobs: vec![
+                ("events_job", vec!["model:events"]),
+                ("sessions_job", vec!["model:sessions"]),
+                ("report_job", vec!["model:report"]),
+            ],
+            exclusions: vec![],
+            group: "nightly",
+            member: Some("report_job"),
+            expected_output: Ok("report_job  in nightly
+  waits for
+    events_job     via events → clicks → click_days → report
+    sessions_job   via sessions
+"),
+        },
+        GroupLineageTestCase {
+            description: "an indirect wait goes through the first direct wait, by name, that reaches it",
+            lineage: vec![
+                ("model:c", vec![]),
+                ("model:b", vec!["model:c"]),
+                ("model:a", vec!["model:b"]),
+                ("model:m", vec!["model:a", "model:b"]),
+            ],
+            jobs: vec![
+                ("c_job", vec!["model:c"]),
+                ("b_job", vec!["model:b"]),
+                ("a_job", vec!["model:a"]),
+                ("m_job", vec!["model:m"]),
+            ],
+            exclusions: vec![],
+            group: "nightly",
+            member: Some("m_job"),
+            expected_output: Ok("m_job  in nightly
+  waits for
+    a_job   via a
+    b_job   via b
+  indirectly waits for
+    c_job   through a_job
+"),
+        },
+        GroupLineageTestCase {
             description: "an excluded upstream member is listed apart, with its link",
             lineage: chain.clone(),
             jobs: chain_jobs.clone(),

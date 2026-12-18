@@ -176,19 +176,19 @@ fn given_job_targets_when_reading_the_group_then_group_and_member_match() {
             description: "--within needs a job_group:",
             targets: &["job:orders"],
             within: Some("nightly"),
-            expected_output: Err("C306"),
+            expected_output: Err("C311"),
         },
         GroupTargetTestCase {
             description: "--within needs a job: member target",
             targets: &["model:orders"],
             within: Some("job_group:nightly"),
-            expected_output: Err("C307"),
+            expected_output: Err("C312"),
         },
         GroupTargetTestCase {
             description: "a job_group: target is shown on its own",
             targets: &["fact_orders", "job_group:nightly"],
             within: None,
-            expected_output: Err("C308"),
+            expected_output: Err("C313"),
         },
     ];
 

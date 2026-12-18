@@ -21,19 +21,19 @@ pub fn group_lineage_target(
     if let Some(within) = within {
         let Some(group) = named(within, JOB_GROUP_KIND) else {
             return Err(LineageError::new(
-                "C306",
+                "C311",
                 &format!("--within takes job_group:<group>, not '{within}'"),
             ));
         };
         let [target] = targets else {
             return Err(LineageError::new(
-                "C307",
+                "C312",
                 "--within takes exactly one job:<member> target",
             ));
         };
         let Some(member) = named(target, JOB_KIND) else {
             return Err(LineageError::new(
-                "C307",
+                "C312",
                 &format!("--within takes a job:<member> target, not '{target}'"),
             ));
         };
@@ -48,7 +48,7 @@ pub fn group_lineage_target(
     {
         if targets.len() > 1 {
             return Err(LineageError::new(
-                "C308",
+                "C313",
                 "job group lineage takes one job_group:<group> target",
             ));
         }

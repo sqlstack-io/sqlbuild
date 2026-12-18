@@ -209,13 +209,20 @@ pub(crate) fn excluded_waits(
     })
 }
 
-/// The shortest path of node keys from `from` down to `to` through what each node reads; the two alone when lineage doesn't link them.
-fn node_path<'a>(input: &'a SnapshotInput, from: &str, to: &'a str) -> Vec<String> {
+/// The shortest path of node keys from `from` down to `to` through what each node reads and no member selects, as a wait reason links them; the two alone when lineage doesn't link them.
+fn node_path<'a>(
+    (input, selected): (&'a SnapshotInput, &BTreeSet<&str>),
+    from: &str,
+    to: &'a str,
+) -> Vec<String> {
     let mut reader_of: BTreeMap<&'a str, &'a str> = BTreeMap::new();
     let mut queue: VecDeque<&'a str> = VecDeque::from([to]);
     while let Some(key) = queue.pop_front() {
         if key == from {
             break;
+        }
+        if key != to && selected.contains(key) {
+            continue;
         }
         for upstream in upstream_keys(input, key) {
             if upstream != to && !reader_of.contains_key(upstream) {
@@ -238,7 +245,7 @@ fn node_path<'a>(input: &'a SnapshotInput, from: &str, to: &'a str) -> Vec<Strin
 
 /// `job`, with the paths of `reasons` that link it to `upstream`, each once.
 fn link(
-    input: &SnapshotInput,
+    lineage: (&SnapshotInput, &BTreeSet<&str>),
     job: &str,
     (reasons, upstream): (&[WaitReason], &str),
 ) -> MemberLink {
@@ -247,7 +254,7 @@ fn link(
         .iter()
         .filter(|reason| reason.upstream_job == upstream)
     {
-        let path = node_path(input, &reason.from_node, &reason.to_node);
+        let path = node_path(lineage, &reason.from_node, &reason.to_node);
         if !via.contains(&path) {
             via.push(path);
         }
@@ -258,17 +265,20 @@ fn link(
     }
 }
 
-/// Members `member` reaches only through the members it waits for, each with the first of those it goes through.
+/// Members `member` reaches only through the members it waits for, each with the first of those, by name, that reaches it.
 fn indirect_waits(jobs: &BTreeMap<String, BTreeSet<String>>, member: &str) -> Vec<IndirectWait> {
     let direct: BTreeSet<String> = jobs.get(member).cloned().unwrap_or_default();
     let mut through: BTreeMap<String, String> = BTreeMap::new();
     for first in &direct {
+        let mut seen: BTreeSet<&String> = BTreeSet::new();
         let mut stack: Vec<&String> = jobs.get(first).into_iter().flatten().collect();
         while let Some(job) = stack.pop() {
-            if job == member || direct.contains(job) || through.contains_key(job) {
+            if job == member || !seen.insert(job) {
                 continue;
             }
-            through.insert(job.clone(), first.clone());
+            if !direct.contains(job) {
+                through.entry(job.clone()).or_insert_with(|| first.clone());
+            }
             stack.extend(jobs.get(job).into_iter().flatten());
         }
     }
@@ -280,7 +290,7 @@ fn indirect_waits(jobs: &BTreeMap<String, BTreeSet<String>>, member: &str) -> Ve
 
 /// `member`'s waits with their node paths, the members it reaches through them, and the members waiting for it.
 pub(crate) fn member_lineage(
-    input: &SnapshotInput,
+    lineage: (&SnapshotInput, &BTreeSet<&str>),
     group: &JobGroupDefinition,
     member: &JobMember,
 ) -> MemberLineage {
@@ -289,12 +299,12 @@ pub(crate) fn member_lineage(
     for (job, waits) in &group.jobs {
         if waits.contains(&member.job_key) {
             let reasons = group.wait_reasons.get(job).map_or(&[][..], Vec::as_slice);
-            feeds.push(link(input, job, (reasons, &member.job_key)));
+            feeds.push(link(lineage, job, (reasons, &member.job_key)));
         }
     }
     let upstream = |jobs: &BTreeSet<String>| -> Vec<MemberLink> {
         jobs.iter()
-            .map(|job| link(input, job, (own.0, job)))
+            .map(|job| link(lineage, job, (own.0, job)))
             .collect()
     };
     MemberLineage {

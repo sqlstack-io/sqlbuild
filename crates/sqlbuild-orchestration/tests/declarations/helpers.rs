@@ -143,5 +143,6 @@ pub(crate) fn group_snapshot(
     snapshot
         .documents
         .insert("groups".into(), json!({ "nightly": group }));
+    snapshot.documents.insert("jobs".into(), json!(jobs));
     snapshot
 }
