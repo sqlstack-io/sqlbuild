@@ -69,7 +69,14 @@ async fn store_migration(namespace: &Namespace, dry_run: bool) -> Result<String,
 /// The plan as lines for a person: what would happen with `--dry-run`, what happened without it.
 fn describe(plan: &StorePlan, dry_run: bool) -> String {
     let upgrade = if dry_run { "would migrate" } else { "migrated" };
-    let mut lines = describe_history(&plan.history, dry_run);
+    let pending = plan.components.iter().any(
+        |(_, component)| matches!(component, MigrationPlan::Upgrade { names, .. } if !names.is_empty()),
+    );
+    let mut lines = if pending && matches!(plan.history, MigrationPlan::Current { .. }) {
+        String::new()
+    } else {
+        describe_history(&plan.history, dry_run)
+    };
     for (name, component) in &plan.components {
         if let MigrationPlan::Upgrade { from, to, names } = component
             && !names.is_empty()

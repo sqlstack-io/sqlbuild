@@ -1710,12 +1710,18 @@ pub struct InstallationRecord {
     pub store_bytes: i64,
 }
 
-/// The stored installation and schema rows.
+/// The stored installation row.
 #[derive(Debug, Deserialize)]
 pub(crate) struct StoredInstallation {
     pub(crate) installed_at: DateTime<Utc>,
-    pub(crate) schema_checksum: String,
-    pub(crate) schema_applied_at: DateTime<Utc>,
+}
+
+/// One schema component's stored checksum and when it was last applied.
+#[derive(Debug, Deserialize)]
+pub(crate) struct StoredSchemaComponent {
+    pub(crate) component: String,
+    pub(crate) checksum: String,
+    pub(crate) applied_at: DateTime<Utc>,
 }
 
 /// A job or group asking for more of a pool than this server's cap, so it runs alone in that pool.
