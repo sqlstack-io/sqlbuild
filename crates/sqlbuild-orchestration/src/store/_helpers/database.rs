@@ -3,13 +3,12 @@
 use chrono::{DateTime, SecondsFormat, Utc};
 use rusqlite::types::{Value as SqliteValue, ValueRef};
 use serde_json::Value;
-use sqlbuild_recall::schema::models::ColumnType;
 use sqlx_core::{column::Column, row::Row as _, type_info::TypeInfo, value::ValueRef as _};
 use uuid::Uuid;
 
 use crate::store::constants::TABLE_PREFIX;
 use crate::store::errors::ControlError;
-use crate::store::models::Parameter;
+use crate::store::models::{NullKind, Parameter};
 use crate::store::types::Row;
 
 pub(crate) fn sqlite_value(parameter: &Parameter) -> SqliteValue {
@@ -111,13 +110,13 @@ pub(crate) async fn postgres_query(
     for parameter in parameters {
         query = match parameter {
             Parameter::Null(kind) => match kind {
-                ColumnType::Text => query.bind(None::<String>),
-                ColumnType::Timestamp => query.bind(None::<DateTime<Utc>>),
-                ColumnType::Json => query.bind(None::<Value>),
-                ColumnType::Integer => query.bind(None::<i64>),
-                ColumnType::Boolean => query.bind(None::<bool>),
-                ColumnType::Real => query.bind(None::<f64>),
-                ColumnType::Blob => query.bind(None::<Vec<u8>>),
+                NullKind::Text => query.bind(None::<String>),
+                NullKind::Timestamp => query.bind(None::<DateTime<Utc>>),
+                NullKind::Json => query.bind(None::<Value>),
+                NullKind::Integer => query.bind(None::<i64>),
+                NullKind::Boolean => query.bind(None::<bool>),
+                NullKind::Real => query.bind(None::<f64>),
+                NullKind::Blob => query.bind(None::<Vec<u8>>),
             },
             Parameter::Text(value) => query.bind(value),
             Parameter::OptionalText(value) => query.bind(value),

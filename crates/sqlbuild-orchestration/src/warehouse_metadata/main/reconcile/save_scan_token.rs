@@ -1,11 +1,10 @@
 //! After a complete read of a state table, its location records the table's change token on the server.
 
-use sqlbuild_recall::schema::models::ColumnType;
 use uuid::Uuid;
 
 use crate::store::errors::ControlError;
 use crate::store::main::{commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter};
+use crate::store::models::{ControlStore, NullKind, Parameter};
 use crate::warehouse_metadata::_helpers::ingestion::begin_ingestion;
 use crate::warehouse_metadata::models::{WarehouseScanTokenSave, WarehouseSyncResponse};
 
@@ -43,7 +42,7 @@ pub async fn save_scan_token(
                 Parameter::Text(recorded.token.clone()),
                 Parameter::Boolean(recorded.reconciled),
                 Parameter::Boolean(recorded.delivered),
-                mirrored.map_or(Parameter::Null(ColumnType::Integer), Parameter::Integer),
+                mirrored.map_or(Parameter::Null(NullKind::Integer), Parameter::Integer),
                 Parameter::Time(transaction.now),
             ]);
             "INSERT INTO sqb_warehouse_scan_tokens (location_id, target, state_database, state_schema, kind, \

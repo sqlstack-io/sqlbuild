@@ -185,7 +185,7 @@ pub(crate) async fn project_planned(
 /// `value` as an integer parameter, or an integer-typed NULL.
 fn optional_integer(value: Option<i64>) -> Parameter {
     value.map_or(
-        Parameter::Null(sqlbuild_recall::schema::models::ColumnType::Integer),
+        Parameter::Null(crate::store::models::NullKind::Integer),
         Parameter::Integer,
     )
 }

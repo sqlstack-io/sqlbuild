@@ -4,7 +4,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use serde_json::json;
-use sqlbuild_recall::schema::models::ColumnType;
 use uuid::Uuid;
 
 use crate::declarations::models::PoolSlots;
@@ -27,7 +26,7 @@ use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_fi
 use crate::store::errors::ControlError;
 use crate::store::main::commit::commit;
 use crate::store::main::{decode_row::decode_row, query::query, query_records::query_records};
-use crate::store::models::{ControlTransaction, LeaseStep, Parameter};
+use crate::store::models::{ControlTransaction, LeaseStep, NullKind, Parameter};
 use crate::store::types::Row;
 
 /// A page of claimable queued runs, each with its local database file, and runs whose stored record doesn't decode, each with why.
@@ -76,7 +75,7 @@ async fn queued_page(
              AND ($4 IS NULL OR (r.location_id=$4 AND r.target=$5)) \
              AND ($1 IS NULL OR r.priority<$1 OR (r.priority=$1 AND (r.queued_at>$2 OR (r.queued_at=$2 AND r.run_id>$3)))) \
              ORDER BY r.priority DESC, r.queued_at, r.run_id LIMIT 100{locking}"),
-            vec![after.map_or(Parameter::Null(ColumnType::Integer), |value| Parameter::Integer(value.request_json.priority)),
+            vec![after.map_or(Parameter::Null(NullKind::Integer), |value| Parameter::Integer(value.request_json.priority)),
                 Parameter::OptionalTime(after.map(|value| value.queued_at)),
                 Parameter::OptionalId(after.map(|value| value.request_json.run_id)),
                 Parameter::OptionalId(dispatch.scope.map(|(location, _)| location)),

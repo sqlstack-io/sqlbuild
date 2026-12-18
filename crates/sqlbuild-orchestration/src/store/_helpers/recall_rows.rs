@@ -21,7 +21,7 @@ use crate::releases::main::release_version::release_version;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{
-    Connection, ControlEvent, ControlTransaction, Parameter, RecallAppendOutcome,
+    Connection, ControlEvent, ControlTransaction, NullKind, Parameter, RecallAppendOutcome,
 };
 
 fn parameters(values: &[(&RecallValue, ColumnType)]) -> Result<Vec<Parameter>, ControlError> {
@@ -29,7 +29,7 @@ fn parameters(values: &[(&RecallValue, ColumnType)]) -> Result<Vec<Parameter>, C
         .iter()
         .map(|(value, kind)| {
             Ok(match (value, kind) {
-                (RecallValue::Null, kind) => Parameter::Null(*kind),
+                (RecallValue::Null, kind) => Parameter::Null(null_kind(*kind)),
                 (RecallValue::Integer(value), ColumnType::Boolean) => {
                     Parameter::Boolean(*value != 0)
                 }
@@ -298,4 +298,17 @@ pub(crate) async fn append_events(
         })
         .collect::<Result<_, _>>()?;
     Ok((transaction, storage_ids))
+}
+
+/// The store's NULL binding for a Recall column of type `kind`.
+fn null_kind(kind: ColumnType) -> NullKind {
+    match kind {
+        ColumnType::Text => NullKind::Text,
+        ColumnType::Integer => NullKind::Integer,
+        ColumnType::Real => NullKind::Real,
+        ColumnType::Blob => NullKind::Blob,
+        ColumnType::Timestamp => NullKind::Timestamp,
+        ColumnType::Json => NullKind::Json,
+        ColumnType::Boolean => NullKind::Boolean,
+    }
 }

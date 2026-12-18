@@ -8,7 +8,6 @@ use std::sync::{Arc, Mutex};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlbuild_recall::schema::models::ColumnType;
 use sqlbuild_recall::store::models::ConflictEvidence;
 use tokio::sync::broadcast;
 use uuid::Uuid;
@@ -644,10 +643,22 @@ pub(crate) struct ChangedScope {
     pub(crate) target: String,
 }
 
+/// The type a NULL parameter binds as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NullKind {
+    Text,
+    Integer,
+    Real,
+    Blob,
+    Timestamp,
+    Json,
+    Boolean,
+}
+
 /// Parameters keep their PostgreSQL types; SQLite uses their corresponding storage classes.
 #[derive(Clone, Debug)]
 pub(crate) enum Parameter {
-    Null(ColumnType),
+    Null(NullKind),
     Text(String),
     OptionalText(Option<String>),
     Bytes(Vec<u8>),
@@ -668,13 +679,13 @@ impl Parameter {
             Self::Text(_)
             | Self::OptionalText(_)
             | Self::Bytes(_)
-            | Self::Null(ColumnType::Text | ColumnType::Blob) => "TEXT",
-            Self::Integer(_) | Self::Null(ColumnType::Integer) => "BIGINT",
-            Self::Real(_) | Self::Null(ColumnType::Real) => "DOUBLE PRECISION",
-            Self::Json(_) | Self::Null(ColumnType::Json) => "JSONB",
-            Self::Boolean(_) | Self::Null(ColumnType::Boolean) => "BOOLEAN",
+            | Self::Null(NullKind::Text | NullKind::Blob) => "TEXT",
+            Self::Integer(_) | Self::Null(NullKind::Integer) => "BIGINT",
+            Self::Real(_) | Self::Null(NullKind::Real) => "DOUBLE PRECISION",
+            Self::Json(_) | Self::Null(NullKind::Json) => "JSONB",
+            Self::Boolean(_) | Self::Null(NullKind::Boolean) => "BOOLEAN",
             Self::Id(_) | Self::OptionalId(_) => "UUID",
-            Self::Time(_) | Self::OptionalTime(_) | Self::Null(ColumnType::Timestamp) => {
+            Self::Time(_) | Self::OptionalTime(_) | Self::Null(NullKind::Timestamp) => {
                 "TIMESTAMPTZ"
             }
         }
