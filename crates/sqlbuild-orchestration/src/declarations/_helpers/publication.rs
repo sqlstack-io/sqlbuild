@@ -102,7 +102,7 @@ pub(crate) async fn publish_jobs(
         ],
     )
     .await?;
-    let jobs = definitions
+    let jobs: Vec<_> = definitions
         .jobs
         .iter()
         .map(|(name, job)| (name, "job", job))
@@ -111,14 +111,22 @@ pub(crate) async fn publish_jobs(
                 .groups
                 .iter()
                 .map(|(name, group)| (name, "group", &group.job)),
-        );
-    for (name, kind, job) in jobs {
-        let definition =
-            serde_json::to_value(job).map_err(|error| ControlError::Invalid(error.to_string()))?;
-        (transaction, _) = query(transaction,
-            "INSERT INTO sqb_jobs (location_id, target, job_key, snapshot_id, kind, definition_json) VALUES ($1,$2,$3,$4,$6,$5)",
-            vec![Parameter::Id(snapshot.location_id), Parameter::Text(snapshot.target.clone()), Parameter::Text(name.clone()),
-                Parameter::Id(snapshot.snapshot_id), Parameter::Json(definition), Parameter::Text(kind.into())]).await?;
+        )
+        .collect();
+    if jobs.is_empty() {
+        return Ok(transaction);
     }
+    let rows =
+        serde_json::to_value(jobs).map_err(|error| ControlError::Invalid(error.to_string()))?;
+    let source = if transaction.is_postgres() {
+        "j.value->>0, j.value->>1, j.value->2 FROM jsonb_array_elements(CAST($4 AS JSONB)) AS j(value)"
+    } else {
+        "json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]') FROM json_each($4)"
+    };
+    let (transaction, _) = query(
+        transaction,
+        &format!("INSERT INTO sqb_jobs (location_id, target, snapshot_id, job_key, kind, definition_json) SELECT $1, $2, $3, {source}"),
+        vec![Parameter::Id(snapshot.location_id), Parameter::Text(snapshot.target.clone()), Parameter::Id(snapshot.snapshot_id), Parameter::Json(rows)],
+    ).await?;
     Ok(transaction)
 }
