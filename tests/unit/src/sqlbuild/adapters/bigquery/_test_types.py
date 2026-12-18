@@ -73,6 +73,7 @@ class BigQueryCancelTestCase:
     description: str
     sql: str
     statement_type: str
+    expected_cancellations: int
 
 
 @dataclass(frozen=True)

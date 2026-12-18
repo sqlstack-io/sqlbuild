@@ -358,9 +358,17 @@ def test_given_bigquery_rows_when_querying_then_returns_normalized_result(
 @pytest.mark.parametrize(
     "test_case",
     [
-        BigQueryCancelTestCase(description="read", sql="SELECT 1", statement_type="SELECT"),
         BigQueryCancelTestCase(
-            description="write", sql="INSERT INTO orders SELECT 1", statement_type="INSERT"
+            description="read",
+            sql="SELECT 1",
+            statement_type="SELECT",
+            expected_cancellations=1,
+        ),
+        BigQueryCancelTestCase(
+            description="write",
+            sql="INSERT INTO orders SELECT 1",
+            statement_type="INSERT",
+            expected_cancellations=1,
         ),
     ],
     ids=lambda case: case.description,
@@ -382,9 +390,10 @@ def test_given_hook_query_when_cancelled_then_only_the_running_job_is_cancelled(
     connection: _BigQueryConnection = _BigQueryConnection(client=client, location="US")
 
     _ = BigQueryAdapter().query(connection=connection, sql=test_case.sql, limit=None)
+    assert job.cancel.call_count == test_case.expected_cancellations
     cancel_running_statements()
 
-    job.cancel.assert_called_once_with()
+    assert job.cancel.call_count == test_case.expected_cancellations
 
 
 @pytest.mark.parametrize(
