@@ -18,11 +18,11 @@ from sqlbuild.executor.load_privileges._helpers.plan_loads import (
 from sqlbuild.executor.load_sessions.constants import DUCKDB_BACKED_ADAPTERS
 from sqlbuild.executor.load_sessions.main._load_config import load_config
 from sqlbuild.executor.load_sessions.main._load_identity import load_identity
-from sqlbuild.executor.load_sessions.main.refuse_load_setting_clash import (
-    refuse_load_setting_clash,
-)
 from sqlbuild.executor.load_sessions.main._refuse_locked_load_settings import (
     refuse_locked_load_settings,
+)
+from sqlbuild.executor.load_sessions.main.refuse_load_setting_clash import (
+    refuse_load_setting_clash,
 )
 
 
