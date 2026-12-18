@@ -40,10 +40,18 @@ def alert_on_failure(ctx):
 ```
 
 `ctx.run_failed` in Python and `__run_failed()` in SQL are always false in `pre_run`. In
-`post_run` they are true if any node failed. In SQL, `__run_failed()` becomes the warehouse's
-boolean literal, which is `1` or `0` on SQL Server. A failed `pre_run` stops the build before any
-node runs. `post_run` still runs when `max_duration` stops the build, and a failed `post_run`
-fails the build. Run hooks have no model or destination, so calling `ctx.skip()` raises an error.
+`post_run` they are true if any node failed, or, in a job group member on the server, if a failed
+member held this member's nodes back. In SQL, `__run_failed()` becomes the warehouse's boolean
+literal, which is `1` or `0` on SQL Server.
+
+A failed `pre_run` stops the build before any node runs. `post_run` still runs when `max_duration`
+stops the build, and its statements are stopped five minutes after the limit. A failed `post_run`
+fails the build; when the build had already failed, the run's error names the build's failure
+first, then the `post_run` failure. Run hooks have no model or destination, so calling `ctx.skip()`
+raises an error.
+
+Run hook SQL can call [Python UDFs](../functions.md#python-udfs). DuckDB keeps Python UDFs
+per connection, so there a run hook sees only the ones the build creates or its selected nodes call.
 
 Preview the list with `sqb plan` or the Plan page. Neither executes hooks. After a build, check
 the Run page for each hook's result.

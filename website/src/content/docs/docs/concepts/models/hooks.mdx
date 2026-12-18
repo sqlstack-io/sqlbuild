@@ -39,6 +39,9 @@ fails the build; when the build had already failed, the run's error names the bu
 first, then the `post_run` failure. Run hooks have no model or destination, so calling `ctx.skip()`
 raises an error.
 
+Run hook SQL can call [Python UDFs](/docs/concepts/functions#python-udfs). DuckDB keeps Python UDFs
+per connection, so there a run hook sees only the ones the build creates or its selected nodes call.
+
 Preview the list with `sqb plan` or the Plan page. Neither executes hooks. After a build, check
 the Run page for each hook's result.
 
