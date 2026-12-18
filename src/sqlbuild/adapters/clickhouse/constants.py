@@ -97,6 +97,7 @@ DEFAULT_HOST: str = "localhost"
 USER_OPTION: str = "user"
 USERNAME_OPTION: str = "username"
 USER_PAIR_CODE: str = "A721"
+LOCKED_SETTING_CODE: str = "A724"
 DEFAULT_COLUMN_DEFAULT_KIND: str = "DEFAULT"
 EXCHANGE_UNSUPPORTED_CODES: frozenset[int] = frozenset({1, 48})
 STATE_TABLE_ENGINE_KEYWORD: str = "ENGINE"

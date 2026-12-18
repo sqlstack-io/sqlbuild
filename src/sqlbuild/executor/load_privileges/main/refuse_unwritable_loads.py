@@ -21,6 +21,9 @@ from sqlbuild.executor.load_sessions.main._load_identity import load_identity
 from sqlbuild.executor.load_sessions.main.refuse_load_setting_clash import (
     refuse_load_setting_clash,
 )
+from sqlbuild.executor.load_sessions.main._refuse_locked_load_settings import (
+    refuse_locked_load_settings,
+)
 
 
 def refuse_unwritable_loads(
@@ -40,6 +43,14 @@ def refuse_unwritable_loads(
         config=connection_config if loader_connection_config is None else loader_connection_config,
         connection=load_connection_name,
         target=target,
+    )
+    _ = refuse_locked_load_settings(
+        adapter=adapter,
+        config=load_config(
+            adapter=adapter,
+            connection_config=connection_config,
+            loader_connection_config=loader_connection_config,
+        ),
     )
     destinations: dict[str, tuple[LoadDestination, ...]] = planned_destinations(
         plan=plan, database=database

@@ -172,7 +172,8 @@ connection the loads write through (the target's `loader_connection`, else its `
 If that connection's `settings` sets one of them to another value, `sqb build` and `sqb plan` stop
 with `A723` before anything builds or loads. Remove it from the connection's `settings`, or give
 loads a separate connection with `loader_connection`. A connection only models use keeps its
-settings. A server that locks one of these settings fails the load with an error naming it.
+settings. A server that locks one of these settings at another value for the load connection's
+user stops the run with `A724`, naming the setting, before anything builds or loads.
 
 ## SQL differences and limits
 
