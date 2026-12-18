@@ -112,11 +112,11 @@ export type PreviewItem = {
 	noCode: string;
 };
 
-/** Where the prototype keeps the project's Preview setting, which a page's `preview_defer` parameter sets. */
-const DEFER_KEY = 'sb-proto-preview-defer';
-// Read as the module loads, before a page such as Plan rewrites its address: `?preview_defer=prod` turns it on, `=off` off.
+/** Where the prototype keeps the project's `defer_preview_to` setting, which a page's `defer_preview_to` parameter sets. */
+const DEFER_KEY = 'sb-proto-defer-preview-to';
+// Read as the module loads, before a page such as Plan rewrites its address: `?defer_preview_to=prod` turns it on, `=off` off.
 if (typeof location !== 'undefined') {
-	const asked = new URL(location.href).searchParams.get('preview_defer');
+	const asked = new URL(location.href).searchParams.get('defer_preview_to');
 	if (asked !== null) localStorage.setItem(DEFER_KEY, asked);
 }
 
