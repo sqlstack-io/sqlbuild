@@ -1,7 +1,7 @@
 //! The sentence each case of control database failure reads as.
 
-use crate::health::constants::{UNNAMED_HOST, UNNAMED_USER};
-use crate::health::models::{ControlCauseCase, ControlTarget};
+use crate::causes::constants::{UNNAMED_HOST, UNNAMED_USER};
+use crate::causes::models::{ControlCauseCase, ControlTarget};
 
 /// What people read for `case` at `target`; `own` is the error's own message, for errors with no case of their own.
 pub(crate) fn sentence(case: ControlCauseCase, target: &ControlTarget, own: &str) -> String {

@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use crate::api::errors::ClientError;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
@@ -14,6 +13,7 @@ use crate::snapshots::main::publication::verify_execution::verify_execution;
 use crate::snapshots::models::{SnapshotInput, SnapshotRecord};
 use crate::store_migrations::main::migrate_store::migrate_store;
 use chrono::Utc;
+use dagnet_api::api::errors::ClientError;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::main::tokens::revoke_token::revoke_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
@@ -27,7 +27,7 @@ use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::tests::helpers::{queue, request, snapshot};
-use crate::tls::main::client_builder::client_builder;
+use dagnet_api::tls::main::client_builder::client_builder;
 
 #[test]
 fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retries_and_terminal_expiry_are_enforced()

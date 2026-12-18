@@ -8,11 +8,11 @@ use axum::{Extension, Json, Router};
 
 use crate::api::_helpers::authentication::password_transport::{deny, session_header};
 use crate::api::constants::PASSWORD_BODY_BYTES;
-use crate::api::errors::ApiError;
 use crate::api::models::{
     AuthenticationDenial, BrowserLoginMethod, CliLoginApprovalRequest, CliLoginClaimRequest,
     CliLoginSessionResponse, CliLoginStartRequest,
 };
+use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::main::audit::reserve_authentication_attempt::reserve_authentication_attempt;
 use dagnet_auth::credentials::main::cli_login::approve_login::approve_login;
 use dagnet_auth::credentials::main::cli_login::claim_login::claim_login;

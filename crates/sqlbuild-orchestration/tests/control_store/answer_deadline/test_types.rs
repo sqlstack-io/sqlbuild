@@ -1,6 +1,6 @@
 //! Cases for a control database that stops answering.
 
-use crate::health::models::ControlCauseCase;
+use dagnet_store::causes::models::ControlCauseCase;
 use dagnet_store::store::models::TransactionMode;
 
 #[derive(Debug)]

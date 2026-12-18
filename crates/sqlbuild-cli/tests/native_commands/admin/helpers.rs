@@ -8,7 +8,7 @@ use sqlbuild_orchestration::declarations::models::TriggerRecord;
 use uuid::Uuid;
 
 use crate::test_types::TestControl;
-use sqlbuild_orchestration::tls::main::client_builder::client_builder;
+use dagnet_api::tls::main::client_builder::client_builder;
 
 /// The JSON result, asserting that `--json` prints nothing else.
 pub(crate) fn administer(control: &TestControl, arguments: &[&str]) -> Value {

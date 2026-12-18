@@ -21,6 +21,7 @@ sqlx-core.workspace = true
 sqlx-postgres.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+utoipa.workspace = true
 uuid.workspace = true
 
 [lints]

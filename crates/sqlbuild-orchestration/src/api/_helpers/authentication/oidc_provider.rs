@@ -14,7 +14,7 @@ use crate::api::main::parse_origin::parse_origin;
 use crate::api::models::{OidcAuthentication, OidcRuntime};
 use crate::api::types::{OidcClient, OidcIdToken};
 use crate::authorization::models::{BuiltinRole, RoleKey};
-use crate::tls::main::client_builder::client_builder;
+use dagnet_api::tls::main::client_builder::client_builder;
 use dagnet_auth::credentials::models::StoredOidcFlow;
 use dagnet_store::store::errors::ControlError;
 

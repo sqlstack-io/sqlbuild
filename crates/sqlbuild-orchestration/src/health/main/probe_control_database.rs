@@ -6,9 +6,10 @@ use tokio::sync::watch;
 
 use crate::health::_helpers::diagnose_pool_wait::diagnose_pool_wait;
 use crate::health::constants::{HEALTH_PROBE_ANSWER_LIMIT, HEALTH_PROBE_INTERVAL};
-use crate::health::main::control_cause::control_cause;
 use crate::health::main::log_cause::log_cause;
-use crate::health::models::{ControlCause, ServerHealth, StoredLocationReport};
+use crate::health::models::{ServerHealth, StoredLocationReport};
+use dagnet_store::causes::main::control_cause::control_cause;
+use dagnet_store::causes::models::ControlCause;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

@@ -1,9 +1,9 @@
 //! The cause of a failed control database operation, in the words people read.
 
-use crate::health::_helpers::cause::{chain, database_case, database_chain, sqlite_case};
-use crate::health::_helpers::sentence::sentence;
-use crate::health::models::{ControlCause, ControlCauseCase, ControlTarget};
-use dagnet_store::store::errors::ControlError;
+use crate::causes::_helpers::cause::{chain, database_case, database_chain, sqlite_case};
+use crate::causes::_helpers::sentence::sentence;
+use crate::causes::models::{ControlCause, ControlCauseCase, ControlTarget};
+use crate::store::errors::ControlError;
 
 /// What `error` says about the control database at `target`, whose pool is `pool_full` or not; `None` for errors that aren't the database's.
 #[must_use]

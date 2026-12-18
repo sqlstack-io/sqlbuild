@@ -1,11 +1,12 @@
 //! Reconcile publication generations from the authenticated server, including lost acknowledgements.
 
+use crate::releases::main::client_release::client_release;
 use uuid::Uuid;
 
-use crate::api::errors::ClientError;
-use crate::api::main::client_response::client_response;
-use crate::api::main::connect_client::connect_client;
 use crate::snapshots::models::SnapshotRecord;
+use dagnet_api::api::errors::ClientError;
+use dagnet_api::api::main::client_response::client_response;
+use dagnet_api::api::main::connect_client::connect_client;
 
 pub async fn next_remote_generation(
     server_url: &str,
@@ -13,7 +14,7 @@ pub async fn next_remote_generation(
     location_id: Uuid,
     target: &str,
 ) -> Result<i64, ClientError> {
-    let connection = connect_client(server_url, bearer)?;
+    let connection = connect_client(server_url, bearer, client_release())?;
     let url = connection.endpoint(&[
         "api",
         "locations",

@@ -1,7 +1,7 @@
 //! Where an opened control store connects, for the sentences that name it.
 
-use crate::health::main::control_target::control_target;
-use crate::health::models::ControlTarget;
+use dagnet_store::causes::main::control_target::control_target;
+use dagnet_store::causes::models::ControlTarget;
 use dagnet_store::store::constants::POOL_CONNECTIONS;
 use dagnet_store::store::models::ControlStore;
 

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::admin_helpers::{administer, invoke_admin, invoke_password};
 use crate::helpers::{api_ready, start_control, wait_for_exit};
 use crate::test_types::{AdministratorCliTestCase, PasswordCliTestCase, PasswordOriginTestCase};
-use sqlbuild_orchestration::tls::main::client_builder::client_builder;
+use dagnet_api::tls::main::client_builder::client_builder;
 
 #[test]
 fn given_local_store_ownership_when_create_user_runs_then_only_the_first_process_initializes_an_admin()

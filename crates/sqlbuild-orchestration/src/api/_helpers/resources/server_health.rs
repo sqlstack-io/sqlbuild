@@ -6,10 +6,10 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 
-use crate::api::errors::ApiError;
 use crate::health::main::health_report::health_report;
 use crate::health::main::read_health_details::read_health_details;
 use crate::health::models::{HealthDetails, HealthReport, HealthStatus, ServerHealth};
+use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_store::store::models::ControlStore;
 
@@ -42,7 +42,7 @@ pub(crate) async fn health(Extension(health): Extension<ServerHealth>) -> Respon
 
 #[utoipa::path(get, path = "/api/health/details", operation_id = "readHealthDetails",
     responses((status = 200, body = HealthDetails), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn details(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,

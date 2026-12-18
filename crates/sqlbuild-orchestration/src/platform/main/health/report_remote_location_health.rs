@@ -2,9 +2,9 @@
 
 use uuid::Uuid;
 
-use crate::api::errors::ClientError;
 use crate::platform::main::work::connect_location_work::connect_location_work;
 use crate::platform::models::LocationHealthReport;
+use dagnet_api::api::errors::ClientError;
 
 pub async fn report_remote_location_health(
     (server_url, bearer): (&str, &str),

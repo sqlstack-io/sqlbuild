@@ -1,6 +1,6 @@
 //! Write a control database failure to the server log by each cause's own message, never a stack trace.
 
-use crate::health::models::ControlCause;
+use dagnet_store::causes::models::ControlCause;
 
 /// One log line for `cause`, naming the request that met it when one did.
 pub fn log_cause(request_id: Option<uuid::Uuid>, cause: &ControlCause) {

@@ -4,9 +4,10 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::health::main::log_cause::log_cause;
-use crate::health::models::{ControlCause, ControlCauseCase, ServerHealth};
+use crate::health::models::ServerHealth;
 use crate::platform::_helpers::health::observations::observe;
 use crate::platform::models::PlatformEvent;
+use dagnet_store::causes::models::{ControlCause, ControlCauseCase};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

@@ -3,7 +3,7 @@
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
 
-use crate::api::errors::ApiError;
+use dagnet_api::api::errors::ApiError;
 
 pub(crate) async fn generic_server_errors(response: Response) -> Response {
     let plain = response
