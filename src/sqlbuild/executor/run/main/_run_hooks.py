@@ -10,6 +10,7 @@ from contextlib import AbstractContextManager, nullcontext
 from typing import Any
 
 from sqlbuild._native import (
+    FunctionPlanEntry,
     PlanOutput,
     PythonHookEntry,
     SqlHookEntry,
@@ -17,10 +18,13 @@ from sqlbuild._native import (
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
+from sqlbuild.executor.build.models import FunctionExecutionResult
+from sqlbuild.executor.functions.main._register_python_function import register_python_function
 from sqlbuild.executor.run._helpers.execution.hooks import execute_hooks
 from sqlbuild.executor.run.constants import POST_RUN_DEADLINE_GRACE_SECONDS
 from sqlbuild.executor.run.models import HookRelationLookup, HookRunContext
 from sqlbuild.executor.run.types import HookPhase
+from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.provider.main.runtime import ProviderContainer
 from sqlbuild.runtime.execution_limits.main.current_build_deadline import current_build_deadline
 from sqlbuild.runtime.execution_limits.main.execution_deadline_scope import execution_deadline_scope
@@ -77,6 +81,7 @@ def execute_run_hooks(
     ):
         connection: Any = adapter.connect(connection_config)
         try:
+            _register_connection_functions(plan=plan, adapter=adapter, connection=connection)
             _ = execute_hooks(
                 connection=connection,
                 adapter=adapter,
@@ -93,8 +98,24 @@ def execute_run_hooks(
                 logging.getLogger(__name__).warning("%s", warning)
 
 
+def _register_connection_functions(
+    *, plan: PlanOutput, adapter: BaseAdapter, connection: Any
+) -> None:
+    """Register the build's per-connection Python functions, which hook SQL then calls."""
+
+    entry: FunctionPlanEntry
+    for entry in plan.connection_functions:
+        result: FunctionExecutionResult = register_python_function(
+            adapter=adapter, connection=connection, function_entry=entry
+        )
+        if result.status != ExecutionStatus.SUCCESS:
+            raise ExecutorInputError(
+                f"couldn't register the Python function {entry.name}: {result.error_message}"
+            )
+
+
 def _post_run_grace(deadline: ExecutionDeadline) -> AbstractContextManager[None]:
-    """A deadline `POST_RUN_DEADLINE_GRACE_SECONDS` after the build's, which bounds each statement."""
+    """A deadline `POST_RUN_DEADLINE_GRACE_SECONDS` after the build's, bounding each statement."""
 
     seconds: float = deadline.deadline + POST_RUN_DEADLINE_GRACE_SECONDS - time.monotonic()
     return execution_deadline_scope(
