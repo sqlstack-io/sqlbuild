@@ -141,9 +141,17 @@ export async function previewInputs(client: ApiClient, scope: Scope, model: stri
 	};
 }
 
+/** Extra milliseconds each preview takes, from a page's `preview_delay` parameter, to show a slow query. */
+const DELAY_KEY = 'sb-proto-preview-delay';
+if (typeof location !== 'undefined') {
+	const asked = new URL(location.href).searchParams.get('preview_delay');
+	if (asked !== null) localStorage.setItem(DELAY_KEY, asked);
+}
+const extraDelay = () => (typeof localStorage === 'undefined' ? 0 : Number(localStorage.getItem(DELAY_KEY)) || 0);
+
 /** Reads a preview after a short pause, as a warehouse query would take; `columns` may still be being read. */
 export async function runPreview(model: string, columns: PreviewColumn[] | Promise<PreviewColumn[]> = [], readFrom: PreviewRows['readFrom'] = null, limit: number = PREVIEW_LIMIT): Promise<PreviewRows> {
 	const result = previewRows(model, await Promise.resolve(columns).catch(() => []), readFrom, limit);
-	return new Promise((resolve) => setTimeout(() => resolve(result), 250 + result.seconds * 300));
+	return new Promise((resolve) => setTimeout(() => resolve(result), 250 + result.seconds * 300 + extraDelay()));
 }
 

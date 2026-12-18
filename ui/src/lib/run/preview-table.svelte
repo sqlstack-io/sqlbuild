@@ -119,7 +119,7 @@
 		{@render tools?.()}
 	</div>
 
-	<div class="area" class:fit={!!preview}>
+	<div class="area">
 		{#if preview}
 			<div class="scroll sb-scroll" class:dim={running}>
 				<table>
@@ -136,6 +136,7 @@
 									<span class="resize" role="separator" aria-orientation="vertical" aria-label="Resize {c.name}" onpointerdown={(e) => startResize(e, c.name)} onpointermove={resize} onpointerup={() => (drag = null)} ondblclick={() => delete widths[c.name]}></span>
 								</th>
 							{/each}
+							<th class="filler" aria-hidden="true"></th>
 						</tr>
 					</thead>
 					<tbody>
@@ -149,6 +150,7 @@
 										</div>
 									</td>
 								{/each}
+								<td class="filler" aria-hidden="true"></td>
 							</tr>
 						{/each}
 					</tbody>
@@ -227,11 +229,6 @@
 		border-radius: var(--radius);
 		overflow: hidden;
 	}
-	/* With rows to show, the frame ends at the last column and scrolls sideways only when the columns don't fit. */
-	.area.fit {
-		max-width: 100%;
-		align-self: flex-start;
-	}
 	.scroll {
 		min-height: 0;
 		flex: 1;
@@ -247,8 +244,10 @@
 		display: grid;
 		place-items: center;
 	}
-	/* The table is as wide as its columns, so a narrow one stays narrow and a number sits under its header. */
+	/* Columns are as wide as their values, so a number sits under its header; an empty last column carries the header
+	   and row lines to the frame's right edge, and the rows scroll sideways only when the columns don't fit. */
 	table {
+		min-width: 100%;
 		border-collapse: separate;
 		border-spacing: 0;
 		font-family: var(--font-mono);
@@ -281,10 +280,11 @@
 		color: var(--muted-foreground);
 		font-weight: 400;
 	}
+	/* Within the header cell, so the last column's handle doesn't widen the table. */
 	.resize {
 		position: absolute;
 		top: 0;
-		right: -3px;
+		right: -1px;
 		bottom: 0;
 		width: 6px;
 		cursor: col-resize;
@@ -293,6 +293,11 @@
 	.resize:hover {
 		background: var(--primary);
 		opacity: 0.5;
+	}
+	th.filler,
+	td.filler {
+		width: 100%;
+		border-right: 0;
 	}
 	td {
 		padding: 0;

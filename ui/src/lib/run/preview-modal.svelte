@@ -11,7 +11,7 @@
 	import { PREVIEW_LIMIT, previewDeferTarget, runPreview, type PreviewItem, type PreviewRows, type previewInputs } from './preview-rows';
 
 	// Preview rows of one model, or of a plan's changed models one at a time: the rows fill the dialog, under one line
-	// for the model's code that opens it.
+	// for the model's code that opens it. The dialog keeps one size, so only the rows change as models load.
 	// Previous and Next (or ← and →) step through the models; Rerun runs the query again; Escape closes it.
 	let {
 		items,
@@ -163,6 +163,17 @@
 		color: var(--muted-foreground);
 		font-size: 12px;
 	}
+	/* The code line is one line, the same height with or without a change, so the rows under it stay put. */
+	.strip-head,
+	.strip > .faint {
+		min-height: 20px;
+		line-height: 20px;
+	}
+	.strip > .faint {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 	.strip {
 		display: flex;
 		flex-direction: column;
@@ -193,7 +204,7 @@
 		flex: none;
 		transition: transform 0.12s;
 	}
-	/* An open diff is as tall as it is, up to about two fifths of the dialog at its largest, and scrolls past that. */
+	/* An open diff takes its height from the rows under it, up to about two fifths of the dialog, and scrolls past that. */
 	.diff {
 		max-height: min(340px, 40dvh);
 		margin: 0;
