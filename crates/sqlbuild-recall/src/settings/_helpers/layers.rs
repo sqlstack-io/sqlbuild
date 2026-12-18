@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use sqlbuild_config::models::ConfigValue;
+use dagnet_discovery::models::ConfigValue;
 use sqlbuild_config::recall::main::recall_section::recall_section;
 use sqlbuild_config::recall::models::RecallSection;
 
