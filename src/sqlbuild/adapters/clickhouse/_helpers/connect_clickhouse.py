@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import unquote, urlparse
 
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapters.clickhouse.classes.clickhouse_connection import _ClickHouseConnection
 from sqlbuild.adapters.clickhouse.constants import (
+    CONNECT_TIMEOUT_OPTION,
     CONNECTION_OPTION_KEYS,
-    DEFAULT_DATABASE,
+    DEFAULT_CONNECT_TIMEOUT_SECONDS,
+    DEFAULT_HOST,
     DEFAULT_HTTP_PORT,
     DEFAULT_HTTPS_PORT,
+    DEFAULT_USER,
     DSN_OPTION,
     MINIMUM_SERVER_VERSION,
     READONLY_SETTING,
@@ -18,6 +22,9 @@ from sqlbuild.adapters.clickhouse.constants import (
     SETTING_CONFLICT_CODE,
     SETTINGS_LOCKED_READONLY,
     TIMEOUT_OPTIONS,
+    USER_OPTION,
+    USER_PAIR_CODE,
+    USERNAME_OPTION,
     VERIFY_OPTION,
 )
 
@@ -47,19 +54,15 @@ def connect_clickhouse(
     pinned: dict[str, object] = _session_settings(user_settings)
     settings: dict[str, object] = user_settings if settings_if_allowed else pinned
     client_options: dict[str, Any] = {
-        "host": str(config.get("host", "localhost")),
-        "port": int(config.get("port", DEFAULT_HTTPS_PORT if secure else DEFAULT_HTTP_PORT)),
-        "username": str(config.get("username", config.get("user", "default"))),
         "password": str(config.get("password", "")),
-        "database": str(config.get("database", DEFAULT_DATABASE)),
         "secure": secure,
         "settings": settings,
         "autogenerate_session_id": False,
+        CONNECT_TIMEOUT_OPTION: DEFAULT_CONNECT_TIMEOUT_SECONDS,
+        **_address_options(config=config, secure=secure),
     }
     if VERIFY_OPTION in config:
         client_options[VERIFY_OPTION] = bool(config[VERIFY_OPTION])
-    if DSN_OPTION in config:
-        client_options[DSN_OPTION] = str(config[DSN_OPTION])
     for timeout_key in TIMEOUT_OPTIONS:
         if timeout_key in config:
             client_options[timeout_key] = int(config[timeout_key])
@@ -83,6 +86,53 @@ def connect_clickhouse(
     return _ClickHouseConnection(
         client=client, interrupt_client_factory=create_client, user_settings=user_settings
     )
+
+
+def _address_options(*, config: dict[str, Any], secure: bool) -> dict[str, Any]:
+    """Where and as whom to connect: keys `config` sets, the rest from its `dsn`, else defaults."""
+
+    if USER_OPTION in config and USERNAME_OPTION in config:
+        raise AdapterUserError(
+            message="ClickHouse connection sets both user and username",
+            code=USER_PAIR_CODE,
+            help="Keep one of them; they name the same setting.",
+        )
+    user: str | None = _text(config.get(USERNAME_OPTION, config.get(USER_OPTION)))
+    dsn: Any = urlparse(str(config[DSN_OPTION])) if DSN_OPTION in config else None
+    if (
+        dsn is not None
+        and dsn.password
+        and user is not None
+        and user != unquote(dsn.username or "")
+        and not config.get("password")
+    ):
+        raise AdapterUserError(
+            message=(
+                "ClickHouse dsn holds a password for its own user, "
+                "but the connection sets another user"
+            ),
+            code=USER_PAIR_CODE,
+            help="Set that user's password, or take the user from the dsn too.",
+        )
+    port: Any = config.get("port")
+    given: dict[str, Any] = {
+        "host": _text(config.get("host")),
+        "port": None if port is None else int(port),
+        "username": user,
+        "database": _text(config.get("database")),
+    }
+    defaults: dict[str, Any] = {
+        "host": DEFAULT_HOST,
+        "port": DEFAULT_HTTPS_PORT if secure else DEFAULT_HTTP_PORT,
+        "username": DEFAULT_USER,
+    }
+    if DSN_OPTION in config:
+        defaults = {DSN_OPTION: str(config[DSN_OPTION])}
+    return {**defaults, **{key: value for key, value in given.items() if value is not None}}
+
+
+def _text(value: Any) -> str | None:
+    return None if value is None else str(value)
 
 
 def _may_change_settings(client: Any) -> bool:

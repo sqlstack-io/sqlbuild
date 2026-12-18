@@ -76,12 +76,12 @@ once_cell.workspace = true
 regex-automata.workspace = true
 thiserror.workspace = true
 
-# signal-hook's registry, in the extension only, enables these on the platforms that use them.
+# signal-hook's registry and the stuck-process guard, in the extension only, enable these on the platforms that use them.
 [target.'cfg(unix)'.dependencies]
 errno.workspace = true
 bitflags = { workspace = true, features = ["std"] }
 byteorder = { workspace = true, features = ["default", "std"] }
-nix = { workspace = true, features = ["default", "feature", "fs", "mman", "resource", "user"] }
+nix = { workspace = true, features = ["default", "feature", "fs", "mman", "process", "resource", "signal", "user"] }
 
 [target.'cfg(windows)'.dependencies]
 tokio = { workspace = true, features = ["windows-sys"] }

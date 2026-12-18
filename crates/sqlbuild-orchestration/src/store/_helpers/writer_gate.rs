@@ -86,6 +86,10 @@ async fn taken(gate: Gate, wait: Duration) -> Result<WriterTurn, Option<Arc<Writ
         operation,
         taken: Instant::now(),
         locked: std::sync::OnceLock::new(),
+        statements: Default::default(),
+        step: Default::default(),
+        group: Default::default(),
+        principal: Default::default(),
         activity: Arc::clone(&gate.activity),
     });
     *gate

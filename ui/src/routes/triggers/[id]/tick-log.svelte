@@ -22,15 +22,12 @@
 	const tagsOf = (t: Tick): (TickOutcome | 'late')[] => (isLate(t) ? [t.outcome, 'late'] : [t.outcome]);
 	const filtered = $derived(ticks.filter((t) => !outcome.length || tagsOf(t).some((o) => outcome.includes(o))));
 	const byOutcome = $derived(countBy(ticks, tagsOf));
-	// The server records no reason per tick; the column shows only where one exists.
-	const showWhy = $derived(ticks.some((t) => t.reason !== null));
 	const tickColumns = $derived<TableColumn[]>([
 		{ id: 'due', label: 'Due', width: '170px' },
 		{ id: 'handled', label: 'Handled', width: '170px', title: 'When the scheduler handled it' },
 		{ id: 'what', label: 'Outcome', width: '200px', truncate: false },
 		{ id: 'run', label: 'Run', minWidth: 200 },
-		{ id: 'late', label: 'Late by', width: '90px' },
-		...(showWhy ? [{ id: 'why', label: 'Why', width: '24%' }] : [])
+		{ id: 'late', label: 'Late by', width: '90px' }
 	]);
 </script>
 
@@ -59,7 +56,6 @@
 					{:else}<span class="faint">—</span>{/if}
 				</td>
 				<td class="faint nowrap">{t.lateBySeconds > LATE_AFTER_SECONDS ? formatSeconds(t.lateBySeconds) : '—'}</td>
-				{#if showWhy}<td class="faint" title={t.reason ?? undefined}>{t.outcome === 'covered' ? '' : (t.reason ?? '')}</td>{/if}
 			</tr>
 	{/snippet}
 </DataTable>

@@ -11,6 +11,7 @@ use sqlbuild_core::cli_text::main::semantic_coverage_notice::semantic_coverage_n
 use sqlbuild_core::cli_text::models::{
     CliStyle, CompileTextReport, DiagnosticText, LineageNote, LocationText, ModelLine, RelatedText,
 };
+use sqlbuild_core::full_compile::constants::FULL_COMPILE_REASON_KEY;
 use sqlbuild_host::entries::models::UserCodeHost;
 use sqlbuild_python_base::python_entry;
 
@@ -1131,6 +1132,12 @@ pub(crate) fn compile_json<'py>(
                 .into_any(),
             ),
             ("compile_timings", arguments.value("timings_ms")?),
+            (
+                FULL_COMPILE_REASON_KEY,
+                crate::compile_command::_helpers::invocation::full_compile_notice::recorded_reason(
+                )
+                .into_bound_py_any(py)?,
+            ),
             ("lineage_mode", any(py, inputs.lineage_mode.as_str())?),
             ("resources", resource_lists.into_any()),
             ("artifacts", artifacts.into_any()),

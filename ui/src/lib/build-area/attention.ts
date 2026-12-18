@@ -181,17 +181,6 @@ export function attentionView(item: AttentionItem, now: number, changedBuild: Ch
 				action: 'View sensor',
 				consequences: []
 			};
-		case 'calendar_low':
-			return {
-				key: `calendar:${item.triggerId}`,
-				tone: 'warning',
-				title: `${item.triggerName}: calendar horizon is low`,
-				detail: item.detail,
-				since: '',
-				href: `/triggers/${item.triggerId}`,
-				action: 'View trigger',
-				consequences: []
-			};
 	}
 }
 

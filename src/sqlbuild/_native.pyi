@@ -91,6 +91,7 @@ from sqlbuild.executor.janitor.models import (
     JanitorRelationKey,
 )
 from sqlbuild.executor.load.models import LoadExecutionResult
+from sqlbuild.executor.loads.types import TableHeard
 from sqlbuild.executor.python_nodes.models import (
     PythonCheckExecutionResult,
     PythonNodeExecutionResult,
@@ -4158,7 +4159,8 @@ def run_sqlload_project(
     sessions: dict[str, dict[str, object]],
     plan: tuple[list[str], list[str], bool],
     callbacks: tuple[
-        Callable[[int], None] | None, Callable[[str, int | None, str | None], None] | None
+        Callable[[int], None] | None,
+        TableHeard | None,
     ] = (None, None),
 ) -> str: ...
 def loader_projects(

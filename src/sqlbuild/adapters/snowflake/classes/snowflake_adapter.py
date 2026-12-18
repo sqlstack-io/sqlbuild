@@ -204,6 +204,7 @@ from sqlbuild.adapters.snowflake.constants import (
     OAUTH_AUTHORIZATION_CODE_AUTHENTICATOR,
     PLATFORM_DETECTION_DISABLED,
     PLATFORM_DETECTION_VARIABLE,
+    PRIVATE_KEY_PASSPHRASE_KEY,
     PYTHON_TABLE_FUNCTION_HANDLER,
     QUERY_TAG_PARAMETER,
     ROLE_GRANTEE_TYPE,
@@ -2237,6 +2238,9 @@ class SnowflakeAdapter(
         connect_config: dict[str, Any] = dict(config)
         for routing_key in self.connection_routing_keys:
             connect_config.pop(routing_key, None)
+        passphrase: object | None = connect_config.get(PRIVATE_KEY_PASSPHRASE_KEY)
+        if isinstance(passphrase, str):
+            connect_config[PRIVATE_KEY_PASSPHRASE_KEY] = passphrase.encode()
         if SESSION_KEEP_ALIVE_KEY.upper() not in {
             str(name).upper() for name in connect_config.get(SESSION_PARAMETERS_KEY) or {}
         }:

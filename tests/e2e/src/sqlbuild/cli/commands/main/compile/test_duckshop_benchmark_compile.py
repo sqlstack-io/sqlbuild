@@ -12,8 +12,10 @@ from typing import Any
 
 import pytest
 
+from sqlbuild._native import COMPILE_REUSE_DISABLE_ENV_VAR
 from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
     BenchmarkCoreCopyCompileTestCase,
+    BenchmarkDeltaCompileTestCase,
     BenchmarkDuckDBPortTestCase,
     BenchmarkProjectCompileTestCase,
     BenchmarkProjectTestPlanTestCase,
@@ -64,6 +66,51 @@ def test_given_benchmark_project_when_compiling_then_reports_no_errors_or_warnin
     assert summary["warnings"] == test_case.expected_warnings, diagnostics
     assert summary["models"] > 0
     assert summary["tests"] > 0
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BenchmarkDeltaCompileTestCase(
+            description="duckshop",
+            project_dir=REPO_ROOT / "benchmarks" / "duckshop" / "project",
+            model_path="sql/models/marts/orders/rpt_daily_sales_by_region.sql",
+            old_text="'UNKNOWN'",
+            new_text="'UNKNOWN_REGION'",
+            expected_full_compile_reason=None,
+            expected_stderr_line="Compiled 1 changed file(s) against the previous compile",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_benchmark_project_when_one_model_body_changes_then_compiles_only_the_change(
+    test_case: BenchmarkDeltaCompileTestCase, tmp_path: Path
+) -> None:
+    """Every full compile names its reason; an ordinary edit to one model must not need one."""
+    project_dir: Path = tmp_path / test_case.description
+    shutil.copytree(
+        test_case.project_dir,
+        project_dir,
+        ignore=shutil.ignore_patterns(*_LOCAL_ONLY_PATHS),
+    )
+    reuse: dict[str, str] = {COMPILE_REUSE_DISABLE_ENV_VAR: "0"}
+    stored: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "compile", "--json"), project_dir=project_dir, env=reuse
+    )
+    assert stored.returncode == 0, stored.stdout + stored.stderr
+    model: Path = project_dir / test_case.model_path
+    text: str = model.read_text()
+    assert test_case.old_text in text
+    _ = model.write_text(text.replace(test_case.old_text, test_case.new_text))
+
+    edited: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "compile", "--json"), project_dir=project_dir, env=reuse
+    )
+
+    assert edited.returncode == 0, edited.stdout + edited.stderr
+    reason: object = json.loads(edited.stdout)["full_compile_reason"]
+    assert reason == test_case.expected_full_compile_reason, edited.stderr
+    assert test_case.expected_stderr_line in edited.stderr, edited.stderr
 
 
 @pytest.mark.parametrize(
