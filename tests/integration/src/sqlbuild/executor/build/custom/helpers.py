@@ -43,6 +43,7 @@ def operation_events(events: list[LifecycleEvent]) -> tuple[LifecycleEvent, ...]
 
 
 def insert_custom_hook_log(ctx: HookContext, phase: str) -> None:
+    assert ctx.destination is not None
     ctx.execute_sql(f"INSERT INTO {ctx.destination.schema}.hook_marker VALUES ('{phase}')")
 
 
