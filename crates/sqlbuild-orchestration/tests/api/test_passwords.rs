@@ -14,13 +14,14 @@ use crate::credentials::main::{
     identities::create_principal::create_principal, sessions::set_password::set_password,
 };
 use crate::credentials::models::{AuditContext, DefaultRole, PasswordAuthority};
-use crate::store::main::{
-    begin::begin, commit::commit, migrate_store::migrate_store, query::query,
-};
+use crate::store::main::begin::begin;
+use crate::store::main::commit::commit;
+use crate::store::main::query::query;
 use crate::store::models::TransactionMode;
 use crate::store::tests::replica_helpers::second_store;
 use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_password_http_sessions_when_changed_or_revoked_then_cookie_and_csrf_boundaries_hold_across_replicas()

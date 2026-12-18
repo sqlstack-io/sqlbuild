@@ -13,9 +13,9 @@ use crate::sensors::models::SensorResume;
 use crate::sensors::tests::helpers::{change, member_sensor_change, snapshot};
 use crate::sensors::tests::test_types::SensorPermissionTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 const ALL_NODES: &[&str] = &["customers", "inventory", "orders", "products"];
 

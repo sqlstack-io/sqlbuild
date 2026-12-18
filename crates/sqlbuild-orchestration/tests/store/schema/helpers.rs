@@ -11,7 +11,6 @@ use crate::credentials::models::{
 use crate::credentials::tests::location_helpers::create_location;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::main::open_store::open_store;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
@@ -26,6 +25,7 @@ use crate::store_migrations::_helpers::migration::{
 use crate::store_migrations::constants::{
     BASELINE_VERSION, POSTGRES_BASELINE_CHECKSUMS, SQLITE_BASELINE_CHECKSUMS,
 };
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_migrations::models::StoreMigration;
 
 const CHILD_STORE_VARIABLE: &str = "SQLBUILD_TEST_CRASH_STORE";

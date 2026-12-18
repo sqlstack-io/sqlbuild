@@ -4,7 +4,6 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use crate::store::_helpers::statement_count::STATEMENTS;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::models::{ControlStore, Parameter};
 use crate::store::tests::helpers::{
     claimed_row, execute, finished_running_row, large_run_sql, publish_recall, read_statements,
@@ -16,6 +15,7 @@ use crate::store::tests::store_test_types::Backend;
 use crate::store::tests::test_types::{
     LargeRunReadTestCase, SharedPageTestCase, StatementCursorTestCase,
 };
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_history::_helpers::run_recall::{
     NESTED_INVOCATIONS, page_sql, shared_run_statements, summaries_sql,
 };

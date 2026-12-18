@@ -37,15 +37,16 @@ use crate::snapshots::main::reads::current_snapshot::current_snapshot;
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::snapshots::models::SnapshotInput;
 use crate::store::_helpers::statement_count::{DECODED, LONGEST_HOLD, STATEMENTS};
-use crate::store::main::{
-    begin::begin, commit::commit, migrate_store::migrate_store, query::query,
-};
+use crate::store::main::begin::begin;
+use crate::store::main::commit::commit;
+use crate::store::main::query::query;
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::store::tests::clock_helpers::with_database_clock;
 use crate::store::tests::store_helpers::{
     close_test_store, costliest_writer_turn, open_test_store,
 };
 use crate::store::tests::store_test_types::{Backend, TestStore};
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 /// The group's job key.
 const WIDE_GROUP: &str = "wide_job_group";

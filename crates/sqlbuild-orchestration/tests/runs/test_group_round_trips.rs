@@ -17,9 +17,9 @@ use crate::runs::tests::helpers::{snapshot, snapshot_node};
 use crate::runs::tests::test_types::RoundTripGroupTestCase;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_a_round_trip_split_across_jobs_when_the_group_runs_then_members_follow_the_loader_edge() {

@@ -13,15 +13,16 @@ use crate::api::tests::oidc_test_types::{BrowserFlow, ProviderFault};
 use crate::api::tests::test_types::{OidcApiTestCase, OidcThrottleTestCase};
 use crate::credentials::main::identities::create_principal::create_principal;
 use crate::credentials::models::AuditContext;
-use crate::store::main::{
-    begin::begin, commit::commit, migrate_store::migrate_store, query::query,
-};
+use crate::store::main::begin::begin;
+use crate::store::main::commit::commit;
+use crate::store::main::query::query;
 use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::store::tests::fault_types::TransactionFault;
 use crate::store::tests::replica_helpers::second_store;
 use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_oidc_codes_when_verified_across_replicas_then_only_bound_live_people_authenticate() {

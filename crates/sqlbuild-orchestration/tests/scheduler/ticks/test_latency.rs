@@ -12,10 +12,10 @@ use crate::scheduler::tests::contracts::ticks::helpers::{
 use crate::scheduler::tests::contracts::ticks::test_types::{
     ClockCycleStep, SchedulerClockTestCase, SchedulerWakeTestCase, TickedTime,
 };
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::clock_helpers::with_database_clock;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 const ON_TIME_THEN_FAILOVER: &[ClockCycleStep] = &[
     ClockCycleStep {

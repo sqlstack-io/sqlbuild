@@ -10,7 +10,7 @@ use crate::health::models::ServerHealth;
 use crate::platform::main::installation::run_maintenance::run_maintenance;
 use crate::platform::main::person_reads::read_person_problems::read_person_problems;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::webhooks::_helpers::delivery::deliver_webhook;
 use crate::webhooks::main::{connect_webhook::connect_webhook, run_webhook::run_webhook};
 use crate::webhooks::models::WebhookSource;

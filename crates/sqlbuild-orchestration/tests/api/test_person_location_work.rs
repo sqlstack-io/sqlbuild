@@ -26,10 +26,10 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::models::TransactionMode;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_person_connection_tests_when_retried_and_revoked_then_live_scope_precedes_work_reads_and_writes()

@@ -53,12 +53,6 @@ pub(crate) const LARGE_WAL_BYTES: u64 = 64 * 1024 * 1024;
 /// What every control-store table and index name starts with, in place of `{prefix}` in the schema template and migrations.
 pub(crate) const TABLE_PREFIX: &str = "sqb_";
 
-/// The control-store schema template, rendered per database type.
-pub(crate) const SCHEMA: &str = include_str!("schema.sql");
-
-/// Indexes, applied on every open; like `SCHEMA`, a change needs a numbered migration.
-pub(crate) const INDEXES: &str = include_str!("indexes.sql");
-
 /// Why a run whose pinned snapshot no longer decodes fails on its own.
 pub(crate) const UNREADABLE_SNAPSHOT: &str = "this run's snapshot was published by an earlier SQLBuild release and can't be read; rerun it after its location publishes again";
 /// The reason a queued run whose own stored record no longer decodes ends failed, followed by the decode error.

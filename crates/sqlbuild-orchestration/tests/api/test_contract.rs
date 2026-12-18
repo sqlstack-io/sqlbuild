@@ -15,7 +15,7 @@ use crate::snapshots::main::publication::next_remote_generation::next_remote_gen
 use crate::snapshots::main::publication::publish_remote_snapshot::publish_remote_snapshot;
 use crate::snapshots::main::publication::verify_execution::verify_execution;
 use crate::snapshots::models::{SnapshotInput, SnapshotRecord};
-use crate::store::main::migrate_store::migrate_store;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use chrono::Utc;
 use reqwest::StatusCode;
 use serde_json::json;

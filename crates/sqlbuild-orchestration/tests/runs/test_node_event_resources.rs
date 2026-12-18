@@ -116,7 +116,7 @@ fn given_node_and_check_reports_when_stored_and_read_then_each_event_names_its_n
                 .await
                 .expect("required store");
             let store = &fixture.store;
-            crate::store::main::migrate_store::migrate_store(store)
+            crate::store_migrations::main::migrate_store::migrate_store(store)
                 .await
                 .expect("migrate");
             let location = create_location(store, "orders", "test-admin")

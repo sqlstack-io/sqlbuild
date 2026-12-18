@@ -17,12 +17,13 @@ use crate::sensors::tests::helpers::{
 };
 use crate::sensors::tests::test_types::SkipInFlightTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::{
-    begin::begin, commit::commit, migrate_store::migrate_store, query::query,
-};
+use crate::store::main::begin::begin;
+use crate::store::main::commit::commit;
+use crate::store::main::query::query;
 use crate::store::models::TransactionMode;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_a_tick_in_flight_on_the_stuck_event_when_an_operator_skips_it_then_the_late_result_is_abandoned_and_the_next_event_runs()

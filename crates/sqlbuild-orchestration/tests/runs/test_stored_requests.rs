@@ -25,9 +25,9 @@ use crate::runs::tests::helpers::{
 use crate::runs::tests::test_types::{StoredJobGroupRequestTestCase, StoredRequestTestCase};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_requests_stored_before_0_245_when_the_server_reads_them_then_runs_claim_retry_rerun_and_cancel()

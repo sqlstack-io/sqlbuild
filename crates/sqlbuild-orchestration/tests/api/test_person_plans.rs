@@ -45,12 +45,12 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::main::open_store::open_store;
 use crate::store::models::TransactionMode;
 use crate::store::tests::clock_helpers::{set_database_clock, with_database_clock};
 use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_work_for_their_requester()

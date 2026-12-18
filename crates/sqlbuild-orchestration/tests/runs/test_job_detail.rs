@@ -25,11 +25,11 @@ use crate::runs::tests::test_types::{ExactKeyPlanner, JobDetailTestCase};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_published_jobs_when_people_read_and_launch_them_then_listing_view_and_rewrite_history_gate_them()

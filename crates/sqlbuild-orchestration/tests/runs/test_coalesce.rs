@@ -9,7 +9,7 @@ use crate::scheduler::models::{TickDecision, TickOutcome};
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, evaluate_trigger};
 use crate::scheduler::tests::contracts::ticks::helpers::calendar_text;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use serde_json::json;
 use uuid::Uuid;
 

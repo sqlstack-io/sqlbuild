@@ -4,13 +4,13 @@ use std::collections::BTreeSet;
 
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::main::query::query;
 use crate::store::models::TransactionMode;
 use crate::store::tests::schema::helpers::text;
 use crate::store::tests::schema::test_types::StoreUpgradeTestCase;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 const FOREIGN_KEY_INDEXES: [&str; 10] = [
     "sqb_jobs_snapshot",

@@ -27,13 +27,15 @@ use crate::credentials::models::{
 };
 use crate::credentials::tests::test_types::{AuditTestCase, AuditWebhookReceiver};
 use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
+use crate::store::main::begin::begin;
+use crate::store::main::commit::commit;
 use crate::store::models::TransactionMode;
 use crate::store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::store::tests::fault_types::TransactionFault;
 use crate::store::tests::replica_helpers::second_store;
 use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::webhooks::_helpers::delivery::deliver_webhook;
 use crate::webhooks::main::connect_webhook::connect_webhook;
 use crate::webhooks::models::WebhookSource;

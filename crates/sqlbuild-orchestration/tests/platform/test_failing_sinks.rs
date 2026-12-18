@@ -16,10 +16,10 @@ use crate::runs::main::execution::change_run::change_run;
 use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest};
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::models::TransactionMode;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_sink_reports_when_scanning_then_a_sink_fails_from_its_first_lossy_run_in_a_row() {

@@ -23,10 +23,12 @@ use crate::runs::tests::test_types::{
     CancelledUpstreamTestCase, FailedMemberCancelTestCase, MemberCancelRequestTestCase,
     RecoveredMemberCancelTestCase,
 };
-use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
+use crate::store::main::begin::begin;
+use crate::store::main::commit::commit;
 use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_a_running_group_when_a_person_cancels_a_queued_member_then_it_ends_cancelled_naming_them_and_the_group_ends_cancelled()

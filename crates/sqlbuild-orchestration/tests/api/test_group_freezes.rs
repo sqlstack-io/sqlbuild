@@ -15,9 +15,9 @@ use crate::runs::models::AdhocCheckRequest;
 use crate::runs::tests::helpers::group_snapshot;
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_a_group_whose_members_conflict_or_wait_when_dry_run_and_planned_then_each_member_freezes_alone()

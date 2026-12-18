@@ -18,11 +18,11 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::tests::helpers::{append_events, drain_sensor, snapshot};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::append_control_event::append_control_event;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{ControlEvent, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::webhooks::main::connect_webhook::connect_webhook;
 use crate::webhooks::models::WebhookSource;
 

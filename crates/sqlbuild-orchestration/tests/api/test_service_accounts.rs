@@ -30,10 +30,11 @@ use crate::credentials::main::identities::create_principal::create_principal;
 use crate::credentials::models::{
     BuiltinRole, NewServiceAccount, RoleAssignmentRequest, RoleKey, ServiceAccountAuthority,
 };
-use crate::store::main::{begin::begin, migrate_store::migrate_store};
+use crate::store::main::begin::begin;
 use crate::store::models::TransactionMode;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_working_keys_authenticate()

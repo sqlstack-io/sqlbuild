@@ -12,10 +12,10 @@ use crate::runs::tests::helpers::{
     adhoc_check, adhoc_fixture, adhoc_launch, check_projection, json_column, launch_outcome, rows,
 };
 use crate::runs::tests::test_types::{AdhocCommandTestCase, AdhocPerson, ExactKeyPlanner};
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::models::Parameter;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 const AUDIT: &str = "SELECT event_id FROM sqb_security_audit";
 

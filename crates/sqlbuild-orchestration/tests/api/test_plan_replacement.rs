@@ -23,10 +23,10 @@ use crate::runs::tests::helpers::{json_column, republish_customers, rows, snapsh
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::models::Parameter;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_an_unfinished_plan_when_its_person_plans_again_then_the_same_command_follows_it_and_another_replaces_it()

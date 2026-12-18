@@ -4,13 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::main::query::query;
 use crate::store::models::TransactionMode;
 use crate::store::tests::schema::helpers::text;
 use crate::store::tests::schema::test_types::ForeignKeyIndexTestCase;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 const FOREIGN_KEYS: &str = "SELECT m.name AS table_name, f.id AS key_id, f.\"from\" AS column_name \
     FROM sqlite_master m JOIN pragma_foreign_key_list(m.name) f WHERE m.type = 'table'";

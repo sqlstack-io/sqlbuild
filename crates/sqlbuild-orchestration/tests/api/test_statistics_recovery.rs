@@ -9,10 +9,10 @@ use crate::api::tests::helpers::{start_api, stop_api};
 use crate::api::tests::test_types::WorkerRedirectTestCase;
 use crate::health::models::ServerHealth;
 use crate::platform::main::installation::run_maintenance::run_maintenance;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::models::ControlStore;
 use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::tls::main::client_builder::client_builder;
 
 #[test]

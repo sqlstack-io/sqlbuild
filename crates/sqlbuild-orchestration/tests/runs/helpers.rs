@@ -1143,7 +1143,7 @@ pub(crate) async fn trigger_rows_read(
         .await
         .expect("required backend");
     let store = &fixture.store;
-    crate::store::main::migrate_store::migrate_store(store)
+    crate::store_migrations::main::migrate_store::migrate_store(store)
         .await
         .expect("migrate");
     let location =
@@ -1220,7 +1220,7 @@ pub(crate) async fn log_pruning_turn_steps(history: i64) -> (u64, usize) {
     .await
     .expect("store");
     let store = &fixture.store;
-    crate::store::main::migrate_store::migrate_store(store)
+    crate::store_migrations::main::migrate_store::migrate_store(store)
         .await
         .expect("migrate");
     let location = create_location(store, "orders", "test-admin")

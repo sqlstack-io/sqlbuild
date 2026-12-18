@@ -10,9 +10,9 @@ use crate::api::tests::changes_helpers::{notify_change, silencing_proxy};
 use crate::api::tests::test_types::ChangeRelayTestCase;
 use crate::changes::models::ChangeMessage;
 use crate::store::main::listen_changes::listen_changes;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_a_silent_listen_session_or_an_unreadable_notification_when_relaying_then_later_changes_still_reach_observers()

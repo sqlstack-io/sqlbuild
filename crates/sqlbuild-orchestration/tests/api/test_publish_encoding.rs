@@ -21,9 +21,9 @@ use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_remote_snapshot::publish_remote_snapshot;
 use crate::snapshots::models::{SnapshotInput, SnapshotRecord};
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::tls::main::client_builder::client_builder;
 
 /// Decoding happens before the store is touched, so one backend covers every encoding case.

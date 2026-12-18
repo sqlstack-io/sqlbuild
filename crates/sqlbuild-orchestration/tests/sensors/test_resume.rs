@@ -21,9 +21,9 @@ use crate::sensors::tests::test_types::{
     BatchResumeTestCase, DeployResumeTestCase, OperatorResumeTestCase,
 };
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 const BEFORE_PAUSE: &str = "platform:00000000-0000-0000-0000-0000000003e8";
 const PAUSED: [&str; 3] = [

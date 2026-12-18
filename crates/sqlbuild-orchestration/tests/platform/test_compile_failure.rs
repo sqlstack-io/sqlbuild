@@ -7,9 +7,9 @@ use crate::platform::models::{
     LocationHealth, LocationHealthReport, LocationRuleFailure, LocationRuleFinding,
 };
 use crate::platform::tests::test_types::CompileFailureTestCase;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_rule_findings_and_an_error_when_a_location_reports_a_failed_load_then_only_bounded_reports_are_accepted()

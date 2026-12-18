@@ -25,11 +25,11 @@ use crate::scheduler::tests::contracts::helpers::store_old_job_definitions;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::constants::UNREADABLE_PUBLICATION;
 use crate::store::errors::ControlError;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 const ALL_NODES: &[&str] = &["customers", "inventory", "orders", "products"];
 const TOGGLE_DENIED: &str = "missing trigger.toggle permission for this target";

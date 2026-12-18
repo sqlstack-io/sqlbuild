@@ -13,7 +13,8 @@ use crate::store_migrations::constants::{
 };
 use crate::store_migrations::models::{StoreMigration, StoreMigrationPlan};
 
-use crate::store::constants::{INDEXES, SCHEMA, TABLE_PREFIX};
+use crate::store::constants::TABLE_PREFIX;
+use crate::store_migrations::constants::{INDEXES, SCHEMA};
 
 /// The migrations after the baseline, in order: entry `i` includes `store_migrations/sql/{NNNN}_{name}.{sqlite,postgres}.sql` and brings a store to version `NNNN = BASELINE_VERSION + i + 1`.
 pub(crate) const MIGRATIONS: &[StoreMigration] = &[

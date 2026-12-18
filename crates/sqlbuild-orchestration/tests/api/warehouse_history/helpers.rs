@@ -25,10 +25,11 @@ use crate::platform::models::{LocationHealth, LocationHealthReport};
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
-use crate::store::main::{
-    begin::begin, commit::commit, migrate_store::migrate_store, query::query,
-};
+use crate::store::main::begin::begin;
+use crate::store::main::commit::commit;
+use crate::store::main::query::query;
 use crate::store::models::{ControlStore, TransactionMode};
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_metadata::main::ingest::ingest_audit_results::ingest_audit_results;
 use crate::warehouse_metadata::main::ingest::ingest_resource_costs::ingest_resource_costs;
 use crate::warehouse_metadata::models::{MetadataBatch, WarehouseSyncResponse};

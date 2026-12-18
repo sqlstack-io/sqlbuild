@@ -13,11 +13,13 @@ use crate::scheduler::constants::SLOW_RENEWAL;
 use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::scheduler::tests::contracts::test_types::{LateRenewalTestCase, SlowRenewalTestCase};
-use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
+use crate::store::main::begin::begin;
+use crate::store::main::commit::commit;
 use crate::store::models::{ControlStore, TransactionMode};
 use crate::store::tests::clock_helpers::{set_database_clock, with_database_clock};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 /// The route the writer holding the lock serves.
 const HOLDING_ROUTE: &str = "/api/runs/{run_id}/output/batches";

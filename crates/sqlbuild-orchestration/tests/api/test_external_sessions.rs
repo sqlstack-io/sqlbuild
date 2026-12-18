@@ -16,10 +16,10 @@ use crate::credentials::main::{
     identities::create_principal::create_principal, locations::create_location::create_location,
 };
 use crate::credentials::models::AuditContext;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::replica_helpers::second_store;
 use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_proxy_people_when_administrators_and_roles_change_then_live_authority_holds() {

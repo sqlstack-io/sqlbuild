@@ -10,8 +10,8 @@ use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::helpers::read_recall_events;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;

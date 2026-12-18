@@ -8,9 +8,11 @@ use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::models::SchedulerLease;
 use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
+use crate::store::main::begin::begin;
+use crate::store::main::commit::commit;
 use crate::store::models::ControlStore;
 use crate::store::models::TransactionMode;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use futures_util::{StreamExt, stream};
 use uuid::Uuid;
 

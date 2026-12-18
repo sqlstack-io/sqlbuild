@@ -8,10 +8,10 @@ use crate::platform::models::{
     LocationState,
 };
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::helpers::read_recall_events;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use chrono::{TimeDelta, Utc};
 use reqwest::StatusCode;
 use serde_json::json;

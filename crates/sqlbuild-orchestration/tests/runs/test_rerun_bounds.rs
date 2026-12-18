@@ -31,11 +31,11 @@ use crate::runs::tests::test_types::{
 use crate::runs::types::PastRuns;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 /// A job run that selected customers and its source, whose source failed and model was skipped.
 const BOTH: u128 = 0x01a1_e000_0000_7000_8000_0000_0000_0001;

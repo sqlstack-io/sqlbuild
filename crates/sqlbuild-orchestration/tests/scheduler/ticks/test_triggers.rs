@@ -8,7 +8,7 @@ use crate::declarations::models::{TriggerChange, TriggerChangeRequest, TriggerSt
 use crate::scheduler::main::_acquire_lease::acquire_lease;
 use crate::scheduler::main::_evaluate_trigger::evaluate_trigger;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;

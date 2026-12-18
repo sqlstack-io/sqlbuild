@@ -345,7 +345,7 @@ pub(crate) async fn reports_after_reissue(
     use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest};
     use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
     use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-    use crate::store::main::migrate_store::migrate_store;
+    use crate::store_migrations::main::migrate_store::migrate_store;
     use crate::worker::errors::WorkerError;
     use crate::worker::main::connect_worker::connect_worker;
     let fixture = crate::store::tests::store_helpers::open_test_store(backend).await?;
@@ -502,7 +502,7 @@ pub(crate) async fn launched_run(store: &ControlStore) -> LaunchedRun {
     use crate::runs::tests::helpers::{queue, request, snapshot};
     use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
     use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-    use crate::store::main::migrate_store::migrate_store;
+    use crate::store_migrations::main::migrate_store::migrate_store;
 
     migrate_store(store).await.expect("migrate");
     let location = create_location(store, "orders", "test-admin")

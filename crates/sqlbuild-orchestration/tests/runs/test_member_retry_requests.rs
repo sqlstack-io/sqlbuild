@@ -29,10 +29,12 @@ use crate::runs::tests::test_types::{
     ResumedMemberRetryTestCase, SkippedMemberResumeTestCase, UnstartedMemberRetryTestCase,
 };
 use crate::runs::types::RunsListing;
-use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
+use crate::store::main::begin::begin;
+use crate::store::main::commit::commit;
 use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_a_member_waiting_out_its_retry_delay_when_a_person_retries_it_then_their_attempt_replaces_the_retry_and_leaves_its_count()

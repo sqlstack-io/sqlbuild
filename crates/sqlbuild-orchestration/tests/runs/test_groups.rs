@@ -19,9 +19,11 @@ use crate::runs::models::{
 use crate::runs::types::RunsListing;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
+use crate::store::main::begin::begin;
+use crate::store::main::commit::commit;
 use crate::store::models::TransactionMode;
 use crate::store::tests::helpers::read_recall_events;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_history::main::checks::read_person_run_ignored_audits::read_person_run_ignored_audits;
 use serde_json::json;
 use uuid::Uuid;

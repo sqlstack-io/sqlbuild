@@ -17,9 +17,9 @@ use crate::run_output::main::publish_output_batch::publish_output_batch;
 use crate::run_output::models::OutputStream;
 use crate::run_output::tests::helpers::{batch, claimed_run_in, output_store, segment};
 use crate::runs::tests::helpers::rows;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 const OPENED: AnonymousRunReads = AnonymousRunReads {
     enabled: true,

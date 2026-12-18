@@ -11,9 +11,11 @@ use crate::snapshots::main::reads::current_snapshot::current_snapshot;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
 use crate::store::_helpers::statement_count::{STATEMENTS, TURNS};
 use crate::store::errors::ControlError;
+use crate::store::main::begin::begin;
+use crate::store::main::commit::commit;
 use crate::store::main::open_store::open_store;
-use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
 use crate::store::models::{ControlStore, TransactionMode};
+use crate::store_migrations::main::migrate_store::migrate_store;
 use serde_json::json;
 use uuid::Uuid;
 

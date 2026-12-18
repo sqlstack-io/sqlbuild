@@ -1,6 +1,5 @@
 //! Per-component schema rows seeded from `sqb_schema_version` on stores from every shipped version.
 
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::schema::helpers::{
     POSTGRES_STORE, SQLITE_STORE, component_rows, create_unversioned_baseline, older_release,
     recorded_version,
@@ -8,6 +7,7 @@ use crate::store::tests::schema::helpers::{
 use crate::store::tests::schema::test_types::SchemaComponentsTestCase;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store_migrations::_helpers::migration::{MIGRATIONS, current_version, schema_digest};
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_a_store_from_every_version_when_opened_twice_then_components_follow_its_schema_version() {

@@ -13,10 +13,12 @@ use crate::runs::tests::helpers::{
     adhoc_fixture, launch_outcome, owned_selection, selection_outcome,
 };
 use crate::runs::tests::test_types::{AdhocPerson, ExactKeyPlanner, SelectionRequestTestCase};
-use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
+use crate::store::main::begin::begin;
+use crate::store::main::commit::commit;
 use crate::store::models::TransactionMode;
 use crate::store::tests::store_helpers::{open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_selection_requests_when_people_evaluate_them_then_viewers_get_pages_and_refusals_without_waiting_for_a_writer()

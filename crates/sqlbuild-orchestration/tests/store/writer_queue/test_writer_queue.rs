@@ -11,7 +11,6 @@ use crate::health::tests::helpers::with_server_log;
 use crate::store::constants::WRITER_LOCK_KEYS;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::models::{ControlStore, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
@@ -19,6 +18,7 @@ use crate::store::tests::writer_queue::test_types::{
     WriterHolderTestCase, WriterQueueTestCase, WriterSummaryTestCase, WriterWaitTestCase,
     WriterWaitingForLockTestCase,
 };
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_a_writer_holding_the_lock_when_more_writers_than_connections_wait_then_a_read_still_gets_a_connection()

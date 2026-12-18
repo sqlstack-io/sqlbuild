@@ -17,10 +17,10 @@ use crate::sensors::tests::helpers::{
 };
 use crate::sensors::tests::test_types::UnreadableTickTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::models::Parameter;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_a_tick_an_earlier_release_stored_unreadable_when_people_read_the_sensor_then_the_page_loads_and_that_tick_says_so()

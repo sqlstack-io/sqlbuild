@@ -4,10 +4,10 @@ use std::time::Duration;
 
 use crate::api::tests::changes_helpers::silencing_proxy;
 use crate::api::tests::test_types::SilencingProxy;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::models::ControlStore;
 use crate::store::tests::store_helpers::open_test_store;
 use crate::store::tests::store_test_types::{Backend, TestStore};
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 tokio::task_local! {
     static ANSWER_DEADLINE: Duration;

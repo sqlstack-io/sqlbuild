@@ -5,13 +5,14 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::platform::models::{LocationHealthReport, LocationWorkClient};
+use crate::store::main::begin::begin;
+use crate::store::main::commit::commit;
 use crate::store::main::decompress::decompress;
-use crate::store::main::{
-    begin::begin, commit::commit, migrate_store::migrate_store, query::query,
-};
+use crate::store::main::query::query;
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::store::tests::fault_types::TransactionFault;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_metadata::constants::MAX_HISTORY_PAGE_RECORDS;
 use crate::warehouse_metadata::models::{MetadataBatch, WarehouseWatermarkRead};
 

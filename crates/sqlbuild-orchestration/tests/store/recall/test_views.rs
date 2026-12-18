@@ -3,10 +3,10 @@
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::decode_row::decode_row;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::main::query::query;
 use crate::store::main::read_recall_view::read_recall_view;
 use crate::store::models::{Parameter, TransactionMode};
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_history::_helpers::run_recall::{
     NESTED_INVOCATIONS, page_sql, run_statements_in, summaries_sql,
 };

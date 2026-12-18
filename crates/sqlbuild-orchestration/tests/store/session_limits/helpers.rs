@@ -5,12 +5,12 @@ use std::time::Duration;
 use crate::health::main::control_cause::control_cause;
 use crate::health::models::ServerHealth;
 use crate::platform::main::health::report_session_cut_offs::report_session_cut_offs;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::TransactionMode;
 use crate::store::tests::session_limits::test_types::CutOffReport;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 /// The statement and idle-in-transaction limits a pooled session holds inside a `mode` transaction.
 pub(super) async fn session_limits(mode: TransactionMode) -> Option<(String, String)> {

@@ -5,9 +5,9 @@ use crate::platform::main::installation::read_installation::read_installation;
 use crate::platform::models::StorageKind;
 use crate::platform::tests::test_types::InstallationTestCase;
 use crate::store::errors::ControlError;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use uuid::Uuid;
 
 #[test]

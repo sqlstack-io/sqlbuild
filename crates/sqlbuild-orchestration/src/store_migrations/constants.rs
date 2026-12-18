@@ -17,3 +17,9 @@ pub(crate) const POSTGRES_BASELINE_CHECKSUMS: &[&str] = &[
 
 /// The components each store mirrors `sqb_schema_version` into, in `sqb_schema_components`, while SQLBuild is its only host.
 pub(crate) const SCHEMA_COMPONENTS: [&str; 2] = ["core", "sqlbuild"];
+
+/// The control-store schema template, rendered per database type.
+pub(crate) const SCHEMA: &str = include_str!("schema.sql");
+
+/// Indexes, applied on every open; like `SCHEMA`, a change needs a numbered migration.
+pub(crate) const INDEXES: &str = include_str!("indexes.sql");

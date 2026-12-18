@@ -15,8 +15,8 @@ use crate::runs::models::{
 };
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::models::Parameter;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use serde_json::json;
 use uuid::Uuid;
 

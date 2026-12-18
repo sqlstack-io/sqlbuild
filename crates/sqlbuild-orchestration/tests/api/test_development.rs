@@ -15,7 +15,7 @@ use crate::declarations::models::{TriggerChange, TriggerChangeRequest, TriggerSt
 use crate::snapshots::main::{
     publication::publish_snapshot::publish_snapshot, reads::current_snapshot::current_snapshot,
 };
-use crate::store::main::migrate_store::migrate_store;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 use crate::api::tests::helpers::{start_api_with_facts, stop_api};
 use crate::api::tests::test_types::DevelopmentTestCase;

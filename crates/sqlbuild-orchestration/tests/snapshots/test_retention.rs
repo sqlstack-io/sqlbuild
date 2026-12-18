@@ -20,12 +20,12 @@ use crate::snapshots::tests::test_types::{
     SnapshotCollectionCostTestCase, SnapshotFilesKeptTestCase, SnapshotRetentionTestCase,
     UnchangedNodeRetentionTestCase,
 };
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::main::query::query;
 use crate::store::main::write::write;
 use crate::store::models::Parameter;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_metadata::main::ingest::prune_state_history::prune_state_history;
 use crate::warehouse_metadata::models::StateHistoryRetention;
 

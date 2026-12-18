@@ -11,7 +11,7 @@ use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use chrono::{Duration, Utc};
 use uuid::Uuid;
 

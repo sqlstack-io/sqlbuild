@@ -76,7 +76,7 @@ pub(crate) async fn monitor_turn_cost(
         .await
         .expect("required backend");
     let store = &fixture.store;
-    crate::store::main::migrate_store::migrate_store(store)
+    crate::store_migrations::main::migrate_store::migrate_store(store)
         .await
         .expect("migrate");
     let location =

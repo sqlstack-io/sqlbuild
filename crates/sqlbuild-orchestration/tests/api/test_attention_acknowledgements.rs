@@ -16,11 +16,11 @@ use crate::api::tests::test_types::{
 };
 use crate::credentials::tests::location_helpers::create_location;
 use crate::credentials::tests::role_helpers::role_fixture;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::tls::main::client_builder::client_builder;
 
 #[test]

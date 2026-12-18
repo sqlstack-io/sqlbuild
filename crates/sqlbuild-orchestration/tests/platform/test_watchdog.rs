@@ -12,9 +12,9 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::main::query::query;
 use crate::store::models::{Parameter, TransactionMode};
+use crate::store_migrations::main::migrate_store::migrate_store;
 use chrono::TimeDelta;
 use uuid::Uuid;
 

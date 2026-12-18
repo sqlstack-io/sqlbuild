@@ -21,8 +21,8 @@ use crate::runs::models::RunClaim;
 use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::models::ControlStore;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 /// A migrated store's location and a claimed run that selects `orders`.
 pub(crate) async fn claimed_run(store: &ControlStore) -> (Uuid, RunClaim) {

@@ -13,7 +13,7 @@ use crate::runs::models::{
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
-use crate::store::main::migrate_store::migrate_store;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::worker::errors::WorkerError;
 use crate::worker::main::connect_worker::connect_worker;
 use crate::worker::main::open_outbox::open_outbox;

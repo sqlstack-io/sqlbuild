@@ -23,9 +23,9 @@ use crate::runs::tests::test_types::{
     GroupFilterOrderTestCase, GroupFilterTestCase, GroupRerunLinkTestCase,
 };
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_a_job_group_when_a_run_filters_it_by_node_then_each_job_runs_only_its_matching_nodes_and_a_job_with_none_is_left_out()

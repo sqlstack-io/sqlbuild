@@ -88,7 +88,7 @@ pub(crate) async fn redelivered_fingerprints(
 ) -> Option<(Vec<String>, bool, bool)> {
     let fixture = open_test_store(backend).await?;
     let store = &fixture.store;
-    crate::store::main::migrate_store::migrate_store(store)
+    crate::store_migrations::main::migrate_store::migrate_store(store)
         .await
         .expect("migrate");
     let page: Vec<Value> = fingerprint_records(records);
@@ -162,7 +162,7 @@ pub(crate) async fn interrupted_fingerprints(
 ) -> Option<(usize, bool, bool)> {
     let fixture = open_test_store(backend).await?;
     let store = &fixture.store;
-    crate::store::main::migrate_store::migrate_store(store)
+    crate::store_migrations::main::migrate_store::migrate_store(store)
         .await
         .expect("migrate");
     let page: Vec<Value> = fingerprint_records(records);

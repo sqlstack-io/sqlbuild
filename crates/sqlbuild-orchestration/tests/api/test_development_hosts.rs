@@ -8,7 +8,7 @@ use crate::api::models::{ApiAuthentication, DevelopmentScope, HumanLogin, Server
 use crate::credentials::main::identities::development_person::development_person;
 use crate::credentials::models::AuditContext;
 use crate::runs::tests::test_types::ExactKeyPlanner;
-use crate::store::main::migrate_store::migrate_store;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 use crate::api::tests::helpers::{start_api_on, stop_api};
 use crate::api::tests::test_types::{DevelopmentHostTestCase, DevelopmentListenerTestCase};

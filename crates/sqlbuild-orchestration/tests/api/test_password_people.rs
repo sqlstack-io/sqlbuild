@@ -13,9 +13,9 @@ use crate::api::tests::password_people_helpers::{
 };
 use crate::api::tests::test_types::{NoPasswordPeopleTestCase, PasswordPersonTestCase};
 use crate::credentials::main::identities::development_person::development_person;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_password_sign_in_when_adding_a_person_then_only_people_managers_can_and_the_person_signs_in()

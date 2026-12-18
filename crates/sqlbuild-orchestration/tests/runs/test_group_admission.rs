@@ -11,7 +11,7 @@ use crate::runs::main::{
 use crate::runs::models::{JobRunRequest, RunDispatch, RunStatus};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use serde_json::json;
 use uuid::Uuid;
 

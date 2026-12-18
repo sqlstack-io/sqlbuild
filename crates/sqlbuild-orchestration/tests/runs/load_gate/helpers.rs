@@ -41,10 +41,11 @@ use crate::scheduler::models::{SchedulerLease, SchedulerState};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::SnapshotInput;
 use crate::store::errors::ControlError;
-use crate::store::main::{migrate_store::migrate_store, open_server_store::open_server_store};
+use crate::store::main::open_server_store::open_server_store;
 use crate::store::models::{ControlPool, ControlStore, Parameter};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::worker::errors::WorkerError;
 use crate::worker::main::{
     connect_worker::connect_worker, open_outbox::open_outbox, start_worker::start_worker,

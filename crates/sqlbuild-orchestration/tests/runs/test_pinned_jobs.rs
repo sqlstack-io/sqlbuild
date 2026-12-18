@@ -21,12 +21,12 @@ use crate::runs::tests::test_types::{
     PinnedPermissionTestCase, PinnedRerunTestCase, PinnedWriteSetTestCase,
 };
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::Parameter;
 use crate::store::models::TransactionMode;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 const JOB_DENIED: &str = "missing job.run permission for this target: applying job nightly_job's settings needs job.run, as running the job does";
 

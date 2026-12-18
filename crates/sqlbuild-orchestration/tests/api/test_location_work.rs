@@ -12,7 +12,7 @@ use crate::platform::models::{
     LocationWorkRecord, LocationWorkRequest, LocationWorkResult,
 };
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use chrono::{Duration, Utc};
 use reqwest::StatusCode;
 use uuid::Uuid;

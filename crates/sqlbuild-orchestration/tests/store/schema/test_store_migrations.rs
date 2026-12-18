@@ -2,8 +2,6 @@
 
 use crate::credentials::main::service_keys::authenticate_service_key::authenticate_service_key;
 use crate::credentials::models::ServiceKeyCheck;
-use crate::store::constants::{INDEXES, SCHEMA};
-use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::schema::helpers::{
     BASELINE_ROWS, POPULATED_TABLES, POSTGRES_STORE, SQLITE_STORE, component_rows,
     create_unversioned_baseline, execute, migration_file_mismatches, migration_names, query_items,
@@ -22,6 +20,8 @@ use crate::store_migrations::_helpers::migration::{
 };
 use crate::store_migrations::_helpers::migration_run::migrate_with;
 use crate::store_migrations::_helpers::recall_schema::recall_schema;
+use crate::store_migrations::constants::{INDEXES, SCHEMA};
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_migrations::main::plan_store_migration::plan_store_migration;
 use crate::store_migrations::models::{StoreMigration, StoreMigrationPlan};
 
