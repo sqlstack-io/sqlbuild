@@ -5,6 +5,7 @@ use sqlbuild_orchestration::api::main::openapi_document::openapi_document;
 use crate::argv::models::{Namespace, Stream};
 use crate::native_commands::_helpers::admin::delivery::deliver_admin_result;
 use crate::native_commands::_helpers::command::decision::{flag, text};
+use crate::native_commands::_helpers::command::runtime::scheduler_runtime;
 use crate::native_commands::_helpers::command::store_migration::run_store_migration;
 use crate::native_commands::_helpers::command::terminal::{finish_lost_stdout, write_output};
 use crate::native_commands::_helpers::location::execution::run_control_action;
@@ -34,10 +35,7 @@ pub(crate) fn run_control_invocation(namespace: &Namespace) -> Option<i32> {
             }
         });
     }
-    let runtime = match tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-    {
+    let runtime = match scheduler_runtime() {
         Ok(runtime) => runtime,
         Err(error) => {
             drop(write_output(&[(
