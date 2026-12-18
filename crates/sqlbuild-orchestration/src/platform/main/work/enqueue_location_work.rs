@@ -9,7 +9,7 @@ use crate::credentials::models::AuditContext;
 use crate::platform::models::LocationWorkRequest;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use crate::store::models::{Change, ControlTransaction, Parameter};
 
 /// The caller has already authorised the request and ruled out a retry of the same request ID.
 pub(crate) async fn enqueue_location_work(
@@ -32,13 +32,17 @@ pub(crate) async fn enqueue_location_work(
         .as_i64()
         .ok_or_else(|| ControlError::Invalid("invalid snapshot generation".into()))?;
     let now = transaction.now;
-    let (transaction, _) = query(transaction,
+    let (mut transaction, _) = query(transaction,
         "INSERT INTO sqb_location_work \
          (request_id,location_id,target,snapshot_id,generation,request_json,requested_by,requested_at,expires_at) \
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
         vec![Parameter::Id(request.request_id), Parameter::Id(request.location_id), Parameter::Text(request.target.clone()),
             Parameter::Id(snapshot_id), Parameter::Integer(generation), Parameter::Json(json!(request)),
             Parameter::Text(context.actor.clone()), Parameter::Time(now), Parameter::Time(now + lifetime)]).await?;
+    transaction.changes.insert(Change::LocationWork(
+        request.location_id,
+        request.target.clone(),
+    ));
     append_audit(
         transaction,
         context,

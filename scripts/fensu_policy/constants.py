@@ -529,6 +529,15 @@ OUTCOME_RECORDING_PATTERN: str = (
     r"\bmain::(?:record_outcome::record_outcome|seed_outcomes::seed_outcomes"
     r"|held_back::held_back)\b"
 )
+LIVENESS_PATHS: RuleOption[tuple[str, ...]] = RuleOption.string_list(
+    name="liveness_paths",
+    default=(),
+    description="Rust paths restricted to the liveness handle, each with its reason.",
+)
+WRITER_ACCESS_PATTERN: str = (
+    r"\b(?:ControlStore|ControlTransaction|TransactionMode|DedicatedSession|SqliteStore|"
+    r"begin|write|writer_turn|postgres_writer_turn|sqlx_core|sqlx_postgres|rusqlite)\b"
+)
 PLANNER_READ_PATHS: RuleOption[tuple[str, ...]] = RuleOption.string_list(
     name="planner_paths",
     default=(),
