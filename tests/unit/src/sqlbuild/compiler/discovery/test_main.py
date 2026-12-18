@@ -881,6 +881,28 @@ def test_given_ambiguous_target_connection_when_discovering_then_config_error_is
             ),
         ),
         DiscoverProjectInputsErrorTestCase(
+            description="a misspelt key on the connection of a project with no targets",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "demo"\nadapter = "postgres"\n\n'
+                    '[connection]\nhost = "db"\ndbnmae = "shop"\n'
+                )
+            },
+            expected_error_fragment=(
+                "[connection]: dbnmae isn't a postgres connection key; check its spelling"
+            ),
+        ),
+        DiscoverProjectInputsErrorTestCase(
+            description="a local file's connection adds a leftover key to a project with no targets",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "demo"\nadapter = "duckdb"\n\n[connection]\ndatabase = "shop.duckdb"\n'
+                ),
+                "sqlbuild_local.toml": '[connection]\npath = "mine.duckdb"\n',
+            },
+            expected_error_fragment="[connection]: path isn't a duckdb connection key",
+        ),
+        DiscoverProjectInputsErrorTestCase(
             description="a misspelt key on a target's loader connection",
             repo_files={
                 "sqlbuild_project.toml": (

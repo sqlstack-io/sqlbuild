@@ -196,7 +196,7 @@ pub(crate) fn reject_unknown_group_warehouse_names(
     Ok(())
 }
 
-/// Resolve every configured target so invalid connections fail discovery.
+/// Resolve every configured target, or the top-level connection when there are none, so invalid connections fail discovery.
 pub(crate) fn reject_invalid_target_connections(
     config: &ProjectConfiguration<'_, '_>,
 ) -> PyResult<()> {
@@ -205,6 +205,14 @@ pub(crate) fn reject_invalid_target_connections(
     names.extend(target_names(config.local_config)?);
     names.sort();
     names.dedup();
+    if names.is_empty()
+        && let Some(problem) =
+            target_connection_problem((config.project_config, config.local_config), None)?
+    {
+        let config_path: Bound<'_, PyAny> = config.project_dir.div(PROJECT_CONFIG_FILENAME)?;
+        let message: String = format!("{} {problem}", config_path.str()?);
+        return Err(project_config_error(py, &message, None));
+    }
     let spec_error: Bound<'_, PyAny> = error_class(py, ErrorId::SpecConfig)?;
     for name in names {
         let resolved: PyResult<Bound<'_, PyAny>> = resolve_target_config(
@@ -217,7 +225,7 @@ pub(crate) fn reject_invalid_target_connections(
             Ok(resolved) => {
                 let Some(problem) = target_connection_problem(
                     (config.project_config, config.local_config),
-                    (&name, &resolved),
+                    Some((&name, &resolved)),
                 )?
                 else {
                     continue;

@@ -1,86 +1,105 @@
-//! Whether each connection a target writes, loads or reads its catalog through can hold models, sets only keys SQLBuild reads, and takes its `load_method`.
+//! Whether each connection a target writes, loads or reads its catalog through can hold models, sets only keys SQLBuild reads, and takes its `load_method`; with no targets, whether the top-level connection sets only keys SQLBuild reads.
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
-use pyo3::types::{PyString, PyStringMethods};
-use sqlbuild_config::effective::constants::CONNECTION_KIND_KEY;
 use sqlbuild_config::effective::main::effective_connection::effective_connection;
 use sqlbuild_config::effective::main::warehouse_connection_problem::warehouse_connection_problem;
 use sqlbuild_config::effective::models::WarehouseConnection;
-use sqlbuild_load::connection_keys::main::connection_key_problem::connection_key_problem;
-use sqlbuild_load::session_options::main::load_method_problem::load_method_problem;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
+use crate::contracts::_helpers::connection_keys::{key_problem, kind_and_keys};
 use crate::contracts::_helpers::connection_layers::connection_layers;
-use crate::contracts::_helpers::effective_config::{Key, Pairs};
+use crate::contracts::_helpers::effective_config::Key;
+use crate::contracts::constants::PROJECT_SCHEMA_KEY;
 use crate::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use crate::contracts::models::ConnectionRole;
 
-/// Why one of `target`'s writer, catalog or loader connections can't hold models, or `None` when all can.
+/// Why one of `target`'s writer, catalog or loader connections can't hold models, or `None` when all can; with no `target`, why the top-level `[connection]` sets a key SQLBuild can't read.
 pub fn target_connection_problem(
     (project_config, local_config): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
-    (target, resolved): (&str, &Bound<'_, PyAny>),
+    target: Option<(&str, &Bound<'_, PyAny>)>,
 ) -> PyResult<Option<String>> {
     let adapter: String = resolve_effective_adapter_name(project_config, local_config)?
         .str()?
         .to_string();
+    let Some((target, resolved)) = target else {
+        return project_connection_problem((project_config, local_config), &adapter);
+    };
     for role in [
         ConnectionRole::Writer,
         ConnectionRole::Catalog,
         ConnectionRole::Loader,
     ] {
-        if let Some(field) = role.field()
-            && native_field(resolved, field)?.is_none()
-        {
-            continue;
-        }
-        let (layers, _) = connection_layers((project_config, local_config), resolved, role)?;
-        let name: Option<String> = layers
-            .target
-            .as_ref()
-            .and_then(|(name, _)| name.as_ref().map(Key::text));
-        let Ok(merged) = effective_connection(layers) else {
-            continue;
-        };
-        let (kind, keys): (Option<String>, Vec<String>) = kind_and_keys(&merged)?;
-        let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
-        let problem: Option<String> = warehouse_connection_problem(&WarehouseConnection {
-            target,
-            name: name.as_deref(),
-            adapter: &adapter,
-            kind: kind.as_deref(),
-            keys: &keys,
-        });
+        let problem = role_connection_problem(
+            (project_config, local_config),
+            (target, resolved),
+            (&adapter, role),
+        )?;
         if problem.is_some() {
             return Ok(problem);
-        }
-        if let Some(problem) = key_problem(&adapter, &keys) {
-            return Ok(Some(match name {
-                Some(name) => format!("connections.{name}: {problem}"),
-                None => format!("the connection of target '{target}': {problem}"),
-            }));
         }
     }
     Ok(None)
 }
 
-/// Why an `adapter` connection setting `keys` can't take its `load_method`, else the first key SQLBuild can't read.
-fn key_problem(adapter: &str, keys: &[&str]) -> Option<String> {
-    load_method_problem(adapter, keys).or_else(|| connection_key_problem(adapter, keys))
+/// Why `target`'s connection for `role` can't hold models or sets a key an `adapter` connection can't take; `None` when the role has no connection of its own or it can.
+fn role_connection_problem(
+    (project_config, local_config): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
+    (target, resolved): (&str, &Bound<'_, PyAny>),
+    (adapter, role): (&str, ConnectionRole),
+) -> PyResult<Option<String>> {
+    if let Some(field) = role.field()
+        && native_field(resolved, field)?.is_none()
+    {
+        return Ok(None);
+    }
+    let (layers, _) = connection_layers((project_config, local_config), resolved, role)?;
+    let name: Option<String> = layers
+        .target
+        .as_ref()
+        .and_then(|(name, _)| name.as_ref().map(Key::text));
+    let Ok(merged) = effective_connection(layers) else {
+        return Ok(None);
+    };
+    let (kind, keys): (Option<String>, Vec<String>) = kind_and_keys(&merged)?;
+    let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+    let problem: Option<String> = warehouse_connection_problem(&WarehouseConnection {
+        target,
+        name: name.as_deref(),
+        adapter,
+        kind: kind.as_deref(),
+        keys: &keys,
+    });
+    if problem.is_some() {
+        return Ok(problem);
+    }
+    if let Some(problem) = key_problem(adapter, &keys) {
+        return Ok(Some(match name {
+            Some(name) => format!("connections.{name}: {problem}"),
+            None => format!("the connection of target '{target}': {problem}"),
+        }));
+    }
+    Ok(None)
 }
 
-/// The merged connection's `kind` as text, when it sets one, and every key it sets.
-fn kind_and_keys(merged: &Pairs<'_>) -> PyResult<(Option<String>, Vec<String>)> {
-    let mut kind: Option<String> = None;
-    let mut keys: Vec<String> = Vec::with_capacity(merged.len());
-    for (key, value) in merged {
-        let key: String = key.text();
-        if key == CONNECTION_KIND_KEY {
-            kind = Some(match value.cast::<PyString>() {
-                Ok(text) => text.to_string_lossy().into_owned(),
-                Err(_) => value.repr()?.to_string(),
-            });
-        }
-        keys.push(key);
-    }
-    Ok((kind, keys))
+/// Why the top-level `[connection]` of a project with no targets sets a key an `adapter` connection can't take; its `schema` is where models build, so it passes.
+fn project_connection_problem(
+    (project_config, local_config): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
+    adapter: &str,
+) -> PyResult<Option<String>> {
+    let no_target: Bound<'_, PyAny> = project_config.py().None().into_bound(project_config.py());
+    let (layers, _) = connection_layers(
+        (project_config, local_config),
+        &no_target,
+        ConnectionRole::Writer,
+    )?;
+    let Ok(merged) = effective_connection(layers) else {
+        return Ok(None);
+    };
+    let (_, keys): (Option<String>, Vec<String>) = kind_and_keys(&merged)?;
+    let keys: Vec<&str> = keys
+        .iter()
+        .map(String::as_str)
+        .filter(|key| *key != PROJECT_SCHEMA_KEY)
+        .collect();
+    Ok(key_problem(adapter, &keys).map(|problem| format!("[connection]: {problem}")))
 }

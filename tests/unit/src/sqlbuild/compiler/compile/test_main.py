@@ -4097,7 +4097,7 @@ name = "demo"
 adapter = "duckdb"
 
 [connection]
-path = "${ENV:SQLBUILD_DB_PATH}"
+database = "${ENV:SQLBUILD_DB_PATH}"
 """.strip()
                 + "\n",
                 "sql/models/staging/orders.sql": "MODEL (description 'Test model orders.');\n\nselect 1\n",
@@ -4230,7 +4230,7 @@ name = "demo"
 adapter = "duckdb"
 
 [connection]
-path = "${CTX:schema}"
+database = "${CTX:schema}"
 """.strip()
                 + "\n",
                 "sql/models/staging/orders.sql": "MODEL (description 'Test model orders.');\n\nselect 1\n",

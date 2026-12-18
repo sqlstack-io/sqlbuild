@@ -295,7 +295,8 @@ def test_given_authored_values_and_secrets_when_caching_then_payload_is_value_fr
     write_repo_files(
         tmp_path,
         {
-            "sqlbuild_project.toml": _PROJECT + f'\n[connection]\npassword = "{secret}"\n',
+            "sqlbuild_project.toml": _PROJECT
+            + f'\n[connection]\nsettings.s3_secret_access_key = "{secret}"\n',
             "sql/models/orders.sql": _MODEL,
             "sql/constants/private.sql": f'CONSTANT (name token, value "{secret}");',
             "sql/enums/private.sql": f'ENUM (name status, members (SECRET "{secret}"));',
