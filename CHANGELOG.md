@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.382.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.382.0...v0.382.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **python:** run step cancel callbacks within a cancel grace ([#2293](https://github.com/sqlstack-io/sqlbuild/issues/2293)) ([6665625](https://github.com/sqlstack-io/sqlbuild/commit/66656251b4490f8a8a1cfe4d3513cf00f02a7708))
+
 ## [0.382.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.381.0...v0.382.0) (2026-12-18)
 
 
