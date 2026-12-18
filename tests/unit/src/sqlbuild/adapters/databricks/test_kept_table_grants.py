@@ -10,6 +10,7 @@ from sqlbuild.adapters.databricks.classes.databricks_adapter import DatabricksAd
 from tests.unit.src.sqlbuild.adapters.databricks._test_types import (
     DatabricksKeptTableGrantsTestCase,
 )
+from tests.unit.src.sqlbuild.adapters.databricks.helpers import described_table
 
 _LIVE: str = "`main`.`mart`.`orders`"
 _STAGE: str = "`main`.`mart`.`orders__staging`"
@@ -39,17 +40,6 @@ class _AnsweringDatabricksAdapter(DatabricksAdapter):
         if sql not in self._answers:
             raise RuntimeError(f"[TABLE_OR_VIEW_NOT_FOUND] {sql}")
         return _Result(self._answers[sql])
-
-
-def _described(owner: str) -> list[tuple[object, ...]]:
-    return [
-        ("order_id", "int", None),
-        ("", "", ""),
-        ("# Detailed Table Information", "", ""),
-        ("Catalog", "main", ""),
-        ("Type", "MANAGED", ""),
-        ("Owner", owner, ""),
-    ]
 
 
 @pytest.mark.parametrize(
@@ -95,9 +85,9 @@ def test_given_a_granted_live_table_when_keeping_its_access_then_the_stage_gets_
 ) -> None:
     adapter: DatabricksAdapter = _AnsweringDatabricksAdapter(
         answers={
-            f"DESCRIBE TABLE EXTENDED {_LIVE}": _described(test_case.owner),
+            f"DESCRIBE TABLE EXTENDED {_LIVE}": described_table(test_case.owner),
             f"SHOW GRANTS ON TABLE {_LIVE}": list(test_case.grant_rows),
-            f"DESCRIBE TABLE EXTENDED {_STAGE}": _described(test_case.destination_owner),
+            f"DESCRIBE TABLE EXTENDED {_STAGE}": described_table(test_case.destination_owner),
             f"SHOW GRANTS ON TABLE {_STAGE}": list(test_case.destination_rows),
             "SELECT current_user()": [(_BUILD_USER,)],
         }
