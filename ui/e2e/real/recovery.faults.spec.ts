@@ -363,7 +363,7 @@ test('a writer held beyond the scheduler lease does not lose the retry or its wo
 	}
 });
 
-test('a group locked past lease expiry finishes once under the same scheduler', async () => {
+async function finishAfterFault(finish: (server: RealServer, group: string) => Promise<void>) {
 	test.setTimeout(300_000);
 	const server = new RealServer({ env: { SQLBUILD_WRITER_CUTOFF: '1' } });
 	try {
@@ -380,15 +380,9 @@ test('a group locked past lease expiry finishes once under the same scheduler', 
 		expect(lease).not.toBeNull();
 		const group = server.startGroupRun('nightly_job_group');
 		await server.until('the hold job to start', async () => (await server.members(group)).some(m => m.job_key === 'hold_job' && m.status === 'running'));
-		await server.withControlLock({ group }, async () => {
-			server.release();
-			const deadline = server.query("SELECT now() + interval '32 seconds'").trim();
-			await server.until('a full lease period with the parent locked', async () => server.query(`SELECT now() > '${deadline}'`).trim() === 't', 45_000);
-			expect(server.lease()).toEqual(lease);
-		});
-		await finished(server, group, 'success');
-		expect(server.tail(500).split(`group_parent_locked run_id=${group}`).length).toBeGreaterThan(2);
-		expect((await server.members(group)).map(m => m.job_key).sort()).toEqual(['hold_job', 'load_job', 'stage_job']);
+		await finish(server, group);
+		expect(server.query(`SELECT count(*) FROM recall_events WHERE invocation_id = 'scheduler/${group}' AND event_type = 'run_terminated'`).trim()).toBe('1');
+		expect((await server.members(group)).map(m => `${m.job_key}:${m.status}`).sort()).toEqual(['hold_job:success', 'load_job:success', 'stage_job:success']);
 		expect(readFileSync(`${server.gate}.loads`, 'utf8').trim().split('\n').sort()).toEqual(['orders', 'payments']);
 		checkOrders(server);
 		checkPayments(server);
@@ -397,6 +391,31 @@ test('a group locked past lease expiry finishes once under the same scheduler', 
 	} finally {
 		await server.down();
 	}
+}
+
+test('a group locked past lease expiry finishes once under the same scheduler', async () => {
+	await finishAfterFault(async (server, group) => {
+		const lease = server.lease();
+		await server.withControlLock({ group }, async () => {
+			server.release();
+			const deadline = server.query("SELECT now() + interval '32 seconds'").trim();
+			await server.until('a full lease period with the parent locked', async () => server.query(`SELECT now() > '${deadline}'`).trim() === 't', 45_000);
+			expect(server.lease()).toEqual(lease);
+		});
+		await finished(server, group, 'success');
+		expect(server.tail(400).split(`group_parent_locked run_id=${group}`).length).toBeGreaterThan(2);
+	});
+});
+
+test('losing the connection while finishing a group records one verdict without rerunning its members', async () => {
+	await finishAfterFault(async (server, group) => {
+		interrupt(server, `UPDATE OF ended_at ON sqb_runs FOR EACH ROW WHEN (NEW.run_id = '${group}' AND NEW.ended_at IS NOT NULL)`);
+		server.release();
+		const pid = await paused(server);
+		expect(server.query(`SELECT pg_terminate_backend(${pid})`).trim()).toBe('t');
+		await finished(server, group, 'success');
+		expect(Number(server.query('SELECT last_value FROM interruption'))).toBeGreaterThan(1);
+	});
 });
 
 test('slow PostgreSQL replies still let the scheduler renew and finish consecutive groups', async () => {
