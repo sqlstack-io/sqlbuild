@@ -8,7 +8,7 @@ use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::main::identities::create_principal::create_principal;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
-use crate::declarations::main::read_person_providers::read_person_providers;
+use crate::declarations::main::jobs::read_person_providers::read_person_providers;
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;

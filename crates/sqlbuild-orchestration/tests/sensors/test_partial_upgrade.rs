@@ -4,7 +4,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
-use crate::declarations::main::frozen_definitions::frozen_definitions;
+use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::runs::models::{NodeOutcome, RunOutcome};
 use crate::runs::tests::helpers::{json_column, snapshot};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
