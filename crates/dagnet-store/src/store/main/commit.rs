@@ -10,9 +10,18 @@ use crate::store::models::{
 };
 use crate::store_notes::main::note_session_cut_off::note_session_cut_off;
 
+/// Resolve the transaction's changes, count their notice toward the writer budget, and commit facts and notices together.
 pub async fn commit(mut transaction: ControlTransaction) -> Result<(), ControlError> {
     let keys = std::mem::take(&mut transaction.changes.0);
     let (transaction, resolved) = (transaction.store.host().resolve)(transaction, keys).await?;
+    if !resolved.notices.is_empty()
+        && let (Some(Connection::Postgres(_)), Some(writer)) =
+            (&transaction.connection, transaction.writer())
+    {
+        writer
+            .statements
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
     let mut transaction = record_long_hold(transaction).await?;
     let store = transaction.store.clone();
     let deadline = answer_deadline(transaction.mode);
