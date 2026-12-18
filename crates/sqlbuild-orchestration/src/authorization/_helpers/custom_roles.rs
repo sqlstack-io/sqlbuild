@@ -14,6 +14,9 @@ use crate::store::types::Row;
 
 const ADMINISTRATIVE: [Action; 3] = [Action::UserManage, Action::RoleAssign, Action::AuditView];
 
+/// How a refusal names the roles that would grant what it refused.
+pub(crate) const GRANTED_BY: &str = "; granted by roles: ";
+
 const BUILTIN: [&str; 4] = ["viewer", "operator", "developer", "admin"];
 
 fn action_name(action: Action) -> Result<String, ControlError> {
@@ -137,11 +140,7 @@ pub(crate) fn custom_coverage(
     (granting, missing)
 }
 
-/// How a refusal names the roles that would grant what it refused.
-const GRANTED_BY: &str = "; granted by roles: ";
-
-/// The audited reason naming up to twenty missing nodes, and node-free text for the caller; both end
-/// with the roles that grant the action.
+/// The audited reason naming up to twenty missing nodes and node-free text for the caller, each ending with the granting roles.
 pub(crate) fn denial_reason(
     action: Action,
     missing: &[String],
@@ -170,14 +169,6 @@ pub(crate) fn denial_reason(
         ),
         shown,
     ))
-}
-
-/// A refusal with `detail` saying why its permission is needed, ahead of the roles that grant it.
-pub(crate) fn with_denial_detail(reason: &str, detail: &str) -> String {
-    match reason.split_once(GRANTED_BY) {
-        Some((missing, roles)) => format!("{missing}: {detail}{GRANTED_BY}{roles}"),
-        None => format!("{reason}: {detail}"),
-    }
 }
 
 fn grants_digest(grants: Option<&[RoleGrant]>) -> Result<Option<String>, ControlError> {

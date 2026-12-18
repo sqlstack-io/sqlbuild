@@ -119,7 +119,10 @@ def test_given_project_roles_when_published_then_person_sql_follows_selector_cov
         ProjectRoleRunTestCase(
             description="a role missing the intermediate loader is refused",
             role="orders_runner",
-            expected_response=(403, "missing job.run permission for this target; granted by roles: operator, developer, admin"),
+            expected_response=(
+                403,
+                "missing job.run permission for this target; granted by roles: operator, developer, admin",
+            ),
         ),
     ],
     ids=lambda case: case.description,

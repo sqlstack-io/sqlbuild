@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 
 use uuid::Uuid;
 
-use crate::authorization::_helpers::custom_roles::with_denial_detail;
 use crate::authorization::main::decisions::authorize_person::authorize_person;
+use crate::authorization::main::decisions::denial_detail::with_denial_detail;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
 use crate::runs::_helpers::lifecycle::pinned_jobs::{
     applied_settings, applying_jobs, gives_build_settings,
