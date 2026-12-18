@@ -202,7 +202,6 @@ pub(crate) async fn publish_change(
         .await?;
         return project_change(transaction, (&terminal, state), cursor).await;
     }
-    // Loss and finish advance the cursor with their counts in the same writer turn.
     if matches!(
         request.change,
         RunChange::WorkerLost { .. } | RunChange::Finished { .. }
