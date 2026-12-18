@@ -1,4 +1,4 @@
-use sqlbuild_cursor::algebra::models::CivilDate;
+use dagnet_cursor::algebra::models::CivilDate;
 
 use crate::execution_history::models::{FilterTime, ProjectionFact, RunFact, RunRow, RunStatus};
 use crate::execution_history::types::UtcTime;

@@ -3,6 +3,7 @@
 use crate::planner_selection::_helpers::carrier::PRIVATE_USE;
 use crate::planner_selection::_helpers::carrier::ordinal;
 use crate::planner_selection::_helpers::carrier::surrogate_text;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 use pyo3::prelude::Bound;
 use pyo3::prelude::PyAny;
 use pyo3::prelude::PyAnyMethods;
@@ -15,7 +16,6 @@ use pyo3::types::PyString;
 use pyo3::types::PyStringMethods;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::types::ErrorId;
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
 use std::collections::BTreeSet;
 use std::collections::HashSet;
 

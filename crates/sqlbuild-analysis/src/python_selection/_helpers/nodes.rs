@@ -19,11 +19,11 @@ use crate::python_selection::models::{
     NodeIndex, PythonSelectionGraph, PythonSelectionNode, RunSelection, SelectionContext,
     SqlSelectionGraph,
 };
+use dagnet_selector_syntax::selector::constants::JOB_GROUP_KIND;
+use dagnet_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 use sqlbuild_core::constants::PYTHON_NODE_ROOT as PYTHON_NODE_PATH_ROOT;
-use sqlbuild_selector_syntax::selector::constants::JOB_GROUP_KIND;
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
-use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
-use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 
 pub(crate) type Names = BTreeSet<String>;
 type Resolved = Result<Names, SelectorError>;

@@ -14,8 +14,8 @@ use crate::dag_artifact::constants::{
 };
 use crate::dag_artifact::errors::DagSelectionError;
 use crate::dag_artifact::models::{DagSelectionIndex, DagSelectionNode};
-use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
-use sqlbuild_selector_syntax::selector::models::ParsedSelector;
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 
 /// Upstream and downstream neighbours of each node id.
 pub(crate) type Adjacency = BTreeMap<String, BTreeSet<String>>;

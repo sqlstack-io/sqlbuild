@@ -1440,6 +1440,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-cursor"
+version = "0.0.0"
+dependencies = [
+ "dagnet-core",
+]
+
+[[package]]
+name = "dagnet-process"
+version = "0.0.0"
+dependencies = [
+ "command-fds",
+ "libc",
+ "rustix",
+ "tempfile",
+ "uuid",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "dagnet-selector-syntax"
+version = "0.0.0"
+
+[[package]]
 name = "darling"
 version = "0.20.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6521,6 +6544,7 @@ name = "sqlbuild-analysis"
 version = "0.0.0"
 dependencies = [
  "dagnet-core",
+ "dagnet-selector-syntax",
  "memchr",
  "polyglot-sql",
  "rayon",
@@ -6549,7 +6573,6 @@ dependencies = [
  "sqlbuild-model-config",
  "sqlbuild-render",
  "sqlbuild-scopes",
- "sqlbuild-selector-syntax",
  "sqlbuild-sqltext",
  "stacker",
 ]
@@ -6670,6 +6693,9 @@ dependencies = [
  "chrono",
  "ctrlc",
  "dagnet-core",
+ "dagnet-cursor",
+ "dagnet-process",
+ "dagnet-selector-syntax",
  "futures-util",
  "getrandom 0.4.3",
  "keyring",
@@ -6686,13 +6712,10 @@ dependencies = [
  "sqlbuild-cache",
  "sqlbuild-config",
  "sqlbuild-core",
- "sqlbuild-cursor",
  "sqlbuild-model-config",
  "sqlbuild-orchestration",
- "sqlbuild-process-ownership",
  "sqlbuild-recall",
  "sqlbuild-rules",
- "sqlbuild-selector-syntax",
  "tempfile",
  "tokio",
  "toml",
@@ -6721,14 +6744,6 @@ dependencies = [
  "regex",
  "serde_json",
  "sha2 0.10.9",
-]
-
-[[package]]
-name = "sqlbuild-cursor"
-version = "0.0.0"
-dependencies = [
- "dagnet-core",
- "sqlbuild-core",
 ]
 
 [[package]]
@@ -6790,6 +6805,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "croner",
+ "dagnet-cursor",
  "flate2",
  "futures-util",
  "getrandom 0.4.3",
@@ -6806,7 +6822,6 @@ dependencies = [
  "serde_path_to_error",
  "sqlbabel-fingerprint",
  "sqlbuild-core",
- "sqlbuild-cursor",
  "sqlbuild-model-config",
  "sqlbuild-recall",
  "sqlbuild-state",
@@ -6823,18 +6838,6 @@ dependencies = [
  "utoipa",
  "uuid",
  "zstd 0.13.5",
-]
-
-[[package]]
-name = "sqlbuild-process-ownership"
-version = "0.0.0"
-dependencies = [
- "command-fds",
- "libc",
- "rustix",
- "tempfile",
- "uuid",
- "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6865,6 +6868,7 @@ version = "0.380.0"
 dependencies = [
  "chrono",
  "dagnet-core",
+ "dagnet-selector-syntax",
  "fensu-policy",
  "pyo3",
  "rayon",
@@ -6893,7 +6897,6 @@ dependencies = [
  "sqlbuild-refactor",
  "sqlbuild-rules",
  "sqlbuild-scopes",
- "sqlbuild-selector-syntax",
  "sqlbuild-sqltext",
  "sqlbuild-state",
 ]
@@ -6904,6 +6907,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "dagnet-core",
+ "dagnet-selector-syntax",
  "mimalloc",
  "pyo3",
  "rayon",
@@ -6921,7 +6925,6 @@ dependencies = [
  "sqlbuild-model-config",
  "sqlbuild-orchestration",
  "sqlbuild-rules",
- "sqlbuild-selector-syntax",
  "sqlbuild-state",
 ]
 
@@ -6930,6 +6933,7 @@ name = "sqlbuild-python-compile"
 version = "0.0.0"
 dependencies = [
  "dagnet-core",
+ "dagnet-selector-syntax",
  "fensu-policy",
  "pyo3",
  "rayon",
@@ -6953,7 +6957,6 @@ dependencies = [
  "sqlbuild-render",
  "sqlbuild-rules",
  "sqlbuild-scopes",
- "sqlbuild-selector-syntax",
  "sqlbuild-sqltext",
  "sqlclean",
  "sqlload",
@@ -6966,6 +6969,8 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "dagnet-core",
+ "dagnet-cursor",
+ "dagnet-selector-syntax",
  "pyo3",
  "serde",
  "serde_json",
@@ -6975,7 +6980,6 @@ dependencies = [
  "sqlbuild-cli",
  "sqlbuild-config",
  "sqlbuild-core",
- "sqlbuild-cursor",
  "sqlbuild-discovery",
  "sqlbuild-host",
  "sqlbuild-load",
@@ -6986,7 +6990,6 @@ dependencies = [
  "sqlbuild-refactor",
  "sqlbuild-render",
  "sqlbuild-scopes",
- "sqlbuild-selector-syntax",
  "sqlbuild-sqltext",
  "sqlbuild-state",
  "sqlload",
@@ -7039,12 +7042,12 @@ name = "sqlbuild-python-planner"
 version = "0.0.0"
 dependencies = [
  "chrono",
+ "dagnet-cursor",
  "pyo3",
  "serde_json",
  "sqlbuild-analysis",
  "sqlbuild-cache",
  "sqlbuild-core",
- "sqlbuild-cursor",
  "sqlbuild-discovery",
  "sqlbuild-host",
  "sqlbuild-model-config",
@@ -7065,6 +7068,8 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "dagnet-core",
+ "dagnet-cursor",
+ "dagnet-selector-syntax",
  "getrandom 0.4.3",
  "pyo3",
  "serde",
@@ -7076,7 +7081,6 @@ dependencies = [
  "sqlbuild-cli",
  "sqlbuild-config",
  "sqlbuild-core",
- "sqlbuild-cursor",
  "sqlbuild-discovery",
  "sqlbuild-host",
  "sqlbuild-model-config",
@@ -7087,7 +7091,6 @@ dependencies = [
  "sqlbuild-python-front",
  "sqlbuild-recall",
  "sqlbuild-rules",
- "sqlbuild-selector-syntax",
  "sqlbuild-sqltext",
  "sqlbuild-state",
  "tokio",
@@ -7189,10 +7192,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "sqlbuild-selector-syntax"
-version = "0.0.0"
-
-[[package]]
 name = "sqlbuild-sqltext"
 version = "0.0.0"
 dependencies = [
@@ -7208,11 +7207,11 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "dagnet-core",
+ "dagnet-cursor",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "sqlbuild-core",
- "sqlbuild-cursor",
 ]
 
 [[package]]

@@ -15,15 +15,15 @@ use crate::graph::constants::{
 use crate::graph::models::{BuildResources, EdgeDirection as Direction, ProjectGraph};
 use dagnet_core::text::main::close_matches::close_matches;
 use dagnet_core::text::main::glob_match::glob_match;
-use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
-use sqlbuild_selector_syntax::selector::constants::{
+use dagnet_selector_syntax::selector::constants::{
     AUDIT_KIND, INTERSECTION_SEPARATOR, JOB_GROUP_KIND, JOB_KIND, JOBPATH_KIND, KIND_SEPARATOR,
     LOAD_RESOURCE, NAME_KIND, NODE_KIND_KIND, PATH_KIND, PATH_SELECTOR_CODE, RUN_SELECTOR_KINDS,
     SEED_RESOURCE, SOURCE_RESOURCE, TAG_KIND, TEST_KIND, UNMAPPED_KINDS,
 };
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
-use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector as parse;
-use sqlbuild_selector_syntax::selector::models::ParsedSelector;
+use dagnet_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector as parse;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
+use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
 
 pub(crate) type Keys = BTreeSet<ObjectKey>;
 type Resolved = Result<Keys, SelectorError>;

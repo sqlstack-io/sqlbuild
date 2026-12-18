@@ -3,10 +3,10 @@
 use crate::planner_resolution::_helpers::cursor::cursor_bounds::required_scalar;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::{horizon, safety_duration};
 use crate::planner_resolution::_helpers::references::values::string;
+use dagnet_cursor::algebra::main::render::render;
 use pyo3::prelude::{Bound, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyDict;
-use sqlbuild_cursor::algebra::main::render::render;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_front::cursor::models::CursorSession;
 

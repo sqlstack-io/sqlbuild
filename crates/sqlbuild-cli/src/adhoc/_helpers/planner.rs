@@ -4,6 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use dagnet_core::text::main::python_str_repr::python_str_repr;
+use dagnet_selector_syntax::selector::constants::AUDIT_KIND;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 use serde_json::{Value as Json, json};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::graph::main::run_selector_ids::run_selector_ids;
@@ -22,8 +24,6 @@ use sqlbuild_orchestration::runs::types::{
     CommandPlanner, JobGroupBuild, PreparedPublication, Preparer,
 };
 use sqlbuild_orchestration::snapshots::models::PublicationCache;
-use sqlbuild_selector_syntax::selector::constants::AUDIT_KIND;
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
 
 use crate::adhoc::_helpers::evaluation::{evaluate, refused_word, vocabulary};
 use crate::adhoc::_helpers::group_members::grouped_build;

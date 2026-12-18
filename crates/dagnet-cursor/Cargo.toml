@@ -1,5 +1,5 @@
 [package]
-name = "sqlbuild-cursor"
+name = "dagnet-cursor"
 version.workspace = true
 description = "Microbatch cursor values, grains, half-open intervals and durations, as Python's datetime computes them."
 edition.workspace = true
@@ -9,7 +9,6 @@ rust-version.workspace = true
 
 [dependencies]
 dagnet-core.workspace = true
-sqlbuild-core.workspace = true
 
 [lints]
 workspace = true

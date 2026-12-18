@@ -1269,7 +1269,7 @@ reason = "Empty package kept so the tests of the native CLI presentation keep th
 [[targets.python.rule_exceptions]]
 rule = "FFR309"
 path = "src/sqlbuild/cursor_algebra/__init__.py"
-reason = "The native cursor algebra in sqlbuild-cursor owns cursor behavior; this package only declares the cursor value models, sentinels and grain metadata callers import."
+reason = "The native cursor algebra in dagnet-cursor owns cursor behavior; this package only declares the cursor value models, sentinels and grain metadata callers import."
 
 [[targets.python.rule_exceptions]]
 rule = "FFR309"
@@ -1412,7 +1412,7 @@ path = "src/sqlbuild/adapters/sqlserver/classes/sqlserver_adapter.py"
 reason = "The SQL Server adapter intentionally keeps overrideable backend behavior on one class."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-selector-syntax/src/selector/_helpers/json.rs", "crates/sqlbuild-analysis/src/sql_macros/_helpers/rendering/expansion.rs", "crates/sqlbuild-recall/src/clickhouse/_helpers/literals.rs"]
+paths = ["crates/dagnet-selector-syntax/src/selector/_helpers/json.rs", "crates/sqlbuild-analysis/src/sql_macros/_helpers/rendering/expansion.rs", "crates/sqlbuild-recall/src/clickhouse/_helpers/literals.rs"]
 reason = "Each escapes a string for its own target: JSON for the web UI, a Python literal and a ClickHouse literal. The selector crate has no dependencies so it builds to WebAssembly, and cannot use sqlbuild-core's JSON emitter."
 
 [[dupes.allowlist]]
@@ -2353,12 +2353,12 @@ reason = "NullabilityCallback implements Debug manually because it holds the ada
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"
-path = "crates/sqlbuild-selector-syntax/src/selector/main/selection_json.rs"
+path = "crates/dagnet-selector-syntax/src/selector/main/selection_json.rs"
 reason = "The web UI's WebAssembly build of the selector parser (ui/wasm/selector-syntax) imports it; that build is its own Cargo workspace, outside the crates this policy reads."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"
-path = "crates/sqlbuild-selector-syntax/src/selector/main/selector_kinds_json.rs"
+path = "crates/dagnet-selector-syntax/src/selector/main/selector_kinds_json.rs"
 reason = "The web UI's WebAssembly build of the selector parser (ui/wasm/selector-syntax) imports it; that build is its own Cargo workspace, outside the crates this policy reads."
 
 [[targets.rust.rule_exceptions]]
@@ -2423,43 +2423,43 @@ forbidden_packages = [
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL302"
-path = "crates/sqlbuild-process-ownership/Cargo.toml"
-reason = "The workspace allows unsafe code only in sqlbuild-process-ownership, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+path = "crates/dagnet-process/Cargo.toml"
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH012"
-path = "crates/sqlbuild-process-ownership/src/lib.rs"
-reason = "The workspace allows unsafe code only in sqlbuild-process-ownership, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+path = "crates/dagnet-process/src/lib.rs"
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH013"
-path = "crates/sqlbuild-process-ownership/src/terminal/_helpers/session.rs"
-reason = "The workspace allows unsafe code only in sqlbuild-process-ownership; giving a prompting child its controlling terminal needs a pre-exec hook, with an item-level allow and a SAFETY comment."
+path = "crates/dagnet-process/src/terminal/_helpers/session.rs"
+reason = "The workspace allows unsafe code only in dagnet-process; giving a prompting child its controlling terminal needs a pre-exec hook, with an item-level allow and a SAFETY comment."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH002"
-path = "crates/sqlbuild-process-ownership/src/terminal/_helpers/session.rs"
-reason = "The workspace allows unsafe code only in sqlbuild-process-ownership; giving a prompting child its controlling terminal needs a pre-exec hook, with an item-level allow and a SAFETY comment."
+path = "crates/dagnet-process/src/terminal/_helpers/session.rs"
+reason = "The workspace allows unsafe code only in dagnet-process; giving a prompting child its controlling terminal needs a pre-exec hook, with an item-level allow and a SAFETY comment."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH013"
-path = "crates/sqlbuild-process-ownership/src/ownership/_helpers/macos.rs"
-reason = "The workspace allows unsafe code only in sqlbuild-process-ownership, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+path = "crates/dagnet-process/src/ownership/_helpers/macos.rs"
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH002"
-path = "crates/sqlbuild-process-ownership/src/ownership/_helpers/macos.rs"
-reason = "The workspace allows unsafe code only in sqlbuild-process-ownership, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+path = "crates/dagnet-process/src/ownership/_helpers/macos.rs"
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH013"
-path = "crates/sqlbuild-process-ownership/src/ownership/_helpers/windows.rs"
-reason = "The workspace allows unsafe code only in sqlbuild-process-ownership, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+path = "crates/dagnet-process/src/ownership/_helpers/windows.rs"
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH002"
-path = "crates/sqlbuild-process-ownership/src/ownership/_helpers/windows.rs"
-reason = "The workspace allows unsafe code only in sqlbuild-process-ownership, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+path = "crates/dagnet-process/src/ownership/_helpers/windows.rs"
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSR701"
@@ -2478,6 +2478,10 @@ remediation = "consume SQLBuild-owned SQL fact rows instead of raw parser types"
 
 [targets.rust.rule_options.FPRSL304]
 crate_names = [
+    "dagnet-core",
+    "dagnet-cursor",
+    "dagnet-process",
+    "dagnet-selector-syntax",
     "sqlbuild-analysis",
     "sqlbuild-attachments",
     "sqlbuild-build-features",
@@ -2486,29 +2490,26 @@ crate_names = [
     "sqlbuild-cli",
     "sqlbuild-config",
     "sqlbuild-core",
-    "sqlbuild-cursor",
     "sqlbuild-discovery",
     "sqlbuild-host",
     "sqlbuild-load",
     "sqlbuild-model-config",
     "sqlbuild-orchestration",
-    "sqlbuild-process-ownership",
     "sqlbuild-project",
     "sqlbuild-pysource",
-    "sqlbuild-python-base",
-    "sqlbuild-python-front",
-    "sqlbuild-python-project",
-    "sqlbuild-python-planner",
-    "sqlbuild-python-compile",
-    "sqlbuild-python-output",
-    "sqlbuild-python-load",
     "sqlbuild-python",
+    "sqlbuild-python-base",
+    "sqlbuild-python-compile",
+    "sqlbuild-python-front",
+    "sqlbuild-python-load",
+    "sqlbuild-python-output",
+    "sqlbuild-python-planner",
+    "sqlbuild-python-project",
     "sqlbuild-recall",
     "sqlbuild-refactor",
     "sqlbuild-render",
     "sqlbuild-rules",
     "sqlbuild-scopes",
-    "sqlbuild-selector-syntax",
     "sqlbuild-sqltext",
     "sqlbuild-state",
 ]

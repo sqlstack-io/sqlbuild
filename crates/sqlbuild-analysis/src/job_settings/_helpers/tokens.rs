@@ -8,11 +8,11 @@ use crate::graph::constants::PATTERN_CHARACTERS;
 
 use crate::job_settings::main::in_job_folder::in_job_folder;
 use crate::job_settings::models::DeclaredRun;
-use sqlbuild_selector_syntax::selector::constants::{
+use dagnet_selector_syntax::selector::constants::{
     INTERSECTION_SEPARATOR, JOB_GROUP_KIND, JOB_KIND, JOBPATH_KIND, NAME_KIND,
 };
-use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
-use sqlbuild_selector_syntax::selector::models::ParsedSelector;
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 
 /// The jobs one selector token names, by name, `job:` pattern, group or `jobpath:` folder, each once.
 #[must_use]

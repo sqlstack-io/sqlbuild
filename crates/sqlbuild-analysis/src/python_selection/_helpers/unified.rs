@@ -23,12 +23,12 @@ use crate::python_selection::constants::{
     TEST_KIND, UNKNOWN_NAME_CODE, UNKNOWN_TAG_CODE,
 };
 use crate::python_selection::models::{Atom, PythonSelectionNode, RunSelection, SelectionContext};
+use dagnet_selector_syntax::selector::constants::{AUDIT_KIND, RUN_SELECTOR_KINDS};
+use dagnet_selector_syntax::selector::constants::{JOB_GROUP_KIND, JOBPATH_KIND};
+use dagnet_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 use sqlbuild_core::constants::PYTHON_NODE_ROOT as PYTHON_NODE_PATH_ROOT;
-use sqlbuild_selector_syntax::selector::constants::{AUDIT_KIND, RUN_SELECTOR_KINDS};
-use sqlbuild_selector_syntax::selector::constants::{JOB_GROUP_KIND, JOBPATH_KIND};
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
-use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
-use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 
 type Atoms = BTreeSet<Atom>;
 type Resolved = Result<Atoms, SelectorError>;

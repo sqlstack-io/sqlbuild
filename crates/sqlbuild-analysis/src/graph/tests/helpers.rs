@@ -8,8 +8,8 @@ use crate::graph::main::resolve_selectors::resolve_selectors;
 use crate::graph::main::selectors_need_jobs::selectors_need_jobs;
 use crate::graph::models::{GraphResource, JobSelection, ProjectGraph, RunResults};
 use crate::graph::tests::test_types::SelectorFailure;
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
-use sqlbuild_selector_syntax::selector::models::ParsedSelector;
+use dagnet_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 
 type OwnedFailure = (String, String, Option<String>);
 

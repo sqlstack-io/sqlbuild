@@ -4,6 +4,11 @@ use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
+use dagnet_selector_syntax::selector::constants::{
+    JOB_GROUP_KIND, JOB_KIND, JOBPATH_KIND, NODE_KIND_KIND, PATH_KIND, TAG_KIND,
+};
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{
     Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
@@ -31,11 +36,6 @@ use sqlbuild_analysis::lineage_command::models::{
     LineageKey, LineageRendering, LineageRequestShape, SemanticUse,
 };
 use sqlbuild_core::cli_text::models::CliStyle;
-use sqlbuild_selector_syntax::selector::constants::{
-    JOB_GROUP_KIND, JOB_KIND, JOBPATH_KIND, NODE_KIND_KIND, PATH_KIND, TAG_KIND,
-};
-use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
-use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 
 use sqlbuild_python_base::build_progress::main::transient_status::maybe_status::maybe_status;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;

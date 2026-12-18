@@ -94,7 +94,7 @@ impl AttentionSnooze {
         if text.trim() == NO_TIME_LIMIT {
             return Ok(Self(None));
         }
-        let digits = sqlbuild_cursor::algebra::main::parse_duration::parse_duration(text)
+        let digits = dagnet_cursor::algebra::main::parse_duration::parse_duration(text)
             .ok_or_else(invalid)?;
         let amount = |digits: &str| digits.parse::<i64>().map_err(|_| invalid());
         if amount(&digits.years)? != 0 || amount(&digits.months)? != 0 {

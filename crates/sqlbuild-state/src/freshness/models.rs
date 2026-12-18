@@ -1,6 +1,6 @@
 //! Observed data versions, comparable state records and age statuses.
 
-use sqlbuild_cursor::algebra::models::LocalDateTime;
+use dagnet_cursor::algebra::models::LocalDateTime;
 
 /// Stable identity fields shared by warehouse writers and legacy history ingestion.
 #[derive(Debug)]

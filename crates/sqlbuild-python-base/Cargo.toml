@@ -9,7 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 dagnet-core.workspace = true
-sqlbuild-selector-syntax.workspace = true
+dagnet-selector-syntax.workspace = true
 chrono.workspace = true
 mimalloc.workspace = true
 pyo3.workspace = true

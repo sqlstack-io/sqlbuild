@@ -1,6 +1,6 @@
 use crate::assembly::project::types::ObjectKey;
 use crate::graph::models::ProjectGraph;
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 
 /// The keys `--select` minus `--exclude` resolve to, with their build functions, sorted.
 pub fn resolve_selectors(

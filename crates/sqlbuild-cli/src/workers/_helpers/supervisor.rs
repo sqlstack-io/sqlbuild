@@ -8,6 +8,7 @@ use std::process::{ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use chrono::{TimeDelta, Utc};
+use dagnet_process::ownership::main::{prepare_worker::prepare_worker, start_worker::start_worker};
 use sqlbuild_orchestration::credentials::main::tokens::issue_token::issue_token;
 use sqlbuild_orchestration::credentials::models::{AuditContext, CredentialScope};
 use sqlbuild_orchestration::runs::constants::UNREPORTED_END_KEYS;
@@ -27,9 +28,6 @@ use sqlbuild_orchestration::snapshots::main::reads::current_snapshot_record::cur
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::models::ControlStore;
 use sqlbuild_orchestration::worker::constants::WORKER_SILENCE_LIMIT;
-use sqlbuild_process_ownership::ownership::main::{
-    prepare_worker::prepare_worker, start_worker::start_worker,
-};
 use tokio::process::Command;
 use uuid::Uuid;
 
@@ -532,8 +530,8 @@ impl LocalLauncher {
     pub(in crate::workers) fn claim<'a>(
         &'a self,
         claim: &RunClaim,
-    ) -> sqlbuild_process_ownership::ownership::models::Claim<'a> {
-        sqlbuild_process_ownership::ownership::models::Claim {
+    ) -> dagnet_process::ownership::models::Claim<'a> {
+        dagnet_process::ownership::models::Claim {
             project_dir: &self.project_dir,
             location_id: self.location_id,
             claim_id: claim.claim_id,

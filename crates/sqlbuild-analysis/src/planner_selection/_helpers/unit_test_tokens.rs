@@ -11,9 +11,9 @@ use crate::planner_selection::constants::{
 };
 use crate::planner_selection::main::unit_test_selector_rejection::unit_test_selector_rejection;
 use crate::planner_selection::models::UnitTestSelectorNames;
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
-use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
-use sqlbuild_selector_syntax::selector::models::ParsedSelector;
+use dagnet_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 
 /// The unit tests a selector names and whether it also selects resources.
 type Classified = (BTreeSet<String>, bool);

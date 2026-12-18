@@ -3,14 +3,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use dagnet_core::text::main::close_matches::close_matches;
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 use sqlbuild_analysis::job_settings::main::job_folder::job_folder;
 use sqlbuild_core::constants::{MODELS_PATH, PYTHON_NODE_ROOT};
 use sqlbuild_orchestration::runs::models::{
     CommandLocation, SelectionField, SelectionLocation, SelectionProblem, SelectionRefusal,
     SelectionVocabulary, VocabularyEntry,
 };
-use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
-use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 
 use crate::adhoc::_helpers::planner::{command_parts, resolve_with_tests};
 use crate::adhoc::_helpers::publication::{IndexedPublication, is_audit, is_sql_test, name_of};
@@ -23,7 +23,7 @@ use crate::adhoc::models::Refusal;
 use crate::argv::constants::{LONG_OPTION_PREFIX, OPTIONS_TERMINATOR};
 use crate::argv::main::option_value_words::option_value_words;
 use crate::argv::main::reads_no_next_word::reads_no_next_word;
-use sqlbuild_selector_syntax::selector::main::token_spans::token_spans;
+use dagnet_selector_syntax::selector::main::token_spans::token_spans;
 
 /// The sorted keys `sqb build --select <select> --exclude <exclude>` selects, or why and where it refuses them.
 pub(crate) fn evaluate(

@@ -1,5 +1,5 @@
 [package]
-name = "sqlbuild-process-ownership"
+name = "dagnet-process"
 version.workspace = true
 description = "Proof that a live process owns a scheduler worker claim, and the only way to stop one, on Linux, macOS and Windows."
 edition.workspace = true
