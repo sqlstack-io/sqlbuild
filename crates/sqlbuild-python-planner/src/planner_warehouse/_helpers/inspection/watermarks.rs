@@ -7,6 +7,8 @@ use crate::planner_warehouse::constants::WATERMARK_CONTRACT_CODE;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods};
+use sqlbuild_analysis::type_system::main::normalize_text_type::normalize_text_type;
+use sqlbuild_analysis::type_system::models::TypeFamily;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_front::model_config::main::config::config_value::config_value;
 use sqlbuild_python_front::model_config::main::config::model_values::model_values;
@@ -137,7 +139,13 @@ pub(crate) fn validate_watermark_column<'py>(
     if lowered_names.contains(&wanted) {
         if let Some(declared_type) = types.get(&wanted) {
             let cursor_type = config_str(model, "cursor_type")?;
-            if !watermark_type_is_compatible(declared_type, cursor_type.as_deref())? {
+            let compatible = if config_str(model, "cursor_format")?.is_some() {
+                normalize_text_type(&declared_type.extract::<String>()?, None).family
+                    == TypeFamily::String
+            } else {
+                watermark_type_is_compatible(declared_type, cursor_type.as_deref())?
+            };
+            if !compatible {
                 return Err(planner_error(
                     py,
                     &format!(

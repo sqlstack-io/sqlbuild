@@ -175,8 +175,8 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "que
 # The ring provider that `sqlbuild_orchestration::tls` installs before any client is built.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 # The loading engine behind loads, loaders and sinks: its library, without its CLI or its own DuckDB.
-sqlload = { version = "=0.100.0", default-features = false }
-sqlload-python-host = { version = "=0.100.0", default-features = false }
+sqlload = { version = "=0.104.0", default-features = false }
+sqlload-python-host = { version = "=0.104.0", default-features = false }
 arrow-array = { version = "60", default-features = false }
 arrow-schema = { version = "60", default-features = false }
 serde = { version = "1", features = ["derive"] }
@@ -294,10 +294,12 @@ num-integer = { version = "0.1", default-features = false }
 p256 = { version = "0.14", default-features = false }
 p384 = { version = "0.14", default-features = false }
 pkcs8 = { version = "0.11", default-features = false }
+pkcs8-v010 = { package = "pkcs8", version = "0.10", default-features = false }
 polyval = { version = "0.7", default-features = false }
 rand = { version = "0.10", default-features = false }
 reqwest-v012 = { package = "reqwest", version = "0.12", default-features = false }
 ring = { version = "0.17", default-features = false }
+sha1-v010 = { package = "sha1", version = "0.10", default-features = false }
 sha2-v011 = { package = "sha2", version = "0.11", default-features = false }
 simd-adler32 = { version = "0.3", default-features = false }
 tokio-rustls = { version = "0.26", default-features = false }

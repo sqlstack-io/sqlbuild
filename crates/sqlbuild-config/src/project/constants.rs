@@ -111,12 +111,13 @@ pub(crate) const SETTINGS_KEYS: [&str; 25] = [
     WAREHOUSE_COMMENTS_KEY,
     REQUIRE_DESCRIPTIONS_KEY,
 ];
-pub(crate) const DEFAULTS_KEYS: [&str; 36] = [
+pub(crate) const DEFAULTS_KEYS: [&str; 37] = [
     "append_cursor_inclusive",
     "batch_concurrency",
     "batch_size",
     "contract",
     "cursor_end",
+    "cursor_format",
     "cursor_future_action",
     "cursor_future_max_distance",
     "cursor_future_warn_after",
@@ -150,7 +151,7 @@ pub(crate) const DEFAULTS_KEYS: [&str; 36] = [
     "unaccounted_partition_policy",
 ];
 /// The MODEL header keys, which `[path_defaults]` entries may set.
-pub(crate) const MODEL_HEADER_KEYS: [&str; 77] = [
+pub(crate) const MODEL_HEADER_KEYS: [&str; 78] = [
     "alias",
     "append_cursor_inclusive",
     "audit_factories",
@@ -166,6 +167,7 @@ pub(crate) const MODEL_HEADER_KEYS: [&str; 77] = [
     "contract",
     "cursor",
     "cursor_end",
+    "cursor_format",
     "cursor_future_action",
     "cursor_future_max_distance",
     "cursor_future_warn_after",

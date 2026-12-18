@@ -416,6 +416,8 @@ def _immediate_lifecycle(
         if entry.type_enforcement and declared_columns
         else "nullable false columns need staged promotion mode to refuse NULLs before writing"
         if entry.not_null_columns
+        else "cursor_format requires staged promotion to check cursor values before writing"
+        if entry.cursor_format
         else None
     )
     if staged_reason is not None:
