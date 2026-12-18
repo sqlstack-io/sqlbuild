@@ -41,7 +41,7 @@ schema = "analytics_dev"
 
 | Field | Description |
 |-------|-------------|
-| `host` | SQL Server hostname (default: `localhost`). `localhost`, `.` and `(local)` connect to `127.0.0.1` and verify a certificate for `localhost`; use `::1` for a server that listens only on IPv6. Also accepts `server` as an alias. |
+| `host` | SQL Server hostname (default: `localhost`). Without a named instance, `localhost`, `.` and `(local)` connect to `127.0.0.1` and verify a certificate for `localhost`; use `::1` for a server that listens only on IPv6. Also accepts `server` as an alias. |
 | `port` | SQL Server port (default: `1433`) |
 | `user` | Required database user. Also accepts `username` as an alias. |
 | `password` | Database password. Use an empty string for a blank password, not `null`. |

@@ -162,6 +162,7 @@ _COLUMN_SQL: str = (
             expected_exit_code=0,
             expected_column=("decimal", 4, 2, "NO"),
             expected_rows=((Decimal("1.50"),), (Decimal("12.25"),)),
+            model_settings=", sqlserver (index 'clustered_columnstore')",
         ),
     ],
     ids=lambda case: case.description,

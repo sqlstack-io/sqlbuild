@@ -31,10 +31,9 @@ from tests.unit.src.sqlbuild.adapters.sqlserver._test_types import (
             "dot alias with embedded port", {"host": ".:1446"}, "127.0.0.1,1446", "localhost"
         ),
         SqlServerEndpointTestCase(
-            "local named instance",
-            {"host": r"localhost\warehouse"},
-            r"127.0.0.1\warehouse",
-            "localhost",
+            "local named instance keeps shared memory",
+            {"host": r".\warehouse"},
+            r"localhost\warehouse",
         ),
         SqlServerEndpointTestCase("loopback address", {"host": "127.0.0.1"}, "127.0.0.1,1433"),
     ],

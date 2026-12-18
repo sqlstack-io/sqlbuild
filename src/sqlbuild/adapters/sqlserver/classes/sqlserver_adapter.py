@@ -157,8 +157,8 @@ from sqlbuild.adapters.sqlserver.constants import (
     INTEGER_TYPE_TOKEN,
     ISO8601_CONVERT_STYLE,
     KILL_SESSION_SQL,
-    LOCAL_CERTIFICATE_NAME,
     LOCAL_SERVER_NAMES,
+    LOCALHOST,
     LOGIN_TIMEOUT_KEY,
     LOOPBACK_ADDRESS,
     PROGRAM_NAME_CHARACTERS,
@@ -3582,22 +3582,18 @@ def _row_count_estimate(row: tuple[Any, ...] | None) -> RelationRowCountEstimate
 
 
 def _server_options(*, host: str, port: str) -> dict[str, Any]:
-    """Driver server options; a local name dials loopback but verifies a localhost certificate."""
+    """Driver server options; a local name without an instance dials loopback as localhost."""
     server: str = host.partition(INSTANCE_SEPARATOR)[0]
-    instance: str = host.partition(INSTANCE_SEPARATOR)[2]
+    local: bool = server.lower() in LOCAL_SERVER_NAMES
+    if INSTANCE_SEPARATOR in host:
+        instance: str = host.partition(INSTANCE_SEPARATOR)[2]
+        return {"server": f"{LOCALHOST if local else server}{INSTANCE_SEPARATOR}{instance}"}
     if server.count(":") == 1 and server.rpartition(":")[2].isdigit():
         port = server.rpartition(":")[2]
         server = server.rpartition(":")[0]
-    options: dict[str, Any] = {}
     if server.lower() in LOCAL_SERVER_NAMES:
-        server = LOOPBACK_ADDRESS
-        options["hostnameincertificate"] = LOCAL_CERTIFICATE_NAME
-    options["server"] = (
-        f"{server}{INSTANCE_SEPARATOR}{instance}"
-        if INSTANCE_SEPARATOR in host
-        else f"{server},{port}"
-    )
-    return options
+        return {"server": f"{LOOPBACK_ADDRESS},{port}", "hostnameincertificate": LOCALHOST}
+    return {"server": f"{server},{port}"}
 
 
 def _login_timeout(configured: Any) -> int:
