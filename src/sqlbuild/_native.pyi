@@ -7531,6 +7531,7 @@ class LineageCommandRequest(NativeRecord):
     exclude: tuple[str, ...]
     lineage_mode: ColumnLineageMode
     include_uses: bool
+    within: str | None
     cli_vars: dict[str, object] | None
     def __init__(
         self,
@@ -7544,6 +7545,7 @@ class LineageCommandRequest(NativeRecord):
         exclude: tuple[str, ...] = (),
         lineage_mode: ColumnLineageMode = ...,
         include_uses: bool = False,
+        within: str | None = None,
         cli_vars: dict[str, object] | None = None,
     ) -> None: ...
 

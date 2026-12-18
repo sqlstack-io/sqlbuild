@@ -498,3 +498,33 @@ export function waitReasons(
 	const mine = direct.get(jobKey) ?? [];
 	return [...mine.map(reasons), ...(implied.get(jobKey) ?? []).map((upstream) => ({ ...reasons(upstream), through: mine.find((d) => up.get(d)?.has(upstream)) }))];
 }
+
+/** A member another links to, with the node links behind it, capped; `more` counts the rest. */
+export type MemberLink = { job: string; reasons: NodeLink[]; more: number };
+
+/**
+ * What `sqb lineage job_group:` lists for a member, in its order: every member it waits for, the members it
+ * reaches only through those (`through` the first of its waits, by name, that reaches each), the members
+ * waiting for it, and the upstream members it reads without waiting for. Each list is by name.
+ */
+export function memberLineage(
+	jobKey: string,
+	members: readonly JobGroupMember[],
+	links: ReadonlyMap<string, NodeLink[]>,
+	max = 5
+): { waitsFor: MemberLink[]; indirectlyWaitsFor: { job: string; through: string }[]; feeds: MemberLink[]; notWaitedFor: MemberLink[] } {
+	const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+	const link = (job: string, all: readonly NodeLink[] = []): MemberLink => ({ job, reasons: all.slice(0, max), more: Math.max(0, all.length - max) });
+	const waits = waitsWithin(members);
+	const { up } = memberReach(members);
+	const mine = [...(waits.get(jobKey) ?? [])].sort(byName);
+	const reached = [...(up.get(jobKey) ?? [])].filter((k) => !mine.includes(k)).sort(byName);
+	const excluded = notWaitedLinks(members);
+	const fed = [...waits].filter(([, ups]) => ups.includes(jobKey)).map(([k]) => k);
+	return {
+		waitsFor: mine.map((k) => link(k, links.get(pairKey(k, jobKey)))),
+		indirectlyWaitsFor: reached.map((job) => ({ job, through: mine.find((d) => up.get(d)?.has(job))! })),
+		feeds: fed.sort(byName).map((k) => link(k, links.get(pairKey(jobKey, k)))),
+		notWaitedFor: [...(members.find((m) => m.jobKey === jobKey)?.notWaitedFor ?? [])].sort(byName).map((k) => link(k, excluded.get(pairKey(k, jobKey))))
+	};
+}

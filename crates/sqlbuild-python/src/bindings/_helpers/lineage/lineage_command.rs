@@ -20,6 +20,7 @@ use sqlbuild_analysis::lineage_command::constants::{
 };
 use sqlbuild_analysis::lineage_command::errors::LineageError;
 use sqlbuild_analysis::lineage_command::main::column_candidates::column_candidates;
+use sqlbuild_analysis::lineage_command::main::group_lineage_target::group_lineage_target;
 use sqlbuild_analysis::lineage_command::main::lineage_path_nodes::lineage_path_nodes;
 use sqlbuild_analysis::lineage_command::main::lineage_stdout::lineage_stdout;
 use sqlbuild_analysis::lineage_command::main::normalize_lineage_target::normalize_lineage_target;
@@ -35,6 +36,8 @@ use sqlbuild_analysis::lineage_command::models::{
     LineageKey, LineageRendering, LineageRequestShape, SemanticUse,
 };
 use sqlbuild_core::cli_text::models::CliStyle;
+
+use crate::bindings::_helpers::lineage::group_lineage::group_lineage_output;
 
 use sqlbuild_python_base::build_progress::main::transient_status::maybe_status::maybe_status;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
@@ -103,7 +106,7 @@ impl LineageSource<'_> {
 }
 
 /// `CliUserError(message, code=..., help=...)`.
-fn user_error(py: Python<'_>, error: LineageError) -> PyErr {
+pub(super) fn user_error(py: Python<'_>, error: LineageError) -> PyErr {
     new_error(
         py,
         ErrorId::CliUser,
@@ -652,6 +655,31 @@ fn request_shape(request: &Bound<'_, PyAny>) -> PyResult<LineageRequestShape> {
     })
 }
 
+/// Relation or column lineage for the request's targets or selection, as printed.
+fn relation_output(
+    py: Python<'_>,
+    request: &Bound<'_, PyAny>,
+    (shape, project_dir): (&LineageRequestShape, &Bound<'_, PyAny>),
+    (depth, style): (Option<i64>, CliStyle),
+) -> PyResult<String> {
+    let include_uses: bool = native_field(request, "include_uses")?.extract()?;
+    let compiled: bool = include_uses
+        || shape
+            .targets
+            .iter()
+            .any(|target| target.contains(COLUMN_TARGET_SEPARATOR));
+    let source: LineageSource<'_> = prepare_source(py, request, (project_dir, compiled))?;
+    let uses: Option<Vec<SemanticUse>> = if include_uses {
+        Some(semantic_uses(py, request, &source)?)
+    } else {
+        None
+    };
+    let rendered: LineageRendering =
+        rendering(py, request, (&source, project_dir), (depth, style))?;
+    lineage_stdout(rendered, uses.as_deref())
+        .map_err(|error| PyValueError::new_err(format!("{error:?}")))
+}
+
 /// Run one `sqb lineage` request and print its result.
 #[pyfunction]
 #[pyo3(signature = (*, request))]
@@ -665,25 +693,20 @@ pub(crate) fn run_lineage_command(py: Python<'_>, request: &Bound<'_, PyAny>) ->
         directory if !directory.is_none() => directory,
         _ => py.import("pathlib")?.getattr("Path")?.call_method0("cwd")?,
     };
-    let include_uses: bool = native_field(request, "include_uses")?.extract()?;
-    let compiled: bool = include_uses
-        || shape
-            .targets
-            .iter()
-            .any(|target| target.contains(COLUMN_TARGET_SEPARATOR));
-    let source: LineageSource<'_> = prepare_source(py, request, (&project_dir, compiled))?;
-    let uses: Option<Vec<SemanticUse>> = if include_uses {
-        Some(semantic_uses(py, request, &source)?)
-    } else {
-        None
-    };
     let style: CliStyle = CliStyle {
         use_color: stdout_supports_color(py)?,
     };
-    let rendered: LineageRendering =
-        rendering(py, request, (&source, &project_dir), (depth, style))?;
-    let output: String = lineage_stdout(rendered, uses.as_deref())
-        .map_err(|error| PyValueError::new_err(format!("{error:?}")))?;
+    let within: Option<String> = native_field(request, "within")?.extract()?;
+    let grouped: Option<String> = match group_lineage_target(&shape.targets, within.as_deref())
+        .map_err(|error| user_error(py, error))?
+    {
+        Some(target) => group_lineage_output(py, request, (&project_dir, target), style)?,
+        None => None,
+    };
+    let output: String = match grouped {
+        Some(output) => output,
+        None => relation_output(py, request, (&shape, &project_dir), (depth, style))?,
+    };
     py.import("sys")?
         .getattr("stdout")?
         .call_method1("write", (output,))?;

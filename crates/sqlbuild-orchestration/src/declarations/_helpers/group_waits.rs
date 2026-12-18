@@ -1,11 +1,19 @@
-//! Find the group members that wait on each other, name a cycle among them, and say why each waits.
+//! Find the group members that wait on each other, name a cycle among them, say why each waits, and link each member to the others as node paths with their text.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+use sqlbuild_core::cli_text::models::CliStyle;
 
 use crate::declarations::constants::SEED_KEY_PREFIX;
-use crate::declarations::models::{GroupWaits, JobGroupCycle};
+use crate::declarations::models::{
+    GroupWaits, IndirectWait, JobGroupCycle, JobGroupDefinition, JobMember, MemberLineage,
+    MemberLink, WaitReason,
+};
 use crate::snapshots::models::SnapshotInput;
 use crate::store::errors::ControlError;
+
+/// The most node paths a text line names before it counts the rest.
+const SHOWN_PATHS: usize = 4;
 
 /// The members building the first nodes `name` reaches upstream, each with the edge that makes it wait.
 pub(crate) fn member_waits(
@@ -199,4 +207,177 @@ pub(crate) fn excluded_waits(
         waits,
         not_waited_for,
     })
+}
+
+/// The shortest path of node keys from `from` down to `to` through what each node reads and no member selects, as a wait reason links them; the two alone when lineage doesn't link them.
+fn node_path<'a>(
+    (input, selected): (&'a SnapshotInput, &BTreeSet<&str>),
+    from: &str,
+    to: &'a str,
+) -> Vec<String> {
+    let mut reader_of: BTreeMap<&'a str, &'a str> = BTreeMap::new();
+    let mut queue: VecDeque<&'a str> = VecDeque::from([to]);
+    while let Some(key) = queue.pop_front() {
+        if key == from {
+            break;
+        }
+        if key != to && selected.contains(key) {
+            continue;
+        }
+        for upstream in upstream_keys(input, key) {
+            if upstream != to && !reader_of.contains_key(upstream) {
+                reader_of.insert(upstream, key);
+                queue.push_back(upstream);
+            }
+        }
+    }
+    let Some((&start, _)) = reader_of.get_key_value(from) else {
+        return vec![from.to_owned(), to.to_owned()];
+    };
+    let mut path: Vec<String> = vec![start.to_owned()];
+    let mut key: &str = start;
+    while let Some(&reader) = reader_of.get(key) {
+        path.push(reader.to_owned());
+        key = reader;
+    }
+    path
+}
+
+/// `job`, with the paths of `reasons` that link it to `upstream`, each once.
+fn link(
+    lineage: (&SnapshotInput, &BTreeSet<&str>),
+    job: &str,
+    (reasons, upstream): (&[WaitReason], &str),
+) -> MemberLink {
+    let mut via: Vec<Vec<String>> = Vec::new();
+    for reason in reasons
+        .iter()
+        .filter(|reason| reason.upstream_job == upstream)
+    {
+        let path = node_path(lineage, &reason.from_node, &reason.to_node);
+        if !via.contains(&path) {
+            via.push(path);
+        }
+    }
+    MemberLink {
+        job: job.to_owned(),
+        via,
+    }
+}
+
+/// Members `member` reaches only through the members it waits for, each with the first of those, by name, that reaches it.
+fn indirect_waits(jobs: &BTreeMap<String, BTreeSet<String>>, member: &str) -> Vec<IndirectWait> {
+    let direct: BTreeSet<String> = jobs.get(member).cloned().unwrap_or_default();
+    let mut through: BTreeMap<String, String> = BTreeMap::new();
+    for first in &direct {
+        let mut seen: BTreeSet<&String> = BTreeSet::new();
+        let mut stack: Vec<&String> = jobs.get(first).into_iter().flatten().collect();
+        while let Some(job) = stack.pop() {
+            if job == member || !seen.insert(job) {
+                continue;
+            }
+            if !direct.contains(job) {
+                through.entry(job.clone()).or_insert_with(|| first.clone());
+            }
+            stack.extend(jobs.get(job).into_iter().flatten());
+        }
+    }
+    through
+        .into_iter()
+        .map(|(job, through)| IndirectWait { job, through })
+        .collect()
+}
+
+/// `member`'s waits with their node paths, the members it reaches through them, and the members waiting for it.
+pub(crate) fn member_lineage(
+    lineage: (&SnapshotInput, &BTreeSet<&str>),
+    group: &JobGroupDefinition,
+    member: &JobMember,
+) -> MemberLineage {
+    let own = (member.reasons.as_slice(), "");
+    let mut feeds: Vec<MemberLink> = Vec::new();
+    for (job, waits) in &group.jobs {
+        if waits.contains(&member.job_key) {
+            let reasons = group.wait_reasons.get(job).map_or(&[][..], Vec::as_slice);
+            feeds.push(link(lineage, job, (reasons, &member.job_key)));
+        }
+    }
+    let upstream = |jobs: &BTreeSet<String>| -> Vec<MemberLink> {
+        jobs.iter()
+            .map(|job| link(lineage, job, (own.0, job)))
+            .collect()
+    };
+    MemberLineage {
+        job: member.job_key.clone(),
+        waits_for: upstream(&member.waits_for),
+        indirectly_waits_for: indirect_waits(&group.jobs, &member.job_key),
+        feeds,
+        not_waited_for: upstream(&member.not_waited_for),
+    }
+}
+
+/// A node key without its kind, as text names it.
+fn short(key: &str) -> &str {
+    key.split_once(':').map_or(key, |(_, name)| name)
+}
+
+/// `via` and the nodes each path goes through, a direct read by its upstream node alone; empty when none links them.
+fn via_text(via: &[Vec<String>]) -> String {
+    if via.is_empty() {
+        return String::new();
+    }
+    let mut shown: Vec<String> = Vec::new();
+    for path in via.iter().take(SHOWN_PATHS) {
+        if let [from, _] = path.as_slice() {
+            shown.push(short(from).to_owned());
+        } else {
+            let names: Vec<&str> = path.iter().map(|key| short(key)).collect();
+            shown.push(names.join(" → "));
+        }
+    }
+    if via.len() > SHOWN_PATHS {
+        shown.push(format!("and {} more", via.len() - SHOWN_PATHS));
+    }
+    format!("via {}", shown.join(", "))
+}
+
+/// Each of `member`'s non-empty lists under its heading, one member a line with what links it.
+pub(crate) fn member_text(member: &MemberLineage, style: CliStyle) -> String {
+    let linked = |links: &[MemberLink]| -> Vec<(String, String)> {
+        links
+            .iter()
+            .map(|link| (link.job.clone(), via_text(&link.via)))
+            .collect()
+    };
+    let indirect: Vec<(String, String)> = member
+        .indirectly_waits_for
+        .iter()
+        .map(|wait| (wait.job.clone(), format!("through {}", wait.through)))
+        .collect();
+    let sections = [
+        ("waits for", linked(&member.waits_for)),
+        ("indirectly waits for", indirect),
+        ("feeds", linked(&member.feeds)),
+        (
+            "doesn't wait for (wait_for exclude)",
+            linked(&member.not_waited_for),
+        ),
+    ];
+    let mut text = String::new();
+    for (heading, rows) in sections.iter().filter(|(_, rows)| !rows.is_empty()) {
+        let width: usize = rows.iter().map(|(job, _)| job.len()).max().unwrap_or(0);
+        text.push_str(&format!("  {}\n", style.section(heading)));
+        for (job, detail) in rows {
+            let line = format!("    {job:<width$}   {}", style.muted(detail));
+            text.push_str(line.trim_end());
+            text.push('\n');
+        }
+    }
+    if text.is_empty() {
+        text.push_str(&format!(
+            "  {}\n",
+            style.muted("waits for no other member, and none waits for it")
+        ));
+    }
+    text
 }

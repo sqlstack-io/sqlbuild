@@ -843,6 +843,7 @@ const LINEAGE_COMMAND_REQUEST: RecordSpec = RecordSpec {
             FieldDefault::NativeMember(RecordId::ColumnLineageMode, "RICH"),
         ),
         FieldSpec::new("include_uses", FieldDefault::False),
+        FieldSpec::new("within", FieldDefault::None),
         FieldSpec::new("cli_vars", FieldDefault::None),
     ],
 };

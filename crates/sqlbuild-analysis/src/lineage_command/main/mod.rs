@@ -1,4 +1,5 @@
 pub mod column_candidates;
+pub mod group_lineage_target;
 pub mod lineage_path_nodes;
 pub mod lineage_stdout;
 pub mod normalize_lineage_target;

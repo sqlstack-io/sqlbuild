@@ -5,7 +5,7 @@ mod models;
 mod runtime;
 mod runtime_plan;
 mod runtime_resume;
-mod snapshot;
+pub(crate) mod snapshot;
 mod snapshot_connection;
 mod snapshot_lineage;
 mod snapshot_variables;

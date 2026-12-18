@@ -15,6 +15,8 @@ for transform types, confidence levels, and analysis modes.
 sqb lineage <target> [flags]              # model/resource dependency graph
 sqb lineage <model>.<column> [flags]      # column lineage trace
 sqb lineage --select <selector> [flags]   # lineage for a selector scope
+sqb lineage job_group:<group> [flags]     # what each member of a job group waits for
+sqb lineage job:<member> --within job_group:<group>
 ```
 
 Provide either a positional target or `--select`.
@@ -27,6 +29,7 @@ Provide either a positional target or `--select`.
 | `--depth N\|all` | Max hops from focus node(s) (default `all`) |
 | `--format tree\|list\|json`, `--json` | Output format (default `tree`) |
 | `--mode rich\|fast` | Column lineage mode (default `rich`) |
+| `--within job_group:<group>` | With a `job:<member>` target, show that member of the group alone |
 | `--select`, `-s`, `--exclude` | Select/exclude scope (same syntax as `compile`/`plan`/`build`) |
 | `--no-sql-analysis` | Disable compile-time SQL analysis (`--no-sql-validation` alias) |
 | `--allow-missing-secrets` | Run without provider secrets ([Secrets](/docs/concepts/python-nodes/providers#secrets)) |
@@ -70,6 +73,45 @@ Column trace  fact_orders.total_cents  upstream
 
 Each edge includes a transform type (`direct`, `expression`, `aggregation`, `cast`, `star`,
 `constant`) and confidence level. `--json` outputs `target`, `direction`, `metadata`, and `trace`.
+
+## Job group lineage
+
+`sqb lineage job_group:<group>` lists each member of a [job group](/docs/concepts/orchestration/job-groups)
+in run order: the members it waits for, with the nodes that link them, the members it waits for only
+through those, and the members waiting for it. A member that reads another without waiting for it
+(`wait_for = { exclude }`) is listed apart.
+
+```bash
+sqb lineage job_group:nightly_job_group
+```
+
+```
+load_job  in nightly_job_group
+  feeds
+    staging_job   via raw_orders
+
+lookups_job  in nightly_job_group
+  waits for no other member, and none waits for it
+
+staging_job  in nightly_job_group
+  waits for
+    load_job   via raw_orders
+  feeds
+    marts_job   via stg_orders
+
+marts_job  in nightly_job_group
+  waits for
+    staging_job   via stg_orders
+  indirectly waits for
+    load_job   through staging_job
+  doesn't wait for (wait_for exclude)
+    lookups_job   via regions
+```
+
+A link through nodes no member builds names the path, such as
+`via shop_orders → shop.orders → stg_orders`. `--within` shows one member, and `--json` prints
+`group` and `members`, each with `waits_for`, `indirectly_waits_for`, `feeds` and `not_waited_for`.
+`job:<group>` is refused with the `job_group:` form to use instead.
 
 ## Examples
 

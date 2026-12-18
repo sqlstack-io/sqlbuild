@@ -6,6 +6,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::declarations::main::groups::group_dependencies::group_dependencies;
+use crate::declarations::main::groups::group_wait_reasons::group_wait_reasons;
 use crate::declarations::models::JobDefinition;
 use crate::declarations::tests::test_types::Pairs;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
@@ -112,4 +113,36 @@ pub(crate) fn waits(
         (&members, &BTreeMap::new()),
     )
     .map(|waits| waits.waits)
+}
+
+/// A snapshot publishing `selections` as the members of job group `nightly` over `lineage`, with the waits publication derives; `exclusions` names each member's `wait_for = { exclude }`.
+pub(crate) fn group_snapshot(
+    lineage: &[(&str, Vec<&str>)],
+    selections: &[(&str, Vec<&str>)],
+    exclusions: &[(&str, Vec<&str>)],
+) -> SnapshotInput {
+    let mut snapshot = input(lineage);
+    let jobs = jobs(selections);
+    let members: BTreeSet<String> = jobs.keys().cloned().collect();
+    let exclusions: BTreeMap<String, BTreeSet<String>> = exclusions
+        .iter()
+        .map(|(member, excluded)| {
+            let excluded = excluded.iter().map(|job| (*job).to_owned()).collect();
+            ((*member).to_owned(), excluded)
+        })
+        .collect();
+    let waits = group_dependencies(("nightly", &snapshot), &jobs, (&members, &exclusions))
+        .expect("group waits");
+    let group = json!({
+        "description": "Nightly",
+        "selection": [],
+        "jobs": waits.waits,
+        "wait_reasons": group_wait_reasons(&snapshot, &jobs, &waits.lineage),
+        "not_waited_for": waits.not_waited_for,
+    });
+    snapshot
+        .documents
+        .insert("groups".into(), json!({ "nightly": group }));
+    snapshot.documents.insert("jobs".into(), json!(jobs));
+    snapshot
 }
