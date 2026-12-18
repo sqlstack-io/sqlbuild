@@ -16,7 +16,8 @@ use crate::runs::constants::{
 use crate::runs::main::requests::place_member_audits::place_member_audits;
 use crate::runs::main::requests::window_settings::window_settings;
 use crate::runs::models::{
-    JobGroupContext, PastRunResults, RunKind, RunStatus, RunWindow, SelectionProblem,
+    JobGroupContext, PastRunResults, RunAuditFailure, RunKind, RunStatus, RunWindow,
+    SelectionProblem,
 };
 use crate::runs::types::PastRuns;
 use crate::runs::types::PreparedPublication;
@@ -38,7 +39,7 @@ pub(crate) async fn read_past_runs(
     (location_id, target): (Uuid, &str),
     ids: &BTreeSet<String>,
 ) -> Result<(ControlTransaction, Result<PastRuns, String>), ControlError> {
-    let mut past = PastRuns::new();
+    let mut matched: BTreeMap<&String, Uuid> = BTreeMap::new();
     for id in ids {
         let found;
         (transaction, found) = matching_run(transaction, (location_id, target), id).await?;
@@ -46,8 +47,18 @@ pub(crate) async fn read_past_runs(
             Ok(run_id) => run_id,
             Err(refusal) => return Ok((transaction, Err(refusal))),
         };
+        matched.insert(id, run_id);
+    }
+    let runs: Vec<Uuid> = matched.values().copied().collect();
+    let (mut transaction, recalls) =
+        read_run_failure_recalls(transaction, (&runs, PAST_RUN_AUDIT_LIMIT)).await?;
+    let mut past = PastRuns::new();
+    for (id, run_id) in matched {
+        let audits = recalls
+            .get(&run_id)
+            .map_or(&[][..], |recall| recall.audits.as_slice());
         let results;
-        (transaction, results) = run_results(transaction, run_id).await?;
+        (transaction, results) = run_results(transaction, run_id, audits).await?;
         past.insert(id.clone(), results);
     }
     Ok((transaction, Ok(past)))
@@ -148,6 +159,7 @@ async fn matching_run(
 async fn run_results(
     transaction: ControlTransaction,
     run_id: Uuid,
+    audits: &[RunAuditFailure],
 ) -> Result<(ControlTransaction, PastRunResults), ControlError> {
     let (transaction, runs) = query(
         transaction,
@@ -222,21 +234,14 @@ async fn run_results(
     } else {
         transaction
     };
-    let (transaction, mut recalls) =
-        read_run_failure_recalls(transaction, (&[run_id], PAST_RUN_AUDIT_LIMIT)).await?;
-    let recall = recalls.remove(&run_id).unwrap_or_default();
-    let attached: BTreeSet<String> = recall
-        .audits
+    let attached: BTreeSet<String> = audits
         .iter()
         .filter(|audit| audit.node_key.is_some())
         .map(|audit| format!("{AUDIT_KEY_PREFIX}{}", audit.name))
         .collect();
-    results.failed.extend(
-        recall
-            .audits
-            .into_iter()
-            .map(|audit| format!("audit:{}", audit.name)),
-    );
+    results
+        .failed
+        .extend(audits.iter().map(|audit| format!("audit:{}", audit.name)));
     let transaction = if run["kind"].as_str() == Some(RunKind::JobGroup.as_str()) {
         let (transaction, audit_jobs) = member_audit_jobs(transaction, run_id).await?;
         let (transaction, nodes) = if attached.is_empty() {
