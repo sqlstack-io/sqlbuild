@@ -159,6 +159,20 @@ describe('member links', () => {
 		expect(customers.feeds).toEqual([{ job: 'orders', reasons: links.get(pairKey('customers', 'orders'))!.slice(0, 1), more: 2 }]);
 	});
 
+	it('links each member a feeder feeds through its own nodes, not the first link found', () => {
+		const fanout = [member('orders', 0), member('invoices', 1, ['orders']), member('shipments', 1, ['orders'])];
+		const fanoutCatalog = [node('model:orders'), node('model:order_lines', ['model:orders']), node('model:invoices', ['model:orders']), node('model:shipments', ['model:order_lines'])];
+		const fanoutNodes = new Map<string, MemberInfo>([
+			['orders', { nodes: ['model:orders', 'model:order_lines'] } as MemberInfo],
+			['invoices', { nodes: ['model:invoices'] } as MemberInfo],
+			['shipments', { nodes: ['model:shipments'] } as MemberInfo]
+		]);
+		expect(memberLineage('orders', fanout, memberLinks(fanout, fanoutNodes, fanoutCatalog)).feeds).toEqual([
+			{ job: 'invoices', reasons: [{ from: 'model:orders', to: 'model:invoices' }], more: 0 },
+			{ job: 'shipments', reasons: [{ from: 'model:order_lines', to: 'model:shipments' }], more: 0 }
+		]);
+	});
+
 	it("lists an upstream a member reads without waiting for apart from its waits, with the links it reads through", () => {
 		const excluded = [
 			member('monitoring', 0),

@@ -1154,7 +1154,7 @@
 						{/each}
 					</div>
 					{#if memberShown && groupWaits?.some((g) => g.jobKey === memberShown.job)}
-						<section class="member-lineage sb-scroll" data-testid="plan-member-lineage" aria-label="What {memberShown.job} waits for and feeds">
+						<section class="member-lineage" data-testid="plan-member-lineage" aria-label="What {memberShown.job} waits for and feeds">
 							<MemberLineage jobKey={memberShown.job} members={groupWaits} links={waitLinks(groupWaits, memberJobs.data ?? new Map(), catalog.data ?? [])} />
 						</section>
 					{/if}
@@ -1684,10 +1684,8 @@
 	.member.failed .count {
 		color: var(--sb-error);
 	}
-	/* A member feeding many others keeps its plan in view: the lists scroll inside. */
+	/* Each list shows its first few members, so the box fits its content above the plan. */
 	.member-lineage {
-		max-height: 220px;
-		overflow-y: auto;
 		margin: 4px 0 12px;
 		padding: 10px 12px;
 		border: 1px solid var(--border);

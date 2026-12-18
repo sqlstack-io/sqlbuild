@@ -159,4 +159,10 @@ test("a group plan lists the picked member's waits and what it feeds above its p
 	await expect(lineage.getByTestId('member-waits-for').or(lineage.getByTestId('member-feeds')).first()).toBeVisible();
 	await lineage.scrollIntoViewIfNeeded();
 	if (shots) await page.screenshot({ path: `${shots}/plan-member-lineage-1440.png` });
+	// A member feeding fourteen others lists five and a button for the rest, so the box fits its content.
+	const feeds = lineage.getByTestId('member-feeds');
+	await expect(feeds.locator('.row')).toHaveCount(5);
+	expect(await lineage.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+	await feeds.getByRole('button', { name: 'Show 9 more' }).click();
+	await expect(feeds.locator('.row')).toHaveCount(14);
 });
