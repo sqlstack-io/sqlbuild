@@ -1,36 +1,15 @@
 //! Maintenance reads over the migration, old-name view and janitor mirrors.
 
-use serde::Deserialize;
-use serde::de::DeserializeOwned;
 use sqlbuild_state::events::main::decoded_grants::decoded_grants;
 use uuid::Uuid;
 
 use crate::store::errors::ControlError;
-use crate::store::main::query_records::query_records;
 use crate::store::models::{ControlTransaction, Parameter};
 use crate::warehouse_history::models::{MaintenanceHistory, MaintenanceOldNameView};
+use crate::warehouse_metadata::_helpers::mirror_pages::mirrored;
 use crate::warehouse_metadata::models::{
     WarehouseJanitorRecord, WarehouseMigrationRecord, WarehouseOldNameRecord,
 };
-
-#[derive(Deserialize)]
-struct Recorded<T> {
-    record: T,
-}
-
-/// The `record` column of every row `sql` selects.
-pub(crate) async fn records<T: DeserializeOwned>(
-    transaction: ControlTransaction,
-    sql: &str,
-    parameters: Vec<Parameter>,
-) -> Result<(ControlTransaction, Vec<T>), ControlError> {
-    let (transaction, rows): (ControlTransaction, Vec<Recorded<T>>) =
-        query_records(transaction, sql, parameters).await?;
-    Ok((
-        transaction,
-        rows.into_iter().map(|row| row.record).collect(),
-    ))
-}
 
 /// The newest moves, optionally into one model, with every step of their old-name views.
 pub(crate) async fn maintenance_history(
@@ -43,14 +22,14 @@ pub(crate) async fn maintenance_history(
     let (transaction, migrations): (ControlTransaction, Vec<WarehouseMigrationRecord>) =
         match node {
             Some(node) => {
-                records(transaction,
-                    "SELECT record_json AS record FROM sqb_warehouse_migrations WHERE location_id=$1 AND target=$2 \
+                mirrored(transaction,
+                    "SELECT CAST(record_json AS TEXT) AS record_text FROM sqb_warehouse_migrations WHERE location_id=$1 AND target=$2 \
                      AND destination_model=$3 ORDER BY observed_at DESC,event_id DESC LIMIT $4",
                     [scope.clone(), vec![Parameter::Text(node.into()), limit.clone()]].concat()).await?
             }
             None => {
-                records(transaction,
-                    "SELECT record_json AS record FROM sqb_warehouse_migrations WHERE location_id=$1 AND target=$2 \
+                mirrored(transaction,
+                    "SELECT CAST(record_json AS TEXT) AS record_text FROM sqb_warehouse_migrations WHERE location_id=$1 AND target=$2 \
                      ORDER BY observed_at DESC,event_id DESC LIMIT $3",
                     [scope.clone(), vec![limit.clone()]].concat()).await?
             }
@@ -65,15 +44,15 @@ pub(crate) async fn maintenance_history(
                 .map(|migration| Parameter::Text(migration.event_id.clone())),
         );
         let placeholders = Parameter::placeholders(3..=parameters.len());
-        (transaction, stored_views) = records(transaction,
-            &format!("SELECT record_json AS record FROM sqb_warehouse_old_name_views WHERE location_id=$1 AND target=$2 \
+        (transaction, stored_views) = mirrored(transaction,
+            &format!("SELECT CAST(record_json AS TEXT) AS record_text FROM sqb_warehouse_old_name_views WHERE location_id=$1 AND target=$2 \
                       AND migration_event_id IN ({placeholders}) ORDER BY observed_at,event_id"),
             parameters).await?;
     }
     let mut janitor_events: Vec<WarehouseJanitorRecord> = Vec::new();
     if node.is_none() {
-        (transaction, janitor_events) = records(transaction,
-            "SELECT record_json AS record FROM sqb_warehouse_janitor_events WHERE location_id=$1 AND target=$2 \
+        (transaction, janitor_events) = mirrored(transaction,
+            "SELECT CAST(record_json AS TEXT) AS record_text FROM sqb_warehouse_janitor_events WHERE location_id=$1 AND target=$2 \
              ORDER BY observed_at DESC,event_id DESC LIMIT $3",
             [scope, vec![limit]].concat()).await?;
     }

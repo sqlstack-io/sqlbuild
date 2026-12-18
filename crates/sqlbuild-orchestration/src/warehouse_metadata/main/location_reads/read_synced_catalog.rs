@@ -8,6 +8,7 @@ use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::warehouse_metadata::_helpers::mirror_pages::decoded;
 use crate::warehouse_metadata::constants::SYNCED_CATALOG_SQL;
 use crate::warehouse_metadata::models::{SyncedCatalogRelation, WarehouseCatalogRecord};
 
@@ -25,10 +26,7 @@ pub async fn read_synced_catalog(
     commit(transaction).await?;
     rows.into_iter()
         .map(|mut row| {
-            let record: WarehouseCatalogRecord =
-                serde_json::from_value(row.remove("record_json").unwrap_or_default()).map_err(
-                    |error| ControlError::Invalid(format!("invalid mirrored relation: {error}")),
-                )?;
+            let record: WarehouseCatalogRecord = decoded(&row)?;
             let observed_at: DateTime<Utc> = serde_json::from_value(
                 row.remove("observed_at").unwrap_or_default(),
             )

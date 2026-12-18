@@ -27,31 +27,31 @@ use crate::warehouse_metadata::models::{
 use sqlbuild_state::warehouse_state::models::{StateColumn, StateLocation, StateRelation};
 
 /// Keep catalog rows as text until typed decoding so a full copy never holds a JSON tree for every column.
-const RELATIONS_SQL: &str = "SELECT CAST(record_json AS TEXT) AS catalog_record FROM sqb_warehouse_catalog \
+const RELATIONS_SQL: &str = "SELECT CAST(record_json AS TEXT) AS record_text FROM sqb_warehouse_catalog \
     WHERE location_id=$1 AND target=$2 ORDER BY state_database, state_schema, event_id";
 /// `{body}` is the definition body as hexadecimal text in the transaction's dialect.
-const FINGERPRINTS_SQL: &str = "SELECT f.record_json, {body} AS body FROM (SELECT record_json, definition_text_hash, \
+const FINGERPRINTS_SQL: &str = "SELECT CAST(f.record_json AS TEXT) AS record_text, {body} AS body FROM (SELECT record_json, definition_text_hash, \
     ROW_NUMBER() OVER (PARTITION BY state_database, state_schema, node_type, node_name, target_database, \
     target_schema, target_name ORDER BY observed_at DESC, event_id DESC) AS newest \
     FROM sqb_warehouse_fingerprints WHERE location_id=$1 AND target=$2) f \
     JOIN sqb_source_texts t ON t.text_hash=f.definition_text_hash WHERE f.newest=1 \
     ORDER BY f.record_json ->> 'node_type', f.record_json ->> 'node_name'";
-const LATEST_RUNS_SQL: &str = "SELECT record_json FROM (SELECT record_json, ROW_NUMBER() OVER (PARTITION BY \
+const LATEST_RUNS_SQL: &str = "SELECT CAST(record_json AS TEXT) AS record_text FROM (SELECT record_json, ROW_NUMBER() OVER (PARTITION BY \
     state_database, state_schema, record_json ->> 'node_type', record_json ->> 'node_name' \
     ORDER BY observed_at DESC, event_id DESC) AS newest FROM sqb_warehouse_consumption \
     WHERE location_id=$1 AND target=$2 AND record_json ->> 'phase'='succeeded' \
     AND record_json ->> 'run_id' IS NOT NULL) runs WHERE newest=1 \
     ORDER BY record_json ->> 'node_type', record_json ->> 'node_name'";
 /// Every consumption row the warehouse still keeps, which complete scans bound.
-const CONSUMPTION_SQL: &str = "SELECT record_json FROM sqb_warehouse_consumption \
+const CONSUMPTION_SQL: &str = "SELECT CAST(record_json AS TEXT) AS record_text FROM sqb_warehouse_consumption \
     WHERE location_id=$1 AND target=$2 ORDER BY observed_at, event_id";
 /// Every recorded model move the mirror holds.
-const MIGRATIONS_SQL: &str = "SELECT record_json FROM sqb_warehouse_migrations \
+const MIGRATIONS_SQL: &str = "SELECT CAST(record_json AS TEXT) AS record_text FROM sqb_warehouse_migrations \
     WHERE location_id=$1 AND target=$2 ORDER BY observed_at, event_id";
 /// Every old-name view step the mirror holds.
-const OLD_NAME_VIEWS_SQL: &str = "SELECT record_json FROM sqb_warehouse_old_name_views \
+const OLD_NAME_VIEWS_SQL: &str = "SELECT CAST(record_json AS TEXT) AS record_text FROM sqb_warehouse_old_name_views \
     WHERE location_id=$1 AND target=$2 ORDER BY observed_at, event_id";
-const OBSERVATIONS_SQL: &str = "SELECT record_json FROM (SELECT record_json, kind, node, ROW_NUMBER() OVER \
+const OBSERVATIONS_SQL: &str = "SELECT CAST(record_json AS TEXT) AS record_text FROM (SELECT record_json, kind, node, ROW_NUMBER() OVER \
     (PARTITION BY state_database, state_schema, kind, node ORDER BY observed_at DESC, event_id DESC) AS newest \
     FROM sqb_warehouse_observations WHERE location_id=$1 AND target=$2) observations WHERE newest=1 \
     ORDER BY kind, node";
@@ -129,20 +129,24 @@ fn scope_parameters((location_id, target): (Uuid, &str)) -> Vec<Parameter> {
     vec![Parameter::Id(location_id), Parameter::Text(target.into())]
 }
 
-fn decoded<T: DeserializeOwned>(mut row: Row) -> Result<T, ControlError> {
-    serde_json::from_value(row.remove("record_json").unwrap_or(Value::Null))
+/// Read the text projection one row at a time instead of materializing a JSON tree for every row.
+pub(crate) fn decoded<T: DeserializeOwned>(row: &Row) -> Result<T, ControlError> {
+    let text = row["record_text"].as_str().ok_or_else(|| {
+        ControlError::Invalid("expected a mirrored record encoded as text".into())
+    })?;
+    serde_json::from_str(text)
         .map_err(|error| ControlError::Invalid(format!("invalid mirrored record: {error}")))
 }
 
-async fn mirrored<T: DeserializeOwned>(
+pub(crate) async fn mirrored<T: DeserializeOwned>(
     transaction: ControlTransaction,
     sql: &str,
-    scope: (Uuid, &str),
+    parameters: Vec<Parameter>,
 ) -> Result<(ControlTransaction, Vec<T>), ControlError> {
-    let (transaction, rows) = query(transaction, sql, scope_parameters(scope)).await?;
+    let (transaction, rows) = query(transaction, sql, parameters).await?;
     let mut records: Vec<T> = Vec::with_capacity(rows.len());
     for row in rows {
-        records.push(decoded(row)?);
+        records.push(decoded(&row)?);
     }
     Ok((transaction, records))
 }
@@ -152,19 +156,7 @@ pub(crate) async fn preview_relations(
     transaction: ControlTransaction,
     scope: (Uuid, &str),
 ) -> Result<(ControlTransaction, Vec<WarehouseCatalogRecord>), ControlError> {
-    let (transaction, rows) = query(transaction, RELATIONS_SQL, scope_parameters(scope)).await?;
-    let mut relations = Vec::with_capacity(rows.len());
-    for row in rows {
-        let text = row["catalog_record"].as_str().ok_or_else(|| {
-            ControlError::Invalid("expected a catalog record encoded as text".into())
-        })?;
-        relations.push(
-            serde_json::from_str(text).map_err(|error| {
-                ControlError::Invalid(format!("invalid mirrored record: {error}"))
-            })?,
-        );
-    }
-    Ok((transaction, relations))
+    mirrored(transaction, RELATIONS_SQL, scope_parameters(scope)).await
 }
 
 /// Each node's newest fingerprint, with its definition restored from the shared text store.
@@ -179,7 +171,7 @@ pub(crate) async fn preview_fingerprints(
         let body: Vec<u8> = decompress(&row.remove("body").unwrap_or(Value::Null))?;
         let definition: String =
             String::from_utf8(body).map_err(|error| ControlError::Invalid(error.to_string()))?;
-        let mut record: Value = row.remove("record_json").unwrap_or(Value::Null);
+        let mut record: Value = decoded(&row)?;
         if let Value::Object(object) = &mut record {
             object.insert("definition".into(), Value::String(definition));
         }
@@ -242,7 +234,7 @@ pub(crate) async fn preview_latest_runs(
     scope: (Uuid, &str),
 ) -> Result<(ControlTransaction, Vec<PreviewLatestRun>), ControlError> {
     let (transaction, consumption): (ControlTransaction, Vec<WarehouseConsumptionRecord>) =
-        mirrored(transaction, LATEST_RUNS_SQL, scope).await?;
+        mirrored(transaction, LATEST_RUNS_SQL, scope_parameters(scope)).await?;
     let mut runs: Vec<PreviewLatestRun> = Vec::with_capacity(consumption.len());
     for record in consumption {
         if let (Some(node_type), Some(node_name), Some(run_id)) =
@@ -265,7 +257,7 @@ pub(crate) async fn preview_consumption(
     transaction: ControlTransaction,
     scope: (Uuid, &str),
 ) -> Result<(ControlTransaction, Vec<WarehouseConsumptionRecord>), ControlError> {
-    mirrored(transaction, CONSUMPTION_SQL, scope).await
+    mirrored(transaction, CONSUMPTION_SQL, scope_parameters(scope)).await
 }
 
 /// Every recorded model move.
@@ -273,7 +265,7 @@ pub(crate) async fn preview_migrations(
     transaction: ControlTransaction,
     scope: (Uuid, &str),
 ) -> Result<(ControlTransaction, Vec<WarehouseMigrationRecord>), ControlError> {
-    mirrored(transaction, MIGRATIONS_SQL, scope).await
+    mirrored(transaction, MIGRATIONS_SQL, scope_parameters(scope)).await
 }
 
 /// Every old-name view step.
@@ -281,7 +273,7 @@ pub(crate) async fn preview_old_name_views(
     transaction: ControlTransaction,
     scope: (Uuid, &str),
 ) -> Result<(ControlTransaction, Vec<WarehouseOldNameRecord>), ControlError> {
-    mirrored(transaction, OLD_NAME_VIEWS_SQL, scope).await
+    mirrored(transaction, OLD_NAME_VIEWS_SQL, scope_parameters(scope)).await
 }
 
 /// Each node's newest observation of each kind.
@@ -289,7 +281,7 @@ pub(crate) async fn preview_observations(
     transaction: ControlTransaction,
     scope: (Uuid, &str),
 ) -> Result<(ControlTransaction, Vec<WarehouseObservationRecord>), ControlError> {
-    mirrored(transaction, OBSERVATIONS_SQL, scope).await
+    mirrored(transaction, OBSERVATIONS_SQL, scope_parameters(scope)).await
 }
 
 /// When every schema the current snapshot builds into last synced each required table cleanly.

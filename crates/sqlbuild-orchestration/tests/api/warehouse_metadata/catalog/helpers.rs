@@ -11,6 +11,7 @@ use crate::store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::store::tests::fault_types::TransactionFault;
 use crate::store::tests::replica_helpers::second_store;
 use crate::store::tests::store_helpers::close_store;
+use crate::warehouse_metadata::main::location_reads::read_synced_catalog::read_synced_catalog;
 use crate::warehouse_metadata::models::MetadataBatch;
 
 pub(crate) async fn catalog_history(
@@ -43,6 +44,11 @@ pub(crate) async fn catalog_history(
     );
     let initial = current(store).await;
     assert_eq!(initial.as_array().expect("current").len(), 1);
+    let synced = read_synced_catalog(store, (outbound.location_id, "development"))
+        .await
+        .expect("synced catalog");
+    assert_eq!(synced.len(), 1);
+    assert_eq!(json!(synced[0].record), record);
     let mut unscanned = batch.clone();
     unscanned["scan"] = Value::Null;
     for (field, value, status) in [

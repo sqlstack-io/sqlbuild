@@ -12,6 +12,7 @@ use crate::warehouse_history::constants::{
     CONFIG_PRICE_SOURCE, LIST_PRICE_SOURCE, MIXED_PRICE_SOURCE,
 };
 use crate::warehouse_history::models::{CostGroup, NodeCostRecord};
+use crate::warehouse_metadata::_helpers::mirror_pages::decoded;
 use crate::warehouse_metadata::models::WarehouseResourceCostRecord;
 
 /// Total rows carry a build's totals; every other row is one resource on one warehouse.
@@ -20,14 +21,14 @@ pub(crate) const TOTAL_RESOURCE_TYPE: &str = "_total";
 pub(crate) const PENDING_STATUSES: [&str; 2] = ["pending", "partial"];
 
 /// Every row of the newest attempt of the run and of each of its member runs; a refresh appends a whole attempt, so older ones stay.
-pub(crate) const RUN_COST_SQL: &str = "SELECT record_json FROM (SELECT record_json, attempt, \
+pub(crate) const RUN_COST_SQL: &str = "SELECT CAST(record_json AS TEXT) AS record_text FROM (SELECT record_json, attempt, \
     MAX(attempt) OVER (PARTITION BY run_id) AS newest FROM sqb_warehouse_resource_costs \
     WHERE location_id=$1 AND target=$2 AND orchestration_run_id IN \
     (SELECT CAST(run_id AS TEXT) FROM sqb_runs WHERE run_id=$3 OR parent_run_id=$3)) costs \
     WHERE attempt=newest ORDER BY record_json ->> 'resource_type', record_json ->> 'resource_name'";
 
 /// Rows of each run's newest attempt since `$3`, optionally only a node's (`$4`, `$5`) and totals.
-const LATEST_COSTS_SQL: &str = "SELECT c.record_json, r.job_key FROM (SELECT record_json, \
+const LATEST_COSTS_SQL: &str = "SELECT CAST(c.record_json AS TEXT) AS record_text, r.job_key FROM (SELECT record_json, \
     orchestration_run_id, attempt, MAX(attempt) OVER (PARTITION BY run_id) AS newest \
     FROM sqb_warehouse_resource_costs WHERE location_id=$1 AND target=$2 AND run_started_at >= $3 \
     AND (CAST($4 AS TEXT) IS NULL OR resource_type IN ('_total', $4)) \
@@ -63,8 +64,7 @@ pub(crate) async fn latest_costs_in(
         .into_iter()
         .map(|row| {
             Ok(LatestCost {
-                record: serde_json::from_value(row["record_json"].clone())
-                    .map_err(|error| ControlError::Invalid(error.to_string()))?,
+                record: decoded(&row)?,
                 job_key: row["job_key"].as_str().map(str::to_owned),
             })
         })

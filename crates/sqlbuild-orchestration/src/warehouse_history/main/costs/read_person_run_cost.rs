@@ -9,6 +9,7 @@ use crate::store::main::query::query;
 use crate::store::models::{ControlStore, Parameter};
 use crate::warehouse_history::_helpers::costs::RUN_COST_SQL;
 use crate::warehouse_history::_helpers::run_recall::begin_run_recall;
+use crate::warehouse_metadata::_helpers::mirror_pages::decoded;
 use crate::warehouse_metadata::models::WarehouseResourceCostRecord;
 
 /// `None` when the run is not in this location and target; empty before any cost was synced.
@@ -36,10 +37,7 @@ pub async fn read_person_run_cost(
     .await?;
     commit(transaction).await?;
     rows.into_iter()
-        .map(|row| {
-            serde_json::from_value(row["record_json"].clone())
-                .map_err(|error| ControlError::Invalid(error.to_string()))
-        })
+        .map(|row| decoded(&row))
         .collect::<Result<_, _>>()
         .map(Some)
 }

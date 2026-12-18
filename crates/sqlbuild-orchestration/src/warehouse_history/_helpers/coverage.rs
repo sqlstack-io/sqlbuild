@@ -17,8 +17,8 @@ use uuid::Uuid;
 
 use crate::store::errors::ControlError;
 use crate::store::models::{ControlTransaction, Parameter};
-use crate::warehouse_history::_helpers::maintenance::records;
 use crate::warehouse_history::models::{BatchState, CoverageBatch, MicrobatchCoverage};
+use crate::warehouse_metadata::_helpers::mirror_pages::mirrored;
 use crate::warehouse_metadata::models::WarehouseMicrobatchRecord;
 
 const ORDINARY_COMPLETION: &str = "partition_completion";
@@ -271,8 +271,8 @@ pub(crate) async fn microbatch_coverage(
     (location_id, target): (Uuid, &str),
     (model, limit): (&str, u32),
 ) -> Result<(ControlTransaction, Option<MicrobatchCoverage>), ControlError> {
-    let (transaction, history): (ControlTransaction, Vec<WarehouseMicrobatchRecord>) = records(transaction,
-        "SELECT record_json AS record FROM sqb_warehouse_microbatches WHERE location_id=$1 AND target=$2 AND model_name=$3",
+    let (transaction, history): (ControlTransaction, Vec<WarehouseMicrobatchRecord>) = mirrored(transaction,
+        "SELECT CAST(record_json AS TEXT) AS record_text FROM sqb_warehouse_microbatches WHERE location_id=$1 AND target=$2 AND model_name=$3",
         vec![Parameter::Id(location_id), Parameter::Text(target.into()), Parameter::Text(model.into())]).await?;
     let Some(current) = newest(history.iter().filter(|record| {
         !record

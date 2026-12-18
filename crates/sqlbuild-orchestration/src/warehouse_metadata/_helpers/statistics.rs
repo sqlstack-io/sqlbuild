@@ -12,7 +12,7 @@ use crate::store::main::query_records::query_records;
 use crate::store::models::{ControlTransaction, Parameter};
 use crate::store::types::Row;
 use crate::warehouse_metadata::_helpers::ingestion::scoped_event_id;
-use crate::warehouse_metadata::_helpers::mirror_pages::page_tail;
+use crate::warehouse_metadata::_helpers::mirror_pages::{decoded, page_tail};
 use crate::warehouse_metadata::constants::MAX_HISTORY_RECORDS;
 use crate::warehouse_metadata::models::{
     StatisticsObservation, StatisticsPage, StatisticsQuery, StatisticsRetention,
@@ -39,8 +39,7 @@ pub(crate) async fn eligible_names(
 ) -> Result<(ControlTransaction, Vec<String>), ControlError> {
     let mut candidates: Vec<(Uuid, String)> = Vec::new();
     for row in rows {
-        let record: WarehouseCatalogRecord = serde_json::from_value(row["record_json"].clone())
-            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        let record: WarehouseCatalogRecord = decoded(&row)?;
         let id = statistics_event_id(
             scope,
             (
