@@ -9,7 +9,7 @@ pub(crate) mod enqueue_location_work;
 pub(crate) mod fail_stalled_work;
 pub mod location_work;
 pub(crate) mod read_location_work;
-pub mod read_preview;
+pub mod read_person_action_work;
 pub mod read_republish;
 pub(crate) mod replace_plans;
 pub mod report_work_progress;

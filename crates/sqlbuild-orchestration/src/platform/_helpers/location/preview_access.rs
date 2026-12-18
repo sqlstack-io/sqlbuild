@@ -3,27 +3,13 @@
 use uuid::Uuid;
 
 use crate::api::models::PersonPreviewRequest;
-use crate::authorization::main::decisions::authorize_person::authorize_person;
-use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
+use crate::credentials::models::{Action, AuditContext};
+use crate::platform::_helpers::location::location_actions::authorize_location_action;
 use crate::platform::constants::{MAX_PREVIEW_ROWS, PLAN_QUEUE_LIMIT};
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
-
-pub(crate) async fn authorize_preview(
-    transaction: ControlTransaction,
-    (context, principal): (&AuditContext, Uuid),
-    (location_id, target): (Uuid, &str),
-) -> Result<(ControlTransaction, AuditContext), ControlError> {
-    authorize_person(
-        transaction,
-        (context, principal),
-        &PermissionScope::action(Action::DataPreview, Some((location_id, target))),
-        DefaultRole::None,
-    )
-    .await
-}
 
 /// The target to defer unbuilt upstreams to, once the request names a target and model and a limit in range.
 pub(crate) fn checked_defer_to<'a>(
@@ -60,17 +46,21 @@ pub(crate) async fn authorize_preview_targets(
     (location_id, target, defer_to): (Uuid, &str, Option<&str>),
     store: &ControlStore,
 ) -> Result<(ControlTransaction, AuditContext), ControlError> {
-    let (transaction, context) = authorize_preview(
+    let (transaction, context) = authorize_location_action(
         begin(store, TransactionMode::Write).await?,
-        (context, principal),
-        (location_id, target),
+        (context, Some(principal)),
+        (Action::DataPreview, location_id, target),
     )
     .await?;
     let transaction = match defer_to {
         Some(other) => {
-            authorize_preview(transaction, (&context, principal), (location_id, other))
-                .await?
-                .0
+            authorize_location_action(
+                transaction,
+                (&context, Some(principal)),
+                (Action::DataPreview, location_id, other),
+            )
+            .await?
+            .0
         }
         None => transaction,
     };

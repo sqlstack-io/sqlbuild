@@ -14,14 +14,14 @@ use crate::credentials::main::{
     sessions::set_password::set_password,
 };
 use crate::credentials::models::{
-    AuditContext, BuiltinRole, PasswordAuthority, PasswordLogin, RoleAssignmentRequest,
+    Action, AuditContext, BuiltinRole, PasswordAuthority, PasswordLogin, RoleAssignmentRequest,
 };
 use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::main::{
-    health::read_person_connection_test::read_person_connection_test,
     work::claim_location_work::claim_location_work,
     work::complete_location_work::complete_location_work,
-    work::read_location_work::read_location_work, work::read_preview::read_preview,
+    work::read_location_work::read_location_work,
+    work::read_person_action_work::read_person_action_work,
     work::request_location_work::request_location_work, work::request_preview::request_preview,
 };
 use crate::platform::models::{
@@ -127,9 +127,10 @@ fn given_person_connection_tests_when_retried_and_revoked_then_live_scope_preced
                     .await
                     .expect("idempotent retry")
             );
-            let result = read_person_connection_test(
+            let result = read_person_action_work(
                 store,
                 (&context, credentials),
+                Action::ConnectionTest,
                 (location, "development", request.request_id),
             )
             .await
@@ -176,9 +177,10 @@ fn given_person_connection_tests_when_retried_and_revoked_then_live_scope_preced
                 "the coalesced sync request leaves no second pending work row"
             );
             assert!(
-                read_person_connection_test(
+                read_person_action_work(
                     store,
                     (&context, credentials),
+                    Action::ConnectionTest,
                     (location, "development", sync.request_id)
                 )
                 .await
@@ -207,18 +209,20 @@ fn given_person_connection_tests_when_retried_and_revoked_then_live_scope_preced
             }
             for (other, target) in [(Uuid::now_v7(), "development"), (location, "preview")] {
                 assert!(matches!(
-                    read_person_connection_test(
+                    read_person_action_work(
                         store,
                         (&context, credentials),
+                        Action::ConnectionTest,
                         (other, target, request.request_id)
                     )
                     .await,
                     Err(ControlError::Denied { .. })
                 ));
                 assert!(
-                    read_person_connection_test(
+                    read_person_action_work(
                         store,
                         (&context, sessions[0].identity.principal_id),
+                        Action::ConnectionTest,
                         (other, target, request.request_id)
                     )
                     .await
@@ -253,9 +257,10 @@ fn given_person_connection_tests_when_retried_and_revoked_then_live_scope_preced
                 Err(ControlError::Denied { .. })
             ));
             assert!(matches!(
-                read_person_connection_test(
+                read_person_action_work(
                     store,
                     (&context, credentials),
+                    Action::ConnectionTest,
                     (location, "development", request.request_id)
                 )
                 .await,
@@ -513,10 +518,11 @@ fn given_a_shared_server_when_people_preview_a_model_then_only_the_preview_permi
             .await
             .expect("complete");
             let ids = (location, "development", asked.request_id);
-            let record = read_preview(store, (&context, developer), ids)
-                .await
-                .expect("read")
-                .expect("record");
+            let record =
+                read_person_action_work(store, (&context, developer), Action::DataPreview, ids)
+                    .await
+                    .expect("read")
+                    .expect("record");
             assert_eq!(
                 (
                     record.generation,
@@ -530,7 +536,7 @@ fn given_a_shared_server_when_people_preview_a_model_then_only_the_preview_permi
                 test_case.description
             );
             assert!(
-                read_preview(store, (&context, colleague), ids)
+                read_person_action_work(store, (&context, colleague), Action::DataPreview, ids)
                     .await
                     .expect("a colleague's read")
                     .is_none(),
@@ -539,7 +545,8 @@ fn given_a_shared_server_when_people_preview_a_model_then_only_the_preview_permi
             );
             assert!(
                 matches!(
-                    read_preview(store, (&context, viewer), ids).await,
+                    read_person_action_work(store, (&context, viewer), Action::DataPreview, ids)
+                        .await,
                     Err(ControlError::Denied { .. })
                 ),
                 "{}: a viewer may not read a preview's rows",

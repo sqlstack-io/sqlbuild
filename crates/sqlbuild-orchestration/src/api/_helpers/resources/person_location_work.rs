@@ -7,10 +7,9 @@ use uuid::Uuid;
 use crate::api::errors::ApiError;
 use crate::api::models::MutationResponse;
 use crate::api::models::PersonPreviewRequest;
-use crate::credentials::models::AuditContext;
 use crate::credentials::models::AuthenticatedPerson;
-use crate::platform::main::health::read_person_connection_test::read_person_connection_test;
-use crate::platform::main::work::read_preview::read_preview;
+use crate::credentials::models::{Action, AuditContext};
+use crate::platform::main::work::read_person_action_work::read_person_action_work;
 use crate::platform::main::work::request_location_work::request_location_work;
 use crate::platform::main::work::request_preview::request_preview;
 use crate::platform::models::{
@@ -98,9 +97,10 @@ pub(crate) async fn result(
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Option<LocationWorkRecord>>, ApiError> {
     Ok(Json(
-        read_person_connection_test(
+        read_person_action_work(
             &store,
             (&context, principal),
+            Action::ConnectionTest,
             (location_id, &target, request_id),
         )
         .await?,
@@ -143,9 +143,10 @@ pub(crate) async fn preview_result(
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Option<LocationWorkRecord>>, ApiError> {
     Ok(Json(
-        read_preview(
+        read_person_action_work(
             &store,
             (&context, principal),
+            Action::DataPreview,
             (location_id, &target, request_id),
         )
         .await?,
