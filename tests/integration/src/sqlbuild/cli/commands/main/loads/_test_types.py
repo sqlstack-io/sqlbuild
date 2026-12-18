@@ -179,3 +179,11 @@ class TableReadersTestCase:
     args: tuple[str, ...]
     reader_wait_seconds: float
     expected_started_early: bool
+
+
+@dataclass(frozen=True)
+class InterruptedLoadTestCase:
+    """A Ctrl+C right after a load finished its table, and the readers that start anyway."""
+
+    description: str
+    expected_readers: tuple[str, ...]

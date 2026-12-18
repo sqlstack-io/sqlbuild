@@ -106,13 +106,19 @@ pub(crate) fn required_by_outcome(
     plan.tables
         .iter()
         .map(|table| {
-            let names: Vec<String> = required
-                .iter()
-                .filter(|name| same_table(warehouse, name, &table.spec.destination.table))
-                .cloned()
-                .collect();
+            let names: Vec<String> =
+                required_names(required, warehouse, &table.spec.destination.table);
             (table.outcome_name(), names)
         })
+        .collect()
+}
+
+/// The names in `required` that are `table` on `warehouse` (see [`same_table`]).
+fn required_names(required: &[String], warehouse: Option<Warehouse>, table: &str) -> Vec<String> {
+    required
+        .iter()
+        .filter(|name| same_table(warehouse, name, table))
+        .cloned()
         .collect()
 }
 

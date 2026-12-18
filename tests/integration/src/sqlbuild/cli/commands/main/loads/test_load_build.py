@@ -21,6 +21,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
     DependsOnEdgeTestCase,
     DependsOnRefusalTestCase,
     InPlaceRouteTestCase,
+    InterruptedLoadTestCase,
     LoadBuildTestCase,
     LoadPlanTestCase,
     MissingTableTestCase,
@@ -849,7 +850,18 @@ def test_given_a_load_failing_after_its_table_loaded_when_building_then_the_tabl
     assert results == [("shop", "failed")], run.output
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        InterruptedLoadTestCase(
+            description="one node at a time, no reader starts after the interrupt",
+            expected_readers=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_ctrl_c_after_a_load_finished_its_table_when_building_then_its_reader_never_starts(
+    test_case: InterruptedLoadTestCase,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -875,4 +887,4 @@ def test_given_ctrl_c_after_a_load_finished_its_table_when_building_then_its_rea
     with pytest.raises(KeyboardInterrupt):
         _ = run_cli(["--project-dir", str(project_dir), "--no-color", "build"])
 
-    assert readers == []
+    assert tuple(readers) == test_case.expected_readers

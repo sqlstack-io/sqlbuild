@@ -86,7 +86,8 @@ def table_outcomes(
 
     heard: list[tuple[str, int | None, str | None]] = []
 
-    def on_table(table: str, rows: int | None, error: str | None, _required: list[str]) -> None:
+    def on_table(*, table: str, rows: int | None, error: str | None, required: list[str]) -> None:
+        del required
         heard.append((table, rows, error))
 
     def opener() -> LoadSession:

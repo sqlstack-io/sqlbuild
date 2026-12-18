@@ -17,6 +17,7 @@ from sqlbuild.executor.loads._helpers.tables import (
 from sqlbuild.executor.loads.exceptions import LoadRunError
 from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from sqlbuild.executor.loads.models import LoadedTable, LoadProject
+from sqlbuild.executor.loads.types import TableHeard
 
 
 def run_load(
@@ -29,11 +30,9 @@ def run_load(
     base_connection: Any,
     database: str | None,
     on_rows: Callable[[int], None] | None = None,
-    on_table: Callable[[str, int | None, str | None, list[str]], None] | None = None,
+    on_table: TableHeard | None = None,
 ) -> tuple[LoadedTable, ...]:
-    """Each table `entry` loads, `on_rows` hearing the committed total after each commit and
-    `on_table` each table's name, rows, error and the required source tables it is, as it
-    finishes."""
+    """Each table `entry` loads, `on_rows` hearing each commit's total and `on_table` each table."""
     report: dict[str, Any] = json.loads(
         run_sqlload_project(
             project=project.text,

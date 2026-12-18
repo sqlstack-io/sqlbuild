@@ -23,7 +23,7 @@ use crate::runs::_helpers::tables::{
     unloaded_tables,
 };
 use crate::runs::models::{LoadedTable, ProjectRun};
-use crate::runs::types::TableHeard;
+use crate::runs::types::{TableHeard, TableTold};
 
 /// Each selected table's load of the project `text` with the `python` sources `host` runs, `committed` hearing the rows it has committed after each commit and `heard` each table's load as the report records it (as it finishes, or once the load ends for a table that never ran); nothing loads when the plan lacks a `required` table.
 pub fn run_project(
@@ -67,14 +67,14 @@ pub fn run_project(
         let load: Option<String> = project.sources.keys().next().cloned();
         let required_by: Arc<HashMap<String, Vec<String>>> =
             Arc::new(required_by_outcome(&plan, &required, warehouse));
-        let tell: Option<Arc<dyn Fn(&LoadedTable) + Send + Sync>> = heard.map(|heard| {
+        let tell: Option<TableTold> = heard.map(|heard| {
             let required_by = Arc::clone(&required_by);
             Arc::new(move |table: &LoadedTable| {
                 heard(
                     table,
                     required_by.get(&table.table).map_or(&[][..], Vec::as_slice),
                 );
-            }) as Arc<dyn Fn(&LoadedTable) + Send + Sync>
+            }) as TableTold
         });
         let table_done: Option<TableDone> = tell.clone().map(|tell| -> TableDone {
             let load: Option<String> = load.clone();

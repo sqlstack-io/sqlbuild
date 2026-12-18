@@ -253,8 +253,7 @@ class FinishedTable:
 
 @dataclass(frozen=True)
 class NodeCompletion:
-    """A node's result, or the error that escaped it, passed back from a worker; with `table`,
-    the source `key` whose table its load finished while the load still runs."""
+    """A node's result or escaped error from a worker, or with `table` a table its load finished."""
 
     key: CompiledObjectKey
     result: ScheduledResult | None = None
