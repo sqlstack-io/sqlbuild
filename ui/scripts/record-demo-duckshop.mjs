@@ -24,6 +24,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crawl, hasCatalogPage, pages } from './demo-crawl.mjs';
 import { openEveryPlanSection, planPage, samePlanPage } from './demo-plan.mjs';
+import { openPreview } from './demo-preview.mjs';
 
 const ui = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -285,6 +286,10 @@ try {
 					await page.waitForLoadState('networkidle');
 					await openEveryPlanSection(page);
 				}
+			},
+			// Each model's preview, read once from its SQL tab, so the demo's Preview has rows.
+			async look(page, path, tab) {
+				if (tab === 'SQL') await openPreview(page);
 			},
 			failed: (path, error) => unopened.set(same(path), `${path}: ${String(error.message).split('\n')[0]}`)
 		});

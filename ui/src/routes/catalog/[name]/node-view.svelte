@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { DEMO } from '$lib/api';
 	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
@@ -214,7 +213,7 @@
 			{:else if tab === 'sql'}
 				{#if n.sql}
 					<SqlViewer name={shortName(n.key)} raw={n.sql.raw} compiled={n.sql.compiled} bind:mode={viewerMode} {versions} upstreamNote={upstreamNote(n)} onRef={(m) => goto(to(`/catalog/${m}?tab=sql`))}>
-						{#snippet actions()}{#if !DEMO}<Button variant="outline" size="sm" onclick={() => (previewing = true)} data-testid="catalog-preview-rows"><TableIcon /> Preview rows</Button>{/if}{/snippet}
+						{#snippet actions()}<Button variant="outline" size="sm" onclick={() => (previewing = true)} data-testid="catalog-preview-rows"><TableIcon /> Preview rows</Button>{/snippet}
 					</SqlViewer>
 					{#if previewing && app.scope}
 						{@const scope = app.scope}

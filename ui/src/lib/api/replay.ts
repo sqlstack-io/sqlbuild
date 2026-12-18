@@ -15,8 +15,8 @@ export type RecordedResponse = {
 
 export type Recording = { recordedAt: string; responses: RecordedResponse[] };
 
-/** POSTs that only read, such as a plan preview; every other write is refused. */
-const READ_POSTS = [/\/plans$/, /\/runs\/adhoc\/check$/];
+/** POSTs that only read, such as a plan or a model's preview; every other write is refused. */
+const READ_POSTS = [/\/plans$/, /\/runs\/adhoc\/check$/, /\/previews$/];
 /** A person's own preference, such as Folders: applied as the server would, for the page load, since it changes only how the demo reads. */
 const PREFERENCE = /^\/api\/control\/preferences\/[^/]+$/;
 
