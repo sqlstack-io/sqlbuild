@@ -33,7 +33,9 @@ test('a 10K-model server under a memory cap serves two builds and renews between
 			const nodes = await server.nodes(members[0].run_id);
 			expect(nodes).toHaveLength(width);
 			expect(nodes.every(node => node.status === 'success')).toBe(true);
-			expect(server.query('SELECT run_id FROM sqb_write_claims UNION ALL SELECT run_id FROM sqb_write_claim_waits').trim()).toBe('');
+			expect(server.query(`SELECT run_id FROM sqb_runs WHERE ended_at IS NULL
+				UNION ALL SELECT run_id FROM sqb_write_claims UNION ALL SELECT run_id FROM sqb_write_claim_waits
+				UNION ALL SELECT run_id FROM sqb_concurrency_slots`).trim()).toBe('');
 			// Bound the verifier's own memory and check every view, including duplicates and empty results.
 			for (let first = 0; first < width; first += 250) {
 				const views = Array.from({ length: 250 }, (_, i) => `SELECT ${first + i} AS expected, id FROM shop.${name(first + i)}`);
@@ -43,6 +45,7 @@ test('a 10K-model server under a memory cap serves two builds and renews between
 			const expiry = server.query('SELECT expires_at FROM sqb_scheduler_lease').trim();
 			await server.until('renewal while idle', async () => server.query(`SELECT expires_at > '${expiry}' FROM sqb_scheduler_lease`).trim() === 't');
 			expect(server.lease()).toEqual(lease);
+			console.log(`Cycle ${cycle + 1}: ${width} views, idle ${counter('current')} bytes, peak ${counter('peak')} bytes`);
 			expect(counter('events')).toMatch(/^oom_kill 0$/m);
 		}
 	} finally {
