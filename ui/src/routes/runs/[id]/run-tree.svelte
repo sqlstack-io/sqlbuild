@@ -741,11 +741,12 @@
 					{/if}
 				{/each}
 			</div>
+			<!-- Inside the rows' full height, not the scroller's view, so the lines reach every row, scrolled or not. -->
+			{#if mode === 'timeline'}
+				<span class="now" style:--t={nowSec} aria-hidden="true"></span>
+				{#each shownMarks as m (m.label)}<span class="mark" style:--t={sec(m.at)} aria-hidden="true"></span>{/each}
+			{/if}
 		</div>
-		{#if mode === 'timeline'}
-			<span class="now" style:--t={nowSec} aria-hidden="true"></span>
-			{#each shownMarks as m (m.label)}<span class="mark" style:--t={sec(m.at)} aria-hidden="true"></span>{/each}
-		{/if}
 	</div>
 </div>
 
@@ -910,6 +911,9 @@
 		flex: 1;
 		overflow: auto;
 		contain: strict;
+	}
+	.space {
+		position: relative;
 	}
 	.line {
 		height: 27px;
