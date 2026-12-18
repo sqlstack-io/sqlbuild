@@ -3,6 +3,8 @@ use crate::connection_keys::tests::test_types::SignInParityTestCase;
 use crate::source_connections::main::source_connections::source_connections;
 
 /// Every sign-in the adapter docs list, per warehouse: each passes SQLBuild's target check, and SQLLoad either reads through it or refuses it by name.
+///
+/// The list is kept by hand: a sign-in added to the docs needs a case here. SQLLoad also reads libpq's `PG*` variables, so run it without `PGSERVICE` or `PGSSLROOTCERT` set.
 #[test]
 fn given_each_documented_sign_in_when_both_tools_check_it_then_sqlbuild_accepts_it_and_sqlload_accepts_it_or_names_why_not()
  {
@@ -50,16 +52,45 @@ fn given_each_documented_sign_in_when_both_tools_check_it_then_sqlbuild_accepts_
         SignInParityTestCase {
             description: "Snowflake browser single sign-on, which SQLLoad can't do yet",
             settings: "kind = \"snowflake\"\naccount = \"acme\"\nuser = \"u\"\nauthenticator = \"externalbrowser\"\n",
-            expected_refusal: Some("externalbrowser"),
+            expected_refusal: Some(
+                "authenticator \"externalbrowser\" is not one SQLLoad signs in with yet",
+            ),
         },
         SignInParityTestCase {
             description: "Snowflake native Okta, which SQLLoad can't do yet",
             settings: "kind = \"snowflake\"\naccount = \"acme\"\nuser = \"u\"\npassword = \"p\"\nauthenticator = \"https://acme.okta.com\"\n",
-            expected_refusal: Some("https://acme.okta.com"),
+            expected_refusal: Some(
+                "authenticator \"https://acme.okta.com\" is not one SQLLoad signs in with yet",
+            ),
         },
         SignInParityTestCase {
             description: "Snowflake workload identity on AWS",
             settings: "kind = \"snowflake\"\naccount = \"acme\"\nauthenticator = \"workload_identity\"\nworkload_identity_provider = \"AWS\"\n",
+            expected_refusal: None,
+        },
+        SignInParityTestCase {
+            description: "Snowflake workload identity on GCP",
+            settings: "kind = \"snowflake\"\naccount = \"acme\"\nauthenticator = \"workload_identity\"\nworkload_identity_provider = \"GCP\"\n",
+            expected_refusal: None,
+        },
+        SignInParityTestCase {
+            description: "Snowflake workload identity on Azure",
+            settings: "kind = \"snowflake\"\naccount = \"acme\"\nauthenticator = \"workload_identity\"\nworkload_identity_provider = \"AZURE\"\n",
+            expected_refusal: None,
+        },
+        SignInParityTestCase {
+            description: "Snowflake workload identity from an OIDC token",
+            settings: "kind = \"snowflake\"\naccount = \"acme\"\nauthenticator = \"workload_identity\"\nworkload_identity_provider = \"OIDC\"\ntoken = \"t\"\n",
+            expected_refusal: None,
+        },
+        SignInParityTestCase {
+            description: "Snowflake password with an MFA passcode",
+            settings: "kind = \"snowflake\"\naccount = \"acme\"\nuser = \"u\"\npassword = \"p\"\nauthenticator = \"username_password_mfa\"\npasscode = \"123456\"\n",
+            expected_refusal: None,
+        },
+        SignInParityTestCase {
+            description: "Snowflake password with the MFA passcode appended to it",
+            settings: "kind = \"snowflake\"\naccount = \"acme\"\nuser = \"u\"\npassword = \"p123456\"\nauthenticator = \"username_password_mfa\"\npasscode_in_password = true\n",
             expected_refusal: None,
         },
         SignInParityTestCase {
@@ -103,7 +134,7 @@ fn given_each_documented_sign_in_when_both_tools_check_it_then_sqlbuild_accepts_
             expected_refusal: None,
         },
         SignInParityTestCase {
-            description: "Postgres password file, here this crate's manifest: any file that exists and can be read",
+            description: "Postgres password file, here this crate's manifest; SQLLoad skips a missing one, as libpq does",
             settings: "kind = \"postgres\"\nhost = \"db\"\nuser = \"u\"\npassfile = \"Cargo.toml\"\ndbname = \"shop\"\n",
             expected_refusal: None,
         },
@@ -125,6 +156,16 @@ fn given_each_documented_sign_in_when_both_tools_check_it_then_sqlbuild_accepts_
         SignInParityTestCase {
             description: "MotherDuck access token",
             settings: "kind = \"motherduck\"\ndatabase = \"shop\"\ntoken = \"t\"\n",
+            expected_refusal: None,
+        },
+        SignInParityTestCase {
+            description: "ClickHouse username and password",
+            settings: "kind = \"clickhouse\"\nhost = \"ch\"\nusername = \"u\"\npassword = \"p\"\n",
+            expected_refusal: None,
+        },
+        SignInParityTestCase {
+            description: "MotherDuck token from the environment, so the connection sets none",
+            settings: "kind = \"motherduck\"\ndatabase = \"shop\"\n",
             expected_refusal: None,
         },
     ];
