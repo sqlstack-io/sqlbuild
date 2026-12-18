@@ -1,5 +1,5 @@
-use crate::tree::tests::helpers::{owned, wide_name_walk};
-use crate::tree::tests::test_types::WideNameWalkTestCase;
+use crate::model_files::tests::helpers::wide_name_walk;
+use crate::model_files::tests::test_types::WideNameWalkTestCase;
 
 #[test]
 fn given_windows_names_with_lone_surrogates_when_walking_then_each_file_keeps_its_identity() {
@@ -24,9 +24,17 @@ fn given_windows_names_with_lone_surrogates_when_walking_then_each_file_keeps_it
         assert_eq!(
             wide_name_walk(&test_case),
             (
-                owned(test_case.expected_paths.iter().copied()),
+                test_case
+                    .expected_paths
+                    .iter()
+                    .map(|text| (*text).to_owned())
+                    .collect::<Vec<String>>(),
                 test_case.expected_failures.to_vec(),
-                owned(test_case.expected_contents.iter().copied()),
+                test_case
+                    .expected_contents
+                    .iter()
+                    .map(|text| (*text).to_owned())
+                    .collect::<Vec<String>>(),
             ),
             "{}",
             test_case.description

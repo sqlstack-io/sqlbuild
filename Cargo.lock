@@ -1447,6 +1447,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-discovery"
+version = "0.0.0"
+dependencies = [
+ "dagnet-core",
+ "junction",
+ "rayon",
+ "tempfile",
+]
+
+[[package]]
 name = "dagnet-history"
 version = "0.0.0"
 dependencies = [
@@ -6554,6 +6564,7 @@ name = "sqlbuild-analysis"
 version = "0.0.0"
 dependencies = [
  "dagnet-core",
+ "dagnet-discovery",
  "dagnet-selector-syntax",
  "memchr",
  "polyglot-sql",
@@ -6761,8 +6772,8 @@ name = "sqlbuild-discovery"
 version = "0.0.0"
 dependencies = [
  "dagnet-core",
+ "dagnet-discovery",
  "ignore",
- "junction",
  "rayon",
  "serde",
  "serde_json",
@@ -6918,6 +6929,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "dagnet-core",
+ "dagnet-discovery",
  "dagnet-history",
  "dagnet-selector-syntax",
  "mimalloc",
@@ -6982,6 +6994,7 @@ dependencies = [
  "chrono-tz",
  "dagnet-core",
  "dagnet-cursor",
+ "dagnet-discovery",
  "dagnet-history",
  "dagnet-selector-syntax",
  "pyo3",
@@ -7082,6 +7095,7 @@ dependencies = [
  "chrono-tz",
  "dagnet-core",
  "dagnet-cursor",
+ "dagnet-discovery",
  "dagnet-selector-syntax",
  "getrandom 0.4.3",
  "pyo3",
@@ -7162,6 +7176,7 @@ version = "0.0.0"
 dependencies = [
  "blake3",
  "dagnet-core",
+ "dagnet-discovery",
  "fensu-facts",
  "fensu-native",
  "fensu-policy",
@@ -7195,6 +7210,7 @@ name = "sqlbuild-scopes"
 version = "0.0.0"
 dependencies = [
  "dagnet-core",
+ "dagnet-discovery",
  "serde_json",
  "sha2 0.10.9",
  "sqlbuild-config",

@@ -1,5 +1,5 @@
-use crate::_helpers::reading::{os_listing_failure, os_read_failure, windows_errno};
-use crate::models::ReadFailure;
+use crate::tree::_helpers::os_failures::{os_listing_failure, os_read_failure, windows_errno};
+use crate::tree::models::ReadFailure;
 use crate::tree::tests::test_types::{OsFailureTestCase, WindowsErrnoTestCase};
 
 #[test]

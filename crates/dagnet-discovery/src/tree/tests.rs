@@ -12,12 +12,6 @@ mod project_tree;
 mod raw_segments;
 #[path = "tests/test_types.rs"]
 mod test_types;
-#[cfg(unix)]
-#[path = "tests/test_undecodable_names.rs"]
-mod undecodable_names;
 #[cfg(windows)]
 #[path = "tests/test_windows_junctions.rs"]
 mod windows_junctions;
-#[cfg(windows)]
-#[path = "tests/test_windows_undecodable_names.rs"]
-mod windows_undecodable_names;

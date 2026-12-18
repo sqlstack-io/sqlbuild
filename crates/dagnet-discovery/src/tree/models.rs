@@ -2,6 +2,7 @@
 
 use crate::tree::_helpers::listing::join_relative;
 use crate::tree::_helpers::raw_names::has_raw_segment;
+use crate::tree::main::display_text::display_text;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -107,4 +108,52 @@ impl ProjectTree {
             Err(_missing) => false,
         }
     }
+}
+
+/// Why a whole discovery collection cannot be read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StageFailure {
+    /// A directory Python lists with `iterdir()` could not be listed: Python's `OSError`.
+    Unlistable {
+        relative_path: String,
+        error: ReadFailure,
+    },
+    /// The discovery worker pool could not start.
+    Internal(String),
+}
+
+/// The project directory and the text Python prints before a relative path (`str(project_dir / x)`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProjectRoot {
+    pub directory: PathBuf,
+    pub display_prefix: String,
+}
+
+impl ProjectRoot {
+    /// Python's `str(project_dir / relative_path)` for a `/`-separated relative path.
+    pub fn display_path(&self, relative_path: &str) -> String {
+        format!(
+            "{}{}",
+            self.display_prefix,
+            display_text(relative_path).replace('/', std::path::MAIN_SEPARATOR_STR)
+        )
+    }
+}
+
+/// Why an authored file could not be read the way Python's `read_text` reads it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReadFailure {
+    /// A refused read: `OSError(errno, strerror, path)`, or `winerror` for a Windows listing.
+    Io {
+        errno: Option<i32>,
+        winerror: Option<i32>,
+        message: String,
+    },
+    /// Python's `UnicodeDecodeError("utf-8", bytes, start, end, reason)`.
+    Decode {
+        bytes: Vec<u8>,
+        start: usize,
+        end: usize,
+        reason: &'static str,
+    },
 }

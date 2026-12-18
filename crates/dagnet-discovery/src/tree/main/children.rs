@@ -1,10 +1,10 @@
 //! The entries of one directory, as `sorted(directory.iterdir())` sees them.
 
-use crate::_helpers::reading::listing_failure;
-use crate::models::StageFailure;
 use crate::tree::_helpers::listing::join_relative;
 use crate::tree::_helpers::ordering::compare_relative_paths;
+use crate::tree::_helpers::os_failures::listing_failure;
 use crate::tree::_helpers::walking::listing;
+use crate::tree::models::StageFailure;
 use crate::tree::models::{ProjectTree, TreeEntry};
 
 /// `sorted(directory.iterdir())` with relative paths; an unreadable directory fails as in Python.

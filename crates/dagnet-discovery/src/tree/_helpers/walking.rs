@@ -1,7 +1,7 @@
 //! The parallel walk below one root, listing each directory once per snapshot.
 
-use crate::models::StageFailure;
 use crate::tree::_helpers::listing::{join_relative, list_directory};
+use crate::tree::models::StageFailure;
 use crate::tree::models::{ProjectTree, TreeEntry};
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use std::ffi::OsString;

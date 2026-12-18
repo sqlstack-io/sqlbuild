@@ -901,8 +901,8 @@ jobs:
         with:
           shared-key: verify-windows
           save-if: false
-      - name: Test the native discovery crate (walk, junctions, ordering, read errors)
-        run: cargo test --locked -p sqlbuild-discovery
+      - name: Test the native discovery crates (walk, junctions, ordering, read errors)
+        run: cargo test --locked -p dagnet-discovery -p sqlbuild-discovery
       - name: Install Python
         run: uv python install 3.12
       - name: Install SQLBuild and pytest

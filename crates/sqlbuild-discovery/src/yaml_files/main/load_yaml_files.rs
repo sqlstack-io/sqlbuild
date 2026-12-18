@@ -1,11 +1,12 @@
 //! Read and load the given YAML files in parallel.
 
 use crate::_helpers::pool::discovery_pool;
-use crate::_helpers::reading::read_authored_text;
-use crate::models::{FailureKind, ProjectRoot, StageFailure};
-use crate::tree::models::ProjectTree;
+use crate::models::FailureKind;
 use crate::yaml_files::_helpers::failures::yaml_failure;
 use crate::yaml_files::models::YamlFileOutcome;
+use dagnet_discovery::tree::main::read_authored_text::read_authored_text;
+use dagnet_discovery::tree::models::ProjectTree;
+use dagnet_discovery::tree::models::{ProjectRoot, StageFailure};
 use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use sqlbuild_config::yaml::main::safe_load::safe_load;
 

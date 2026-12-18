@@ -1,5 +1,5 @@
 use crate::lineage::models::InterruptedListingPolicy;
-use sqlbuild_discovery::models::StageFailure;
+use dagnet_discovery::tree::models::StageFailure;
 
 pub(crate) struct SchemaFilterTestCase {
     pub(crate) description: &'static str,

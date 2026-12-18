@@ -1,6 +1,9 @@
 pub mod children;
+pub mod decode_failure;
 pub mod directories;
 pub mod display_text;
 pub mod interrupted_listings;
 pub mod path_order;
+pub mod read_authored_text;
+pub mod read_failure;
 pub mod rglob;

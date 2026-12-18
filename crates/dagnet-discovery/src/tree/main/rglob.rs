@@ -1,9 +1,9 @@
 //! `sorted(root.rglob(pattern))` over the shared snapshot.
 
-use crate::models::StageFailure;
 use crate::tree::_helpers::listing::join_relative;
 use crate::tree::_helpers::ordering::compare_relative_paths;
 use crate::tree::_helpers::walking::{WalkedDirectory, walk};
+use crate::tree::models::StageFailure;
 use crate::tree::models::{ProjectTree, TreeEntry};
 
 /// Every entry below `root` that `accept` keeps, in Python's sorted path order.

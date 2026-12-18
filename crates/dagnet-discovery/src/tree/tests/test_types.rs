@@ -31,17 +31,6 @@ pub(super) struct OsFailureTestCase {
     pub(super) expected_message: &'static str,
 }
 
-/// Files written by raw byte path below a project whose `models/` is walked for `*.sql`.
-#[cfg(unix)]
-pub(super) struct UndecodableWalkTestCase {
-    pub(super) description: &'static str,
-    pub(super) files: &'static [&'static [u8]],
-    pub(super) expected_paths: &'static [&'static str],
-    pub(super) expected_failures: &'static [Option<&'static str>],
-    /// `file N` for the Nth written file, in walk order.
-    pub(super) expected_contents: &'static [&'static str],
-}
-
 /// A junction `models/linked` to a directory holding `orders.sql`, walked for `*.sql`.
 #[cfg(windows)]
 pub(super) struct JunctionWalkTestCase {
@@ -62,16 +51,6 @@ pub(super) struct WideUnitsTestCase {
     pub(super) description: &'static str,
     pub(super) units: &'static [u32],
     pub(super) expected_code_points: &'static [u32],
-}
-
-/// Files named by UTF-16 units below `models/`, walked for `*.sql` on Windows.
-#[cfg(windows)]
-pub(super) struct WideNameWalkTestCase {
-    pub(super) description: &'static str,
-    pub(super) names: &'static [&'static [u16]],
-    pub(super) expected_paths: &'static [&'static str],
-    pub(super) expected_failures: &'static [bool],
-    pub(super) expected_contents: &'static [&'static str],
 }
 
 /// Listing results fed to the listing collector, `None` standing for a failed `readdir` step.
