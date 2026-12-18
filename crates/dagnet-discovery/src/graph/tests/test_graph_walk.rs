@@ -1,16 +1,16 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, BinaryHeap, VecDeque};
 
-use crate::graph_walk::main::breadth_first_path::breadth_first_path;
-use crate::graph_walk::main::breadth_first_reach::breadth_first_reach;
-use crate::graph_walk::main::depth_first_postorder::depth_first_postorder;
-use crate::graph_walk::main::directed_path_nodes::directed_path_nodes;
-use crate::graph_walk::main::find_cycle::find_cycle;
-use crate::graph_walk::models::VisitOrder;
-use crate::graph_walk::tests::helpers::{
+use crate::graph::main::breadth_first_path::breadth_first_path;
+use crate::graph::main::breadth_first_reach::breadth_first_reach;
+use crate::graph::main::depth_first_postorder::depth_first_postorder;
+use crate::graph::main::directed_path_nodes::directed_path_nodes;
+use crate::graph::main::find_cycle::find_cycle;
+use crate::graph::models::VisitOrder;
+use crate::graph::tests::helpers::{
     adjacency, inverted, kahn_case_order, neighbours, recorded_starts,
 };
-use crate::graph_walk::tests::test_types::{
+use crate::graph::tests::test_types::{
     CycleTestCase, GoalPathTestCase, KahnTestCase, OrderTestCase, PathTestCase, ReachTestCase,
 };
 

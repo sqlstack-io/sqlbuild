@@ -3,10 +3,10 @@
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 
-use sqlbuild_core::graph_walk::main::breadth_first_path::breadth_first_path;
-use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
-use sqlbuild_core::graph_walk::models::VisitOrder;
-use sqlbuild_core::graph_walk::types::NodeSet;
+use dagnet_discovery::graph::main::breadth_first_path::breadth_first_path;
+use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
+use dagnet_discovery::graph::models::VisitOrder;
+use dagnet_discovery::graph::types::NodeSet;
 
 use sqlbuild_sqltext::sql_references::main::extract_sql_references::extract_sql_references;
 use sqlbuild_sqltext::sql_references::models::{ReferenceExtraction, SqlReference};

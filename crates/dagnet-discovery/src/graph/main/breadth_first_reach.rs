@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 
-use crate::graph_walk::types::NodeSet;
+use crate::graph::types::NodeSet;
 
 /// Record nodes within `max_depth` edges of a start in first-visit order; a start counts only when reached, so callers including starts record them first.
 pub fn breadth_first_reach<K, S, I, N>(

@@ -3,7 +3,7 @@
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, VecDeque};
 
-use crate::graph_walk::types::ReadyQueue;
+use crate::graph::types::ReadyQueue;
 
 impl<K> ReadyQueue<K> for VecDeque<K> {
     fn offer(&mut self, key: K) {

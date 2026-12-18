@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
-use sqlbuild_core::graph_walk::main::find_cycle::find_cycle as find_dependency_cycle;
+use dagnet_discovery::graph::main::find_cycle::find_cycle as find_dependency_cycle;
 
 use crate::assembly::project::types::ObjectKey;
 
