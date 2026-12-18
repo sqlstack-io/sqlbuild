@@ -2,9 +2,9 @@
 
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::types::PyString;
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
+use sqlbuild_python_base::boundary::main::optional_text::optional_text;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
@@ -57,14 +57,9 @@ fn load_connection_name(target_config: &Bound<'_, PyAny>) -> PyResult<Option<Str
     if target_config.is_none() {
         return Ok(None);
     }
-    for field in ["loader_connection", "connection_name"] {
-        let value: Bound<'_, PyAny> = native_field(target_config, field)?;
-        if value.is_instance_of::<PyString>() {
-            return Ok(Some(value.extract()?));
-        }
-        if !value.is_none() {
-            return Ok(None);
-        }
+    let loader: Bound<'_, PyAny> = native_field(target_config, "loader_connection")?;
+    if loader.is_none() {
+        return optional_text(&native_field(target_config, "connection_name")?);
     }
-    Ok(None)
+    optional_text(&loader)
 }
