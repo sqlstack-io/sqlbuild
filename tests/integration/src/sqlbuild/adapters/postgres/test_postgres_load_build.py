@@ -90,7 +90,7 @@ def test_given_a_postgres_load_with_a_pattern_when_building_then_its_tables_feed
     [
         PostgresTableFailureTestCase(
             description="one node at a time, the reader of a table that loaded still builds",
-            args=(),
+            args=("--concurrency", "1"),
             expected_models=("order_names",),
         ),
         PostgresTableFailureTestCase(
@@ -100,7 +100,7 @@ def test_given_a_postgres_load_with_a_pattern_when_building_then_its_tables_feed
         ),
         PostgresTableFailureTestCase(
             description="--fail-fast stops once the load ends failed, before any reader",
-            args=("--fail-fast",),
+            args=("--fail-fast", "--concurrency", "1"),
             expected_models=(),
         ),
     ],

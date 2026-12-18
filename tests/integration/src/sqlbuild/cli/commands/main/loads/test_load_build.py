@@ -801,7 +801,7 @@ def test_given_a_load_raising_after_rows_committed_when_building_then_it_reports
         ),
         TableReadersTestCase(
             description="one node at a time, a table's reader still builds when its load fails",
-            args=(),
+            args=("--concurrency", "1"),
             reader_wait_seconds=0.0,
             expected_started_early=False,
         ),
@@ -885,6 +885,8 @@ def test_given_ctrl_c_after_a_load_finished_its_table_when_building_then_its_rea
     monkeypatch.setattr(build_scheduler_module.BuildScheduler, "_execute_model_node", reader)
 
     with pytest.raises(KeyboardInterrupt):
-        _ = run_cli(["--project-dir", str(project_dir), "--no-color", "build"])
+        _ = run_cli(
+            ["--project-dir", str(project_dir), "--no-color", "build", "--concurrency", "1"]
+        )
 
     assert tuple(readers) == test_case.expected_readers
