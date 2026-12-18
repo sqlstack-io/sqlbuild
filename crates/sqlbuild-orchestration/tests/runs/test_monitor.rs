@@ -101,11 +101,13 @@ fn given_a_postgres_writer_held_past_ttl_when_the_scheduler_blocks_then_workers_
             let beat = worker_heartbeat(store, &api.url, &claim).await;
             let waiting = worker_heartbeat(store, &api.url, &locked).await.send();
             let mut writer = hold_writer(&server).await;
-            sqlx_core::query::query("SELECT run_id FROM sqb_runs WHERE run_id=$1 FOR UPDATE")
-                .bind(other.run_id)
-                .fetch_one(&mut **writer.transaction().expect("transaction"))
-                .await
-                .expect("lock the worker row");
+            let (locked_at,): (chrono::DateTime<chrono::Utc>,) = sqlx_core::query_as::query_as(
+                "SELECT clock_timestamp() FROM sqb_runs WHERE run_id=$1 FOR UPDATE",
+            )
+            .bind(other.run_id)
+            .fetch_one(&mut **writer.transaction().expect("transaction"))
+            .await
+            .expect("lock the worker row");
             let held_at = chrono::Utc::now();
             let (stop, shutdown) = tokio::sync::watch::channel(false);
             let running = run_scheduler(store, state, shutdown, IdleLauncher);
@@ -169,6 +171,16 @@ fn given_a_postgres_writer_held_past_ttl_when_the_scheduler_blocks_then_workers_
                 .expect("runs")
                 .runs;
             assert_eq!(runs.len(), 2, "{}", test_case.description);
+            let heard = runs
+                .iter()
+                .find(|run| run.run_id == other.run_id)
+                .expect("locked worker")
+                .last_heartbeat_at
+                .expect("blocked heartbeat recorded");
+            assert!(
+                heard >= locked_at && heard < locked_at + chrono::TimeDelta::seconds(15),
+                "the worker sent only one heartbeat at the start of the hold: {locked_at} vs {heard}"
+            );
             assert!(
                 runs.iter()
                     .all(|run| run.status == test_case.expected_status),
