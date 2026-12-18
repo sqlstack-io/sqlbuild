@@ -80,7 +80,6 @@ pub(crate) async fn advance_group(
 ) -> Result<(ControlTransaction, Option<Uuid>), ControlError> {
     let (mut transaction, parent) = load_parent(transaction, parent_id, true).await?;
     let Some(parent) = parent else {
-        // Distinguish a skipped lock from a missing group without another read on normal turns.
         let (transaction, rows) = query(
             transaction,
             "SELECT run_id FROM sqb_runs WHERE run_id=$1 AND kind='group'",
@@ -90,7 +89,9 @@ pub(crate) async fn advance_group(
         if rows.is_empty() {
             return Err(ControlError::Invalid("group run is missing".into()));
         }
-        eprintln!("group_parent_locked run_id={parent_id} action=retry_next_pass");
+        crate::scheduler::models::SchedulerLease::log(&format!(
+            "group_parent_locked run_id={parent_id} action=retry_next_pass"
+        ));
         return Ok((transaction, None));
     };
     let step = group_step(&parent, transaction.now);
