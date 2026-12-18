@@ -7,8 +7,8 @@ import logging
 import queue
 import sys
 import time
-from collections.abc import Callable, Mapping, Set
-from itertools import chain
+from collections.abc import Callable, Iterable, Mapping, Set
+from itertools import chain, repeat
 from typing import Any
 
 from sqlbuild._native import (
@@ -502,11 +502,10 @@ def pass_through_nodes(
     """Left-out nodes between a selected node still to run and a selected reader, each seen once."""
 
     waits: dict[CompiledObjectKey, bool] = {}
-    stack: list[CompiledObjectKey] = [
-        dep
-        for dep in chain.from_iterable(upstream.get(key, ()) for key in selected)
-        if dep not in selected
-    ]
+    reads: Iterable[CompiledObjectKey] = chain.from_iterable(
+        map(upstream.get, selected, repeat(()))
+    )
+    stack: list[CompiledObjectKey] = [dep for dep in reads if dep not in selected]
     while stack:
         current: CompiledObjectKey = stack.pop()
         if current in waits:
