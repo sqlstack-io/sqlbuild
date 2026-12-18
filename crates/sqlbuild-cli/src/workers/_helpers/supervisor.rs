@@ -17,8 +17,8 @@ use sqlbuild_orchestration::runs::main::execution::change_run_batch::change_run_
 use sqlbuild_orchestration::runs::main::execution::claim_next_run::claim_next_run;
 use sqlbuild_orchestration::runs::main::execution::observe_run::observe_run;
 use sqlbuild_orchestration::runs::models::{
-    RunAuthority, RunChange, RunChangeRequest, RunClaim, RunDispatch, RunObservation, RunOutcome,
-    RunReasonCode, RunStatus,
+    RunAuthority, RunChange, RunChangeRequest, RunClaim, RunDispatch, RunOutcome, RunReasonCode,
+    RunStatus,
 };
 use sqlbuild_orchestration::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use sqlbuild_orchestration::scheduler::main::renew_lease::renew_lease;
@@ -26,6 +26,8 @@ use sqlbuild_orchestration::scheduler::models::{SchedulerCycle, SchedulerLease};
 use sqlbuild_orchestration::snapshots::main::reads::current_snapshot_record::current_snapshot_record;
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::models::ControlStore;
+use sqlbuild_orchestration::worker::main::kill_due::kill_due;
+use sqlbuild_orchestration::worker::models::RunObservation;
 use sqlbuild_process_ownership::ownership::main::{
     prepare_worker::prepare_worker, start_worker::start_worker,
 };
@@ -126,10 +128,16 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                     child.terminate().await?;
                     worker.stopping = Some((Instant::now(), cause));
                 }
+                let stopping_left: Duration =
+                    state.stopping_until.map_or(Duration::ZERO, |until| {
+                        (until - state.observed_at)
+                            .to_std()
+                            .unwrap_or(Duration::ZERO)
+                    });
                 if state.force_cancel_requested
-                    || worker
-                        .stopping
-                        .is_some_and(|(at, _)| at.elapsed() >= Duration::from_secs(60))
+                    || worker.stopping.is_some_and(|(at, _)| {
+                        kill_due(at.elapsed(), stopping_left, self.max_cancel_grace)
+                    })
                 {
                     worker.forced |= state.force_cancel_requested;
                     child.kill().await?;

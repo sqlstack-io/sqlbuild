@@ -13,3 +13,6 @@ pub(super) const SLOW_SCHEDULER_CYCLE: std::time::Duration = std::time::Duration
 
 /// How long a local launcher's executable may take to name its version when the server opens.
 pub(super) const VERSION_CHECK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// How often a supervisor shutting down re-reads when a stopping worker's Python steps reach the end of their grace.
+pub(super) const STOPPING_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);

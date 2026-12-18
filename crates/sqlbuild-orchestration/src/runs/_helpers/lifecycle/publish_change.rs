@@ -10,7 +10,7 @@ use crate::runs::_helpers::lifecycle::retries::{
 };
 use crate::runs::_helpers::lifecycle::run_failure::publish_run_failure;
 use crate::runs::_helpers::requests::member_retry::resume_held;
-use crate::runs::constants::WORKER_LOST_ERROR_CODE;
+use crate::runs::constants::{EXTERNAL_WORK_ERROR_CODE, WORKER_LOST_ERROR_CODE};
 use crate::runs::models::{
     ChangingRun, NodeOutcome, RunChange, RunChangeRequest, RunOutcome, RunReasonCode,
 };
@@ -151,11 +151,12 @@ pub(crate) async fn publish_change(
         (transaction, _) = query(
             transaction,
             "UPDATE sqb_run_nodes SET finished_storage_id=$1 WHERE run_id=$2 AND kind='node' \
-             AND status='failed' AND error_code=$3 AND finished_storage_id IS NULL",
+             AND status='failed' AND error_code IN ($3,$4) AND finished_storage_id IS NULL",
             vec![
                 Parameter::Integer(cursor),
                 Parameter::Id(request.run_id),
                 Parameter::Text(WORKER_LOST_ERROR_CODE.into()),
+                Parameter::Text(EXTERNAL_WORK_ERROR_CODE.into()),
             ],
         )
         .await?;
