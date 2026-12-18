@@ -5,84 +5,21 @@ from __future__ import annotations
 import json
 import subprocess
 from pathlib import Path
-from textwrap import dedent
 
 import pytest
 
-from tests.e2e.src.sqlbuild.cli.commands.main.preview._test_types import PreviewReadTestCase
-from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
-    execute_duckdb,
-    prepare_inline_project,
-    run_sqb,
+from tests.e2e.src.sqlbuild.cli.commands.main.preview._test_types import (
+    PreviewLimitTestCase,
+    PreviewReadTestCase,
+    PreviewTextErrorTestCase,
 )
-
-PROJECT_TOML: str = dedent(
-    """
-    name = "orders_preview"
-    adapter = "duckdb"
-    default_target = "dev"
-
-    [connections.local]
-    database = "warehouse.duckdb"
-
-    [targets.dev]
-    connection = "local"
-    schema = "dev"
-    defer_preview_to = "prod"
-
-    [targets.qa]
-    connection = "local"
-    schema = "qa"
-
-    [targets.prod]
-    connection = "local"
-    schema = "prod"
-
-    [targets.staging]
-    connection = "local"
-    schema = "staging"
-    """
-).lstrip()
-MODELS: dict[str, str] = {
-    "sql/models/orders.sql": (
-        "MODEL (description 'Synthetic rows.', materialized table);\n\n"
-        "SELECT range AS order_id, range % 3 AS customer_id FROM range(10)\n"
-    ),
-    "sql/models/customers.sql": (
-        "MODEL (description 'Synthetic rows.', materialized table);\n\n"
-        "SELECT range AS customer_id, 'customer ' || range AS name FROM range(3)\n"
-    ),
-    "sql/models/order_names.sql": (
-        "MODEL (description 'Synthetic rows.', materialized view);\n\n"
-        'SELECT o.order_id, c.name FROM __ref("orders") AS o '
-        'JOIN __ref("customers") AS c USING (customer_id) ORDER BY o.order_id\n'
-    ),
-}
-
-
-def _built_project(tmp_path: Path) -> Path:
-    """Prod and staging fully built with different orders; dev built only `customers`; qa built nothing."""
-
-    project_dir: Path = prepare_inline_project(
-        tmp_path=tmp_path,
-        project_name="orders_preview",
-        repo_files={"sqlbuild_project.toml": PROJECT_TOML, **MODELS},
-    )
-    command: tuple[str, ...]
-    for command in (
-        ("build", "--target", "prod"),
-        ("build", "--target", "staging"),
-        ("build", "--target", "dev", "--select", "customers"),
-    ):
-        built: subprocess.CompletedProcess[str] = run_sqb(
-            command=command, project_dir=project_dir
-        )
-        assert built.returncode == 0, built.stderr
-    execute_duckdb(
-        db_path=project_dir / "warehouse.duckdb",
-        sql="DELETE FROM prod.orders WHERE order_id >= 2; DELETE FROM staging.orders WHERE order_id >= 4",
-    )
-    return project_dir
+from tests.e2e.src.sqlbuild.cli.commands.main.preview.helpers import (
+    PreviewOutcome,
+    built_project,
+    guarded_project,
+    preview_outcome,
+)
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
 
 
 @pytest.mark.parametrize(
@@ -92,37 +29,42 @@ def _built_project(tmp_path: Path) -> Path:
             description="a target without defer_preview_to names its unbuilt upstreams",
             command=("preview", "order_names", "--target", "qa", "--json"),
             expected_returncode=1,
-            expected_unbuilt=("customers", "orders"),
-            expected_read_from=None,
-            expected_order_ids=None,
-            expected_sql_fragments=(),
+            expected_outcome=PreviewOutcome(
+                unbuilt=("customers", "orders"), read_from=None, order_ids=(), relations=()
+            ),
         ),
         PreviewReadTestCase(
             description="defer_preview_to reads the unbuilt upstream there and the built one locally",
             command=("preview", "order_names", "--json"),
             expected_returncode=0,
-            expected_unbuilt=None,
-            expected_read_from={"target": "prod", "models": ["orders"]},
-            expected_order_ids=(0, 1),
-            expected_sql_fragments=("prod.orders", "dev.customers"),
+            expected_outcome=PreviewOutcome(
+                unbuilt=(),
+                read_from={"target": "prod", "models": ["orders"]},
+                order_ids=(0, 1),
+                relations=("dev.customers", "prod.orders"),
+            ),
         ),
         PreviewReadTestCase(
             description="--defer-to overrides defer_preview_to",
             command=("preview", "order_names", "--defer-to", "staging", "--json"),
             expected_returncode=0,
-            expected_unbuilt=None,
-            expected_read_from={"target": "staging", "models": ["orders"]},
-            expected_order_ids=(0, 1, 2, 3),
-            expected_sql_fragments=("staging.orders", "dev.customers"),
+            expected_outcome=PreviewOutcome(
+                unbuilt=(),
+                read_from={"target": "staging", "models": ["orders"]},
+                order_ids=(0, 1, 2, 3),
+                relations=("dev.customers", "staging.orders"),
+            ),
         ),
         PreviewReadTestCase(
             description="--defer-to gives a target without the setting somewhere to read",
             command=("preview", "order_names", "--target", "qa", "--defer-to", "staging", "--json"),
             expected_returncode=0,
-            expected_unbuilt=None,
-            expected_read_from={"target": "staging", "models": ["customers", "orders"]},
-            expected_order_ids=(0, 1, 2, 3),
-            expected_sql_fragments=("staging.orders", "staging.customers"),
+            expected_outcome=PreviewOutcome(
+                unbuilt=(),
+                read_from={"target": "staging", "models": ["customers", "orders"]},
+                order_ids=(0, 1, 2, 3),
+                relations=("staging.customers", "staging.orders"),
+            ),
         ),
     ),
     ids=lambda case: case.description,
@@ -131,65 +73,70 @@ def test_given_targets_built_differently_when_previewing_then_upstreams_are_read
     tmp_path: Path,
     test_case: PreviewReadTestCase,
 ) -> None:
-    project_dir: Path = _built_project(tmp_path)
+    project_dir: Path = built_project(tmp_path)
 
     result: subprocess.CompletedProcess[str] = run_sqb(
         command=test_case.command, project_dir=project_dir
     )
 
-    assert result.returncode == test_case.expected_returncode, result.stderr
-    document: dict[str, object] = json.loads(result.stdout)
-    assert document.get("unbuilt") == (
-        None if test_case.expected_unbuilt is None else list(test_case.expected_unbuilt)
-    )
-    assert document.get("read_from") == test_case.expected_read_from
-    rows: object = document.get("rows")
-    assert (None if rows is None else tuple(row[0] for row in rows)) == (
-        test_case.expected_order_ids
-    )
-    fragment: str
-    for fragment in test_case.expected_sql_fragments:
-        assert fragment in str(document["sql"])
+    assert (result.returncode, preview_outcome(result.stdout)) == (
+        test_case.expected_returncode,
+        test_case.expected_outcome,
+    ), result.stderr
 
 
-def test_given_an_unbuilt_upstream_when_previewing_as_text_then_the_error_names_it_and_both_fixes(
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        PreviewTextErrorTestCase(
+            description="an unbuilt upstream is named with both fixes",
+            command=("preview", "order_names", "--target", "qa"),
+            expected_stderr_fragments=("C330", "customers, orders", "--defer-to"),
+        ),
+        PreviewTextErrorTestCase(
+            description="a limit below 1 is refused",
+            command=("preview", "order_names", "--limit", "0"),
+            expected_stderr_fragments=("C332", "at least 1"),
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_a_preview_that_cant_show_rows_when_run_as_text_then_the_error_says_why(
     tmp_path: Path,
+    test_case: PreviewTextErrorTestCase,
 ) -> None:
-    project_dir: Path = _built_project(tmp_path)
+    project_dir: Path = built_project(tmp_path)
 
     result: subprocess.CompletedProcess[str] = run_sqb(
-        command=("preview", "order_names", "--target", "qa"), project_dir=project_dir
+        command=test_case.command, project_dir=project_dir
     )
 
-    assert result.returncode != 0
-    assert "rows" not in result.stdout
-    assert "C330" in result.stderr
-    assert "customers, orders" in result.stderr
-    assert "--defer-to" in result.stderr
+    assert result.returncode == 1
+    assert all(fragment in result.stderr for fragment in test_case.expected_stderr_fragments), (
+        result.stderr
+    )
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        PreviewLimitTestCase(
+            description="the largest limit the server allows", limit=1000, expected_rows=1000
+        ),
+        PreviewLimitTestCase(description="the default dialog limit", limit=100, expected_rows=100),
+    ),
+    ids=lambda case: case.description,
+)
 def test_given_rows_past_the_limit_raise_when_previewing_then_the_warehouse_never_reads_them(
     tmp_path: Path,
+    test_case: PreviewLimitTestCase,
 ) -> None:
-    project_dir: Path = prepare_inline_project(
-        tmp_path=tmp_path,
-        project_name="orders_preview",
-        repo_files={
-            "sqlbuild_project.toml": PROJECT_TOML,
-            "sql/models/guarded_orders.sql": (
-                "MODEL (description 'Synthetic rows.', materialized view);\n\n"
-                "SELECT CASE WHEN range < 100000 THEN range "
-                "ELSE error('read past the preview limit') END AS order_id FROM range(1000000)\n"
-            ),
-        },
-    )
+    project_dir: Path = guarded_project(tmp_path)
 
     result: subprocess.CompletedProcess[str] = run_sqb(
-        command=("preview", "guarded_orders", "--limit", "1000", "--json"),
+        command=("preview", "guarded_orders", "--limit", str(test_case.limit), "--json"),
         project_dir=project_dir,
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
-    document: dict[str, object] = json.loads(result.stdout)
-    assert len(document["rows"]) == 1000
-    assert str(document["sql"]).rstrip().endswith("LIMIT 1000")
+    assert len(json.loads(result.stdout)["rows"]) == test_case.expected_rows

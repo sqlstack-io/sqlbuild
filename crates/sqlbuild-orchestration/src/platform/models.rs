@@ -621,11 +621,10 @@ pub enum LocationWork {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         job: Option<PlanJob>,
     },
-    /// `sqb preview --json`: one model's query run read-only, its row limit placed in the query.
+    /// `sqb preview --json` on one model; `defer_to` overrides the target's `defer_preview_to`.
     Preview {
         model: String,
         limit: u32,
-        /// The target unbuilt upstreams are read from; absent uses the target's `defer_preview_to`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         defer_to: Option<String>,
     },
@@ -684,19 +683,6 @@ pub struct PersonWorkRequest {
     pub reason: String,
 }
 
-/// A person asks a location to preview one model's rows.
-#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PersonPreviewRequest {
-    pub request_id: Uuid,
-    pub model: String,
-    /// Rows to read, from 1 to 1,000, placed in the query.
-    pub limit: u32,
-    /// Read unbuilt upstreams from this target instead of the target's `defer_preview_to`.
-    #[serde(default)]
-    pub defer_to: Option<String>,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LocationWorkPoll {
@@ -750,7 +736,7 @@ pub enum LocationWorkOutcome {
         #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
         diffs: std::collections::BTreeMap<String, PlanModelDiff>,
     },
-    /// The document `sqb preview --json` printed: the rows, the unbuilt upstreams, or a coded error.
+    /// The document `sqb preview --json` printed: rows, unbuilt upstreams or a coded error.
     Preview {
         #[schema(value_type = Object)]
         document: serde_json::Value,

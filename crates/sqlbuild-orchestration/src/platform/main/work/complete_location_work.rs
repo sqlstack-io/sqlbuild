@@ -80,7 +80,7 @@ pub async fn complete_location_work(
     Ok(true)
 }
 
-/// Warehouse text in a plan's or preview's error and warnings, a sensor's traceback and a publish error is redacted before it is compared or stored.
+/// A preview's SQL is dropped, since its reader may lack `view.sql`; warehouse text in a plan's or preview's error and warnings, a sensor's traceback and a publish error is redacted before it is compared or stored.
 fn redacted(result: &LocationWorkResult) -> LocationWorkResult {
     let mut result = result.clone();
     if let LocationWorkOutcome::PublishFailed { error, .. } = &mut result.outcome {
@@ -99,6 +99,9 @@ fn redacted(result: &LocationWorkResult) -> LocationWorkResult {
         *document = redacted_plan(std::mem::take(document));
     }
     if let LocationWorkOutcome::Preview { document } = &mut result.outcome {
+        if let Some(fields) = document.as_object_mut() {
+            fields.remove("sql");
+        }
         for pointer in ["/error/message", "/error/help"] {
             if let Some(serde_json::Value::String(text)) = document.pointer_mut(pointer) {
                 *text = redact_error_text(text);

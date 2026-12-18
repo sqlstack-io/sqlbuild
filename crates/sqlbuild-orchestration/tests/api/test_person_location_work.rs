@@ -3,6 +3,8 @@
 use crate::api::tests::helpers::check_in;
 use uuid::Uuid;
 
+use crate::api::models::PersonPreviewRequest;
+use crate::api::tests::plans_helpers::{person as person_with, register_instance};
 use crate::api::tests::test_types::LocationWorkTestCase;
 use crate::authorization::main::{
     people::bootstrap_user::bootstrap_user, roles::assign_builtin_role::assign_builtin_role,
@@ -15,18 +17,15 @@ use crate::credentials::models::{
     AuditContext, BuiltinRole, PasswordAuthority, PasswordLogin, RoleAssignmentRequest,
 };
 use crate::credentials::tests::location_helpers::create_location;
-use crate::api::tests::plans_helpers::{person as person_with, register_instance};
 use crate::platform::main::{
     health::read_person_connection_test::read_person_connection_test,
     work::claim_location_work::claim_location_work,
     work::complete_location_work::complete_location_work,
-    work::read_location_work::read_location_work,
-    work::request_location_work::request_location_work,
-    work::request_preview::{read_preview, request_preview},
+    work::read_location_work::read_location_work, work::read_preview::read_preview,
+    work::request_location_work::request_location_work, work::request_preview::request_preview,
 };
 use crate::platform::models::{
     LocationWork, LocationWorkOutcome, LocationWorkRequest, LocationWorkResult,
-    PersonPreviewRequest,
 };
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -308,9 +307,21 @@ fn given_person_connection_tests_when_retried_and_revoked_then_live_scope_preced
 #[test]
 fn given_a_shared_server_when_people_preview_a_model_then_only_the_preview_permission_queues_it_and_reads_its_rows()
  {
-    for backend in [Backend::Sqlite, Backend::Postgres] {
+    let test_cases = [
+        LocationWorkTestCase {
+            description: "SQLite preview",
+            backend: Backend::Sqlite,
+            expected_generation: 1,
+        },
+        LocationWorkTestCase {
+            description: "PostgreSQL preview",
+            backend: Backend::Postgres,
+            expected_generation: 1,
+        },
+    ];
+    for test_case in test_cases {
         run(async {
-            let fixture = open_test_store(backend).await.expect("store");
+            let fixture = open_test_store(test_case.backend).await.expect("store");
             let store = &fixture.store;
             migrate_store(store).await.expect("migrate");
             let context = AuditContext {
@@ -329,50 +340,88 @@ fn given_a_shared_server_when_people_preview_a_model_then_only_the_preview_permi
                 .await
                 .expect("publish");
             check_in(store, location, "development").await;
-            let developer = person_with(
-                store,
-                (&context, admin),
-                ("orders-developer", location),
-                &[BuiltinRole::Developer],
-            )
-            .await;
+            let mut people = Vec::new();
+            for (name, role) in [
+                ("orders-developer", BuiltinRole::Developer),
+                ("orders-colleague", BuiltinRole::Developer),
+                ("orders-viewer", BuiltinRole::Viewer),
+                ("orders-operator", BuiltinRole::Operator),
+            ] {
+                people.push(person_with(store, (&context, admin), (name, location), &[role]).await);
+            }
+            let [developer, colleague, viewer, operator] = people[..] else {
+                panic!("four people")
+            };
             let asked = PersonPreviewRequest {
                 request_id: Uuid::now_v7(),
                 model: "order_summary".into(),
                 limit: 100,
-                defer_to: Some("production".into()),
+                defer_to: None,
             };
-            for (name, role) in [
-                ("orders-viewer", BuiltinRole::Viewer),
-                ("orders-operator", BuiltinRole::Operator),
-            ] {
-                let refused = person_with(store, (&context, admin), (name, location), &[role]).await;
+            let refusals = [
+                (
+                    viewer,
+                    asked.clone(),
+                    "a viewer may not spend warehouse time",
+                ),
+                (
+                    operator,
+                    asked.clone(),
+                    "an operator may not spend warehouse time",
+                ),
+                (
+                    developer,
+                    PersonPreviewRequest {
+                        defer_to: Some("production".into()),
+                        ..asked.clone()
+                    },
+                    "a developer may not read a target they can't preview",
+                ),
+            ];
+            for (person, request, why) in refusals {
                 assert!(
                     matches!(
-                        request_preview(store, (&context, refused), (location, "development"), &asked)
-                            .await,
+                        request_preview(
+                            store,
+                            (&context, person),
+                            (location, "development"),
+                            &request
+                        )
+                        .await,
                         Err(ControlError::Denied { .. })
                     ),
-                    "{backend:?}: {role:?} may not spend warehouse time on a preview"
+                    "{}: {why}",
+                    test_case.description
                 );
             }
-            for limit in [0, 1_001] {
+            let invalid = [
+                PersonPreviewRequest {
+                    limit: 0,
+                    ..asked.clone()
+                },
+                PersonPreviewRequest {
+                    limit: 1_001,
+                    ..asked.clone()
+                },
+                PersonPreviewRequest {
+                    model: "--project-dir=/srv".into(),
+                    ..asked.clone()
+                },
+            ];
+            for request in invalid {
                 assert!(
                     matches!(
                         request_preview(
                             store,
                             (&context, developer),
                             (location, "development"),
-                            &PersonPreviewRequest {
-                                request_id: Uuid::now_v7(),
-                                limit,
-                                ..asked.clone()
-                            }
+                            &request
                         )
                         .await,
                         Err(ControlError::Invalid(_))
                     ),
-                    "{backend:?}: a limit of {limit} is refused"
+                    "{}: {request:?} is refused",
+                    test_case.description
                 );
             }
             let generic = LocationWorkRequest {
@@ -391,18 +440,32 @@ fn given_a_shared_server_when_people_preview_a_model_then_only_the_preview_permi
                     request_location_work(store, (&context, Some(developer)), &generic).await,
                     Err(ControlError::Invalid(_))
                 ),
-                "{backend:?}: a preview can't be queued with connection-test authority"
+                "{}: a preview can't be queued with connection-test authority",
+                test_case.description
             );
             assert!(
-                request_preview(store, (&context, developer), (location, "development"), &asked)
-                    .await
-                    .expect("a developer previews")
+                request_preview(
+                    store,
+                    (&context, developer),
+                    (location, "development"),
+                    &asked
+                )
+                .await
+                .expect("a developer previews"),
+                "{}",
+                test_case.description
             );
             assert!(
-                !request_preview(store, (&context, developer), (location, "development"), &asked)
-                    .await
-                    .expect("retry"),
-                "{backend:?}: a retried preview queues nothing"
+                !request_preview(
+                    store,
+                    (&context, developer),
+                    (location, "development"),
+                    &asked
+                )
+                .await
+                .expect("retry"),
+                "{}: a retried preview queues nothing",
+                test_case.description
             );
             let poll = register_instance(store, location).await;
             let claim = claim_location_work(store, location, &poll)
@@ -410,21 +473,19 @@ fn given_a_shared_server_when_people_preview_a_model_then_only_the_preview_permi
                 .expect("poll")
                 .expect("claim");
             assert_eq!(
-                claim.request.work,
-                LocationWork::Preview {
-                    model: "order_summary".into(),
-                    limit: 100,
-                    defer_to: Some("production".into()),
-                },
-                "{backend:?}: the location receives the model, limit and defer target"
+                claim.request.work, generic.work,
+                "{}: the location receives the model and limit",
+                test_case.description
             );
             let document = serde_json::json!({
                 "model": "order_summary", "target": "development", "limit": 100,
                 "columns": [{"name": "order_id", "type": "BIGINT"}],
                 "rows": [[1], [2]],
-                "read_from": {"target": "production", "models": ["orders"]},
-                "sql": "SELECT * FROM (SELECT 1) AS __sqb_preview LIMIT 100", "seconds": 0.01,
+                "read_from": null,
             });
+            let mut answered = document.clone();
+            answered["sql"] =
+                "SELECT * FROM (SELECT secret_rule) AS __sqb_preview LIMIT 100".into();
             assert!(
                 complete_location_work(
                     store,
@@ -437,7 +498,8 @@ fn given_a_shared_server_when_people_preview_a_model_then_only_the_preview_permi
                 )
                 .await
                 .is_err(),
-                "{backend:?}: a preview is answered only by a preview document"
+                "{}: a preview is answered only by a preview document",
+                test_case.description
             );
             complete_location_work(
                 store,
@@ -445,9 +507,7 @@ fn given_a_shared_server_when_people_preview_a_model_then_only_the_preview_permi
                 &LocationWorkResult {
                     claim_id: claim.claim_id,
                     session_id: poll.session_id,
-                    outcome: LocationWorkOutcome::Preview {
-                        document: document.clone(),
-                    },
+                    outcome: LocationWorkOutcome::Preview { document: answered },
                 },
             )
             .await
@@ -458,23 +518,32 @@ fn given_a_shared_server_when_people_preview_a_model_then_only_the_preview_permi
                 .expect("read")
                 .expect("record");
             assert_eq!(
-                record.result_json.map(|result| result.outcome),
-                Some(LocationWorkOutcome::Preview { document }),
-                "{backend:?}"
+                (
+                    record.generation,
+                    record.result_json.map(|result| result.outcome)
+                ),
+                (
+                    test_case.expected_generation,
+                    Some(LocationWorkOutcome::Preview { document })
+                ),
+                "{}: the requester reads the rows, without the query's SQL",
+                test_case.description
             );
-            let viewer = person_with(
-                store,
-                (&context, admin),
-                ("orders-reader", location),
-                &[BuiltinRole::Viewer],
-            )
-            .await;
+            assert!(
+                read_preview(store, (&context, colleague), ids)
+                    .await
+                    .expect("a colleague's read")
+                    .is_none(),
+                "{}: another developer can't read someone else's preview",
+                test_case.description
+            );
             assert!(
                 matches!(
                     read_preview(store, (&context, viewer), ids).await,
                     Err(ControlError::Denied { .. })
                 ),
-                "{backend:?}: a viewer may not read a preview's rows"
+                "{}: a viewer may not read a preview's rows",
+                test_case.description
             );
             close_test_store(fixture).await;
         });

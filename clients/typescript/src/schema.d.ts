@@ -3807,7 +3807,6 @@ export interface components {
             selection: string[];
             settings: Record<string, never>;
         } | {
-            /** @description The target unbuilt upstreams are read from; absent uses the target's `defer_preview_to`. */
             defer_to?: string | null;
             /** @enum {string} */
             kind: "preview";

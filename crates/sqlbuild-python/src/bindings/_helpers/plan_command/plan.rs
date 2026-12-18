@@ -557,20 +557,13 @@ fn synced_copy_text(facade: &SyncedReads) -> String {
     lines.join("\n")
 }
 
-/// Run one `sqb plan` request.
-/// The plan of `request`, unprinted, with the adapter and connection config it planned through.
-pub(crate) fn plan_pipeline<'py>(
-    request: &Bound<'py, PyAny>,
-) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>)> {
+/// The plan of `request`, compiled and planned but not printed.
+pub(crate) fn plan_pipeline<'py>(request: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     let invocation: PlanInvocation<'py> = resolve_invocation(request, (PlanProject::Compiled, None))?;
-    let pipeline: Bound<'py, PyAny> = compile_pipeline(request, &invocation, PlanProject::Compiled)?;
-    Ok((
-        pipeline,
-        native_field(&invocation.context, "adapter")?,
-        native_field(&invocation.context, "connection_config")?,
-    ))
+    compile_pipeline(request, &invocation, PlanProject::Compiled)
 }
 
+/// Run one `sqb plan` request.
 #[pyfunction]
 #[pyo3(signature = (*, request))]
 pub(crate) fn run_plan_command(request: &Bound<'_, PyAny>) -> PyResult<i32> {

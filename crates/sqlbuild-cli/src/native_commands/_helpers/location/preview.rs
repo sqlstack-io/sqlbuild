@@ -5,13 +5,14 @@ use std::path::Path;
 use std::process::Stdio;
 
 use serde_json::{Value, json};
+use sqlbuild_orchestration::platform::constants::PLAN_DOCUMENT_BYTES;
 use sqlbuild_orchestration::store::errors::ControlError;
 use tokio::io::AsyncReadExt;
 
 use crate::native_commands::_helpers::location::execution::location_child;
 use crate::native_commands::models::LocationServe;
 
-/// The child's `sqb preview --json` document, or an error document when it printed none; `None` when `stopped` first.
+/// The child's `sqb preview --json` document, or an error document when it printed none or one the server would refuse as too large; `None` when `stopped` first.
 pub(crate) async fn run_location_preview(
     (options, script): (&LocationServe, &Path),
     (model, limit, defer_to): (&str, u32, Option<&str>),
@@ -38,21 +39,21 @@ pub(crate) async fn run_location_preview(
         },
         result = async { tokio::try_join!(child.wait(), stdout.read_to_end(&mut output)) } => result?.0,
     };
-    Ok(Some(
-        serde_json::from_slice::<Value>(&output)
-            .ok()
-            .filter(Value::is_object)
-            .unwrap_or_else(|| {
-                json!({
-                    "model": model,
-                    "target": options.target,
-                    "limit": limit,
-                    "error": {
-                        "code": null,
-                        "message": format!("the location's preview printed no result (exit status {status})"),
-                        "help": "see the location's log for the error",
-                    },
-                })
-            }),
-    ))
+    let printed: Option<Value> = match serde_json::from_slice::<Value>(&output) {
+        Ok(document) if document.is_object() && output.len() <= PLAN_DOCUMENT_BYTES => Some(document),
+        Ok(_) | Err(_) => None,
+    };
+    Ok(Some(printed.unwrap_or_else(|| {
+        let message: String = if output.len() > PLAN_DOCUMENT_BYTES {
+            format!("the preview's rows are over {PLAN_DOCUMENT_BYTES} bytes; preview fewer rows")
+        } else {
+            format!("the location's preview printed no result (exit status {status})")
+        };
+        json!({
+            "model": model,
+            "target": options.target,
+            "limit": limit,
+            "error": {"code": null, "message": message, "help": "see the location's log for the error"},
+        })
+    })))
 }

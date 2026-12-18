@@ -2,7 +2,7 @@
 
 use pyo3::prelude::{Bound, PyModule, PyResult};
 
-use crate::bindings::_helpers::preview_command::preview;
+use crate::bindings::_helpers::query_command::preview;
 use crate::bindings::_helpers::query_command::dag;
 use crate::bindings::_helpers::query_command::query;
 

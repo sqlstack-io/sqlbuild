@@ -62,13 +62,17 @@ With the setting, upstream models built on `dev` are still read from `dev`. Only
 | `rows` | The rows, as arrays in column order |
 | `read_from` | `{"target", "models"}` when unbuilt upstreams were read from another target, else `null` |
 | `sql` | The query the warehouse ran, with its limit |
-| `seconds` | How long the query took |
+| `seconds` | How long connecting and running the query took |
 | `unbuilt` | The upstream models no readable target has built; present instead of `rows` |
 | `error` | `{"code", "message", "help"}` when the preview failed; present instead of `rows` |
 
 ## Previewing through a server
 
-In a shared `sqb server`, the UI asks the target's location to run the preview, and the location returns the same JSON object. The request needs the `data.preview` permission on that location and target, which the developer and admin roles have ([Server access](../concepts/orchestration/server-access.md)). The server accepts limits from 1 to 1,000.
+In a shared `sqb server`, the UI asks the target's location to run the preview, and the location returns the same JSON object without its `sql` field. The request needs the `data.preview` permission on that location and target, which the developer and admin roles have ([Server access](../concepts/orchestration/server-access.md)).
+
+- A request that names a target to read unbuilt upstreams from also needs `data.preview` on that target.
+- Only the person who asked can read a preview's rows.
+- The server accepts limits from 1 to 1,000, and at most 20 previews wait per target.
 
 ## Exit codes and errors
 
@@ -77,3 +81,7 @@ In a shared `sqb server`, the UI asks the target's location to run the preview, 
 | `C330` | 1 | An upstream model doesn't exist on the target or the deferred target | Build it, or set `--defer-to` or `defer_preview_to` |
 | `C331` | 1 | The name isn't a SQL model, so it has no query | Preview a SQL model |
 | `C332` | 1 | `--limit` is below 1 | Pass a limit of 1 or more |
+
+## Limitations
+
+- On SQL Server, a model whose query starts with `WITH` or ends with `ORDER BY` can't be previewed, because SQL Server doesn't allow either inside the subquery that holds the row limit.

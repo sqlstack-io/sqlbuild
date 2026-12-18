@@ -1,4 +1,4 @@
-//! Serialized leases fence results from replaced location instances and uncertain poll retries; plans go last, a poll takes only the work its scope names and never a plan it names as held, and a plan or republish never moves to another instance.
+//! Serialized leases fence results from replaced location instances and uncertain poll retries; plans and previews go last, a poll takes only the work its scope names and never a plan it names as held, and a plan or republish never moves to another instance.
 
 use uuid::Uuid;
 
@@ -43,7 +43,7 @@ pub async fn claim_location_work(
          AND l.epoch=CAST(e.fact_json->'request'->>'epoch' AS BIGINT) \
          AND NOT EXISTS (SELECT 1 FROM sqb_sensor_evaluation_events f \
          WHERE f.evaluation_id=e.evaluation_id AND f.phase<>'requested')))) \
-         ORDER BY CASE WHEN w.request_json->'work'->>'kind'='plan' THEN 1 ELSE 0 END, w.requested_at, w.request_id LIMIT 1"),
+         ORDER BY CASE WHEN w.request_json->'work'->>'kind' IN ('plan','preview') THEN 1 ELSE 0 END, w.requested_at, w.request_id LIMIT 1"),
         parameters).await?;
     let Some(row) = rows.first() else {
         commit(transaction).await?;
