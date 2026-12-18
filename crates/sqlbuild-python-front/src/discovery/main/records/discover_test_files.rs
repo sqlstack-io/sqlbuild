@@ -6,13 +6,13 @@ use crate::discovery::_helpers::records::sql_test_records::discovered_files;
 use crate::discovery::_helpers::records::sql_test_records::path_class;
 use crate::discovery::_helpers::records::sql_test_records::records;
 use crate::discovery::_helpers::records::sql_test_records::test_file;
+use dagnet_discovery::tree::models::ProjectTree;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyTuple;
 use sqlbuild_discovery::models::FileOutcome;
 use sqlbuild_discovery::sql_tests::main::discover_sql_test_files::discover_sql_test_files as discover_tests;
 use sqlbuild_discovery::sql_tests::models::DiscoveredSqlTestFile;
-use sqlbuild_discovery::tree::models::ProjectTree;
 
 /// Discover the (selected) SQL test files natively, reporting failing files to `on_fault`.
 #[pyfunction]

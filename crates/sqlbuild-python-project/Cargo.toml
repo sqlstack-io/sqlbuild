@@ -8,6 +8,7 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+dagnet-discovery.workspace = true
 dagnet-core.workspace = true
 dagnet-selector-syntax.workspace = true
 chrono.workspace = true

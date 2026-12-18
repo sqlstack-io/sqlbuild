@@ -1,12 +1,12 @@
 //! Native discovery results as the plain data the Python discovery facade materialises.
 
+use dagnet_discovery::tree::models::ProjectTree;
 use pyo3::exceptions::PyException;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::PyTuple;
 use pyo3::{IntoPyObjectExt, pyfunction, pymethods};
 use sqlbuild_discovery::model_files::main::parse_model_text::parse_model_text;
 use sqlbuild_discovery::model_files::models::{DiscoveredModelFile, ModelFileOptions};
-use sqlbuild_discovery::tree::models::ProjectTree;
 use std::path::Path;
 
 use crate::discovery::_helpers::failures::raised::failure_error;

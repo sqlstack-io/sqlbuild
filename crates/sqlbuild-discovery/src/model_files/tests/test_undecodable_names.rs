@@ -1,5 +1,5 @@
-use crate::tree::tests::helpers::{owned, undecodable_walk};
-use crate::tree::tests::test_types::UndecodableWalkTestCase;
+use crate::model_files::tests::helpers::undecodable_walk;
+use crate::model_files::tests::test_types::UndecodableWalkTestCase;
 
 const RENAME: &str = " is not valid UTF-8; rename it so SQLBuild can read it";
 
@@ -56,13 +56,21 @@ fn given_names_that_are_not_utf8_when_walking_then_each_file_keeps_its_own_ident
         assert_eq!(
             undecodable_walk(&test_case),
             (
-                owned(test_case.expected_paths.iter().copied()),
+                test_case
+                    .expected_paths
+                    .iter()
+                    .map(|text| (*text).to_owned())
+                    .collect::<Vec<String>>(),
                 test_case
                     .expected_failures
                     .iter()
                     .map(|failure| failure.map(|prefix| format!("{prefix}{RENAME}")))
                     .collect::<Vec<Option<String>>>(),
-                owned(test_case.expected_contents.iter().copied()),
+                test_case
+                    .expected_contents
+                    .iter()
+                    .map(|text| (*text).to_owned())
+                    .collect::<Vec<String>>(),
             ),
             "{}",
             test_case.description

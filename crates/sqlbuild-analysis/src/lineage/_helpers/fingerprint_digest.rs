@@ -3,9 +3,9 @@
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
+use dagnet_discovery::tree::models::StageFailure;
 use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 use sha2::{Digest, Sha256};
-use sqlbuild_discovery::models::StageFailure;
 
 use crate::lineage::_helpers::authored_files::{AuthoredFile, AuthoredFiles};
 use crate::lineage::_helpers::environment_markers::environment_names;
