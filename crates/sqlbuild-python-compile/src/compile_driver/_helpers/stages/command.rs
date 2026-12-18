@@ -4,7 +4,7 @@ use crate::compile_driver::main::stages::elapsed_ms::elapsed_ms;
 use crate::compile_driver::main::stages::store_and_print::store_and_print;
 use crate::compile_driver::models::CommandOutcome;
 use crate::compile_driver::types::PhasesOutcome;
-use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyResult, Python};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::sync::PyOnceLock;
 use pyo3::types::{
     PyBool, PyDict, PyDictMethods, PyList, PyListMethods, PyMapping, PyString, PyTuple,
@@ -13,6 +13,7 @@ use pyo3::{IntoPyObject, IntoPyObjectExt, pyfunction};
 use sqlbuild_host::compile_context::main::collect_compile_timings::collect_compile_timings;
 use sqlbuild_host::compile_context::main::timing_milliseconds::timing_milliseconds;
 use sqlbuild_host::compile_context::types::CompileTimingsHandle;
+use sqlbuild_python_base::native_host::models::AfterPause;
 use sqlbuild_rules::custom_host_pool::constants::{
     CUSTOM_RULES_GUARD_KEY, CUSTOM_RULES_INVOCATIONS_KEY, CUSTOM_RULES_MONITOR_KEY,
 };
@@ -85,17 +86,14 @@ struct Recorders<'py> {
     prepared_artifacts: Bound<'py, PyAny>,
 }
 
-/// Run `body` with Python's garbage collector paused, then resume or freeze it as compiles do.
+/// Run `body` with Python's garbage collector paused, then freeze it when the process exits soon after, as a one-shot command's does, or else resume it.
 pub(crate) fn collecting_later<T>(py: Python<'_>, body: impl FnOnce() -> T) -> PyResult<T> {
-    let gc: Bound<'_, PyModule> = py.import("gc")?;
-    let was_enabled: bool = gc.call_method0("isenabled")?.is_truthy()?;
-    gc.call_method0("disable")?;
-    let result: T = body();
-    let deferred: bool = RETAINED_UNTIL_EXIT.get(py).is_some();
-    if deferred || was_enabled {
-        gc.call_method0(if deferred { "freeze" } else { "enable" })?;
-    }
-    Ok(result)
+    let after: AfterPause = if RETAINED_UNTIL_EXIT.get(py).is_some() {
+        AfterPause::Freeze
+    } else {
+        AfterPause::Resume
+    };
+    after.paused(py, body)
 }
 
 /// `CompileReuseAttempt` of a compile that did not consult the reuse record.
