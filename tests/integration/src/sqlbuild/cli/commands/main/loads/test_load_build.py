@@ -174,6 +174,8 @@ kind = "s3"
 bucket = "lake-bucket"
 region = "us-east-1"
 endpoint = "ENDPOINT"
+access_key_id = "lake-key"
+secret_access_key = "lake-secret"
 
 [connections.stage_bucket]
 kind = "s3"
@@ -314,7 +316,7 @@ def test_given_files_snowflake_reads_in_place_when_planning_then_the_plan_shows_
     "test_case",
     [
         StageConnectionTestCase(
-            description="the stage connection's own keys sign SQLLoad's check of the stage",
+            description="the stage connection's own keys sign SQLLoad's check of the stage, the lake's its reads",
             stage_keys='access_key_id = "stage-key"\nsecret_access_key = "stage-secret"',
             expected_signer="stage-key",
         ),
@@ -380,7 +382,7 @@ def test_given_a_snowflake_load_method_naming_a_stage_connection_when_planning_t
     assert any("Snowflake COPYs directly from s3://lake-bucket/src/" in line for line in lines), (
         lines
     )
-    assert signers[-1] == test_case.expected_signer, signers
+    assert set(signers) == {"lake-key", test_case.expected_signer}, signers
 
 
 @pytest.mark.parametrize(
