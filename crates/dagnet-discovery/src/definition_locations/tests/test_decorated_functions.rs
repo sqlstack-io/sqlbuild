@@ -6,7 +6,7 @@ fn given_module_when_listing_decorated_functions_then_only_top_level_functions_c
     let test_cases = [
         DecoratedFunctionsTestCase {
             description: "an attribute call decorator",
-            contents: "import sqlbuild\n\n@sqlbuild.loader(name=\"orders\")\ndef load():\n    pass\n\n\ndef plain():\n    pass\n",
+            contents: "import pipeline\n\n@pipeline.loader(name=\"orders\")\ndef load():\n    pass\n\n\ndef plain():\n    pass\n",
             expected_functions: &["load"],
         },
         DecoratedFunctionsTestCase {

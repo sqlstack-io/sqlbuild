@@ -4,9 +4,9 @@ use ruff_python_ast::visitor::{Visitor, walk_expr, walk_stmt};
 use ruff_python_ast::{CmpOp, Expr, Stmt};
 use ruff_text_size::{Ranged, TextRange, TextSize};
 
+use crate::cpython_tree::main::source_position::source_position;
+use crate::cpython_tree::models::SourceLines;
 use crate::node_units::models::DeferredSpan;
-use dagnet_discovery::cpython_tree::main::source_position::source_position;
-use dagnet_discovery::cpython_tree::models::SourceLines;
 
 /// Whether `test` is `__name__ == "__main__"`, either way round.
 pub(crate) fn runs_as_main(test: &Expr) -> bool {

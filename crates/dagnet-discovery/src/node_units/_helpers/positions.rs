@@ -2,9 +2,9 @@
 
 use ruff_text_size::TextSize;
 
+use crate::cpython_tree::main::source_position::source_position;
+use crate::cpython_tree::models::SourceLines;
 use crate::node_units::models::UnitPosition;
-use dagnet_discovery::cpython_tree::main::source_position::source_position;
-use dagnet_discovery::cpython_tree::models::SourceLines;
 
 /// The parsed text and its line starts.
 #[derive(Debug)]
