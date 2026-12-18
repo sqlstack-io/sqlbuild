@@ -1638,10 +1638,11 @@ jobs:
           SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=${{ matrix.project }} ${{ matrix.shard }} --reporter=line
       - name: Keep the server logs and failure context of a failed spec
-        if: failure()
+        # A job that runs out of time is cancelled, not failed, and its logs matter most.
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
-          name: ui-real-server-logs-${{ strategy.job-index }}
+          name: ui-real-server-logs-${{ strategy.job-index }}-${{ github.run_attempt }}
           path: ui/test-results/
           retention-days: 14
 
@@ -1694,10 +1695,11 @@ jobs:
           SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=faults --reporter=line
       - name: Keep the server logs and failure context of a failed spec
-        if: failure()
+        # A job that runs out of time is cancelled, not failed, and its logs matter most.
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
-          name: ui-faults-server-logs
+          name: ui-faults-server-logs-${{ github.run_attempt }}
           path: ui/test-results/
           retention-days: 14
   podman:
