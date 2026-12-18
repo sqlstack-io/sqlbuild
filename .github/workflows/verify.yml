@@ -1490,6 +1490,8 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      UV_NO_SYNC: "1"
     services:
       sqlserver:
         image: mcr.microsoft.com/mssql/server:2022-latest
