@@ -45,3 +45,9 @@ pub(super) struct CycleTestCase {
     pub(super) roots: &'static [&'static str],
     pub(super) expected_cycle: Option<Vec<&'static str>>,
 }
+
+pub(super) struct InvertTestCase {
+    pub(super) description: &'static str,
+    pub(super) upstream: Rows,
+    pub(super) expected: Rows,
+}

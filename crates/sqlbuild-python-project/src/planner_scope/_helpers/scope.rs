@@ -19,6 +19,7 @@ use crate::planner_selection::models::Carrier;
 use crate::references::main::native_execution_gate_edges::native_execution_gate_edges;
 use crate::references::types::ExecutionGates;
 use crate::resource_views::main::source_reads::source_entry::source_entry;
+use dagnet_discovery::graph::main::downstream_edges::downstream_edges;
 use dagnet_selector_syntax::selector::constants::{
     AUDIT_KIND, NODE_KIND_KIND, RUN_SELECTOR_KINDS, UNMAPPED_KINDS,
 };
@@ -27,7 +28,6 @@ use dagnet_selector_syntax::selector::models::ParsedSelector;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyFrozenSet, PyString, PyStringMethods, PyTuple};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
-use sqlbuild_analysis::graph::main::downstream_edges::downstream_edges;
 use sqlbuild_analysis::planner_scope::constants::SOURCE;
 use sqlbuild_analysis::planner_scope::main::{
     expand_loaders::expand_loaders, managed_sources::managed_sources,

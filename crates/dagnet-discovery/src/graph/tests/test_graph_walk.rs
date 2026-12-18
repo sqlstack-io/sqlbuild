@@ -5,13 +5,15 @@ use crate::graph::main::breadth_first_path::breadth_first_path;
 use crate::graph::main::breadth_first_reach::breadth_first_reach;
 use crate::graph::main::depth_first_postorder::depth_first_postorder;
 use crate::graph::main::directed_path_nodes::directed_path_nodes;
+use crate::graph::main::downstream_edges::downstream_edges;
 use crate::graph::main::find_cycle::find_cycle;
 use crate::graph::models::VisitOrder;
 use crate::graph::tests::helpers::{
     adjacency, inverted, kahn_case_order, neighbours, recorded_starts,
 };
 use crate::graph::tests::test_types::{
-    CycleTestCase, GoalPathTestCase, KahnTestCase, OrderTestCase, PathTestCase, ReachTestCase,
+    CycleTestCase, GoalPathTestCase, InvertTestCase, KahnTestCase, OrderTestCase, PathTestCase,
+    ReachTestCase,
 };
 
 #[test]
@@ -263,5 +265,39 @@ fn given_roots_when_searching_for_cycles_then_returns_the_path_to_the_repeat() {
             neighbours(&edges, node)
         });
         assert_eq!(cycle, test_case.expected_cycle, "{}", test_case.description);
+    }
+}
+
+#[test]
+fn given_dependency_lists_when_inverting_then_keys_follow_upstream_order_and_lists_sort() {
+    let test_cases = [
+        InvertTestCase {
+            description: "keys keep upstream order, not sorted order; dependents sort",
+            upstream: &[("z", &[]), ("m", &["z"]), ("a", &["z"])],
+            expected: &[("z", &["a", "m"]), ("m", &[]), ("a", &[])],
+        },
+        InvertTestCase {
+            description: "a dependency without its own row is keyed after the upstream keys",
+            upstream: &[("b", &["external"]), ("a", &["b", "external"])],
+            expected: &[("b", &["a"]), ("a", &[]), ("external", &["a", "b"])],
+        },
+    ];
+    for test_case in test_cases {
+        let upstream: Vec<(&str, Vec<&str>)> = test_case
+            .upstream
+            .iter()
+            .map(|(key, deps)| (*key, deps.to_vec()))
+            .collect();
+        let expected: Vec<(&str, Vec<&str>)> = test_case
+            .expected
+            .iter()
+            .map(|(key, deps)| (*key, deps.to_vec()))
+            .collect();
+        assert_eq!(
+            downstream_edges(&upstream),
+            expected,
+            "{}",
+            test_case.description
+        );
     }
 }
