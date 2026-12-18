@@ -1,14 +1,14 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { RealServer, type RunRecord } from './server';
 
 // Crashes the server's own recovery has to carry: a worker killed while it holds a node's write claim hands the
 // claim to the run waiting for it, which then builds the node; a server killed mid-group run takes the run back
 // when it starts again, without launching any job twice. Every wait watches the server's state, never a clock.
-test.describe.configure({ mode: 'serial' });
+test.describe.configure({ mode: 'default' });
 test.use({ viewport: { width: 1440, height: 900 } });
 
 /** A loader that writes its table once its own gate file exists, so the crash tests' gate stays shut. */
@@ -63,6 +63,7 @@ from sqlbuild.assets import asset
 def restart_hold(ctx):
     \"\"\"Builds once the test writes its gate, so the server can be killed and started again meanwhile.\"\"\"
     gate = Path(os.environ["RERUN_FIXTURE_GATE"] + ".restart")
+    Path(str(gate) + ".entered").touch()
     deadline = time.monotonic() + 300
     while not gate.exists():
         if time.monotonic() > deadline:
@@ -87,9 +88,9 @@ def restart_after(ctx):
 
 const member = (members: RunRecord[], job: string) => members.filter((m) => m.job_key === job).at(-1);
 
-test.describe('a killed server', () => {
+test.describe('a group interrupted in its middle job', () => {
 	let server: RealServer;
-	test.beforeAll(async () => {
+	test.beforeEach(async () => {
 		test.setTimeout(300_000);
 		server = new RealServer();
 		for (const [name, text] of Object.entries(RESTART_NODES)) server.write(`python/nodes/${name}/asset.py`, text);
@@ -97,23 +98,45 @@ test.describe('a killed server', () => {
 		server.write('orchestration/job_groups/restart_job_group.toml', 'name = "restart_job_group"\ndescription = "Three jobs in a line; the middle one waits for the test"\njobs = ["restart_first_job", "restart_hold_job", "restart_after_job"]\n');
 		await server.up();
 	});
-	test.afterAll(async () => {
+	test.afterEach(async () => {
 		await server?.down();
 	});
 
-	// The server killed outright mid-group run and started again: its workers keep building on their own, the
-	// server takes back the run they report to without launching anything twice, and the group carries on to its
-	// last job. The page open on the group run says the server can't be reached, then goes on live by itself.
-	test('takes its group run back when it starts again, without launching any job twice', async ({ page }) => {
-		test.setTimeout(300_000);
+	async function heldGroup() {
 		const groupRunId = server.startGroupRun('restart_job_group');
 		let hold = '';
 		await server.until('restart_hold_job to build its held node', async () => {
 			const run = member(await server.members(groupRunId), 'restart_hold_job');
-			if (run?.status !== 'running') return false;
+			if (run?.status !== 'running' || !existsSync(`${server.gate}.restart.entered`)) return false;
 			hold = run.run_id;
 			return (await server.nodes(hold)).some((n) => n.node_key.endsWith('restart_hold') && n.status === 'running');
 		});
+		return { groupRunId, hold };
+	}
+
+	test('losing a worker fails the group, blocks its dependent and leaves the next group free to build', async () => {
+		const { groupRunId, hold } = await heldGroup();
+		server.stopWorker(hold);
+		await server.until('the interrupted group to fail', async () => (await server.status(groupRunId)) === 'failed');
+		expect((await server.events(hold)).some(e => e.event_type === 'run_worker_lost')).toBe(true);
+		expect((await server.nodes(hold)).find(n => n.node_key.endsWith('restart_hold'))?.status).toBe('failed');
+		expect((await server.members(groupRunId)).map(m => [m.job_key, m.status]).sort()).toEqual([
+			['restart_after_job', 'blocked'],
+			['restart_first_job', 'success'],
+			['restart_hold_job', 'failed'],
+		]);
+		expect(server.query(`SELECT run_id FROM sqb_write_claims UNION ALL SELECT run_id FROM sqb_write_claim_waits
+			UNION ALL SELECT run_id FROM sqb_concurrency_slots UNION ALL SELECT run_id FROM sqb_runs WHERE ended_at IS NULL`).trim()).toBe('');
+		const builds = () => readFileSync(`${server.gate}.builds`, 'utf8').trim().split('\n');
+		expect(builds()).toEqual(['restart_first']);
+		writeFileSync(`${server.gate}.restart`, '');
+		const next = server.startGroupRun('restart_job_group');
+		await server.until('the next group to succeed', async () => (await server.status(next)) === 'success');
+		expect(builds()).toEqual(['restart_first', 'restart_first', 'restart_hold', 'restart_after']);
+	});
+
+	test('takes its group run back when it starts again, without launching any job twice', async ({ page }) => {
+		const { groupRunId, hold } = await heldGroup();
 		await page.goto(`${server.uiUrl}/runs/${groupRunId}`);
 		await expect(page.locator(`.line.job[data-row="j:${hold}"]`)).toBeVisible({ timeout: 30_000 });
 		await page.evaluate(() => Object.assign(window, { stayedLoaded: true }));
@@ -146,6 +169,7 @@ test.describe('a killed server', () => {
 });
 
 test.describe('a write claim', () => {
+	test.describe.configure({ mode: 'serial' });
 	// Its own server with two workers, so a second run of the claimed node is under way, waiting for the
 	// claim, when the first's worker dies. It builds into a schema of its own on the control database's
 	// PostgreSQL server: a DuckDB warehouse takes one worker at a time, so the second run could not wait.
