@@ -1,6 +1,6 @@
 //! `sqb server migrate`: plan and apply the control store's numbered migrations.
 
-use dagnet_store::migrations::models::MigrationPlan;
+use dagnet_store::migrations::models::{MigrationPlan, StorePlan};
 use dagnet_store::store::errors::ControlError;
 use sqlbuild_orchestration::control_store::main::open_store::open_store;
 use sqlbuild_orchestration::store_migrations::main::migrate_store::migrate_store;
@@ -67,7 +67,27 @@ async fn store_migration(namespace: &Namespace, dry_run: bool) -> Result<String,
 }
 
 /// The plan as lines for a person: what would happen with `--dry-run`, what happened without it.
-fn describe(plan: &MigrationPlan, dry_run: bool) -> String {
+fn describe(plan: &StorePlan, dry_run: bool) -> String {
+    let upgrade = if dry_run { "would migrate" } else { "migrated" };
+    let mut lines = describe_history(&plan.history, dry_run);
+    for (name, component) in &plan.components {
+        if let MigrationPlan::Upgrade { from, to, names } = component
+            && !names.is_empty()
+        {
+            lines.push_str(&format!(
+                "The control store's {name} schema {upgrade} from version {from} to {to}:\n{}",
+                names
+                    .iter()
+                    .map(|name| format!("  {name}\n"))
+                    .collect::<String>()
+            ));
+        }
+    }
+    lines
+}
+
+/// The history's plan as lines for a person.
+fn describe_history(plan: &MigrationPlan, dry_run: bool) -> String {
     let (create, upgrade, record) = if dry_run {
         ("would create", "would migrate", "would record")
     } else {

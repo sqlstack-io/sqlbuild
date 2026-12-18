@@ -4,9 +4,16 @@ use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 
 pub(crate) enum Refusal {
-    Newer { version: i64, current: i64 },
+    Newer {
+        part: String,
+        version: i64,
+        current: i64,
+    },
     OlderThanBaseline,
-    Mismatch { version: i64 },
+    Mismatch {
+        part: String,
+        version: i64,
+    },
 }
 
 /// Why this build refuses a store, and how to start a new one.
@@ -21,8 +28,12 @@ pub(crate) fn refusal(
          server using it and run: {command}"
     );
     ControlError::Schema(match refusal {
-        Refusal::Newer { version, current } => format!(
-            "this control store's schema is version {version}, newer than this build's \
+        Refusal::Newer {
+            part,
+            version,
+            current,
+        } => format!(
+            "this control store's {part} is version {version}, newer than this build's \
              version {current}; upgrade this server to the release that last opened it or a later one"
         ),
         Refusal::OlderThanBaseline => format!(
@@ -30,8 +41,8 @@ pub(crate) fn refusal(
              this build upgrades; open it once with an earlier release that still has the \
              migrations it needs, then with this one. {recreate}"
         ),
-        Refusal::Mismatch { version } => format!(
-            "this control store's schema doesn't match this build's, although both are version \
+        Refusal::Mismatch { part, version } => format!(
+            "this control store's {part} doesn't match this build's, although both are version \
              {version}; the build's schema changed without a migration. {recreate}"
         ),
     })

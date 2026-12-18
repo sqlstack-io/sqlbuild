@@ -1,17 +1,17 @@
 //! SQLBuild's control-store schema: its template, baseline and the numbered migrations to it.
 
-use dagnet_store::migrations::models::{Migration, Schema};
+use dagnet_store::migrations::models::{Component, Migration, Schema};
 
 use crate::changes::constants::SQLBUILD_STORE_HOST;
 use crate::store_migrations::_helpers::failed_run_sensors::watch_failed_runs;
 use crate::store_migrations::_helpers::old_form_sensors::drop_old_form_sensors;
 use crate::store_migrations::_helpers::recall_schema::{recall_schema, recreate_recall_views};
 use crate::store_migrations::constants::{
-    BASELINE_VERSION, INDEXES, POSTGRES_BASELINE_CHECKSUMS, SCHEMA, SCHEMA_COMPONENTS,
-    SQLITE_BASELINE_CHECKSUMS,
+    BASELINE_VERSION, CORE_INDEXES, CORE_SCHEMA, POSTGRES_BASELINE_CHECKSUMS, SQLBUILD_INDEXES,
+    SQLBUILD_SCHEMA, SQLITE_BASELINE_CHECKSUMS,
 };
 
-/// The migrations after the baseline, in order: entry `i` includes `store_migrations/sql/{NNNN}_{name}.{sqlite,postgres}.sql` and brings a store to version `NNNN = BASELINE_VERSION + i + 1`.
+/// The single-version history after the baseline, in order: entry `i` includes `store_migrations/sql/{NNNN}_{name}.{sqlite,postgres}.sql` and brings a store to version `NNNN = BASELINE_VERSION + i + 1`. It ends at `schema_components`; later changes are numbered migrations of a component.
 pub(crate) const MIGRATIONS: &[Migration] = &[
     Migration {
         name: "large_project_server",
@@ -216,23 +216,58 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         step: None,
         rebuilds_views: false,
     },
+    Migration {
+        name: "schema_components",
+        sqlite: include_str!("../sql/0031_schema_components.sqlite.sql"),
+        postgres: include_str!("../sql/0031_schema_components.postgres.sql"),
+        step: None,
+        rebuilds_views: false,
+    },
 ];
 
-/// SQLBuild's schema with `migrations` in place of this build's.
-pub(crate) const fn sqlbuild_schema(migrations: &[Migration]) -> Schema<'_> {
+/// The core component's migrations after the history, in order.
+pub(crate) const CORE_MIGRATIONS: &[Migration] = &[];
+
+/// The SQLBuild component's migrations after the history, in order.
+pub(crate) const SQLBUILD_MIGRATIONS: &[Migration] = &[];
+
+/// SQLBuild's components: the core control plane, then SQLBuild's own tables and Recall, which reference it.
+pub(crate) const COMPONENTS: [Component<'static>; 2] = [
+    Component {
+        name: "core",
+        schema: CORE_SCHEMA,
+        indexes: CORE_INDEXES,
+        migrations: CORE_MIGRATIONS,
+        leading_statements: no_statements,
+    },
+    Component {
+        name: "sqlbuild",
+        schema: SQLBUILD_SCHEMA,
+        indexes: SQLBUILD_INDEXES,
+        migrations: SQLBUILD_MIGRATIONS,
+        leading_statements: recall_schema,
+    },
+];
+
+/// SQLBuild's schema with the history `migrations` in place of this build's.
+pub(crate) const fn sqlbuild_schema<'a>(
+    migrations: &'a [Migration],
+    components: &'a [Component<'a>],
+) -> Schema<'a> {
     Schema {
         prefix: SQLBUILD_STORE_HOST.prefix,
         baseline_version: BASELINE_VERSION,
         sqlite_baseline_checksums: SQLITE_BASELINE_CHECKSUMS,
         postgres_baseline_checksums: POSTGRES_BASELINE_CHECKSUMS,
-        schema: SCHEMA,
-        indexes: INDEXES,
         migrations,
-        leading_statements: recall_schema,
+        components,
         recreate_views: recreate_recall_views,
         postgres_open_statements: &[
             "CREATE INDEX IF NOT EXISTS {prefix}recall_storage ON recall_events(storage_id)",
         ],
-        components: &SCHEMA_COMPONENTS,
     }
+}
+
+fn no_statements(_postgres: bool) -> Vec<String> {
+    Vec::new()
 }

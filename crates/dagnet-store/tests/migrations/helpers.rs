@@ -1,17 +1,22 @@
-//! Test support for a host's own schema tests: the version, checksum and plan a schema gives, and a migration's statements.
+//! Test support for a host's own schema tests: the versions, checksums and plan a schema gives, and a migration's statements.
 
-use crate::migrations::models::{Migration, MigrationPlan, Schema};
+use crate::migrations::models::{Component, Migration, MigrationPlan, Schema};
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 
-/// The version a store created from `schema` has.
+/// The history version a store reaches before its components.
 pub fn current_version(schema: &Schema<'_>) -> i64 {
     crate::migrations::_helpers::plan::current_version(schema)
 }
 
-/// The checksum a store created from `schema` records, for PostgreSQL when `postgres`.
-pub fn schema_digest(schema: &Schema<'_>, postgres: bool) -> String {
-    crate::migrations::_helpers::plan::schema_digest(schema, postgres)
+/// The checksum a store records for `component`, for PostgreSQL when `postgres`.
+pub fn component_digest(component: &Component<'_>, postgres: bool) -> String {
+    crate::migrations::_helpers::plan::component_digest(component, postgres)
+}
+
+/// The version `component` of `schema` has once its migrations have run.
+pub fn component_version(schema: &Schema<'_>, component: &Component<'_>) -> i64 {
+    crate::migrations::_helpers::plan::component_version(schema, component)
 }
 
 /// What opening `store`, whose recorded `(checksum, version)` is `recorded`, does with `schema`.

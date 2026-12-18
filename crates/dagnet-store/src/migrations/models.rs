@@ -1,4 +1,4 @@
-//! A host's control-store schema, its numbered migrations, and what opening a store would do with them.
+//! A host's control-store schema: its components, the history before them, and what opening a store would do.
 
 use crate::migrations::types::{MigrationStep, SchemaStatements};
 
@@ -17,7 +17,7 @@ pub struct Migration {
     pub rebuilds_views: bool,
 }
 
-/// What opening a control store would do to its schema.
+/// What opening a control store would do to one versioned part of its schema.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MigrationPlan {
     /// No store yet: create one from the current schema at `version`.
@@ -32,29 +32,46 @@ pub enum MigrationPlan {
     },
 }
 
-/// A host's schema: its template, the numbered migrations after its baseline, and the statements it owns around them.
+/// What opening a control store would do: to the history every component starts from, then to each component.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StorePlan {
+    pub history: MigrationPlan,
+    /// Each component's plan, by name, in creation order.
+    pub components: Vec<(&'static str, MigrationPlan)>,
+}
+
+/// One part of a host's schema, created after the parts before it and versioned on its own in `{prefix}schema_components`.
+#[derive(Clone, Copy, Debug)]
+pub struct Component<'a> {
+    /// Its row in `{prefix}schema_components`, such as `core`.
+    pub name: &'static str,
+    /// Its template, rendered per database type.
+    pub schema: &'a str,
+    /// Its indexes, applied on every open; like `schema`, a change needs a numbered migration.
+    pub indexes: &'a str,
+    /// Its migrations after the baseline, in order: entry `i` brings it to the history's last version plus `i + 1`.
+    pub migrations: &'a [Migration],
+    /// Rendered statements it creates before `schema`, such as another crate's tables; part of its checksum.
+    pub leading_statements: SchemaStatements,
+}
+
+/// A host's schema: the single-version history older stores carry, then its components.
 #[derive(Clone, Copy, Debug)]
 pub struct Schema<'a> {
-    /// What `{prefix}` stands for in `schema`, `indexes` and each migration.
+    /// What `{prefix}` stands for in every template and migration.
     pub prefix: &'static str,
-    /// The oldest version this build upgrades; migrations at or below it are squashed away.
+    /// The oldest history version this build upgrades; migrations at or below it are squashed away.
     pub baseline_version: i64,
-    /// What unversioned SQLite stores record for the baseline.
+    /// What unversioned SQLite stores record for the history's baseline.
     pub sqlite_baseline_checksums: &'static [&'static str],
-    /// What unversioned PostgreSQL stores record for the baseline.
+    /// What unversioned PostgreSQL stores record for the history's baseline.
     pub postgres_baseline_checksums: &'static [&'static str],
-    /// The schema template, rendered per database type.
-    pub schema: &'a str,
-    /// Indexes, applied on every open; like `schema`, a change needs a numbered migration.
-    pub indexes: &'a str,
-    /// The migrations after the baseline, in order: entry `i` brings a store to version `baseline_version + i + 1`.
+    /// The history's migrations after its baseline, in order; its last version is where every component's baseline starts.
     pub migrations: &'a [Migration],
-    /// Rendered statements a new store runs before `schema`, such as another crate's tables; part of the checksum.
-    pub leading_statements: SchemaStatements,
+    /// The components, in creation order: a component may reference only the tables of those before it.
+    pub components: &'a [Component<'a>],
     /// Creates each of the schema's views the store lacks, after migrations dropped the views they change.
     pub recreate_views: MigrationStep,
-    /// Rendered statements every open runs on PostgreSQL before `indexes`.
+    /// Rendered statements every open runs on PostgreSQL before the indexes.
     pub postgres_open_statements: &'static [&'static str],
-    /// The components whose `(version, checksum)` each store records in `{prefix}schema_components`.
-    pub components: &'static [&'static str],
 }

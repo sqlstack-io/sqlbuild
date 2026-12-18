@@ -12,6 +12,7 @@ use crate::control_store::tests::replica_helpers::second_store;
 use crate::control_store::tests::schema::test_types::StoreDialect;
 use crate::control_store::tests::store_helpers::{close_store, run};
 use crate::control_store::tests::store_test_types::Backend;
+use crate::store_migrations::_helpers::migration::COMPONENTS;
 use crate::store_migrations::_helpers::migration::MIGRATIONS;
 use crate::store_migrations::_helpers::migration::sqlbuild_schema;
 use crate::store_migrations::constants::{
@@ -21,7 +22,6 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::migrations::models::Migration;
 use dagnet_store::migrations::testing::migration_sql;
-use dagnet_store::migrations::testing::schema_digest;
 use dagnet_store::migrations::testing::statements;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -477,7 +477,7 @@ pub(crate) async fn older_release(store: &ControlStore, applied: usize) {
     let migrations = &MIGRATIONS[..applied];
     let sql: Vec<String> = migrations
         .iter()
-        .map(|migration| migration_sql(store, &sqlbuild_schema(MIGRATIONS), migration))
+        .map(|migration| migration_sql(store, &sqlbuild_schema(MIGRATIONS, &COMPONENTS), migration))
         .collect();
     let steps: Vec<_> = migrations
         .iter()
@@ -504,10 +504,7 @@ pub(crate) async fn older_release(store: &ControlStore, applied: usize) {
         "UPDATE sqb_schema_version SET version = $1, checksum = $2",
         vec![
             Parameter::Integer(version),
-            Parameter::Text(schema_digest(
-                &sqlbuild_schema(MIGRATIONS),
-                matches!(store, ControlStore::Postgres(_)),
-            )),
+            Parameter::Text("an older release's schema".to_owned()),
         ],
     )
     .await
