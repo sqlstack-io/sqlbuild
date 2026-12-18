@@ -5,7 +5,6 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use crate::health::constants::WAITING_FOR_DATABASE;
-use crate::health::main::control_outage::control_outage;
 use crate::health::main::log_statement_timeout::log_statement_timeout;
 use crate::health::models::ServerHealth;
 use crate::scheduler::constants::{
@@ -14,6 +13,7 @@ use crate::scheduler::constants::{
 use crate::scheduler::models::SchedulerRetries;
 use crate::scheduler::types::RunLauncher;
 use dagnet_store::causes::main::control_cause::control_cause;
+use dagnet_store::causes::main::control_outage::control_outage;
 use dagnet_store::causes::models::ControlTarget;
 use dagnet_store::store::errors::ControlError;
 

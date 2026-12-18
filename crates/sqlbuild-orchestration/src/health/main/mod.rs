@@ -1,6 +1,5 @@
 pub(in crate::health) mod _log_slow_request;
 pub(in crate::health) mod _request_facts;
-pub mod control_outage;
 pub(crate) mod drain_server_requests;
 pub mod failing_forwarding;
 pub mod health_report;

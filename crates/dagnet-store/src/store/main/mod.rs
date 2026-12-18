@@ -12,4 +12,5 @@ pub mod query;
 pub mod query_records;
 pub mod read_records;
 pub mod refresh_clock;
+pub mod relay_changes;
 pub mod write;

@@ -2245,8 +2245,8 @@ reason = "The writer summary runs as one of the server's roles with no caller to
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs"
-symbols = ["relay"]
+path = "crates/dagnet-store/src/store/main/relay_changes.rs"
+symbols = ["relay_changes"]
 reason = "The change relay runs as one of the server's roles with no caller to return to: it never ends the server, so the server log is where operators see that pages are refetching because the listen session went silent or could not listen again."
 
 [[targets.rust.rule_exceptions]]

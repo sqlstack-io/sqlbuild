@@ -82,7 +82,3 @@ pub(crate) const VERSION_HEADER: &str = "x-sqlbuild-version";
 pub(crate) const CHANGE_PROBE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
 /// How long the change relay waits for its own notification before it replaces the LISTEN session.
 pub(crate) const CHANGE_PROBE_DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);
-/// The channel prefix of the change relay's own liveness notifications.
-pub(crate) const CHANGE_PROBE_CHANNEL_PREFIX: &str = "sqb_changes_probe_";
-/// The longest the change relay waits before listening again after its session failed.
-pub(crate) const CHANGE_RELISTEN_LONGEST: std::time::Duration = std::time::Duration::from_secs(30);
