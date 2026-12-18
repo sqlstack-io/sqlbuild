@@ -18,22 +18,22 @@ use crate::orchestration_modules::constants::{
     WHEN_KEYWORD,
 };
 use crate::orchestration_modules::models::{
-    ConditionSource, LiteralArgument, ModuleScope, PythonDeclaration, PythonDeclarationKind,
-    SensorForm,
+    AuthoringModule, ConditionSource, LiteralArgument, ModuleScope, PythonDeclaration,
+    PythonDeclarationKind, SensorForm,
 };
 
 /// The names `parsed`'s authoring calls and conditions resolve against, with `imports` from `imported_names`.
 pub(crate) fn module_scope<'a>(
     parsed: &'a ParsedSource,
     contents: &'a str,
-    imports: &'a [(String, String, TextSize)],
+    (imports, authoring): (&'a [(String, String, TextSize)], &AuthoringModule),
 ) -> ModuleScope<'a> {
     ModuleScope {
         imported: imports
             .iter()
             .map(|(local, name, _)| (local.as_str(), name.as_str()))
             .collect::<BTreeMap<&str, &str>>(),
-        modules: module_names(&parsed.module.body),
+        modules: module_names(&parsed.module.body, authoring),
         assignments: module_assignments(&parsed.module.body),
         imports: module_imports(&parsed.module.body),
         lines: &parsed.lines,

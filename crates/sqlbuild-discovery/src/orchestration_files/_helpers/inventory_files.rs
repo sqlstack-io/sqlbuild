@@ -1,6 +1,6 @@
 //! The phases of the orchestration inventory: the folder layout, then each kind's files.
 
-use sqlbuild_pysource::orchestration_modules::models::PythonDeclarationKind;
+use dagnet_discovery::orchestration_modules::models::PythonDeclarationKind;
 
 use crate::constants::{ORCHESTRATION_DIRECTORY, PYTHON_FILE_SUFFIX};
 use crate::models::{DiscoveryFailure, FailureKind};

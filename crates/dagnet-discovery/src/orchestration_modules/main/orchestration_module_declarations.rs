@@ -10,25 +10,26 @@ use crate::orchestration_modules::_helpers::calls::{authoring_call, imported_nam
 use crate::orchestration_modules::_helpers::declarations::{
     call_declaration, decorated_functions, module_scope,
 };
-use crate::orchestration_modules::constants::{CALENDAR_CALL, REMOVED_NAMES, SENSOR_CALL};
+use crate::orchestration_modules::constants::{CALENDAR_CALL, SENSOR_CALL};
 use crate::orchestration_modules::models::{
-    ModuleDeclarations, ModuleScope, PythonDeclarationKind, SourcePosition,
+    AuthoringModule, ModuleDeclarations, ModuleScope, PythonDeclarationKind, SourcePosition,
 };
 
-/// Every `calendar(...)` call and `sensor` decorator with its name and job references, in source order; `None` when unparsable.
+/// Every `calendar(...)` call and `sensor` decorator imported from `authoring` with its name and job references, in source order; `None` when unparsable.
 #[must_use]
 pub fn orchestration_module_declarations(
     contents: &str,
     python_version: (u8, u8),
+    authoring: &AuthoringModule,
 ) -> Option<ModuleDeclarations> {
     let parsed: ParsedSource = parse_cpython_module(contents, python_version)?;
-    let imports: Vec<(String, String, TextSize)> = imported_names(&parsed.module.body);
+    let imports: Vec<(String, String, TextSize)> = imported_names(&parsed.module.body, authoring);
     let removed_imports: Vec<(String, SourcePosition)> = imports
         .iter()
-        .filter(|(_, name, _)| REMOVED_NAMES.contains(&name.as_str()))
+        .filter(|(_, name, _)| authoring.removed_names.contains(&name.as_str()))
         .map(|(_, name, start)| (name.clone(), position(&parsed.lines, *start)))
         .collect();
-    let scope: ModuleScope<'_> = module_scope(&parsed, contents, &imports);
+    let scope: ModuleScope<'_> = module_scope(&parsed, contents, (&imports, authoring));
     let nodes: Vec<CpythonNode<'_>> =
         walk_breadth_first(parsed.module.body.iter().map(CpythonNode::Stmt).collect());
     let (decorated, mut declarations) = decorated_functions(&nodes, &scope);

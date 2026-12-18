@@ -5,8 +5,8 @@ use std::path::{Component, Path, PathBuf};
 
 use ruff_python_ast::Stmt;
 
-use crate::cpython_tree::models::CpythonNode;
 use crate::rule_evidence::constants::{INIT_FILE_NAME, PYTHON_SUFFIX, STAR_IMPORT_NAME};
+use dagnet_discovery::cpython_tree::models::CpythonNode;
 use sqlbuild_core::constants::PYTHON_INIT_MODULE_STEM as INIT_MODULE_NAME;
 
 /// `Path.resolve()`: symlinks resolved through the existing prefix, the rest kept lexically.

@@ -1,13 +1,14 @@
 //! A sensor condition imported from another project module, followed to what it selects.
 
+use sqlbuild_core::constants::ORCHESTRATION_AUTHORING;
 use std::collections::BTreeSet;
 
 use dagnet_core::text::main::decode_text::decode_text;
-use dagnet_discovery::tree::models::ProjectTree;
-use sqlbuild_pysource::orchestration_modules::main::module_binding_condition::module_binding_condition;
-use sqlbuild_pysource::orchestration_modules::models::{
+use dagnet_discovery::orchestration_modules::main::module_binding_condition::module_binding_condition;
+use dagnet_discovery::orchestration_modules::models::{
     ConditionSource, LiteralArgument, SourcePosition,
 };
+use dagnet_discovery::tree::models::ProjectTree;
 
 use crate::orchestration_rules::constants::{INIT_MODULE, MODULE_SUFFIX};
 
@@ -57,8 +58,12 @@ pub(crate) fn resolved_condition(
             Ok(contents) => contents,
             Err(_undecodable) => return unresolvable(format!("`{file}` is not valid UTF-8")),
         };
-        let next: Option<ConditionSource> =
-            module_binding_condition(&contents, reader.python_version, &name);
+        let next: Option<ConditionSource> = module_binding_condition(
+            &contents,
+            reader.python_version,
+            &name,
+            &ORCHESTRATION_AUTHORING,
+        );
         current = match next {
             Some(ConditionSource::Selection(selection)) => {
                 return Some(ConditionSource::Selection(LiteralArgument {

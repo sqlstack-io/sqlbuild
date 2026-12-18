@@ -2,7 +2,9 @@ use crate::orchestration_modules::main::orchestration_module_declarations::orche
 use crate::orchestration_modules::models::{
     ConditionSource, ModuleDeclarations, PythonDeclaration, PythonDeclarationKind, SensorForm,
 };
-use crate::orchestration_modules::tests::helpers::{at, declaration, non_literal, sensor, text};
+use crate::orchestration_modules::tests::helpers::{
+    AUTHORING, at, declaration, non_literal, sensor, text,
+};
 use crate::orchestration_modules::tests::test_types::ScanTestCase;
 
 #[test]
@@ -10,7 +12,7 @@ fn given_orchestration_modules_when_scanning_then_reads_declarations_and_removed
     let test_cases = [
         ScanTestCase {
             description: "a decorated calendar has its literal name and decorator position",
-            contents: "from sqlbuild.orchestration import calendar\n\n@calendar(name=\"trading_days_calendar\", description=\"d\", horizon=\"7d\")\ndef trading_days(window):\n    return []\n",
+            contents: "from dagnet.orchestration import calendar\n\n@calendar(name=\"trading_days_calendar\", description=\"d\", horizon=\"7d\")\ndef trading_days(window):\n    return []\n",
             expected_module: Some(ModuleDeclarations {
                 declarations: vec![declaration(
                     PythonDeclarationKind::Calendar,
@@ -23,7 +25,7 @@ fn given_orchestration_modules_when_scanning_then_reads_declarations_and_removed
         },
         ScanTestCase {
             description: "a decorated sensor is named after its function and reads its watched and requested jobs",
-            contents: "from sqlbuild.orchestration import RunEventKind, RunRequest, run_event as watched, sensor\n\n@sensor(\n    description=\"d\",\n    when=watched(job=\"orders_job\", kinds=[RunEventKind.SUCCESS]),\n)\ndef stock_sensor(ctx):\n    return RunRequest(job=\"inventory_job\")\n",
+            contents: "from dagnet.orchestration import RunEventKind, RunRequest, run_event as watched, sensor\n\n@sensor(\n    description=\"d\",\n    when=watched(job=\"orders_job\", kinds=[RunEventKind.SUCCESS]),\n)\ndef stock_sensor(ctx):\n    return RunRequest(job=\"inventory_job\")\n",
             expected_module: Some(ModuleDeclarations {
                 declarations: vec![sensor(
                     text("stock_sensor", 7, 5),
@@ -39,7 +41,7 @@ fn given_orchestration_modules_when_scanning_then_reads_declarations_and_removed
         },
         ScanTestCase {
             description: "name= overrides the function name, and only literal RunRequest jobs are read",
-            contents: "from sqlbuild.orchestration import RunRequest, sensor\n\nJOB = \"x_job\"\n\n@sensor(name=\"x_sensor\", description=\"d\")\ndef poll(ctx):\n    return [RunRequest(job=JOB, run_key=\"k\"), RunRequest(job=\"y_job\", run_key=\"j\")]\n",
+            contents: "from dagnet.orchestration import RunRequest, sensor\n\nJOB = \"x_job\"\n\n@sensor(name=\"x_sensor\", description=\"d\")\ndef poll(ctx):\n    return [RunRequest(job=JOB, run_key=\"k\"), RunRequest(job=\"y_job\", run_key=\"j\")]\n",
             expected_module: Some(ModuleDeclarations {
                 declarations: vec![sensor(
                     text("x_sensor", 5, 14),
@@ -52,7 +54,7 @@ fn given_orchestration_modules_when_scanning_then_reads_declarations_and_removed
         },
         ScanTestCase {
             description: "each selecting condition keeps its selection, literal or not, under any import name",
-            contents: "from sqlbuild.orchestration import check_event, node_event, sensor, source_new_data as fresh\nSELECTION = \"source:raw_orders\"\n\n@sensor(description=\"d\", when=node_event(select=\"fct_orders fct_refunds\", kinds=[]))\ndef a_sensor(ctx):\n    return None\n\n@sensor(description=\"d\", when=fresh(select=SELECTION))\ndef b_sensor(ctx):\n    return None\n\n@sensor(description=\"d\", when=check_event(select=\"fct_orders\", kinds=[]))\ndef c_sensor(ctx):\n    return None\n",
+            contents: "from dagnet.orchestration import check_event, node_event, sensor, source_new_data as fresh\nSELECTION = \"source:raw_orders\"\n\n@sensor(description=\"d\", when=node_event(select=\"fct_orders fct_refunds\", kinds=[]))\ndef a_sensor(ctx):\n    return None\n\n@sensor(description=\"d\", when=fresh(select=SELECTION))\ndef b_sensor(ctx):\n    return None\n\n@sensor(description=\"d\", when=check_event(select=\"fct_orders\", kinds=[]))\ndef c_sensor(ctx):\n    return None\n",
             expected_module: Some(ModuleDeclarations {
                 declarations: vec![
                     PythonDeclaration {
@@ -77,7 +79,7 @@ fn given_orchestration_modules_when_scanning_then_reads_declarations_and_removed
         },
         ScanTestCase {
             description: "attributes of the orchestration module declare under each import form",
-            contents: "import sqlbuild.orchestration\nfrom sqlbuild import orchestration as authoring\n\n@sqlbuild.orchestration.sensor(description=\"d\")\ndef a_sensor(ctx):\n    return None\n\n@authoring.sensor(description=\"d\")\ndef b_sensor(ctx):\n    return None\n",
+            contents: "import dagnet.orchestration\nfrom dagnet import orchestration as authoring\n\n@dagnet.orchestration.sensor(description=\"d\")\ndef a_sensor(ctx):\n    return None\n\n@authoring.sensor(description=\"d\")\ndef b_sensor(ctx):\n    return None\n",
             expected_module: Some(ModuleDeclarations {
                 declarations: vec![
                     sensor(text("a_sensor", 5, 5), at(4, 2), "a_sensor", Vec::new()),
@@ -93,7 +95,7 @@ fn given_orchestration_modules_when_scanning_then_reads_declarations_and_removed
         },
         ScanTestCase {
             description: "a sensor call that decorates nothing, a bare decorator and a positional name are told apart",
-            contents: "from sqlbuild.orchestration import sensor\n\norders = sensor(description=\"d\")\n\n@sensor\ndef bare_sensor(ctx):\n    return None\n\n@sensor(\"named_sensor\", description=\"d\")\ndef positional_sensor(ctx):\n    return None\n",
+            contents: "from dagnet.orchestration import sensor\n\norders = sensor(description=\"d\")\n\n@sensor\ndef bare_sensor(ctx):\n    return None\n\n@sensor(\"named_sensor\", description=\"d\")\ndef positional_sensor(ctx):\n    return None\n",
             expected_module: Some(ModuleDeclarations {
                 declarations: vec![
                     PythonDeclaration {
@@ -125,7 +127,7 @@ fn given_orchestration_modules_when_scanning_then_reads_declarations_and_removed
         },
         ScanTestCase {
             description: "a platform event, a function call, an imported name and a rebinding after the sensor",
-            contents: "from orchestration.sensors._conditions import LATE as LATE_ORDERS\nfrom sqlbuild.orchestration import node_event, platform_event, sensor\nTICK = platform_event(kinds=[\"tick\"])\nC = node_event(select=\"a b\", kinds=[])\n\n@sensor(description=\"d\", when=TICK)\ndef p_sensor(ctx):\n    return None\n\n@sensor(description=\"d\", when=make_condition(\"x\"))\ndef f_sensor(ctx):\n    return None\n\n@sensor(description=\"d\", when=LATE_ORDERS)\ndef i_sensor(ctx):\n    return None\n\n@sensor(description=\"d\", when=C)\ndef r_sensor(ctx):\n    return None\n\nC = platform_event(kinds=[])\n",
+            contents: "from orchestration.sensors._conditions import LATE as LATE_ORDERS\nfrom dagnet.orchestration import node_event, platform_event, sensor\nTICK = platform_event(kinds=[\"tick\"])\nC = node_event(select=\"a b\", kinds=[])\n\n@sensor(description=\"d\", when=TICK)\ndef p_sensor(ctx):\n    return None\n\n@sensor(description=\"d\", when=make_condition(\"x\"))\ndef f_sensor(ctx):\n    return None\n\n@sensor(description=\"d\", when=LATE_ORDERS)\ndef i_sensor(ctx):\n    return None\n\n@sensor(description=\"d\", when=C)\ndef r_sensor(ctx):\n    return None\n\nC = platform_event(kinds=[])\n",
             expected_module: Some(ModuleDeclarations {
                 declarations: vec![
                     sensor(text("p_sensor", 7, 5), at(6, 2), "p_sensor", Vec::new()),
@@ -155,7 +157,7 @@ fn given_orchestration_modules_when_scanning_then_reads_declarations_and_removed
         },
         ScanTestCase {
             description: "each removed authoring import is reported at its name",
-            contents: "from sqlbuild.orchestration import (\n    job,\n    job_group as group,\n    sensor,\n)\n",
+            contents: "from dagnet.orchestration import (\n    job,\n    job_group as group,\n    sensor,\n)\n",
             expected_module: Some(ModuleDeclarations {
                 declarations: Vec::new(),
                 removed_imports: vec![
@@ -171,7 +173,7 @@ fn given_orchestration_modules_when_scanning_then_reads_declarations_and_removed
         },
         ScanTestCase {
             description: "calendar methods of other objects do not declare beside an aliased import",
-            contents: "import calendar\nfrom sqlbuild.orchestration import calendar as declare\n\n@declare(name=\"days_calendar\", description=\"d\", horizon=\"7d\")\ndef days(window, exchange):\n    calendar.calendar(2026)\n    return exchange.calendar(window.start)\n",
+            contents: "import calendar\nfrom dagnet.orchestration import calendar as declare\n\n@declare(name=\"days_calendar\", description=\"d\", horizon=\"7d\")\ndef days(window, exchange):\n    calendar.calendar(2026)\n    return exchange.calendar(window.start)\n",
             expected_module: Some(ModuleDeclarations {
                 declarations: vec![declaration(
                     PythonDeclarationKind::Calendar,
@@ -185,7 +187,7 @@ fn given_orchestration_modules_when_scanning_then_reads_declarations_and_removed
     ];
     for test_case in test_cases {
         assert_eq!(
-            orchestration_module_declarations(test_case.contents, (3, 12)),
+            orchestration_module_declarations(test_case.contents, (3, 12), &AUTHORING),
             test_case.expected_module,
             "{}",
             test_case.description

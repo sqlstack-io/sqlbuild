@@ -1,5 +1,19 @@
 use crate::orchestration_modules::models::{
-    LiteralArgument, PythonDeclaration, PythonDeclarationKind, SensorForm, SourcePosition,
+    AuthoringModule, LiteralArgument, PythonDeclaration, PythonDeclarationKind, SensorForm,
+    SourcePosition,
+};
+
+/// The authoring module the cases import from, and the names it no longer offers.
+pub(super) const AUTHORING: AuthoringModule = AuthoringModule {
+    name: "dagnet.orchestration",
+    removed_names: &[
+        "job",
+        "job_group",
+        "schedule",
+        "calendar_schedule",
+        "on_failure",
+        "resources",
+    ],
 };
 
 /// A 1-based line and column.

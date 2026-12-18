@@ -81,7 +81,7 @@ pub enum ConditionSource {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ModuleDeclarations {
     pub declarations: Vec<PythonDeclaration>,
-    /// Each removed authoring name the module imports from `sqlbuild.orchestration`.
+    /// Each removed authoring name the module imports from its authoring module.
     pub removed_imports: Vec<(String, SourcePosition)>,
 }
 
@@ -105,4 +105,12 @@ pub(crate) struct ImportedName<'a> {
     pub(crate) level: u32,
     pub(crate) name: &'a str,
     pub(crate) start: TextSize,
+}
+
+/// The module a host's orchestration authoring API is imported from, and the authoring names it no longer offers, which a module still importing them is told about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AuthoringModule {
+    /// The dotted module name, such as `package.orchestration`.
+    pub name: &'static str,
+    pub removed_names: &'static [&'static str],
 }
