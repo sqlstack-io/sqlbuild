@@ -141,16 +141,6 @@ export async function previewInputs(client: ApiClient, scope: Scope, model: stri
 	};
 }
 
-/** Where a preview's narrow table ends, from a page's `table_edge` parameter: `fill` stretches its last column to the frame, `end` stops the table at its last column. */
-const EDGE_KEY = 'sb-proto-table-edge';
-if (typeof location !== 'undefined') {
-	const asked = new URL(location.href).searchParams.get('table_edge');
-	if (asked !== null) localStorage.setItem(EDGE_KEY, asked);
-}
-export function previewTableEdge(): 'fill' | 'end' {
-	return typeof localStorage !== 'undefined' && localStorage.getItem(EDGE_KEY) === 'end' ? 'end' : 'fill';
-}
-
 /** Extra milliseconds each preview takes, from a page's `preview_delay` parameter, to show a slow query. */
 const DELAY_KEY = 'sb-proto-preview-delay';
 if (typeof location !== 'undefined') {

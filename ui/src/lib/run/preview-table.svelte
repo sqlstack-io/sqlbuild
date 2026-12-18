@@ -7,7 +7,7 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import { Button } from '$lib/components/ui/button';
 	import SpinnerCard from '$lib/components/spinner-card.svelte';
-	import { PREVIEW_LIMITS, previewTableEdge, type PreviewRows } from './preview-rows';
+	import { PREVIEW_LIMITS, type PreviewRows } from './preview-rows';
 
 	// A preview's rows as a small data viewer: a sticky header, columns sized to their values and resizable by
 	// dragging, a click on a header sorts the rows read (no new query), and a click on a cell shows its whole value.
@@ -104,9 +104,6 @@
 
 	const pickedValue = $derived(picked && preview ? rows[picked.row]?.[picked.column] : undefined);
 
-	/** Where a narrow table ends: its last column stretches to the frame's edge, or the table stops at its last column. */
-	const edge = previewTableEdge();
-
 	// The rows' frame shows the header and as many whole rows as fit, with room for a sideways scrollbar, so no row
 	// is cut in half; what's left of the height sits under the frame. A hidden one-row table gives the heights.
 	let roomHeight = $state(0);
@@ -121,13 +118,12 @@
 	});
 	const frameHeight = $derived.by(() => {
 		if (!unit || !roomHeight) return null;
-		const border = edge === 'fill' ? 2 : 0;
-		const fit = Math.max(1, Math.floor((roomHeight - border - unit.head - unit.bar) / unit.row));
-		return border + unit.head + fit * unit.row + unit.bar;
+		const fit = Math.max(1, Math.floor((roomHeight - unit.head - unit.bar) / unit.row));
+		return unit.head + fit * unit.row + unit.bar;
 	});
 </script>
 
-<div class="grid-view {edge}" data-testid="preview-rows">
+<div class="grid-view" data-testid="preview-rows">
 	<div class="toolbar">
 		<label class="limit">
 			<span>Limit</span>
@@ -253,15 +249,14 @@
 		flex: 1;
 		flex-direction: column;
 	}
-	/* The rows' area keeps its size while the query runs, so nothing around it moves. */
+	/* The rows' area keeps its size while the query runs, so nothing around it moves. It has no frame: the table
+	   draws its own edges and ends at its last column. */
 	.area {
 		position: relative;
 		display: flex;
 		min-height: 0;
 		flex: 1;
 		flex-direction: column;
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
 		overflow: hidden;
 	}
 	.area.sized {
@@ -331,33 +326,11 @@
 		background: var(--primary);
 		opacity: 0.5;
 	}
-	/* Fill: the last column stretches to the frame's right edge, so its header and row lines reach it. */
-	.fill table {
-		min-width: 100%;
-	}
-	.fill th:last-child,
-	.fill td:last-child {
-		width: 100%;
-		border-right: 0;
-	}
-	/* With no border to straddle, the last handle stays inside the frame. */
-	.fill th:last-child .resize {
-		right: 0;
-	}
-	/* A number in a stretched column still sits at its right edge, under its header. */
-	td.num .v {
-		margin-left: auto;
-	}
-	/* End: no frame; the table draws its own edges and stops at its last column. */
-	.end .area {
-		border: 0;
-		border-radius: 0;
-	}
-	.end th {
+	th {
 		border-top: 1px solid var(--border);
 	}
-	.end th:first-child,
-	.end td:first-child {
+	th:first-child,
+	td:first-child {
 		border-left: 1px solid var(--border);
 	}
 	.probe {
