@@ -8,7 +8,7 @@ use crate::api::main::client_refusal::client_refusal;
 use crate::api::main::client_response::client_response;
 use crate::api::models::MutationResponse;
 use crate::run_output::models::OutputPublication;
-use crate::runs::models::HeartbeatResponse;
+use crate::worker::models::HeartbeatResponse;
 use crate::runs::models::{RunChange, RunChangeBatchReceipt, RunChangeRequest, RunExecution};
 use crate::worker::errors::WorkerError;
 use crate::worker::models::WorkerClient;

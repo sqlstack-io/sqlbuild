@@ -2,7 +2,7 @@
 
 use crate::liveness::models::Liveness;
 use crate::lost_runs::models::StaleClaimTimeout;
-use crate::runs::models::HeartbeatResponse;
+use crate::worker::models::HeartbeatResponse;
 use crate::store::errors::ControlError;
 use uuid::Uuid;
 
