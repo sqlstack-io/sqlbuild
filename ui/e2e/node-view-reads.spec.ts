@@ -24,7 +24,7 @@ async function openNode(page: Page, search: string, name?: string) {
 	await link.waitFor();
 	await link.click();
 	await page.waitForURL(/\/catalog\/[^/?]+/);
-	await page.getByText('Description').first().waitFor();
+	await page.locator('.overview-main').waitFor();
 	await page.waitForLoadState('networkidle');
 	await page.waitForTimeout(800);
 }
@@ -46,7 +46,7 @@ test('signals reload the node detail at most once per read of the shared checks'
 	await page.goBack();
 	await page.goBack();
 	await page.waitForURL(/\/catalog\/[^/?]+/);
-	await page.getByText('Description').first().waitFor();
+	await page.locator('.overview-main').waitFor();
 	// The count starts between bursts: a checks read counted before it whose node read lands after it would look like a node read of its own.
 	await quiet(page);
 	const before = await reads(page);
