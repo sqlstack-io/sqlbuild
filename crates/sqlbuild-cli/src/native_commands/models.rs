@@ -355,12 +355,13 @@ pub(crate) struct PlanSlotInputs {
     pub(crate) observed: Vec<PathStamp>,
 }
 
-/// The plans a location's slots are working on; slots poll one at a time, so a slot names every plan the others hold, and they count refused polls together with the location's work loop, so a refusal is logged once for all of them. A poll that finds no plan stops every slot polling until `idle_until`, so idle slots poll as often together as one slot would.
+/// The plans a location's slots are working on; slots poll one at a time, so a slot names every plan the others hold, and they count refused polls together with the location's work loop, so a refusal is logged once for all of them. A poll that finds no plan stops every slot polling until `idle_until`, so idle slots poll as often together as one slot would, unless `wakes` says a plan was queued since.
 #[derive(Debug, Default)]
 pub(crate) struct PlanSlotClaims {
     pub(crate) polling: tokio::sync::Mutex<WorkRefusals>,
     pub(crate) held: std::sync::Mutex<Vec<Uuid>>,
     pub(crate) idle_until: std::sync::Mutex<Option<tokio::time::Instant>>,
+    pub(crate) wakes: tokio::sync::watch::Sender<u64>,
 }
 
 /// A location's plan runtimes not planning right now, never more than its plan slots: a slot takes one before it claims a plan, and a group plan borrows the others while it plans. Kept highest slot first, so the lowest idle slot is taken first.

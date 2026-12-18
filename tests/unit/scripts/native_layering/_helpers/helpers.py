@@ -20,8 +20,9 @@ def write_workspace(root: Path, test_case: NativeLayeringTestCase) -> None:
         "[workspace.metadata.native-layers]\n"
         f"order = [{order}]\n"
         'python-boundary = ["sqlbuild-python-base", "sqlbuild-python"]\n'
-        'polyglot-floor = "sqlbuild-analysis"\n\n'
-        f"[workspace.dependencies]\n{aliases}",
+        'polyglot-floor = "sqlbuild-analysis"\n'
+        'core-prefix = "dagnet-"\nproduct-prefix = "sqlbuild-"\n\n'
+        f"[workspace.dependencies]\n{aliases}{test_case.workspace_dependency_extras}",
         encoding="utf-8",
     )
     lock: list[str] = ["version = 4\n"]
@@ -29,9 +30,12 @@ def write_workspace(root: Path, test_case: NativeLayeringTestCase) -> None:
         crate: Path = root / "crates" / name
         crate.mkdir(parents=True)
         listed: str = "".join(f"{dependency}.workspace = true\n" for dependency in dependencies)
+        extra: str = test_case.manifest_extras.get(name, "")
         (crate / "Cargo.toml").write_text(
-            f'[package]\nname = "{name}"\n\n[dependencies]\n{listed}', encoding="utf-8"
+            f'[package]\nname = "{name}"\n\n[dependencies]\n{listed}{extra}', encoding="utf-8"
         )
+        (crate / "src").mkdir()
+        (crate / "src" / "lib.rs").write_text(test_case.sources.get(name, ""), encoding="utf-8")
         lock.append(_lock_package(name, dependencies))
     for name, dependencies in test_case.external_dependencies.items():
         lock.append(_lock_package(name, dependencies))

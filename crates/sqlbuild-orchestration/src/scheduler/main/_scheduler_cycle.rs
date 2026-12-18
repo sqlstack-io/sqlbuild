@@ -7,6 +7,7 @@ use chrono::Utc;
 use crate::runs::constants::MONITOR_BATCH_SIZE;
 use crate::runs::main::execution::monitor_runs::monitor_runs;
 use crate::scheduler::_helpers::drain_due_triggers::{drain_due_triggers, wait_for_next_due};
+use crate::scheduler::_helpers::leadership::entering;
 use crate::scheduler::_helpers::tick_retention::prune_ticks_when_due;
 use crate::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use crate::scheduler::main::_acquire_lease::acquire_lease;
@@ -28,6 +29,7 @@ pub(crate) async fn scheduler_cycle(
         next_due: Duration::ZERO,
     };
     let phase = Instant::now();
+    entering("electing or renewing the scheduler", state.lease.as_ref());
     let renewal = match state.lease.as_ref() {
         Some(lease) => renew_lease(store, lease).await.map(Some),
         None => acquire_lease(store, (state.holder, state.origin.as_deref())).await,
@@ -38,6 +40,9 @@ pub(crate) async fn scheduler_cycle(
         Err(error) => return Err(error),
     };
     timings.lease = phase.elapsed();
+    if let Some(health) = &state.health {
+        health.state().lease_renewed_at = state.lease.as_ref().map(|_| tokio::time::Instant::now());
+    }
     let cycle = SchedulerCycle {
         leader: state.lease.is_some(),
         evaluated: 0,
@@ -50,20 +55,24 @@ pub(crate) async fn scheduler_cycle(
     let Some(lease) = state.lease.clone() else {
         return Ok((state, cycle));
     };
+    entering("draining due triggers", Some(&lease));
     let phase = Instant::now();
     let (lease, mut cycle) =
         drain_due_triggers(store, (lease, state.origin.as_deref()), cycle).await?;
     cycle.timings.triggers = phase.elapsed();
+    entering("checking running runs for heartbeats", Some(&lease));
     let phase = Instant::now();
     cycle.unresponsive = monitor_runs(store, &lease).await?;
     if cycle.unresponsive == MONITOR_BATCH_SIZE {
         cycle.wait_for = Duration::ZERO;
     }
     cycle.timings.monitor = phase.elapsed();
+    entering("pruning scheduler ticks", Some(&lease));
     let phase = Instant::now();
     state.pruned_at = prune_ticks_when_due(store, &lease, state.pruned_at).await?;
     state.lease = Some(lease);
     cycle.timings.prune = phase.elapsed();
+    entering("reading the next due time", state.lease.as_ref());
     let phase = Instant::now();
     (cycle.wait_for, cycle.wait_from) = wait_for_next_due(store, cycle.wait_for).await?;
     cycle.timings.next_due = phase.elapsed();

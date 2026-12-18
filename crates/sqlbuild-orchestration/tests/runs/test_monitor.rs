@@ -27,12 +27,163 @@ use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::runs::tests::monitor_helpers::{age_heartbeat, monitor_turn_cost, start_run};
 use crate::runs::tests::test_types::{
-    MonitorBacklogTestCase, MonitorTurnTestCase, RunMonitorTestCase, TransactionFault,
+    LiveWorkerTestCase, MonitorBacklogTestCase, MonitorTurnTestCase, RunMonitorTestCase,
+    TransactionFault,
 };
 use crate::store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::store::tests::lease_helpers::{expire_lease, extend_lease_through_test};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+
+#[test]
+fn given_a_postgres_writer_held_past_ttl_when_the_scheduler_blocks_then_workers_and_leadership_stay_live()
+ {
+    use crate::api::tests::helpers::{start_api_with_facts, stop_api};
+    use crate::health::main::health_report::health_report;
+    use crate::health::models::ServerHealth;
+    use crate::runs::tests::monitor_helpers::worker_heartbeat;
+    use crate::scheduler::main::renew_lease::renew_lease;
+    use crate::scheduler::main::run_scheduler::run_scheduler;
+    use crate::scheduler::tests::contracts::ticks::test_types::IdleLauncher;
+    use crate::store::main::open_server_store::open_server_store;
+    use crate::store::main::{begin::begin, commit::commit};
+    use crate::store::models::TransactionMode;
+    use crate::store::models::{ControlPool, Parameter};
+
+    let test_cases = [LiveWorkerTestCase {
+        description: "a blocked monitor keeps its epoch and sees fresh worker heartbeats",
+        expected_status: RunStatus::Running,
+        expected_max_age_ms: 6000,
+    }];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(Backend::Postgres).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let published = publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("snapshot");
+            let health = ServerHealth::new("test", true);
+            let server = open_server_store(
+                &fixture.address,
+                ControlPool {
+                    connections: 2,
+                    configured: true,
+                },
+            )
+            .await
+            .expect("one listener and one writer");
+            let api = start_api_with_facts(
+                &server,
+                Default::default(),
+                crate::api::models::ServerFacts {
+                    health: health.clone(),
+                    ..Default::default()
+                },
+            )
+            .await;
+            let (state, _) = scheduler_cycle(
+                store,
+                SchedulerState::new(Uuid::now_v7()).with_health(health.clone()),
+            )
+            .await
+            .expect("elect");
+            let lease = state.lease.clone().expect("leader");
+            let scope = (location, published.snapshot_id);
+            let claim = start_run(store, &lease, &request(scope, 1, 0, &["orders"])).await;
+            let mut other = request(scope, 2, 0, &["orders"]);
+            other.write_set.clear();
+            let locked = start_run(store, &lease, &other).await;
+            let beat = worker_heartbeat(store, &api.url, &claim).await;
+            let waiting = worker_heartbeat(store, &api.url, &locked).await.send();
+            let writer = begin(&server, TransactionMode::Write)
+                .await
+                .expect("writer");
+            let (writer, _) = crate::store::main::query::query(
+                writer,
+                "SELECT run_id FROM sqb_runs WHERE run_id=$1 FOR UPDATE",
+                vec![Parameter::Id(other.run_id)],
+            )
+            .await
+            .expect("lock one worker");
+            let held_at = chrono::Utc::now();
+            let (stop, shutdown) = tokio::sync::watch::channel(false);
+            let running = run_scheduler(store, state, shutdown, IdleLauncher);
+            let worker = async {
+                let mut beats = tokio::time::interval(Duration::from_secs(4));
+                for _ in 0..=8 {
+                    beats.tick().await;
+                    let response = beat
+                        .try_clone()
+                        .expect("request")
+                        .timeout(Duration::from_secs(3))
+                        .send()
+                        .await
+                        .expect("heartbeat before release");
+                    assert_eq!(
+                        response.status(),
+                        reqwest::StatusCode::OK,
+                        "{}",
+                        test_case.description
+                    );
+                }
+                assert!(
+                    health
+                        .state()
+                        .control_database
+                        .last_success
+                        .is_some_and(|at| at > held_at + chrono::TimeDelta::seconds(15)),
+                    "{}",
+                    test_case.description
+                );
+                let report = health_report(&health, chrono::Utc::now());
+                assert!(
+                    report.writer_held_ms.is_some_and(|ms| ms >= 31000),
+                    "{}",
+                    test_case.description
+                );
+                assert!(
+                    report
+                        .lease_age_ms
+                        .is_some_and(|ms| ms < test_case.expected_max_age_ms),
+                    "{}",
+                    test_case.description
+                );
+                let renewed = renew_lease(store, &lease).await.expect("same lease");
+                assert_eq!(renewed.epoch, lease.epoch, "{}", test_case.description);
+                stop.send(true).expect("stop");
+                commit(writer).await.expect("release writer");
+            };
+            let (result, (), recovered) = tokio::join!(running, worker, waiting);
+            result.expect("shutdown");
+            assert_eq!(
+                recovered.expect("blocked heartbeat").status(),
+                reqwest::StatusCode::OK,
+                "{}",
+                test_case.description
+            );
+            stop_api(api).await;
+            crate::store::tests::store_helpers::close_store(server).await;
+            let runs = list_runs(store, (location, "development"), 100)
+                .await
+                .expect("runs")
+                .runs;
+            assert_eq!(runs.len(), 2, "{}", test_case.description);
+            assert!(
+                runs.iter()
+                    .all(|run| run.status == test_case.expected_status),
+                "{}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
 
 #[test]
 fn given_silent_and_live_workers_when_the_scheduler_monitors_then_fenced_atomic_facts_retain_claims_and_allow_recovery()
