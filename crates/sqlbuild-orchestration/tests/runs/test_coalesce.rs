@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::tests::claim_helpers::succeed;

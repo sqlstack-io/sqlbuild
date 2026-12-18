@@ -8,8 +8,8 @@ use crate::declarations::_helpers::documents::decode_declarations;
 use crate::declarations::_helpers::job_detail::{
     cursor_type, declared_job, declared_settings, snapshot_relations,
 };
-use crate::declarations::main::frozen_definitions::frozen_definitions;
-use crate::declarations::main::published_job::published_job;
+use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
+use crate::declarations::main::jobs::published_job::published_job;
 use crate::declarations::models::{JobDetailRecord, ServerPoolCaps};
 use crate::runs::main::listings::reads_variable_values::reads_variable_values;
 use crate::snapshots::constants::DECLARATIONS_DOCUMENT;

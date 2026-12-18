@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::credentials::models::{AuditContext, DefaultRole};
-use crate::declarations::main::current_jobs::current_jobs;
+use crate::declarations::main::jobs::current_jobs::current_jobs;
 use crate::declarations::models::{JobRecord, ServerPoolCaps};
 use crate::platform::_helpers::health::failed_deploy::failed_deploy;
 use crate::platform::_helpers::health::failing_syncs::target_sync;

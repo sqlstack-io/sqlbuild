@@ -107,7 +107,7 @@ use sqlbuild_orchestration::api::models::{
 use sqlbuild_orchestration::credentials::main::identities::development_person::development_person;
 use sqlbuild_orchestration::credentials::main::locations::development_location::development_location;
 use sqlbuild_orchestration::credentials::models::AuditContext;
-use sqlbuild_orchestration::declarations::main::pause_development_triggers::pause_development_triggers;
+use sqlbuild_orchestration::declarations::main::triggers::pause_development_triggers::pause_development_triggers;
 use sqlbuild_orchestration::dev_events::constants::{DEV_EVENTS_ON, DEV_EVENTS_VARIABLE};
 use sqlbuild_orchestration::dev_events::main::dev_event_line::dev_event_line;
 use sqlbuild_orchestration::dev_events::main::dev_events_enabled::dev_events_enabled;

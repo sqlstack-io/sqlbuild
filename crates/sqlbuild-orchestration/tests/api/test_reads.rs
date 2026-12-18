@@ -3,7 +3,7 @@
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
 use crate::credentials::main::identities::create_principal::create_principal;
-use crate::declarations::main::list_person_triggers::list_person_triggers;
+use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
 use crate::scheduler::tests::contracts::ticks::helpers::{calendar_text, calendar_time};
 use crate::snapshots::main::reads::list_person_snapshots::list_person_snapshots;
 use crate::store::errors::ControlError;
@@ -21,8 +21,8 @@ use crate::credentials::main::tokens::revoke_token::revoke_token;
 use crate::credentials::models::{
     AuditContext, BuiltinRole, CredentialScope, DefaultRole, RoleAssignmentRequest,
 };
-use crate::declarations::main::change_trigger::change_trigger;
-use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::main::triggers::change_trigger::change_trigger;
+use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
