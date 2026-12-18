@@ -65,13 +65,14 @@ use sqlbuild_python_project::planner_strategy::constants::TABLE_RECREATING_ACTIO
 use sqlbuild_python_project::planner_strategy::models::ModelEntryDecisions;
 
 /// Model config keys copied to the plan entry as optional strings, with their entry fields.
-const STRING_FIELDS: [(&str, &str); 15] = [
+const STRING_FIELDS: [(&str, &str); 16] = [
     ("incremental_strategy", "incremental_strategy"),
     ("incremental_mode", "incremental_mode"),
     ("microbatch_strategy", "microbatch_strategy"),
     ("cursor_watermark_mode", "cursor_watermark_mode"),
     ("cursor_type", "cursor_type"),
     ("cursor_grain", "cursor_grain"),
+    ("cursor_format", "cursor_format"),
     ("batch_size", "batch_size"),
     (
         "unaccounted_partition_policy",

@@ -11,19 +11,18 @@
 	import { PLAN_ICON } from '$lib/nav';
 
 	let {
-		ready,
 		jobCount,
 		whole,
 		datesJob,
 		onstart,
 		onwhole
 	}: {
-		/** What the starting points are written from has arrived; until then none is drawn, so they don't arrive one by one. */
-		ready: boolean;
+		/** How many jobs there are, once read; until then the job starting point doesn't count them. */
 		jobCount: number;
 		/** The verb of a command that has nothing but its verb, which plans the whole project once asked. */
 		whole: string | null;
-		/** A job whose nodes have a timestamp cursor, for the date range starting point; none leaves it out. */
+		/** A job whose nodes have a timestamp cursor, for the date range starting point, which comes last so it joins the
+		 *  others without moving them; none leaves it out. */
 		datesJob: string | null;
 		/** Puts a command in the box; `open` leaves the caret where suggestions follow, with them open. */
 		onstart: (command: string, open: boolean) => void;
@@ -52,7 +51,7 @@
 		{/if}
 	</div>
 	<div class="col">
-		{#each ready ? starters : [] as s (s.label)}
+		{#each starters as s (s.label)}
 			<!-- raw-button: a starting point, which fills the command box -->
 			<button class="row" onclick={() => onstart(s.command, s.open)} data-testid="plan-starter">
 				<s.icon size={15} />

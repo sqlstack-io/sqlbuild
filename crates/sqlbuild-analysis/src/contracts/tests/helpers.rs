@@ -96,6 +96,7 @@ pub(crate) fn promotion_model(
 ) -> PromotionModel {
     PromotionModel {
         name: "orders".to_owned(),
+        formatted_cursor: false,
         contract: contract.map(str::to_owned),
         materialized: materialized.map(str::to_owned),
         incremental_mode: incremental_mode.map(str::to_owned),

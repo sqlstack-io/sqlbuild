@@ -11,12 +11,13 @@ use crate::model_validation::_helpers::cursor_bounds::{
 };
 use crate::model_validation::_helpers::microbatch::check_incremental_batching;
 use crate::model_validation::constants::{
-    APPEND_STRATEGY, BOUNDED_REPLAY_PREFIX, CURSOR_GRAIN_BATCH_SIZES, CURSOR_INPUT_KEYS,
-    CURSOR_POLICY_DISABLED, CURSOR_TYPES, DELETE_INSERT_STRATEGY, EFFECTIVE_BATCH_SIZE,
-    ENFORCED_CONTRACT, FUTURE_CURSOR_ACTIONS, INCREMENTAL_MATERIALIZATION, INCREMENTAL_STRATEGIES,
-    MERGE_STRATEGY, MICROBATCH_MODE, ON_SCHEMA_CHANGE_EXAMPLE, ON_SCHEMA_CHANGE_POLICIES,
-    REPLAY_ON_CHANGE_ACTIONS, REPLAY_ON_CHANGE_EXAMPLE, REPLAY_ON_CHANGE_VALID_VALUES,
-    TABLE_MATERIALIZATION, TIMESTAMP_CURSOR, VIEW_MATERIALIZATION,
+    APPEND_STRATEGY, BOUNDED_REPLAY_PREFIX, CALENDAR_GRAINS, CURSOR_GRAIN_BATCH_SIZES,
+    CURSOR_INPUT_KEYS, CURSOR_POLICY_DISABLED, CURSOR_TYPES, DATE_FORMATS, DELETE_INSERT_STRATEGY,
+    EFFECTIVE_BATCH_SIZE, ENFORCED_CONTRACT, FUTURE_CURSOR_ACTIONS, INCREMENTAL_MATERIALIZATION,
+    INCREMENTAL_STRATEGIES, MERGE_STRATEGY, MICROBATCH_MODE, ON_SCHEMA_CHANGE_EXAMPLE,
+    ON_SCHEMA_CHANGE_POLICIES, REPLAY_ON_CHANGE_ACTIONS, REPLAY_ON_CHANGE_EXAMPLE,
+    REPLAY_ON_CHANGE_VALID_VALUES, TABLE_MATERIALIZATION, TIMESTAMP_CURSOR, TIMESTAMP_FORMATS,
+    VIEW_MATERIALIZATION,
 };
 use crate::model_validation::models::{
     ModelValidationFacts, ProjectValidationFacts, ValidationStop,
@@ -250,6 +251,21 @@ fn check_cursor_rules<N: AuthoredNode>(
             "cursor_type=timestamp requires cursor_grain (valid values: {})",
             sorted_values(&grains)
         )));
+    }
+    if let Some(format) = config.string("cursor_format")? {
+        if cursor.is_none() || cursor_type != Some(TIMESTAMP_CURSOR) {
+            return Err(config.error("cursor_format requires a cursor with cursor_type=timestamp"));
+        }
+        if one_of(&format, &DATE_FORMATS) {
+            if !grain.is_some_and(|value| one_of(value, &CALENDAR_GRAINS)) {
+                return Err(config
+                    .error("a date-only cursor_format requires cursor_grain day, month or year"));
+            }
+        } else if !one_of(&format, &TIMESTAMP_FORMATS) {
+            return Err(config.error(format!(
+                "cursor_format '{format}' must sort chronologically as text; use a fixed-width, year-first format such as %Y-%m-%d or %Y-%m-%d %H:%M:%S"
+            )));
+        }
     }
     if let Some(start) = &values.cursor_start {
         if cursor.is_none() {

@@ -267,6 +267,7 @@ pub struct MetadataModel {
     pub cursor_inputs: Vec<(String, Vec<String>)>,
     pub cursor: Option<String>,
     pub cursor_type: Option<String>,
+    pub cursor_format: Option<String>,
     /// The model's schema audits, model-level ones first, in Python's order.
     pub audits: Vec<MetadataAudit>,
 }

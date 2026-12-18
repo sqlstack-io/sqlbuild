@@ -354,6 +354,7 @@ Details:
 | `cursor` | Output column used to track incremental position |
 | `cursor_type` | `timestamp` or `integer` |
 | `cursor_grain` | Timestamp grain such as `second`, `hour`, or `day` |
+| `cursor_format` | [Date or timestamp stored as text](../incremental.md#dates-stored-as-text), such as `%Y-%m-%d` |
 | `cursor_start` | Lower cursor bound |
 | `cursor_end` | Upper cursor bound |
 | `cursor_start_max_ahead` | Largest distance a discovered automatic start may sit ahead of the invocation time, or `disabled` |
