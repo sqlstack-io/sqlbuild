@@ -402,6 +402,10 @@ pub(crate) fn execute_build_plan<'py>(
                                 .unwrap_or_default(),
                             target_config.loader_schema(),
                         ),
+                        (
+                            &connection_config,
+                            &context.get("loader_connection_config")?,
+                        ),
                     )?
                     .into_any(),
                 ),

@@ -219,6 +219,23 @@ def test_given_a_load_when_planning_then_the_plan_shows_sqlloads_plan_of_it(
             expected_exit_code=0,
             expected_completion="Plan complete",
         ),
+        InPlaceRouteTestCase(
+            description="a load_method naming an s3 connection apart from the one the load "
+            "reads: SQLLoad gets that connection too, and checks the stage with it",
+            connection_config={
+                "load_method": {
+                    "type": "external_stage",
+                    "url": "s3://lake-bucket/",
+                    "name": "DB.RAW.LAKE_STAGE",
+                    "region": "us-east-1",
+                    "endpoint": "ENDPOINT",
+                    "connection": "stage_bucket",
+                }
+            },
+            expected_line_fragment="Snowflake COPYs directly from s3://lake-bucket/src/",
+            expected_exit_code=0,
+            expected_completion="Plan complete",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -256,6 +273,9 @@ def test_given_files_snowflake_reads_in_place_when_planning_then_the_plan_shows_
             project_file.write(
                 '\n[connections.lake]\nkind = "s3"\nbucket = "lake-bucket"\n'
                 f'region = "us-east-1"\nendpoint = "{endpoint}"\n'
+                '\n[connections.stage_bucket]\nkind = "s3"\nbucket = "lake-bucket"\n'
+                f'region = "us-east-1"\nendpoint = "{endpoint}"\n'
+                'access_key_id = "stage-key"\nsecret_access_key = "stage-secret"\n'
             )
         run: CliRun = run_sqb(
             project_dir=project_dir, args=("plan", "--json", "load:lake"), capsys=capsys
