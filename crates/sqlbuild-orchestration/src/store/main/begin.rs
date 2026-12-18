@@ -39,7 +39,10 @@ pub(crate) async fn begin(
                     current_turn = writer_held_for(path)?;
                 }
                 let path = path.clone();
-                tokio::task::spawn_blocking(move || sqlite_session(&path, mode, writer)).await??
+                tokio::task::spawn_blocking(move || {
+                    sqlite_session(&path, (mode, path.host.prefix), writer)
+                })
+                .await??
             }
             ControlStore::Postgres(pool) => postgres_session_after_rotation(pool, mode).await?,
         })

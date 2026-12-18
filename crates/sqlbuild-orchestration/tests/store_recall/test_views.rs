@@ -25,11 +25,11 @@ use sqlbuild_recall::records::models::{
 
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
-use crate::store_recall::tests::test_types::{
-    RecallViewTestCase, ScopedStatementsTestCase, StatementPlanTestCase,
-};
 use crate::store_recall::tests::helpers::{
     RUN_STATEMENTS, publish_recall, read_recall_events, scoped_statement_rows,
+};
+use crate::store_recall::tests::test_types::{
+    RecallViewTestCase, ScopedStatementsTestCase, StatementPlanTestCase,
 };
 
 #[test]

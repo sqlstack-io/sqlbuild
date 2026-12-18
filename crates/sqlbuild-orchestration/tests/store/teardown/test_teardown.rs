@@ -1,5 +1,6 @@
 //! Closing a test store removes its PostgreSQL database while other sessions are still connected.
 
+use crate::changes::constants::SQLBUILD_STORE_HOST;
 use crate::store::main::listen_changes::listen_changes;
 use crate::store::models::ControlStore;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
@@ -33,7 +34,11 @@ fn given_a_session_still_connected_when_the_test_store_closes_then_its_database_
             };
             let mut listeners = Vec::new();
             for _ in 0..test_case.open_listeners {
-                listeners.push(listen_changes(pool).await.expect("listen for changes"));
+                listeners.push(
+                    listen_changes((pool, SQLBUILD_STORE_HOST.prefix))
+                        .await
+                        .expect("listen for changes"),
+                );
             }
             let database = fixture
                 .postgres

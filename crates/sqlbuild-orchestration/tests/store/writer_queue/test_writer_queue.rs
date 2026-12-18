@@ -3,12 +3,12 @@
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
+use crate::changes::constants::SQLBUILD_STORE_HOST;
 use crate::health::_helpers::details::health_details;
 use crate::health::_helpers::writer_summary::{contended_lines, writer_summary};
 use crate::health::main::within_request::within_request;
 use crate::health::models::{RequestRecording, RequestTimings, ServerHealth, TimedRequest};
 use crate::health::tests::helpers::with_server_log;
-use crate::store::constants::WRITER_LOCK_KEYS;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::models::{ControlStore, TransactionMode};
@@ -424,7 +424,7 @@ enum OtherProcessLock {
 
 impl OtherProcessLock {
     async fn take(store: &ControlStore) -> Self {
-        let (class, object) = WRITER_LOCK_KEYS;
+        let (class, object) = SQLBUILD_STORE_HOST.writer_lock;
         match store {
             ControlStore::Sqlite(sqlite) => {
                 let connection = rusqlite::Connection::open(&sqlite.path).expect("open");
@@ -445,7 +445,7 @@ impl OtherProcessLock {
     }
 
     async fn release(self) {
-        let (class, object) = WRITER_LOCK_KEYS;
+        let (class, object) = SQLBUILD_STORE_HOST.writer_lock;
         match self {
             Self::Sqlite(connection) => connection.execute_batch("COMMIT").expect("let go"),
             Self::Postgres(mut connection) => {

@@ -2,8 +2,8 @@
 
 use crate::store::tests::store_helpers::run;
 use crate::store::tests::store_test_types::Backend;
-use crate::store_recall::tests::test_types::RecallTestCase;
 use crate::store_recall::tests::helpers::recall_contract;
+use crate::store_recall::tests::test_types::RecallTestCase;
 
 use std::time::Duration;
 
@@ -18,8 +18,8 @@ use crate::store::main::insert_bodies::insert_bodies;
 use crate::store::main::query::query;
 use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store};
-use crate::store_recall::tests::test_types::CommitCancellationTestCase;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use crate::store_recall::tests::test_types::CommitCancellationTestCase;
 
 #[test]
 fn given_native_recall_facts_when_retried_and_paged_then_content_and_commit_order_are_preserved() {

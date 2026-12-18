@@ -82,7 +82,7 @@ fn use_wal(connection: &rusqlite::Connection) -> Result<(), ControlError> {
 /// Open a SQLite transaction in `mode`; a writer sets the writer savepoint inside its `BEGIN IMMEDIATE` batch and keeps its gate `turn` until the session ends.
 pub(crate) fn sqlite_session(
     path: &std::path::Path,
-    mode: TransactionMode,
+    (mode, prefix): (TransactionMode, &str),
     turn: Option<WriterTurn>,
 ) -> Result<Connection, ControlError> {
     let connection = rusqlite::Connection::open_with_flags(
@@ -93,16 +93,19 @@ pub(crate) fn sqlite_session(
     )?;
     connection.busy_timeout(SQLITE_BUSY_WAIT)?;
     connection.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
-    connection.execute_batch(&prefixed(&match mode {
-        TransactionMode::Write | TransactionMode::Publish => format!(
-            "PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; BEGIN IMMEDIATE; \
+    connection.execute_batch(&prefixed(
+        &match mode {
+            TransactionMode::Write | TransactionMode::Publish => format!(
+                "PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; BEGIN IMMEDIATE; \
              SAVEPOINT {WRITER_SAVEPOINT}"
-        ),
-        TransactionMode::Migrate => {
-            "PRAGMA synchronous=FULL; PRAGMA foreign_keys=OFF; BEGIN IMMEDIATE".into()
-        }
-        TransactionMode::Read => "PRAGMA foreign_keys=ON; PRAGMA query_only=ON; BEGIN".into(),
-    }))?;
+            ),
+            TransactionMode::Migrate => {
+                "PRAGMA synchronous=FULL; PRAGMA foreign_keys=OFF; BEGIN IMMEDIATE".into()
+            }
+            TransactionMode::Read => "PRAGMA foreign_keys=ON; PRAGMA query_only=ON; BEGIN".into(),
+        },
+        prefix,
+    ))?;
     let session = SqliteSession {
         connection,
         hold: None,

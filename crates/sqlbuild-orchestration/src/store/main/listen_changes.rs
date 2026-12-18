@@ -5,10 +5,11 @@ use crate::store::errors::ControlError;
 
 /// A listener on the schema's change channel and on its probe channel, where the change relay notifies itself to check that the session still receives.
 pub(crate) async fn listen_changes(
-    pool: &sqlx_postgres::PgPool,
+    (pool, prefix): (&sqlx_postgres::PgPool, &str),
 ) -> Result<sqlx_postgres::PgListener, ControlError> {
     let (changes, probes): (String, String) = sqlx_core::query_as::query_as(&prefixed(
         "SELECT '{prefix}changes_' || md5(current_schema()), '{prefix}changes_probe_' || md5(current_schema())",
+        prefix,
     ))
     .fetch_one(pool)
     .await?;

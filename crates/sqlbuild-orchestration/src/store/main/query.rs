@@ -2,7 +2,7 @@
 
 use std::sync::atomic::Ordering;
 
-use crate::store::_helpers::database::{postgres_query, sqlite_query};
+use crate::store::_helpers::database::{postgres_query, prefixed, sqlite_query};
 use crate::store::_helpers::postgres_pool::{answer_deadline, connection_lost, within};
 use crate::store::errors::ControlError;
 use crate::store::models::{
@@ -21,13 +21,14 @@ pub(crate) async fn query(
     #[cfg(test)]
     let mut steps: u64 = 0;
     let started: std::time::Instant = std::time::Instant::now();
+    let sql = prefixed(sql, transaction.store.host().prefix);
     let connection = transaction
         .connection
         .take()
         .ok_or_else(|| ControlError::Invalid("transaction has already finished".into()))?;
     let rows: Result<Vec<Row>, ControlError> = match connection {
         Connection::Sqlite(connection) => {
-            let sql = sql.to_owned();
+            let sql = sql.clone().into_owned();
             let (connection, result) = tokio::task::spawn_blocking(move || {
                 let result = sqlite_query(&connection, &sql, &parameters);
                 #[cfg(test)]
@@ -52,7 +53,7 @@ pub(crate) async fn query(
             let (connection, result) = postgres_statement(
                 connection,
                 (transaction.mode, &transaction.store),
-                (sql, parameters),
+                (&sql, parameters),
             )
             .await;
             transaction.connection = Some(Connection::Postgres(connection));

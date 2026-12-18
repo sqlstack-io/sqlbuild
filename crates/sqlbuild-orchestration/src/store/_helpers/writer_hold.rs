@@ -8,9 +8,7 @@ use sqlx_core::executor::Executor;
 use crate::store::_helpers::database::{postgres_query, prefixed, sqlite_query};
 use crate::store::_helpers::postgres_pool::{answer_deadline, within};
 use crate::store::_helpers::writer_gate::postgres_writer_turn;
-use crate::store::constants::{
-    LONG_WRITER_HOLD, RECORD_HOLD_SQL, WRITER_LOCK_KEYS, WRITER_SAVEPOINT,
-};
+use crate::store::constants::{LONG_WRITER_HOLD, RECORD_HOLD_SQL, WRITER_SAVEPOINT};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::main::refresh_clock::refresh_clock;
@@ -64,7 +62,7 @@ pub(crate) fn record_abandoned_sqlite(connection: &rusqlite::Connection, hold: O
     let Some(hold) = long_hold(hold) else {
         return;
     };
-    drop(rollback_and_record_sqlite(connection, abandoned_at(hold)));
+    drop(rollback_and_record_sqlite(connection, hold));
 }
 
 /// A PostgreSQL writer dropped uncommitted after a long `hold` undoes its work and records the hold in a task that still holds the transaction's lock and this process's writer `turn`.
@@ -115,10 +113,17 @@ fn abandoned_at(hold: WriterHold) -> DateTime<Utc> {
 
 fn rollback_and_record_sqlite(
     connection: &rusqlite::Connection,
-    ended_at: DateTime<Utc>,
+    hold: WriterHold,
 ) -> Result<(), ControlError> {
-    connection.execute_batch(&prefixed(&format!("ROLLBACK TO {WRITER_SAVEPOINT}")))?;
-    sqlite_query(connection, RECORD_HOLD_SQL, &[Parameter::Time(ended_at)])?;
+    connection.execute_batch(&prefixed(
+        &format!("ROLLBACK TO {WRITER_SAVEPOINT}"),
+        hold.prefix,
+    ))?;
+    sqlite_query(
+        connection,
+        &prefixed(RECORD_HOLD_SQL, hold.prefix),
+        &[Parameter::Time(abandoned_at(hold))],
+    )?;
     connection.execute_batch("COMMIT")?;
     Ok(())
 }
@@ -128,14 +133,15 @@ async fn rollback_and_record_postgres(
     mut transaction: sqlx_core::transaction::Transaction<'static, sqlx_postgres::Postgres>,
     hold: WriterHold,
 ) -> Result<(), ControlError> {
-    sqlx_core::query::query(&prefixed(&format!(
-        "ROLLBACK TO SAVEPOINT {WRITER_SAVEPOINT}"
-    )))
+    sqlx_core::query::query(&prefixed(
+        &format!("ROLLBACK TO SAVEPOINT {WRITER_SAVEPOINT}"),
+        hold.prefix,
+    ))
     .execute(&mut *transaction)
     .await?;
     postgres_query(
         &mut transaction,
-        RECORD_HOLD_SQL,
+        &prefixed(RECORD_HOLD_SQL, hold.prefix),
         vec![Parameter::Time(abandoned_at(hold))],
     )
     .await?;
@@ -162,7 +168,7 @@ pub(crate) async fn postgres_session(
 
 /// A transaction from `pool` set up for `mode`, holding the writer lock unless it only reads.
 async fn open_transaction(
-    pool: &sqlx_postgres::PgPool,
+    pool: &PostgresStore,
     mode: TransactionMode,
 ) -> Result<sqlx_core::transaction::Transaction<'static, sqlx_postgres::Postgres>, ControlError> {
     let mut transaction = pool.begin().await?;
@@ -171,7 +177,7 @@ async fn open_transaction(
             .execute(&mut *transaction)
             .await?;
     } else {
-        let (class, object) = WRITER_LOCK_KEYS;
+        let (class, object) = pool.host.writer_lock;
         let savepoint: String = match mode {
             TransactionMode::Migrate => String::new(),
             _ => format!("; SAVEPOINT {WRITER_SAVEPOINT}"),
@@ -180,7 +186,7 @@ async fn open_transaction(
             format!("SELECT pg_advisory_xact_lock({class}, {object}){savepoint}");
         Executor::execute(
             &mut *transaction,
-            sqlx_core::raw_sql::raw_sql(&prefixed(&statement)),
+            sqlx_core::raw_sql::raw_sql(&prefixed(&statement, pool.host.prefix)),
         )
         .await?;
     }
@@ -195,6 +201,7 @@ pub(crate) fn holding(mut transaction: ControlTransaction, taken: Instant) -> Co
     let hold = WriterHold {
         now: transaction.now,
         taken,
+        prefix: transaction.store.host().prefix,
     };
     let holds: bool = matches!(
         transaction.mode,

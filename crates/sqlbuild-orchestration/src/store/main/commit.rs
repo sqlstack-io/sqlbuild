@@ -40,6 +40,7 @@ pub(crate) async fn commit(mut transaction: ControlTransaction) -> Result<(), Co
                     deadline,
                     sqlx_core::query::query(&prefixed(
                         "SELECT pg_notify('{prefix}changes_' || md5(current_schema()), $1)",
+                        store.host().prefix,
                     ))
                     .bind(payload)
                     .execute(&mut **session.transaction()?),

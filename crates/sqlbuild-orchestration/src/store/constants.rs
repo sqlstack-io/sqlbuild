@@ -24,8 +24,6 @@ pub(crate) const LONG_TRANSACTION_TIMEOUT: std::time::Duration =
     std::time::Duration::from_secs(1800);
 /// What sqlx 0.8 reports when a connection closes before the server answers its SSL request, as a proxy in front of a database that is down or restarting closes it: it reads no byte and reports its empty buffer as the answer, followed by where in sqlx it did.
 pub(crate) const CLOSED_BEFORE_SSL_ANSWER: &str = "unexpected response from SSLRequest: 0x00";
-/// The PostgreSQL advisory lock every writing transaction takes, as its two keys.
-pub(crate) const WRITER_LOCK_KEYS: (i32, i32) = (1936810572, 1);
 /// The savepoint a writer sets right after taking the writer lock, so abandoning a long hold can undo its work and still record the hold before letting go.
 pub(crate) const WRITER_SAVEPOINT: &str = "{prefix}writer";
 /// Records when the last writer hold longer than a location's progress ping interval ended.
@@ -49,9 +47,6 @@ pub(crate) const WAL_SWITCH_PAUSE: std::time::Duration = std::time::Duration::fr
 
 /// A SQLite WAL past this size is reset right after the commit that grew it.
 pub(crate) const LARGE_WAL_BYTES: u64 = 64 * 1024 * 1024;
-
-/// What every control-store table and index name starts with, in place of `{prefix}` in the schema template and migrations.
-pub(crate) const TABLE_PREFIX: &str = "sqb_";
 
 /// Why a run whose pinned snapshot no longer decodes fails on its own.
 pub(crate) const UNREADABLE_SNAPSHOT: &str = "this run's snapshot was published by an earlier SQLBuild release and can't be read; rerun it after its location publishes again";

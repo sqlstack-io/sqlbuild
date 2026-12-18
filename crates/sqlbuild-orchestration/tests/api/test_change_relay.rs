@@ -1,5 +1,6 @@
 //! The change relay keeps relaying through a LISTEN session that went silent and through notifications this server can't read.
 
+use crate::changes::constants::SQLBUILD_STORE_HOST;
 use std::time::Duration;
 
 use futures_util::StreamExt;
@@ -41,7 +42,7 @@ fn given_a_silent_listen_session_or_an_unreadable_notification_when_relaying_the
                 .expect("isolated store");
             migrate_store(&fixture.store).await.expect("migrate");
             let proxy = silencing_proxy(&fixture.store).await;
-            let listener = listen_changes(&proxy.pool)
+            let listener = listen_changes((&proxy.pool, SQLBUILD_STORE_HOST.prefix))
                 .await
                 .expect("listen through the proxy");
             let (sender, mut observed) = broadcast::channel(64);

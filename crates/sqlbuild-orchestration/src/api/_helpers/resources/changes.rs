@@ -294,7 +294,7 @@ pub(crate) async fn relay(
                     Duration::from_secs(1u64 << failures.min(5)).min(CHANGE_RELISTEN_LONGEST),
                 )
                 .await;
-                match listen_changes(&pool).await {
+                match listen_changes((&pool, pool.host.prefix)).await {
                     Ok(active) => {
                         let _ = sender.send(ChangeMessage::Resync);
                         active

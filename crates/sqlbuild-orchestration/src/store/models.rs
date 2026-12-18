@@ -121,9 +121,13 @@ pub struct PostgresStore {
     pub(crate) host: StoreHost,
 }
 
-/// What the host that opened a store installs on it: the resolution of each transaction's changes at commit, and the log line for a long writer hold.
+/// What the host that opened a store installs on it: its table prefix and writer lock, the resolution of each transaction's changes at commit, and the log line for a long writer hold.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct StoreHost {
+    /// What every table and index name starts with, in place of `{prefix}` in the host's statements.
+    pub(crate) prefix: &'static str,
+    /// The PostgreSQL advisory lock every writing transaction takes, as its two keys.
+    pub(crate) writer_lock: (i32, i32),
     pub(crate) resolve: ResolveChanges,
     pub(crate) log_long_hold: LogLongHold,
 }
@@ -323,6 +327,8 @@ pub(crate) enum Connection {
 pub(crate) struct WriterHold {
     pub(crate) now: DateTime<Utc>,
     pub(crate) taken: std::time::Instant,
+    /// The store's table prefix, for recording the hold once the transaction is abandoned.
+    pub(crate) prefix: &'static str,
 }
 
 /// A SQLite transaction's connection and, for a writer, its turn on this process's gate; dropped uncommitted after a long hold, it records the hold's end before the turn ends.

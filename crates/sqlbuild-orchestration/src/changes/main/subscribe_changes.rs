@@ -26,7 +26,7 @@ pub(crate) async fn subscribe_changes(
             ))
         }
         ControlStore::Postgres(pool) => {
-            let listener = listen_changes(pool).await?;
+            let listener = listen_changes((pool, pool.host.prefix)).await?;
             let (sender, _) = broadcast::channel(256);
             Ok((sender, Some(listener)))
         }
