@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { createCopyState } from '$lib/browser/copy-state.svelte';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
@@ -25,7 +26,8 @@
 		versions = [],
 		upstreamNote,
 		onRef,
-		onClose
+		onClose,
+		actions
 	}: {
 		name: string;
 		raw: string;
@@ -36,6 +38,8 @@
 		upstreamNote?: string;
 		onRef?: (model: string) => void;
 		onClose?: () => void;
+		/** More buttons in the header, after the view switch. */
+		actions?: Snippet;
 	} = $props();
 
 	let outlinePane = $state<HTMLElement>();
@@ -138,6 +142,7 @@
 		<div class="view ml-auto">
 			<SegmentedFilter label="View" bind:value={mode} options={[{ value: 'raw' as Mode, label: 'Raw' }, { value: 'compiled' as Mode, label: 'Compiled' }, { value: 'diff' as Mode, label: 'Side by side' }, ...(versions.length ? [{ value: 'drift' as Mode, label: 'Drift' }] : [])]} />
 		</div>
+		{@render actions?.()}
 		<Button variant="ghost" size="icon-bar" aria-pressed={wrap} onclick={() => (wrap = !wrap)} title="Wrap long lines" aria-label="Wrap long lines"><WrapTextIcon /></Button>
 		<Button variant="ghost" size="icon-bar" onclick={copy} title="Copy SQL" aria-label="Copy SQL">
 			{#if copied}<CheckIcon />{:else}<CopyIcon />{/if}

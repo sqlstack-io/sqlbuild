@@ -18,6 +18,7 @@ import type {
 	CheckEvidence,
 	CheckSql,
 	ColumnLineage,
+	PreviewResult,
 	Job,
 	JobDetail,
 	JobLaunchOptions,
@@ -113,6 +114,8 @@ export interface ApiClient extends PlatformApi {
 	getCatalogNode(scope: Scope, key: string, listing?: CatalogNode[], checks?: Check[]): Promise<CatalogNodeDetail | null>;
 	/** The snapshot's column lineage around one node; `listing` as for `getCatalogNode`. */
 	getColumnLineage(scope: Scope, key: string, listing?: CatalogNode[]): Promise<ColumnLineage | null>;
+	/** A model's first `limit` rows on the scope's target, read by its location with `sqb preview`. `data.preview` */
+	previewModel(scope: Scope, model: string, limit: number): Promise<PreviewResult>;
 	/**
 	 * Every audit and check with its latest result; a repeat the server answers with 304 returns the held list.
 	 * A read already in flight is joined only if it began after `notBefore` (`performance.now()`), such as a change signal.

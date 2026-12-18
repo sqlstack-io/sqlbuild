@@ -13,13 +13,19 @@
 		icon?: Snippet;
 		/** A narrower dialog for a short question, with a divider above its buttons. */
 		compact?: boolean;
+		/** A wide dialog for a table, its body scrolling within the window's height. */
+		wide?: boolean;
+		/** A large dialog of one fixed size, whatever it holds, so its edges stay put as its content changes. */
+		fill?: boolean;
+		/** The whole window. */
+		screen?: boolean;
 		/** Called when it closes by Escape, the close button or a click outside. */
 		onclose: () => void;
 		children: Snippet;
 		footer?: Snippet;
 		testid?: string;
 	};
-	let { open, title, description, icon, compact = false, onclose, children, footer, testid }: Props = $props();
+	let { open, title, description, icon, compact = false, wide = false, fill = false, screen = false, onclose, children, footer, testid }: Props = $props();
 </script>
 
 <Dialog.Root {open} onOpenChange={(next) => !next && onclose()}>
@@ -28,7 +34,7 @@
 		<Dialog.Content
 			class={[
 				"data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 bg-popover text-popover-foreground ring-foreground/10 fixed top-1/2 left-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 flex-col gap-4 p-5 shadow-lg ring-1 duration-100 outline-none",
-				compact ? "w-[min(396px,calc(100vw-32px))] rounded-lg" : "w-[min(460px,calc(100vw-32px))] rounded-md"
+				compact ? "w-[min(396px,calc(100vw-32px))] rounded-lg" : screen ? "h-dvh w-screen" : fill ? "h-[min(820px,85dvh)] w-[min(1200px,90vw)] rounded-md" : wide ? "max-h-[calc(100dvh-48px)] w-[min(980px,calc(100vw-32px))] rounded-md" : "w-[min(460px,calc(100vw-32px))] rounded-md"
 			]}
 			data-testid={testid}
 		>

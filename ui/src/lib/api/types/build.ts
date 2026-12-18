@@ -458,3 +458,29 @@ export type Overview = {
 	 */
 	clearedAcknowledgements?: AttentionAcknowledgement[];
 };
+
+/** A preview column: its name and warehouse type, when the warehouse reports one. */
+export type PreviewColumn = { name: string; type: string | null };
+
+/** The first rows a model's query returns on a target, as `sqb preview` reads them. */
+export type PreviewRows = {
+	kind: 'rows';
+	model: string;
+	columns: PreviewColumn[];
+	rows: unknown[][];
+	/** The LIMIT the query ran with. */
+	limit: number;
+	/** Upstream models read from `from`, because this target hasn't built them. */
+	readFrom: { from: string; models: string[] } | null;
+	/** How long the query took, in seconds. */
+	seconds: number;
+};
+
+/**
+ * A model's preview: its rows; the upstream models neither this target nor `deferTo` has built, so it has none;
+ * or why the location couldn't read it, with sqb's error code when it gave one.
+ */
+export type PreviewResult =
+	| PreviewRows
+	| { kind: 'unbuilt'; model: string; models: string[]; deferTo: string | null }
+	| { kind: 'failed'; model: string; code: string | null; message: string; help: string | null };

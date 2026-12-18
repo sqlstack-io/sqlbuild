@@ -1,6 +1,6 @@
 import { shortName } from '$lib/build-area/labels';
 import type { components } from '$control/schema.d.ts';
-import type { Location, LocationHealth, PlatformEvent, Snapshot, WarehouseSync } from './types';
+import type { Location, LocationHealth, PlatformEvent, PreviewResult, Snapshot, WarehouseSync } from './types';
 import type { ConnectionDetails, ConnectionTest, EffectiveWarehouse, LocationDetail, LocationVerdictFact, MissingProviderSecrets, PoolCapWarning, LocationInstance, LocationSummary, WarehouseConnection, WarehouseTableSync } from './types/platform';
 import { groupedCount } from '$lib/format/plural';
 
@@ -103,6 +103,38 @@ export function manualConnectionTest(record: Wire['LocationWorkRecord'] | null):
 		trigger: 'manual',
 		by: null,
 		message: outcome.healthy ? 'Connected to the warehouse' : 'Could not connect to the warehouse; run sqb debug in the location to see why'
+	};
+}
+
+/** The `sqb preview --json` document a location stored for a preview request. */
+type PreviewDocument = {
+	model: string;
+	limit: number;
+	columns?: { name: string; type: string | null }[];
+	rows?: unknown[][];
+	read_from?: { target: string; models: string[] } | null;
+	seconds?: number;
+	unbuilt?: string[];
+	defer_to?: string | null;
+	error?: { code: string | null; message: string; help: string | null };
+};
+
+/** A finished preview, or null while the location is still reading it. */
+export function previewOf(record: Wire['LocationWorkRecord'] | null): PreviewResult | null {
+	const outcome = record?.result_json?.outcome;
+	if (!record?.completed_at || !outcome) return null;
+	if (outcome.kind !== 'preview') throw new Error('A newer request replaced this preview; run it again');
+	const doc = outcome.document as unknown as PreviewDocument;
+	if (doc.error) return { kind: 'failed', model: doc.model, code: doc.error.code, message: doc.error.message, help: doc.error.help };
+	if (doc.unbuilt) return { kind: 'unbuilt', model: doc.model, models: doc.unbuilt, deferTo: doc.defer_to ?? null };
+	return {
+		kind: 'rows',
+		model: doc.model,
+		columns: doc.columns ?? [],
+		rows: doc.rows ?? [],
+		limit: doc.limit,
+		readFrom: doc.read_from ? { from: doc.read_from.target, models: doc.read_from.models } : null,
+		seconds: doc.seconds ?? 0
 	};
 }
 

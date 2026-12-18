@@ -12,7 +12,7 @@ import { LIVE_OUTPUT_ROWS, SEARCH_PARTS, followedOutput, outputLive, pageQuery, 
 import { findNode, nodeDetailOf, toCatalogNodes, nodeJobsOf, toMicrobatchCoverage, toNodeRuns, toColumnLineage, toNodeStates, toNodeStatusDelta } from './http-catalog';
 import { auditMatches, toAuditEntry } from './http-audit';
 import { toSnapshotChanges } from './http-changes';
-import { manualConnectionTest, missingSecretsEventOf, snapshotOf, toEffectiveWarehouse, toLocationDetail, toLocationSummary, toWarehouseConnection, warehouseSyncOf } from './http-locations';
+import { manualConnectionTest, missingSecretsEventOf, previewOf, snapshotOf, toEffectiveWarehouse, toLocationDetail, toLocationSummary, toWarehouseConnection, warehouseSyncOf } from './http-locations';
 import { toAccount, toRoleAssignments, toServerSettings } from './http-people';
 import { toIssuedKey, toServiceAccount } from './http-service-accounts';
 import { toMaintenanceHistory } from './http-maintenance';
@@ -31,17 +31,19 @@ import { channelMatches } from './signals';
 import { throttled, type Throttled } from '$lib/state/throttle';
 import type { AuthMode, Bootstrap, BuiltInRole, Capability, DiscoveredSet, Location, MemberRetryScope, NavCounts, PlatformEvent, RepublishResult, Scope, Snapshot, WarehouseSync } from './types';
 import type { Account, AuditEntry, AuditQuery, ConnectionTest, EffectiveWarehouse, IssuedToken, KeyRotation, LocationDetail, NewPasswordAccount, NewServiceAccount, ServiceAccount, ServerSettings, WarehouseConnection, LocationSummary, PlatformEventQuery, PlatformEventRecord, PlatformHealth, ServerHealth, HealthComponentDetails, MaintenanceHistory, ProviderConnection, RoleAssignment, RoleAssignmentRequest, RoleDefinition, RoleDetail } from './types/platform';
-import type { Acknowledgement, CatalogNode, CatalogNodeDetail, Check, CheckDetail, CheckEvidence, CheckSql, NodeStates, NodeStatusDelta, Overview, Publication, SnapshotChange, ColumnLineage, AttentionAcknowledgement, ConditionShape, AutomaticWithdrawal } from './types/build';
+import type { Acknowledgement, CatalogNode, CatalogNodeDetail, Check, CheckDetail, CheckEvidence, CheckSql, NodeStates, NodeStatusDelta, Overview, Publication, SnapshotChange, ColumnLineage, AttentionAcknowledgement, ConditionShape, AutomaticWithdrawal, PreviewResult } from './types/build';
 import type { GroupRootFailure, NodeOutputIndex, NodeOutputMatches, NodeOutputPage, NodeOutputSearch, RunNode, RunEdge, AdhocRunCheck, AdhocRunRequest, BulkRunResult, SelectionEvaluation, SelectionRequest, SelectionVariables, SelectionVocabulary, PlanDiff, PlanPage, PlanPageSection, PlanJob, PlanOptions, PlanResult, QueueEntry, Timeline, Job, JobDetail, JobLaunchOptions, SnapshotNode, Run, RunDetail, RunListQuery, RunRowPage, RunRowQuery, RunTabCounts, Trigger, TriggerDetail, TriggerState, SensorResume, RunFollowFrom, RunFollowRead, RunNodeErrorRead, RunOutputLine, RunStatementPage, IgnoredAuditFailure, RunCostRow, LostRunBlock, LostRunBlocks, CostSummary, CostSelection, CostSelectionQuery, CostSeriesGroup, NodeBuildCost, StatementSql } from './types/operate';
 import { newRequestId } from '$lib/browser/request-id';
 
 type Wire = components['schemas'];
 
-/** How often a connection test asks for the location's answer, and the longest it waits. */
+/** How often a connection test or preview asks for the location's answer, and the longest a connection test waits. */
 const CONNECTION_TEST_POLL_MS = 1000;
 /** How long one republish poll holds open; the server ends the wait once the request expires. */
 const REPUBLISH_WAIT_SECONDS = 20;
 const CONNECTION_TEST_WAIT_MS = 60_000;
+/** The longest a preview is waited for; the server's expiry of the request ends it sooner. */
+const PREVIEW_WAIT_MS = 300_000;
 
 /** How often the plan page asks for the location's plan; the server expires a plan after ten minutes. */
 const PLAN_POLL_MS = 750;
@@ -968,6 +970,31 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 				if (data) expiresAt = Math.min(expiresAt, Date.parse(data.expires_at));
 			}
 			throw new ApiError('The location did not answer the connection test in time; check that it is running', 504);
+		},
+		/** Asks the location to preview the model, then waits for its rows until the request expires. */
+		async previewModel(scope: Scope, model: string, limit: number): Promise<PreviewResult> {
+			const { locationId, target } = parseLocationKey(scope.locationId);
+			const path = { location_id: locationId, target };
+			const requestId = newRequestId();
+			const asked = await http.POST('/api/control/locations/{location_id}/targets/{target}/previews', {
+				body: { request_id: requestId, model, limit },
+				params: { path, header: { 'x-sqb-csrf': csrfToken(document.cookie) } }
+			});
+			if (asked.response.status === 401) onUnauthorized();
+			if (!asked.response.ok) throw new ApiError(errorText(asked.error, asked.response), asked.response.status);
+			let expiresAt = Date.now() + PREVIEW_WAIT_MS;
+			while (Date.now() < expiresAt) {
+				await new Promise((resolve) => setTimeout(resolve, CONNECTION_TEST_POLL_MS));
+				const { data, error, response } = await http.GET('/api/control/locations/{location_id}/targets/{target}/previews/{request_id}', {
+					params: { path: { ...path, request_id: requestId } }
+				});
+				if (response.status === 401) onUnauthorized();
+				if (!response.ok) throw new ApiError(errorText(error, response), response.status);
+				const finished = previewOf(data ?? null);
+				if (finished) return finished;
+				if (data) expiresAt = Math.min(expiresAt, Date.parse(data.expires_at));
+			}
+			throw new ApiError('The location did not finish the preview in time; check that it is running', 504);
 		},
 		async listProviders(scope: Scope): Promise<ProviderConnection[]> {
 			const { locationId, target } = parseLocationKey(scope.locationId);
