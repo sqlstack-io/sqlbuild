@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use sqlbuild_core::graph_walk::main::directed_path_nodes::directed_path_nodes;
+use dagnet_discovery::graph::main::directed_path_nodes::directed_path_nodes;
 
 use crate::lineage_command::_helpers::graph::{EdgeMap, edge_map};
 use crate::lineage_command::models::{LineageIndex, LineageKey};

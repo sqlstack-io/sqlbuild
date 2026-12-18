@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::convert::Infallible;
 use std::path::{Path, PathBuf};
 
-use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
+use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
 
 use crate::cpython_tree::main::parse_cpython_module::parse_cpython_module;
 use crate::cpython_tree::main::walk_breadth_first::walk_breadth_first;

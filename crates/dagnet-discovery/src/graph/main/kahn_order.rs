@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::hash::Hash;
 
-use crate::graph_walk::types::ReadyQueue;
+use crate::graph::types::ReadyQueue;
 
 /// Take ready nodes from `ready`, seeded with the zero-count `nodes` in order; each successor edge lowers a count once, and nodes left uncounted are never taken.
 pub fn kahn_order<K, Q, I, N>(

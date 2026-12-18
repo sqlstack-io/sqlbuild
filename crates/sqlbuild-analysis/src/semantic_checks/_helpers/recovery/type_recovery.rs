@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::convert::Infallible;
 
-use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
+use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
 
 use crate::semantic_checks::_helpers::recovery::bindings::{BindingOwner, binding_positions};
 use crate::semantic_checks::_helpers::recovery::poison::Poison;

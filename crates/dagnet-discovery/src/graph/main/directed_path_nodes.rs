@@ -1,7 +1,7 @@
 //! `directed_path_nodes`: the nodes on directed paths from one node to another.
 
-use crate::graph_walk::main::breadth_first_reach::breadth_first_reach;
-use crate::graph_walk::types::NodeSet;
+use crate::graph::main::breadth_first_reach::breadth_first_reach;
+use crate::graph::types::NodeSet;
 
 /// Record in `path` every node on a downstream path from `start` to `end`, both included; false when `end` is not downstream of `start`.
 pub fn directed_path_nodes<K, S, I, J, D, U>(
