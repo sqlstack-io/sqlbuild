@@ -230,9 +230,7 @@ impl WriterHolder {
         };
         let statements = self.statements.load(std::sync::atomic::Ordering::Relaxed);
         if Self::over_budget(locked.elapsed(), statements)
-            && ((cfg!(test)
-                && self.operation_name() == crate::store::constants::MEMBER_RETRY_OPERATION)
-                || std::env::var("SQLBUILD_WRITER_CUTOFF").as_deref() == Ok("1"))
+            && (cfg!(test) || std::env::var("SQLBUILD_WRITER_CUTOFF").as_deref() == Ok("1"))
         {
             return Err(ControlError::Invalid(format!(
                 "writer budget exceeded while performing {}",
