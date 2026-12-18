@@ -222,7 +222,7 @@ test('a sensor watching many checks counts them in one line, lists them on its p
 	await page.screenshot({ path: test.info().outputPath('wide-sensor-list.png') });
 
 	await row.getByRole('link', { name: 'all_checks_sensor' }).click();
-	await expect(page.getByText('Posts every failed or warned check to the team')).toBeVisible({ timeout: 30_000 });
+	await expect(page.getByText('Posts every failed or warned check to the team', { exact: true })).toBeVisible({ timeout: 30_000 });
 	const all = page.locator('details', { has: page.getByText(`All ${count} checks`) });
 	// Collapsed until asked for.
 	await expect(all.locator('li')).toHaveCount(count);
