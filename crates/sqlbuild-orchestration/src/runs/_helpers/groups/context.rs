@@ -157,18 +157,30 @@ pub(crate) async fn member_page(
     (parent_id, after): (Uuid, Option<Uuid>),
     cancelling: bool,
 ) -> Result<(ControlTransaction, Vec<Row>, Option<Uuid>), ControlError> {
-    let status = if cancelling {
-        "r.status IN ('queued','launched','running','unresponsive')"
+    // Signal workers first so they stop while the queue drains. Each request removes its
+    // member from the next cancellation page, so no run-ID cursor can skip a queued member.
+    let (columns, status, order, cursor) = if cancelling {
+        (
+            "r.run_id".to_owned(),
+            "r.status IN ('queued','launched','running','unresponsive')",
+            "r.worker_instance IS NULL, r.run_id",
+            None,
+        )
     } else {
-        "r.status='queued'"
+        (
+            format!("r.run_id, r.job_key, {RUN_COLUMNS}"),
+            "r.status='queued'",
+            "r.run_id",
+            after,
+        )
     };
     let (transaction, mut rows) = query(transaction,
-        &format!("SELECT r.run_id, r.job_key, {RUN_COLUMNS} FROM sqb_runs r \
+        &format!("SELECT {columns} FROM sqb_runs r \
          WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} AND {status} AND r.cancel_requested_at IS NULL \
-         AND ($2 IS NULL OR r.run_id>$2) ORDER BY r.run_id LIMIT $3"),
+         AND ($2 IS NULL OR r.run_id>$2) ORDER BY {order} LIMIT $3"),
         vec![
             Parameter::Id(parent_id),
-            Parameter::OptionalId(after),
+            Parameter::OptionalId(cursor),
             Parameter::Integer(MEMBER_CHANGES_PER_TURN as i64 + 1),
         ]).await?;
     if rows.len() <= MEMBER_CHANGES_PER_TURN {
