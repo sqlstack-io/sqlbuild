@@ -26,10 +26,7 @@ def open_load_session(
     base_connection: Any,
     table: str | None = None,
 ) -> LoadSession:
-    """An autocommit session of its own whose refusals name `table`; on DuckDB, a cursor.
-
-    On ClickHouse the session runs with SQLLoad's settings over the connection's own.
-    """
+    """An autocommit session of its own whose refusals name `table`; on DuckDB, a cursor."""
     if adapter.adapter_name in DUCKDB_BACKED_ADAPTERS:
         raw_base: Any = getattr(base_connection, "raw_connection", base_connection)
         connection: Any = ObservedConnection(
