@@ -24,7 +24,6 @@ from sqlbuild.executor.build.constants import BUILD_WORKER_FAILED_CODE
 from sqlbuild.executor.build.models import (
     BuildCallbacks,
     BuildRuntimeParams,
-    FinishedTable,
     NodeCompletion,
 )
 from sqlbuild.executor.load.main._loader_bookkeeping import loader_bookkeeping
@@ -124,7 +123,7 @@ def table_sources(
 def table_reporter(
     *, load: str, source_map: Mapping[str, SourceEntry], completions: queue.Queue[NodeCompletion]
 ) -> TableHeard:
-    """Queue each table `load` finishes for the sources reading it, from SQLLoad's thread."""
+    """Queue the sources of each table `load` loads, from SQLLoad's thread; failed ones wait."""
 
     sources: dict[str, tuple[CompiledObjectKey, ...]] = table_sources(
         load=load, source_map=source_map
@@ -132,24 +131,24 @@ def table_reporter(
 
     def finished(*, table: str, rows: int | None, error: str | None, required: list[str]) -> None:
         del table, rows
+        if error is not None:
+            return
         for source in chain.from_iterable(sources.get(name, ()) for name in required):
-            completions.put(NodeCompletion(key=source, table=FinishedTable(error=error)))
+            completions.put(NodeCompletion(key=source, loaded_table=True))
 
     return finished
 
 
-def finished_tables(
-    completions: queue.Queue[NodeCompletion],
-) -> Iterator[tuple[CompiledObjectKey, str | None]]:
-    """Each source whose table a load finished in a serial build, with the table's error."""
+def finished_tables(completions: queue.Queue[NodeCompletion]) -> Iterator[CompiledObjectKey]:
+    """Each source whose table a load loaded in a serial build."""
 
     while True:
         try:
             completion: NodeCompletion = completions.get_nowait()
         except queue.Empty:
             return
-        if completion.table is not None:
-            yield completion.key, completion.table.error
+        if completion.loaded_table:
+            yield completion.key
 
 
 def record_build_load_result(

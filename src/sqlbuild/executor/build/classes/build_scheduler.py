@@ -520,8 +520,8 @@ class BuildScheduler:
                     result: ScheduledResult = self._execute_node(key=key, connection=connection)
                 connection = self._connection_recovery.usable(connection)
                 with self._scheduler_step(step=f"recording {_node_label(key)}'s result"):
-                    for table, error in finished_tables(self._completion_queue):
-                        self._finish_table(key=table, error=error)
+                    for source in finished_tables(self._completion_queue):
+                        self._finish_table(source)
                     self._handle_completion(key=key, result=result)
         finally:
             self._connection_pool.put(connection)
@@ -585,9 +585,9 @@ class BuildScheduler:
                 )
             except queue.Empty:
                 continue
-            if completion.table is not None:
+            if completion.loaded_table:
                 with self._scheduler_step(step=f"recording {_node_label(completion.key)}'s table"):
-                    self._finish_table(key=completion.key, error=completion.table.error)
+                    self._finish_table(completion.key)
                 continue
             self._finish_in_flight(completion.key)
             if completion.error is not None:
@@ -1855,19 +1855,13 @@ class BuildScheduler:
         self._seed_audit_results[key] = results
         return results
 
-    def _finish_table(self, *, key: CompiledObjectKey, error: str | None) -> None:
-        """End source `key` as its table did, so a later failure of its load can't hold it."""
+    def _finish_table(self, key: CompiledObjectKey) -> None:
+        """End source `key` as loaded, so its readers start and its load's failure can't hold it."""
 
         if key not in self._selected_execution_keys or key in self._completed_keys:
             return
-        outcome: NodeOutcome = NodeOutcome.SUCCEEDED if error is None else NodeOutcome.FAILED
-        newly_held: tuple[CompiledObjectKey, ...] = self._verdicts.record(key, outcome)
-        if outcome == NodeOutcome.FAILED:
-            self._mark_unbuilt(key=key)
-            self._stop |= self._fail_fast
-            self._failure_stopped |= self._fail_fast
+        _ = self._verdicts.record(key, NodeOutcome.SUCCEEDED)
         self._mark_complete(key)
-        self._release_claims(newly_held)
 
     def _mark_complete(self, key: CompiledObjectKey) -> None:
         """Mark a key complete and enqueue any downstream that become ready."""

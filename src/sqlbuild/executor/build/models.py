@@ -245,20 +245,13 @@ class BuildIndexes:
 
 
 @dataclass(frozen=True)
-class FinishedTable:
-    """A table a running load finished, for a source it fills: its error when the table failed."""
-
-    error: str | None = None
-
-
-@dataclass(frozen=True)
 class NodeCompletion:
-    """A node's result or escaped error from a worker, or with `table` a table its load finished."""
+    """A node's result or escaped error from a worker, or with `loaded_table` a loaded source."""
 
     key: CompiledObjectKey
     result: ScheduledResult | None = None
     error: BaseException | None = None
-    table: FinishedTable | None = None
+    loaded_table: bool = False
 
 
 @dataclass(frozen=True)

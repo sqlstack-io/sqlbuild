@@ -99,7 +99,7 @@ def test_given_a_postgres_load_with_a_pattern_when_building_then_its_tables_feed
             expected_models=("order_names",),
         ),
         PostgresTableFailureTestCase(
-            description="--fail-fast stops at the failing table, before any reader",
+            description="--fail-fast stops once the load ends failed, before any reader",
             args=("--fail-fast",),
             expected_models=(),
         ),
@@ -110,6 +110,7 @@ def test_given_a_postgres_table_failing_while_its_load_runs_when_building_then_o
     test_case: PostgresTableFailureTestCase,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
     adapter: PostgresAdapter,
     connection: Any,
     postgres_schema: str,
@@ -136,6 +137,7 @@ def test_given_a_postgres_table_failing_while_its_load_runs_when_building_then_o
         ["--project-dir", str(project_dir), "--no-color", "build", *test_case.args]
     )
 
+    output: str = capsys.readouterr().out
     warehouse: duckdb.DuckDBPyConnection = duckdb.connect(str(project_dir / "shop.duckdb"))
     try:
         models: list[tuple[Any, ...]] = warehouse.sql(
@@ -151,3 +153,5 @@ def test_given_a_postgres_table_failing_while_its_load_runs_when_building_then_o
     assert exit_code == 1, test_case.description
     assert tuple(name for (name,) in models) == test_case.expected_models, test_case.description
     assert loads == [("shop", "failed")], test_case.description
+    # The failed table's reader names the load, which has a result, as what held it.
+    assert "upstream shop failed: customer_names" in output, output
