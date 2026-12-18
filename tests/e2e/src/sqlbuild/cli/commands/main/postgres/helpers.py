@@ -1078,10 +1078,11 @@ def build_loader_roles_project_files(
     roles: tuple[str, str],
     loader_connection: str,
     landing: Path,
+    loader_keys: str = "",
 ) -> dict[str, str]:
     """A Postgres project building into `schemas[0]` as `roles[1]` and loading into `schemas[1]`:
     a SQLLoad loader, a self-managed loader, a files load from `landing` and a model reading
-    the loaders."""
+    the loaders; the loader's connection also sets `loader_keys`."""
 
     loader, transformer = roles
 
@@ -1096,7 +1097,7 @@ def build_loader_roles_project_files(
             'name = "loader_roles"\nadapter = "postgres"\ndefault_target = "dev"\n'
             'extra_paths = ["landing"]\n\n'
             f"[connections.transformer]\n{connection(transformer)}\n"
-            f"[connections.loader]\n{connection(loader)}\n"
+            f"[connections.loader]\n{connection(loader)}{loader_keys}\n"
             f'[connections.landing]\nkind = "filesystem"\nroot = "{landing.as_posix()}"\n\n'
             f'[targets.dev]\nconnection = "transformer"\n{loader_connection}'
             f'schema = "{schemas[0]}"\nloader_schema = "{schemas[1]}"\n\n'

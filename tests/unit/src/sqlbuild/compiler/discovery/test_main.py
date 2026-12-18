@@ -868,6 +868,48 @@ def test_given_ambiguous_target_connection_when_discovering_then_config_error_is
             ),
         ),
         DiscoverProjectInputsErrorTestCase(
+            description="a misspelt key on a target's Postgres connection",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "demo"\nadapter = "postgres"\n\n'
+                    '[connections.pg]\nhost = "db"\ndbnmae = "shop"\n\n'
+                    '[targets.dev]\nconnection = "pg"\nschema = "dev"\n'
+                )
+            },
+            expected_error_fragment=(
+                "connections.pg: dbnmae isn't a postgres connection key; check its spelling"
+            ),
+        ),
+        DiscoverProjectInputsErrorTestCase(
+            description="a misspelt key on a target's loader connection",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "demo"\nadapter = "postgres"\n\n'
+                    '[connections.pg]\nhost = "db"\ndbname = "shop"\n\n'
+                    '[connections.loader]\nhost = "db"\ndbname = "shop"\nsslmdoe = "require"\n\n'
+                    '[targets.dev]\nconnection = "pg"\nloader_connection = "loader"\n'
+                    'schema = "dev"\n'
+                )
+            },
+            expected_error_fragment=(
+                "connections.loader: sslmdoe isn't a postgres connection key; check its spelling"
+            ),
+        ),
+        DiscoverProjectInputsErrorTestCase(
+            description="a key only SQLLoad's own projects use on a target's Postgres connection",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "demo"\nadapter = "postgres"\n\n'
+                    '[connections.pg]\nhost = "db"\nssh = { host = "bastion" }\n\n'
+                    '[targets.dev]\nconnection = "pg"\nschema = "dev"\n'
+                )
+            },
+            expected_error_fragment=(
+                "connections.pg: ssh is a postgres connection key only SQLLoad's own projects "
+                "can use yet"
+            ),
+        ),
+        DiscoverProjectInputsErrorTestCase(
             description="an http setting on the top-level connection",
             repo_files={
                 "sqlbuild_project.toml": (
@@ -1169,6 +1211,17 @@ def test_given_invalid_source_connection_when_discovering_then_sqlloads_message_
                 )
             },
             expected_target_connection="archive",
+        ),
+        ConnectionRolesTestCase(
+            description="a target's Postgres connection keeps a libpq key SQLLoad can't use yet",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "demo"\nadapter = "postgres"\n\n'
+                    '[connections.pg]\nhost = "db"\ndbname = "shop"\nkrbsrvname = "postgres"\n\n'
+                    '[targets.dev]\nconnection = "pg"\nschema = "dev"\n'
+                )
+            },
+            expected_target_connection="pg",
         ),
         ConnectionRolesTestCase(
             description="a connection Recall names is not a source connection",

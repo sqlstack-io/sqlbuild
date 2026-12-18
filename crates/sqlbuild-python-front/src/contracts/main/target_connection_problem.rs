@@ -1,4 +1,4 @@
-//! Whether each connection a target writes, loads or reads its catalog through can hold models, and takes its `load_method`.
+//! Whether each connection a target writes, loads or reads its catalog through can hold models, sets only keys SQLBuild reads, and takes its `load_method`.
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyString, PyStringMethods};
@@ -6,6 +6,7 @@ use sqlbuild_config::effective::constants::CONNECTION_KIND_KEY;
 use sqlbuild_config::effective::main::effective_connection::effective_connection;
 use sqlbuild_config::effective::main::warehouse_connection_problem::warehouse_connection_problem;
 use sqlbuild_config::effective::models::WarehouseConnection;
+use sqlbuild_load::connection_keys::main::connection_key_problem::connection_key_problem;
 use sqlbuild_load::session_options::main::load_method_problem::load_method_problem;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
@@ -52,7 +53,7 @@ pub fn target_connection_problem(
         if problem.is_some() {
             return Ok(problem);
         }
-        if let Some(problem) = load_method_problem(&adapter, &keys) {
+        if let Some(problem) = key_problem(&adapter, &keys) {
             return Ok(Some(match name {
                 Some(name) => format!("connections.{name}: {problem}"),
                 None => format!("the connection of target '{target}': {problem}"),
@@ -60,6 +61,11 @@ pub fn target_connection_problem(
         }
     }
     Ok(None)
+}
+
+/// Why an `adapter` connection setting `keys` can't take its `load_method`, else the first key SQLBuild can't read.
+fn key_problem(adapter: &str, keys: &[&str]) -> Option<String> {
+    load_method_problem(adapter, keys).or_else(|| connection_key_problem(adapter, keys))
 }
 
 /// The merged connection's `kind` as text, when it sets one, and every key it sets.
