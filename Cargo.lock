@@ -1453,6 +1453,9 @@ dependencies = [
  "dagnet-core",
  "junction",
  "rayon",
+ "ruff_python_ast",
+ "ruff_python_parser",
+ "ruff_text_size",
  "tempfile",
 ]
 
@@ -6782,7 +6785,6 @@ dependencies = [
  "sqlbuild-config",
  "sqlbuild-core",
  "sqlbuild-model-config",
- "sqlbuild-pysource",
  "sqlbuild-sqltext",
  "tempfile",
  "toml",

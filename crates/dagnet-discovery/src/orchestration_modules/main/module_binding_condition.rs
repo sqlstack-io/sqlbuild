@@ -7,14 +7,17 @@ use crate::cpython_tree::models::ParsedSource;
 use crate::orchestration_modules::_helpers::calls::imported_names;
 use crate::orchestration_modules::_helpers::conditions::condition_source;
 use crate::orchestration_modules::_helpers::declarations::module_scope;
-use crate::orchestration_modules::models::{ConditionSource, ModuleScope, SourcePosition};
+use crate::orchestration_modules::models::{
+    AuthoringModule, ConditionSource, ModuleScope, SourcePosition,
+};
 
-/// What `name`, as `contents` leaves it bound, selects; `None` for a condition that selects no nodes.
+/// What `name`, as `contents` leaves it bound, selects, reading conditions imported from `authoring`; `None` for a condition that selects no nodes.
 #[must_use]
 pub fn module_binding_condition(
     contents: &str,
     python_version: (u8, u8),
     name: &str,
+    authoring: &AuthoringModule,
 ) -> Option<ConditionSource> {
     let start = SourcePosition { line: 1, column: 1 };
     let Some(parsed): Option<ParsedSource> = parse_cpython_module(contents, python_version) else {
@@ -26,8 +29,8 @@ pub fn module_binding_condition(
             position: start,
         });
     };
-    let imports: Vec<(String, String, TextSize)> = imported_names(&parsed.module.body);
-    let scope: ModuleScope<'_> = module_scope(&parsed, contents, &imports);
+    let imports: Vec<(String, String, TextSize)> = imported_names(&parsed.module.body, authoring);
+    let scope: ModuleScope<'_> = module_scope(&parsed, contents, (&imports, authoring));
     let assigned = scope
         .assignments
         .get(name)

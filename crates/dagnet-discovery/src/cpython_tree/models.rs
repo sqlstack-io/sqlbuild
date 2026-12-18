@@ -9,7 +9,7 @@ use ruff_text_size::TextSize;
 
 /// One node of the tree CPython's `ast.parse` builds, borrowed from the ruff node it mirrors.
 #[derive(Clone, Debug)]
-pub(crate) enum CpythonNode<'a> {
+pub enum CpythonNode<'a> {
     Stmt(&'a Stmt),
     /// The `If` an `elif` clause becomes; the clauses after it form its `orelse`.
     Elif(&'a [ElifElseClause]),
@@ -33,7 +33,7 @@ pub(crate) enum CpythonNode<'a> {
 
 impl<'a> CpythonNode<'a> {
     /// The `ExprName` this node is, if it is a `Name`.
-    pub(crate) fn name(&self) -> Option<&'a ExprName> {
+    pub fn name(&self) -> Option<&'a ExprName> {
         match self {
             Self::Expr(Expr::Name(name)) => Some(name),
             _ => None,
@@ -41,7 +41,7 @@ impl<'a> CpythonNode<'a> {
     }
 
     /// Whether a depth-first walk of runtime nodes stops here: nested functions, lambdas, classes.
-    pub(crate) fn opens_scope(&self) -> bool {
+    pub fn opens_scope(&self) -> bool {
         matches!(
             self,
             Self::Stmt(Stmt::FunctionDef(_) | Stmt::ClassDef(_)) | Self::Expr(Expr::Lambda(_))
@@ -51,20 +51,20 @@ impl<'a> CpythonNode<'a> {
 
 /// A merged string constant and the offset CPython locates it at.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct TextConstant {
-    pub(crate) value: String,
-    pub(crate) start: TextSize,
+pub struct TextConstant {
+    pub value: String,
+    pub start: TextSize,
 }
 
 /// A module CPython accepts, parsed from its source with newlines translated as CPython does.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct ParsedSource {
-    pub(crate) module: ModModule,
-    pub(crate) lines: SourceLines,
+pub struct ParsedSource {
+    pub module: ModModule,
+    pub lines: SourceLines,
 }
 
 /// The byte offsets where the lines of one newline-translated source start.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SourceLines {
-    pub(crate) starts: Vec<usize>,
+pub struct SourceLines {
+    pub starts: Vec<usize>,
 }

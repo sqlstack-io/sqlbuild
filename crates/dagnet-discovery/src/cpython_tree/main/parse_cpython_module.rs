@@ -8,7 +8,7 @@ use crate::cpython_tree::constants::BYTE_ORDER_MARK;
 use crate::cpython_tree::models::ParsedSource;
 
 /// `source` parsed for the `(major, minor)` Python with CPython's newline translation, if valid.
-pub(crate) fn parse_cpython_module(source: &str, python_version: (u8, u8)) -> Option<ParsedSource> {
+pub fn parse_cpython_module(source: &str, python_version: (u8, u8)) -> Option<ParsedSource> {
     if source.starts_with(BYTE_ORDER_MARK) {
         return None;
     }

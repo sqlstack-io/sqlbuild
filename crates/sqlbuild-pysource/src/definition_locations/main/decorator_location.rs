@@ -3,12 +3,12 @@
 use ruff_python_ast::Stmt;
 use ruff_text_size::Ranged;
 
-use crate::cpython_tree::main::parse_cpython_module::parse_cpython_module;
-use crate::cpython_tree::main::source_position::source_position;
-use crate::cpython_tree::main::walk_breadth_first::walk_breadth_first;
-use crate::cpython_tree::models::{CpythonNode, ParsedSource};
 use crate::definition_locations::_helpers::decorators::decorator_name;
 use crate::definition_locations::constants::MISSING_DECORATOR_LOCATION;
+use dagnet_discovery::cpython_tree::main::parse_cpython_module::parse_cpython_module;
+use dagnet_discovery::cpython_tree::main::source_position::source_position;
+use dagnet_discovery::cpython_tree::main::walk_breadth_first::walk_breadth_first;
+use dagnet_discovery::cpython_tree::models::{CpythonNode, ParsedSource};
 
 /// The `lineno` and byte `col_offset` of the first `@decorator` in `ast.walk` order, else `(1, 1)`.
 #[must_use]

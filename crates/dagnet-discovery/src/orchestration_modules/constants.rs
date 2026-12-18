@@ -29,14 +29,3 @@ pub(crate) const RUN_REQUEST_CALL: &str = "RunRequest";
 pub(crate) const JOB_KEYWORD: &str = "job";
 /// The sensor keyword naming the targets it publishes for.
 pub(crate) const TARGETS_KEYWORD: &str = "targets";
-/// The public module the authoring API is imported from.
-pub(crate) const ORCHESTRATION_MODULE: &str = "sqlbuild.orchestration";
-/// Authoring names that TOML declarations replaced.
-pub(crate) const REMOVED_NAMES: [&str; 6] = [
-    "job",
-    "job_group",
-    "schedule",
-    "calendar_schedule",
-    "on_failure",
-    "resources",
-];

@@ -8,10 +8,10 @@ use ruff_text_size::{Ranged, TextSize};
 use crate::cpython_tree::main::source_position::source_position;
 use crate::cpython_tree::models::SourceLines;
 use crate::orchestration_modules::constants::{
-    CALENDAR_CALL, ORCHESTRATION_MODULE, PLATFORM_EVENT_CALL, RUN_EVENT_CALL, RUN_REQUEST_CALL,
+    CALENDAR_CALL, PLATFORM_EVENT_CALL, RUN_EVENT_CALL, RUN_REQUEST_CALL,
     SELECTING_CONDITION_CALLS, SENSOR_CALL,
 };
-use crate::orchestration_modules::models::{LiteralArgument, SourcePosition};
+use crate::orchestration_modules::models::{AuthoringModule, LiteralArgument, SourcePosition};
 
 /// The calls a module's `calendar`, `sensor`, condition and `RunRequest` names can make.
 const AUTHORING_CALLS: [&str; 9] = [
@@ -35,8 +35,11 @@ pub(crate) fn position(lines: &SourceLines, offset: TextSize) -> SourcePosition 
     }
 }
 
-/// Each local name a top-level `from sqlbuild.orchestration import ...` binds, with the name it imports and where.
-pub(crate) fn imported_names(body: &[Stmt]) -> Vec<(String, String, TextSize)> {
+/// Each local name a top-level `from <authoring module> import ...` binds, with the name it imports and where.
+pub(crate) fn imported_names(
+    body: &[Stmt],
+    authoring: &AuthoringModule,
+) -> Vec<(String, String, TextSize)> {
     let mut imported: Vec<(String, String, TextSize)> = Vec::new();
     for statement in body {
         let Stmt::ImportFrom(import) = statement else {
@@ -46,7 +49,7 @@ pub(crate) fn imported_names(body: &[Stmt]) -> Vec<(String, String, TextSize)> {
             || import
                 .module
                 .as_ref()
-                .is_none_or(|module| module.as_str() != ORCHESTRATION_MODULE)
+                .is_none_or(|module| module.as_str() != authoring.name)
         {
             continue;
         }
@@ -62,9 +65,9 @@ pub(crate) fn imported_names(body: &[Stmt]) -> Vec<(String, String, TextSize)> {
     imported
 }
 
-/// The dotted names a top-level `import sqlbuild.orchestration [as x]` or `from sqlbuild import orchestration [as x]` binds the module to.
-pub(crate) fn module_names(body: &[Stmt]) -> BTreeSet<String> {
-    let (package, module) = ORCHESTRATION_MODULE.rsplit_once('.').unwrap_or_default();
+/// The dotted names a top-level `import package.orchestration [as x]` or `from package import orchestration [as x]` binds the authoring module to.
+pub(crate) fn module_names(body: &[Stmt], authoring: &AuthoringModule) -> BTreeSet<String> {
+    let (package, module) = authoring.name.rsplit_once('.').unwrap_or_default();
     let mut names: BTreeSet<String> = BTreeSet::new();
     for statement in body {
         match statement {
@@ -72,7 +75,7 @@ pub(crate) fn module_names(body: &[Stmt]) -> BTreeSet<String> {
                 import
                     .names
                     .iter()
-                    .filter(|alias| alias.name.as_str() == ORCHESTRATION_MODULE)
+                    .filter(|alias| alias.name.as_str() == authoring.name)
                     .map(|alias| alias.asname.as_ref().unwrap_or(&alias.name).to_string()),
             ),
             Stmt::ImportFrom(import)

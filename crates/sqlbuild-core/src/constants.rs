@@ -1,3 +1,5 @@
+use dagnet_discovery::orchestration_modules::models::AuthoringModule;
+
 pub const SQL_WILDCARD: &str = "*";
 pub const TIMESTAMP_TYPE: &str = "TIMESTAMP";
 pub const OPEN_PAREN: &str = "(";
@@ -171,3 +173,16 @@ pub const SPINNER_FRAMES: [&str; 10] = [
     "\u{280b}", "\u{2819}", "\u{2839}", "\u{2838}", "\u{283c}", "\u{2834}", "\u{2826}", "\u{2827}",
     "\u{2807}", "\u{280f}",
 ];
+
+/// The module SQLBuild's orchestration authoring API is imported from, and the authoring names TOML declarations replaced.
+pub const ORCHESTRATION_AUTHORING: AuthoringModule = AuthoringModule {
+    name: "sqlbuild.orchestration",
+    removed_names: &[
+        "job",
+        "job_group",
+        "schedule",
+        "calendar_schedule",
+        "on_failure",
+        "resources",
+    ],
+};
