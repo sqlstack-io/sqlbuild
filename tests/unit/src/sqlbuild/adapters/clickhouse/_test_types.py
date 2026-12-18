@@ -86,6 +86,13 @@ class SessionSettingConflictTestCase:
 
 
 @dataclass(frozen=True)
+class ConnectionAddressTestCase:
+    description: str
+    config: dict[str, object]
+    expected_address: tuple[str, str, int, str, str | None, int]
+
+
+@dataclass(frozen=True)
 class AliasQualifiedColumnsTestCase:
     description: str
     actual: tuple[str, ...]

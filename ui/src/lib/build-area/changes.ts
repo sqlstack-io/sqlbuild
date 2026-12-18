@@ -4,12 +4,10 @@ import type { ChangeOp, NodeChange, SnapshotChange } from '$lib/api';
 import { groupedCount, nodeNoun, plural } from '$lib/format/plural';
 
 
-/** e.g. "3 nodes · 1 trigger · 1 role · dependencies". */
+/** e.g. "3 nodes · 1 role · environment". */
 export function summarizeChange(change: SnapshotChange): string {
 	const parts: string[] = [];
 	if (change.nodes.length) parts.push(plural(change.nodes.length, 'node'));
-	const orchestration = change.orchestration.length;
-	if (orchestration) parts.push(plural(orchestration, 'job or trigger', 'jobs and triggers'));
 	if (change.roles.length) parts.push(plural(change.roles.length, 'role'));
 	if (change.environment) parts.push('environment');
 	return parts.length ? parts.join(' · ') : 'No definition changes';

@@ -30,10 +30,9 @@ export function checkValue(evaluation: CheckEvaluation | null, mode: EvaluationM
 	return evaluation.violationCount === 0 ? '0 rows' : plural(evaluation.violationCount, 'row');
 }
 
-/** What kind of check it is, e.g. `audit · not_null`; just the definition where the kind is unknown. */
-export function kindLabel(check: Pick<Check, 'kind' | 'definition'>): string {
-	if (check.kind === null) return check.definition ?? 'check';
-	return check.kind === 'audit' ? `audit · ${check.definition ?? 'custom'}` : check.kind.replace('_', ' ');
+/** What kind of check it is: its definition, e.g. `not_null`. */
+export function kindLabel(check: Pick<Check, 'definition'>): string {
+	return check.definition ?? 'check';
 }
 
 /** An evidence cell as text: NULL, JSON for structured values, the value itself otherwise. */

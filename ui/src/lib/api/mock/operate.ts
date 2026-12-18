@@ -8,7 +8,6 @@ import type {
 	CatchUpPolicy,
 	JobDetail,
 	LaunchVerb,
-	PoolHolders,
 	PoolUse,
 	ResolvedConcurrency,
 	Principal,
@@ -41,8 +40,8 @@ export const SNAPSHOT_GENERATION = 42;
 type Known<T, K extends keyof T> = Omit<T, K> & { [P in K]-?: NonNullable<T[P]> };
 
 type JobDef = Known<
-	Omit<JobDetail, 'nodeCount' | 'nodes' | 'resolvedNodes' | 'lastRun' | 'triggerIds' | 'pools' | 'concurrency' | 'resolvedConcurrency' | 'poolHolders' | 'memberOf' | 'cursorType' | 'groupMembers' | 'ignoreAuditFailures' | 'work' | 'snapshotId' | 'variables'>,
-	'members' | 'overlap' | 'priority' | 'sourceFile' | 'declaration' | 'settings'
+	Omit<JobDetail, 'nodeCount' | 'nodes' | 'resolvedNodes' | 'lastRun' | 'triggerIds' | 'pools' | 'concurrency' | 'resolvedConcurrency' | 'memberOf' | 'cursorType' | 'groupMembers' | 'ignoreAuditFailures' | 'work' | 'snapshotId' | 'variables'>,
+	'members' | 'overlap' | 'sourceFile' | 'declaration' | 'settings'
 > & {
 	/** Each pool the job takes, with its amount. */
 	pools: Record<string, number>;
@@ -79,7 +78,6 @@ export const JOB_DEFS: JobDef[] = [
 		overlap: 'queue',
 		onFailure: { retries: 1, retryDelaySeconds: 300 },
 		pools: { supplier_api: 1 },
-		priority: 5,
 		sourceFile: 'orchestration/jobs.py',
 		settings: {},
 		targets: null,
@@ -91,7 +89,6 @@ export const JOB_DEFS: JobDef[] = [
     "load_sources",
     description="Ingest partner order files into raw__orders",
     select="tag:ingest",
-    priority=5,
     owner="ingest",
 )`
 		)
@@ -106,7 +103,6 @@ export const JOB_DEFS: JobDef[] = [
 		overlap: 'skip',
 		onFailure: { retries: 2, retryDelaySeconds: 600 },
 		pools: { warehouse_heavy: 1 },
-		priority: 0,
 		sourceFile: 'orchestration/jobs.py',
 		settings: { '--concurrency': '8' },
 		targets: null,
@@ -139,7 +135,6 @@ export const JOB_DEFS: JobDef[] = [
 		overlap: 'skip',
 		onFailure: null,
 		pools: {},
-		priority: 0,
 		sourceFile: 'orchestration/jobs.py',
 		settings: {},
 		targets: null,
@@ -165,7 +160,6 @@ export const JOB_DEFS: JobDef[] = [
 		overlap: 'queue',
 		onFailure: null,
 		pools: {},
-		priority: 0,
 		sourceFile: 'orchestration/jobs.py',
 		settings: { '--concurrency': '8' },
 		targets: null,
@@ -191,7 +185,6 @@ export const JOB_DEFS: JobDef[] = [
 		overlap: 'queue',
 		onFailure: null,
 		pools: {},
-		priority: 0,
 		sourceFile: 'orchestration/jobs.py',
 		settings: {},
 		targets: ['prod', 'staging'],
@@ -218,7 +211,6 @@ export const JOB_DEFS: JobDef[] = [
 		overlap: 'queue',
 		onFailure: null,
 		pools: {},
-		priority: 0,
 		sourceFile: 'orchestration/activity.py',
 		settings: { '--max-microbatches': '4' },
 		variables: [{ name: 'lookback_days', value: '7' }],
@@ -248,7 +240,6 @@ export const JOB_DEFS: JobDef[] = [
 		overlap: 'queue',
 		onFailure: null,
 		pools: {},
-		priority: 0,
 		sourceFile: 'orchestration/finance.py',
 		settings: { '--fail-fast': true },
 		targets: ['prod'],
@@ -277,7 +268,6 @@ export const JOB_DEFS: JobDef[] = [
 		overlap: 'queue',
 		onFailure: null,
 		pools: {},
-		priority: 0,
 		sourceFile: 'orchestration/finance.py',
 		settings: {},
 		targets: null,
@@ -303,7 +293,6 @@ export const JOB_DEFS: JobDef[] = [
 		overlap: 'queue',
 		onFailure: null,
 		pools: {},
-		priority: 0,
 		sourceFile: 'orchestration/jobs/copy_customers.toml',
 		// As the server reads a clone job: the flags its run executes with.
 		settings: { from_target: 'prod', hard_copy: true, concurrency: '4' },
@@ -334,7 +323,6 @@ concurrency = 4`
 		overlap: 'queue',
 		onFailure: null,
 		pools: { warehouse_heavy: 1, supplier_api: 1 },
-		priority: 10,
 		sourceFile: 'orchestration/reporting.py',
 		settings: {},
 		targets: ['prod'],
@@ -347,7 +335,6 @@ concurrency = 4`
     description="Reporting tables and the revenue export",
     select=["path:sql/models/reporting", "export_revenue_csv"],
     pools={"warehouse_heavy": 1},
-    priority=10,
     targets=["prod"],
 )`
 		)
@@ -362,7 +349,6 @@ concurrency = 4`
 		overlap: 'queue',
 		onFailure: null,
 		pools: {},
-		priority: 0,
 		sourceFile: 'orchestration/job_groups/nightly_all.toml',
 		settings: {},
 		targets: ['prod'],
@@ -392,7 +378,6 @@ on_failure = "skip"`
 		overlap: 'queue',
 		onFailure: { retries: 1, retryDelaySeconds: 900 },
 		pools: { warehouse_heavy: 3 },
-		priority: 20,
 		sourceFile: 'orchestration/groups.py',
 		settings: {},
 		targets: ['prod'],
@@ -406,7 +391,6 @@ on_failure = "skip"`
     jobs=[revenue_refresh, activity_microbatch, customer_segments],
     on_failure=on_failure(retries=1, retry_delay_seconds=900),
     pools={"warehouse_heavy": 1},
-    priority=20,
     targets=["prod"],
 )`
 		)
@@ -427,7 +411,6 @@ JOB_DEFS.push(
 			overlap: 'queue',
 			onFailure: null,
 			pools: {},
-			priority: 0,
 			sourceFile: bigGroupFile(key),
 			settings: {},
 			targets: null,
@@ -445,7 +428,6 @@ JOB_DEFS.push(
 		overlap: 'queue',
 		onFailure: null,
 		pools: {},
-		priority: 0,
 		sourceFile: 'orchestration/warehouse.py',
 		settings: {},
 		targets: null,
@@ -467,7 +449,6 @@ JOB_DEFS.push(
 			overlap: 'skip',
 			onFailure: null,
 			pools: {},
-			priority: 0,
 			sourceFile: `src/forecast_pipelines/definitions/models/regions/${p.region.toLowerCase()}/jobs.py`,
 			settings: {},
 			targets: null,
@@ -509,10 +490,6 @@ export function poolUsesOf(job: JobDef | undefined): PoolUse[] {
 		clamped: amount > serverLimitOf(pool),
 		sharedWith: JOB_DEFS.filter((other) => other.key !== job?.key && pool in other.pools).map((other) => other.key)
 	}));
-}
-
-export function poolHoldersOf(job: JobDef | undefined): PoolHolders[] {
-	return Object.keys(job?.pools ?? {}).map((pool) => ({ pool, limit: serverLimitOf(pool), holders: [] }));
 }
 
 /** What a run of the job uses: its own setting, else the limit the mock gives it, else the mock project's 4. */
@@ -859,7 +836,6 @@ type Seed = {
 	flags?: Record<string, string | true>;
 	nodes?: string[];
 	priority?: number;
-	runKey?: string;
 	rerunOf?: string;
 	parent?: string;
 	cancel?: { requestedAgoSec: number; by: Principal; sigtermAgoSec: number | null; done: boolean };
@@ -895,7 +871,7 @@ export type OperateFixtures = {
 	runRequests: Record<string, SensorRunRequest[]>;
 	stateHistory: Record<string, TriggerStateEvent[]>;
 	cursors: Record<string, { cursor: string | null; updatedAt: number | null }>;
-	calendar: { storedUntil: number; lastRefreshedAt: number; times: number[] };
+	calendar: { storedUntil: number; times: number[] };
 };
 
 export function createOperateFixtures(now: number): OperateFixtures {
@@ -984,7 +960,6 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			triggerName: trig?.name ?? null,
 			tickId: tick != null && trig ? tickId(trig.name, tick) : null,
 			tickScheduledFor: tick != null ? new Date(tick).toISOString() : null,
-			runKey: seed.runKey ?? null,
 			rerunOfRunId: seed.rerunOf ?? null,
 			memberAttempt: null,
 			narrowing: null,
@@ -1002,7 +977,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			work: { command: 'build', cloneFrom: null },
 			window: null,
 			requestedBy: seed.by,
-			priority: seed.priority ?? job?.priority ?? 0,
+			priority: seed.priority ?? 0,
 			rewriteHistory: '--full-refresh' in flags || Object.keys(flags).some((f) => f.includes('cursor')) || '--reload' in flags,
 			locationId: '',
 			target: 'prod',
@@ -1015,7 +990,6 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			endedAt: ended ? new Date(ended).toISOString() : null,
 			lastHeartbeatAt: null,
 			nodeCounts: { success: 0, warn: 0, failed: 0, skipped: 0, notRun: 0, running: 0, pending: 0 },
-			cost: null,
 			ignoredAuditFailures: seed.ignored ?? 0,
 			versionPolicy: null,
 			skippedVersions: [],
@@ -1080,7 +1054,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 	// The same job once audits with missing reads are not run: it succeeds, its audit not run.
 	record({ id: NOT_RUN_AUDIT_RUN_ID, origin: 'manual', job: SEED_AUDIT_JOB, by: DEMO_USER, queuedAgo: 5.1, startedAgo: 5, durationMin: 34 / 60 });
 	record({ id: 'run-9d21', origin: 'manual', job: 'core_build', by: OPS_USER, queuedAgo: 3.2, startedAgo: 3, durationMin: 9, running: true, warn: ['stg_payments'] });
-	record({ id: 'run-6b02', origin: 'sensor', job: 'load_sources', trigger: 'partner_feed_poll', runKey: 'orders_part_0412.csv', by: SENSOR_DAEMON, queuedAgo: 7.5, startedAgo: 7.2, durationMin: 12, running: true, cancel: { requestedAgoSec: 20, by: OPS_USER, sigtermAgoSec: 19, done: false } });
+	record({ id: 'run-6b02', origin: 'sensor', job: 'load_sources', trigger: 'partner_feed_poll', by: SENSOR_DAEMON, queuedAgo: 7.5, startedAgo: 7.2, durationMin: 12, running: true, cancel: { requestedAgoSec: 20, by: OPS_USER, sigtermAgoSec: 19, done: false } });
 	record({ id: 'run-6a90', origin: 'schedule', job: 'activity_microbatch', trigger: 'activity_microbatch', tick: 2, by: SCHEDULER, queuedAgo: at('activity_microbatch', 2, 0), startedAgo: at('activity_microbatch', 2, 6), durationMin: 60, running: true, lastHeartbeatAgoSec: 95 });
 	record({ id: 'run-5f31', origin: 'schedule', job: 'activity_microbatch', trigger: 'activity_microbatch', tick: 1, by: SCHEDULER, queuedAgo: at('activity_microbatch', 1, 0) });
 	record({ id: 'run-5e10', origin: 'manual', job: 'revenue_refresh', by: DEMO_USER, queuedAgo: 1 });
@@ -1094,17 +1068,17 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		warn: ['stg_payments'], fail: ['dim_customers'], errors: { dim_customers: 'Numeric value out of range in lifetime_value' }
 	});
 	record({ id: 'run-2b70', origin: 'schedule', job: 'core_build', trigger: 'core_build', tick: 1, by: SCHEDULER, queuedAgo: at('core_build', 1, 0), startedAgo: at('core_build', 1, 9), durationMin: 7, ignored: 2 });
-	record({ id: 'run-2b71', origin: 'sensor', job: 'reporting_exports', trigger: 'after_core_build', runKey: 'run-2b70', by: SENSOR_DAEMON, queuedAgo: at('core_build', 1, 9) - 7.2, startedAgo: at('core_build', 1, 9) - 7.4, durationMin: 3 });
+	record({ id: 'run-2b71', origin: 'sensor', job: 'reporting_exports', trigger: 'after_core_build', by: SENSOR_DAEMON, queuedAgo: at('core_build', 1, 9) - 7.2, startedAgo: at('core_build', 1, 9) - 7.4, durationMin: 3 });
 	record({ id: 'run-0c7d', origin: 'rerun', job: 'core_build', by: CI_ACCOUNT, rerunOf: 'run-2b70', queuedAgo: 600, startedAgo: 599.8, durationMin: 3, end: 'cancelled', cancel: { requestedAgoSec: 75, by: CI_ACCOUNT, sigtermAgoSec: 74, done: true }, reason: 'Cancelled by svc-ci' });
 	record({ id: 'run-91cd', origin: 'manual', job: 'marts_only', by: DEMO_USER, queuedAgo: 97, startedAgo: 96.8, durationMin: 5 });
 	record({ id: 'run-3b22', origin: 'manual', job: null, by: DEMO_USER, queuedAgo: 120, startedAgo: 119.8, durationMin: 2, select: ['stg_customers', 'dim_customers'] });
-	record({ id: 'run-88e1', origin: 'sensor', job: 'marts_only', trigger: 'on_payments_landed', runKey: 'raw__payments@81204', by: SENSOR_DAEMON, queuedAgo: 206, startedAgo: 205.8, durationMin: 4 });
+	record({ id: 'run-88e1', origin: 'sensor', job: 'marts_only', trigger: 'on_payments_landed', by: SENSOR_DAEMON, queuedAgo: 206, startedAgo: 205.8, durationMin: 4 });
 	record({ id: 'run-1a05', origin: 'schedule', job: 'activity_microbatch', trigger: 'activity_microbatch', tick: 3, by: SCHEDULER, queuedAgo: at('activity_microbatch', 3, 0), startedAgo: at('activity_microbatch', 3, 7), durationMin: 3, warn: ['hourly_order_activity'] });
 	record({ id: 'run-c40e', origin: 'manual', job: 'marts_only', by: CI_ACCOUNT, queuedAgo: 1080, startedAgo: 1079.8, durationMin: 4 });
 	record({ id: 'run-e3f8', origin: 'schedule', job: 'activity_microbatch', trigger: 'activity_microbatch', tick: 101, by: SCHEDULER, queuedAgo: at('activity_microbatch', 101, 0), startedAgo: at('activity_microbatch', 101, 6), durationMin: 11, end: 'worker_lost', lastHeartbeatAgoSec: (at('activity_microbatch', 101, 6) - 0.6) * 60 });
 	record({ id: 'run-a7c1', origin: 'schedule', job: 'revenue_refresh', trigger: 'revenue_refresh', tick: 0, by: SCHEDULER, queuedAgo: at('revenue_refresh', 0, 0), startedAgo: at('revenue_refresh', 0, 8), durationMin: 2, fail: ['daily_revenue'], errors: { daily_revenue: 'Warehouse error: the warehouse was suspended while the statement ran' } });
 	record({ id: 'run-7e14', origin: 'manual', job: 'marts_only', by: DEMO_USER, queuedAgo: 300, startedAgo: 299.8, durationMin: 1, end: 'crashed', reason: 'worker executor completed and closed its connections', crashError: "Couldn't connect to the warehouse: role TRANSFORMER has no access to warehouse REPORTING_WH" });
-	record({ id: 'run-f1a9', origin: 'sensor', job: 'load_sources', trigger: 'partner_feed_poll', runKey: 'orders_part_0398.csv', by: SENSOR_DAEMON, queuedAgo: 50 * 60, end: 'never_started', image: PREVIOUS_IMAGE_ID, generation: 41 });
+	record({ id: 'run-f1a9', origin: 'sensor', job: 'load_sources', trigger: 'partner_feed_poll', by: SENSOR_DAEMON, queuedAgo: 50 * 60, end: 'never_started', image: PREVIOUS_IMAGE_ID, generation: 41 });
 
 	const nightlyStages = [['load_sources'], ['core_build'], ['activity_microbatch'], ['reporting_exports']];
 	groupRun(
@@ -1186,7 +1160,6 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			runId: null,
 			coveredByRunId: null,
 			activeRunId: null,
-			reason: null,
 			lateBySeconds: 0,
 			catchUp: false,
 			missed: null,
@@ -1248,16 +1221,16 @@ export function createOperateFixtures(now: number): OperateFixtures {
 				continue;
 			}
 			if (t.name === 'activity_microbatch' && i === 0) {
-				tick(t.name, due, 'covered', { coveredByRunId: 'run-5f31', reason: 'A run of this job was already waiting' });
+				tick(t.name, due, 'covered', { coveredByRunId: 'run-5f31' });
 				continue;
 			}
 			const active = t.jobKey === 'core_build' && i === 3 ? records.findLast((r) => r.run.jobKey === 'core_build' && !r.run.parentRunId) : undefined;
 			if (active) {
-				tick(t.name, due, 'skipped', { activeRunId: active.run.id, reason: 'A run of core_build was still active (overlap = skip)' });
+				tick(t.name, due, 'skipped', { activeRunId: active.run.id });
 				continue;
 			}
 			if (t.name === 'nightly_all' && i === 4) {
-				tick(t.name, due, 'failed', { reason: 'The code location was unavailable, so no run started for this time' });
+				tick(t.name, due, 'failed');
 				continue;
 			}
 			const id = genId(rand);
@@ -1342,7 +1315,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			if (ok && !runId) {
 				runId = genId(rand);
 				const startAgo = (now - t) / MIN - 0.1;
-				record({ id: runId, origin: 'sensor', job: 'reporting_exports', trigger: name, runKey: b.run.id, by: SENSOR_DAEMON, queuedAgo: startAgo + 0.05, startedAgo: startAgo, durationMin: 3 });
+				record({ id: runId, origin: 'sensor', job: 'reporting_exports', trigger: name, by: SENSOR_DAEMON, queuedAgo: startAgo + 0.05, startedAgo: startAgo, durationMin: 3 });
 			}
 			const evaluationId = `eval-after-core-build-${300 + i}`;
 			list.push(
@@ -1440,7 +1413,7 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		runRequests,
 		stateHistory,
 		cursors,
-		calendar: { storedUntil: lastBiz + 5 * 1440 * MIN + 12 * 60 * MIN, lastRefreshedAt: ago(25 * 60), times: calendarTimes.filter((t) => t <= lastBiz + 5.5 * 1440 * MIN) }
+		calendar: { storedUntil: lastBiz + 5 * 1440 * MIN + 12 * 60 * MIN, times: calendarTimes.filter((t) => t <= lastBiz + 5.5 * 1440 * MIN) }
 	};
 }
 
