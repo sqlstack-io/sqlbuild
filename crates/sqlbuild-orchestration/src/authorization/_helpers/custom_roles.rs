@@ -137,16 +137,22 @@ pub(crate) fn custom_coverage(
     (granting, missing)
 }
 
-/// The audited reason naming up to twenty missing nodes, and node-free text for the caller.
+/// How a refusal names the roles that would grant what it refused.
+const GRANTED_BY: &str = "; granted by roles: ";
+
+/// The audited reason naming up to twenty missing nodes, and node-free text for the caller; both end
+/// with the roles that grant the action.
 pub(crate) fn denial_reason(
     action: Action,
     missing: &[String],
+    roles: &[String],
 ) -> Result<(String, String), ControlError> {
     let action = action_name(action)?;
-    let shown = format!("missing {action} permission for this target");
+    let granted = format!("{GRANTED_BY}{}", roles.join(", "));
+    let shown = format!("missing {action} permission for this target{granted}");
     if missing.is_empty() {
         return Ok((
-            "missing permission in this scope; all requested nodes denied".into(),
+            format!("missing permission in this scope; all requested nodes denied{granted}"),
             shown,
         ));
     }
@@ -159,11 +165,19 @@ pub(crate) fn denial_reason(
     };
     Ok((
         format!(
-            "missing {action} on nodes {}{suffix}; all requested nodes denied",
+            "missing {action} on nodes {}{suffix}; all requested nodes denied{granted}",
             listed.join(", ")
         ),
         shown,
     ))
+}
+
+/// A refusal with `detail` saying why its permission is needed, ahead of the roles that grant it.
+pub(crate) fn with_denial_detail(reason: &str, detail: &str) -> String {
+    match reason.split_once(GRANTED_BY) {
+        Some((missing, roles)) => format!("{missing}: {detail}{GRANTED_BY}{roles}"),
+        None => format!("{reason}: {detail}"),
+    }
 }
 
 fn grants_digest(grants: Option<&[RoleGrant]>) -> Result<Option<String>, ControlError> {

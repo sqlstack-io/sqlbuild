@@ -63,6 +63,15 @@ pub(crate) struct ProjectRoleTestCase {
     pub(crate) expected_after: Result<&'static str, &'static str>,
 }
 
+pub(crate) struct RefusalRolesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// What the member's own role grants on `orders`.
+    pub(crate) member_permissions: &'static [&'static str],
+    pub(crate) refused_node: &'static str,
+    pub(crate) expected_refusal: &'static str,
+}
+
 pub(crate) struct RolesFileTestCase {
     pub(crate) description: &'static str,
     pub(crate) text: &'static str,

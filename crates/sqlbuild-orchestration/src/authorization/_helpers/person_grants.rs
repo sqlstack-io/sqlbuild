@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::_helpers::custom_roles::custom_coverage;
+use crate::authorization::_helpers::custom_roles::{custom_coverage, denial_reason, granted_nodes};
 use crate::credentials::constants::ANONYMOUS_PRINCIPAL;
 use crate::credentials::models::{Action, BuiltinRole, DefaultRole, PermissionScope};
 use crate::store::errors::ControlError;
@@ -145,6 +145,60 @@ pub(crate) fn decide_grant(
         return GrantDecision::Granted("anonymous-run-reads".into());
     }
     GrantDecision::Denied(missing)
+}
+
+/// The audited and shown reasons `scope` was refused, naming the roles that grant its action there: the
+/// built-in roles always, and the location's custom roles covering a missing node (any node when the scope
+/// names none) only when the person can view the location.
+pub(crate) async fn refusal(
+    transaction: ControlTransaction,
+    (rows, default_role): (&[Row], DefaultRole),
+    scope: &PermissionScope,
+    missing: &[String],
+) -> Result<(ControlTransaction, (String, String)), ControlError> {
+    let mut roles: Vec<String> = [
+        BuiltinRole::Viewer,
+        BuiltinRole::Operator,
+        BuiltinRole::Developer,
+        BuiltinRole::Admin,
+    ]
+    .into_iter()
+    .filter(|role| role_allows(*role, scope.action))
+    .filter_map(|role| serde_json::to_value(role).ok()?.as_str().map(String::from))
+    .collect();
+    let location = PermissionScope {
+        action: Action::View,
+        location_id: scope.location_id,
+        target: scope.target.clone(),
+        nodes: BTreeSet::new(),
+    };
+    let viewable = matches!(
+        decide_grant(rows, &location, default_role),
+        GrantDecision::Granted(_)
+    );
+    let mut transaction = transaction;
+    if let (true, Some(location_id), Some(target)) =
+        (viewable, scope.location_id, scope.target.clone())
+    {
+        let custom;
+        (transaction, custom) = query(
+            transaction,
+            "SELECT role_key,resolved_grants_json FROM sqb_effective_roles \
+             WHERE location_id=$1 AND target=$2 ORDER BY role_key",
+            vec![Parameter::Id(location_id), Parameter::Text(target)],
+        )
+        .await?;
+        roles.extend(custom.iter().filter_map(|row| {
+            let nodes = granted_nodes(&row["resolved_grants_json"], scope.action);
+            let covers = if missing.is_empty() {
+                !nodes.is_empty()
+            } else {
+                missing.iter().any(|node| nodes.contains(node))
+            };
+            covers.then(|| row["role_key"].as_str().unwrap_or_default().to_string())
+        }));
+    }
+    Ok((transaction, denial_reason(scope.action, missing, &roles)?))
 }
 
 /// Actions granted on every node, or on at least one node of a non-empty set.

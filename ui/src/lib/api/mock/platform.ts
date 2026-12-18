@@ -9,9 +9,6 @@ import type {
 	HealthComponent,
 	HealthComponentDetails,
 	ServerHealth,
-	AccessDecision,
-	AccessExplanation,
-	AccessQuery,
 	Account,
 	AuditEntry,
 	AuditQuery,
@@ -20,7 +17,6 @@ import type {
 	Capability,
 	ConnectionDetails,
 	ConnectionTest,
-	EffectiveAccess,
 	IssuedToken,
 	KeyRotation,
 	NewServiceAccount,
@@ -101,8 +97,6 @@ function mockConnectionDetails(c: MockWarehouse): ConnectionDetails {
 import {
 	baseGrantsOf,
 	definitionText,
-	effective,
-	explain,
 	missingForGrant,
 	plainAction,
 	recentlyMatchedCount,
@@ -1057,7 +1051,7 @@ export class MockPlatformApi implements PlatformApi {
 		return account;
 	}
 
-	// ---- audit and access ----
+	// ---- audit ----
 
 	async listAuditEntries(query: AuditQuery = {}): Promise<AuditEntry[]> {
 		this.#require('audit.view');
@@ -1068,32 +1062,6 @@ export class MockPlatformApi implements PlatformApi {
 		if (query.evidenceOnly) entries = entries.filter((e) => e.evidenceRead);
 		if (query.limit) entries = entries.slice(0, query.limit);
 		return this.#ctx.reply(structuredClone(entries));
-	}
-
-	async explainAccess(query: AccessQuery): Promise<AccessExplanation> {
-		this.#requireOther(query.principal);
-		if (!this.#data.accounts.some((a) => a.name === query.principal)) throw new ApiError(`Unknown account ${query.principal}`, 404);
-		return this.#ctx.reply(explain(this.#access(), query));
-	}
-
-	async lookupDecision(decisionId: string): Promise<AccessDecision> {
-		const id = decisionId.trim();
-		const entry = this.#data.auditEntries.find((e) => e.decisionId === id);
-		if (!entry) throw new ApiError(`No denied request has decision ID ${id}. Check it was copied in full, e.g. dec-4k7q2m.`, 404);
-		if (entry.actor.name !== this.#ctx.user.name && !this.#can('audit.view')) throw new ApiError('That decision belongs to someone else; looking it up requires audit.view', 403);
-		const action: Capability = (CAPABILITIES as readonly string[]).includes(entry.action) ? (entry.action as Capability) : 'role.assign';
-		return this.#ctx.reply({
-			decisionId: id,
-			at: entry.at,
-			query: { principal: entry.actor.name, action, locationId: entry.scope.locationId ?? this.#ctx.locations[0].id, subject: entry.scope.subject },
-			summary: entry.summary
-		});
-	}
-
-	async effectiveAccess(principal: string): Promise<EffectiveAccess> {
-		this.#requireOther(principal);
-		if (!this.#data.accounts.some((a) => a.name === principal)) throw new ApiError(`Unknown account ${principal}`, 404);
-		return this.#ctx.reply(effective(this.#access(), principal));
 	}
 
 	// ---- settings ----
@@ -1157,12 +1125,6 @@ export class MockPlatformApi implements PlatformApi {
 	}
 
 	/** Explaining another account needs role.assign or audit.view. */
-	#requireOther(principal: string) {
-		if (principal !== this.#ctx.user.name && !this.#can('role.assign') && !this.#can('audit.view')) {
-			throw new ApiError('Checking someone else’s access requires role.assign or audit.view', 403);
-		}
-	}
-
 	#audit(
 		action: AuditEntry['action'],
 		scope: AuditEntry['scope'],

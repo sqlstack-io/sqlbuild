@@ -3,7 +3,6 @@
 	import { to } from '$lib/paths';
 	import type { AuditEntry } from '$lib/api';
 	import { formatAgo, formatStamp } from '$lib/format/time';
-	import { checkHref } from '$lib/platform/access';
 	import { auditActionLabel } from '$lib/platform/permission-catalog';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
@@ -24,9 +23,6 @@
 				<span class:denied={e.outcome === 'denied'}>
 					{e.outcome === 'denied' ? 'Denied: ' : ''}<span title={e.action}>{auditActionLabel(e.action)}</span>{#if e.scope.subject}&nbsp;· <code>{e.scope.subject}</code>{/if}
 				</span>
-				{#if e.decisionId && app.client.supports('lookupDecision')}
-					<a href={to(checkHref({ decision: e.decisionId }))} title="Check this request again">Check this</a>
-				{/if}
 			</li>
 		{/each}
 	</ul>

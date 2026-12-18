@@ -125,6 +125,6 @@ describe("the mock's runs", () => {
 	it('keep the reason a rerun permission gives when it refuses a launch', async () => {
 		const client = new MockApiClient({ latencyMs: 0, role: 'operator' });
 		const refused = await client.launchAdhocRun({ locationId: LOCATION_SHOP }, { command: ['build', '-s', 'failed:run-pa93+', 'country_codes'], priority: 0 }).catch((e: ApiError) => [e.status, e.message]);
-		expect(refused).toEqual([403, expect.stringMatching(/^missing run\.adhoc permission for this target: run\.rerun covers only .+; decision [0-9a-f-]{36}$/)]);
+		expect(refused).toEqual([403, expect.stringMatching(/^missing run\.adhoc permission for this target: run\.rerun covers only .+; granted by roles: developer, admin; decision [0-9a-f-]{36}$/)]);
 	});
 });

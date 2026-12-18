@@ -5,7 +5,6 @@
 	import Loading from '$lib/components/loading.svelte';
 	import { to } from '$lib/paths';
 	import { page } from '$app/state';
-	import { tick } from 'svelte';
 	import UserIcon from '@lucide/svelte/icons/user';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
@@ -13,40 +12,21 @@
 	import NoAccess from '$lib/components/platform/no-access.svelte';
 	import Panel from '$lib/components/platform/panel.svelte';
 	import KeyValues from '$lib/components/platform/key-values.svelte';
-	import AccessChecker from '$lib/components/admin/access-checker.svelte';
 	import AssignmentList from '$lib/components/admin/assignment-list.svelte';
 	import AuditMini from '$lib/components/admin/audit-mini.svelte';
-	import EffectiveAccessGrid from '$lib/components/admin/effective-access-grid.svelte';
 	import { formatAgo, formatStamp } from '$lib/format/time';
-	import type { CheckInput } from '$lib/platform/access';
 	import { accountSourceLabel } from '$lib/platform/labels';
 	import { createAccessDirectory } from '$lib/state/access-directory.svelte';
 	import { app } from '$lib/state/app.svelte';
-	import { createResource } from '$lib/state/resource.svelte';
 	import AccountMenu from '../account-menu.svelte';
 
 	const name = $derived(page.params.name ?? '');
 	const d = createAccessDirectory();
 	const account = $derived(d.accounts.data?.find((a) => a.name === name && a.kind === 'user') ?? null);
 	const canSee = $derived(app.can('user.manage') || app.can('role.assign'));
-	const canExplain = $derived(app.can('role.assign') || app.can('audit.view') || name === app.user?.name);
-	// Panels the server has no read for stay hidden.
-	const showsAccess = $derived(app.client.supports('effectiveAccess'));
-	const showsChecker = $derived(app.client.supports('explainAccess'));
-
-	const access = createResource((client) => (showsAccess && canExplain && name ? client.effectiveAccess(name) : Promise.resolve(null)));
-
-	let why = $state<CheckInput | null>(null);
-	let checkerEl = $state<HTMLElement | null>(null);
-	async function showWhy(input: CheckInput) {
-		why = { ...input };
-		await tick();
-		checkerEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-	}
 
 	function changed() {
 		d.refresh();
-		access.refresh();
 	}
 
 </script>
@@ -90,25 +70,6 @@
 							{/if}
 						</Panel>
 
-						{#if showsAccess}<Panel title="Effective access" help="Every action in every location, after adding up all their roles.">
-							{#if !canExplain}
-								<p class="muted">Requires “Give roles” (role.assign) or “See the audit log” (audit.view).</p>
-							{:else if access.data}
-								<EffectiveAccessGrid access={access.data} onwhy={showWhy} />
-							{:else if access.error}
-								<p class="err">Couldn't load: {access.error}</p>
-							{:else}
-								<Loading />
-							{/if}
-						</Panel>{/if}
-
-						{#if canExplain && showsChecker}
-							<div bind:this={checkerEl}>
-								<Panel title="Why?" help="Pick a mark above, or check any action.">
-									<AccessChecker principals={[account]} initial={why ?? { principal: account.name }} lockPrincipal />
-								</Panel>
-							</div>
-						{/if}
 					</div>
 
 					<div class="min-w-0">
@@ -172,9 +133,5 @@
 	code {
 		font-family: var(--font-mono);
 		font-size: 12px;
-	}
-	.err {
-		color: var(--sb-error);
-		font-size: 12.5px;
 	}
 </style>

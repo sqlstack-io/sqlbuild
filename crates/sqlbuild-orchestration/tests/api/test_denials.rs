@@ -339,6 +339,11 @@ fn given_refused_requests_when_people_send_them_then_no_node_is_named_and_unknow
                 let first: Value =
                     serde_json::from_str(responses[0].0["body"].as_str().expect("body"))
                         .expect("JSON denial");
+                let roles = match action {
+                    "view" => "viewer, operator, developer, admin",
+                    "sensor.reset_cursor" => "admin",
+                    _ => "operator, developer, admin",
+                };
                 assert_eq!(
                     (
                         responses[0].0["status"].clone(),
@@ -350,7 +355,7 @@ fn given_refused_requests_when_people_send_them_then_no_node_is_named_and_unknow
                     (
                         json!(test_case.expected_status),
                         json!(format!(
-                            "missing {action} permission for this target; decision <decision>"
+                            "missing {action} permission for this target; granted by roles: {roles}; decision <decision>"
                         )),
                         true
                     ),
@@ -391,7 +396,7 @@ fn given_refused_requests_when_people_send_them_then_no_node_is_named_and_unknow
                 .await,
                 json!([
                     NODES,
-                    "missing view on nodes customers, inventory, orders, products; all requested nodes denied"
+                    "missing view on nodes customers, inventory, orders, products; all requested nodes denied; granted by roles: viewer, operator, developer, admin"
                 ]),
                 "{}: the audit keeps the missing nodes",
                 test_case.description

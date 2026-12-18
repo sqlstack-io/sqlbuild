@@ -12,7 +12,6 @@
 	import { page } from '$app/state';
 	import CopyButton from '$lib/components/copy-button.svelte';
 	import type { AuditOutcome } from '$lib/api';
-	import { checkHref, personHref } from '$lib/platform/access';
 	import { auditActionLabel } from '$lib/platform/permission-catalog';
 	import { formatAgo, formatStamp } from '$lib/format/time';
 	import { formatAssignmentScope } from '$lib/platform/labels';
@@ -35,8 +34,6 @@
 	const actions = $derived([...new Set((everyone.data ?? []).map((e) => e.action))].sort());
 	const rows = $derived(entries.data ?? []);
 	const locations = $derived(app.bootstrap?.locations ?? []);
-	const linksPeople = $derived(app.client.supports('effectiveAccess'));
-	const checksDecisions = $derived(app.client.supports('lookupDecision'));
 	const tableColumns: TableColumn[] = [
 		{ id: 'when', label: 'When', width: '100px' },
 		{ id: 'who', label: 'Who', width: '140px' },
@@ -90,7 +87,7 @@
 					<tr>
 						<td><RelativeTime value={formatAgo(e.at, app.now)} exact={formatStamp(e.at)} /></td>
 						<td>
-							{#if e.actor.kind === 'user' && linksPeople}<a class="link" href={to(personHref(e.actor))}>{e.actor.name}</a>{:else if e.actor.kind === 'service' && linksPeople}<a class="link" href={to(`/settings/people?tab=service-accounts&open=${encodeURIComponent(e.actor.name)}`)} title="Service account">{e.actor.name}</a>{:else}{e.actor.name}{/if}
+							{e.actor.name}
 							<div class="cell-desc">{e.ip}</div>
 						</td>
 						<td>
@@ -107,7 +104,6 @@
 								<div class="decision">
 									<code class="clip" title="Decision ID {e.decisionId}, as shown in the error message">{e.decisionId}</code>
 									<CopyButton value={e.decisionId} label="Copy decision ID" />
-									{#if checksDecisions}<a class="link" href={to(checkHref({ decision: e.decisionId }))}>Check this</a>{/if}
 								</div>
 							{/if}
 						</td>

@@ -1,7 +1,7 @@
 // Pure helpers for the access admin pages: role summaries, assignment sources,
-// highest role and check-access links.
+// highest role and page links.
 
-import type { AccessQuery, AssignmentSource, BuiltInRole, Capability, Location, RoleAssignment, RoleDefinition, RoleSource } from '$lib/api';
+import type { AssignmentSource, BuiltInRole, Location, RoleAssignment, RoleDefinition, RoleSource } from '$lib/api';
 import { locationName } from './labels';
 import { plural } from '$lib/format/plural';
 
@@ -70,20 +70,6 @@ export function scopeWords(locationId: string | null, locations: readonly Locati
 	return locationId === null ? 'every location' : locationName(locations, locationId);
 }
 
-/** Pre-filled access-checker values. */
-export type CheckInput = Partial<AccessQuery> & { decision?: string };
-
-/** Link to the access checker, pre-filled. */
-export function checkHref(query: CheckInput): string {
-	const params = new URLSearchParams();
-	if (query.principal) params.set('principal', query.principal);
-	if (query.action) params.set('action', query.action);
-	if (query.locationId) params.set('location', query.locationId);
-	if (query.subject) params.set('subject', query.subject);
-	if (query.decision) params.set('decision', query.decision);
-	return `/settings/check-access?${params}`;
-}
-
 export function personHref(principal: { name: string }): string {
 	return `/settings/people/${encodeURIComponent(principal.name)}`;
 }
@@ -96,8 +82,4 @@ export function principalHref(principal: { kind: string; name: string }): string
 
 export function roleHref(name: string): string {
 	return `/settings/roles/${encodeURIComponent(name)}`;
-}
-
-export function isCapability(value: string | null, all: readonly Capability[]): value is Capability {
-	return value !== null && (all as readonly string[]).includes(value);
 }

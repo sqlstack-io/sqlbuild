@@ -1,17 +1,13 @@
 // Mock authorizer: resolves assignments → roles → grants → scopes the way the
-// server does, so the admin pages can explain answers. Pure functions over the
+// server does, so role assignments can check what the giver holds. Pure functions over the
 // mock platform data.
 
 import type {
-	AccessExplanation,
 	AccessGrantPath,
-	AccessNearMiss,
 	AccessQuery,
 	Account,
 	BuiltInRole,
 	Capability,
-	EffectiveAccess,
-	EffectiveAccessCell,
 	Location,
 	RoleAssignment,
 	RoleDefinition,
@@ -164,88 +160,6 @@ function chains(data: AccessData, query: AccessQuery, extra?: { role: string; gr
 export function allows(data: AccessData, query: AccessQuery): boolean {
 	const account = data.accounts.find((a) => a.name === query.principal);
 	return !!account && !account.disabled && chains(data, query).length > 0;
-}
-
-export function explain(data: AccessData, query: AccessQuery): AccessExplanation {
-	const account = data.accounts.find((a) => a.name === query.principal)!;
-	const grantedBy = chains(data, query);
-	const nearMisses: AccessNearMiss[] = [];
-	const where = query.subject ? `${query.subject} in ${locationName(data, query.locationId)}` : locationName(data, query.locationId);
-
-	if (account.disabled) nearMisses.push({ reason: 'disabled', role: null, assignmentId: null, detail: `${account.name} is disabled, so nothing they hold applies until they are enabled again.` });
-
-	if (!grantedBy.length) {
-		for (const a of data.assignments) {
-			if (a.principal.name !== query.principal) continue;
-			const role = roleOf(data, a.role);
-			if (a.stale || !role) {
-				if (appliesAt(a, query.locationId)) nearMisses.push({ reason: 'stale', role: a.role, assignmentId: a.id, detail: `Has ${a.role}, but that role no longer exists in the code, so it gives nothing.` });
-				continue;
-			}
-			const grants = resolvedGrants(role).filter((g) => g.permissions.includes(query.action));
-			if (role.source !== 'built_in' && ADMIN_ONLY.includes(query.action) && role.grants.some((g) => g.permissions.includes(query.action))) {
-				nearMisses.push({ reason: 'admin_only', role: role.name, assignmentId: a.id, detail: `${role.name} lists ${query.action}, but admin actions can only come from built-in roles, so it's ignored.` });
-				continue;
-			}
-			if (!grants.length) continue;
-			if (appliesAt(a, query.locationId) && roleAvailableAt(role, query.locationId)) {
-				const selectors = [...new Set(grants.map((g) => g.selector).filter((s): s is string => s !== null))];
-				nearMisses.push({
-					reason: 'other_nodes',
-					role: role.name,
-					assignmentId: a.id,
-					detail: `Has ${label(query.action)} on ${selectors.join(', ')} through ${role.name}, ${query.subject ? `not on ${query.subject}` : 'not on every node: name a job, group or node to check'}.`
-				});
-			} else {
-				nearMisses.push({
-					reason: 'other_location',
-					role: role.name,
-					assignmentId: a.id,
-					detail: `Has ${label(query.action)} in ${locationName(data, a.scope.locationId)} through ${role.name}, not in ${locationName(data, query.locationId)}.`
-				});
-			}
-		}
-	}
-
-	const assigned = new Set(grantedBy.map((g) => g.role));
-	const wouldBeGrantedBy = data.roles
-		.filter((r) => !assigned.has(r.name) && roleAvailableAt(r, query.locationId) && resolvedGrants(r).some((g) => g.permissions.includes(query.action) && covers(g.selector, query.subject)))
-		.map((r) => r.name);
-
-	const allowed = grantedBy.length > 0 && !account.disabled;
-	const who = account.displayName;
-	const summary = allowed
-		? `Yes: ${who} can ${label(query.action)} on ${where}.`
-		: account.disabled
-			? `No: ${who} is disabled.`
-			: `No: ${who} can't ${label(query.action)} on ${where}.`;
-	return { query, allowed, grantedBy, nearMisses, wouldBeGrantedBy, summary };
-}
-
-export function effective(data: AccessData, principal: string): EffectiveAccess {
-	const locationIds = data.locations.map((l) => l.id);
-	const disabled = data.accounts.find((a) => a.name === principal)?.disabled ?? false;
-	const cells: EffectiveAccessCell[] = [];
-	for (const locationId of locationIds) {
-		for (const action of CAPABILITIES) {
-			let all = false;
-			const selectors = new Set<string>();
-			const roles = new Set<string>();
-			for (const a of data.assignments) {
-				if (disabled || a.principal.name !== principal || a.stale || !appliesAt(a, locationId)) continue;
-				const role = roleOf(data, a.role);
-				if (!role || !roleAvailableAt(role, locationId)) continue;
-				for (const g of resolvedGrants(role)) {
-					if (!g.permissions.includes(action)) continue;
-					roles.add(role.name);
-					if (g.selector === null) all = true;
-					else selectors.add(g.selector);
-				}
-			}
-			cells.push({ action, locationId, coverage: all ? 'all' : selectors.size ? 'some' : 'none', selectors: all ? [] : [...selectors], roles: [...roles] });
-		}
-	}
-	return { principal, locationIds, cells };
 }
 
 export function selectorMatches(role: RoleDefinition): SelectorMatch[] {

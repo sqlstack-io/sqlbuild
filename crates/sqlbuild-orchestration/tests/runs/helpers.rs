@@ -728,11 +728,11 @@ pub(crate) async fn insert_check(
     commit(transaction).await.expect("commit");
 }
 
-/// How a refusal says the build goes beyond the runs it names, without the decision a response adds.
+/// How a refusal says the build goes beyond the runs it names, without the roles that grant it.
 pub(crate) fn beyond_rerun(reason: &str) -> Option<&str> {
     reason
         .split_once("covers only a build of the runs it names, and ")
-        .and_then(|(_, beyond)| beyond.split("; decision ").next())
+        .and_then(|(_, beyond)| beyond.split("; granted by roles: ").next())
 }
 
 /// Make `name` read `deps` in `input`, as a compiled model's `ref` calls do.
