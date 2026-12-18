@@ -2,10 +2,12 @@
 
 use std::cell::Cell;
 
+use crate::sql_values::_helpers::datetimes::datetime_value;
 use crate::sql_values::_helpers::decimals::{decimal_text, parse_decimal};
 use crate::sql_values::_helpers::reprs::{identity_repr, payload_repr};
 use crate::sql_values::constants::{
-    BOOLEAN_SIZE, DECIMAL_KIND, DELIMITER_SIZE, NULL_SIZE, POSITIVE_ZERO, SCALAR_KINDS,
+    BOOLEAN_SIZE, DATE_KIND, DECIMAL_KIND, DELIMITER_SIZE, NULL_SIZE, POSITIVE_ZERO, SCALAR_KINDS,
+    TIMESTAMP_KIND, TIMESTAMPTZ_KIND,
 };
 use crate::sql_values::errors::SqlValueFailure;
 use crate::sql_values::models::{RawKey, RawSqlValue, SqlValueLimits};
@@ -190,6 +192,27 @@ fn explicit_decimal(raw: &RawSqlValue, path: &str, state: &Normalization<'_>) ->
     Ok(SqlValue::Decimal(decimal_text(&number)))
 }
 
+fn explicit_datetime(
+    raw: &RawSqlValue,
+    path: &str,
+    state: &Normalization<'_>,
+    kind: &str,
+) -> Normalized {
+    let RawSqlValue::Str(text) = raw else {
+        return Err(state.fail(
+            path,
+            &format!(
+                "with type {kind} requires a quoted ISO {kind}; received {}",
+                type_name(raw)
+            ),
+        ));
+    };
+    let value: SqlValue =
+        datetime_value(kind, text).map_err(|problem| state.fail(path, &problem))?;
+    state.account(path, (0, text.chars().count() as i64))?;
+    Ok(value)
+}
+
 fn explicit_scalar(
     raw: &RawSqlValue,
     path: &str,
@@ -216,6 +239,9 @@ fn explicit_scalar(
     }
     if kind == DECIMAL_KIND {
         return explicit_decimal(raw, path, state);
+    }
+    if [DATE_KIND, TIMESTAMP_KIND, TIMESTAMPTZ_KIND].contains(&kind.as_str()) {
+        return explicit_datetime(raw, path, state, &kind);
     }
     let matches = matches!(
         (kind.as_str(), raw),
@@ -282,7 +308,7 @@ fn canonical_set(
                 path,
                 &format!(
                     "contains duplicate set value {} at {path}[{index}]",
-                    payload_repr(&value)
+                    payload_repr(&value)?
                 ),
             ));
         }

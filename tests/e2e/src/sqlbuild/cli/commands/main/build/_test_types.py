@@ -2602,3 +2602,13 @@ class DuckDbDeclaredNullabilityModelTestCase:
     expected_exit_code: int
     expected_fragments: tuple[str, ...]
     expected_nullable: tuple[tuple[str, bool], ...]
+
+
+@dataclass(frozen=True)
+class TypedDateConstantE2ETestCase:
+    """A date, timestamp or timestamptz constant that filters rows and lands as a typed column."""
+
+    description: str
+    constant_type: str
+    value: str
+    expected_type: str

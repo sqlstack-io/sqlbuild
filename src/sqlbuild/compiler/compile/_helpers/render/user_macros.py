@@ -9,6 +9,7 @@ import sys
 import threading
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, replace
+from datetime import date, datetime
 from functools import partial
 from pathlib import Path
 from types import MappingProxyType, ModuleType
@@ -549,6 +550,10 @@ def _constant_python_value(value: SqlValue) -> object:
         SqlValueKind.NULL,
     }:
         return value.value
+    if value.kind == SqlValueKind.DATE:
+        return date.fromisoformat(cast(str, value.value))
+    if value.kind in {SqlValueKind.TIMESTAMP, SqlValueKind.TIMESTAMPTZ}:
+        return datetime.fromisoformat(cast(str, value.value))
     if value.kind == SqlValueKind.LIST:
         return tuple(_constant_python_value(item) for item in _constant_items(value))
     if value.kind == SqlValueKind.SET:

@@ -118,7 +118,10 @@ pub(crate) fn payload<'py>(
         SqlValue::Integer(number) => number.into_bound_py_any(py)?,
         SqlValue::Float(number) => number.into_bound_py_any(py)?,
         SqlValue::Decimal(text) => classes.decimal.call1((text,))?,
-        SqlValue::String(text) => text.into_bound_py_any(py)?,
+        SqlValue::String(text)
+        | SqlValue::Date(text)
+        | SqlValue::Timestamp(text)
+        | SqlValue::TimestampTz(text) => text.into_bound_py_any(py)?,
         SqlValue::List { values, .. } | SqlValue::Set { values, .. } => PyTuple::new(
             py,
             values

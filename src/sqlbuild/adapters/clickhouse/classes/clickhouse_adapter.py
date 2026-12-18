@@ -26,8 +26,10 @@ from sqlbuild._native import (
 )
 from sqlbuild.adapter.contract.classes.audit_results import AuditResultsMixin
 from sqlbuild.adapter.contract.classes.base_adapter import (
+    _DATETIME_SQL_VALUE_KINDS,
     BaseAdapter,
     _encode_typed_json,
+    _render_typed_datetime,
     _render_typed_value_list,
     _typed_scalar_payload,
     _validate_rectangular_typed_array,
@@ -129,6 +131,7 @@ from sqlbuild.adapters.clickhouse.classes.clickhouse_connection import _ClickHou
 from sqlbuild.adapters.clickhouse.classes.partition_locks import PartitionLocks
 from sqlbuild.adapters.clickhouse.classes.relation_write_locks import RelationWriteLocks
 from sqlbuild.adapters.clickhouse.constants import (
+    CLICKHOUSE_DATETIME_FORMS,
     CLUSTER_PROCESSES,
     DEFAULT_COLUMN_DEFAULT_KIND,
     DEFAULT_DATABASE,
@@ -654,6 +657,8 @@ class ClickHouseAdapter(
                 return "Nullable(String)"
 
     def render_typed_scalar(self, *, value: SqlValue) -> str:
+        if value.kind in _DATETIME_SQL_VALUE_KINDS:
+            return _render_typed_datetime(value=value, forms=CLICKHOUSE_DATETIME_FORMS)
         payload: object = _typed_scalar_payload(value)
         match value.kind:
             case SqlValueKind.STRING:

@@ -36,7 +36,7 @@ generated AS (
     DATEADD(
       'day',
       ROW_NUMBER() OVER (ORDER BY SEQ4()) - 1,
-      @const("history_start_date")::DATE
+      @const("history_start_date")
     ) AS calendar_date
   FROM TABLE(GENERATOR(ROWCOUNT => @const("_calendar_days")))
 ),
