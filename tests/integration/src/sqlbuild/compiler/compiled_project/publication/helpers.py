@@ -1690,7 +1690,7 @@ def wait_for_run(
         assert process.poll() is None, log.read_text()
         assert time.monotonic() < deadline, log.read_text()
         try:
-            response = urlopen(request, timeout=2)
+            response: Any = urlopen(request, timeout=2)
         except TimeoutError as error:
             raise AssertionError(
                 f"listing runs took over 2 s; the server logged:\n{log.read_text()}"
