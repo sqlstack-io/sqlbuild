@@ -11,6 +11,7 @@ pub mod project_graph;
 pub mod resolve_planner_scopes;
 pub mod resolve_planner_scopes_function;
 pub mod scope_data;
+pub mod scope_graph;
 pub mod source_load_map;
 pub mod upstream_loader_dependency_names;
 pub mod upstream_loader_dependency_names_function;
