@@ -14,7 +14,7 @@ use tokio::sync::broadcast;
 use uuid::Uuid;
 
 use crate::store::_helpers::postgres_pool::{dedicated_session, open_dedicated_session};
-use crate::store::_helpers::recall_rows::append_events;
+use crate::store::_helpers::recall_rows::{append_events, append_invocations_events};
 use crate::store::_helpers::writer_hold::{record_abandoned_postgres, record_abandoned_sqlite};
 use crate::store::constants::JSON_STATEMENT_BYTES;
 use crate::store::errors::ControlError;
@@ -198,7 +198,7 @@ pub(crate) struct WriterTurn {
     pub(crate) holder: std::sync::Arc<WriterHolder>,
 }
 
-/// What holds a turn on the writer gate, since when, and since when it has held the database's writer lock; a lock hold longer than a location's progress ping interval is logged with the operation when the turn ends, and every lock hold is kept in the gate's `activity`.
+/// What holds the writer gate, when it took the database lock, and the work done under that lock.
 #[derive(Debug)]
 pub(crate) struct WriterHolder {
     /// The API route the writer serves, or `background work`.
@@ -206,7 +206,41 @@ pub(crate) struct WriterHolder {
     pub(crate) taken: std::time::Instant,
     /// Set once the writer has the database's writer lock, which another process may hold while this one has the turn.
     pub(crate) locked: std::sync::OnceLock<std::time::Instant>,
+    pub(crate) statements: std::sync::atomic::AtomicU64,
+    pub(crate) step: std::sync::OnceLock<LeaseStep>,
+    pub(crate) group: std::sync::OnceLock<Uuid>,
+    pub(crate) principal: std::sync::OnceLock<Uuid>,
     pub(crate) activity: Arc<WriterActivity>,
+}
+
+impl WriterHolder {
+    pub(crate) fn operation_name(&self) -> &str {
+        self.step.get().map_or(&self.operation, |step| step.name)
+    }
+
+    pub(crate) fn over_budget(held: std::time::Duration, statements: u64) -> bool {
+        held > crate::store::constants::WRITER_HOLD_BUDGET
+            || statements > crate::store::constants::WRITER_STATEMENT_BUDGET
+    }
+
+    /// Stop between statements or before commit, while dropping the transaction can still roll it back.
+    pub(crate) fn check_budget(&self) -> Result<(), ControlError> {
+        let Some(locked) = self.locked.get() else {
+            return Ok(());
+        };
+        let statements = self.statements.load(std::sync::atomic::Ordering::Relaxed);
+        if Self::over_budget(locked.elapsed(), statements)
+            && ((cfg!(test)
+                && self.operation_name() == crate::store::constants::MEMBER_RETRY_OPERATION)
+                || std::env::var("SQLBUILD_WRITER_CUTOFF").as_deref() == Ok("1"))
+        {
+            return Err(ControlError::Invalid(format!(
+                "writer budget exceeded while performing {}",
+                self.operation_name()
+            )));
+        }
+        Ok(())
+    }
 }
 
 impl Drop for WriterHolder {
@@ -214,9 +248,16 @@ impl Drop for WriterHolder {
         let Some(held) = self.locked.get().map(std::time::Instant::elapsed) else {
             return;
         };
-        if held > crate::platform::constants::WORK_PROGRESS_INTERVAL {
-            crate::health::_helpers::writer_summary::log_long_writer_hold(&self.operation, held);
+        let statements = self.statements.load(std::sync::atomic::Ordering::Relaxed);
+        let over = Self::over_budget(held, statements);
+        if over {
+            crate::health::_helpers::writer_summary::log_long_writer_hold(self, held, statements);
         }
+        self.activity
+            .budget
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .record(Utc::now(), held, self.operation_name(), over);
         self.activity.record(WriterSample {
             at: std::time::Instant::now(),
             operation: std::mem::take(&mut self.operation),
@@ -270,6 +311,58 @@ impl Drop for WriterWait {
 pub(crate) struct WriterActivity {
     pub(crate) waiting: std::sync::atomic::AtomicU64,
     samples: Mutex<std::collections::VecDeque<WriterSample>>,
+    pub(crate) budget: Mutex<WriterBudget>,
+}
+
+/// Only holds that can still become the longest as earlier ones age out, plus today's count.
+#[derive(Debug, Default)]
+pub(crate) struct WriterBudget {
+    longest: std::collections::VecDeque<(DateTime<Utc>, std::time::Duration, String)>,
+    today: Option<chrono::NaiveDate>,
+    over: u64,
+}
+
+impl WriterBudget {
+    fn expire(&mut self, now: DateTime<Utc>) {
+        if self.today != Some(now.date_naive()) {
+            self.today = Some(now.date_naive());
+            self.over = 0;
+        }
+        while self
+            .longest
+            .front()
+            .is_some_and(|(at, _, _)| now - *at >= chrono::TimeDelta::hours(1))
+        {
+            self.longest.pop_front();
+        }
+    }
+
+    pub(crate) fn record(
+        &mut self,
+        now: DateTime<Utc>,
+        held: std::time::Duration,
+        operation: &str,
+        over: bool,
+    ) {
+        self.expire(now);
+        self.over += u64::from(over);
+        while self
+            .longest
+            .back()
+            .is_some_and(|(_, duration, _)| *duration <= held)
+        {
+            self.longest.pop_back();
+        }
+        self.longest.push_back((now, held, operation.to_owned()));
+    }
+
+    pub(crate) fn summary(
+        &mut self,
+        now: DateTime<Utc>,
+    ) -> (u64, Option<(DateTime<Utc>, std::time::Duration, String)>) {
+        self.expire(now);
+        (self.over, self.longest.front().cloned())
+    }
 }
 
 /// One writer's wait for its turn, with how many writers were waiting once it joined them, or one writer's hold of the writer lock.
@@ -469,12 +562,30 @@ impl ControlStore {
 }
 
 impl ControlTransaction {
+    pub(crate) fn writer(&self) -> Option<&WriterHolder> {
+        if self.mode == TransactionMode::Migrate {
+            return None;
+        }
+        self.connection
+            .as_ref()?
+            .turn()
+            .map(|turn| turn.holder.as_ref())
+    }
+
     /// Append many new facts of one invocation in a fixed number of statements, however many there are: each event's storage ID, in the order given. Every event belongs to `invocation_id` and is new: one the store already holds is an error, since a retried fact is appended one at a time with its conflict evidence.
     pub(crate) async fn append_control_events(
         self,
         (invocation_id, events): (&str, Vec<ControlEvent<'_>>),
     ) -> Result<(Self, Vec<i64>), ControlError> {
         append_events(self, (invocation_id, events)).await
+    }
+
+    /// New events of any number of invocations, in statements that do not grow with their number; each event's outcome, in order, as `append_control_event` would give it.
+    pub(crate) async fn append_control_events_of_runs(
+        self,
+        events: Vec<ControlEvent<'_>>,
+    ) -> Result<(Self, Vec<RecallAppendOutcome>), ControlError> {
+        append_invocations_events(self, events).await
     }
 
     /// Whether the store is PostgreSQL, for the few reads written differently there.

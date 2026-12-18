@@ -7626,8 +7626,21 @@ export interface components {
         WriterSummary: {
             /** @description How long writers held the writer lock, in milliseconds. */
             hold_ms: components["schemas"]["WriterTimes"];
+            /** Format: date-time */
+            longest_hour_ended_at?: string | null;
+            /**
+             * Format: int64
+             * @description Longest completed hold in the past hour, in milliseconds.
+             */
+            longest_hour_ms?: number | null;
+            longest_hour_operation?: string | null;
             /** @description The same by operation, the longest total wait and hold first. */
             operations: components["schemas"]["WriterOperationSummary"][];
+            /**
+             * Format: int64
+             * @description This server's over-budget writes since midnight UTC or server start, whichever came later.
+             */
+            over_budget_today?: number;
             /**
              * Format: int64
              * @description The most writers waiting at once.
