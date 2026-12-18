@@ -339,6 +339,7 @@ def seed_hold(
     """A run's pause of `name`, with its last write `idle_seconds` ago, and the model suspended."""
 
     location: StateLocation = (None, "staging")
+    connection.execute("CREATE SCHEMA IF NOT EXISTS staging")
     for statement in setup_statements(adapter=adapter, location=location):
         connection.execute(statement)
     relation: CompiledRelationLocation = CompiledRelationLocation(
