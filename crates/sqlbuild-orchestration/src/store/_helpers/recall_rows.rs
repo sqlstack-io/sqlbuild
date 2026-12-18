@@ -72,10 +72,15 @@ pub(crate) async fn write_events(
     if stored.is_empty() {
         return Ok((transaction, BTreeMap::new()));
     }
+    let populated: BTreeSet<&str> = stored
+        .iter()
+        .flat_map(|row| &row.values)
+        .filter_map(|(name, value)| (!matches!(value, RecallValue::Null)).then_some(*name))
+        .collect();
     let columns: Vec<(&str, ColumnType)> = table_columns(Table::Events)
         .into_iter()
         .filter(|column| column.name != INGESTED_AT_COLUMN)
-        .filter(|column| held_by_any(&stored, column.name))
+        .filter(|column| !column.nullable || populated.contains(column.name))
         .map(|column| (column.name, column.column_type))
         .collect();
     let elements: Vec<Value> = stored
@@ -158,13 +163,15 @@ fn element(
     let Some(value) = value else {
         return Ok(Value::Null);
     };
+    if let (RecallValue::Text(text), ColumnType::Json) = (value, kind) {
+        return Ok(Value::String(text.clone()));
+    }
     Ok(match (parameters(&[(value, kind)])?.remove(0), postgres) {
         (Parameter::Null(_), _) => Value::Null,
         (Parameter::Integer(number), _) => Value::from(number),
         (Parameter::Real(number), _) => Value::from(number),
         (Parameter::Boolean(flag), true) => Value::from(flag),
         (Parameter::Boolean(flag), false) => Value::from(i64::from(flag)),
-        (Parameter::Json(json), _) => Value::String(json.to_string()),
         (Parameter::Time(time), _) => {
             Value::String(time.to_rfc3339_opts(SecondsFormat::Micros, true))
         }

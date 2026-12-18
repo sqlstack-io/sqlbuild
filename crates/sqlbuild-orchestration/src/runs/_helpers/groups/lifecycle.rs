@@ -270,13 +270,14 @@ async fn failed_before_cancel(
     Ok((transaction, cancelled_after_failure(attempts, cancelled)))
 }
 
-/// Each member node's record from the member's latest attempt that ran it, keyed by the member's first attempt in the group run and the node.
+/// Only the status and skip cause used by retries and failure reports, from the latest attempt that ran each node.
 pub(crate) async fn latest_member_nodes(
     transaction: ControlTransaction,
     parent_id: Uuid,
 ) -> Result<(ControlTransaction, BTreeMap<(Uuid, String), RunNodeRecord>), ControlError> {
     let (transaction, rows) = query(transaction,
-        "SELECT n.*, r.rerun_of_run_id AS previous_attempt FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
+        "SELECT n.run_id, n.node_key, n.status, n.skipped_because_of, r.rerun_of_run_id AS previous_attempt \
+         FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
          WHERE r.parent_run_id=$1 AND n.kind='node' ORDER BY r.run_id, n.node_key",
         vec![Parameter::Id(parent_id)]).await?;
     Ok((transaction, latest_attempts(rows)?))
