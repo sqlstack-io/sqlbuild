@@ -153,11 +153,14 @@ from sqlbuild.adapters.sqlserver.constants import (
     HIDDEN_SESSIONS_MESSAGE,
     INDEX_FIELD,
     INFORMATION_SCHEMA_NULLABLE_VALUE,
+    INSTANCE_SEPARATOR,
     INTEGER_TYPE_TOKEN,
     ISO8601_CONVERT_STYLE,
     KILL_SESSION_SQL,
+    LOCAL_CERTIFICATE_NAME,
     LOCAL_SERVER_NAMES,
     LOGIN_TIMEOUT_KEY,
+    LOOPBACK_ADDRESS,
     PROGRAM_NAME_CHARACTERS,
     RUN_SESSION_PREFIX,
     RUN_SESSIONS_SQL,
@@ -312,7 +315,6 @@ class SqlServerAdapter(
         timeout: int = _login_timeout(config.get(LOGIN_TIMEOUT_KEY))
         try:
             raw_connection: Any = mssql_python.connect(
-                server=_server_address(host=host, port=str(config.get("port", 1433))),
                 uid=str(user),
                 pwd=str(password),
                 database=str(config.get("database", "master")),
@@ -321,6 +323,7 @@ class SqlServerAdapter(
                 trustservercertificate=DRIVER_BOOLEANS[trust],
                 attrs_before={mssql_python.SQL_ATTR_LOGIN_TIMEOUT: timeout},
                 autocommit=True,
+                **_server_options(host=host, port=str(config.get("port", 1433))),
             )
         except mssql_python.OperationalError as error:
             if CERTIFICATE_ERROR not in str(error).lower():
@@ -3578,16 +3581,23 @@ def _row_count_estimate(row: tuple[Any, ...] | None) -> RelationRowCountEstimate
     return RelationRowCountEstimate(row_count=int(row[1]))
 
 
-def _server_address(*, host: str, port: str) -> str:
-    """Keep named instances and embedded ports when translating to driver syntax."""
-    server, separator, instance = host.partition("\\")
-    if server in LOCAL_SERVER_NAMES:
-        server = "localhost"
-    if separator:
-        return f"{server}\\{instance}"
+def _server_options(*, host: str, port: str) -> dict[str, Any]:
+    """Driver server options; a local name dials loopback but verifies a localhost certificate."""
+    server: str = host.partition(INSTANCE_SEPARATOR)[0]
+    instance: str = host.partition(INSTANCE_SEPARATOR)[2]
     if server.count(":") == 1 and server.rpartition(":")[2].isdigit():
-        return server.replace(":", ",")
-    return f"{server},{port}"
+        port = server.rpartition(":")[2]
+        server = server.rpartition(":")[0]
+    options: dict[str, Any] = {}
+    if server.lower() in LOCAL_SERVER_NAMES:
+        server = LOOPBACK_ADDRESS
+        options["hostnameincertificate"] = LOCAL_CERTIFICATE_NAME
+    options["server"] = (
+        f"{server}{INSTANCE_SEPARATOR}{instance}"
+        if INSTANCE_SEPARATOR in host
+        else f"{server},{port}"
+    )
+    return options
 
 
 def _login_timeout(configured: Any) -> int:
