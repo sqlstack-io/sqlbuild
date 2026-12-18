@@ -10,6 +10,14 @@ use futures_util::future::BoxFuture;
 use sqlbuild_recall::records::models::RecallValue;
 use uuid::Uuid;
 
+pub(crate) struct TransportTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) body: &'static str,
+    pub(crate) length: usize,
+    pub(crate) stall: bool,
+    pub(crate) expected_reason: &'static str,
+}
+
 pub(crate) struct ApiContractTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

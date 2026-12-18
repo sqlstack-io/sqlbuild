@@ -180,6 +180,8 @@ mod test_service_accounts;
 mod test_state_history_retention;
 #[path = "test_statistics_recovery.rs"]
 mod test_statistics_recovery;
+#[path = "test_transport.rs"]
+mod test_transport;
 #[path = "test_trigger_upcoming.rs"]
 mod test_trigger_upcoming;
 #[path = "test_types.rs"]

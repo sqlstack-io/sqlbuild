@@ -1,5 +1,6 @@
 //! HTTP errors name the cause when the control database is unavailable; any other error never returns database diagnostics, connection strings or credentials.
 
+use std::error::Error;
 use std::sync::Arc;
 
 use axum::Json;
@@ -17,7 +18,7 @@ use crate::store::errors::ControlError;
 pub enum ClientError {
     #[error("invalid API connection: {0}")]
     Configuration(&'static str),
-    #[error("API request failed: {0}")]
+    #[error("API request failed: {}", ClientError::transport_reason(.0))]
     Transport(#[from] reqwest::Error),
     #[error("API rejected the request with HTTP {0}")]
     Rejected(reqwest::StatusCode),
@@ -39,6 +40,36 @@ pub enum ClientError {
 }
 
 impl ClientError {
+    /// A response timeout can also be a decode error. Never print the URL or response data.
+    fn transport_reason(error: &reqwest::Error) -> &'static str {
+        if error.is_timeout() {
+            if error.is_decode() || error.is_body() {
+                return "timed out reading the response body";
+            }
+            return "request timed out";
+        }
+        if let Some(json) = error
+            .source()
+            .and_then(|cause| cause.downcast_ref::<serde_json::Error>())
+            .filter(|_| error.is_decode())
+        {
+            return match json.classify() {
+                serde_json::error::Category::Eof => "incomplete JSON response",
+                serde_json::error::Category::Data => {
+                    "JSON response did not match the expected format"
+                }
+                _ => "invalid JSON response",
+            };
+        }
+        if error.is_decode() || error.is_body() {
+            return "could not read the complete response body";
+        }
+        if error.is_connect() {
+            return "could not connect to the server";
+        }
+        "could not send the request"
+    }
+
     /// A refusal's code, field and request ID in parentheses, or nothing when it gave none.
     fn refusal_detail(
         code: Option<ApiErrorCode>,
