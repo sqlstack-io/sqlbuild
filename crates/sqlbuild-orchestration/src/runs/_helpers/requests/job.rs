@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::declarations::main::frozen_definitions::frozen_definitions;
+use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::runs::_helpers::lifecycle::pinned_jobs::{build_settings, narrow_pinned_jobs};
 use crate::runs::constants::FULL_REFRESH_SETTING;
 use crate::runs::models::{RunCommand, RunKind, RunOrigin, RunRequest};

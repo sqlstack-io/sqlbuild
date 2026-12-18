@@ -112,7 +112,7 @@ use sqlbuild_orchestration::authorization::main::people::development_person::dev
 use sqlbuild_orchestration::control_store::main::open_server_store::open_server_store;
 use sqlbuild_orchestration::control_store::main::open_store::open_store;
 use sqlbuild_orchestration::control_store::models::ControlPool;
-use sqlbuild_orchestration::declarations::main::pause_development_triggers::pause_development_triggers;
+use sqlbuild_orchestration::declarations::main::triggers::pause_development_triggers::pause_development_triggers;
 use sqlbuild_orchestration::dev_events::constants::{DEV_EVENTS_ON, DEV_EVENTS_VARIABLE};
 use sqlbuild_orchestration::dev_events::main::dev_event_line::dev_event_line;
 use sqlbuild_orchestration::dev_events::main::dev_events_enabled::dev_events_enabled;

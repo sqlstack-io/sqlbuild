@@ -3,7 +3,7 @@
 use crate::authorization::tests::role_helpers::{credentials, role_fixture};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::change_trigger::change_trigger;
+use crate::declarations::main::triggers::change_trigger::change_trigger;
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
 use crate::runs::tests::helpers::rows;
 use crate::scheduler::_helpers::unreadable_trigger::skip_failed_sensor;

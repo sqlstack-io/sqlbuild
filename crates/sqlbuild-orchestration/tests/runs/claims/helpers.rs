@@ -361,7 +361,7 @@ pub(crate) async fn queue_start_by_group(
     .await
     .expect("request group");
     let trigger =
-        crate::declarations::main::list_triggers::list_triggers(store, location, "development")
+        crate::declarations::main::triggers::list_triggers::list_triggers(store, location, "development")
             .await
             .expect("triggers")[0]
             .trigger_id;

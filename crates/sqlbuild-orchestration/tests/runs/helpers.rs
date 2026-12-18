@@ -1188,7 +1188,7 @@ pub(crate) async fn trigger_rows_read(
         .await
         .expect("decode the snapshot once, as the publication's background decode would");
     let trigger =
-        crate::declarations::main::list_triggers::list_triggers(store, location, "development")
+        crate::declarations::main::triggers::list_triggers::list_triggers(store, location, "development")
             .await
             .expect("trigger")[0]
             .trigger_id;

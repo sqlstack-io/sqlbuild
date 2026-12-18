@@ -14,7 +14,7 @@ use crate::control_store::tests::store_helpers::{
     close_store, close_test_store, open_test_store, run,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::declarations::models::TriggerChange;
 use crate::runs::main::{
     execution::change_run::change_run, execution::claim_next_run::claim_next_run,

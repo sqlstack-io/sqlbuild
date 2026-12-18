@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::declarations::_helpers::group_waits::{excluded_waits, upstream_keys};
-use crate::declarations::main::group_wait_graph::group_wait_graph;
+use crate::declarations::main::groups::group_wait_graph::group_wait_graph;
 use crate::declarations::models::{GroupWaits, JobDefinition};
 use crate::snapshots::models::SnapshotInput;
 use dagnet_store::store::errors::ControlError;

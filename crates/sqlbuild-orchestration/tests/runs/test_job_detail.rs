@@ -12,8 +12,8 @@ use crate::authorization::tests::role_helpers::{
 };
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::list_person_jobs::list_person_jobs;
-use crate::declarations::main::read_person_job::read_person_job;
+use crate::declarations::main::jobs::list_person_jobs::list_person_jobs;
+use crate::declarations::main::jobs::read_person_job::read_person_job;
 use crate::declarations::models::ServerPoolCaps;
 use crate::runs::_helpers::requests::job::frozen_group_children;
 use crate::runs::main::{

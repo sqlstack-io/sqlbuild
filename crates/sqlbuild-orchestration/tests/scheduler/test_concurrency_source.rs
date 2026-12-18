@@ -11,7 +11,7 @@ use crate::authorization::tests::location_helpers::create_location;
 use crate::authorization::tests::role_helpers::{credentials, role_fixture};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::read_person_job::read_person_job;
+use crate::declarations::main::jobs::read_person_job::read_person_job;
 use crate::declarations::models::ServerPoolCaps;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::claim_next_run::claim_next_run,

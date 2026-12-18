@@ -6,7 +6,7 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
-use sqlbuild_orchestration::declarations::main::job_resources::job_resources;
+use sqlbuild_orchestration::declarations::main::jobs::job_resources::job_resources;
 use sqlbuild_orchestration::declarations::models::RunResources;
 use sqlbuild_orchestration::runs::models::{RunClaim, RunKind};
 

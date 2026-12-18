@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use chrono::{DateTime, DurationRound, SecondsFormat, TimeDelta, Timelike, Utc};
 
-use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::scheduler::main::_evaluate_trigger::evaluate_trigger;
 use crate::scheduler::main::_scheduler_cycle::scheduler_cycle;

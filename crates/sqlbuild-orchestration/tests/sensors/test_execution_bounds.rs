@@ -9,7 +9,7 @@ use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::lease_helpers::extend_lease_through_test;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::change_run::change_run,
     execution::claim_next_run::claim_next_run, requests::request_job_run::request_job_run,

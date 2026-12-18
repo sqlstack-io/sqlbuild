@@ -8,7 +8,7 @@ use crate::authorization::tests::role_helpers::{
 };
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::declarations::models::TriggerChange;
 use crate::sensors::main::read_person_sensor::read_person_sensor;
 use crate::sensors::models::SensorResume;

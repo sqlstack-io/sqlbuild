@@ -8,7 +8,7 @@ use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
 use dagnet_selector_syntax::selector::models::ParsedSelector;
 use serde_json::Value as Json;
 use sqlbuild_orchestration::adhoc_groups::models::NamedJob;
-use sqlbuild_orchestration::declarations::main::group_wait_graph::group_wait_graph;
+use sqlbuild_orchestration::declarations::main::groups::group_wait_graph::group_wait_graph;
 use sqlbuild_orchestration::runs::main::requests::place_member_audits::place_member_audits;
 use sqlbuild_orchestration::runs::models::RunNarrowing;
 use sqlbuild_orchestration::runs::types::{JobGroupBuild, PastRuns};

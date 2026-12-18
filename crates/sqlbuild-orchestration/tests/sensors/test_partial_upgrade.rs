@@ -8,7 +8,7 @@ use crate::control_store::tests::schema::helpers::{
     POSTGRES_STORE, SQLITE_STORE, create_unversioned_baseline,
 };
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::declarations::main::frozen_definitions::frozen_definitions;
+use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::runs::models::{NodeOutcome, RunOutcome};
 use crate::runs::tests::helpers::{json_column, snapshot};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;

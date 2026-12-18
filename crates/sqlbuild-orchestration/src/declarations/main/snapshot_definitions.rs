@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use crate::declarations::_helpers::documents::{decode_definitions, limits_and_reasons};
-use crate::declarations::main::group_dependencies::group_dependencies;
+use crate::declarations::main::groups::group_dependencies::group_dependencies;
 use crate::declarations::models::{Definitions, JobWork};
 use crate::sensors::main::validate_sensors::validate_sensors;
 use crate::snapshots::models::SnapshotInput;

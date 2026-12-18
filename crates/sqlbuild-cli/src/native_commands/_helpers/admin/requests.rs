@@ -3,7 +3,7 @@
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
-use sqlbuild_orchestration::declarations::main::change_trigger::change_trigger;
+use sqlbuild_orchestration::declarations::main::triggers::change_trigger::change_trigger;
 use sqlbuild_orchestration::declarations::models::TriggerChangeRequest;
 use sqlbuild_orchestration::lost_runs::models::{ConfirmStoppedRequest, ConfirmedFrom};
 use sqlbuild_orchestration::platform::main::work::location_work::location_work;
