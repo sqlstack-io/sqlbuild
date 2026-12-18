@@ -13,7 +13,7 @@ use crate::graph::tests::helpers::{
 };
 use crate::graph::tests::test_types::{
     CycleTestCase, GoalPathTestCase, InvertTestCase, KahnTestCase, OrderTestCase, PathTestCase,
-    ReachTestCase,
+    ReachTestCase, Rows,
 };
 
 #[test]
@@ -283,19 +283,15 @@ fn given_dependency_lists_when_inverting_then_keys_follow_upstream_order_and_lis
         },
     ];
     for test_case in test_cases {
-        let upstream: Vec<(&str, Vec<&str>)> = test_case
-            .upstream
-            .iter()
-            .map(|(key, deps)| (*key, deps.to_vec()))
-            .collect();
-        let expected: Vec<(&str, Vec<&str>)> = test_case
-            .expected_edges
-            .iter()
-            .map(|(key, deps)| (*key, deps.to_vec()))
-            .collect();
+        let rows = |rows: Rows| -> Vec<(&str, Vec<&str>)> {
+            rows.iter()
+                .map(|(key, deps)| (*key, deps.to_vec()))
+                .collect()
+        };
+        let edges = downstream_edges(&rows(test_case.upstream));
         assert_eq!(
-            downstream_edges(&upstream),
-            expected,
+            edges,
+            rows(test_case.expected_edges),
             "{}",
             test_case.description
         );
