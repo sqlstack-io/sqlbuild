@@ -33,7 +33,10 @@ use crate::plan_output::_helpers::python_identity::definition_source_text;
 use crate::plan_output::_helpers::python_identity::dependency_source_text;
 use crate::plan_output::_helpers::values::optional_text;
 use crate::plan_output::_helpers::values::texts;
+use crate::plan_output::main::format_plan::format_plan;
+use crate::plan_output::models::PlanTextFlags;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
@@ -537,40 +540,31 @@ pub(crate) fn display_limit(options: &Bound<'_, PyAny>) -> PyResult<DisplayLimit
     })
 }
 
-pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextReport> {
-    let py: Python<'_> = arguments.value("plan")?.py();
-    let plan: Bound<'_, PyAny> = arguments.value("plan")?;
-    let display_options: Bound<'_, PyAny> = {
-        let given: Bound<'_, PyAny> = arguments.value("display_options")?;
-        if given.is_none() {
-            new_record(py, RecordId::DisplayOptions, (), None)?
-        } else {
-            given
-        }
+pub(crate) fn report(
+    plan: &Bound<'_, PyAny>,
+    (display_options, python_plan_entries): (Option<Bound<'_, PyAny>>, Option<Bound<'_, PyAny>>),
+    options: &PlanTextFlags,
+) -> PyResult<PlanTextReport> {
+    let py: Python<'_> = plan.py();
+    let display_options: Bound<'_, PyAny> = match display_options {
+        Some(given) if !given.is_none() => given,
+        _ => new_record(py, RecordId::DisplayOptions, (), None)?,
     };
-    let python_entries: Vec<Bound<'_, PyAny>> = if arguments.passed("python_plan_entries")? {
-        items(&arguments.value("python_plan_entries")?)?
-    } else {
-        Vec::new()
+    let python_entries: Vec<Bound<'_, PyAny>> = match &python_plan_entries {
+        Some(entries) => items(entries)?,
+        None => Vec::new(),
     };
-    let flag_or = |name: &str, default: bool| -> PyResult<bool> {
-        if arguments.passed(name)? {
-            arguments.flag(name)
-        } else {
-            Ok(default)
-        }
-    };
-    let metadata: Bound<'_, PyAny> = native_field(&plan, "metadata")?;
-    let unbounded: BTreeSet<String> = window_use(&plan)?.unzip().0.unwrap_or_default();
+    let metadata: Bound<'_, PyAny> = native_field(plan, "metadata")?;
+    let unbounded: BTreeSet<String> = window_use(plan)?.unzip().0.unwrap_or_default();
     let mut warnings: Vec<PlanWarningText> = Vec::new();
     let mut planning_errors: Vec<Bound<'_, PyAny>> = Vec::new();
-    for entry in items(&native_field(&plan, "model_entries")?)? {
+    for entry in items(&native_field(plan, "model_entries")?)? {
         let planning_error: Bound<'_, PyAny> = native_field(&entry, "planning_error")?;
         if !planning_error.is_none() {
             planning_errors.push(planning_error);
         }
     }
-    for warning in items(&native_field(&plan, "warnings")?)? {
+    for warning in items(&native_field(plan, "warnings")?)? {
         if planning_errors.iter().any(|error| error.is(&warning)) {
             warnings.push(planning_error_text(&warning)?);
             continue;
@@ -586,7 +580,7 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
         });
     }
     for entries in ["source_load_entries", "load_entries"] {
-        for entry in items(&native_field(&plan, entries)?)? {
+        for entry in items(&native_field(plan, entries)?)? {
             let refusal: Bound<'_, PyAny> = native_field(&entry, "privilege_refusal")?;
             if !refusal.is_none() {
                 warnings.push(planning_error_text(&refusal)?);
@@ -594,38 +588,38 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
         }
     }
     let mut seeds: Vec<SeedPlanText> = Vec::new();
-    for seed in items(&native_field(&plan, "seed_entries")?)? {
+    for seed in items(&native_field(plan, "seed_entries")?)? {
         seeds.push(SeedPlanText {
             name: text(&native_field(&seed, "name")?)?,
             reason: text(&native_field(&seed, "reason")?)?,
         });
     }
-    let pre_build: Vec<String> = pre_build_lines(Vec::new(), &plan, &display_options)?;
+    let pre_build: Vec<String> = pre_build_lines(Vec::new(), plan, &display_options)?;
     Ok(PlanTextReport {
-        use_color: flag_or("use_color", true)?,
-        include_header: flag_or("include_header", true)?,
-        full_refresh: arguments.flag("full_refresh")?,
+        use_color: options.use_color,
+        include_header: options.include_header,
+        full_refresh: options.full_refresh,
         display: display_limit(&display_options)?,
-        include_freshness_diagnostics: flag_or("include_direct_freshness_diagnostics", true)?,
+        include_freshness_diagnostics: options.include_direct_freshness_diagnostics,
         selection_diagnostics: selection_diagnostics(&metadata)?,
-        models: items(&native_field(&plan, "model_entries")?)?
+        models: items(&native_field(plan, "model_entries")?)?
             .iter()
             .map(model_text)
             .collect::<PyResult<_>>()?,
-        functions: items(&native_field(&plan, "function_entries")?)?
+        functions: items(&native_field(plan, "function_entries")?)?
             .iter()
             .map(function_text)
             .collect::<PyResult<_>>()?,
         seeds,
-        source_loads: items(&native_field(&plan, "source_load_entries")?)?
+        source_loads: items(&native_field(plan, "source_load_entries")?)?
             .iter()
             .map(|entry| source_load_text(entry, &unbounded))
             .collect::<PyResult<_>>()?,
-        loads: items(&native_field(&plan, "load_entries")?)?
+        loads: items(&native_field(plan, "load_entries")?)?
             .iter()
             .map(load_text)
             .collect::<PyResult<_>>()?,
-        provider_usages: provider_usages(&plan, &python_entries)?,
+        provider_usages: provider_usages(plan, &python_entries)?,
         python_entries: python_entries
             .iter()
             .map(python_text)
@@ -638,7 +632,7 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
         )?))?,
         pruned_models: pruned_models(&metadata)?,
         pre_build_lines: pre_build,
-        ignore_audit_failures: native_field(&plan, "ignore_audit_failures")?.is_truthy()?,
+        ignore_audit_failures: native_field(plan, "ignore_audit_failures")?.is_truthy()?,
         ignore_audit_failure_jobs: metadata_names(Some(mapping_get(
             &metadata,
             JOB_IGNORED_AUDIT_FAILURES_KEY,
@@ -647,10 +641,10 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
         build_functions_sources: switch_sources(&metadata, BUILD_FUNCTIONS_SOURCES_KEY)?,
         job_warehouses: named_warehouses(&metadata, JOB_WAREHOUSES_KEY)?,
         model_warehouses: named_warehouses(&metadata, MODEL_WAREHOUSES_KEY)?,
-        audits: native_field(&plan, "selected_audit_names")?.extract()?,
-        audits_not_run: audits_not_run(&plan)?,
-        audit_gates: audit_gates(&plan)?,
-        connection_functions: connection_function_names(&plan)?,
+        audits: native_field(plan, "selected_audit_names")?.extract()?,
+        audits_not_run: audits_not_run(plan)?,
+        audit_gates: audit_gates(plan)?,
+        connection_functions: connection_function_names(plan)?,
     })
 }
 
@@ -700,4 +694,43 @@ pub(crate) fn connection_function_names(plan: &Bound<'_, PyAny>) -> PyResult<Vec
         .collect::<PyResult<_>>()?;
     names.sort();
     Ok(names)
+}
+
+/// Python entry for `format_plan`; options not passed take their defaults.
+#[python_entry("format_plan", keywords = PLAN_OPTIONS)]
+fn format_plan_entry(arguments: KeywordArguments<'_>) -> PyResult<String> {
+    let flag_or = |name: &str, default: bool| -> PyResult<bool> {
+        if arguments.passed(name)? {
+            arguments.flag(name)
+        } else {
+            Ok(default)
+        }
+    };
+    let passed = |name: &str| -> PyResult<Option<Bound<'_, pyo3::PyAny>>> {
+        if arguments.passed(name)? {
+            arguments.value(name).map(Some)
+        } else {
+            Ok(None)
+        }
+    };
+    format_plan(
+        arguments.value("plan")?,
+        (
+            Some(arguments.value("display_options")?),
+            passed("python_plan_entries")?,
+        ),
+        &PlanTextFlags {
+            full_refresh: arguments.flag("full_refresh")?,
+            use_color: flag_or("use_color", true)?,
+            include_header: flag_or("include_header", true)?,
+            include_direct_freshness_diagnostics: flag_or(
+                "include_direct_freshness_diagnostics",
+                true,
+            )?,
+            include_completion: arguments.flag("include_completion")?,
+            changed_sections: passed("changed_sections")?
+                .map(|sections| sections.extract())
+                .transpose()?,
+        },
+    )
 }

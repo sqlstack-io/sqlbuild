@@ -9,6 +9,7 @@ use sqlbuild_python_planner::planner_strategy::main::microbatches::register_micr
 use sqlbuild_python_planner::planner_strategy::main::strategy::register_strategy::register_strategy;
 use sqlbuild_python_project::planner_strategy::main::register_fixture_completion::register_fixture_completion;
 use sqlbuild_python_project::planner_strategy::main::register_fixture_context::register_fixture_context;
+use sqlbuild_python_project::auditing::main::register_rendering::register_rendering;
 use sqlbuild_python_project::planner_strategy::main::register_fixture_reads::register_fixture_reads;
 use sqlbuild_python_planner::planner_strategy::main::audit_entries::plan_audit_of_function::plan_audit_of_function;
 use sqlbuild_python_planner::planner_strategy::main::cursor_inputs::cursor_input_columns_of_function::cursor_input_columns_of_function;
@@ -31,6 +32,7 @@ pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     register_fixture_completion(module)?;
     register_fixture_context(module)?;
     register_fixture_reads(module)?;
+    register_rendering(module)?;
     register_microbatches(module)?;
     register_strategy(module)
 }

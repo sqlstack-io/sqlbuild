@@ -8,6 +8,5 @@ pub mod gather_source_columns_function;
 pub mod gather_source_inspection;
 pub mod list_source_candidates_function;
 pub mod semantic_source_columns;
-pub mod semantic_source_columns_function;
 pub mod source_freshness_unknown_warnings;
 pub mod with_declared_source_reads;

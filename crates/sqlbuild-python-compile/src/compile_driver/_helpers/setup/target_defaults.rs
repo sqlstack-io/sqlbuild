@@ -4,12 +4,11 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyTuple;
 
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_base::records::types::RecordId;
-use sqlbuild_python_project::compiled_views::main::project::project_with::project_with;
+use sqlbuild_python_project::compiled_views::main::project::record_with::record_with;
 use sqlbuild_python_project::compiled_views::models::NativeCompiledModel;
 use sqlbuild_python_project::resource_views::models::NativeCompiledFunction;
 use sqlbuild_python_project::resource_views::models::NativeCompiledSeed;
@@ -112,30 +111,28 @@ pub(crate) fn apply_target_defaults<'py>(
             .into_any(),
         );
     }
-    project_with(
+    record_with(
         &project.clone(),
-        Some(keywords(
-            py,
-            &[
-                (
-                    "effective_target_database",
-                    or_else(
-                        native_field(project, "effective_target_database")?,
-                        &defaults.default_database,
-                    )?,
-                ),
-                (
-                    "effective_target_schema",
-                    or_else(
-                        native_field(project, "effective_target_schema")?,
-                        &defaults.default_schema,
-                    )?,
-                ),
-                ("models", PyTuple::new(py, models)?.into_any()),
-                ("seeds", PyTuple::new(py, seeds)?.into_any()),
-                ("functions", PyTuple::new(py, functions)?.into_any()),
-            ],
-        )?),
+        RecordId::CompiledProject,
+        &[
+            (
+                "effective_target_database",
+                or_else(
+                    native_field(project, "effective_target_database")?,
+                    &defaults.default_database,
+                )?,
+            ),
+            (
+                "effective_target_schema",
+                or_else(
+                    native_field(project, "effective_target_schema")?,
+                    &defaults.default_schema,
+                )?,
+            ),
+            ("models", PyTuple::new(py, models)?.into_any()),
+            ("seeds", PyTuple::new(py, seeds)?.into_any()),
+            ("functions", PyTuple::new(py, functions)?.into_any()),
+        ],
     )
 }
 

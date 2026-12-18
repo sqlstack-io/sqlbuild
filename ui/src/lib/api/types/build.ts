@@ -265,8 +265,8 @@ export type ColumnLineage = {
 	/** `model.column` pairs from upstream to downstream, with an optional label naming the transform, such as `Cast`. */
 	edges: [string, string, ColumnLens, string?][];
 	sql: Record<string, string>;
-	/** The defining expression of each column, per model. */
-	expressions: Record<string, Record<string, string>>;
+	/** The defining expression of each column, per model, and where it starts in the model's `sql`, in characters. */
+	expressions: Record<string, Record<string, { text: string; at: number }>>;
 };
 
 // ---- checks (`_sqlbuild_audit_results`) ----

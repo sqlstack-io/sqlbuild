@@ -228,3 +228,4 @@ class SqlServerEndpointTestCase:
     description: str
     config: dict[str, object]
     expected_server: str
+    expected_certificate_name: str | None = None

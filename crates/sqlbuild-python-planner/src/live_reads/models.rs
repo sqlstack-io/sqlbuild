@@ -20,7 +20,6 @@ use crate::planner_warehouse::models::{
 };
 use crate::planner_warehouse::types::CursorProgress;
 use crate::planner_warehouse::types::WarehouseReads;
-use pyo3::IntoPyObject;
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::Bound;
 use pyo3::prelude::Py;
@@ -43,6 +42,7 @@ use sqlbuild_python_front::state_rows::main::migrations::read_events::read_event
 use sqlbuild_python_front::state_rows::main::migrations::stored_old_name_columns::stored_old_name_columns;
 use sqlbuild_python_front::state_rows::models::StateAccess;
 use sqlbuild_python_project::fingerprints::main::read_latest_fingerprints::read_latest_fingerprints;
+use sqlbuild_python_project::fingerprints::models::LatestFingerprintRead;
 use sqlbuild_state::consumption::models::ConsumptionRow;
 use std::sync::Arc;
 
@@ -176,36 +176,22 @@ impl WarehouseReads for LiveReads {
         py: Python<'py>,
         read: FingerprintRead<'_>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let node_names: Bound<'py, PyAny> = match &read.node_names {
-            None => py.None().into_bound(py),
-            Some(names) => PyTuple::new(py, names)?.into_any(),
-        };
-        read_latest_fingerprints(Some(&keywords(
-            py,
-            &[
-                ("connection", self.connection(py)),
-                ("execute", self.method(py, "execute")?),
-                (
-                    "table_exists",
-                    PyBool::new(py, read.table_exists).to_owned().into_any(),
-                ),
-                ("database", read.database.into_pyobject(py)?.into_any()),
-                ("schema", text(py, read.schema)),
-                (
-                    "render_qualified_name",
-                    self.method(py, "render_qualified_name")?,
-                ),
-                (
-                    "render_read_latest_sql",
-                    self.method(py, "render_read_latest_fingerprints_sql")?,
-                ),
-                ("node_names", node_names),
-                (
-                    "filtered_node_types",
-                    PyTuple::new(py, &read.filtered_node_types)?.into_any(),
-                ),
-            ],
-        )?))
+        read_latest_fingerprints(
+            &LatestFingerprintRead {
+                database: read.database,
+                schema: read.schema.to_owned(),
+                table_exists: read.table_exists,
+                require_table: false,
+                node_names: read.node_names,
+                filtered_node_types: read.filtered_node_types,
+            },
+            &self.method(py, "render_qualified_name")?,
+            (
+                Some(self.method(py, "render_read_latest_fingerprints_sql")?),
+                Some(self.connection(py)),
+                Some(self.method(py, "execute")?),
+            ),
+        )
     }
 
     fn within_inspection<'py>(

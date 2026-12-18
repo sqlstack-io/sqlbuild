@@ -92,7 +92,9 @@ describe('trigger mapping', () => {
 		const skipped = toTick({ tick_id: 'k2', trigger_id: 't-daily', epoch: 1, scheduled_for: '2026-11-07T07:00:00Z', evaluated_at: '2026-11-07T07:00:01Z', outcome: 'skipped', active_run_id: 'r-busy' });
 		expect([skipped.outcome, skipped.runId, skipped.activeRunId]).toEqual(['skipped', null, 'r-busy']);
 		const detail = triggerDetailOf(toTrigger(onInventory, [], tick), onInventory, [tick], []);
-		expect(detail.sensor).toMatchObject({ minimumIntervalSeconds: 60, cursorKnown: false });
+		expect(detail.sensor).toMatchObject({ minimumIntervalSeconds: 60, cursorKnown: false, nodeConditions: [] });
+		const afterOrders = trigger('t-orders', 'orders_built', null, { ...onInventory.definition_json, when: { kind: 'run_event', job_key: 'orders_job', kinds: ['succeeded' as never], executed_successfully: ['model:daily_revenue', 'model:fct_orders'] } } as W['SensorDefinition']);
+		expect(triggerDetailOf(toTrigger(afterOrders, [], null), afterOrders, [], []).sensor?.nodeConditions).toEqual(['daily_revenue executed successfully in that run', 'fct_orders executed successfully in that run']);
 		expect([detail.declaration, detail.upcoming, detail.catchUp, detail.evaluations, detail.stateHistory]).toEqual([null, null, null, null, []]);
 		const schedule = triggerDetailOf(toTrigger(daily, [], null), daily, [], []);
 		expect([schedule.sensor, schedule.upcoming, schedule.catchUp]).toEqual([null, ['2026-11-07T06:00:00Z', '2026-11-08T06:00:00Z'], { mode: 'latest', max: 1 }]);

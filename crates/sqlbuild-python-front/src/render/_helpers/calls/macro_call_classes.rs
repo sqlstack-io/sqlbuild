@@ -174,10 +174,7 @@ impl CallClassState {
                     .getattr("identity")?
             };
             let store_token: Option<String> = if self.store_tokens {
-                let arguments: Bound<'_, PyDict> = PyDict::new(py);
-                arguments.set_item("loaded", &loaded)?;
-                arguments.set_item("identity", &identity)?;
-                macro_store_token(py, Some(arguments))?
+                macro_store_token(&loaded, &identity)?
             } else {
                 None
             };
@@ -218,10 +215,7 @@ impl CallClassState {
             ))
         };
         let store_token: Option<String> = if self.store_tokens {
-            let arguments: Bound<'_, PyDict> = PyDict::new(owner.py());
-            arguments.set_item("macro_context", inputs.macro_context)?;
-            arguments.set_item("declarations", declarations)?;
-            context_store_token(owner.py(), Some(arguments))?
+            context_store_token(inputs.macro_context, declarations)?
         } else {
             None
         };

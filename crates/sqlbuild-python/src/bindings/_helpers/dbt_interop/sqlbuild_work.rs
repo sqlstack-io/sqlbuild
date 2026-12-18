@@ -1,8 +1,8 @@
 //! Enforce interop plan safety before entering the Python build executor.
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
-use pyo3::types::PyDict;
-use pyo3::{IntoPyObjectExt, pyfunction, wrap_pyfunction};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
+use pyo3::wrap_pyfunction;
+use pyo3::{IntoPyObjectExt, pyfunction};
 use sqlbuild_core::build_command::constants::{
     EXECUTION_LIMIT_DBT_NOTE, MISSING_ORIGIN_DBT_HELP, RETENTION_DECREASE_DBT_HELP,
     SNAPSHOT_FULL_REFRESH_DBT_HELP, TABLE_TYPE_DOWNGRADE_DBT_HELP,
@@ -10,23 +10,24 @@ use sqlbuild_core::build_command::constants::{
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_host::models::{BuildExecutionResult, BuildStatus};
 
-use crate::bindings::_helpers::build_command::policies::enforce_plan_safety_policies_binding;
+use crate::bindings::_helpers::build_command::policies::{
+    enforce_plan_policies, model_limit, read_gates,
+};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::build_command::main::boolean::boolean;
 use sqlbuild_python_base::build_command::main::emit::emit;
 use sqlbuild_python_base::build_command::main::joined::joined;
 use sqlbuild_python_base::build_command::main::keyword_relay::keyword_relay;
 use sqlbuild_python_base::build_command::main::none::none;
 use sqlbuild_python_base::build_command::main::text::text;
-use sqlbuild_python_base::build_command::main::tuple::tuple;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::types::ReadResult;
 use sqlbuild_python_base::presentation_text::models::PythonCliStyle;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_outputs::main::write_runtime_target::write_runtime_target;
 use sqlbuild_python_output::build_progress::main::batch_complete_callback::batch_complete_callback;
@@ -35,19 +36,6 @@ use sqlbuild_python_output::build_progress::main::format_build_footer_with::form
 use sqlbuild_python_output::build_progress::main::format_execution_header::format_execution_header;
 use sqlbuild_python_output::build_progress::models::BuildProgressCallbacks;
 use sqlbuild_python_output::build_progress::models::ConnectionProgressReporter;
-
-const WORK_OPTIONS: (&[&str], &[&str]) = (
-    &[
-        "context",
-        "own_tables_location",
-        "command",
-        "project",
-        "project_dir",
-        "fail_fast",
-        "verbose",
-    ],
-    &[],
-);
 
 /// Interop has no allow flags; destructive work uses the ordinary interactive safety gates.
 #[pyfunction]
@@ -85,45 +73,29 @@ fn dbt_interop_plan_safety_gates(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
 }
 
 /// Execute SQLBuild work only after its plan safety policies succeed.
-#[pyfunction]
-#[pyo3(signature = (**options))]
 pub(crate) fn execute_dbt_sqlbuild_work<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    (context, project): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (verbose, command, fail_fast): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (own_tables_location, project_dir): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<i64> {
-    let args = KeywordArguments::read(py, "execute_dbt_sqlbuild_work", options, WORK_OPTIONS)?;
-    let context = args.value("context")?;
-    let project = args.value("project")?;
+    let py: Python<'py> = context.py();
+    let context = context.clone();
+    let project = project.clone();
     let plan = native_field(&context, "plan_output")?;
     let output = native_field(&context, "output_stream")?;
     let color = native_field(&context, "use_color")?;
-    enforce_plan_safety_policies_binding(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("plan", plan.clone()),
-                ("gates", dbt_interop_plan_safety_gates(py)?),
-                (
-                    "snapshots_config",
-                    native_field(&context, "snapshots_config")?,
-                ),
-                (
-                    "target_name",
-                    native_field(&project, "effective_target_name")?,
-                ),
-                (
-                    "execution_limits",
-                    native_field(&context, "execution_limits")?,
-                ),
-                (
-                    "streams",
-                    tuple(py, &[py.import("sys")?.getattr("stdin")?, output.clone()])?,
-                ),
-            ],
-        )?),
-    )
-    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
+    enforce_plan_policies(
+        &plan,
+        (
+            &read_gates(&dbt_interop_plan_safety_gates(py)?)?,
+            &native_field(&context, "snapshots_config")?,
+        ),
+        &model_limit(
+            &native_field(&project, "effective_target_name")?,
+            &native_field(&context, "execution_limits")?,
+        )?,
+        (&py.import("sys")?.getattr("stdin")?, &output),
+    )?;
     let callbacks = BuildProgressCallbacks::new(
         py,
         Some(keywords(
@@ -131,14 +103,14 @@ pub(crate) fn execute_dbt_sqlbuild_work<'py>(
             &[
                 ("plan", plan.clone()),
                 ("use_color", color.clone()),
-                ("verbose", args.value("verbose")?),
+                ("verbose", verbose.clone()),
                 ("debug", boolean(py, false)),
             ],
         )?),
     )
     .and_then(|value| pyo3::Bound::new(py, value))
     .map(pyo3::Bound::into_any)?;
-    let command = args.value("command")?;
+    let command = command.clone();
     let kinds = record_class(py, RecordId::DbtInteropCommand)?;
     let display = if command.eq(native_field(&kinds, "RUN")?)? {
         "sqb build --no-tests --no-audits".to_owned()
@@ -191,8 +163,8 @@ pub(crate) fn execute_dbt_sqlbuild_work<'py>(
             ("run_id", native_field(&project, "run_id")?),
             ("run_tests", boolean(py, build)),
             ("run_audits", boolean(py, build)),
-            ("own_tables_location", args.value("own_tables_location")?),
-            ("fail_fast", args.value("fail_fast")?),
+            ("own_tables_location", own_tables_location.clone()),
+            ("fail_fast", fail_fast.clone()),
             ("max_concurrency", concurrency),
             ("use_color", color.clone()),
         ],
@@ -254,11 +226,7 @@ pub(crate) fn execute_dbt_sqlbuild_work<'py>(
     let result = ran?;
     closed?;
     let result = BuildExecutionResult::read(&result)?;
-    write_runtime_target(
-        &joined(&args.value("project_dir")?, &["target"])?,
-        &plan,
-        &result,
-    )?;
+    write_runtime_target(&joined(project_dir, &["target"])?, &plan, &result)?;
     let footer = format_build_footer_with(
         &build_result_text(py, &result)?,
         (
@@ -273,6 +241,9 @@ pub(crate) fn execute_dbt_sqlbuild_work<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(dbt_interop_plan_safety_gates, module)?)?;
-    module.add_function(wrap_pyfunction!(execute_dbt_sqlbuild_work, module)?)
+    add_functions(
+        module,
+        [wrap_pyfunction!(dbt_interop_plan_safety_gates, module)?],
+    )?;
+    Ok(())
 }

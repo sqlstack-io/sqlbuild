@@ -2,9 +2,9 @@
 
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
 use sqlbuild_python_base::positional_record;
+use sqlbuild_python_base::python_entry;
 
 use sqlbuild_python_base::boundary::models::Request;
 use sqlbuild_python_base::records::main::construct::enum_from_value::enum_from_value;
@@ -58,16 +58,26 @@ positional_record! {
 }
 
 /// The outcome at `position` of a finished session as `ModelSqlAnalysis`, for hand-built inputs.
-#[pyfunction]
-#[pyo3(signature = (**request))]
-pub(crate) fn session_outcome_analysis<'py>(
-    request: Option<&Bound<'py, PyDict>>,
+#[python_entry("session_outcome_analysis", request)]
+pub(crate) fn session_outcome_analysis_keywords<'py>(
+    request: Request<'_, 'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let request = Request::new("session_outcome_analysis", request)?;
-    let py: Python<'py> = request.py();
-    let (outcome, contract): (Bound<'py, PyAny>, Bound<'py, PyAny>) = request
-        .get("session")?
-        .call_method1("outcome_rows", (request.get("position")?,))?
+    session_outcome_analysis(
+        &request.get("session")?,
+        &request.get("position")?,
+        request.get("placeholders")?,
+    )
+}
+
+/// The outcome at `position` of a finished `session` as `ModelSqlAnalysis` with `placeholders`.
+pub(crate) fn session_outcome_analysis<'py>(
+    session: &Bound<'py, PyAny>,
+    position: &Bound<'py, PyAny>,
+    placeholders: Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py: Python<'py> = session.py();
+    let (outcome, contract): (Bound<'py, PyAny>, Bound<'py, PyAny>) = session
+        .call_method1("outcome_rows", (position,))?
         .extract()?;
     let OutcomeObjects {
         succeeded,
@@ -112,7 +122,7 @@ pub(crate) fn session_outcome_analysis<'py>(
         &record_class(py, RecordId::ModelSqlAnalysis)?,
         &[
             ("polyglot_analysis", result),
-            ("placeholders", request.get("placeholders")?),
+            ("placeholders", placeholders),
             ("fused_binding_validated", true.into_bound_py_any(py)?),
             ("cleaned_sql", cleaned),
             ("dynamic_column_contract", proof(&contract.get_item(1)?)?),

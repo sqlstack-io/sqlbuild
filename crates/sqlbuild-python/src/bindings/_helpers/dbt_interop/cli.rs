@@ -1,10 +1,8 @@
 //! dbt argv building, executable choice, `dbt ls` output, `sqb dbt` argument routing and config.
 
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyString, PyTuple};
-use pyo3::{pyfunction, wrap_pyfunction};
 use serde_json::{Map, Value};
 use sqlbuild_core::dbt_cli::errors::DbtCliError;
 use sqlbuild_core::dbt_cli::main::build_dbt_argv::build_dbt_argv;
@@ -17,6 +15,7 @@ use sqlbuild_core::dbt_cli::models::{
 };
 use sqlbuild_core::text::main::python_splitlines::python_splitlines;
 use sqlbuild_core::text::main::python_strip::python_strip;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 
 use sqlbuild_python_base::boundary::main::call_with::call_with;
@@ -97,7 +96,7 @@ pub(crate) fn resolve_dbt_executable() -> String {
 /// argv for `dbt compile`.
 #[pyfunction]
 #[pyo3(signature = (*, dbt_executable, options, full_refresh = false))]
-fn build_dbt_compile_argv<'py>(
+pub(crate) fn build_dbt_compile_argv<'py>(
     py: Python<'py>,
     dbt_executable: &str,
     options: &Bound<'py, PyAny>,
@@ -113,7 +112,7 @@ fn build_dbt_compile_argv<'py>(
 /// argv for `dbt deps`.
 #[pyfunction]
 #[pyo3(signature = (*, dbt_executable, options))]
-fn build_dbt_deps_argv<'py>(
+pub(crate) fn build_dbt_deps_argv<'py>(
     py: Python<'py>,
     dbt_executable: &str,
     options: &Bound<'py, PyAny>,
@@ -124,7 +123,7 @@ fn build_dbt_deps_argv<'py>(
 /// argv for `dbt debug`.
 #[pyfunction]
 #[pyo3(signature = (*, dbt_executable, options, args = None))]
-fn build_dbt_debug_argv<'py>(
+pub(crate) fn build_dbt_debug_argv<'py>(
     py: Python<'py>,
     dbt_executable: &str,
     options: &Bound<'py, PyAny>,
@@ -141,7 +140,7 @@ fn build_dbt_debug_argv<'py>(
 /// argv for one executable dbt command with the common options.
 #[pyfunction]
 #[pyo3(signature = (**options))]
-fn build_dbt_command_argv<'py>(
+pub(crate) fn build_dbt_command_argv<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyTuple>> {
@@ -158,7 +157,7 @@ fn build_dbt_command_argv<'py>(
 /// argv for `dbt ls --output json`.
 #[pyfunction]
 #[pyo3(signature = (**options))]
-fn build_dbt_ls_argv<'py>(
+pub(crate) fn build_dbt_ls_argv<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyTuple>> {
@@ -356,23 +355,16 @@ fn config_sources(
 }
 
 /// Resolve dbt config from CLI overrides, local config and project config.
-#[pyfunction]
-#[pyo3(signature = (**options))]
+#[python_entry("resolve_dbt_config", keywords = CONFIG_OPTIONS)]
 pub(crate) fn resolve_dbt_config<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    project_root: &Bound<'py, PyAny>,
+    (config, local_config, overrides): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    require_project_dir: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let arguments: KeywordArguments<'py> =
-        KeywordArguments::read(py, "resolve_dbt_config", options, CONFIG_OPTIONS)?;
-    let project_root: Bound<'py, PyAny> = arguments.value("project_root")?;
-    let sources: DbtConfigSources = config_sources(
-        &arguments.value("config")?,
-        &arguments.value("overrides")?,
-        &arguments.value("local_config")?,
-    )?;
-    let choice: DbtConfigChoice =
-        choose_dbt_config(sources, arguments.flag("require_project_dir")?)
-            .map_err(|error| raised(py, ErrorId::DbtInteropConfig, error))?;
+    let py: Python<'py> = project_root.py();
+    let sources: DbtConfigSources = config_sources(config, overrides, local_config)?;
+    let choice: DbtConfigChoice = choose_dbt_config(sources, require_project_dir)
+        .map_err(|error| raised(py, ErrorId::DbtInteropConfig, error))?;
     let target: Bound<'py, PyAny> = choice.target.map_or_else(
         || py.None().into_bound(py),
         |target| PyString::new(py, &target).into_any(),
@@ -383,29 +375,17 @@ pub(crate) fn resolve_dbt_config<'py>(
         &[
             (
                 "project_dir",
-                resolved_path(&project_root, choice.project_dir)?,
+                resolved_path(project_root, choice.project_dir)?,
             ),
             (
                 "profiles_dir",
-                resolved_path(&project_root, choice.profiles_dir)?,
+                resolved_path(project_root, choice.profiles_dir)?,
             ),
             ("target", target),
             (
                 "target_path",
-                resolved_path(&project_root, choice.target_path)?,
+                resolved_path(project_root, choice.target_path)?,
             ),
         ],
     )
-}
-
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(resolve_dbt_executable, module)?)?;
-    module.add_function(wrap_pyfunction!(build_dbt_compile_argv, module)?)?;
-    module.add_function(wrap_pyfunction!(build_dbt_deps_argv, module)?)?;
-    module.add_function(wrap_pyfunction!(build_dbt_debug_argv, module)?)?;
-    module.add_function(wrap_pyfunction!(build_dbt_command_argv, module)?)?;
-    module.add_function(wrap_pyfunction!(build_dbt_ls_argv, module)?)?;
-    module.add_function(wrap_pyfunction!(parse_dbt_ls_json_lines, module)?)?;
-    module.add_function(wrap_pyfunction!(route_dbt_interop_args, module)?)?;
-    module.add_function(wrap_pyfunction!(resolve_dbt_config, module)?)
 }

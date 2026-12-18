@@ -2,11 +2,10 @@
 
 use pyo3::IntoPyObject;
 use pyo3::exceptions::{PyKeyboardInterrupt, PyValueError};
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods};
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
 use sqlbuild_cli::diff_report::errors::DiffUserError;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::janitor_text::errors::JanitorSettingsError;
@@ -50,9 +49,11 @@ use crate::bindings::_helpers::scenario_command::setup::stream_isatty;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::contracts::main::resolve_target_name::resolve_target_name;
 use sqlbuild_python_planner::planner_phases::constants::DISCOVERING;
 use sqlbuild_python_planner::planner_phases::main::timing::checked_step::checked_step;
@@ -144,7 +145,7 @@ fn invocation<'py>(py: Python<'py>, request: &Bound<'py, PyAny>) -> PyResult<Bou
     checked_step(DISCOVERING)?;
     let discovered: Bound<'py, PyAny> = match native_field(request, "discovered_inputs")? {
         supplied if !supplied.is_none() => supplied,
-        _ => discover_project_inputs(py, Some(keywords(py, &[("project_dir", &project_dir)])?))?,
+        _ => discover_project_inputs(py, &DiscoveryRequest::of(&project_dir)?)?,
     };
     let as_target: Bound<'py, PyAny> = native_field(request, "as_target")?;
     validate_preview_target(
@@ -496,6 +497,6 @@ pub(crate) fn janitor_plan_document(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_janitor_command, module)?)?;
+    add_functions(module, [wrap_pyfunction!(run_janitor_command, module)?])?;
     Ok(())
 }

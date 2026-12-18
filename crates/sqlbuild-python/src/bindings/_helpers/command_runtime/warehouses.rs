@@ -2,11 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyMapping, PyString};
-use pyo3::{pyfunction, wrap_pyfunction};
 
 use sqlbuild_config::command_connection::constants::{
     CONFIGURED_WAREHOUSE_KEY, CONNECTION_DEFAULT_WAREHOUSE_SOURCE, CONNECTION_WAREHOUSE_KEY,
@@ -64,16 +62,6 @@ const RESOLVE_OPTIONS: (&[&str], &[&str]) = (
         "connection_config",
     ],
     &["cli_vars"],
-);
-const APPLY_OPTIONS: (&[&str], &[&str]) = (
-    &[
-        "config",
-        "adapter_name",
-        "project_dir",
-        "discovered_inputs",
-        "selected_target",
-    ],
-    &[],
 );
 
 /// The active command's warehouse group, `--warehouse` value and CLI vars.
@@ -456,7 +444,7 @@ pub(crate) fn defines_warehouse_name(
     Ok(target_warehouse_names((&project_config, &local_config), &target_name)?.contains_key(name))
 }
 
-fn optional_inputs<'a, 'py>(
+pub(crate) fn optional_inputs<'a, 'py>(
     discovered_inputs: &'a Bound<'py, PyAny>,
     selected_target: &'a Bound<'py, PyAny>,
 ) -> Option<WarehouseInputs<'a, 'py>> {
@@ -498,7 +486,7 @@ pub(crate) fn validate_cli_warehouse(
 /// Resolve one group's warehouse: CLI, then target group, then connection, then default.
 #[pyfunction]
 #[pyo3(signature = (**options))]
-fn resolve_command_warehouse<'py>(
+pub(crate) fn resolve_command_warehouse<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyAny>> {
@@ -559,27 +547,6 @@ pub(crate) fn apply_warehouse<'py>(
     Ok(applied.into_any())
 }
 
-/// Return connection config whose warehouse follows the active command's group.
-#[pyfunction]
-#[pyo3(signature = (**options))]
-pub(crate) fn apply_command_warehouse<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
-) -> PyResult<Bound<'py, PyAny>> {
-    let arguments: KeywordArguments<'py> =
-        KeywordArguments::read(py, "apply_command_warehouse", options, APPLY_OPTIONS)?;
-    let discovered_inputs: Bound<'py, PyAny> = arguments.value("discovered_inputs")?;
-    let selected_target: Bound<'py, PyAny> = arguments.value("selected_target")?;
-    apply_warehouse(
-        &arguments.value("config")?,
-        (
-            &arguments.value("adapter_name")?,
-            &arguments.value("project_dir")?,
-        ),
-        optional_inputs(&discovered_inputs, &selected_target),
-    )
-}
-
 /// Describe the warehouse an already resolved connection uses and where it came from.
 #[pyfunction]
 #[pyo3(signature = (*, discovered_inputs, selected_target, connection_config))]
@@ -620,11 +587,4 @@ pub(crate) fn describe_connection_warehouse<'py>(
         }
     }
     resolved_warehouse(py, Some(&warehouse), CONNECTION_WAREHOUSE_SOURCE)
-}
-
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(validate_cli_warehouse, module)?)?;
-    module.add_function(wrap_pyfunction!(resolve_command_warehouse, module)?)?;
-    module.add_function(wrap_pyfunction!(apply_command_warehouse, module)?)?;
-    module.add_function(wrap_pyfunction!(describe_connection_warehouse, module)?)
 }

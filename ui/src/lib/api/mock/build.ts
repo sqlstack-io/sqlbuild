@@ -158,11 +158,11 @@ export class MockBuild {
 		}));
 		const edges = COLUMN_EDGES.filter(([from, to]) => keys.has(from.split('.')[0]) && keys.has(to.split('.')[0]));
 		const sql: Record<string, string> = {};
-		const expressions: Record<string, Record<string, string>> = {};
+		const expressions: Record<string, Record<string, { text: string; at: number }>> = {};
 		for (const m of models) {
 			const spec = NODE_SPECS[m.id];
 			sql[m.id] = rawSql(snapshotNode(m.id)!) ?? `-- ${snapshotNode(m.id)!.kind}: ${m.id}\n${spec.columns.map((c) => c.name).join(',\n')}`;
-			expressions[m.id] = Object.fromEntries(spec.columns.map((c) => [c.name, c.expr ?? c.name]));
+			expressions[m.id] = Object.fromEntries(spec.columns.map((c) => [c.name, { text: c.expr ?? c.name, at: sql[m.id].indexOf(c.expr ?? c.name) }]));
 		}
 		return this.#ctx.reply({ models, edges, sql, expressions });
 	}

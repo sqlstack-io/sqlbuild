@@ -1,8 +1,9 @@
 //! The compile-and-plan pipeline of execution commands: compile, rules gate, then planning.
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::types::{PyDict, PyTuple};
-use pyo3::{IntoPyObject, PyErr, pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
+use pyo3::{IntoPyObject, PyErr, pyfunction};
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_python_planner::live_reads::models::LiveReads;
 use sqlbuild_python_planner::planner_phases::constants::{COMPILING, CONNECTING, EVALUATING_RULES};
@@ -18,7 +19,6 @@ use crate::bindings::_helpers::compile_driver::plan_result::connection_with_hook
 use crate::bindings::_helpers::compile_driver::plan_result::pipeline_result;
 use crate::bindings::_helpers::compile_driver::rules_at_load::rules_ran_at_load;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::build_progress::models::PhaseProgress;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
@@ -27,6 +27,7 @@ use sqlbuild_python_base::records::main::construct::new_annotated_error::new_ann
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::compiled_phase::compiled_phase;
@@ -254,23 +255,13 @@ pub(crate) fn configured_rule_failures<'py>(
         let selected_keys: Bound<'py, PyAny> =
             resolve_configured_rule_selection(options, discovered, project)?;
         evaluate_rules(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("graph", graph.clone()),
-                    ("discovered_inputs", discovered.clone()),
-                    ("config", config.clone()),
-                    ("project_dir", project_dir),
-                    ("dialect", dialect),
-                    ("selected_keys", selected_keys),
-                    ("early_lint", expansion_reuse.clone()),
-                    (
-                        "no_sql_analysis",
-                        native_field(options, "no_sql_validation")?,
-                    ),
-                ],
-            )?),
+            (graph.clone(), config.clone(), project_dir),
+            (discovered.clone(), expansion_reuse.clone()),
+            (
+                selected_keys,
+                dialect,
+                native_field(options, "no_sql_validation")?.is_truthy()?,
+            ),
         )
     };
     let evaluated: PyResult<Bound<'py, PyAny>> = evaluated();
@@ -429,6 +420,6 @@ fn planned<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_compile_pipeline, module)?)?;
+    add_functions(module, [wrap_pyfunction!(run_compile_pipeline, module)?])?;
     Ok(())
 }

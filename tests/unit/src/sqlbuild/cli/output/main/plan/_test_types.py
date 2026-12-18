@@ -33,3 +33,11 @@ class RuntimeBoundsLineTestCase:
     description: str
     cursor_input_relations: tuple[CursorInputRelation, ...]
     expected_bounds_value: str
+
+
+@dataclass(frozen=True)
+class KeywordCallErrorTestCase:
+    description: str
+    arguments: tuple[object, ...]
+    keywords: dict[str, object]
+    expected_message: str
