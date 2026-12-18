@@ -1,20 +1,41 @@
 //! Convert projection facts and construct the existing Python hint models.
 
+use sqlbuild_python_base::python_entry;
 use std::collections::BTreeSet;
 
+use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
-use pyo3::{IntoPyObject, pyfunction};
 
 use sqlbuild_analysis::planner_migrations::main::{
     identical_renames as native_renames, rename_hints as native_hints,
 };
 use sqlbuild_analysis::planner_migrations::models::Projection;
 
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
+
+const IDENTICAL_RENAMES_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "previous",
+        "current",
+        "excluded",
+        "declared",
+        "input_columns",
+    ],
+    &[],
+);
+const RENAME_HINTS_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "model_name",
+        "previous",
+        "current",
+        "excluded",
+        "live_columns",
+    ],
+    &[],
+);
 
 fn projections(shape: &Bound<'_, PyAny>) -> PyResult<Vec<Projection>> {
     let mut result: Vec<Projection> = Vec::new();
@@ -31,39 +52,21 @@ fn projections(shape: &Bound<'_, PyAny>) -> PyResult<Vec<Projection>> {
 }
 
 /// Unique automatic column renames whose full query change is explained.
-#[pyfunction]
-#[pyo3(signature = (**options))]
+#[python_entry("identical_renames", keywords = IDENTICAL_RENAMES_OPTIONS)]
 pub(crate) fn identical_renames<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    (previous, current): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (excluded, declared): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    input_columns: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let arguments = KeywordArguments::read(
-        py,
-        "identical_renames",
-        options,
-        (
-            &[
-                "previous",
-                "current",
-                "excluded",
-                "declared",
-                "input_columns",
-            ],
-            &[],
-        ),
-    )?;
-    let previous = arguments.value("previous")?;
-    let current = arguments.value("current")?;
-    let excluded: BTreeSet<String> = arguments.value("excluded")?.extract()?;
+    let py: Python<'py> = previous.py();
+    let previous = previous.clone();
+    let current = current.clone();
+    let excluded: BTreeSet<String> = excluded.clone().extract()?;
     let previous_projections = projections(&previous)?;
     let current_projections = projections(&current)?;
     let mut proof = |pairs: &[(String, String)]| -> PyResult<bool> {
         let renames = PyDict::new(py);
-        for item in arguments
-            .value("declared")?
-            .call_method0("items")?
-            .try_iter()?
-        {
+        for item in declared.call_method0("items")?.try_iter()? {
             let item = item?;
             renames.set_item(item.get_item(0)?, item.get_item(1)?)?;
         }
@@ -74,7 +77,7 @@ pub(crate) fn identical_renames<'py>(
             &previous,
             &current,
             &renames.into_any(),
-            &arguments.value("input_columns")?,
+            input_columns,
         )
     };
     PyTuple::new(
@@ -88,33 +91,19 @@ pub(crate) fn identical_renames<'py>(
 }
 
 /// Explicit migration hints for newly added columns resembling removed live columns.
-#[pyfunction]
-#[pyo3(signature = (**options))]
+#[python_entry("rename_hints", keywords = RENAME_HINTS_OPTIONS)]
 pub(crate) fn rename_hints<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    model_name: &Bound<'py, PyAny>,
+    (previous, current): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (excluded, live_columns): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let arguments = KeywordArguments::read(
-        py,
-        "rename_hints",
-        options,
-        (
-            &[
-                "model_name",
-                "previous",
-                "current",
-                "excluded",
-                "live_columns",
-            ],
-            &[],
-        ),
-    )?;
-    let previous = arguments.value("previous")?;
-    let current = arguments.value("current")?;
+    let py: Python<'py> = model_name.py();
+    let previous = previous.clone();
+    let current = current.clone();
     let hints = native_hints::rename_hints(
         (&projections(&previous)?, &projections(&current)?),
-        &arguments.value("excluded")?.extract()?,
-        &arguments.value("live_columns")?.extract()?,
+        &excluded.clone().extract()?,
+        &live_columns.clone().extract()?,
         native_field(&previous, "body")?.eq(native_field(&current, "body")?)?,
     );
     let mut result: Vec<Bound<'py, PyAny>> = Vec::new();
@@ -123,7 +112,7 @@ pub(crate) fn rename_hints<'py>(
             py,
             RecordId::ColumnRenameHint,
             &[
-                ("model_name", arguments.value("model_name")?),
+                ("model_name", model_name.clone()),
                 (
                     "added_column",
                     hint.added_column.into_pyobject(py)?.into_any(),

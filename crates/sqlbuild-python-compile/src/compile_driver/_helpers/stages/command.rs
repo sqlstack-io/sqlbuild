@@ -1,18 +1,20 @@
 //! The `sqb compile` command: analysis, output phases, reuse recording and printed output.
 
+use crate::compile_driver::_helpers::stages::analysis::AnalysisOptions;
 use crate::compile_driver::main::stages::elapsed_ms::elapsed_ms;
 use crate::compile_driver::main::stages::store_and_print::store_and_print;
 use crate::compile_driver::models::CommandOutcome;
 use crate::compile_driver::types::PhasesOutcome;
-use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyResult, Python};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::sync::PyOnceLock;
 use pyo3::types::{
     PyBool, PyDict, PyDictMethods, PyList, PyListMethods, PyMapping, PyString, PyTuple,
 };
-use pyo3::{IntoPyObject, IntoPyObjectExt, pyfunction};
+use pyo3::{IntoPyObject, pyfunction};
 use sqlbuild_host::compile_context::main::collect_compile_timings::collect_compile_timings;
 use sqlbuild_host::compile_context::main::timing_milliseconds::timing_milliseconds;
 use sqlbuild_host::compile_context::types::CompileTimingsHandle;
+use sqlbuild_python_base::native_host::models::AfterPause;
 use sqlbuild_rules::custom_host_pool::constants::{
     CUSTOM_RULES_GUARD_KEY, CUSTOM_RULES_INVOCATIONS_KEY, CUSTOM_RULES_MONITOR_KEY,
 };
@@ -27,6 +29,7 @@ use crate::compile_command::main::invocation::format_compile_text::format_compil
 use crate::compile_command::main::invocation::new_artifact_recorder::new_artifact_recorder;
 use crate::compile_command::models::CompileArtifactWrites;
 use crate::compile_command::models::CompileReuseAttempt;
+use crate::compile_command::models::CompileTextOptions;
 use crate::compile_driver::_helpers::stages::analysis::analyze;
 use crate::compile_driver::_helpers::stages::phases::manifest_payload;
 use crate::compile_driver::_helpers::stages::phases::resolved_dag_path;
@@ -85,17 +88,14 @@ struct Recorders<'py> {
     prepared_artifacts: Bound<'py, PyAny>,
 }
 
-/// Run `body` with Python's garbage collector paused, then resume or freeze it as compiles do.
+/// Run `body` with Python's garbage collector paused, then freeze it when the process exits soon after, as a one-shot command's does, or else resume it.
 pub(crate) fn collecting_later<T>(py: Python<'_>, body: impl FnOnce() -> T) -> PyResult<T> {
-    let gc: Bound<'_, PyModule> = py.import("gc")?;
-    let was_enabled: bool = gc.call_method0("isenabled")?.is_truthy()?;
-    gc.call_method0("disable")?;
-    let result: T = body();
-    let deferred: bool = RETAINED_UNTIL_EXIT.get(py).is_some();
-    if deferred || was_enabled {
-        gc.call_method0(if deferred { "freeze" } else { "enable" })?;
-    }
-    Ok(result)
+    let after: AfterPause = if RETAINED_UNTIL_EXIT.get(py).is_some() {
+        AfterPause::Freeze
+    } else {
+        AfterPause::Resume
+    };
+    after.paused(py, body)
 }
 
 /// `CompileReuseAttempt` of a compile that did not consult the reuse record.
@@ -172,7 +172,7 @@ pub(crate) fn compile_phases<'py>(
     let staging: bool = !skip_write
         && sqlbuild_python_base::compile_context::main::delta::injection::injection().is_none();
     let (outcome, input_reads, artifact_writes): (
-        CommandOutcome<'py>,
+        CommandOutcome,
         Bound<'py, PyAny>,
         Bound<'py, PyAny>,
     ) = collect_compile_timings(|detailed_timings| {
@@ -200,7 +200,7 @@ pub(crate) fn compile_phases<'py>(
                     };
                     let reuse_timings: Bound<'py, PyAny> =
                         compile_reuse_timings(attempt)?.into_any();
-                    let outcome: CommandOutcome<'py> = compiled_with_status(
+                    let outcome: CommandOutcome = compiled_with_status(
                         (request, &recorders),
                         (status, output),
                         (total_start, &reuse_timings),
@@ -222,7 +222,7 @@ fn compiled_with_status<'py>(
     (request, recorders): (&Bound<'py, PyAny>, &Recorders<'py>),
     (status, output): (&Status<'py>, &Bound<'py, PyAny>),
     (total_start, reuse_timings): (f64, &Bound<'py, PyAny>),
-) -> PyResult<CommandOutcome<'py>> {
+) -> PyResult<CommandOutcome> {
     let py: Python<'py> = request.py();
     let project_dir: Bound<'py, PyAny> = native_field(request, "project_dir")?;
     let project_dir: Bound<'py, PyAny> = if project_dir.is_none() {
@@ -235,10 +235,8 @@ fn compiled_with_status<'py>(
         &native_field(prepared_artifacts, "remove_abandoned_staging")?,
         &[("target_dir", target_dir(&project_dir)?)],
     )?;
-    let analysis: Bound<'py, PyAny> = analyze(
-        py,
-        &analysis_options(request, &project_dir, recorders, status)?,
-    )?;
+    let analysis: Bound<'py, PyAny> =
+        analyze(analysis_options(request, &project_dir, recorders, status)?)?;
     retain_until_exit(&analysis)?;
     let rules_failed: bool = rules_failed(&analysis)?;
     let skip_write: bool = native_field(request, "profile_flags")?
@@ -308,6 +306,7 @@ fn compiled_with_status<'py>(
         &native_field(&analysis, "graph")?,
         &diagnostics,
     )?;
+    crate::compile_command::main::invocation::settle_full_compile::settle_full_compile(py)?;
     let mut exit_code: i64 = 0;
     for diagnostic in diagnostics.as_any().try_iter()? {
         if native_field(&diagnostic?, "is_error")?.is_truthy()? {
@@ -328,13 +327,13 @@ fn compiled_with_status<'py>(
     for skipped_note in skipped_notes.into_iter().flatten() {
         output.call_method1("print_stderr_line", (format!("note: {skipped_note}"),))?;
     }
-    let dag_artifact_path: Bound<'py, PyAny> =
+    let dag_artifact_path: Option<PathBuf> =
         if rules_failed || native_field(request, "dag_path")?.is_none() {
-            py.None().into_bound(py)
+            None
         } else {
-            resolved_dag_path(&project_dir, &native_field(request, "dag_path")?)?
+            Some(resolved_dag_path(&project_dir, &native_field(request, "dag_path")?)?.extract()?)
         };
-    let outcome: CommandOutcome<'py> = CommandOutcome {
+    let outcome: CommandOutcome = CommandOutcome {
         exit_code,
         compile_cache_enabled: !native_field(&analysis, "graph")?
             .getattr("project")?
@@ -357,7 +356,7 @@ fn analysis_options<'py>(
     project_dir: &Bound<'py, PyAny>,
     recorders: &Recorders<'py>,
     status: &Status<'py>,
-) -> PyResult<Bound<'py, PyDict>> {
+) -> PyResult<AnalysisOptions<'py>> {
     let py: Python<'py> = request.py();
     let selection: Bound<'py, PyAny> = new_record_with(
         py,
@@ -368,24 +367,18 @@ fn analysis_options<'py>(
             ("no_cache", native_field(request, "no_cache")?),
         ],
     )?;
-    keywords(
-        py,
-        &[
-            ("project_dir", project_dir.clone()),
-            (
-                "no_sql_validation",
-                native_field(request, "no_sql_validation")?,
-            ),
-            ("selected_target", native_field(request, "selected_target")?),
-            ("lineage_mode", native_field(request, "lineage_mode")?),
-            ("cli_vars", native_field(request, "cli_vars")?),
-            ("profile_flags", native_field(request, "profile_flags")?),
-            ("analysis_selection", selection),
-            ("status", status.0.clone()),
-            ("prepared_artifacts", recorders.prepared_artifacts.clone()),
-            ("verbose", native_field(request, "verbose")?),
-        ],
-    )
+    Ok(AnalysisOptions {
+        project_dir: project_dir.clone(),
+        no_sql_validation: native_field(request, "no_sql_validation")?,
+        selected_target: native_field(request, "selected_target")?,
+        lineage_mode: native_field(request, "lineage_mode")?,
+        cli_vars: native_field(request, "cli_vars")?,
+        profile_flags: native_field(request, "profile_flags")?,
+        analysis_selection: selection,
+        status: status.0.clone(),
+        prepared_artifacts: recorders.prepared_artifacts.clone(),
+        verbose: native_field(request, "verbose")?.is_truthy()?,
+    })
 }
 
 /// Whether a rule finding failed the compile.
@@ -502,11 +495,6 @@ fn record_output<'py>(
     } else {
         let use_color: bool =
             !native_field(request, "no_color")?.is_truthy()? && stdout_supports_color(py)?;
-        arguments.push((
-            "use_color",
-            PyBool::new(py, use_color).to_owned().into_any(),
-        ));
-        arguments.push(("sql_validation_enabled", validation_enabled));
         let project_dir: PathBuf = native_field(request, "project_dir")?.extract()?;
         let select_omitted: bool =
             matches!(rules_config_of(&project_dir)?, Ok(config) if config.select.is_none());
@@ -515,11 +503,26 @@ fn record_output<'py>(
             .map(|diagnostic| native_field(&diagnostic?, "code")?.extract::<Option<String>>())
             .filter_map(Result::transpose)
             .collect::<PyResult<_>>()?;
-        let notice: Option<String> =
-            default_rules_notice(select_omitted, codes.iter().map(String::as_str));
-        arguments.push(("default_rules_notice", notice.into_bound_py_any(py)?));
-        arguments.push(("verbose", native_field(request, "verbose")?));
-        format_compile_text(py, Some(keywords(py, &arguments)?))?
+        format_compile_text(
+            (&graph, written, &native_field(analysis, "lineage")?),
+            (
+                diagnostics.as_any(),
+                &selected_keys,
+                &native_field(request, "lineage_mode")?,
+            ),
+            (
+                native_field(request, "manifest")?.is_truthy()?,
+                validation_enabled.is_truthy()?,
+            ),
+            &CompileTextOptions {
+                use_color,
+                default_rules_notice: default_rules_notice(
+                    select_omitted,
+                    codes.iter().map(String::as_str),
+                ),
+                verbose: native_field(request, "verbose")?.is_truthy()?,
+            },
+        )?
     };
     output.call_method1("record_stdout", (rendered,))?;
     Ok(())

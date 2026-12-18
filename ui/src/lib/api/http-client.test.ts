@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpChangeFeed, UNAVAILABLE, channelOf, createHttpClient, feedAllowed, parseLocationKey } from './http-client';
+import { HttpChangeFeed, channelOf, createHttpClient, feedAllowed, parseLocationKey } from './http-client';
 import { timingTitle } from '$lib/run/plan-timings';
 import { LocalChangeBus, type ChangedSignal, type ConnectionState } from './signals';
 import type { ApiClient } from './client';
@@ -605,6 +605,43 @@ describe('listing requests', () => {
 		expect(page.rows.map((r) => r.run.id)).toEqual(['0191f0ee-0000-7000-8000-000000000001']);
 		expect((await client.runTabCounts(ORDERS, { filter: { nodeKeys: ['model.orders'] } })).queued).toBe(1);
 		await expect(client.listRunRows(ORDERS, { filter: { nodeKeys: ['model.orders', 'model.customers'] } })).rejects.toMatchObject({ status: 400 });
+	});
+
+	it("shows when a scheduled run's tick was due, reading the target's ticks once, and not again where they are refused", async () => {
+		const id = (n: number) => `0191f0ee-0000-7000-8000-${String(n).padStart(12, '0')}`;
+		const scheduled = (n: number, tick: string) => ({ ...queuedAdhocRun(id(n)), kind: 'job', origin: 'schedule', trigger_id: 'nightly', trigger_name: 'nightly', tick_id: tick });
+		const tickReads: string[] = [];
+		let refuse = false;
+		vi.stubGlobal('document', { cookie: '' });
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (request: Request) => {
+				const path = new URL(request.url).pathname;
+				if (path.endsWith('/ticks')) {
+					tickReads.push(`${path}?since=${new URL(request.url).searchParams.get('since')}&limit=${new URL(request.url).searchParams.get('limit')}`);
+					if (refuse) return Response.json({ error: 'refused' }, { status: 403 });
+					// The second run's tick is older than the newest ticks the server returns.
+					return Response.json([{ tick_id: 'tick-1', scheduled_for: '2026-11-08T09:30:00Z', epoch: 1, evaluated_at: '2026-11-08T09:30:01Z', outcome: 'launched' }]);
+				}
+				return Response.json({ runs: [scheduled(1, 'tick-1'), scheduled(2, 'tick-old'), queuedAdhocRun(id(3))], unreadable: [] });
+			})
+		);
+		const client = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
+		for (let i = 0; i < 2; i++) {
+			const page = await client.listRunRows(ORDERS);
+			expect(page.rows.map((r) => [r.run.id, r.run.tickScheduledFor])).toEqual([
+				[id(1), '2026-11-08T09:30:00Z'],
+				[id(2), null],
+				[id(3), null]
+			]);
+		}
+		// From a day before the oldest run whose tick is unknown.
+		expect(tickReads).toEqual(['/api/control/locations/0191f0aa-orders/targets/development/ticks?since=2026-11-07T10:00:00.000Z&limit=1000']);
+		refuse = true;
+		tickReads.length = 0;
+		const refused = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
+		for (let i = 0; i < 2; i++) expect((await refused.listRunRows(ORDERS)).rows.map((r) => r.run.tickScheduledFor)).toEqual([null, null, null]);
+		expect(tickReads).toHaveLength(1);
 	});
 
 	it('counts the rows a window could not read toward a full window, pages on from the older of its last run and last such row, and names each', async () => {
@@ -1417,20 +1454,5 @@ describe('planning a build', () => {
 			{ step: 'Planning in the project interpreter', elapsedSeconds: 2 }
 		]);
 		expect((await planned).error).toBe('location_silent: The location stopped reporting progress on this plan for over 30 seconds; plan again.');
-	});
-});
-
-describe('methods without an endpoint', () => {
-	// Wiring one of these to the server means taking it off this list, so the list here changes with it.
-	it('are exactly the access check methods, which reject naming themselves without calling the server', async () => {
-		const fetch = vi.fn();
-		vi.stubGlobal('fetch', fetch);
-		const client = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
-		const unavailable = ['effectiveAccess', 'explainAccess', 'lookupDecision'] as const;
-		expect([...UNAVAILABLE].sort()).toEqual([...unavailable].sort());
-		for (const method of unavailable) expect(client.supports(method)).toBe(false);
-		expect((['listProviders', 'searchNodeOutput', 'readDiscovered', 'selectionVariables'] satisfies (keyof ApiClient)[]).map((m) => client.supports(m))).toEqual([true, true, true, true]);
-		await expect(client.effectiveAccess('jordan')).rejects.toMatchObject({ status: 501, message: 'effectiveAccess is not available on this server yet' });
-		expect(fetch).not.toHaveBeenCalled();
 	});
 });

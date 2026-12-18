@@ -24,14 +24,14 @@ use crate::bindings::_helpers::change_selection::base_snapshot::{base_comparison
 use crate::bindings::_helpers::change_selection::definition_snapshot::project_wide_keys;
 use crate::bindings::_helpers::change_selection::selection::{ChangedProject, changed_project};
 use crate::bindings::_helpers::review_command::support::review_error;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
-use sqlbuild_python_base::build_command::main::boolean::boolean;
 use sqlbuild_python_base::build_command::main::text::text;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph::build_project_graph;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::CompiledProjectRequest;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::contracts::main::resolve_target_name::resolve_target_name;
 use sqlbuild_python_front::discovery::main::project::configured_git_base_ref::configured_git_base_ref;
@@ -190,10 +190,8 @@ pub(crate) fn discover<'py>(
         directory if !directory.is_none() => directory,
         _ => std::env::current_dir()?.into_pyobject(py)?,
     };
-    let discovered: Bound<'py, PyAny> = discover_project_inputs(
-        py,
-        Some(keywords(py, &[("project_dir", project_dir.clone())])?),
-    )?;
+    let discovered: Bound<'py, PyAny> =
+        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir)?)?;
     Ok((project_dir, discovered))
 }
 
@@ -477,20 +475,13 @@ pub(crate) fn review_project<'py>(
     let adapter: Bound<'py, PyAny> = resolve_cli_adapter(&adapter_name, &project_dir)?;
     let graph: Bound<'py, PyAny> = build_project_graph(
         py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("adapter", adapter.clone()),
-                ("selected_target", native_field(request, "selected_target")?),
-                (
-                    "no_sql_validation",
-                    native_field(request, "no_sql_validation")?,
-                ),
-                ("cli_vars", native_field(request, "cli_vars")?),
-                ("skip_column_inference", boolean(py, false)),
-            ],
-        )?),
+        CompiledProjectRequest {
+            selected_target: native_field(request, "selected_target")?.extract()?,
+            no_sql_validation: native_field(request, "no_sql_validation")?.is_truthy()?,
+            cli_vars: native_field(request, "cli_vars")?.unbind(),
+            skip_column_inference: false,
+            ..CompiledProjectRequest::of(&discovered, &adapter)?
+        },
     )?;
     let project: Bound<'py, PyAny> = native_field(&graph, "project")?;
     let directory: PathBuf = project_dir.extract()?;

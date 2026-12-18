@@ -6,13 +6,20 @@ use std::time::Duration;
 
 use crate::health::constants::{CONTENDED_WRITER_WAIT, WRITER_SUMMARY_LOGGED_OPERATIONS};
 use crate::health::models::{WriterOperationSummary, WriterSummary, WriterTimes};
-use crate::store::constants::WRITER_ACTIVITY_WINDOW;
-use crate::store::models::{WriterActivity, WriterSample};
+use crate::store::constants::{
+    WRITER_ACTIVITY_WINDOW, WRITER_HOLD_BUDGET, WRITER_STATEMENT_BUDGET,
+};
+use crate::store::models::{WriterActivity, WriterHolder, WriterSample};
 
 /// `activity`'s waits and holds over the window, overall and by operation, the longest total wait and hold first; `None` when it has none.
 pub(crate) fn writer_summary(activity: &WriterActivity) -> Option<WriterSummary> {
     let samples: Vec<WriterSample> = activity.recent();
-    if samples.is_empty() {
+    let (over_budget_today, longest) = activity
+        .budget
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .summary(chrono::Utc::now());
+    if samples.is_empty() && longest.is_none() && over_budget_today == 0 {
         return None;
     }
     let waiting: u64 = activity.waiting.load(Ordering::Relaxed);
@@ -43,6 +50,12 @@ pub(crate) fn writer_summary(activity: &WriterActivity) -> Option<WriterSummary>
     let all: Vec<&WriterSample> = samples.iter().collect();
     let (turns, wait_ms, hold_ms) = turns_and_times(&all);
     Some(WriterSummary {
+        over_budget_today,
+        longest_hour_ms: longest
+            .as_ref()
+            .map(|(_, duration, _)| duration.as_millis() as u64),
+        longest_hour_ended_at: longest.as_ref().map(|(at, _, _)| *at),
+        longest_hour_operation: longest.map(|(_, _, operation)| operation),
         window_seconds: WRITER_ACTIVITY_WINDOW.as_secs(),
         waiting,
         peak_waiting: samples
@@ -133,10 +146,16 @@ fn total_time(samples: &[&WriterSample]) -> Duration {
     samples.iter().map(|sample| sample.took).sum()
 }
 
-/// One `key=value` log line for a writer hold of `held` by `operation`: an API route template, or `background work`.
-pub(crate) fn log_long_writer_hold(operation: &str, held: Duration) {
+/// One warning per turn, even when the writer exceeded both limits.
+pub(crate) fn log_long_writer_hold(writer: &WriterHolder, held: Duration, statements: u64) {
+    let id = |value: Option<uuid::Uuid>| value.map_or_else(|| "-".to_owned(), |id| id.to_string());
     eprintln!(
-        "long_writer_hold operation={operation} held_ms={}",
-        held.as_millis()
+        "long_writer_hold operation=\"{}\" held_ms={} budget_ms={} statements={statements} budget_statements={WRITER_STATEMENT_BUDGET} run_id={} group_id={} user_id={}",
+        writer.operation_name(),
+        held.as_millis(),
+        WRITER_HOLD_BUDGET.as_millis(),
+        id(writer.step.get().and_then(|step| step.run_id)),
+        id(writer.group.get().copied()),
+        id(writer.principal.get().copied())
     );
 }

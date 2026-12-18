@@ -8,7 +8,7 @@ use crate::declarations::main::frozen_definitions::frozen_definitions;
 use crate::runs::_helpers::lifecycle::pinned_jobs::{build_settings, narrow_pinned_jobs};
 use crate::runs::constants::FULL_REFRESH_SETTING;
 use crate::runs::models::{RunCommand, RunKind, RunOrigin, RunRequest};
-use crate::snapshots::main::write_sets::job_write_set::job_write_set;
+use crate::snapshots::main::write_sets::job_write_sets::job_write_sets;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
 
@@ -42,7 +42,7 @@ pub(crate) async fn frozen_group_children(
             "group scope differs from its pinned membership".into(),
         ));
     }
-    let mut transaction = transaction;
+    let mut effective: Vec<BTreeMap<String, serde_json::Value>> = Vec::new();
     let mut children: Vec<RunRequest> = Vec::new();
     for name in group.jobs.keys() {
         let job = definitions.jobs.get(name).ok_or_else(|| {
@@ -80,11 +80,8 @@ pub(crate) async fn frozen_group_children(
                 (settings, BTreeMap::new(), BTreeMap::new())
             }
         };
-        let effective = build_settings((&settings, &job_settings));
-        let write_set;
-        (transaction, write_set) =
-            job_write_set(transaction, request.snapshot_id, (&selection, &effective)).await?;
-        let mut child = RunRequest {
+        effective.push(build_settings((&settings, &job_settings)));
+        children.push(RunRequest {
             run_id: Uuid::new_v5(&request.run_id, name.as_bytes()),
             kind: RunKind::Job,
             command: RunCommand::Build,
@@ -96,7 +93,7 @@ pub(crate) async fn frozen_group_children(
             chain_run_id: request
                 .chain_run_id
                 .map(|id| Uuid::new_v5(&id, name.as_bytes())),
-            write_set,
+            write_set: BTreeSet::new(),
             selection,
             settings,
             pools: job.pools.clone(),
@@ -109,9 +106,17 @@ pub(crate) async fn frozen_group_children(
             jobs,
             job_settings,
             ..request.clone()
-        };
-        narrow_pinned_jobs(&mut child);
-        children.push(child);
+        });
+    }
+    let jobs: Vec<_> = children
+        .iter()
+        .map(|child| &child.selection)
+        .zip(&effective)
+        .collect();
+    let (transaction, sets) = job_write_sets(transaction, request.snapshot_id, &jobs).await?;
+    for (child, set) in children.iter_mut().zip(sets) {
+        child.write_set = set;
+        narrow_pinned_jobs(child);
     }
     Ok((transaction, children))
 }

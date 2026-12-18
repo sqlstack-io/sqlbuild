@@ -17,8 +17,9 @@ use sqlbuild_cli::diff_report::models::{
 };
 use sqlbuild_cli::diff_report::types::QueryDiffPhase;
 use sqlbuild_host::entries::models::{AdapterHost, ExecutorHost};
+use sqlbuild_python_front::contracts::models::ConnectionRole;
 
-use crate::bindings::_helpers::command_runtime::connection::resolve_target_connection_config;
+use crate::bindings::_helpers::command_runtime::connection::project_connection_config;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
 use crate::bindings::_helpers::diff_report::facts::diff_facts;
 use crate::bindings::_helpers::diff_report::output::publish_diff_output;
@@ -30,7 +31,6 @@ use crate::bindings::_helpers::diff_report::support::{
     request_facts, user_error_parts,
 };
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::frontier::main::emit_error::emit_error;
 use sqlbuild_python_base::native_host::main::connection_failure::connection_failure;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
@@ -39,6 +39,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
 use sqlbuild_python_compile::compile_driver::main::stages::run_diff_pipeline::run_diff_pipeline;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::contracts::main::resolve_target_config::resolve_target_config;
 use sqlbuild_python_front::contracts::main::resolve_target_name::resolve_target_name;
 use sqlbuild_python_front::discovery::main::project::discover_project_configuration::discover_project_configuration;
@@ -91,10 +92,7 @@ fn resolve_invocation<'py>(
     let discovered: Bound<'py, PyAny> = if query_mode {
         discover_project_configuration(py, &project_dir)?
     } else {
-        discover_project_inputs(
-            py,
-            Some(keywords(py, &[("project_dir", project_dir.clone())])?),
-        )?
+        discover_project_inputs(py, &DiscoveryRequest::of(&project_dir)?)?
     };
     reject_unit_test_selectors(
         &native_field(request, "select")?,
@@ -371,40 +369,26 @@ fn run_model_diff(
     let from_target: Bound<'_, PyAny> = object(py, from_name)?;
     let (_, adapter) = project_adapter(discovered, project_dir)?;
     let cli_vars: Bound<'_, PyAny> = native_field(request, "cli_vars")?;
-    let connection_config: Bound<'_, PyAny> = resolve_target_connection_config(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("project_dir", project_dir.clone()),
-                ("target_name", to_target.clone()),
-                ("cli_vars", cli_vars.clone()),
-            ],
-        )?),
+    let connection_config: Bound<'_, PyAny> = project_connection_config(
+        discovered,
+        (project_dir, &to_target),
+        (&cli_vars, true),
+        ConnectionRole::Writer,
     )?;
     let resolver: Bound<'_, PyAny> =
         resolve_external_sql_reference_resolver(project_dir.clone(), discovered.clone())?;
     let pipeline: Bound<'_, PyTuple> = run_diff_pipeline(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("adapter", adapter.clone()),
-                ("from_target", from_target.clone()),
-                ("to_target", to_target.clone()),
-                ("resolved_connection", connection_config.clone()),
-                (
-                    "no_sql_validation",
-                    native_field(request, "no_sql_validation")?,
-                ),
-                ("select", native_field(request, "select")?),
-                ("exclude", native_field(request, "exclude")?),
-                ("cli_vars", cli_vars.clone()),
-                ("external_sql_reference_resolver", resolver.clone()),
-            ],
-        )?),
+        (discovered, &adapter, &connection_config),
+        (&from_target, &to_target),
+        (
+            &native_field(request, "select")?,
+            &native_field(request, "exclude")?,
+        ),
+        (
+            Some(&cli_vars),
+            Some(&resolver),
+            native_field(request, "no_sql_validation")?.is_truthy()?,
+        ),
     )
     .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?
     .cast_into()?;

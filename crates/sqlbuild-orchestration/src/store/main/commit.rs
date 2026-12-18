@@ -2,7 +2,7 @@
 
 use crate::health::main::note_session_cut_off::note_session_cut_off;
 use crate::store::_helpers::changes::resolve_changes;
-use crate::store::_helpers::postgres_pool::{answer_deadline, connection_lost, within};
+use crate::store::_helpers::postgres_pool::{answer_deadline, within};
 use crate::store::_helpers::writer_hold::record_long_hold;
 use crate::store::constants::LARGE_WAL_BYTES;
 use crate::store::errors::ControlError;
@@ -36,28 +36,6 @@ pub(crate) async fn commit(transaction: ControlTransaction) -> Result<(), Contro
             .await??;
         }
         Connection::Postgres(mut session) => {
-            for message in messages {
-                let payload = serde_json::to_string(&message)
-                    .map_err(|error| ControlError::Invalid(error.to_string()))?;
-                let notified = within(
-                    deadline,
-                    sqlx_core::query::query(
-                        "SELECT pg_notify('sqb_changes_' || md5(current_schema()), $1)",
-                    )
-                    .bind(payload)
-                    .execute(&mut **session.transaction()?),
-                )
-                .await;
-                if let Err(error) = notified {
-                    if let ControlError::Database(cause) = &error {
-                        note_session_cut_off(&store, cause);
-                    }
-                    if connection_lost(&error) {
-                        session.hold = None;
-                    }
-                    return Err(error);
-                }
-            }
             session.hold = None;
             let transaction = session
                 .transaction

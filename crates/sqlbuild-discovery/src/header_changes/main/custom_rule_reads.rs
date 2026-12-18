@@ -2,6 +2,8 @@
 
 use std::collections::BTreeSet;
 
+use crate::header_changes::constants::AUDIT_KEYS;
+
 /// Whether a custom rule reads a fact of this model that the changed header keys decide.
 #[must_use]
 pub fn custom_rule_reads(
@@ -26,7 +28,7 @@ pub fn custom_rule_reads(
             "columns.declared" | "columns.names" => &["columns", "dynamic_columns"],
             "columns.enum_types" => &["columns"],
             "materialized" => &["materialized"],
-            "tests.for_model" | "audits.for_model" => &["audits", "columns"],
+            "tests.for_model" | "audits.for_model" => &AUDIT_KEYS,
             _ => &[],
         };
         if let Some(key) = reads.iter().find(|key| changed.contains(**key)) {

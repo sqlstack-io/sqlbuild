@@ -450,8 +450,8 @@ lookback_days = { default = 7, allowed = [7, 14, 30] }
 schema_prefix = "prod_analytics"
 ```
 
-Substituted in SQL via `@@name`; target vars override project vars. A table declares a variable: its
-`default` fixes its type. See [Declaring a variable](interpolation.md#declaring-a-variable).
+Use `@@name` in SQL. Target variables override project variables. Both a plain project value and a
+table's `default` fix the variable's type. See [Declaring a variable](interpolation.md#declaring-a-variable).
 
 ## Janitor
 

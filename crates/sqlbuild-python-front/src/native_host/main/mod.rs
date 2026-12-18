@@ -1,6 +1,7 @@
 pub mod append_observations;
 pub mod append_replaced_consumption;
 pub mod elapsed_seconds;
+pub mod ensure_schema;
 pub mod execute;
 pub mod fixed_state_table_sql;
 pub mod integer_literal;

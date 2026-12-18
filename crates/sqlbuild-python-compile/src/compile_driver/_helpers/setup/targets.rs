@@ -45,6 +45,8 @@ const NAMED_TARGET_HELP_PURPOSE: &str = "to build this target into that schema";
 use crate::compile_attachment::main::resolved_target::resolved_target;
 use pyo3::IntoPyObjectExt;
 
+use sqlbuild_config::project::main::setting_help_text::setting_help_text;
+use sqlbuild_config::project::models::{SettingSite, SettingText};
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
@@ -55,7 +57,6 @@ use sqlbuild_python_base::records::types::{ErrorId, RecordId};
 use sqlbuild_python_front::compile_attachment::main::build_effective_connection_config::build_effective_connection_config;
 use sqlbuild_python_front::compile_attachment::main::build_effective_runtime_config::build_effective_runtime_config;
 use sqlbuild_python_front::contracts::main::resolve_target_config::resolve_target_config;
-use sqlbuild_python_front::discovery::main::failures::setting_help::setting_help;
 pub(crate) const DEFAULTS_SECTION: &str = "defaults";
 
 /// One optional `(database, schema)` namespace.
@@ -123,28 +124,18 @@ pub(crate) fn ignored_connection_note(part: &str, value: &str) -> String {
 
 /// `setting_help` for adding `key = "value"` under `[section]` of the project file.
 pub(crate) fn project_setting_help(
-    py: Python<'_>,
     (purpose, section): (&str, &str),
     (key, value): (&str, &str),
-) -> PyResult<String> {
-    setting_help(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("purpose", PyString::new(py, purpose).into_any()),
-                (
-                    "file_name",
-                    PyString::new(py, PROJECT_CONFIG_FILENAME).into_any(),
-                ),
-                ("section", PyString::new(py, section).into_any()),
-                ("key", PyString::new(py, key).into_any()),
-                ("value", PyString::new(py, value).into_any()),
-            ],
-        )?),
+) -> String {
+    setting_help_text(
+        purpose,
+        SettingSite {
+            file_name: PROJECT_CONFIG_FILENAME,
+            section,
+            key,
+        },
+        &SettingText::Text(value.to_owned()),
     )
-    .and_then(|value| value.into_bound_py_any(py))?
-    .extract()
 }
 
 /// Require shared-warehouse named targets to choose a schema strategy.
@@ -197,10 +188,9 @@ pub(crate) fn named_target_schema_strategy(
         Some(value) => {
             message.push_str(&ignored_connection_note("schema", &value));
             Some(project_setting_help(
-                py,
                 (NAMED_TARGET_HELP_PURPOSE, &format!("targets.{name}")),
                 ("schema", &value),
-            )?)
+            ))
         }
         None => None,
     };
@@ -555,10 +545,9 @@ fn required_target_parts(
         }
     }
     let help: String = project_setting_help(
-        py,
         (DEFAULTS_HELP_PURPOSE, DEFAULTS_SECTION),
         (first, &first_value),
-    )?;
+    );
     Err(planner_error(
         py,
         message,

@@ -144,6 +144,24 @@ fn given_recorded_outcomes_when_deciding_a_node_then_holds_it_back_for_the_first
             expected_held: vec!["source:l"],
         },
         VerdictTestCase {
+            description: "a load failing after one of its tables loaded leaves that table's readers to run",
+            edges: vec![
+                ("load:shop", "source:orders"),
+                ("load:shop", "source:customers"),
+                ("source:orders", "model:order_names"),
+                ("source:customers", "model:customer_names"),
+            ],
+            checks: vec![],
+            gates: vec![],
+            recorded: vec![
+                ("source:orders", Outcome::Succeeded),
+                ("load:shop", Outcome::Failed),
+            ],
+            node: "model:order_names",
+            expected_verdict: Verdict::Run,
+            expected_held: vec!["source:customers", "model:customer_names"],
+        },
+        VerdictTestCase {
             description: "a gated load without a frontier runs once every gate succeeded",
             edges: vec![("asset:g", "source:l")],
             checks: vec![],

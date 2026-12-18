@@ -187,10 +187,11 @@ def compiled_files(project_dir: Path) -> dict[str, bytes]:
 
 
 def semantic_compile_payload(output: str) -> dict[str, object]:
-    """Return compile JSON without its timings and version, which vary between runs."""
+    """Return compile JSON without its timings, full compile reason and version, which vary."""
 
     payload: dict[str, object] = json.loads(output)
     payload.pop("compile_timings", None)
+    payload.pop("full_compile_reason", None)
     payload.pop("version", None)
     return payload
 
@@ -2296,7 +2297,7 @@ def write_run_settings_project(project_dir: Path, *, recall_toml: str = "") -> N
         "sqlbuild_project.toml": (
             'name = "demo"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
             '[connection]\ndatabase = "demo.duckdb"\n\n[targets.dev]\nschema = "dev"\n\n'
-            f'[vars]\nday = "1"\n{recall_toml}'
+            f"[vars]\nday = 1\n{recall_toml}"
         ),
         "sql/models/days.sql": (
             "MODEL (description 'Days.', materialized table);\nSELECT @@day AS day\n"

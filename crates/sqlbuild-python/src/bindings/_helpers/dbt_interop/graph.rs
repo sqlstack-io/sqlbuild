@@ -1,5 +1,7 @@
 //! The combined dbt and SQLBuild graph, `sqb dbt` selector resolution and dbt selector terms.
 
+use pyo3::wrap_pyfunction;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use std::collections::{HashMap, HashSet};
 
@@ -7,7 +9,7 @@ use pyo3::prelude::{
     Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyString, PyTuple};
-use pyo3::{pyclass, pyfunction, pymethods, wrap_pyfunction};
+use pyo3::{pyclass, pyfunction, pymethods};
 use sqlbuild_core::dbt_graph::constants::PATH_SELECTOR_ERROR_CODE;
 use sqlbuild_core::dbt_graph::errors::DbtSelectionError;
 use sqlbuild_core::dbt_graph::main::build_dbt_combined_graph::build_dbt_combined_graph as build_graph;
@@ -21,10 +23,10 @@ use sqlbuild_core::dbt_graph::models::{
 use sqlbuild_core::dbt_graph::types::DbtSelectorResolver;
 
 use crate::bindings::_helpers::dbt_interop::manifest::resolve_sqlbuild_model_dbt_refs;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_project::planner_selection::main::resolve_sqlbuild_model_selector_names::resolve_sqlbuild_model_selector_names;
@@ -279,28 +281,22 @@ fn selection_result<'py>(py: Python<'py>, selection: DbtSelection) -> PyResult<B
 }
 
 /// Resolve selected SQLBuild models and required dbt nodes from `sqb dbt` selectors.
-#[pyfunction]
-#[pyo3(signature = (**options))]
+#[python_entry("resolve_dbt_interop_sqlbuild_selection", keywords = SELECTION_OPTIONS)]
 pub(crate) fn resolve_dbt_interop_sqlbuild_selection<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    (project, manifest): (Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    graph: &Bound<'py, PyAny>,
+    (select, exclude): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    dbt_anchor_unique_ids_by_term: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let arguments: KeywordArguments<'py> = KeywordArguments::read(
-        py,
-        "resolve_dbt_interop_sqlbuild_selection",
-        options,
-        SELECTION_OPTIONS,
-    )?;
-    let manifest_models: Option<Vec<(String, String)>> =
-        manifest_models(&arguments.value("manifest")?)?;
+    let py: Python<'py> = graph.py();
+    let manifest_models: Option<Vec<(String, String)>> = manifest_models(manifest)?;
     let anchor_unique_ids_by_term: HashMap<String, Vec<String>> =
-        anchors(&arguments.value("dbt_anchor_unique_ids_by_term")?)?;
-    let select: Vec<String> = texts(&arguments.value("select")?)?;
-    let exclude_terms: Bound<'py, PyAny> = arguments.value("exclude")?;
-    let exclude: Vec<String> = if exclude_terms.is_none() {
+        anchors(dbt_anchor_unique_ids_by_term)?;
+    let select: Vec<String> = texts(select)?;
+    let exclude: Vec<String> = if exclude.is_none() {
         Vec::new()
     } else {
-        texts(&exclude_terms)?
+        texts(exclude)?
     };
     let request: DbtSelectionRequest<'_> = DbtSelectionRequest {
         select: &select,
@@ -308,8 +304,8 @@ pub(crate) fn resolve_dbt_interop_sqlbuild_selection<'py>(
         anchor_unique_ids_by_term: &anchor_unique_ids_by_term,
         manifest_models: manifest_models.as_deref(),
     };
-    let graph: Bound<'py, DbtCombinedGraph> = arguments.value("graph")?.cast_into()?;
-    let resolver: PlannerResolver<'py> = planner_resolver(arguments.value("project")?)?;
+    let graph: &Bound<'py, DbtCombinedGraph> = graph.cast()?;
+    let resolver: PlannerResolver<'py> = planner_resolver(project)?;
     let selection: DbtSelection = resolve_dbt_selection(&resolver, &graph.get().graph, &request)
         .map_err(|error| selection_error(py, error))?;
     selection_result(py, selection)
@@ -323,11 +319,12 @@ fn dbt_fqn_selector_term(fqn: &Bound<'_, PyAny>, fallback: &str) -> PyResult<Str
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_class::<DbtCombinedGraph>()?;
-    module.add_function(wrap_pyfunction!(build_dbt_combined_graph, module)?)?;
-    module.add_function(wrap_pyfunction!(
-        resolve_dbt_interop_sqlbuild_selection,
-        module
-    )?)?;
-    module.add_function(wrap_pyfunction!(dbt_fqn_selector_term, module)?)
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(build_dbt_combined_graph, module)?,
+            wrap_pyfunction!(dbt_fqn_selector_term, module)?,
+        ],
+    )?;
+    module.add_class::<DbtCombinedGraph>()
 }

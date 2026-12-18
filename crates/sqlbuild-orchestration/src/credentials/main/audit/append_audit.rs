@@ -27,24 +27,20 @@ pub(crate) async fn append_audit(
     } else {
         transaction
     };
-    let (transaction, rows) = query(
-        transaction,
-        "SELECT COALESCE(MAX(storage_id),0) AS last_storage_id FROM sqb_security_audit",
-        vec![],
-    )
-    .await?;
-    let storage_id = rows
-        .first()
-        .and_then(|row| row["last_storage_id"].as_i64())
-        .and_then(|last| last.checked_add(1))
-        .ok_or_else(|| ControlError::Invalid("audit storage order is exhausted".into()))?;
     let now = transaction.now;
-    let (transaction, _) = query(transaction,
+    let (transaction, rows) = query(transaction,
         "INSERT INTO sqb_security_audit (event_id, occurred_at, actor, action, granting_role, request_id, ip_address, scope_json, before_json, after_json, storage_id) \
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+         SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,last_id+1 FROM \
+         (SELECT COALESCE(MAX(storage_id),0) AS last_id FROM sqb_security_audit) AS previous \
+         WHERE last_id < $11 RETURNING storage_id",
         vec![Parameter::Id(event_id), Parameter::Time(now), Parameter::Text(context.actor.clone()),
             Parameter::Text(action.into()), Parameter::Text(context.granting_role.clone()), Parameter::Id(context.request_id),
             Parameter::OptionalText(context.ip_address.map(|value| value.to_string())),
-            Parameter::Json(scope), Parameter::Json(before), Parameter::Json(after), Parameter::Integer(storage_id)]).await?;
+            Parameter::Json(scope), Parameter::Json(before), Parameter::Json(after), Parameter::Integer(i64::MAX)]).await?;
+    if rows.is_empty() {
+        return Err(ControlError::Invalid(
+            "audit storage order is exhausted".into(),
+        ));
+    }
     Ok(transaction)
 }

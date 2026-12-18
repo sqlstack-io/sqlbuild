@@ -14,22 +14,6 @@ use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 
-#[pyfunction]
-#[pyo3(signature = (*, project, selected_keys, upstream_deps = None))]
-pub(crate) fn build_source_load_map<'py>(
-    project: &Bound<'py, PyAny>,
-    selected_keys: &Bound<'py, PyAny>,
-    upstream_deps: Option<&Bound<'py, PyAny>>,
-) -> PyResult<Bound<'py, PyDict>> {
-    source_load_map(
-        project,
-        &keys(selected_keys)?,
-        upstream_deps.map(edges).transpose()?.as_deref(),
-    )
-}
-
-#[pyfunction]
-#[pyo3(signature = (*, execution_order, selected_keys, source_map, is_reload))]
 pub(crate) fn build_source_load_entries<'py>(
     execution_order: &Bound<'py, PyAny>,
     selected_keys: &Bound<'py, PyAny>,
@@ -91,4 +75,18 @@ pub(crate) fn build_source_load_entries<'py>(
         )?);
     }
     PyTuple::new(py, entries)
+}
+
+#[pyfunction]
+#[pyo3(signature = (*, project, selected_keys, upstream_deps = None))]
+pub(crate) fn build_source_load_map<'py>(
+    project: &Bound<'py, PyAny>,
+    selected_keys: &Bound<'py, PyAny>,
+    upstream_deps: Option<&Bound<'py, PyAny>>,
+) -> PyResult<Bound<'py, PyDict>> {
+    source_load_map(
+        project,
+        &keys(selected_keys)?,
+        upstream_deps.map(edges).transpose()?.as_deref(),
+    )
 }

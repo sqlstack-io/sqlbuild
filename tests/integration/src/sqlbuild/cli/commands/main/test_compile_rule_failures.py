@@ -78,7 +78,7 @@ _TOTALS_AUDIT: str = (
     'AUDIT ();\n\nSELECT t.order_id FROM __ref("order_totals") AS t '
     'JOIN __ref("orders") AS o ON o.order_id = t.order_id WHERE t.total < 0'
 )
-_AFTER_FAILURE_LINE: str = "delta compile fell back: the previous compile failed its Rules"
+_AFTER_FAILURE_LINE: str = "Full compile: the previous compile failed its Rules"
 
 
 @pytest.mark.parametrize(

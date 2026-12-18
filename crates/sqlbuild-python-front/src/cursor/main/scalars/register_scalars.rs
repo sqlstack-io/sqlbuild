@@ -14,24 +14,30 @@ use crate::cursor::main::scalars::render_value::render_value;
 use crate::cursor::main::scalars::sentinel_to_token::sentinel_to_token;
 use crate::cursor::main::scalars::to_inclusive::to_inclusive;
 use crate::cursor::main::scalars::try_parse::try_parse;
-use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult};
+use pyo3::prelude::{Bound, PyModule, PyResult};
 use pyo3::wrap_pyfunction;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 /// Register the scalars functions and classes.
 pub fn register_scalars(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(parse, module)?)?;
-    module.add_function(wrap_pyfunction!(try_parse, module)?)?;
-    module.add_function(wrap_pyfunction!(render_value, module)?)?;
-    module.add_function(wrap_pyfunction!(sentinel_to_token, module)?)?;
-    module.add_function(wrap_pyfunction!(sentinel_from_token, module)?)?;
-    module.add_function(wrap_pyfunction!(compare_values, module)?)?;
-    module.add_function(wrap_pyfunction!(max_bound, module)?)?;
-    module.add_function(wrap_pyfunction!(min_bound, module)?)?;
-    module.add_function(wrap_pyfunction!(floor_value, module)?)?;
-    module.add_function(wrap_pyfunction!(next_value, module)?)?;
-    module.add_function(wrap_pyfunction!(end_override, module)?)?;
-    module.add_function(wrap_pyfunction!(to_exclusive, module)?)?;
-    module.add_function(wrap_pyfunction!(to_inclusive, module)?)?;
-    module.add_function(wrap_pyfunction!(observed_end, module)?)?;
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(parse, module)?,
+            wrap_pyfunction!(try_parse, module)?,
+            wrap_pyfunction!(render_value, module)?,
+            wrap_pyfunction!(sentinel_to_token, module)?,
+            wrap_pyfunction!(sentinel_from_token, module)?,
+            wrap_pyfunction!(compare_values, module)?,
+            wrap_pyfunction!(max_bound, module)?,
+            wrap_pyfunction!(min_bound, module)?,
+            wrap_pyfunction!(floor_value, module)?,
+            wrap_pyfunction!(next_value, module)?,
+            wrap_pyfunction!(end_override, module)?,
+            wrap_pyfunction!(to_exclusive, module)?,
+            wrap_pyfunction!(to_inclusive, module)?,
+            wrap_pyfunction!(observed_end, module)?,
+        ],
+    )?;
     Ok(())
 }

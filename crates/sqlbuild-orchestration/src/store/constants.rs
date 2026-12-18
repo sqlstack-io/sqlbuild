@@ -65,3 +65,6 @@ pub(crate) const JSON_STATEMENT_BYTES: usize = 4 * 1024 * 1024;
 pub(crate) const WRITER_ACTIVITY_WINDOW: std::time::Duration = std::time::Duration::from_secs(60);
 /// The most writer waits and holds a store's summary keeps; past it, the oldest drop first.
 pub(crate) const WRITER_ACTIVITY_SAMPLES: usize = 20_000;
+pub(crate) const WRITER_STATEMENT_BUDGET: u64 = 50;
+pub(crate) const WRITER_HOLD_BUDGET: std::time::Duration = std::time::Duration::from_secs(2);
+pub(crate) const MEMBER_RETRY_OPERATION: &str = "retry-member";

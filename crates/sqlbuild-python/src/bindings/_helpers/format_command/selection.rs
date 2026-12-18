@@ -14,7 +14,6 @@ use sqlbuild_core::format_command::main::partition_lint_selectors::partition_lin
 use sqlbuild_core::format_command::main::resolve_lint_paths::resolve_lint_paths;
 use sqlbuild_rules::lint_text::main::scan_fixture_null_candidates::scan_fixture_null_candidates;
 
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::value_error::value_error;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
@@ -25,15 +24,18 @@ use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph::build_project_graph;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::CompiledProjectRequest;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_front::discovery::main::project::load_local_config_file::load_local_config_file;
 use sqlbuild_python_front::discovery::main::project::load_project_config_file::load_project_config_file;
-use sqlbuild_python_front::discovery::main::records::discover_model_files::discover_model_files;
 use sqlbuild_python_front::discovery::main::records::discover_model_schema_files::discover_model_schema_files;
 use sqlbuild_python_front::discovery::main::records::discover_schema_files::discover_schema_files;
 use sqlbuild_python_front::discovery::main::records::discover_source_files::discover_source_files;
 use sqlbuild_python_front::discovery::main::records::discover_test_files::discover_test_files;
+use sqlbuild_python_front::discovery::main::records::discovered_model_files::discovered_model_files;
 use sqlbuild_python_front::discovery::main::snapshots::directory_snapshot_scope::directory_snapshot_scope;
+use sqlbuild_python_front::discovery::models::ModelFileSelection;
 use sqlbuild_python_project::planner_selection::main::reject_unit_test_selectors::reject_unit_test_selectors;
 use sqlbuild_python_project::planner_selection::main::select_project_graph::select_project_graph;
 
@@ -157,13 +159,7 @@ fn model_paths(
     }
     let graph: Bound<'_, PyAny> = build_project_graph(
         py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", scope.discovered.clone()),
-                ("adapter", scope.adapter.clone()),
-            ],
-        )?),
+        CompiledProjectRequest::of(scope.discovered, scope.adapter)?,
     )?;
     let keys: Bound<'_, PyAny> = select_project_graph(
         &graph.clone(),
@@ -246,7 +242,7 @@ fn selected_contract_inputs<'py>(
         .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
     let local_config: Bound<'py, PyAny> = load_local_config_file(py, project_dir)
         .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
-    let disabled: Bound<'py, PyAny> = PyBool::new(py, false).to_owned().into_any();
+    let _disabled: Bound<'py, PyAny> = PyBool::new(py, false).to_owned().into_any();
     let scope: Bound<'py, PyAny> = pyo3::IntoPyObjectExt::into_bound_py_any(
         directory_snapshot_scope(project_dir.clone()),
         py,
@@ -261,19 +257,15 @@ fn selected_contract_inputs<'py>(
                 ("project_dir", project_dir.clone()),
                 (
                     "model_files",
-                    discover_model_files(
-                        py,
-                        Some(keywords(
-                            py,
-                            &[
-                                ("project_dir", project_dir.clone()),
-                                ("extract_implicit_alias_columns", disabled.clone()),
-                                ("extract_output_column_locations", disabled.clone()),
-                                ("selected_model_names", referenced_model_names),
-                            ],
-                        )?),
-                    )
-                    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?,
+                    discovered_model_files(
+                        project_dir,
+                        (false, false),
+                        ModelFileSelection {
+                            selected_model_names: Some(referenced_model_names),
+                            on_fault: Some(py.None().into_bound(py)),
+                        },
+                    )?
+                    .into_any(),
                 ),
                 (
                     "model_schema_files",
@@ -333,18 +325,12 @@ pub(crate) fn resolve_lint_inputs<'py>(
     if let Some(paths) = resolve_lint_paths(&directory, (select, exclude)) {
         return path_scoped_inputs(project_dir, &directory, paths);
     }
-    let disabled: Bound<'py, PyAny> = PyBool::new(py, false).to_owned().into_any();
-    let discovered: Bound<'py, PyAny> = discover_project_inputs(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("project_dir", project_dir.clone()),
-                ("sql_analysis_enabled_override", disabled.clone()),
-                ("extract_output_column_locations", disabled),
-            ],
-        )?),
-    )?;
+    let request: DiscoveryRequest = DiscoveryRequest {
+        sql_analysis_enabled_override: Some(false),
+        extract_output_column_locations: false,
+        ..DiscoveryRequest::of(project_dir)?
+    };
+    let discovered: Bound<'py, PyAny> = discover_project_inputs(py, &request)?;
     reject_unit_test_selectors(
         &selectors(py, select)?,
         &selectors(py, exclude)?,

@@ -12,6 +12,8 @@ pub(crate) const PATCHED_KEYS: [&str; 6] = [
 /// `materialized` values a delta compile handles; others name materializations it cannot.
 pub(crate) const PATCHED_MATERIALIZATIONS: [&str; 2] = ["view", "table"];
 pub(crate) const MATERIALIZED_KEY: &str = "materialized";
+/// Header keys that attach audits to a model, so a change to either can change its audit nodes.
+pub const AUDIT_KEYS: [&str; 2] = ["audits", "columns"];
 /// Plain `--` comments, which every adapter's SQL reads as comments.
 pub(crate) const LINE_COMMENT: &str = "--";
 /// Reference call kinds and the upstream kinds they resolve to.

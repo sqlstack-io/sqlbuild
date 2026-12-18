@@ -1,13 +1,11 @@
 //! Resolve a `source = "dbt_profile"` connection through the user's dbt profile.
 
 use dagnet_core::text::main::python_strip::python_strip;
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyString};
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_host::entries::models::ThirdPartyHost;
 use sqlbuild_python_base::native_host::main::host_error::host_error;
+use sqlbuild_python_base::python_entry;
 
 use crate::bindings::_helpers::dbt_interop::cli::resolved_path;
 use crate::bindings::_helpers::dbt_interop::profile::normalize_dbt_profile_connection;
@@ -15,7 +13,6 @@ use crate::bindings::_helpers::dbt_interop::profile_load::{
     default_profiles_dir, load_dbt_project_metadata, load_selected_dbt_profile_output,
 };
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
@@ -98,24 +95,14 @@ fn profile_connection<'py>(
     normalize_dbt_profile_connection(py, resolved)
 }
 
-/// Resolve a raw connection config if it references a dbt profile.
-#[pyfunction]
-#[pyo3(signature = (**options))]
-pub(crate) fn resolve_raw_dbt_profile_connection<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+/// The resolved dbt profile connection, or `None` when the config references no dbt profile.
+#[python_entry("resolve_raw_dbt_profile_connection", keywords = PROFILE_CONNECTION_OPTIONS)]
+pub(crate) fn raw_dbt_profile_connection<'py>(
+    raw_config: Bound<'py, PyDict>,
+    (project_dir, adapter_name): (Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (project_config, cli_vars): (Bound<'py, PyAny>, Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyAny>> {
-    let arguments: KeywordArguments<'py> = KeywordArguments::read(
-        py,
-        "resolve_raw_dbt_profile_connection",
-        options,
-        PROFILE_CONNECTION_OPTIONS,
-    )?;
-    let raw_config: Bound<'py, PyDict> = arguments.value("raw_config")?.cast_into()?;
-    let project_dir: Bound<'py, PyAny> = arguments.value("project_dir")?;
-    let adapter_name: Bound<'py, PyAny> = arguments.value("adapter_name")?;
-    let project_config: Bound<'py, PyAny> = arguments.value("project_config")?;
-    let cli_vars: Bound<'py, PyAny> = arguments.value("cli_vars")?;
+    let py: Python<'py> = raw_config.py();
     let is_profile: bool = match raw_config.get_item("source")? {
         Some(source) => source.eq(DBT_PROFILE_SOURCE)?,
         None => false,
@@ -166,11 +153,4 @@ pub(crate) fn resolve_raw_dbt_profile_connection<'py>(
         ));
     }
     Ok(resolved)
-}
-
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(
-        resolve_raw_dbt_profile_connection,
-        module
-    )?)
 }

@@ -254,14 +254,13 @@ pub(crate) fn record<'py>(facts: &CompileFacts<'py>) -> PyResult<bool> {
     } else {
         None
     };
-    let dag_path: Option<String> = if facts.dag_artifact_path.is_none() {
-        None
-    } else {
-        Some(
+    let dag_path: Option<String> = match &facts.dag_artifact_path {
+        None => None,
+        Some(path) => Some(
             imported(py, "os.path", "abspath")?
-                .call1((&facts.dag_artifact_path,))?
+                .call1((path,))?
                 .extract()?,
-        )
+        ),
     };
     let payload = CompileRecordPy {
         stdout: stdout.extract()?,

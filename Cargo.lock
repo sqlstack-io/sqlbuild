@@ -6639,6 +6639,7 @@ dependencies = [
  "pkcs8 0.10.2",
  "pkcs8 0.11.0",
  "polyval",
+ "proc-macro2",
  "rand 0.10.3",
  "regex-automata",
  "reqwest 0.12.28",
@@ -6696,7 +6697,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-cli"
-version = "0.380.0"
+version = "0.381.0"
 dependencies = [
  "axum",
  "blake3",
@@ -6874,7 +6875,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-python"
-version = "0.380.0"
+version = "0.381.0"
 dependencies = [
  "chrono",
  "dagnet-core",
@@ -6921,6 +6922,7 @@ dependencies = [
  "dagnet-history",
  "dagnet-selector-syntax",
  "mimalloc",
+ "nix 0.31.3",
  "pyo3",
  "rayon",
  "rusqlite",
@@ -6936,6 +6938,7 @@ dependencies = [
  "sqlbuild-host",
  "sqlbuild-model-config",
  "sqlbuild-orchestration",
+ "sqlbuild-python-entry",
  "sqlbuild-rules",
  "sqlbuild-state",
 ]
@@ -6972,6 +6975,15 @@ dependencies = [
  "sqlbuild-sqltext",
  "sqlclean",
  "sqlload",
+]
+
+[[package]]
+name = "sqlbuild-python-entry"
+version = "0.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

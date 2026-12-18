@@ -1,5 +1,6 @@
 //! Compiler-verified fixed-point repair planning, entirely in memory.
 
+use crate::compile_driver::models::CompiledProjectRequest;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -29,7 +30,6 @@ use crate::rules::constants::SQL_RULE_PREFIX;
 use crate::rules::models::LintFile;
 use crate::rules::models::LintOutcome;
 use crate::rules::models::ViolationClasses;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -330,16 +330,8 @@ impl<'py> FixSession<'py> {
             return Ok(baseline.clone());
         }
         let py = self.inputs.py();
-        let baseline = build_compiled_project(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("discovered_inputs", self.inputs.clone()),
-                    ("adapter", self.adapter.clone()),
-                ],
-            )?),
-        )?;
+        let baseline =
+            build_compiled_project(py, CompiledProjectRequest::of(&self.inputs, &self.adapter)?)?;
         self.baseline = Some(baseline.clone());
         Ok(baseline)
     }
@@ -377,13 +369,7 @@ impl<'py> FixSession<'py> {
         }
         let compiled = build_compiled_project(
             py,
-            Some(keywords(
-                py,
-                &[
-                    ("discovered_inputs", updated_inputs(&self.inputs, files)?),
-                    ("adapter", self.adapter.clone()),
-                ],
-            )?),
+            CompiledProjectRequest::of(&updated_inputs(&self.inputs, files)?, &self.adapter)?,
         )?;
         let mut edited: Vec<Bound<'py, PyAny>> = Vec::new();
         for (path, text) in files.iter() {

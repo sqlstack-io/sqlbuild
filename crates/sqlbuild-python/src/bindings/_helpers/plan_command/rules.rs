@@ -1,8 +1,6 @@
 //! `sqb rules`: list, show, install skills for, or run a selection of compiler rules.
 
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python, pyfunction,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python, pyfunction};
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
 use pyo3::wrap_pyfunction;
 use sqlbuild_rules::lint_text::main::counts_toward_exit::counts_toward_exit;
@@ -11,21 +9,23 @@ use sqlbuild_rules::rule_catalogue::models::RuleListing;
 use std::time::Instant;
 
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced_keywords::replaced_keywords;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph::build_project_graph;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::CompiledProjectRequest;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_compile::rules::main::checking::format_rules_result::format_rules_result;
 use sqlbuild_python_compile::rules::main::checking::format_skipped_type_proof_rules::format_skipped_type_proof_rules;
 use sqlbuild_python_compile::rules::main::configuration::build_rule_catalogue::build_rule_catalogue;
 use sqlbuild_python_compile::rules::main::configuration::format_rule::format_rule;
 use sqlbuild_python_compile::rules::main::configuration::install_rules_skills::install_rules_skills;
 use sqlbuild_python_compile::rules::main::configuration::load_rules_config::load_rules_config;
-use sqlbuild_python_compile::rules::main::rule::run_rules::run_rules;
+use sqlbuild_python_compile::rules::main::rule::evaluate_rules::evaluate_rules;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 use sqlbuild_python_project::planner_selection::main::reject_unit_test_selectors::reject_unit_test_selectors;
 use sqlbuild_python_project::planner_selection::main::select_project_graph::select_project_graph;
@@ -146,10 +146,8 @@ fn rule_inputs<'py>(
     project_dir: &Bound<'py, PyAny>,
 ) -> PyResult<RuleInputs<'py>> {
     let py: Python<'py> = request.py();
-    let discovered: Bound<'py, PyAny> = discover_project_inputs(
-        py,
-        Some(keywords(py, &[("project_dir", project_dir.clone())])?),
-    )?;
+    let discovered: Bound<'py, PyAny> =
+        discover_project_inputs(py, &DiscoveryRequest::of(project_dir)?)?;
     let select: Bound<'py, PyAny> = native_field(request, "select")?;
     let exclude: Bound<'py, PyAny> = native_field(request, "exclude")?;
     reject_unit_test_selectors(&select, &exclude, &discovered)?;
@@ -158,16 +156,8 @@ fn rule_inputs<'py>(
         &native_field(&discovered, "local_config")?,
     )?;
     let adapter: Bound<'py, PyAny> = resolve_cli_adapter(&adapter_name, project_dir)?;
-    let graph: Bound<'py, PyAny> = build_project_graph(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("discovered_inputs", discovered.clone()),
-                ("adapter", adapter.clone()),
-            ],
-        )?),
-    )?;
+    let graph: Bound<'py, PyAny> =
+        build_project_graph(py, CompiledProjectRequest::of(&discovered, &adapter)?)?;
     let selected: Bound<'py, PyAny> = select_project_graph(&graph, &select, &exclude)?.into_any();
     Ok(RuleInputs {
         discovered,
@@ -209,33 +199,26 @@ fn run_rule_selection(
     replaced.set_item("ignore", PyTuple::empty(py))?;
     let dialect: Bound<'_, PyAny> = adapter.call_method0("sql_analysis_dialect")?;
     let started: Instant = Instant::now();
-    let result: Bound<'_, PyAny> = run_rules(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("graph", graph),
-                ("discovered_inputs", discovered),
-                ("config", replaced_keywords(config, &replaced)?),
-                ("project_dir", project_dir.clone()),
-                (
-                    "dialect",
-                    if dialect.is_truthy()? {
-                        dialect
-                    } else {
-                        pyo3::types::PyString::new(py, GENERIC_DIALECT).into_any()
-                    },
-                ),
-                (
-                    "selected_keys",
-                    if narrowed {
-                        selected
-                    } else {
-                        py.None().into_bound(py)
-                    },
-                ),
-            ],
-        )?),
+    let result: Bound<'_, PyAny> = evaluate_rules(
+        (
+            graph,
+            replaced_keywords(config, &replaced)?,
+            project_dir.clone(),
+        ),
+        (discovered, py.None().into_bound(py)),
+        (
+            if narrowed {
+                selected
+            } else {
+                py.None().into_bound(py)
+            },
+            if dialect.is_truthy()? {
+                dialect
+            } else {
+                pyo3::types::PyString::new(py, GENERIC_DIALECT).into_any()
+            },
+            false,
+        ),
     )?;
     let elapsed_ms: i64 = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
     if let Some(note) = format_skipped_type_proof_rules(
@@ -317,5 +300,6 @@ pub(crate) fn run_rules_command(request: &Bound<'_, PyAny>) -> PyResult<i32> {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_rules_command, module)?)
+    add_functions(module, [wrap_pyfunction!(run_rules_command, module)?])?;
+    Ok(())
 }

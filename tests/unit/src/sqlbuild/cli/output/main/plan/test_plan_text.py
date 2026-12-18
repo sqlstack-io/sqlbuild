@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import re
+from collections.abc import Callable
+from typing import cast
 
 import pytest
 
@@ -30,6 +33,7 @@ from sqlbuild.compiler.python_nodes.types import PythonNodeKind
 from tests.unit.src.sqlbuild.cli.output.main.plan._test_types import (
     FormatPlanColorTestCase,
     FormatPlanTestCase,
+    KeywordCallErrorTestCase,
     RuntimeBoundsLineTestCase,
 )
 from tests.unit.src.sqlbuild.cli.output.main.plan.helpers import (
@@ -1596,3 +1600,35 @@ def test_given_cursor_input_refreshed_in_run_when_formatting_plan_then_bounds_li
         "    \033[2m\u251c\u2500\u2500\033[0m \033[2mcursor\033[0m  revenue_date (timestamp)"
         in colored_lines
     ), colored
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        KeywordCallErrorTestCase(
+            description="names the first missing required keyword",
+            arguments=(),
+            keywords={},
+            expected_message="format_plan() missing 1 required keyword-only argument: 'plan'",
+        ),
+        KeywordCallErrorTestCase(
+            description="refuses a keyword the entry does not accept",
+            arguments=(),
+            keywords={"plan": None, "display_options": None, "colour": True},
+            expected_message="format_plan() got an unexpected keyword argument 'colour'",
+        ),
+        KeywordCallErrorTestCase(
+            description="refuses positional arguments",
+            arguments=(None,),
+            keywords={},
+            expected_message="format_plan() takes 0 positional arguments but 1 was given",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_bad_keywords_when_formatting_plan_then_type_error_names_the_problem(
+    test_case: KeywordCallErrorTestCase,
+) -> None:
+    entry: Callable[..., object] = cast("Callable[..., object]", format_plan)
+    with pytest.raises(TypeError, match=f"^{re.escape(test_case.expected_message)}$"):
+        entry(*test_case.arguments, **test_case.keywords)

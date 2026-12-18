@@ -468,6 +468,14 @@ class SnowflakeSchemaExistsTestCase:
 
 
 @dataclass(frozen=True)
+class SnowflakeEnsureSchemaTestCase:
+    description: str
+    schema: str
+    listed: list[tuple[object, ...]]
+    expected_statements: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class SnowflakeKeyedCursorDeleteInsertTestCase:
     description: str
     unique_key: tuple[str, ...]

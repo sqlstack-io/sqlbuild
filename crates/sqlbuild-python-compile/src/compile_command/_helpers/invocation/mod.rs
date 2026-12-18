@@ -1,3 +1,4 @@
+pub(crate) mod full_compile_notice;
 pub(crate) mod getters;
 pub(crate) mod report;
 pub(crate) mod reuse_attempt;

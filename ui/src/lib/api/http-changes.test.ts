@@ -56,6 +56,6 @@ describe('change feed mapping', () => {
 
 	it('keeps missing git facts empty instead of inventing them', () => {
 		expect([second.gitRevision, second.gitAuthor, second.gitDirty]).toEqual(['a1b2c3d', 'Avery Example', true]);
-		expect([first.gitRevision, first.gitAuthor, first.publishedBy]).toEqual([null, null, null]);
+		expect([first.gitRevision, first.gitAuthor]).toEqual([null, null]);
 	});
 });

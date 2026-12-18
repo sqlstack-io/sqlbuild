@@ -1,7 +1,6 @@
 pub mod case_sensitive_shapes;
 pub mod dialect_or_generic;
 pub mod expression_source_shapes;
-pub mod infer_native_expression_source_shapes;
 pub mod infer_native_query_columns;
 pub mod nullability_rules;
 pub mod profile_dialect;
@@ -11,7 +10,6 @@ pub mod query_columns_error;
 pub mod register_fixture_columns;
 pub mod register_query_columns;
 pub mod register_session;
-pub mod register_stage_functions;
 pub mod return_types;
 pub mod shape_rows;
 pub mod start_model_analysis_session;

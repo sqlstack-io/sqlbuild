@@ -12,20 +12,19 @@ use crate::planner_resolution::_helpers::cursor::cursor_safety::safety_grain;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::timestamp_bound;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::utc_clock;
 use crate::planner_resolution::_helpers::references::values::string;
+use crate::planner_resolution::types::ReplayValues;
 use dagnet_cursor::algebra::main::compare::compare;
 use dagnet_cursor::algebra::main::floor_to_grain::floor_to_grain;
 use dagnet_cursor::planner::main::eligible_start::eligible_start;
+use pyo3::IntoPyObject;
 use pyo3::prelude::Bound;
 use pyo3::prelude::PyAny;
 use pyo3::prelude::PyAnyMethods;
 use pyo3::prelude::PyErr;
 use pyo3::prelude::PyResult;
 use pyo3::prelude::Python;
-use pyo3::types::PyDict;
-use pyo3::{IntoPyObject, pyfunction};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
@@ -37,48 +36,48 @@ use sqlbuild_python_front::cursor::models::CursorSession;
 use sqlbuild_python_project::planner_phases::main::object::object;
 use std::cmp::Ordering;
 
+const APPLY_MAXIMUM_START_POLICY_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "bounds",
+        "snapshot",
+        "cursor_type",
+        "cursor_grain",
+        "cursor_start",
+        "lookback",
+        "backfill_duration",
+        "policy",
+        "has_start_override",
+    ],
+    &[],
+);
+
 /// Caps a start past the horizon, or refuses it; only an applied cap within `warn_after` is a note, every refusal warns.
-#[pyfunction]
-#[pyo3(signature = (**kwargs))]
+#[python_entry("apply_maximum_start_policy", keywords = APPLY_MAXIMUM_START_POLICY_OPTIONS)]
 pub(crate) fn apply_maximum_start_policy<'py>(
-    py: Python<'py>,
-    kwargs: Option<Bound<'py, PyDict>>,
+    (bounds, snapshot, policy): (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (cursor_start, cursor_grain): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (cursor_type, lookback, backfill_duration): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
+    has_start_override: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let args = KeywordArguments::read(
-        py,
-        "apply_maximum_start_policy",
-        kwargs,
-        (
-            &[
-                "bounds",
-                "snapshot",
-                "cursor_type",
-                "cursor_grain",
-                "cursor_start",
-                "lookback",
-                "backfill_duration",
-                "policy",
-                "has_start_override",
-            ],
-            &[],
-        ),
-    )?;
-    let bounds = args.value("bounds")?;
-    let snapshot = args.value("snapshot")?;
+    let py: Python<'py> = bounds.py();
+    let replay: ReplayValues<'_, 'py> = (cursor_type, lookback, backfill_duration);
     let physical = native_field(&snapshot, "physical_target_max")?;
     let physical = if physical.is_truthy()? {
         physical
     } else {
         native_field(&snapshot, "target_max")?
     };
-    let policy = args.value("policy")?;
     let config = native_field(&policy, "config")?;
     let clock = native_field(&policy, "invocation_time")?;
     if config.is_none()
         || native_field(&config, "max_ahead")?.is_none()
-        || !args.value("cursor_type")?.eq("timestamp")?
+        || !replay.0.eq("timestamp")?
         || clock.is_none()
-        || args.flag("has_start_override")?
+        || has_start_override
         || physical.is_none()
     {
         return Ok(bounds);
@@ -97,7 +96,7 @@ pub(crate) fn apply_maximum_start_policy<'py>(
         ));
     }
     let session = CursorSession::new(py)?;
-    let grain = args.value("cursor_grain")?;
+    let grain = cursor_grain.clone();
     let horizon = horizon(&session, &physical, (&clock, &grain), &duration)?;
     let bucket = floor_to_grain(
         &session.scalar(&physical)?,
@@ -118,37 +117,25 @@ pub(crate) fn apply_maximum_start_policy<'py>(
         &horizon,
         &session,
     ))?;
-    if eligible.is_none() {
-        let floor = args.value("cursor_start")?;
-        if !floor.is_none() {
-            let floor = if timestamp_bound(&floor)? {
-                session.scalar(&floor)?
-            } else {
-                required_scalar(&session, &floor, &string(py, "timestamp"))?
-            };
-            if session.checked(compare(&floor, &horizon, &session))? != Ordering::Greater {
-                eligible = Some(floor);
-            }
+    if eligible.is_none() && !cursor_start.is_none() {
+        let cursor_start = if timestamp_bound(cursor_start)? {
+            session.scalar(cursor_start)?
+        } else {
+            required_scalar(&session, cursor_start, &string(py, "timestamp"))?
+        };
+        if session.checked(compare(&cursor_start, &horizon, &session))? != Ordering::Greater {
+            eligible = Some(cursor_start);
         }
     }
     let effective = if let Some(eligible) = &eligible {
-        let mut replay = vec![
-            ("start", session.python_scalar(eligible)?),
-            ("end", native_field(&bounds, "end")?),
+        apply_typed_cursor_replay_policy(
             (
-                "has_start_override",
-                false.into_pyobject(py)?.to_owned().into_any(),
+                &session.python_scalar(eligible)?,
+                &native_field(&bounds, "end")?,
             ),
-        ];
-        for key in [
-            "cursor_start",
-            "cursor_type",
-            "lookback",
-            "backfill_duration",
-        ] {
-            replay.push((key, args.value(key)?));
-        }
-        apply_typed_cursor_replay_policy(py, Some(keywords(py, &replay)?))?
+            (cursor_start, replay),
+            false,
+        )?
     } else {
         native_field(&bounds, "start")?
     };
