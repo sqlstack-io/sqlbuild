@@ -1,0 +1,10 @@
+{
+  "findings": [
+    ["SQBRDECLARATION101", "sql/models/open_orders.sql", 12, 7],
+    ["SQBRDECLARATION103", "sql/models/regional_orders.sql", 5, 44],
+    ["SQBRDECLARATION103", "sql/models/regional_orders.sql", 7, 44],
+    ["SQBRDECLARATION104", "sql/models/first_quarter_orders.sql", 9, 9],
+    ["SQBRDECLARATION104", "sql/models/orders_before_cutover.sql", 7, 7],
+    ["SQBRDECLARATION104", "sql/models/orders_since_launch.sql", 8, 9]
+  ]
+}

@@ -4,9 +4,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-/// `YYYY-MM-DD`, optionally with a time and a UTC offset; unit names and format strings never match.
-const DATE_SHAPE: &str =
-    r"^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?)?(?:Z|[+-]\d{2}(?::?\d{2})?)?$";
+/// `YYYY-MM-DD`, optionally with a time and then a UTC offset, the shapes a date, timestamp or timestamptz constant accepts; unit names and format strings never match.
+const DATE_SHAPE: &str = r"^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?: ?(?:Z|[+-]\d{2}(?::?\d{2})?))?)?$";
 /// The UTC offset at the end of a date and time, which points the fix at a timestamptz constant.
 const OFFSET_SHAPE: &str = r"(?:Z|[+-]\d{2}(?::?\d{2})?)$";
 

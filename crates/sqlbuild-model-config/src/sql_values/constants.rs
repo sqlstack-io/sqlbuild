@@ -33,6 +33,6 @@ pub(crate) const TIMESTAMPTZ_KIND: &str = "timestamptz";
 /// An ISO date and optional time with up to 6 fractional digits and an optional UTC offset:
 /// date, time and offset groups.
 pub(crate) const DATETIME_SHAPE: &str =
-    r"^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?))?(Z|[+-]\d{2}:\d{2})?$";
+    r"^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?)(?: ?(Z|[+-]\d{2}(?::?\d{2})?))?)?$";
 /// `0.0`, which also stands in for a normalized `-0.0`.
 pub(crate) const POSITIVE_ZERO: f64 = 0.0;

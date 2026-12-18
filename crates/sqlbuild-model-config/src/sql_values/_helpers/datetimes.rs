@@ -41,7 +41,7 @@ pub(crate) fn datetime_value(kind: &str, text: &str) -> Result<SqlValue, String>
             example(kind)
         )),
         (_, Some(time), Some(offset)) => {
-            let offset: &str = if offset == "Z" { "+00:00" } else { offset };
+            let offset: String = utc_offset(offset);
             naive(date, time)
                 .and_then(|moment| {
                     DateTime::parse_from_str(
@@ -62,6 +62,15 @@ pub(crate) fn datetime_value(kind: &str, text: &str) -> Result<SqlValue, String>
 fn naive(date: &str, time: &str) -> Option<NaiveDateTime> {
     let seconds: &str = if time.len() == 5 { ":00" } else { "" };
     NaiveDateTime::parse_from_str(&format!("{date} {time}{seconds}"), "%Y-%m-%d %H:%M:%S%.f").ok()
+}
+
+/// `offset` as `+HH:MM`, from `Z`, `+HH`, `+HHMM` or `+HH:MM`.
+fn utc_offset(offset: &str) -> String {
+    match offset.replace(':', "").as_str() {
+        "Z" => "+00:00".to_owned(),
+        hours if hours.len() == 3 => format!("{hours}:00"),
+        digits => format!("{}:{}", &digits[..3], &digits[3..]),
+    }
 }
 
 fn example(kind: &str) -> &'static str {

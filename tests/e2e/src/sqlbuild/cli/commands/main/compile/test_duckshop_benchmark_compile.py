@@ -107,7 +107,7 @@ def test_given_benchmark_project_when_inspecting_test_plan_then_every_unit_test_
             expected_errors=0,
             expected_warnings=0,
             expected_compiled_checksum=(
-                "6ca545b44f2e75e2473d716ebabbf439ccb080c1cc22671f0a3fbce7e557125c"
+                "14ce20d57b7bdf2109cabef21bc08411d67a6cabfb067546e56b00be57a8a67c"
             ),
         )
     ],
