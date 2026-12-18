@@ -2,66 +2,77 @@
 
 from __future__ import annotations
 
-import threading
-import time
-from typing import Any
-
-import psycopg
 import pytest
-from psycopg import sql
-from psycopg.conninfo import make_conninfo
 
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
-from sqlbuild.adapter.contract.models import RunStatementsCancellation
 from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
+from tests.e2e.src.sqlbuild.cli.commands.main.postgres._test_types import (
+    PostgresRoleCancelE2ETestCase,
+    PostgresRoleCaseE2ETestCase,
+    PostgresRoleOwnerE2ETestCase,
+)
 from tests.e2e.src.sqlbuild.cli.commands.main.postgres.helpers import (
-    build_unique_schema_name,
-    cleanup_postgres_schema,
-    create_login_role,
+    cancel_role_run,
     execute_postgres_sql,
     fetch_postgres_rows,
 )
 
-_LOGIN: str = "role_login"
-_ROLE: str = "Transformer"
-_RUN_ID: str = "role-run"
 
-
-@pytest.fixture
-def role_config(postgres_e2e_config: dict[str, object]) -> Any:
-    schema: str = build_unique_schema_name(prefix="role")
-    create_login_role(role=_LOGIN, config=postgres_e2e_config)
-    execute_postgres_sql(
-        sql=(
-            f'DO $$ BEGIN CREATE ROLE "{_ROLE}" NOLOGIN; '
-            "EXCEPTION WHEN duplicate_object THEN NULL; END $$; "
-            f'GRANT "{_ROLE}" TO {_LOGIN}; '
-            f'CREATE SCHEMA {schema} AUTHORIZATION "{_ROLE}"'
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PostgresRoleOwnerE2ETestCase(
+            description="a role owns the table a build creates",
+            connection_keys={"role": "Transformer"},
+            expected_owner="Transformer",
         ),
-        config=postgres_e2e_config,
-    )
-    login: dict[str, object] = {**postgres_e2e_config, "user": _LOGIN, "password": _LOGIN}
-    yield schema, {**login, "role": _ROLE}, login
-    cleanup_postgres_schema(schema_name=schema, config=postgres_e2e_config)
-
-
+        PostgresRoleOwnerE2ETestCase(
+            description="without a role the login owns it",
+            connection_keys={},
+            expected_owner="role_login",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_a_role_when_building_then_the_role_owns_the_table(
-    role_config: tuple[str, dict[str, object], dict[str, object]],
+    test_case: PostgresRoleOwnerE2ETestCase,
+    role_login: tuple[str, dict[str, object]],
+    postgres_e2e_config: dict[str, object],
 ) -> None:
-    schema, config, _ = role_config
+    schema, login = role_login
+    execute_postgres_sql(
+        sql=f"GRANT CREATE ON SCHEMA {schema} TO role_login", config=postgres_e2e_config
+    )
+    config: dict[str, object] = {**login, **test_case.connection_keys}
 
     execute_postgres_sql(sql=f"CREATE TABLE {schema}.built (id int)", config=config)
 
     assert fetch_postgres_rows(
         sql=f"SELECT tableowner FROM pg_tables WHERE schemaname = '{schema}'", config=config
-    ) == ((_ROLE,),)
+    ) == ((test_case.expected_owner,),)
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PostgresRoleCaseE2ETestCase(
+            description="a role named in another case than the lower-case role names that role",
+            role="Analyst",
+            expected_error=(
+                "A404",
+                'role "Analyst" does not exist; Postgres role names are case-sensitive here, '
+                'did you mean "analyst"?',
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_a_role_named_in_another_case_when_connecting_then_the_error_names_the_role(
-    role_config: tuple[str, dict[str, object], dict[str, object]],
+    test_case: PostgresRoleCaseE2ETestCase,
+    role_login: tuple[str, dict[str, object]],
     postgres_e2e_config: dict[str, object],
 ) -> None:
-    _, _, login = role_config
+    _, login = role_login
     execute_postgres_sql(
         sql="DO $$ BEGIN CREATE ROLE analyst NOLOGIN; "
         "EXCEPTION WHEN duplicate_object THEN NULL; END $$",
@@ -69,52 +80,42 @@ def test_given_a_role_named_in_another_case_when_connecting_then_the_error_names
     )
 
     with pytest.raises(AdapterUserError) as raised:
-        PostgresAdapter().connect({**login, "role": "Analyst"})
+        PostgresAdapter().connect({**login, "role": test_case.role})
 
-    assert (raised.value.code, raised.value.message) == (
-        "A404",
-        'role "Analyst" does not exist; Postgres role names are case-sensitive here, '
-        'did you mean "analyst"?',
+    assert (raised.value.code, raised.value.message) == test_case.expected_error
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PostgresRoleCancelE2ETestCase(
+            description="a role the connection sets",
+            connection_keys={"role": "Transformer"},
+            login_setup_sql="SELECT 1",
+            expected_outcome=(True, 1, ("cancelled",)),
+        ),
+        PostgresRoleCancelE2ETestCase(
+            description="a role the login takes by default",
+            connection_keys={},
+            login_setup_sql='ALTER ROLE role_login SET role = "Transformer"',
+            expected_outcome=(True, 1, ("cancelled",)),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_role_when_cancelling_a_lost_runs_statements_then_they_stop(
+    test_case: PostgresRoleCancelE2ETestCase,
+    role_login: tuple[str, dict[str, object]],
+    postgres_e2e_config: dict[str, object],
+) -> None:
+    _, login = role_login
+    execute_postgres_sql(sql=test_case.login_setup_sql, config=postgres_e2e_config)
+
+    outcome: tuple[bool, int, tuple[str, ...]] = cancel_role_run(
+        login=login,
+        config={**login, **test_case.connection_keys},
+        role="Transformer",
+        run_id="role-run",
     )
 
-
-@pytest.mark.parametrize("login_default", [False, True], ids=["config_role", "login_default_role"])
-def test_given_a_role_when_cancelling_a_lost_runs_statements_then_they_stop(
-    role_config: tuple[str, dict[str, object], dict[str, object]],
-    postgres_e2e_config: dict[str, object],
-    login_default: bool,
-) -> None:
-    _, config, login = role_config
-    if login_default:
-        execute_postgres_sql(
-            sql=f'ALTER ROLE {_LOGIN} SET role = "{_ROLE}"', config=postgres_e2e_config
-        )
-        config = login
-    outcome: list[str] = []
-
-    def sleep() -> None:
-        keys: dict[str, Any] = {key: value for key, value in login.items() if key != "role"}
-        conninfo: str = make_conninfo(**keys, application_name=f"sqlbuild-{_RUN_ID}")
-        with psycopg.connect(conninfo, autocommit=True) as connection:
-            connection.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(_ROLE)))
-            try:
-                connection.execute("SELECT pg_sleep(60)")
-                outcome.append("finished")
-            except psycopg.errors.QueryCanceled:
-                outcome.append("cancelled")
-
-    sleeper: threading.Thread = threading.Thread(target=sleep)
-    sleeper.start()
-    time.sleep(2)
-    adapter: PostgresAdapter = PostgresAdapter()
-    connection: Any = adapter.connect(dict(config))
-    try:
-        result: RunStatementsCancellation = adapter.cancel_run_statements(
-            connection=connection, run_id=_RUN_ID, principal=None, untagged_statements=0
-        )
-    finally:
-        adapter.close(connection)
-        execute_postgres_sql(sql=f"ALTER ROLE {_LOGIN} RESET role", config=postgres_e2e_config)
-    sleeper.join(timeout=30)
-
-    assert (result.confirmed, result.cancelled, outcome) == (True, 1, ["cancelled"])
+    assert outcome == test_case.expected_outcome

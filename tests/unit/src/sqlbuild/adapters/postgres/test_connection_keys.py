@@ -19,8 +19,11 @@ class _RawConnection:
     def __init__(self) -> None:
         self.statements: list[str] = []
 
-    def execute(self, statement: Any) -> None:
-        self.statements.append(statement.as_string(None))
+    def cursor(self) -> _RawConnection:
+        return self
+
+    def execute(self, statement: str, *_: Any) -> None:
+        self.statements.append(statement)
 
 
 @pytest.mark.parametrize(

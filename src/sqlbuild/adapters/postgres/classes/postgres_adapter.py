@@ -260,14 +260,10 @@ class PostgresAdapter(
         principal: str | None,
         untagged_statements: int,
     ) -> RunStatementsCancellation:
-        """Cancel the run's active backends, named by the application_name its sessions carry.
-
-        A connection's `role` is dropped first: Postgres shows and cancels a backend for the user
-        that signed it in, not the role it acts as.
-        """
+        """Cancel the run's active backends as the login user, by whom Postgres lists them."""
 
         del principal
-        self._execute(connection=connection, sql=LOGIN_ROLE_SQL)
+        self.execute(connection=connection, sql=LOGIN_ROLE_SQL)
         tag: str = f"{RUN_SESSION_PREFIX}{run_id}"
         return self._stop_run_statements(
             untagged_statements=untagged_statements,
@@ -2493,22 +2489,27 @@ class PostgresAdapter(
             or os.environ.get(SERVICE_VARIABLE)
         ):
             connect_config.setdefault(CONNECT_TIMEOUT_KEY, DEFAULT_CONNECT_TIMEOUT_SECONDS)
-        raw_connection: Any = psycopg.connect(**connect_config, autocommit=True)
+        connection: _PostgresConnection = _PostgresConnection(
+            psycopg.connect(**connect_config, autocommit=True)
+        )
         if role is not None:
             from psycopg import sql
 
             try:
-                raw_connection.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(str(role))))
+                self._execute(
+                    connection=connection,
+                    sql=sql.SQL("SET ROLE {}").format(sql.Identifier(str(role))).as_string(None),
+                )
             except BaseException as error:
                 lower_case_role: str | None = None
                 try:
                     lower_case_role = _lower_case_role(
-                        raw_connection=raw_connection, role=str(role), error=error
+                        connection=connection, role=str(role), error=error
                     )
                 except Exception:
                     lower_case_role = None
                 finally:
-                    raw_connection.close()
+                    connection.close()
                 if lower_case_role is None:
                     raise
                 raise AdapterUserError(
@@ -2519,7 +2520,7 @@ class PostgresAdapter(
                     code=ROLE_CASE_CODE,
                     help=f'Set role = "{lower_case_role}" on the connection.',
                 ) from error
-        return _PostgresConnection(raw_connection)
+        return connection
 
     def _execute(self, *, connection: _PostgresConnection, sql: str) -> Any:
         log_sql(logger=_LOGGER, sql=sql)
@@ -3273,12 +3274,15 @@ def _stored_schemas(schemas: tuple[str, ...] | None) -> tuple[str, ...] | None:
     return None if schemas is None else tuple(_stored_schema(schema) for schema in schemas)
 
 
-def _lower_case_role(*, raw_connection: Any, role: str, error: BaseException) -> str | None:
+def _lower_case_role(
+    *, connection: _PostgresConnection, role: str, error: BaseException
+) -> str | None:
     """`role` folded as Postgres folds unquoted names, when `SET ROLE` found only that form."""
 
-    from psycopg import errors
+    from psycopg import errors, sql
 
     folded: str = _stored_schema(role)
     if folded == role or not isinstance(error, errors.InvalidParameterValue):
         return None
-    return folded if raw_connection.execute(ROLE_EXISTS_SQL, (folded,)).fetchone() else None
+    exists: str = ROLE_EXISTS_SQL.format(sql.Literal(folded).as_string(None))
+    return folded if connection.execute(exists).fetchone() else None
