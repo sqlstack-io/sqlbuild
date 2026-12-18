@@ -2473,6 +2473,7 @@ crate_names = [
     "dagnet-auth",
     "dagnet-control",
     "dagnet-api",
+    "dagnet-worker",
     "dagnet-selector-syntax",
     "dagnet-store",
     "sqlbuild-analysis",

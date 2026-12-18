@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
 use crate::lost_runs::models::Takeover;
+use crate::runs::models::RunChangeRequest;
 
 /// The nodes other runs still hold, which only ever shrinks.
 pub type WaitingNodes = Mutex<BTreeSet<String>>;
@@ -20,3 +21,6 @@ pub type SessionSignals = (
     (Arc<WaitingNodes>, Arc<KnownTakeovers>),
     Arc<AtomicBool>,
 );
+
+/// A run's outbox of lifecycle changes.
+pub type RunOutbox = dagnet_worker::worker::models::Outbox<RunChangeRequest>;
