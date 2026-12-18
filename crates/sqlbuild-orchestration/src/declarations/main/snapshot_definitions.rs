@@ -4,11 +4,12 @@ use std::collections::BTreeSet;
 
 use crate::declarations::_helpers::documents::{decode_definitions, limits_and_reasons};
 use crate::declarations::main::group_dependencies::group_dependencies;
-use crate::declarations::models::{Definitions, JobWork, Schedule};
-use crate::scheduler::constants::MAX_TICKS_PER_BATCH;
-use crate::scheduler::main::parse_cron::parse_cron;
+use crate::declarations::models::{Definitions, JobWork};
 use crate::sensors::main::validate_sensors::validate_sensors;
 use crate::snapshots::models::SnapshotInput;
+use dagnet_control::scheduler::constants::MAX_TICKS_PER_BATCH;
+use dagnet_control::scheduler::main::parse_cron::parse_cron;
+use dagnet_control::scheduler::models::Schedule;
 use dagnet_store::store::errors::ControlError;
 
 /// Names, references and resolved selections are checked again at the native trust boundary.

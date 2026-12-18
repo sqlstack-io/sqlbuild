@@ -1451,6 +1451,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-control"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "croner",
+ "dagnet-store",
+ "serde",
+ "serde_json",
+ "sqlx-core",
+ "tokio",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
 name = "dagnet-core"
 version = "0.0.0"
 dependencies = [
@@ -6739,6 +6755,7 @@ dependencies = [
  "chrono",
  "ctrlc",
  "dagnet-auth",
+ "dagnet-control",
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-process",
@@ -6852,8 +6869,8 @@ dependencies = [
  "axum-server",
  "chrono",
  "chrono-tz",
- "croner",
  "dagnet-auth",
+ "dagnet-control",
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-store",
@@ -6918,6 +6935,7 @@ name = "sqlbuild-python"
 version = "0.380.0"
 dependencies = [
  "chrono",
+ "dagnet-control",
  "dagnet-core",
  "dagnet-history",
  "dagnet-selector-syntax",
@@ -7022,6 +7040,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "dagnet-auth",
+ "dagnet-control",
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-history",
@@ -7123,6 +7142,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "chrono-tz",
+ "dagnet-control",
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-selector-syntax",

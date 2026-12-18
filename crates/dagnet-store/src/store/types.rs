@@ -26,6 +26,9 @@ pub type ResolveChanges = fn(
 /// How a host logs a writer hold longer than `LONG_WRITER_HOLD`: the operation that held it, and for how long.
 pub type LogLongHold = fn(&str, std::time::Duration);
 
+/// How a host writes one line to its server log.
+pub type LogLine = fn(&str);
+
 /// What a host delivers in this process once a SQLite commit succeeds.
 pub trait AfterCommit: std::fmt::Debug + Send {
     fn deliver(self: Box<Self>);

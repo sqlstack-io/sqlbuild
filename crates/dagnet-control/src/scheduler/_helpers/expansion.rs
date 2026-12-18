@@ -4,21 +4,21 @@ use std::ops::Bound::{Included, Unbounded};
 
 use chrono::{DateTime, Utc};
 
-use crate::declarations::models::{Schedule, TriggerDefinition};
 use crate::scheduler::constants::MISSED_COUNT_LIMIT;
 use crate::scheduler::main::_next_cron_time::next_cron_time;
 use crate::scheduler::main::_previous_cron_time::previous_cron_time;
 use crate::scheduler::main::next_schedule_time::next_schedule_time;
 use crate::scheduler::main::parse_cron::parse_cron;
 use crate::scheduler::models::MissedTimes;
+use crate::scheduler::models::Schedule;
 use dagnet_store::store::errors::ControlError;
 
 /// The newest occurrence at or before `now`.
 pub(crate) fn latest_occurrence(
-    trigger: &TriggerDefinition,
+    schedule: &Schedule,
     now: DateTime<Utc>,
 ) -> Result<Option<DateTime<Utc>>, ControlError> {
-    match &trigger.schedule {
+    match schedule {
         Schedule::Cron {
             expression,
             timezone,
@@ -31,19 +31,18 @@ pub(crate) fn latest_occurrence(
 
 /// The due times between `after` and `latest` that a catch-up tick at `latest` folds in, counted up to `MISSED_COUNT_LIMIT`; none when only `latest` is due.
 pub(crate) fn missed_times(
-    trigger: &TriggerDefinition,
+    schedule: &Schedule,
     after: DateTime<Utc>,
     latest: DateTime<Utc>,
 ) -> Result<Option<MissedTimes>, ControlError> {
-    let Some(first) = next_schedule_time(&trigger.schedule, after)?.filter(|time| *time < latest)
-    else {
+    let Some(first) = next_schedule_time(schedule, after)?.filter(|time| *time < latest) else {
         return Ok(None);
     };
     let before = latest
         .checked_sub_signed(chrono::TimeDelta::microseconds(1))
         .ok_or_else(|| ControlError::Invalid("due time is out of range".into()))?;
-    let last = latest_occurrence(trigger, before)?.unwrap_or(first);
-    let earlier = match &trigger.schedule {
+    let last = latest_occurrence(schedule, before)?.unwrap_or(first);
+    let earlier = match schedule {
         Schedule::Calendar { times, .. } => times.range((Included(first), Included(last))).count(),
         Schedule::Cron {
             expression,

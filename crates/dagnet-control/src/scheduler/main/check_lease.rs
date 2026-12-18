@@ -12,37 +12,38 @@ use dagnet_store::store::models::{ControlTransaction, LeaseStep, Parameter};
 use dagnet_store::store::types::Row;
 
 /// Fail with a fence naming `step` unless `lease` still holds, logging how late its renewal came; log a step that runs close to the stored lease's end, which a renewal since `lease` was read may have moved.
-pub(crate) async fn check_lease(
+pub async fn check_lease(
     transaction: ControlTransaction,
     lease: &SchedulerLease,
     step: LeaseStep,
 ) -> Result<ControlTransaction, ControlError> {
     let transaction = refresh_clock(transaction).await?;
     let now = transaction.now;
+    let host = transaction.store.host();
     let (transaction, rows) = query(transaction,
-        "SELECT epoch, expires_at FROM sqb_scheduler_lease WHERE name='scheduler' AND holder=$1 AND epoch=$2 AND expires_at>$3",
+        "SELECT epoch, expires_at FROM {prefix}scheduler_lease WHERE name='scheduler' AND holder=$1 AND epoch=$2 AND expires_at>$3",
         vec![Parameter::Id(lease.holder), Parameter::Integer(lease.epoch), Parameter::Time(now)]).await?;
     let Some(row) = rows.first() else {
         let stored = query(
             transaction,
-            "SELECT holder, epoch, expires_at FROM sqb_scheduler_lease WHERE name='scheduler'",
+            "SELECT holder, epoch, expires_at FROM {prefix}scheduler_lease WHERE name='scheduler'",
             vec![],
         )
         .await
         .and_then(|(_, rows)| stored_lease(&rows));
-        return Err(lease.fenced(step, (stored, now)));
+        return Err(lease.fenced(host, step, (stored, now)));
     };
     let expires_at: DateTime<Utc> = serde_json::from_value(row["expires_at"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
     let remaining: TimeDelta = expires_at - now;
     if remaining < TimeDelta::seconds(NEAR_LEASE_END_SECONDS) {
-        eprintln!(
+        (host.log_line)(&format!(
             "scheduler_step_near_lease_end step=\"{}\" run_id={} remaining_ms={}",
             step.name,
             step.run_id
                 .map_or_else(|| "-".to_owned(), |run_id| run_id.to_string()),
             remaining.num_milliseconds()
-        );
+        ));
     }
     Ok(transaction)
 }

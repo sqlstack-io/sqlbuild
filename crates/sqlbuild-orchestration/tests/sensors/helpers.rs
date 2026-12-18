@@ -14,7 +14,6 @@ use crate::runs::models::{
     JobRunRequest, NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunCommand, RunKind,
     RunOutcome, RunReasonCode, RunRequest,
 };
-use crate::scheduler::models::SchedulerLease;
 use crate::sensors::main::complete_sensor::complete_sensor;
 use crate::sensors::models::{
     RequestedRun, SensorEvaluationFact, SensorEvaluationRequest, SensorFunctionOutcome,
@@ -24,6 +23,7 @@ use crate::snapshots::models::SnapshotInput;
 use crate::store_recall::main::append_control_event::append_control_event;
 use crate::store_recall::models::ControlEvent;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

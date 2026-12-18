@@ -19,10 +19,10 @@ use crate::runs::models::{
 use crate::runs::models::{RunOrigin, RunRequest};
 use crate::runs::tests::helpers::group_snapshot;
 use crate::runs::tests::helpers::snapshot;
-use crate::scheduler::models::SchedulerLease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::models::{ControlStore, Parameter};
 use dagnet_store::store::testing::STATEMENTS;
 use serde_json::json;
@@ -481,7 +481,7 @@ pub(crate) async fn rerun_start_by_member(
 /// Run each dependent the failed staging job left runnable, then read the ones the group ended.
 pub(crate) async fn member_reactions(
     store: &ControlStore,
-    lease: &crate::scheduler::models::SchedulerLease,
+    lease: &dagnet_control::scheduler::models::SchedulerLease,
     (limits, scope): (
         &std::collections::BTreeMap<String, std::num::NonZeroU32>,
         (uuid::Uuid, &str),
@@ -894,7 +894,7 @@ pub(crate) fn clock(minutes: i64) -> String {
 /// The members of `group` the scheduler claims now, at most three, sorted.
 pub(crate) async fn claim_members(
     store: &ControlStore,
-    lease: &crate::scheduler::models::SchedulerLease,
+    lease: &dagnet_control::scheduler::models::SchedulerLease,
     (location, group): (Uuid, Uuid),
 ) -> Vec<String> {
     let limits = BTreeMap::new();

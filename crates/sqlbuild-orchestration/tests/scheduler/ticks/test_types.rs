@@ -23,7 +23,7 @@ impl crate::scheduler::types::RunLauncher for IdleLauncher {
     async fn poll(
         &mut self,
         _store: &dagnet_store::store::models::ControlStore,
-        _lease: Option<&crate::scheduler::models::SchedulerLease>,
+        _lease: Option<&dagnet_control::scheduler::models::SchedulerLease>,
     ) -> Result<(), dagnet_store::store::errors::ControlError> {
         Ok(())
     }
@@ -31,7 +31,7 @@ impl crate::scheduler::types::RunLauncher for IdleLauncher {
     async fn shutdown(
         &mut self,
         _store: &dagnet_store::store::models::ControlStore,
-        _lease: Option<&crate::scheduler::models::SchedulerLease>,
+        _lease: Option<&dagnet_control::scheduler::models::SchedulerLease>,
     ) -> Result<(), dagnet_store::store::errors::ControlError> {
         Ok(())
     }
@@ -55,7 +55,7 @@ impl crate::scheduler::types::RunLauncher for CycleRecorder<'_> {
     async fn poll(
         &mut self,
         _store: &dagnet_store::store::models::ControlStore,
-        _lease: Option<&crate::scheduler::models::SchedulerLease>,
+        _lease: Option<&dagnet_control::scheduler::models::SchedulerLease>,
     ) -> Result<(), dagnet_store::store::errors::ControlError> {
         if self.launching {
             tokio::time::sleep(self.poll_delay).await;
@@ -69,7 +69,7 @@ impl crate::scheduler::types::RunLauncher for CycleRecorder<'_> {
     async fn shutdown(
         &mut self,
         _store: &dagnet_store::store::models::ControlStore,
-        _lease: Option<&crate::scheduler::models::SchedulerLease>,
+        _lease: Option<&dagnet_control::scheduler::models::SchedulerLease>,
     ) -> Result<(), dagnet_store::store::errors::ControlError> {
         Ok(())
     }
@@ -93,7 +93,7 @@ impl crate::scheduler::types::RunLauncher for FencingLauncher<'_> {
     async fn poll(
         &mut self,
         store: &dagnet_store::store::models::ControlStore,
-        lease: Option<&crate::scheduler::models::SchedulerLease>,
+        lease: Option<&dagnet_control::scheduler::models::SchedulerLease>,
     ) -> Result<(), dagnet_store::store::errors::ControlError> {
         let Some(lease) = lease else {
             return Ok(());
@@ -106,7 +106,7 @@ impl crate::scheduler::types::RunLauncher for FencingLauncher<'_> {
             return Ok(());
         }
         crate::control_store::tests::lease_helpers::expire_lease(store).await;
-        crate::scheduler::main::renew_lease::renew_lease(store, lease)
+        dagnet_control::scheduler::main::renew_lease::renew_lease(store, lease)
             .await
             .map(drop)
     }
@@ -114,7 +114,7 @@ impl crate::scheduler::types::RunLauncher for FencingLauncher<'_> {
     async fn shutdown(
         &mut self,
         _store: &dagnet_store::store::models::ControlStore,
-        _lease: Option<&crate::scheduler::models::SchedulerLease>,
+        _lease: Option<&dagnet_control::scheduler::models::SchedulerLease>,
     ) -> Result<(), dagnet_store::store::errors::ControlError> {
         Ok(())
     }
@@ -132,7 +132,7 @@ impl crate::scheduler::types::RunLauncher for TimingOutLauncher<'_> {
     async fn poll(
         &mut self,
         store: &dagnet_store::store::models::ControlStore,
-        lease: Option<&crate::scheduler::models::SchedulerLease>,
+        lease: Option<&dagnet_control::scheduler::models::SchedulerLease>,
     ) -> Result<(), dagnet_store::store::errors::ControlError> {
         let Some(_) = lease else {
             return Ok(());
@@ -166,7 +166,7 @@ impl crate::scheduler::types::RunLauncher for TimingOutLauncher<'_> {
     async fn shutdown(
         &mut self,
         _store: &dagnet_store::store::models::ControlStore,
-        _lease: Option<&crate::scheduler::models::SchedulerLease>,
+        _lease: Option<&dagnet_control::scheduler::models::SchedulerLease>,
     ) -> Result<(), dagnet_store::store::errors::ControlError> {
         Ok(())
     }
@@ -297,7 +297,7 @@ impl crate::scheduler::types::RunLauncher for RepeatedFenceLauncher<'_> {
     async fn poll(
         &mut self,
         store: &dagnet_store::store::models::ControlStore,
-        lease: Option<&crate::scheduler::models::SchedulerLease>,
+        lease: Option<&dagnet_control::scheduler::models::SchedulerLease>,
     ) -> Result<(), dagnet_store::store::errors::ControlError> {
         let Some(lease) = lease else {
             return Ok(());
@@ -321,7 +321,7 @@ impl crate::scheduler::types::RunLauncher for RepeatedFenceLauncher<'_> {
             return Ok(());
         }
         crate::control_store::tests::lease_helpers::expire_lease(store).await;
-        crate::scheduler::main::renew_lease::renew_lease(store, lease)
+        dagnet_control::scheduler::main::renew_lease::renew_lease(store, lease)
             .await
             .map(drop)
     }
@@ -329,7 +329,7 @@ impl crate::scheduler::types::RunLauncher for RepeatedFenceLauncher<'_> {
     async fn shutdown(
         &mut self,
         _store: &dagnet_store::store::models::ControlStore,
-        _lease: Option<&crate::scheduler::models::SchedulerLease>,
+        _lease: Option<&dagnet_control::scheduler::models::SchedulerLease>,
     ) -> Result<(), dagnet_store::store::errors::ControlError> {
         Ok(())
     }

@@ -10,9 +10,9 @@ use crate::api::models::{ReadQuery, ReadResource};
 use crate::declarations::main::list_trigger_events::list_trigger_events;
 use crate::declarations::main::list_triggers::list_triggers;
 use crate::declarations::models::{TriggerChangeRecord, TriggerRecord};
-use crate::scheduler::main::list_ticks::list_ticks;
-use crate::scheduler::models::TickRecord;
 use dagnet_auth::credentials::models::TokenIdentity;
+use dagnet_control::scheduler::main::list_ticks::list_ticks;
+use dagnet_control::scheduler::models::TickRecord;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/locations/{location_id}/targets/{target}/triggers", operation_id = "list_triggers",

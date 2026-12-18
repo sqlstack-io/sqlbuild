@@ -37,25 +37,28 @@ async fn renewed(
         "scheduler lease",
         std::time::Duration::from_secs(RENEW_INTERVAL_SECONDS),
     ) {
-        #[cfg(test)]
+        #[cfg(feature = "test-support")]
         let now: Option<DateTime<Utc>> = dagnet_store::store::testing::database_clock();
-        #[cfg(not(test))]
+        #[cfg(not(feature = "test-support"))]
         let now: Option<DateTime<Utc>> = None;
         let holder = lease.holder;
         let epoch = lease.epoch;
+        let prefix = store.host().prefix;
+        let renewal = format!(
+            "UPDATE {prefix}scheduler_lease SET expires_at=COALESCE($3, clock_timestamp())+make_interval(secs => $4) \
+             WHERE name='scheduler' AND holder=$1 AND epoch=$2 AND expires_at>COALESCE($3, clock_timestamp()) RETURNING expires_at"
+        );
         let renewed: Option<(DateTime<Utc>,)> = session
             .run(move |connection| {
-                Box::pin(
-                    sqlx_core::query_as::query_as(
-                        "UPDATE sqb_scheduler_lease SET expires_at=COALESCE($3, clock_timestamp())+make_interval(secs => $4) \
-                         WHERE name='scheduler' AND holder=$1 AND epoch=$2 AND expires_at>COALESCE($3, clock_timestamp()) RETURNING expires_at",
-                    )
-                    .bind(holder)
-                    .bind(epoch)
-                    .bind(now)
-                    .bind(LEASE_TTL_SECONDS as f64)
-                    .fetch_optional(connection),
-                )
+                Box::pin(async move {
+                    sqlx_core::query_as::query_as(&renewal)
+                        .bind(holder)
+                        .bind(epoch)
+                        .bind(now)
+                        .bind(LEASE_TTL_SECONDS as f64)
+                        .fetch_optional(connection)
+                        .await
+                })
             })
             .await?;
         let Some((expires_at,)) = renewed else {
@@ -67,9 +70,9 @@ async fn renewed(
                                 .bind(now)
                                 .fetch_one(&mut *connection)
                                 .await?;
-                        let stored: Option<StoredLease> = sqlx_core::query_as::query_as(
-                            "SELECT holder, epoch, expires_at FROM sqb_scheduler_lease WHERE name='scheduler'",
-                        )
+                        let stored: Option<StoredLease> = sqlx_core::query_as::query_as(&format!(
+                            "SELECT holder, epoch, expires_at FROM {prefix}scheduler_lease WHERE name='scheduler'"
+                        ))
                         .fetch_optional(&mut *connection)
                         .await?;
                         Ok((now, stored))
@@ -81,6 +84,7 @@ async fn renewed(
                 Err(error) => (Err(error), Utc::now()),
             };
             return Err(lease.fenced(
+                store.host(),
                 LeaseStep {
                     name: "renewing the scheduler lease",
                     run_id: None,
@@ -105,7 +109,7 @@ async fn renewed(
     .await?;
     let expires_at = transaction.now + TimeDelta::seconds(LEASE_TTL_SECONDS);
     let (transaction, _) = query(transaction,
-        "UPDATE sqb_scheduler_lease SET expires_at=$1 WHERE name='scheduler' AND holder=$2 AND epoch=$3",
+        "UPDATE {prefix}scheduler_lease SET expires_at=$1 WHERE name='scheduler' AND holder=$2 AND epoch=$3",
         vec![Parameter::Time(expires_at), Parameter::Id(lease.holder), Parameter::Integer(lease.epoch)]).await?;
     commit(transaction).await?;
     Ok(SchedulerLease {

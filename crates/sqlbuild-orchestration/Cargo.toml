@@ -15,8 +15,6 @@ dagnet-core.workspace = true
 argon2.workspace = true
 axum.workspace = true
 chrono.workspace = true
-chrono-tz.workspace = true
-croner.workspace = true
 flate2.workspace = true
 futures-util.workspace = true
 getrandom.workspace = true
@@ -32,6 +30,7 @@ serde_json.workspace = true
 sqlbuild-core.workspace = true
 dagnet-cursor.workspace = true
 dagnet-auth.workspace = true
+dagnet-control.workspace = true
 dagnet-store.workspace = true
 sqlbuild-model-config.workspace = true
 sqlbuild-recall.workspace = true
@@ -50,6 +49,8 @@ uuid.workspace = true
 zstd.workspace = true
 
 [dev-dependencies]
+chrono-tz.workspace = true
+dagnet-control = { workspace = true, features = ["test-support"] }
 dagnet-store = { workspace = true, features = ["test-support"] }
 axum-server.workspace = true
 proptest.workspace = true

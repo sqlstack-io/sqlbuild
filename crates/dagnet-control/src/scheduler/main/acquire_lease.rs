@@ -12,7 +12,7 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// An existing live lease is never stolen, including by a duplicate caller with the same holder.
-pub(crate) async fn acquire_lease(
+pub async fn acquire_lease(
     store: &ControlStore,
     (holder, origin): (Uuid, Option<&str>),
 ) -> Result<Option<SchedulerLease>, ControlError> {
@@ -20,9 +20,9 @@ pub(crate) async fn acquire_lease(
     let now = transaction.now;
     let expires_at = now + TimeDelta::seconds(LEASE_TTL_SECONDS);
     let (transaction, rows) = query(transaction,
-        "INSERT INTO sqb_scheduler_lease (name, holder, epoch, expires_at) VALUES ('scheduler',$1,1,$2) \
-         ON CONFLICT (name) DO UPDATE SET holder=excluded.holder, epoch=sqb_scheduler_lease.epoch+1, expires_at=excluded.expires_at \
-         WHERE sqb_scheduler_lease.expires_at<=$3 RETURNING epoch",
+        "INSERT INTO {prefix}scheduler_lease (name, holder, epoch, expires_at) VALUES ('scheduler',$1,1,$2) \
+         ON CONFLICT (name) DO UPDATE SET holder=excluded.holder, epoch={prefix}scheduler_lease.epoch+1, expires_at=excluded.expires_at \
+         WHERE {prefix}scheduler_lease.expires_at<=$3 RETURNING epoch",
         vec![Parameter::Id(holder), Parameter::Time(expires_at), Parameter::Time(now)]).await?;
     let lease = rows
         .first()

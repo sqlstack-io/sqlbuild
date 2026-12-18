@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use crate::scheduler::_helpers::reads::ticks_in;
+use crate::scheduler::main::ticks_in::ticks_in;
 use crate::scheduler::models::TickRecord;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;

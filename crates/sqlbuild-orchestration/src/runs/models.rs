@@ -1441,7 +1441,7 @@ pub struct RunChangeRequest {
 /// Constructed after authentication; this authority is never deserialized from a request body.
 #[derive(Clone, Copy, Debug)]
 pub enum RunAuthority<'a> {
-    Scheduler(&'a crate::scheduler::models::SchedulerLease),
+    Scheduler(&'a dagnet_control::scheduler::models::SchedulerLease),
     Worker { run_id: Uuid, claim_id: Uuid },
     Operator(&'a dagnet_auth::credentials::models::AuditContext),
 }

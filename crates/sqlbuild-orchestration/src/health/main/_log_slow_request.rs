@@ -4,6 +4,7 @@ use std::sync::atomic::Ordering;
 
 use sqlbuild_recall::records::models::ServerRequestFacts;
 
+use crate::health::main::log_server_line::log_server_line;
 use crate::health::models::RequestTimings;
 
 /// One `key=value` log line for `request`: what it asked, its status and size (`-` when its client went away first), who asked, and its time in the decode budget queue, in snapshot decodes, in control store statements and, from `timings`, waiting for control store writer turns: how many it took, how long it waited for them in all and its longest single wait, so queueing for the writer reads apart from slow statements. Times are whole milliseconds.
@@ -33,7 +34,5 @@ pub(crate) fn log_slow_request(request: &ServerRequestFacts, timings: &RequestTi
         millis(waited),
         millis(longest),
     );
-    eprintln!("{line}");
-    #[cfg(test)]
-    crate::health::tests::helpers::note_server_log(&line);
+    log_server_line(&line);
 }

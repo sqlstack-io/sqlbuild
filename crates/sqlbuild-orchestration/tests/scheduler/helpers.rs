@@ -1,13 +1,13 @@
 //! Contention and expiry exercise scheduler ownership against real databases, not fake clocks.
 
-use crate::scheduler::constants::RENEW_INTERVAL_SECONDS;
-pub(crate) use crate::scheduler::main::_acquire_lease::acquire_lease;
 pub(crate) use crate::scheduler::main::_evaluate_trigger::evaluate_trigger;
 pub(crate) use crate::scheduler::main::_scheduler_cycle::scheduler_cycle;
-use crate::scheduler::main::check_lease::check_lease;
-use crate::scheduler::main::renew_lease::renew_lease;
-use crate::scheduler::models::SchedulerLease;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_control::scheduler::constants::RENEW_INTERVAL_SECONDS;
+pub(crate) use dagnet_control::scheduler::main::acquire_lease::acquire_lease;
+use dagnet_control::scheduler::main::check_lease::check_lease;
+use dagnet_control::scheduler::main::renew_lease::renew_lease;
+use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

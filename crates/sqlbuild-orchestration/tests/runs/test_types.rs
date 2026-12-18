@@ -1162,7 +1162,7 @@ pub(crate) struct MemberRetryGroup {
     /// The location's administrator, and the support person, who may only view.
     pub(crate) people: (uuid::Uuid, uuid::Uuid),
     pub(crate) group: uuid::Uuid,
-    pub(crate) lease: crate::scheduler::models::SchedulerLease,
+    pub(crate) lease: dagnet_control::scheduler::models::SchedulerLease,
     pub(crate) staging: crate::runs::models::RunClaim,
 }
 
@@ -1636,7 +1636,7 @@ pub(crate) struct StepCost {
 pub(crate) struct Started {
     pub(crate) location: Uuid,
     pub(crate) group: Uuid,
-    pub(crate) lease: crate::scheduler::models::SchedulerLease,
+    pub(crate) lease: dagnet_control::scheduler::models::SchedulerLease,
     pub(crate) person: (dagnet_auth::credentials::models::AuditContext, Uuid),
 }
 

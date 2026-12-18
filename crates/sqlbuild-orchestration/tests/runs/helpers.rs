@@ -43,10 +43,10 @@ use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::{JobRunRequest, RunClaim, RunLogRetention};
 use crate::runs::tests::claim_helpers::succeed;
-use crate::scheduler::main::renew_lease::renew_lease;
-use crate::scheduler::models::SchedulerLease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::store_recall::main::append_recall::append_recall;
+use dagnet_control::scheduler::main::renew_lease::renew_lease;
+use dagnet_control::scheduler::models::SchedulerLease;
 
 pub(crate) async fn request_run(
     store: &ControlStore,
@@ -1211,7 +1211,7 @@ pub(crate) async fn trigger_rows_read(
     crate::control_store::tests::store_helpers::close_test_store(fixture).await;
     let requested = matches!(
         plan.actions[0].decision,
-        crate::scheduler::models::TickDecision::Requested { .. }
+        dagnet_control::scheduler::models::TickDecision::Requested { .. }
     );
     (rows, requested)
 }

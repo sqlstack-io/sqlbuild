@@ -13,10 +13,10 @@ use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::failure_event_helpers::fail_end_audit;
 use crate::runs::tests::helpers::{json_column, rows, snapshot};
 use crate::runs::tests::test_types::ExactKeyPlanner;
-use crate::scheduler::models::SchedulerLease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::SnapshotInput;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::{ControlStore, Parameter};
 

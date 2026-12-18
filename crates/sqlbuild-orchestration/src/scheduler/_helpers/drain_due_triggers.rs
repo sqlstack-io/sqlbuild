@@ -5,7 +5,8 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Utc};
 
 use crate::scheduler::_helpers::drain_due::drain_due;
-use crate::scheduler::models::{DueKind, SchedulerCycle, SchedulerLease};
+use crate::scheduler::models::{DueKind, SchedulerCycle};
+use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

@@ -13,11 +13,12 @@ use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::execution::observe_run::observe_run;
 use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode};
 use crate::runs::tests::load_gate_helpers::launch;
-use crate::scheduler::constants::RENEW_INTERVAL_SECONDS;
-use crate::scheduler::main::renew_lease::renew_lease;
-use crate::scheduler::models::{SchedulerCycle, SchedulerLease};
+use crate::scheduler::models::SchedulerCycle;
 use crate::snapshots::models::SnapshotInput;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_control::scheduler::constants::RENEW_INTERVAL_SECONDS;
+use dagnet_control::scheduler::main::renew_lease::renew_lease;
+use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

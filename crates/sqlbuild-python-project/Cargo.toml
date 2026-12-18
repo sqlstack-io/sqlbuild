@@ -24,6 +24,7 @@ sqlbuild-cli.workspace = true
 sqlbuild-config.workspace = true
 sqlbuild-core.workspace = true
 dagnet-cursor.workspace = true
+dagnet-control.workspace = true
 sqlbuild-discovery.workspace = true
 sqlbuild-host.workspace = true
 sqlbuild-model-config.workspace = true

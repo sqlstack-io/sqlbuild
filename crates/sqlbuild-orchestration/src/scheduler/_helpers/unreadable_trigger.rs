@@ -10,8 +10,8 @@ use crate::scheduler::constants::{
     FAILED_SENSOR, FAILED_SENSOR_RETRY_SECONDS, UNREADABLE_TRIGGER,
     UNREADABLE_TRIGGER_RETRY_SECONDS,
 };
-use crate::scheduler::main::check_lease::check_lease;
-use crate::scheduler::models::SchedulerLease;
+use dagnet_control::scheduler::main::check_lease::check_lease;
+use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

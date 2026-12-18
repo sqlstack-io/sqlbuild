@@ -20,9 +20,9 @@ use crate::runs::constants::{
 use crate::runs::models::{
     JobGroupContext, NodeWait, QueueCandidate, RunClaim, RunDispatch, RunOrigin, RunRequest,
 };
-use crate::scheduler::main::check_lease::check_lease;
-use crate::scheduler::models::SchedulerLease;
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
+use dagnet_control::scheduler::main::check_lease::check_lease;
+use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::decode_row::decode_row;

@@ -4,12 +4,13 @@ use uuid::Uuid;
 
 use crate::declarations::models::TriggerStatus;
 use crate::scheduler::_helpers::persistence::persist_ticks;
-use crate::scheduler::main::_plan_ticks::plan_ticks;
 use crate::scheduler::main::active_job_run::active_job_run;
-use crate::scheduler::main::check_lease::check_lease;
-use crate::scheduler::models::{DueTrigger, SchedulerLease, TickPlan, TickState};
+use crate::scheduler::models::DueTrigger;
 use crate::sensors::models::{RunScope, ScopedRequest};
 use crate::snapshots::main::reads::decode_published_row::decode_published_row;
+use dagnet_control::scheduler::main::check_lease::check_lease;
+use dagnet_control::scheduler::main::plan_ticks::plan_ticks;
+use dagnet_control::scheduler::models::{SchedulerLease, TickPlan, TickState};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -77,7 +78,7 @@ pub(crate) async fn evaluate_trigger(
         .await?
     };
     let plan = plan_ticks(
-        &trigger.definition_json,
+        &trigger.definition_json.schedule,
         &TickState {
             trigger_id,
             started_at: trigger.started_at,

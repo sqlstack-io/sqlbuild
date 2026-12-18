@@ -7,8 +7,8 @@ use crate::runs::_helpers::lifecycle::changes::{
 };
 use crate::runs::_helpers::lifecycle::publish_change::publish_change;
 use crate::runs::models::{ChangingRun, RunAuthority, RunChange, RunChangeRequest};
-use crate::scheduler::main::check_lease::check_lease;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
+use dagnet_control::scheduler::main::check_lease::check_lease;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;

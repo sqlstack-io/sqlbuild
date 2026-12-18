@@ -28,6 +28,7 @@ sqlbuild-host.workspace = true
 sqlbuild-load.workspace = true
 sqlbuild-model-config.workspace = true
 dagnet-auth.workspace = true
+dagnet-control.workspace = true
 dagnet-store.workspace = true
 sqlbuild-orchestration.workspace = true
 sqlbuild-pysource.workspace = true

@@ -17,6 +17,7 @@ use dagnet_auth::credentials::main::locations::create_location::create_location;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::main::tokens::revoke_token::revoke_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope, IssuedToken};
+use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::control_store::main::open_store::open_store;
@@ -26,7 +27,7 @@ use sqlbuild_orchestration::runs::models::{
     NodeOutcome, RunAuthority, RunChange, RunChangeRequest, RunOutcome, RunReasonCode,
 };
 use sqlbuild_orchestration::scheduler::main::run_scheduler::run_scheduler;
-use sqlbuild_orchestration::scheduler::models::{SchedulerLease, SchedulerState};
+use sqlbuild_orchestration::scheduler::models::SchedulerState;
 use sqlbuild_orchestration::scheduler::types::RunLauncher;
 use sqlbuild_orchestration::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use sqlbuild_orchestration::snapshots::models::{SnapshotInput, SnapshotNode};

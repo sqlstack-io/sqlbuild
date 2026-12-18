@@ -33,8 +33,6 @@ use crate::runs::models::{
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::snapshot;
 use crate::runs::tests::test_types::{BatchTurnCost, MemberTurnCost, Started, StepCost};
-use crate::scheduler::main::renew_lease::renew_lease;
-use crate::scheduler::models::SchedulerLease;
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, store_old_documents};
 use crate::snapshots::_helpers::copy_count::DECODED;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -42,6 +40,8 @@ use crate::snapshots::main::reads::current_snapshot::current_snapshot;
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::snapshots::models::SnapshotInput;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_control::scheduler::main::renew_lease::renew_lease;
+use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 use std::path::Path;
 
+use dagnet_control::scheduler::models::Schedule;
 use pyo3::IntoPyObject;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
@@ -22,8 +23,8 @@ use sqlbuild_orchestration::declarations::main::group_wait_reasons::group_wait_r
 use sqlbuild_orchestration::declarations::main::snapshot_definitions::snapshot_definitions;
 use sqlbuild_orchestration::declarations::models::{
     DeclaredAt, Definitions, GroupWaits, JanitorOptions, JobDefinition, JobGroupDefinition,
-    JobWork, PoolSlots, ResolvedConcurrency, Schedule, StartBy, TriggerDeclaration,
-    TriggerDefinition, TriggerStatus,
+    JobWork, PoolSlots, ResolvedConcurrency, StartBy, TriggerDeclaration, TriggerDefinition,
+    TriggerStatus,
 };
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 use sqlbuild_python_front::command_runtime::main::configured_build_functions::configured_build_functions;

@@ -13,7 +13,7 @@ use crate::store::_helpers::postgres_pool::{dedicated_session, open_dedicated_se
 use crate::store::_helpers::writer_hold::{record_abandoned_postgres, record_abandoned_sqlite};
 use crate::store::constants::JSON_STATEMENT_BYTES;
 use crate::store::errors::ControlError;
-use crate::store::types::{AfterCommit, LogLongHold, ResolveChanges};
+use crate::store::types::{AfterCommit, LogLine, LogLongHold, ResolveChanges};
 
 /// An installation's control store. Workers and locations never receive this handle.
 #[derive(Clone, Debug)]
@@ -103,7 +103,7 @@ pub struct PostgresStore {
     pub host: StoreHost,
 }
 
-/// What the host that opened a store installs on it: its table prefix and writer lock, the resolution of each transaction's changes at commit, and the log line for a long writer hold.
+/// What the host that opened a store installs on it: its table prefix and writer lock, the resolution of each transaction's changes at commit, the log line for a long writer hold, and how it writes its server log.
 #[derive(Clone, Copy, Debug)]
 pub struct StoreHost {
     /// What every table and index name starts with, in place of `{prefix}` in the host's statements.
@@ -112,6 +112,8 @@ pub struct StoreHost {
     pub writer_lock: (i32, i32),
     pub resolve: ResolveChanges,
     pub log_long_hold: LogLongHold,
+    /// Writes one line to the host's server log.
+    pub log_line: LogLine,
 }
 
 impl std::ops::Deref for PostgresStore {

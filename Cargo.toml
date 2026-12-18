@@ -6,6 +6,7 @@ members = [
     "crates/dagnet-history",
     "crates/dagnet-store",
     "crates/dagnet-auth",
+    "crates/dagnet-control",
     "crates/sqlbuild-core",
     "crates/dagnet-selector-syntax",
     "crates/dagnet-cursor",
@@ -53,6 +54,7 @@ order = [
     "dagnet-history",
     "dagnet-store",
     "dagnet-auth",
+    "dagnet-control",
     "sqlbuild-build-features",
     "sqlbuild-build-identity",
     "sqlbuild-core",
@@ -220,6 +222,7 @@ dagnet-core = { path = "crates/dagnet-core" }
 dagnet-history = { path = "crates/dagnet-history" }
 dagnet-store = { path = "crates/dagnet-store" }
 dagnet-auth = { path = "crates/dagnet-auth" }
+dagnet-control = { path = "crates/dagnet-control" }
 sqlbuild-core = { path = "crates/sqlbuild-core" }
 dagnet-selector-syntax = { path = "crates/dagnet-selector-syntax" }
 dagnet-cursor = { path = "crates/dagnet-cursor" }

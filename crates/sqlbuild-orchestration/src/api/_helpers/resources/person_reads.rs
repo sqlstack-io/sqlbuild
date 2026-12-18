@@ -59,7 +59,6 @@ use crate::runs::models::{
 };
 use crate::scheduler::main::list_person_target_ticks::list_person_target_ticks;
 use crate::scheduler::main::list_person_ticks::list_person_ticks;
-use crate::scheduler::models::TickRecord;
 use crate::sensors::main::read_person_sensor::read_person_sensor;
 use crate::sensors::main::read_person_sensor_events::read_person_sensor_events;
 use crate::sensors::models::{PersonSensorState, SensorEventChoice, SensorTrialEvents};
@@ -81,6 +80,7 @@ use crate::warehouse_history::models::{CheckEvidence, CostSummaryRecord, NodeCos
 use crate::warehouse_history::models::{RunStatementRecord, RunStatementSql};
 use crate::warehouse_metadata::models::{CatalogNodeRecord, WarehouseResourceCostRecord};
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
+use dagnet_control::scheduler::models::TickRecord;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use futures_util::StreamExt;

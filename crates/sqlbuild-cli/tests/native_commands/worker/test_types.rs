@@ -1,9 +1,8 @@
 use crate::test_types::TestControl;
 
 pub(crate) struct LeaseCapture {
-    pub(crate) lease: Option<
-        tokio::sync::oneshot::Sender<sqlbuild_orchestration::scheduler::models::SchedulerLease>,
-    >,
+    pub(crate) lease:
+        Option<tokio::sync::oneshot::Sender<dagnet_control::scheduler::models::SchedulerLease>>,
     pub(crate) shutdown: tokio::sync::watch::Sender<bool>,
 }
 
@@ -24,7 +23,7 @@ pub(crate) struct WorkerRecoveryTestCase {
 pub(crate) struct WorkerControl {
     pub(crate) store: dagnet_store::store::models::ControlStore,
     pub(crate) context: dagnet_auth::credentials::models::AuditContext,
-    pub(crate) lease: sqlbuild_orchestration::scheduler::models::SchedulerLease,
+    pub(crate) lease: dagnet_control::scheduler::models::SchedulerLease,
     pub(crate) token_id: uuid::Uuid,
     pub(crate) identity: (uuid::Uuid, uuid::Uuid),
 }

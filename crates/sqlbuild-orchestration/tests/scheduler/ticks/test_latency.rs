@@ -7,7 +7,6 @@ use chrono::{DurationRound, TimeDelta, Utc};
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::scheduler::main::list_ticks::list_ticks;
 use crate::scheduler::tests::contracts::ticks::helpers::{
     publish_calendar, run_scheduler_until, step_cycles,
 };
@@ -15,6 +14,7 @@ use crate::scheduler::tests::contracts::ticks::test_types::{
     ClockCycleStep, SchedulerClockTestCase, SchedulerWakeTestCase, TickedTime,
 };
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_control::scheduler::main::list_ticks::list_ticks;
 use dagnet_store::store::testing::with_database_clock;
 
 const ON_TIME_THEN_FAILOVER: &[ClockCycleStep] = &[

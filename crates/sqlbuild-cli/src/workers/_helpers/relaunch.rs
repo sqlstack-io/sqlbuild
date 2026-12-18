@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use chrono::{TimeDelta, Utc};
 use dagnet_auth::credentials::main::tokens::reissue_run_token::reissue_run_token;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::runs::main::execution::change_run::change_run;
@@ -15,7 +16,6 @@ use sqlbuild_orchestration::runs::main::execution::observe_run::observe_run;
 use sqlbuild_orchestration::runs::models::{
     RunAuthority, RunChange, RunChangeRequest, RunObservation, RunOutcome, RunReasonCode, RunStatus,
 };
-use sqlbuild_orchestration::scheduler::models::SchedulerLease;
 use uuid::Uuid;
 
 use crate::workers::_helpers::supervisor::{publish, publish_end};

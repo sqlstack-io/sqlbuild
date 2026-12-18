@@ -4,9 +4,9 @@ use std::ops::Bound::{Excluded, Unbounded};
 
 use chrono::{DateTime, Utc};
 
-use crate::declarations::models::Schedule;
 use crate::scheduler::main::_next_cron_time::next_cron_time;
 use crate::scheduler::main::parse_cron::parse_cron;
+use crate::scheduler::models::Schedule;
 use dagnet_store::store::errors::ControlError;
 
 pub fn next_schedule_time(

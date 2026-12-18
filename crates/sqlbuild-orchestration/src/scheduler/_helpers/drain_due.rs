@@ -2,10 +2,11 @@
 
 use crate::scheduler::_helpers::unreadable_trigger::{skip_failed_sensor, skip_unreadable_trigger};
 use crate::scheduler::main::_evaluate_trigger::evaluate_trigger;
-use crate::scheduler::main::renew_lease::renew_lease;
-use crate::scheduler::models::{DueKind, SchedulerLease};
+use crate::scheduler::models::DueKind;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::main::complete_sensor::complete_sensor;
+use dagnet_control::scheduler::main::renew_lease::renew_lease;
+use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

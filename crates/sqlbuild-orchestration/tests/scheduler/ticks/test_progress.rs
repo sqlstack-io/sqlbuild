@@ -14,12 +14,13 @@ use crate::declarations::main::{
     list_triggers::list_triggers,
 };
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
-use crate::scheduler::main::{_acquire_lease::acquire_lease, _evaluate_trigger::evaluate_trigger};
+use crate::scheduler::main::_evaluate_trigger::evaluate_trigger;
 use crate::scheduler::tests::contracts::ticks::helpers::{calendar_time, snapshot};
 use crate::scheduler::tests::contracts::ticks::test_types::TriggerControlsTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_control::scheduler::main::acquire_lease::acquire_lease;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::TransactionMode;

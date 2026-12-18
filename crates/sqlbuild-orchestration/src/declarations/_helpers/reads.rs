@@ -11,7 +11,7 @@ use crate::declarations::models::{
     JobRecord, PersonTriggerChange, PoolUse, ProviderRecord, StoredJob, TriggerChangeRequest,
     TriggerRecord,
 };
-use crate::scheduler::models::TickRecord;
+use dagnet_control::scheduler::models::TickRecord;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::main::query_records::query_records;

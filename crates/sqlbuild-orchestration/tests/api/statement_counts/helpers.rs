@@ -32,7 +32,6 @@ use crate::runs::tests::helpers::{request, request_runs, rows, snapshot};
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::runs::types::RunsListing;
 use crate::scheduler::main::list_person_target_ticks::list_person_target_ticks;
-use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
@@ -40,6 +39,7 @@ use crate::warehouse_history::main::costs::read_person_cost_summary::read_person
 use crate::warehouse_metadata::main::ingest::ingest_resource_costs::ingest_resource_costs;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_control::scheduler::main::renew_lease::renew_lease;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;

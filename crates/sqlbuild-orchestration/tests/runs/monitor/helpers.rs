@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunClaim, RunRequest};
-use crate::scheduler::models::SchedulerLease;
 use chrono::{TimeDelta, Utc};
+use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::models::ControlStore;
 use uuid::Uuid;
 

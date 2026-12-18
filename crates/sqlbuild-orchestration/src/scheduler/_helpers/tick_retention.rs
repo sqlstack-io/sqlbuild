@@ -10,8 +10,8 @@ use crate::scheduler::constants::{
     TICK_RETENTION_BATCH, TICK_RETENTION_BATCHES_PER_PASS, TICK_RETENTION_DAYS,
     TICK_RETENTION_INTERVAL_SECONDS,
 };
-use crate::scheduler::main::check_lease::check_lease;
-use crate::scheduler::models::SchedulerLease;
+use dagnet_control::scheduler::main::check_lease::check_lease;
+use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

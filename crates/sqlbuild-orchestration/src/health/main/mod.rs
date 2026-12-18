@@ -9,6 +9,7 @@ pub mod health_report;
 pub mod log_cause;
 pub(crate) mod log_long_writer_hold;
 pub(crate) mod log_read_timeout;
+pub(crate) mod log_server_line;
 pub(crate) mod log_statement_timeout;
 pub(crate) mod note_request;
 pub mod probe_control_database;

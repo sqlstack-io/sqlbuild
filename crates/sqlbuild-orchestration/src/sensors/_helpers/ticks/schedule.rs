@@ -2,7 +2,6 @@
 
 use chrono::{DateTime, TimeDelta, Utc};
 
-use crate::scheduler::models::SchedulerLease;
 use crate::sensors::_helpers::events::conditions::next_event;
 use crate::sensors::_helpers::ticks::attempts::{defer_sensor, last_attempt};
 use crate::sensors::_helpers::ticks::facts::{append_evaluation, commit_cursor};
@@ -10,6 +9,7 @@ use crate::sensors::models::{
     AbandonReason, DueSensor, EventScope, NextEvent, PreviousTick, SensorCursor,
     SensorEvaluationOutcome, SensorEvent,
 };
+use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

@@ -2,7 +2,7 @@
 
 use chrono::{SecondsFormat, TimeDelta, Utc};
 
-use crate::scheduler::models::SchedulerLease;
+use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::models::ControlStore;
 
 pub(crate) async fn expire_lease(store: &ControlStore) {

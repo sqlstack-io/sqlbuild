@@ -3,7 +3,6 @@
 use chrono::{DateTime, TimeDelta, Utc};
 use uuid::Uuid;
 
-use crate::declarations::models::Schedule;
 use crate::platform::_helpers::health::failing_locations::failing_locations;
 use crate::platform::_helpers::health::failing_sinks::{failing_sinks, sink_reports};
 use crate::platform::_helpers::health::recall_backlogs::{recall_backlogs, recall_losses};
@@ -11,6 +10,7 @@ use crate::platform::_helpers::health::servers::recent_servers;
 use crate::platform::_helpers::health::skipped_events::skipped_events;
 use crate::platform::_helpers::health::work_refusals::refused_targets;
 use crate::platform::constants::LOCATION_SILENCE_SECONDS;
+use dagnet_control::scheduler::models::Schedule;
 use std::collections::BTreeSet;
 
 use crate::platform::constants::{OBSERVATION_WINDOW_SECONDS, SKIPPED_TRIGGER_EVENTS};

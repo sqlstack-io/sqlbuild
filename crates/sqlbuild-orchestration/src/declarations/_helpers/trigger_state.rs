@@ -4,12 +4,13 @@ use chrono::{DateTime, TimeDelta, Utc};
 
 use crate::declarations::constants::UPCOMING_TIMES;
 use crate::declarations::models::{
-    PreviousTriggerState, Schedule, StoredCalendarTimes, StoredSchedule, StoredTriggerState,
+    PreviousTriggerState, StoredCalendarTimes, StoredSchedule, StoredTriggerState,
     TriggerDeclaration, TriggerDefinition, TriggerStatus,
 };
-use crate::scheduler::constants::MAX_TICKS_PER_BATCH;
-use crate::scheduler::main::next_schedule_time::next_schedule_time;
 use crate::snapshots::models::SnapshotRecord;
+use dagnet_control::scheduler::constants::MAX_TICKS_PER_BATCH;
+use dagnet_control::scheduler::main::next_schedule_time::next_schedule_time;
+use dagnet_control::scheduler::models::Schedule;
 use dagnet_store::store::errors::ControlError;
 
 /// Replacing a future horizon must retain due ticks not yet consumed by the scheduler.

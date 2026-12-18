@@ -1,6 +1,7 @@
 //! Compound scheduler return values.
 
-use crate::scheduler::models::{SchedulerCycle, SchedulerLease};
+use crate::scheduler::models::SchedulerCycle;
+use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
@@ -24,6 +25,3 @@ pub trait RunLauncher {
     /// Hears each transient store failure or lost lease the scheduler retries instead of stopping.
     fn retrying(&mut self, _error: &ControlError) {}
 }
-
-/// The stored scheduler lease's holder, epoch and end.
-pub(crate) type StoredLease = (uuid::Uuid, i64, chrono::DateTime<chrono::Utc>);
