@@ -1944,6 +1944,11 @@ class DatabricksAdapter(
     ) -> str:
         """The condition that `column_sql` lies in the cursor window a delete_insert replaces."""
 
+        if cursor_type == CursorKind.TEXT:
+            return (
+                f"{column_sql} >= {self._quote_sql_string(cursor_start)} "
+                f"AND {column_sql} < {self._quote_sql_string(cursor_end)}"
+            )
         return (
             f"{column_sql} >= {self._render_cursor_bound_string(cursor_start)} "
             f"AND {column_sql} < {self._render_cursor_bound_string(cursor_end)}"

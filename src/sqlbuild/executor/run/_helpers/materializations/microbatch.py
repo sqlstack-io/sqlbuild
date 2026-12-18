@@ -62,6 +62,7 @@ from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.main.column_name_key import column_name_key
 from sqlbuild.adapter.contract.models import ColumnInfo
+from sqlbuild.adapter.contract.types import CursorKind
 from sqlbuild.adapter.relations.main.cached_relation_exists import cached_relation_exists
 from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
@@ -115,9 +116,11 @@ from sqlbuild.executor.run._helpers.validation.contracts import (
 )
 from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     build_runtime_cursor_spec,
+    cursor_text,
     empty_input_rebuild_error,
     has_authoritative_cursor_override,
     has_runtime_owned_cursor_watermarks,
+    parse_text_cursor,
     resolve_effective_timestamp_grain,
     resolve_runtime_cursor_bounds,
     substitute_cursor_sentinels,
@@ -2558,9 +2561,10 @@ def _physical_cursor_envelope(
     cursor_column: str | None = context.entry.cursor_column
     if cursor_column is None:
         return None
+    cursor_format: str | None = context.entry.cursor_format
     quoted_cursor: str = context.adapter.render_cursor_operand(
         expression=context.adapter.render_identifier(cursor_column),
-        cursor_type=context.entry.cursor_type,
+        cursor_type=CursorKind.TEXT if cursor_format else context.entry.cursor_type,
     )
     minimum: str = context.adapter.render_cursor_bound(function="MIN", operand=quoted_cursor)
     maximum: str = context.adapter.render_cursor_bound(function="MAX", operand=quoted_cursor)
@@ -2583,8 +2587,12 @@ def _physical_cursor_envelope(
     if row is None or row[0] is None or row[1] is None:
         return None
     return _canonical_destination_envelope(
-        raw_min=row[0],
-        raw_max=row[1],
+        raw_min=parse_text_cursor(value=row[0], cursor_format=cursor_format)
+        if cursor_format
+        else row[0],
+        raw_max=parse_text_cursor(value=row[1], cursor_format=cursor_format)
+        if cursor_format
+        else row[1],
         cursor_type=context.entry.cursor_type,
         cursor_grain=context.entry.cursor_grain,
     )
@@ -2672,9 +2680,11 @@ def _count_unaccounted_intervals(
     targets: MicrobatchTargets,
     intervals: tuple[MicrobatchInterval, ...],
 ) -> dict[tuple[str, str], int] | ModelExecutionResult:
+    cursor_format: str | None = context.entry.cursor_format
+    cursor_type: str | None = CursorKind.TEXT if cursor_format else context.entry.cursor_type
     cursor_column: str = context.adapter.render_cursor_operand(
         expression=context.adapter.render_identifier(context.entry.cursor_column or ""),
-        cursor_type=context.entry.cursor_type,
+        cursor_type=cursor_type,
     )
     counts: dict[tuple[str, str], int] = {}
     chunk_start: int
@@ -2685,10 +2695,12 @@ def _count_unaccounted_intervals(
         expressions: list[str] = []
         for index, interval in enumerate(chunk):
             start_literal: str = context.adapter.render_cursor_bound_literal(
-                value=interval.start, cursor_type=context.entry.cursor_type
+                value=cursor_text(value=interval.start, cursor_format=cursor_format),
+                cursor_type=cursor_type,
             )
             end_literal: str = context.adapter.render_cursor_bound_literal(
-                value=interval.end, cursor_type=context.entry.cursor_type
+                value=cursor_text(value=interval.end, cursor_format=cursor_format),
+                cursor_type=cursor_type,
             )
             expressions.append(
                 f"SUM(CASE WHEN {cursor_column} >= {start_literal} AND "
@@ -2970,6 +2982,7 @@ def _stage_microbatch_delta(
         sqlbuild_window=window_text,
     )
     batch_sql: str = _substitute_sentinels(
+        cursor_format=context.entry.cursor_format,
         sql=context.entry.resolved_sql,
         batch_start=batch.start,
         batch_end=batch.end,
@@ -3762,11 +3775,13 @@ def _substitute_sentinels(
     *,
     sql: str,
     batch_start: CursorScalar,
+    cursor_format: str | None,
     batch_end: CursorScalar,
 ) -> str:
     """Replace microbatch cursor sentinels with concrete batch bounds."""
 
     return substitute_cursor_sentinels(
+        cursor_format=cursor_format,
         sql=sql,
         bounds=CursorBounds(start=batch_start, end=batch_end),
     )

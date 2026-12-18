@@ -551,6 +551,7 @@ fn metadata_model(name: &str, query_sql: &str, checked: bool) -> MetadataModel {
         ],
         cursor: Some("label".to_owned()),
         cursor_type: Some("timestamp".to_owned()),
+        cursor_format: None,
         audits: Vec::new(),
     }
 }
@@ -697,7 +698,7 @@ pub(crate) fn expected_checked_outcome() -> MetadataOutcome {
                     ),
                     metadata_finding(
                         "B301",
-                        "cursor_type timestamp does not match column 'label' type VARCHAR",
+                        "cursor_type timestamp does not match column 'label' type VARCHAR; set cursor_format for a text date or timestamp",
                         7,
                         41,
                     ),

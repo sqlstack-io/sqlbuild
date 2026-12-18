@@ -635,6 +635,7 @@ fn metadata_model(classes: &StageClasses<'_>, model: &Bound<'_, PyAny>) -> PyRes
         cursor_inputs: upstreams,
         cursor: text(&get("cursor")?)?,
         cursor_type: text(&get("cursor_type")?)?,
+        cursor_format: text(&get("cursor_format")?)?,
         audits: metadata_audits(model)?,
     })
 }

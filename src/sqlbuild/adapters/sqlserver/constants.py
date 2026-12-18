@@ -1,6 +1,7 @@
 """SQL Server adapter constants."""
 
 BOOLEAN_RETURN_TYPE: str = "BIT"
+DBNAME_KEY: str = "dbname"
 LOGIN_TIMEOUT_KEY: str = "login_timeout"
 DEFAULT_LOGIN_TIMEOUT_SECONDS: int = 30
 LOCAL_SERVER_NAMES: frozenset[str] = frozenset({".", "(local)"})
