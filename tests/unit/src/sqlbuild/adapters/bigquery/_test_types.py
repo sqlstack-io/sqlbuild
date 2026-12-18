@@ -69,6 +69,13 @@ class BigQueryQueryTestCase:
 
 
 @dataclass(frozen=True)
+class BigQueryCancelTestCase:
+    description: str
+    sql: str
+    statement_type: str
+
+
+@dataclass(frozen=True)
 class BigQueryDmlLifecycleTestCase:
     description: str
     sql: str

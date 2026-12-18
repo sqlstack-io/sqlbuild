@@ -14,6 +14,7 @@ from sqlbuild.runtime.execution_limits.exceptions import (
     ExecutionDurationLimitError,
     ItemTimeoutError,
 )
+from sqlbuild.runtime.execution_limits.main.bookkeeping_statements import bookkeeping_statements
 from sqlbuild.runtime.execution_limits.main.enforce_execution_deadline import (
     enforce_execution_deadline,
 )
@@ -110,7 +111,7 @@ class ConnectionMixin(ABC):
             self.commit(connection)
         except BaseException:
             open_transactions.discard(id(connection))
-            with execution_deadlines_suspended():
+            with execution_deadlines_suspended(), bookkeeping_statements():
                 self.rollback(connection)
             raise
 
