@@ -516,22 +516,29 @@ async fn hand_over(
             Parameter::Text(target.into()),
             Parameter::Json(json!(nodes)),
         ];
+        let grant = format!(
+            "INSERT INTO sqb_write_claims (target, node_key, run_id) \
+             SELECT w.target, w.node_key, w.run_id FROM sqb_write_claim_waits w \
+             WHERE w.target=$1 AND w.node_key IN ({places}) AND NOT EXISTS (\
+             SELECT 1 FROM sqb_write_claim_waits v WHERE v.target=w.target \
+             AND v.node_key=w.node_key AND v.claimed_storage_id<w.claimed_storage_id)"
+        );
+        let shares = "CASE WHEN (SELECT location_id FROM sqb_runs r WHERE r.run_id=sqb_write_claims.run_id)=\
+                      (SELECT location_id FROM sqb_runs WHERE run_id=$3) THEN 1 ELSE 0 END AS shares_location";
+        let sql = if transaction.is_postgres() {
+            format!(
+                "WITH granted AS ({grant} RETURNING target, node_key, run_id, {shares}), \
+                     cleared AS (DELETE FROM sqb_write_claim_waits w USING granted g WHERE \
+                     w.target=g.target AND w.node_key=g.node_key AND w.run_id=g.run_id) \
+                     SELECT node_key, run_id, shares_location FROM granted"
+            )
+        } else {
+            format!("{grant} RETURNING node_key, run_id, {shares}")
+        };
         let mut lookup = parameters.clone();
         lookup.push(Parameter::Id(from));
         let next;
-        (transaction, next) = query(
-                transaction,
-                &format!(
-                    "SELECT w.node_key, w.run_id, CASE WHEN r.location_id=(\
-                     SELECT location_id FROM sqb_runs WHERE run_id=$3) THEN 1 ELSE 0 END AS shares_location \
-                     FROM sqb_write_claim_waits w JOIN sqb_runs r ON r.run_id=w.run_id \
-                     WHERE w.target=$1 AND w.node_key IN ({places}) AND NOT EXISTS (\
-                     SELECT 1 FROM sqb_write_claim_waits v WHERE v.target=w.target \
-                     AND v.node_key=w.node_key AND v.claimed_storage_id<w.claimed_storage_id)"
-                ),
-                lookup,
-            )
-            .await?;
+        (transaction, next) = query(transaction, &sql, lookup).await?;
         if next.is_empty() {
             continue;
         }
@@ -554,18 +561,9 @@ async fn hand_over(
                 job_key: None,
             });
         }
-        (transaction, _) = query(
-            transaction,
-            &format!(
-                "INSERT INTO sqb_write_claims (target, node_key, run_id) \
-                     SELECT w.target, w.node_key, w.run_id FROM sqb_write_claim_waits w \
-                     WHERE w.target=$1 AND w.node_key IN ({places}) AND NOT EXISTS (\
-                     SELECT 1 FROM sqb_write_claim_waits v WHERE v.target=w.target \
-                     AND v.node_key=w.node_key AND v.claimed_storage_id<w.claimed_storage_id)"
-            ),
-            parameters.clone(),
-        )
-        .await?;
+        if transaction.is_postgres() {
+            continue;
+        }
         (transaction, _) = query(
             transaction,
             &format!(
