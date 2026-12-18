@@ -40,7 +40,9 @@ pub(crate) async fn run_location_preview(
         result = async { tokio::try_join!(child.wait(), stdout.read_to_end(&mut output)) } => result?.0,
     };
     let printed: Option<Value> = match serde_json::from_slice::<Value>(&output) {
-        Ok(document) if document.is_object() && output.len() <= PLAN_DOCUMENT_BYTES => Some(document),
+        Ok(document) if document.is_object() && output.len() <= PLAN_DOCUMENT_BYTES => {
+            Some(document)
+        }
         Ok(_) | Err(_) => None,
     };
     Ok(Some(printed.unwrap_or_else(|| {

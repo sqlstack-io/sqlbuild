@@ -560,7 +560,8 @@ fn synced_copy_text(facade: &SyncedReads) -> String {
 
 /// The plan of `request`, compiled and planned but not printed.
 pub(crate) fn plan_pipeline<'py>(request: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
-    let invocation: PlanInvocation<'py> = resolve_invocation(request, (PlanProject::Compiled, None))?;
+    let invocation: PlanInvocation<'py> =
+        resolve_invocation(request, (PlanProject::Compiled, None))?;
     compile_pipeline(request, &invocation, PlanProject::Compiled)
 }
 
