@@ -111,7 +111,7 @@ test('turning a schedule on in the UI fires a real run, and resetting it to code
 
 	await page.getByLabel('Reason for the change').fill('Real-server schedule test');
 	await page.getByRole('button', { name: 'Turn on' }).click();
-	const head = page.locator('.head');
+	const head = page.locator('.head', { has: page.locator('.sb-status') });
 	const state = head.locator('.sb-status');
 	await expect(state).toHaveText('on');
 	await expect(head).toContainText('Set in UI');
@@ -152,7 +152,7 @@ test('a schedule turned on in the UI stays on across a republish of its job, and
 	await row.getByRole('link', { name: 'overnight_orders_job' }).first().click();
 	await page.getByLabel('Reason for the change').fill('On until the backfill is done');
 	await page.getByRole('button', { name: 'Turn on' }).click();
-	const head = page.locator('.head');
+	const head = page.locator('.head', { has: page.locator('.sb-status') });
 	const state = head.locator('.sb-status');
 	await expect(state).toHaveText('on');
 	await expect(head).toContainText('Set in UI');
@@ -329,7 +329,7 @@ test("a trigger's page draws from the list at once and keeps waiting only where 
 	await page.getByRole('row').filter({ hasText: name }).getByRole('link', { name }).first().click();
 
 	await expect(page).toHaveTitle(`${name} · Trigger · SQLBuild`, { timeout: 30_000 });
-	await expect(page.locator('.head')).toContainText(name);
+	await expect(page.locator('.head', { has: page.locator('.sb-status') })).toContainText(name);
 	await expect(page.locator('.head .sb-status')).toHaveText('paused');
 	const rail = page.locator('aside.rail');
 	await expect(rail).toContainText('0 6 * * 1');
