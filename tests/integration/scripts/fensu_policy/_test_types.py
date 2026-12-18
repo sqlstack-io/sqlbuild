@@ -30,6 +30,13 @@ class PlannerReadsTestCase:
 
 
 @dataclass(frozen=True)
+class LivenessTestCase:
+    description: str
+    source: str
+    expected_faults: int
+
+
+@dataclass(frozen=True)
 class SkipDecisionTestCase:
     description: str
     files: dict[str, str]

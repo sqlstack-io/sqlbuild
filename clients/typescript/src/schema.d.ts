@@ -3354,12 +3354,22 @@ export interface components {
             components: components["schemas"]["ComponentHealth"][];
             /**
              * Format: int64
+             * @description Milliseconds since this scheduler acquired or renewed leadership.
+             */
+            lease_age_ms?: number | null;
+            /**
+             * Format: int64
              * @description How often a client should ask again while the server isn't healthy, in seconds.
              */
             retry_seconds: number;
             server: components["schemas"]["ServerSummary"];
             /** @description The worst component's: unavailable when the control database is, degraded when anything else isn't healthy. */
             status: components["schemas"]["HealthStatus"];
+            /**
+             * Format: int64
+             * @description Elapsed milliseconds of the current local writer turn, if any.
+             */
+            writer_held_ms?: number | null;
         };
         /**
          * @description How a component, or the server as a whole, stands.

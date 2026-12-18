@@ -133,13 +133,13 @@ pub(crate) async fn report_batch(
     responses((status = 200, body = HeartbeatResponse), (status = 401, description = "Invalid credential"),
         (status = 403, description = "Run not authorized")), security(("bearer" = [])))]
 pub(crate) async fn heartbeat(
-    State(store): State<ControlStore>,
+    Extension(store): Extension<crate::liveness::models::Liveness>,
     (Extension(identity), Extension(facts)): (Extension<TokenIdentity>, Extension<ServerFacts>),
     Path(run_id): Path<Uuid>,
 ) -> Result<Json<HeartbeatResponse>, ApiError> {
     let claim_id = require_worker(&identity, run_id)?;
     Ok(Json(
-        heartbeat_run(&store, (run_id, claim_id), facts.stale_claim_timeout).await?,
+        heartbeat_run(store, (run_id, claim_id), facts.stale_claim_timeout).await?,
     ))
 }
 
