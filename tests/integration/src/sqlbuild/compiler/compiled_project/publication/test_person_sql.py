@@ -153,7 +153,11 @@ def test_given_published_orders_when_cli_reads_sql_then_only_live_scoped_authori
         assert (
             denied.returncode != 0
             and not denied.stdout
-            and "refused: missing view.sql permission for this target; decision " in denied.stderr
+            and (
+                "refused: missing view.sql permission for this target; "
+                "granted by roles: developer, admin; decision "
+            )
+            in denied.stderr
         )
         refused: subprocess.CompletedProcess[str] = invoke(sync)
         assert (

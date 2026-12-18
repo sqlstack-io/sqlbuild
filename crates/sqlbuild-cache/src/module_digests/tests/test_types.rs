@@ -1,4 +1,4 @@
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 pub(crate) struct MetadataTestCase {
     pub(crate) description: &'static str,

@@ -1,4 +1,4 @@
-use sqlbuild_cursor::algebra::models::SortKey;
+use dagnet_cursor::algebra::models::SortKey;
 
 use crate::microbatches::models::{
     BoundInterval, CompletionFact, CursorBound, MicrobatchEventIdentity, TextInterval,

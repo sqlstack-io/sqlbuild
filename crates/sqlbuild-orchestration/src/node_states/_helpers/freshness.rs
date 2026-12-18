@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Datelike, NaiveDateTime, Timelike, Utc};
+use dagnet_cursor::algebra::models::{CivilDate, LocalDateTime};
 use serde_json::Value;
-use sqlbuild_cursor::algebra::models::{CivilDate, LocalDateTime};
 use sqlbuild_state::freshness::constants::TIMESTAMP_VALUE_KIND;
 use sqlbuild_state::freshness::main::age_status::age_status;
 use sqlbuild_state::freshness::main::threshold_seconds::threshold_seconds;

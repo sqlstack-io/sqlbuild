@@ -3,12 +3,12 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
 
+use dagnet_core::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_splitlines::python_splitlines;
 use regex::Regex;
 use sqlbuild_analysis::parse_guard::constants::MAX_FUNCTION_CALL_DEPTH;
 use sqlbuild_attachments::ceremonial_select::main::omitted_select_offset::omitted_select_offset;
 use sqlbuild_attachments::ceremonial_select::models::OmittedSelect;
-use sqlbuild_core::text::main::python_isspace::python_isspace;
-use sqlbuild_core::text::main::python_splitlines::python_splitlines;
 use sqlbuild_sqltext::sql_scan::main::dialect_lexical_syntax::dialect_lexical_syntax;
 use sqlbuild_sqltext::sql_scan::main::dialect_non_code_ranges::dialect_non_code_ranges;
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;

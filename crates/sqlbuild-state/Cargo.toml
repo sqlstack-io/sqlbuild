@@ -8,12 +8,13 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+dagnet-core.workspace = true
 chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 sqlbuild-core.workspace = true
-sqlbuild-cursor.workspace = true
+dagnet-cursor.workspace = true
 
 [lints]
 workspace = true

@@ -1,6 +1,6 @@
 //! Python's `re.search(r"\b(?:UNION|INTERSECT|EXCEPT)\b", sql, re.IGNORECASE) is not None`.
 
-use sqlbuild_core::text::main::is_word_char::is_word_char;
+use dagnet_core::text::main::is_word_char::is_word_char;
 
 use crate::assembly::analysis_session::constants::SET_OPERATION_KEYWORDS;
 

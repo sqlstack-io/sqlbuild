@@ -82,7 +82,7 @@ fn dbt_sql_hooks(hooks: Option<&[ManifestHookInput]>) -> PythonValue {
                     ("transaction", PythonValue::Bool(true)),
                     (
                         "index",
-                        PythonValue::Integer(sqlbuild_core::json::models::JsonInteger::from(
+                        PythonValue::Integer(dagnet_core::json::models::JsonInteger::from(
                             i64::try_from(index).unwrap_or(i64::MAX),
                         )),
                     ),

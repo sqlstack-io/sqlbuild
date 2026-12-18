@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use sqlbuild_core::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_isspace::python_isspace;
 
 use crate::diff_selection::_helpers::tokens::resolve_token;
 use crate::diff_selection::errors::SelectorError;

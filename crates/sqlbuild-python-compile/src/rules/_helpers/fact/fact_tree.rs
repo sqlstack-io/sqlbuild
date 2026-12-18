@@ -3,8 +3,8 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use sqlbuild_core::json::models::JsonValue;
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
+use dagnet_core::json::models::JsonValue;
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 use sqlbuild_rules::project_tree::errors::{
     ProjectTextError, ProjectTreeFileError, RelativePartsError, Utf8Failure, Utf8Reason,
 };

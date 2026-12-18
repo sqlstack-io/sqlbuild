@@ -1,14 +1,14 @@
 //! Payload value predicates and the per-field type contract.
 
-use crate::json::main::dumps::dumps;
-use crate::json::models::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions};
 use crate::lifecycle_events::constants::{
     BOOLEAN_PAYLOAD_FIELDS, DURATION_MS_FIELD, EXIT_CODE_FIELD, FINITE_NUMBER_PAYLOAD_FIELDS,
     JSON_PAYLOAD_FIELDS, MAX_METADATA_BYTES, METADATA_FIELD, MINIMUM_DURATION_MS,
     NONNEGATIVE_INTEGER_PAYLOAD_FIELDS, STRING_PAYLOAD_FIELDS,
 };
 use crate::lifecycle_events::models::PayloadValue;
-use crate::text::main::python_str_repr::python_str_repr;
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions};
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 
 /// `payload.get(name)`, treating a JSON null like an absent field.
 pub(crate) fn get<'a>(

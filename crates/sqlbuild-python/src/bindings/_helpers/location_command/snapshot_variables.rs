@@ -1,12 +1,12 @@
 //! The project's variables for the published target, and the nodes that read them.
 
 use crate::bindings::_helpers::change_selection::fingerprints::{VARS_ATTRIBUTE, referenced_vars};
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, StdlibJsonOptions};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyDict, PyDictMethods, PyString};
 use serde_json::Value;
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{JsonDialect, StdlibJsonOptions};
 use sqlbuild_orchestration::snapshots::models::{
     PublishedVariables, SnapshotNode, VariableDeclaration,
 };

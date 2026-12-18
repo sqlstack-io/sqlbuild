@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use sqlbuild_core::text::main::close_matches::close_matches;
+use dagnet_core::text::main::close_matches::close_matches;
 use toml::Spanned;
 use toml::de::DeTable;
 

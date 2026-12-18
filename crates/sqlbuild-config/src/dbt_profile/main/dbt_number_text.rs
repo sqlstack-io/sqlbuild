@@ -1,6 +1,6 @@
 //! `dbt_number_text`: how dbt's `as_number` parses text.
 
-use sqlbuild_core::text::main::python_strip::python_strip;
+use dagnet_core::text::main::python_strip::python_strip;
 
 use crate::dbt_profile::constants::DBT_NUMBER_DECIMAL_SEPARATOR;
 use crate::dbt_profile::models::DbtNumberParse;

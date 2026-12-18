@@ -2,9 +2,9 @@
 
 use crate::cli_text::constants::MAX_INLINE_ERROR_LINES;
 use crate::cli_text::models::CliStyle;
-use crate::text::main::python_isspace::python_isspace;
-use crate::text::main::python_splitlines::python_splitlines;
-use crate::text::main::text_wrap::text_wrap;
+use dagnet_core::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_splitlines::python_splitlines;
+use dagnet_core::text::main::text_wrap::text_wrap;
 
 /// `error[CODE]: message` or `[CODE] message`, later lines muted, then any help line.
 pub(crate) fn coded_error(

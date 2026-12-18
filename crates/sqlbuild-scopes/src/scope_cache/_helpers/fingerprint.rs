@@ -1,9 +1,9 @@
 //! The fingerprint's view of config files and authored sources.
 
+use dagnet_core::json::models::{JsonInteger, JsonValue};
+use dagnet_core::posix_path::main::posix_suffix::posix_suffix;
 use sqlbuild_config::models::ConfigValue;
 use sqlbuild_config::toml::main::load_toml::load_toml;
-use sqlbuild_core::json::models::{JsonInteger, JsonValue};
-use sqlbuild_core::posix_path::main::posix_suffix::posix_suffix;
 
 use std::collections::HashSet;
 

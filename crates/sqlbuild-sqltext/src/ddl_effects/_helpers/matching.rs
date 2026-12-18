@@ -1,7 +1,7 @@
 //! Anchored matching primitives with Python `re` whitespace and word-boundary semantics.
 
-use sqlbuild_core::text::main::python_isalnum::python_isalnum;
-use sqlbuild_core::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_isalnum::python_isalnum;
+use dagnet_core::text::main::python_isspace::python_isspace;
 
 /// Python's `\w`: alphanumeric or `_`.
 fn is_word(character: char) -> bool {

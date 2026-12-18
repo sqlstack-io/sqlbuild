@@ -3,10 +3,10 @@
 use sqlbuild_python_base::native_host::main::host_error::host_error;
 use std::collections::HashMap;
 
+use dagnet_cursor::algebra::main::cursor_sort_key::cursor_sort_key;
+use dagnet_cursor::algebra::models::{Scalar, SortKey};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::PyString;
-use sqlbuild_cursor::algebra::main::cursor_sort_key::cursor_sort_key;
-use sqlbuild_cursor::algebra::models::{Scalar, SortKey};
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_state::microbatches::models::{BoundInterval, CursorBound};
 

@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use dagnet_core::text::main::python_casefold::python_casefold;
 use polyglot_sql::{Dialect, Expression};
-use sqlbuild_core::text::main::python_casefold::python_casefold;
 
 use crate::parse_guard::main::polyglot_parse_options::polyglot_parse_options;
 use crate::required_columns::_helpers::queries::query_reads;

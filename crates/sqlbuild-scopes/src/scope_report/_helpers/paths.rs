@@ -1,7 +1,7 @@
 //! Python's scope path relations, `PurePosixPath` reads and resource path rules of the reports.
 
-use sqlbuild_core::posix_path::main::posix_parts::posix_parts;
-use sqlbuild_core::posix_path::main::posix_suffix::posix_suffix;
+use dagnet_core::posix_path::main::posix_parts::posix_parts;
+use dagnet_core::posix_path::main::posix_suffix::posix_suffix;
 
 use crate::scope_index::main::normalize_scope_path::normalize_scope_path;
 use crate::scope_index::models::{OwnershipRoot, RejectedPath, ResourceKind};

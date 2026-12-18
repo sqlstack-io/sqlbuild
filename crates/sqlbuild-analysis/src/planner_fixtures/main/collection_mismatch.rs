@@ -1,6 +1,6 @@
 //! Static collection-versus-scalar fixture type conflicts.
 
-use sqlbuild_core::text::main::python_strip::python_strip;
+use dagnet_core::text::main::python_strip::python_strip;
 
 use crate::planner_fixtures::constants::COLLECTION_TYPES;
 

@@ -1,8 +1,8 @@
 //! `template.replace(...)` with the wall time and fold of `local`, keeping type and `tzinfo`.
 
+use dagnet_cursor::algebra::models::LocalDateTime;
 use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyResult, Python};
-use sqlbuild_cursor::algebra::models::LocalDateTime;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 

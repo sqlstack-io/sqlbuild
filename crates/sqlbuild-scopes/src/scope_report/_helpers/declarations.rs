@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use sqlbuild_core::json::models::{JsonInteger, JsonValue};
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 
 use crate::scope_index::constants::GLOBAL_ROLE_PARENT;
 use crate::scope_index::main::format_identity::format_identity;

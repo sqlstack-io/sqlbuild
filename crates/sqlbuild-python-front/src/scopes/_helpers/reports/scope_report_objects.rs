@@ -1,6 +1,7 @@
 //! Scope report requests read from, and results built as, the Python report models.
 
 use crate::scopes::main::reports::json_to_python::json_to_python;
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
@@ -8,7 +9,6 @@ use pyo3::types::{
     PyBool, PyBoolMethods, PyDict, PyDictMethods, PyFloat, PyInt, PyList, PyString, PyTuple,
     PyTypeMethods,
 };
-use sqlbuild_core::json::models::{JsonInteger, JsonValue};
 use sqlbuild_scopes::scope_report::main::cached_diagnostic_facts::cached_diagnostic_facts;
 use sqlbuild_scopes::scope_report::models::{
     BrowseResult, DeclarationReport, DeclarationTarget, Explanation, ListResult, MovePreview,

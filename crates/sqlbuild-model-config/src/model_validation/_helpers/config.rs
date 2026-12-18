@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::fmt::Display;
 
-use sqlbuild_core::text::main::is_decimal_digit::is_decimal_digit;
+use dagnet_core::text::main::is_decimal_digit::is_decimal_digit;
 
 use crate::errors::ConfigError;
 use crate::model_validation::constants::{

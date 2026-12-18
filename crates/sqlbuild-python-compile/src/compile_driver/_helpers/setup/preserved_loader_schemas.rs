@@ -3,13 +3,13 @@
 use crate::compile_attachment::main::resolved_target::resolved_target;
 use crate::compile_driver::_helpers::setup::node_results::require_node_results_schema;
 use crate::compile_driver::_helpers::setup::targets::planner_error;
+use dagnet_core::text::main::python_strip::python_strip;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use sqlbuild_analysis::assembly::target_checks::constants::{
     MANAGED_WRITE_SCHEMA_CODE, PRESERVE_TARGET_VALUE,
 };
 use sqlbuild_analysis::assembly::target_checks::errors::TargetError;
 use sqlbuild_analysis::assembly::target_checks::main::target_error_message::target_error_message;
-use sqlbuild_core::text::main::python_strip::python_strip;
 use sqlbuild_python_base::boundary::main::optional_text::optional_text;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use std::collections::HashSet;

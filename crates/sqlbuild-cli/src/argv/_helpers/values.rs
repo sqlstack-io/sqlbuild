@@ -1,7 +1,7 @@
 //! `_get_values`, `_get_value` and `_check_value`, `ArgumentError` names, and merging `--vars` values.
 
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 use serde_json::{Map, Value as Json};
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
 
 use crate::argv::_helpers::parsing::Run;
 use crate::argv::constants::{OPTIONS_TERMINATOR, PATH_CONVERTER, PREFIX_CHARS};

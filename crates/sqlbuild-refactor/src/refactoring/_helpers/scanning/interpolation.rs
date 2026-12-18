@@ -1,6 +1,6 @@
 //! An exact port of `scan_interpolation_sites` with the lint lexical policy.
 
-use sqlbuild_core::text::main::is_letter::is_letter;
+use dagnet_core::text::main::is_letter::is_letter;
 
 use crate::refactoring::_helpers::scanning::chars::{find, slice, starts_with};
 
