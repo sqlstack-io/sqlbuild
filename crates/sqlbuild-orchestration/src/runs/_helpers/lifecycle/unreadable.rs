@@ -71,7 +71,7 @@ pub(crate) fn unreadable_run_id(row: &Row, detail: &str) -> Option<Uuid> {
     None
 }
 
-/// End the queued run `run_id`, whose stored record no longer decodes, failed with `detail`, in the claim's transaction under the scheduler's lease. The caller logs it with `logged_unreadable_records` once that transaction commits.
+/// End the queued run `run_id`, whose stored record no longer decodes, failed with `detail`, in the claim's transaction under the scheduler's lease. The caller logs it once that transaction commits.
 pub(crate) async fn fail_unreadable_record(
     transaction: ControlTransaction,
     lease: &SchedulerLease,
@@ -151,14 +151,13 @@ async fn fail_queued(
     Ok(transaction)
 }
 
-/// `value`, after logging each run `fail_unreadable_record` failed in the transaction that produced it, which has committed; a failed run is never claimed again, so each is logged once.
-pub(crate) fn logged_unreadable_records<T>((value, failed): (T, Vec<(Uuid, String)>)) -> T {
-    for (run_id, detail) in failed {
+/// Report a failed record only after the scheduler has committed the failure.
+pub(crate) fn logged_unreadable_records(failed: Option<(Uuid, String)>) {
+    if let Some((run_id, detail)) = failed {
         eprintln!(
             "run {run_id}: its stored record can't be read, so the scheduler failed it: {detail}"
         );
     }
-    value
 }
 
 /// The rows that decode as `T`. A row that doesn't is left out, for its listing to name and claiming to fail; any other failure is returned.
