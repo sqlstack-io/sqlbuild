@@ -14,8 +14,7 @@ from scripts.root_check.main.run_root_check import run_root_check
 
 
 def run_native_stub_check(argv: list[str] | None = None) -> int:
-    """Fail when the stub declares a runtime name the built native extension does not register,
-    or when the extension's function count differs from the committed ratchet."""
+    """Fail on stub names the extension lacks or a function count off the ratchet."""
     return run_root_check(
         argv=argv,
         description=__doc__,

@@ -7,9 +7,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class NativeLayers:
-    """Declared crate order, the crates allowed PyO3, the first crate allowed polyglot, and the
-    name prefixes of the domain-agnostic core crates and the product crates they must not reach.
-    """
+    """Declared crate order, PyO3 crates, polyglot floor, and core and product crate prefixes."""
 
     order: tuple[str, ...]
     python_boundary: tuple[str, ...]

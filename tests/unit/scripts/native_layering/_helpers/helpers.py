@@ -34,9 +34,8 @@ def write_workspace(root: Path, test_case: NativeLayeringTestCase) -> None:
         (crate / "Cargo.toml").write_text(
             f'[package]\nname = "{name}"\n\n[dependencies]\n{listed}{extra}', encoding="utf-8"
         )
-        if name in test_case.sources:
-            (crate / "src").mkdir()
-            (crate / "src" / "lib.rs").write_text(test_case.sources[name], encoding="utf-8")
+        (crate / "src").mkdir()
+        (crate / "src" / "lib.rs").write_text(test_case.sources.get(name, ""), encoding="utf-8")
         lock.append(_lock_package(name, dependencies))
     for name, dependencies in test_case.external_dependencies.items():
         lock.append(_lock_package(name, dependencies))

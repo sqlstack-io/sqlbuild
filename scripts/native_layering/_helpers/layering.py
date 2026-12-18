@@ -74,13 +74,12 @@ def _core_errors(*, name: str, reachable: set[str], layers: NativeLayers) -> lis
 def _feature_errors(
     *, name: str, manifest: Path, layers: NativeLayers, shared: dict[str, Any]
 ) -> list[str]:
-    """A core crate naming a product feature in its manifest, in a dependency's features, its own
-    or inherited from the workspace, or in a `cfg(feature = ...)`."""
+    """A core crate naming a product feature in its manifest, its dependencies or its code."""
     product: str = layers.product_prefix.rstrip("-")
     document: dict[str, Any] = _read_toml(manifest)
-    features: list[str] = [
-        flag for key, enabled in document.get("features", {}).items() for flag in (key, *enabled)
-    ]
+    features: list[str] = []
+    for key, enabled in document.get("features", {}).items():
+        features.extend((key, *enabled))
     for table in _dependency_tables(document):
         for key, spec in table.items():
             if not isinstance(spec, dict):
