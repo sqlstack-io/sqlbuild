@@ -84,8 +84,6 @@ CREATE_RACE_CONFLICTS: tuple[str, ...] = (
 
 STAGING_LOCAL_PATH_KEY: str = "staging_allowed_local_path"
 
-# Date and timestamp constants, with `{}` taking the quoted ISO text.
-# TIMESTAMP is an instant here, so it holds offset timestamps and TIMESTAMP_NTZ naive ones.
 DATABRICKS_DATETIME_FORMS: dict[str, str] = {
     "date": "DATE {}",
     "timestamp": "TIMESTAMP_NTZ {}",

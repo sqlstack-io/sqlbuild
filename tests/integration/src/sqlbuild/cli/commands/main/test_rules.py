@@ -463,6 +463,7 @@ def test_given_numeric_range_or_value_list_when_compiling_then_literal_decisions
                 "  AND ordered_on < '2026-01-01 00:00:00 +02:00'\n"
                 "  AND region IN ('north', 'south')"
             ),
+            expected_exit_code=1,
             expected_findings=(
                 (
                     "SQBRDECLARATION103",
@@ -479,6 +480,7 @@ def test_given_numeric_range_or_value_list_when_compiling_then_literal_decisions
         NamedValueDecisionIntegrationTestCase(
             description="typed date constant passes and compiles to a date literal",
             predicate='ordered_on >= @const("_start_date")',
+            expected_exit_code=0,
             expected_findings=(),
             expected_compiled_predicate="ordered_on >= DATE '2025-01-01'",
         ),
@@ -516,7 +518,7 @@ def test_given_string_or_date_comparison_when_compiling_then_named_value_rules_d
         encoding="utf-8"
     )
 
-    assert exit_code == (1 if test_case.expected_findings else 0)
+    assert exit_code == test_case.expected_exit_code
     assert (
         tuple(sorted((diagnostic["code"], diagnostic["message"]) for diagnostic in diagnostics))
         == test_case.expected_findings

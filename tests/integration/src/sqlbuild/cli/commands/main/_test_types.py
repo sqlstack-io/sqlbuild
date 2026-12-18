@@ -253,6 +253,7 @@ class NamedValueDecisionIntegrationTestCase:
 
     description: str
     predicate: str
+    expected_exit_code: int
     expected_findings: tuple[tuple[str, str], ...]
     expected_compiled_predicate: str
     expected_help_fragment: str = ""

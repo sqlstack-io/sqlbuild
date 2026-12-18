@@ -231,7 +231,7 @@ fn evaluate_model_inner(request: ModelEvaluationRequest<'_>) -> Result<Vec<Fault
         json_finer_grain::evaluate(&parsed, config, rule, &faults);
     }
     evaluate_naming_rules(&parsed, config, selected, &faults);
-    evaluate_literal_rules(&parsed, selected, &faults);
+    evaluate_literal_rules(&parsed, selected, &faults)?;
     evaluate_test_rules(TestRuleEvaluation {
         parsed: &parsed,
         config,
@@ -888,14 +888,15 @@ fn evaluate_literal_rules(
     parsed: &ParsedModel<'_>,
     selected: &BTreeMap<String, &RuleMetadata>,
     faults: &FaultCollector,
-) {
+) -> Result<(), String> {
     let source_imports = source_import_names(parsed.facts);
     for select in parsed.facts.every_select() {
         let source_context = select_source_context(select, &source_imports);
         for comparison in &select.comparisons {
-            evaluate_comparison(parsed, selected, (comparison, &source_context), faults);
+            evaluate_comparison(parsed, selected, (comparison, &source_context), faults)?;
         }
     }
+    Ok(())
 }
 
 /// SQBRDECLARATION103 and SQBRDECLARATION104: quoted strings and fixed dates the query compares with a column.
@@ -904,28 +905,29 @@ fn evaluate_named_value_rules(
     selected: &BTreeMap<String, &RuleMetadata>,
     (comparison, sql, position): (&ComparisonFacts, &str, Option<&Position>),
     faults: &FaultCollector,
-) {
+) -> Result<(), String> {
     let (date_rule, string_rule) = (
         selected.get("SQBRDECLARATION104"),
         selected.get("SQBRDECLARATION103"),
     );
     if comparison.columns.is_empty() || (date_rule.is_none() && string_rule.is_none()) {
-        return;
+        return Ok(());
     }
     let shown = || numeric_decisions::single_spaced(sql, parsed.quote_policy);
-    let authored: Vec<&OperandLiteral> = comparison
+    let authored: Vec<(&OperandLiteral, Option<&str>)> = comparison
         .operand_literals
         .iter()
         .filter(|literal| parsed.model.authored_sql.contains(&literal.quoted))
-        .collect();
-    let first_date: Option<&&OperandLiteral> = authored
+        .map(|literal| Ok((literal, date_decisions::fixed_date_kind(&literal.value)?)))
+        .collect::<Result<_, String>>()?;
+    let first_date: Option<&(&OperandLiteral, Option<&str>)> = authored
         .iter()
-        .find(|literal| literal.typed_date || date_decisions::is_date_shaped(&literal.value));
-    if let (Some(rule), Some(first)) = (date_rule, first_date) {
+        .find(|(literal, kind)| literal.typed_date || kind.is_some());
+    if let (Some(rule), Some((first, kind))) = (date_rule, first_date) {
         let remediation: String = if comparison.value_list {
             DATE_VALUE_LIST_REMEDIATION.to_owned()
         } else {
-            let kind: &str = date_decisions::constant_type(&first.value);
+            let kind: &str = kind.unwrap_or("timestamp");
             format!(
                 "Declare the date as a CONSTANT with type {kind} and compare through @const(\"<name>\"), for example CONSTANT (name history_start_date, type {kind}, value \"{}\"); compare a computed date, such as CURRENT_DATE - INTERVAL '7 days', when the date should move.",
                 first.value.trim()
@@ -944,11 +946,9 @@ fn evaluate_named_value_rules(
             .columns
             .iter()
             .any(|name| parsed.model.enum_columns.contains(name));
-    let unnamed_string: bool = authored.iter().any(|literal| {
-        !literal.typed_date
-            && !literal.value.is_empty()
-            && !date_decisions::is_date_shaped(&literal.value)
-    });
+    let unnamed_string: bool = authored
+        .iter()
+        .any(|(literal, kind)| !literal.typed_date && !literal.value.is_empty() && kind.is_none());
     if let Some(rule) = string_rule
         && !enum_compared
         && unnamed_string
@@ -963,6 +963,7 @@ fn evaluate_named_value_rules(
                 .then(|| STRING_VALUE_LIST_REMEDIATION.to_owned()),
         ));
     }
+    Ok(())
 }
 
 fn evaluate_comparison(
@@ -970,7 +971,7 @@ fn evaluate_comparison(
     selected: &BTreeMap<String, &RuleMetadata>,
     (comparison, source_context): (&ComparisonFacts, &SourceContext),
     faults: &FaultCollector,
-) {
+) -> Result<(), String> {
     let position = parsed.position(comparison.span.and_then(|span| span.position));
     let sql = comparison
         .span
@@ -982,7 +983,7 @@ fn evaluate_comparison(
         selected,
         (comparison, sql, position.as_ref()),
         faults,
-    );
+    )?;
     if let Some(rule) = selected.get("SQBRDECLARATION101") {
         let enum_column = comparison
             .columns
@@ -1040,6 +1041,7 @@ fn evaluate_comparison(
             ));
         }
     }
+    Ok(())
 }
 
 fn evaluate_test_rules(evaluation: TestRuleEvaluation<'_>) {

@@ -74,8 +74,6 @@ OTHER_PRINCIPAL_JOBS_REMEDY: str = (
 )
 DATASET_METADATA_RATE_LIMIT: str = "too many dataset metadata update operations"
 
-# Date and timestamp constants, with `{}` taking the quoted ISO text.
-# DATETIME is the naive type; TIMESTAMP is an instant.
 BIGQUERY_DATETIME_FORMS: dict[str, str] = {
     "date": "DATE {}",
     "timestamp": "DATETIME {}",

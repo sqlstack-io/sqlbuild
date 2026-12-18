@@ -2,18 +2,23 @@
 
 use std::sync::LazyLock;
 
-use chrono::{DateTime, NaiveDate, NaiveDateTime};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, ParseError};
 use regex::{Captures, Regex};
+use sqlbuild_core::constants::DATETIME_SHAPE;
 use sqlbuild_core::models::SqlValue;
 
-use crate::sql_values::constants::{DATE_KIND, DATETIME_SHAPE, TIMESTAMP_KIND};
+use crate::sql_values::constants::{
+    DATE_KIND, HOURS_OFFSET_LENGTH, MINUTES_TIME_LENGTH, TIMESTAMP_KIND,
+};
 
-static SHAPE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(DATETIME_SHAPE).expect("valid date and time shape"));
+static SHAPE: LazyLock<Result<Regex, String>> =
+    LazyLock::new(|| Regex::new(DATETIME_SHAPE).map_err(|error| error.to_string()));
 
 /// The value `text` holds as a `kind` constant, or why it doesn't fit that type.
 pub(crate) fn datetime_value(kind: &str, text: &str) -> Result<SqlValue, String> {
     let parts: Captures<'_> = SHAPE
+        .as_ref()
+        .map_err(Clone::clone)?
         .captures(text)
         .ok_or_else(|| format!("is not an ISO {kind} such as {}", example(kind)))?;
     let date: &str = &parts[1];
@@ -35,7 +40,7 @@ pub(crate) fn datetime_value(kind: &str, text: &str) -> Result<SqlValue, String>
         )),
         (TIMESTAMP_KIND, Some(time), None) => naive(date, time)
             .map(|moment| SqlValue::Timestamp(moment.format("%Y-%m-%d %H:%M:%S%.f").to_string()))
-            .ok_or_else(|| format!("is not a valid date and time: '{text}'")),
+            .map_err(|_| format!("is not a valid date and time: '{text}'")),
         (_, Some(_), None) => Err(format!(
             "has no UTC offset; a timestamptz constant needs Z or +HH:MM, such as {}",
             example(kind)
@@ -48,28 +53,35 @@ pub(crate) fn datetime_value(kind: &str, text: &str) -> Result<SqlValue, String>
                         &format!("{} {offset}", moment.format("%Y-%m-%d %H:%M:%S%.f")),
                         "%Y-%m-%d %H:%M:%S%.f %:z",
                     )
-                    .ok()
                 })
                 .map(|moment| {
                     SqlValue::TimestampTz(moment.format("%Y-%m-%d %H:%M:%S%.f%:z").to_string())
                 })
-                .ok_or_else(|| format!("is not a valid date, time and offset: '{text}'"))
+                .map_err(|_| format!("is not a valid date, time and offset: '{text}'"))
         }
     }
 }
 
 /// `date` and `time` as one naive date and time, seconds defaulting to zero.
-fn naive(date: &str, time: &str) -> Option<NaiveDateTime> {
-    let seconds: &str = if time.len() == 5 { ":00" } else { "" };
-    NaiveDateTime::parse_from_str(&format!("{date} {time}{seconds}"), "%Y-%m-%d %H:%M:%S%.f").ok()
+fn naive(date: &str, time: &str) -> Result<NaiveDateTime, ParseError> {
+    let seconds: &str = if time.len() == MINUTES_TIME_LENGTH {
+        ":00"
+    } else {
+        ""
+    };
+    NaiveDateTime::parse_from_str(&format!("{date} {time}{seconds}"), "%Y-%m-%d %H:%M:%S%.f")
 }
 
 /// `offset` as `+HH:MM`, from `Z`, `+HH`, `+HHMM` or `+HH:MM`.
 fn utc_offset(offset: &str) -> String {
     match offset.replace(':', "").as_str() {
         "Z" => "+00:00".to_owned(),
-        hours if hours.len() == 3 => format!("{hours}:00"),
-        digits => format!("{}:{}", &digits[..3], &digits[3..]),
+        hours if hours.len() == HOURS_OFFSET_LENGTH => format!("{hours}:00"),
+        digits => format!(
+            "{}:{}",
+            &digits[..HOURS_OFFSET_LENGTH],
+            &digits[HOURS_OFFSET_LENGTH..]
+        ),
     }
 }
 

@@ -308,7 +308,7 @@ fn canonical_set(
                 path,
                 &format!(
                     "contains duplicate set value {} at {path}[{index}]",
-                    payload_repr(&value)
+                    payload_repr(&value)?
                 ),
             ));
         }
