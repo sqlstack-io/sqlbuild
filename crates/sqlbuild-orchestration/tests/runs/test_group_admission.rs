@@ -837,9 +837,10 @@ fn given_a_large_healthy_project_with_blocked_groups_when_claiming_then_unrelate
                 "columns".into(),
                 json!({"orders": "unused display metadata ".repeat(100000)}),
             );
-            let published = publish_snapshot(store, &input)
-                .await
-                .expect("publish large project");
+            let (published, (statements, _)) =
+                costliest_writer_turn(publish_snapshot(store, &input)).await;
+            let published = published.expect("publish large project");
+            assert!(statements <= 50, "publishing took {statements} statements");
             let elected = acquire_lease(store, (Uuid::now_v7(), None))
                 .await
                 .expect("elect")
