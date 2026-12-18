@@ -208,6 +208,7 @@ pub(crate) fn spliced_report(
             | "diagnostics"
             | "semantic_checks_partial"
             | "compile_timings"
+            | "full_compile_reason"
             | "artifacts" => text(delta, delta_span).to_owned(),
             "summary" => spliced_summary(base, *base_span, delta, *delta_span)
                 .ok_or("the summaries do not line up")?,

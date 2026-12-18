@@ -705,8 +705,7 @@ def test_given_a_load_depending_on_an_asset_when_building_then_the_asset_runs_fi
             description="a tag entry, whose end nodes need the whole project, falls back",
             depends_on="[tag:nightly]",
             expected_line=(
-                "delta compile fell back: a load's job: or tag: depends_on needs the whole "
-                "project's nodes"
+                "Full compile: a load's job: or tag: depends_on needs the whole project's nodes"
             ),
         ),
     ],

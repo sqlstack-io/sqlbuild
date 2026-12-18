@@ -1,5 +1,11 @@
 //! Python's `attempt_reuse` and `write_compile_entry` over the native store.
 
+use sqlbuild_core::full_compile::constants::{
+    ENVIRONMENT_CHANGED, ENVIRONMENT_NAMES_CHANGED, INVOCATION_CHANGED, MODULES_CHANGED,
+    NO_PREVIOUS_COMPILE, NO_PROJECT_CONFIG, OUTPUT_UNREADABLE, REUSE_OFF, RUNTIME_CHANGED,
+    SEARCH_PATH_CHANGED, SETTINGS_CHANGED, TARGET_CHANGED,
+};
+use sqlbuild_core::full_compile::models::FullCompileReason;
 use sqlbuild_core::process_environment::main::environment_var_os::environment_var_os;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -28,18 +34,6 @@ use crate::project_snapshot::main::snapshot_project_files::snapshot_project_file
 use crate::project_snapshot::main::text_path::text_path;
 use crate::project_snapshot::models::PathStamp;
 
-const NO_STORED_COMPILE: &str = "no stored compile";
-const REUSE_BYPASSED: &str = "compile reuse is off";
-const OUTPUT_UNREADABLE: &str = "the stored output cannot be replayed";
-const INVOCATION_CHANGED: &str = "the command invocation changed";
-const RUNTIME_CHANGED: &str = "the Python runtime changed";
-const SEARCH_PATH_CHANGED: &str = "a Python search path entry changed";
-const ENVIRONMENT_NAMES_CHANGED: &str = "the set of tracked environment variables changed";
-const ENVIRONMENT_CHANGED: &str = "a tracked environment variable changed";
-const SETTINGS_CHANGED: &str = "provider settings inputs changed";
-const MODULES_CHANGED: &str = "an imported Python module outside the project changed";
-const TARGET_CHANGED: &str = "the compiled target changed";
-
 fn now_ns() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -48,16 +42,22 @@ fn now_ns() -> i64 {
         })
 }
 
-fn bypassed(check: &ReuseCheck<'_>) -> bool {
-    check.bypass_requested
-        || check.rules.disabling_variables.iter().any(|(name, value)| {
-            environment_var_os(name).is_some_and(|current| current == value.as_str())
-        })
-        || !check
-            .rules
-            .config_filenames
-            .iter()
-            .any(|name| check.project_dir.join(name).is_file())
+/// Why reuse is off for this check, if it is.
+fn bypassed(check: &ReuseCheck<'_>) -> Option<FullCompileReason> {
+    if check.bypass_requested.is_some() {
+        return check.bypass_requested;
+    }
+    if check.rules.disabling_variables.iter().any(|(name, value)| {
+        environment_var_os(name).is_some_and(|current| current == value.as_str())
+    }) {
+        return Some(REUSE_OFF);
+    }
+    (!check
+        .rules
+        .config_filenames
+        .iter()
+        .any(|name| check.project_dir.join(name).is_file()))
+    .then_some(NO_PROJECT_CONFIG)
 }
 
 fn snapshot(project_dir: &Path, rules: &ReuseRules) -> Vec<PathStamp> {
@@ -79,10 +79,10 @@ pub(crate) fn check(check: ReuseCheck<'_>) -> ReuseAttempt {
         replay: None,
         replay_failed: false,
         digested_files: 0,
-        delta: DeltaCandidate::Unavailable(NO_STORED_COMPILE),
+        delta: DeltaCandidate::Unavailable(NO_PREVIOUS_COMPILE),
     };
-    if bypassed(&check) {
-        attempt.delta = DeltaCandidate::Unavailable(REUSE_BYPASSED);
+    if let Some(reason) = bypassed(&check) {
+        attempt.delta = DeltaCandidate::Unavailable(reason);
         return attempt;
     }
     attempt.outcome = ReuseOutcome::Miss;
@@ -100,6 +100,7 @@ pub(crate) fn check(check: ReuseCheck<'_>) -> ReuseAttempt {
         {
             if check.json_output && output.timings_span.is_none() {
                 attempt.replay_failed = true;
+                attempt.delta = DeltaCandidate::Unavailable(OUTPUT_UNREADABLE);
                 return attempt;
             }
             attempt.outcome = ReuseOutcome::Hit;
@@ -154,14 +155,14 @@ pub(crate) fn check(check: ReuseCheck<'_>) -> ReuseAttempt {
 struct Comparison {
     unchanged: bool,
     /// The first identity component that differs, if any.
-    identity_change: Option<&'static str>,
+    identity_change: Option<FullCompileReason>,
     digests: HashMap<String, String>,
     digested_files: usize,
 }
 
 /// Compare every stored identity, carrying forward digests still valid either way.
 fn checked(attempt: &ReuseAttempt, inputs: &StoredInputs, rules: &ReuseRules) -> Comparison {
-    let identity_change: Option<&'static str> = identity_change(attempt, inputs, rules);
+    let identity_change: Option<FullCompileReason> = identity_change(attempt, inputs, rules);
     let (files_unchanged, verified, digested_files) = if identity_change.is_none() {
         compare_project_files(
             &attempt.project_dir,
@@ -190,7 +191,7 @@ fn identity_change(
     attempt: &ReuseAttempt,
     inputs: &StoredInputs,
     rules: &ReuseRules,
-) -> Option<&'static str> {
+) -> Option<FullCompileReason> {
     if inputs.invocation_digest != attempt.identity.invocation_digest {
         Some(INVOCATION_CHANGED)
     } else if inputs.runtime != attempt.identity.runtime {
