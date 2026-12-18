@@ -142,7 +142,7 @@ pub(crate) async fn migrate_with(
         .await?;
     }
     for statement in statements(INDEXES) {
-        (transaction, _) = query(transaction, statement, vec![]).await?;
+        (transaction, _) = query(transaction, &render(store, statement), vec![]).await?;
     }
     commit(transaction).await
 }

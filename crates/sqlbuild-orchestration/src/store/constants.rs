@@ -46,6 +46,9 @@ pub(crate) const WAL_SWITCH_PAUSE: std::time::Duration = std::time::Duration::fr
 /// A SQLite WAL past this size is reset right after the commit that grew it.
 pub(crate) const LARGE_WAL_BYTES: u64 = 64 * 1024 * 1024;
 
+/// What every control-store table and index name starts with, in place of `{prefix}` in the schema template and migrations.
+pub(crate) const TABLE_PREFIX: &str = "sqb_";
+
 /// The control-store schema template, rendered per database type.
 pub(crate) const SCHEMA: &str = include_str!("schema.sql");
 

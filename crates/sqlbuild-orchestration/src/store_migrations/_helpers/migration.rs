@@ -13,7 +13,7 @@ use crate::store_migrations::constants::{
 };
 use crate::store_migrations::models::{StoreMigration, StoreMigrationPlan};
 
-use crate::store::constants::{INDEXES, SCHEMA};
+use crate::store::constants::{INDEXES, SCHEMA, TABLE_PREFIX};
 
 /// The migrations after the baseline, in order: entry `i` includes `store_migrations/sql/{NNNN}_{name}.{sqlite,postgres}.sql` and brings a store to version `NNNN = BASELINE_VERSION + i + 1`.
 pub(crate) const MIGRATIONS: &[StoreMigration] = &[
@@ -243,6 +243,7 @@ pub(crate) fn schema_text_digest(recall: &str, schema: &str, indexes: &str) -> S
     sha256_hex(
         format!("{recall}\n{schema}\n{indexes}")
             .replace("\r\n", "\n")
+            .replace("{prefix}", TABLE_PREFIX)
             .as_bytes(),
     )
 }
@@ -401,7 +402,8 @@ fn recreate_command(store: &ControlStore) -> (&'static str, String) {
 
 pub(crate) fn render(store: &ControlStore, sql: &str) -> String {
     let postgres = matches!(store, ControlStore::Postgres(_));
-    sql.replace("{uuid}", if postgres { "UUID" } else { "TEXT" })
+    sql.replace("{prefix}", TABLE_PREFIX)
+        .replace("{uuid}", if postgres { "UUID" } else { "TEXT" })
         .replace("{time}", if postgres { "TIMESTAMPTZ" } else { "TEXT" })
         .replace("{binary}", if postgres { "BYTEA" } else { "BLOB" })
         .replace("{json}", if postgres { "JSONB" } else { "JSON" })
