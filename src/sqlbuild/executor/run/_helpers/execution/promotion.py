@@ -26,8 +26,8 @@ from sqlbuild.runtime.observability.main.canonicalize_operation_adapter import (
 
 _NOT_REPLACED: str = "The live table was not replaced."
 _HELP: str = (
-    "grant the build's role the privileges to read and grant access on the table (for example "
-    "MANAGE GRANTS), or the role that owns it, then build again"
+    "grant the build's role the privileges to read and grant access on the table (MANAGE GRANTS "
+    "on Snowflake, MANAGE on Databricks), or the role that owns it, then build again"
 )
 
 
