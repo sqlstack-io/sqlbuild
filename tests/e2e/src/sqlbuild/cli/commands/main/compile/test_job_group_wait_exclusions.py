@@ -126,6 +126,7 @@ def test_given_a_wait_for_exclusion_publication_refuses_when_compiling_then_comp
                 "[dependencies.marts_layer_job]\n"
                 'wait_for = { exclude = ["functions_layer_job"] }\n'
             ),
+            expected_exit_code=0,
         ),
     ],
     ids=lambda case: case.description,
@@ -148,5 +149,5 @@ def test_given_a_wait_for_exclusion_publication_accepts_when_compiling_then_comp
         command=("compile",), project_dir=project_dir
     )
 
-    assert compiled.returncode == 0, compiled.stdout + compiled.stderr
+    assert compiled.returncode == test_case.expected_exit_code, compiled.stdout + compiled.stderr
     assert "D017" not in compiled.stderr, compiled.stderr

@@ -1530,6 +1530,7 @@ class JobGroupAcceptedExclusionCase:
     files: dict[str, str]
     group_path: str
     group_text: str
+    expected_exit_code: int
 
 
 @dataclass(frozen=True)
