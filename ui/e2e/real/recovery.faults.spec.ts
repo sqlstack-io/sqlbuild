@@ -39,6 +39,11 @@ function checkPayments(server: RealServer): void {
 	) = 20, 1, error('missing, duplicate or incorrect payment')) FROM shop.raw_payments`);
 }
 
+function checkJoinedPayments(server: RealServer): void {
+	server.warehouse(`SELECT IF(count(*) = 20 AND count(DISTINCT order_id) = 20 AND count(*) FILTER (WHERE payment_id = order_id) = 20,
+		1, error('incorrect joined payments')) FROM shop.order_payments`);
+}
+
 function stageExistingRows(server: RealServer): void {
 	// Stage the rows left by the retry. A fresh automatic source load would overwrite them.
 	server.edit('orchestration/jobs/stage_job.toml', 'select = "sql/models orders_ready"', 'select = "sql/models orders_ready"\n\n[settings]\nload_sources = false');
@@ -87,8 +92,7 @@ test('promoting a PostgreSQL replica during a member retry preserves its group a
 		expect(readFileSync(`${gate}.entered`, 'utf8')).toBe('retry\n');
 		checkOrders(server);
 		checkPayments(server);
-		server.warehouse(`SELECT IF(count(*) = 20 AND count(DISTINCT order_id) = 20 AND count(*) FILTER (WHERE payment_id = order_id) = 20,
-			1, error('incorrect joined payments')) FROM shop.order_payments`);
+		checkJoinedPayments(server);
 		expect(server.lease()).not.toBeNull();
 	} finally {
 		try {
@@ -161,6 +165,40 @@ test('a lost connection while recording a retry rolls back both attempts and the
 		expect(readFileSync(`${server.gate}.entered`, 'utf8')).toBe('retry\n');
 		checkOrders(server);
 		checkPayments(server);
+		expect(server.lease()).not.toBeNull();
+	} finally {
+		await server.down();
+	}
+});
+
+test('replaying a committed retry after a server crash keeps the running payment load and its dependent', async () => {
+	test.setTimeout(300_000);
+	const server = new RealServer({ env: { SQLBUILD_WRITER_CUTOFF: '1' } });
+	try {
+		stageExistingRows(server);
+		const group = await failedLoad(server);
+		await server.until('the dependent to be blocked', async () =>
+			(await server.members(group)).some(m => m.job_key === 'stage_job' && m.status === 'blocked'));
+		const retry = randomUUID();
+		expect(await retryLoad(server, group, retry)).toMatchObject({ status: 200, body: { applied: true } });
+		server.release();
+		await server.until('the retry to enter Python', async () => existsSync(`${server.gate}.entered`));
+		const attempts = (await server.members(group)).map(m => m.run_id).sort();
+		await server.killServer();
+		await server.restartServer();
+		await server.until('the restarted server to see the active retry', async () => (await server.status(retry)) === 'running');
+		expect(await retryLoad(server, group, retry)).toMatchObject({ status: 200, body: { applied: false } });
+		writeFileSync(`${server.gate}.payments`, 'released');
+		await finished(server, group, 'success');
+		const members = await server.members(group);
+		expect(members.map(m => m.run_id).sort()).toEqual(attempts);
+		expect(server.query(`SELECT scope_json->>'run_id' FROM sqb_security_audit WHERE action = 'run.member_retry_requested'`).trim()).toBe(retry);
+		expect(members.filter(m => m.job_key === 'load_job')).toMatchObject([{ status: 'failed' }, { run_id: retry, status: 'success' }]);
+		expect(members.filter(m => m.job_key === 'stage_job').map(m => m.status)).toEqual(['blocked', 'success']);
+		expect(readFileSync(`${server.gate}.entered`, 'utf8')).toBe('retry\n');
+		checkOrders(server);
+		checkPayments(server);
+		checkJoinedPayments(server);
 		expect(server.lease()).not.toBeNull();
 	} finally {
 		await server.down();
