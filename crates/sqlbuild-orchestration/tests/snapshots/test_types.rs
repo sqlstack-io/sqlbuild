@@ -8,14 +8,14 @@ pub(super) struct SchemaRejectionCase {
     pub(super) update_sql: &'static str,
 }
 
-#[derive(Debug)]
 pub(super) struct UnknownKindTestCase {
     pub(super) description: &'static str,
-    pub(super) backend: crate::control_store::tests::store_test_types::Backend,
+    pub(super) backend: Backend,
     pub(super) document: &'static str,
     pub(super) expected_refusal: (&'static str, usize),
 }
 
+#[derive(Debug)]
 pub(super) struct SnapshotTestCase {
     pub(super) description: &'static str,
     pub(super) backend: Backend,
