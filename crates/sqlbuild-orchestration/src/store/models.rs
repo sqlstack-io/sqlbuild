@@ -8,13 +8,16 @@ use std::sync::{Arc, Mutex};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sqlbuild_recall::records::models::{RecallRow, RowEnvelope};
 use sqlbuild_recall::schema::models::ColumnType;
 use sqlbuild_recall::store::models::ConflictEvidence;
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
 use crate::store::_helpers::postgres_pool::{dedicated_session, open_dedicated_session};
-use crate::store::_helpers::recall_rows::{append_events, append_invocations_events};
+use crate::store::_helpers::recall_rows::{
+    append_events, append_invocations_events, append_worker_records,
+};
 use crate::store::_helpers::writer_hold::{record_abandoned_postgres, record_abandoned_sqlite};
 use crate::store::constants::JSON_STATEMENT_BYTES;
 use crate::store::errors::ControlError;
@@ -584,6 +587,15 @@ impl ControlTransaction {
         events: Vec<ControlEvent<'_>>,
     ) -> Result<(Self, Vec<RecallAppendOutcome>), ControlError> {
         append_invocations_events(self, events).await
+    }
+
+    /// Store the active worker's batch and return one outcome per input, in delivery order.
+    pub(crate) async fn append_worker_records(
+        self,
+        envelope: &RowEnvelope,
+        rows: &[RecallRow],
+    ) -> Result<(Self, Vec<RecallAppendOutcome>), ControlError> {
+        append_worker_records(self, envelope, rows).await
     }
 
     /// Whether the store is PostgreSQL, for the few reads written differently there.
