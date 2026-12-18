@@ -4,10 +4,10 @@ use ruff_python_ast::Stmt;
 use ruff_python_ast::visitor::Visitor;
 use ruff_text_size::{Ranged, TextRange};
 
+use crate::cpython_tree::main::parse_cpython_module::parse_cpython_module;
+use crate::cpython_tree::models::ParsedSource;
 use crate::node_units::_helpers::deferred::{Spans, runs_as_main};
 use crate::node_units::models::DeferredSpan;
-use dagnet_discovery::cpython_tree::main::parse_cpython_module::parse_cpython_module;
-use dagnet_discovery::cpython_tree::models::ParsedSource;
 
 /// Each lambda body and the body of a top-level `if __name__ == "__main__":`, or `None` when `contents` does not parse.
 #[must_use]

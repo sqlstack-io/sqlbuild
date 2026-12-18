@@ -3,11 +3,11 @@
 use ruff_python_ast::{Expr, Stmt, StmtIf};
 use ruff_text_size::{Ranged, TextRange, TextSize};
 
+use crate::cpython_tree::main::walk_breadth_first::walk_breadth_first;
+use crate::cpython_tree::models::CpythonNode;
 use crate::node_units::_helpers::positions::{UnitText, unit_position};
 use crate::node_units::constants::{DEPENDS_ON_KEYWORD, TYPE_CHECKING_NAME};
 use crate::node_units::models::UnitImport;
-use dagnet_discovery::cpython_tree::main::walk_breadth_first::walk_breadth_first;
-use dagnet_discovery::cpython_tree::models::CpythonNode;
 
 /// Every name the module's top-level imports bind, in source order.
 pub(crate) fn module_imports(body: &[Stmt], source: &UnitText<'_>) -> Vec<UnitImport> {

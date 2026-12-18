@@ -1,6 +1,6 @@
 //! Which project modules a unit's files may import.
 
-use sqlbuild_pysource::node_units::models::UnitImport;
+use dagnet_discovery::node_units::models::UnitImport;
 
 use crate::models::Fault;
 use crate::python_rules::_helpers::units::project::{imported_module, module_below, unit_fault};

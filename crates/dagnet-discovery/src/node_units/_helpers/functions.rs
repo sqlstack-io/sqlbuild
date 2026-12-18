@@ -5,13 +5,13 @@ use ruff_python_ast::{Decorator, Expr, Parameter, Stmt, StmtFunctionDef};
 use ruff_python_parser::{Mode, ParseOptions};
 use ruff_text_size::Ranged;
 
+use crate::cpython_tree::main::walk_breadth_first::walk_breadth_first;
+use crate::cpython_tree::models::CpythonNode;
 use crate::node_units::_helpers::positions::{UnitText, unit_position};
 use crate::node_units::constants::{
     DEPENDS_ON_KEYWORD, MAIN_FUNCTION, NONE_NAME, OPTIONAL_NAME, UNION_NAMES,
 };
 use crate::node_units::models::{UnitDecorator, UnitFunction, UnitParameter};
-use dagnet_discovery::cpython_tree::main::walk_breadth_first::walk_breadth_first;
-use dagnet_discovery::cpython_tree::models::CpythonNode;
 
 /// The shape of `function` and of every decorated function inside it.
 pub(crate) fn unit_function(function: &StmtFunctionDef, source: &UnitText<'_>) -> UnitFunction {

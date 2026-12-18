@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use sqlbuild_pysource::node_units::models::{UnitDecorator, UnitFunction};
+use dagnet_discovery::node_units::models::{UnitDecorator, UnitFunction};
 
 use crate::models::Fault;
 use crate::python_rules::_helpers::units::project::{
