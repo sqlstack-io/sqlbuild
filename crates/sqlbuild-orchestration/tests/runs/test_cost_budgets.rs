@@ -5,8 +5,9 @@ use std::time::Duration;
 
 use crate::platform::constants::WORK_PROGRESS_INTERVAL;
 use crate::runs::tests::cost_budget_helpers::{
-    batch_turn_costs, group_request_statements, interrupted_unreadable_group, member_turn_costs,
-    publication_statements, step_costs, unreadable_group_turn,
+    batch_turn_costs, group_request_statements, interrupted_unreadable_group,
+    locked_unreadable_group, member_turn_costs, publication_statements, step_costs,
+    unreadable_group_turn,
 };
 use crate::runs::tests::test_types::{
     BatchTurnCostTestCase, CostBudgetTestCase, GroupQueueCostTestCase,
@@ -213,6 +214,26 @@ fn given_a_group_of_10_or_100_queued_members_when_its_snapshot_becomes_unreadabl
         completed += 1;
     }
     assert_eq!(completed, 2, "every case runs on both backends");
+}
+
+#[test]
+fn given_a_locked_unreadable_parent_when_cancellation_ends_then_the_next_pass_fails_it_after_unlock()
+ {
+    let (skipped, resumed) = run(locked_unreadable_group());
+    assert_eq!(
+        skipped,
+        BTreeMap::from([
+            ("group running".to_owned(), 1),
+            ("job cancelled".to_owned(), 1)
+        ])
+    );
+    assert_eq!(
+        resumed,
+        BTreeMap::from([
+            ("group failed".to_owned(), 1),
+            ("job cancelled".to_owned(), 1)
+        ])
+    );
 }
 
 #[test]
