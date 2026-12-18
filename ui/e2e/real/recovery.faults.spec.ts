@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { PostgresCluster } from './cluster';
 import { RealServer } from './server';
 
 // Acknowledging entry from Python distinguishes a kill inside the loader from a lost launch.
@@ -32,6 +33,17 @@ async function finished(server: RealServer, id: string, expected: string): Promi
 		UNION ALL SELECT run_id FROM sqb_concurrency_slots`).trim()).toBe('');
 }
 
+function checkPayments(server: RealServer): void {
+	server.warehouse(`SELECT IF(count(*) = 20 AND count(DISTINCT order_id) = 20 AND count(*) FILTER (
+		WHERE order_id BETWEEN 1 AND 20 AND payment_id = order_id AND amount_minor = 1000 + order_id
+	) = 20, 1, error('missing, duplicate or incorrect payment')) FROM shop.raw_payments`);
+}
+
+function stageExistingRows(server: RealServer): void {
+	// Stage the rows left by the retry. A fresh automatic source load would overwrite them.
+	server.edit('orchestration/jobs/stage_job.toml', 'select = "sql/models orders_ready"', 'select = "sql/models orders_ready"\n\n[settings]\nload_sources = false');
+}
+
 async function failedLoad(server: RealServer): Promise<string> {
 	server.edit('python/nodes/raw_payments/loader.py', '    if BROKEN:\n        raise ConnectionError("payment API answered 503 Service Unavailable")', paymentGate);
 	await server.up();
@@ -48,6 +60,44 @@ function retryLoad(server: RealServer, group: string, id: string) {
 		run_id: id, job_group_run_id: group, job_key: 'load_job', scope: 'unfinished_nodes', reason: 'Retry payments'
 	});
 }
+
+test('promoting a PostgreSQL replica during a member retry preserves its group and payment rows', async () => {
+	test.setTimeout(300_000);
+	const cluster = new PostgresCluster();
+	let server: RealServer | undefined;
+	try {
+		await cluster.start();
+		await cluster.startReplica();
+		server = new RealServer({ postgres: cluster.url, env: { SQLBUILD_WRITER_CUTOFF: '1' } });
+		stageExistingRows(server);
+		const group = await failedLoad(server);
+		const retry = randomUUID();
+		expect((await retryLoad(server, group, retry)).status).toBe(200);
+		server.release();
+		const gate = server.gate;
+		await server.until('the retry to enter Python', async () => existsSync(`${gate}.entered`));
+		const timeline = 'SELECT left(pg_walfile_name(pg_current_wal_lsn()), 8)';
+		expect(server.query(timeline).trim()).toBe('00000001');
+		await cluster.waitForReplay();
+		cluster.failOver();
+		expect(server.query(timeline).trim()).toBe('00000002');
+		writeFileSync(`${gate}.payments`, 'released');
+		await finished(server, group, 'success');
+		expect(await server.status(retry)).toBe('success');
+		expect(readFileSync(`${gate}.entered`, 'utf8')).toBe('retry\n');
+		checkOrders(server);
+		checkPayments(server);
+		server.warehouse(`SELECT IF(count(*) = 20 AND count(DISTINCT order_id) = 20 AND count(*) FILTER (WHERE payment_id = order_id) = 20,
+			1, error('incorrect joined payments')) FROM shop.order_payments`);
+		expect(server.lease()).not.toBeNull();
+	} finally {
+		try {
+			await server?.down();
+		} finally {
+			await cluster.destroy();
+		}
+	}
+});
 
 test('a Python loader killed inside a member retry fails the group and leaves the next group free to build', async () => {
 	test.setTimeout(300_000);
@@ -71,9 +121,7 @@ test('a Python loader killed inside a member retry fails the group and leaves th
 		writeFileSync(`${server.gate}.payments`, 'released');
 		await finished(server, server.startGroupRun('nightly_job_group'), 'success');
 		checkOrders(server);
-		server.warehouse(`SELECT IF(count(*) = 20 AND count(DISTINCT order_id) = 20 AND count(*) FILTER (
-			WHERE order_id BETWEEN 1 AND 20 AND payment_id = order_id AND amount_minor = 1000 + order_id
-		) = 20, 1, error('missing, duplicate or incorrect payment')) FROM shop.raw_payments`);
+		checkPayments(server);
 		expect(server.lease()).toEqual(lease);
 	} finally {
 		await server.down();
@@ -84,8 +132,7 @@ test('concurrent retries admit one payment load and unblock all its downstream m
 	test.setTimeout(300_000);
 	const server = new RealServer({ env: { SQLBUILD_WRITER_CUTOFF: '1' } });
 	try {
-		// Stage the rows left by the retry. A fresh automatic source load would overwrite them.
-		server.edit('orchestration/jobs/stage_job.toml', 'select = "sql/models orders_ready"', 'select = "sql/models orders_ready"\n\n[settings]\nload_sources = false');
+		stageExistingRows(server);
 		for (let i = 0; i < 64; i++) {
 			server.write(`sql/models/staging/payment_${i}.sql`, `MODEL (\n description "Payment ${i}",\n columns (payment_id (type BIGINT),),\n);\n\nSELECT payment_id FROM __source("raw_payments")\n`);
 		}
