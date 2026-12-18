@@ -7,7 +7,6 @@ use crate::api::_helpers::resources::application::{application_router, developme
 use crate::api::constants::{CHANGE_PROBE_DEADLINE, CHANGE_PROBE_INTERVAL};
 use crate::api::models::{ApiAuthentication, GroupRole, ServerFacts};
 use crate::authorization::main::roles::publish_group_roles::publish_group_roles;
-use crate::changes::main::subscribe_changes::subscribe_changes;
 use crate::changes::models::ChangeMessage;
 use crate::health::main::drain_server_requests::drain_server_requests;
 use crate::health::main::probe_control_database::probe_control_database;
@@ -18,6 +17,7 @@ use crate::runs::types::RunHandoff;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::relay_changes::relay_changes;
+use dagnet_store::store::main::subscribe_changes::subscribe_changes;
 use dagnet_store::store::models::ControlStore;
 
 pub async fn serve_api(
@@ -42,7 +42,7 @@ pub async fn serve_api(
     let health = facts.health.clone();
     let (recorded, (recording, stop_recording)) =
         prepare_store(&store, &group_roles, &health).await?;
-    let (sender, listener_changes) = subscribe_changes(&store).await?;
+    let (sender, listener_changes) = subscribe_changes::<ChangeMessage>(&store).await?;
     let (stop, stopped) = tokio::sync::watch::channel(false);
     let (node_states, refresh_node_states) = start_node_states(&store, &sender);
     let (application, liveness) = application_router(

@@ -218,7 +218,7 @@ pub(crate) async fn reset_proxy(store: &ControlStore) -> ResetProxy {
         panic!("database proxy exhausted bounded connection events");
     });
     let store = ControlStore::Postgres(dagnet_store::store::models::PostgresStore {
-        host: crate::changes::constants::SQLBUILD_STORE_HOST,
+        host: crate::control_store::constants::SQLBUILD_STORE_HOST,
         pool: sqlx_postgres::PgPoolOptions::new()
             .max_connections(10)
             .connect_with(

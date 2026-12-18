@@ -1,6 +1,6 @@
 //! The change relay keeps relaying through a LISTEN session that went silent and through notifications this server can't read.
 
-use crate::changes::constants::SQLBUILD_STORE_HOST;
+use crate::control_store::constants::SQLBUILD_STORE_HOST;
 use std::time::Duration;
 
 use futures_util::StreamExt;
@@ -12,8 +12,8 @@ use crate::changes::models::ChangeMessage;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
-use dagnet_store::store::main::listen_changes::listen_changes;
 use dagnet_store::store::main::relay_changes::relay_changes;
+use dagnet_store::store::testing::listen_changes;
 
 #[test]
 fn given_a_silent_listen_session_or_an_unreadable_notification_when_relaying_then_later_changes_still_reach_observers()

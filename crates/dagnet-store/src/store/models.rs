@@ -765,3 +765,18 @@ impl Parameter {
             .join(",")
     }
 }
+
+/// The messages a committed SQLite transaction sends on its file's channel.
+#[derive(Debug)]
+pub(crate) struct SqliteDelivery<M> {
+    pub(crate) sender: tokio::sync::broadcast::Sender<M>,
+    pub(crate) messages: Vec<M>,
+}
+
+impl<M: std::fmt::Debug + Send> crate::store::types::AfterCommit for SqliteDelivery<M> {
+    fn deliver(self: Box<Self>) {
+        for message in self.messages {
+            let _ = self.sender.send(message);
+        }
+    }
+}

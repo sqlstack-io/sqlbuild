@@ -1,5 +1,7 @@
+pub(crate) mod change_channels;
 pub(crate) mod change_relay;
 pub(crate) mod database;
+pub(crate) mod listen_changes;
 pub(crate) mod long_transaction;
 pub(crate) mod open_sqlite;
 pub(crate) mod postgres_pool;

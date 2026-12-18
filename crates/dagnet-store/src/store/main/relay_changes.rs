@@ -7,9 +7,9 @@ use tokio::sync::broadcast;
 
 use crate::causes::main::control_outage::control_outage;
 use crate::store::_helpers::change_relay::watch_listener;
+use crate::store::_helpers::listen_changes::listen_changes;
 use crate::store::constants::CHANGE_RELISTEN_LONGEST;
 use crate::store::errors::ControlError;
-use crate::store::main::listen_changes::listen_changes;
 use crate::store::models::ControlStore;
 
 /// Relays committed changes from PostgreSQL LISTEN to subscribers as the host's messages `M`, and never ends the server: a session that misses its own probe within `probe`'s deadline, an unreadable notification and a failed session each lead to a resync, and a failed session is replaced after a backoff.

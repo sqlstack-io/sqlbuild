@@ -3,7 +3,7 @@
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
-use crate::changes::constants::SQLBUILD_STORE_HOST;
+use crate::control_store::constants::SQLBUILD_STORE_HOST;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::control_store::tests::writer_queue::test_types::{

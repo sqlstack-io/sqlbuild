@@ -1,12 +1,12 @@
 //! Closing a test store removes its PostgreSQL database while other sessions are still connected.
 
-use crate::changes::constants::SQLBUILD_STORE_HOST;
+use crate::control_store::constants::SQLBUILD_STORE_HOST;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::control_store::tests::teardown::helpers::databases_named;
 use crate::control_store::tests::teardown::test_types::TeardownTestCase;
-use dagnet_store::store::main::listen_changes::listen_changes;
 use dagnet_store::store::models::ControlStore;
+use dagnet_store::store::testing::listen_changes;
 
 #[test]
 fn given_a_session_still_connected_when_the_test_store_closes_then_its_database_is_removed() {

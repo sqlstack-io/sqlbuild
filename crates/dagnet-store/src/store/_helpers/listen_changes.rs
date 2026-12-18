@@ -4,7 +4,7 @@ use crate::store::_helpers::database::prefixed;
 use crate::store::errors::ControlError;
 
 /// A listener on the schema's change channel and on its probe channel, where the change relay notifies itself to check that the session still receives.
-pub async fn listen_changes(
+pub(crate) async fn listen_changes(
     (pool, prefix): (&sqlx_postgres::PgPool, &str),
 ) -> Result<sqlx_postgres::PgListener, ControlError> {
     let (changes, probes): (String, String) = sqlx_core::query_as::query_as(&prefixed(
