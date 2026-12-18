@@ -446,8 +446,9 @@ def left_out_hub_chain() -> tuple[dict[str, tuple[str, ...]], frozenset[str]]:
 
 def drain_selected_build(
     graph: tuple[dict[str, tuple[str, ...]], frozenset[str]],
-) -> tuple[int, int]:
-    """How many selected nodes are ready at the start, and how many run when each ends at once."""
+    ended: frozenset[str] = frozenset(),
+) -> tuple[int, tuple[str, ...]]:
+    """How many nodes are ready at the start, and the order they run when each ends at once."""
 
     names, selected = graph
     upstream: dict[CompiledObjectKey, tuple[CompiledObjectKey, ...]] = {
@@ -460,15 +461,16 @@ def drain_selected_build(
         execution_order=tuple(map(model_key, filter(selected.__contains__, names))),
     )
     scheduler._selected_execution_keys = frozenset(scheduler._plan.execution_order)
-    scheduler._completed_keys = set()
+    scheduler._completed_keys = set(map(model_key, ended))
     scheduler._in_degree = {}
     scheduler._ready = deque()
     scheduler._release_claims = lambda _keys: None
     scheduler._compute_in_degrees()
     scheduler._seed_ready_queue()
     ready_at_start: int = len(scheduler._ready)
-    dispatched: int = 0
+    dispatched: list[str] = []
     while scheduler._ready:
-        scheduler._mark_complete(scheduler._ready.popleft())
-        dispatched += 1
-    return ready_at_start, dispatched
+        key: CompiledObjectKey = scheduler._ready.popleft()
+        dispatched.append(key.name)
+        scheduler._mark_complete(key)
+    return ready_at_start, tuple(dispatched)

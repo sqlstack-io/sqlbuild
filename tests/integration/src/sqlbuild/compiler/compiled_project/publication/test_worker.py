@@ -4657,15 +4657,18 @@ def test_given_a_selected_model_read_through_an_unselected_view_when_a_worker_bu
         )
         assert run["status"] == test_case.expected_status, worker.log.read_text()
         with sqlite3.connect(worker.control_store) as control:
+            # Each node's first start and last end across the members that build it; the
+            # group's own summary rows never start.
             times: dict[str, tuple[str, str]] = {
                 key: (started, ended)
                 for key, started, ended in control.execute(
-                    "SELECT n.node_key, n.started_at, n.ended_at FROM sqb_run_nodes n "
-                    "JOIN sqb_runs r ON r.run_id=n.run_id WHERE r.root_run_id=? AND n.kind='node'",
+                    "SELECT n.node_key, min(n.started_at), max(n.ended_at) FROM sqb_run_nodes n "
+                    "JOIN sqb_runs r ON r.run_id=n.run_id WHERE r.root_run_id=? AND n.kind='node' "
+                    "AND n.started_at IS NOT NULL GROUP BY n.node_key",
                     (run["run_id"],),
                 )
             }
-    assert set(times) == {"model:orders", "model:order_totals"}, times
+    assert {"model:orders", "model:order_totals"} <= set(times), times
     assert times["model:orders"][1] <= times["model:order_totals"][0], times
     assert (
         duckdb_rows(worker.project / "warehouse.duckdb", test_case.warehouse_query)

@@ -480,7 +480,7 @@ class BuildScheduler:
         )
         key: CompiledObjectKey
         for key in (*self._selected_execution_keys, *self._pass_through):
-            if key in self._completed_keys:
+            if key in self._completed_keys and key not in self._pass_through:
                 continue
             self._in_degree[key] = sum(
                 dep in self._pass_through
@@ -1877,8 +1877,9 @@ class BuildScheduler:
         while passed:
             after: CompiledObjectKey = passed.pop()
             for neighbor in self._end_audits.after(key=after, deps=self._plan.downstream_deps):
-                if neighbor in self._completed_keys or not (
-                    neighbor in self._selected_execution_keys or neighbor in self._pass_through
+                if neighbor not in self._pass_through and (
+                    neighbor in self._completed_keys
+                    or neighbor not in self._selected_execution_keys
                 ):
                     continue
                 self._in_degree[neighbor] = self._in_degree.get(neighbor, 1) - 1

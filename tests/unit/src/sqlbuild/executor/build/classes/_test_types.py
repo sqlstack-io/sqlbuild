@@ -167,3 +167,13 @@ class LeftOutLayerScaleTestCase:
     expected_ready_at_start: int
     expected_dispatched: int
     expected_max_seconds: float
+
+
+@dataclass(frozen=True)
+class EndedBeforeBuildTestCase:
+    """A build whose left-out middle model or selected ancestor ended before it started."""
+
+    description: str
+    ended: frozenset[str]
+    expected_ready_at_start: int
+    expected_order: tuple[str, ...]
