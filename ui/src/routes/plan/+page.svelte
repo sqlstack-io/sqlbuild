@@ -48,6 +48,7 @@
 	import PlanTimings from '$lib/run/plan-timings.svelte';
 	import { memberFailure as memberFailureOf, memberFailureReason, memberRelations, memberTimeNote, memberTitle, memberWillRun, plannedWaits, planStages, stageTotals } from '$lib/run/group-plan';
 	import MemberGraph from '$lib/lineage/member-graph.svelte';
+	import MemberLineage from '$lib/components/lineage/member-lineage.svelte';
 	import Loading from '$lib/components/loading.svelte';
 	import { waitLinks, type MemberInfo } from '$lib/lineage/member-graph';
 	import { seconds } from '$lib/run/plan-timings';
@@ -1152,6 +1153,11 @@
 							</section>
 						{/each}
 					</div>
+					{#if memberShown && groupWaits?.some((g) => g.jobKey === memberShown.job)}
+						<section class="member-lineage sb-scroll" data-testid="plan-member-lineage" aria-label="What {memberShown.job} waits for and feeds">
+							<MemberLineage jobKey={memberShown.job} members={groupWaits} links={waitLinks(groupWaits, memberJobs.data ?? new Map(), catalog.data ?? [])} />
+						</section>
+					{/if}
 					{#if !members.length}
 						<p class="faint graph-note">No job in the group selects a node.</p>
 					{:else if !memberShown}
@@ -1677,6 +1683,15 @@
 	}
 	.member.failed .count {
 		color: var(--sb-error);
+	}
+	/* A member feeding many others keeps its plan in view: the lists scroll inside. */
+	.member-lineage {
+		max-height: 220px;
+		overflow-y: auto;
+		margin: 4px 0 12px;
+		padding: 10px 12px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
 	}
 	.member-error {
 		padding: 10px 12px;

@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::declarations::main::frozen_definitions::frozen_definitions;
+use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::runs::_helpers::lifecycle::unreadable::unreadable_run_id;
 use crate::runs::constants::SUPERSEDED_CHILD;
 use crate::runs::models::{

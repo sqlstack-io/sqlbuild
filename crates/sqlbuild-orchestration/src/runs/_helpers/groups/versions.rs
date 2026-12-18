@@ -8,7 +8,7 @@ use sqlbuild_core::event_export::constants::{
 };
 use uuid::Uuid;
 
-use crate::declarations::main::frozen_definitions::frozen_definitions;
+use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::declarations::models::{Definitions, JobGroupDefinition};
 use crate::platform::models::PlatformEvent;
 use crate::runs::_helpers::lifecycle::events::append_run_event;

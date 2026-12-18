@@ -16,7 +16,9 @@ use crate::api::tests::test_types::ChangesTestCase;
 use crate::credentials::main::tokens::{issue_token::issue_token, revoke_token::revoke_token};
 use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::credentials::tests::location_helpers::create_location;
-use crate::declarations::main::{change_trigger::change_trigger, list_triggers::list_triggers};
+use crate::declarations::main::{
+    triggers::change_trigger::change_trigger, triggers::list_triggers::list_triggers,
+};
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::JobRunRequest;

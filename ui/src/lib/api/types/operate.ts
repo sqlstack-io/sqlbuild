@@ -1411,6 +1411,8 @@ export type JobGroupMember = {
 	notBefore?: { time: string; timezone: string } | null;
 	/** Members upstream of it by lineage that it doesn't wait for (`wait_for = { exclude }`); `reasons` names their links too. */
 	notWaitedFor?: string[];
+	/** What it does when a member it waits for fails (`[dependencies] on_failure`); absent or null for `partial`, which builds what it still can. */
+	onFailure?: 'partial' | 'skip' | 'run' | null;
 };
 
 export type JobDetail = Job & {

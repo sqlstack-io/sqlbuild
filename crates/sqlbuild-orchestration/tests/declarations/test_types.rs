@@ -48,3 +48,17 @@ pub(crate) struct StartByDeadlineTestCase {
     pub(crate) started_for: &'static str,
     pub(crate) expected_deadline: &'static str,
 }
+
+pub(crate) struct GroupLineageTestCase {
+    pub(crate) description: &'static str,
+    /// Each node and the nodes it reads.
+    pub(crate) lineage: Vec<(&'static str, Vec<&'static str>)>,
+    /// Each member job of `nightly` and the nodes it selects.
+    pub(crate) jobs: Vec<(&'static str, Vec<&'static str>)>,
+    /// Each member's `wait_for = { exclude }`.
+    pub(crate) exclusions: Vec<(&'static str, Vec<&'static str>)>,
+    pub(crate) group: &'static str,
+    pub(crate) member: Option<&'static str>,
+    /// The text `sqb lineage` prints, or its error.
+    pub(crate) expected_output: Result<&'static str, &'static str>,
+}

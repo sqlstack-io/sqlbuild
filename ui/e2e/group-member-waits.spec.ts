@@ -114,3 +114,49 @@ test("the group's graph draws an upstream a member doesn't wait for as a dotted 
 	await expect(page.getByTestId('member-not-waited')).toHaveCount(0);
 	if (shots) await page.screenshot({ path: `${shots}/job-member-not-before-1440.png` });
 });
+
+test("a member's panel lists what it waits for, through which nodes and with each job's status in the run, then what it feeds and its settings", async ({ page }) => {
+	const job = (key: string, extra: Record<string, unknown> = {}) => ({ key, kind: 'job' as const, concurrency: null, limit: 4, ...extra });
+	const fake = new FakeControl({
+		shop: {
+			jobs: [
+				job('load_orders'),
+				job('staging_job', { waitsFor: ['load_orders'], waitReasons: [['load_orders', 'model:raw_orders', 'model:stg_orders']] }),
+				job('marts_job', { waitsFor: ['staging_job'], waitReasons: [['staging_job', 'model:stg_orders', 'model:orders']], notWaitedFor: ['monitoring_job'], onFailure: 'skip' }),
+				job('monitoring_job'),
+				{ key: 'nightly', kind: 'job_group' as const, concurrency: null, limit: 4 }
+			]
+		}
+	});
+	fake.clock = () => Date.parse(NOW);
+	const run = fake.startGroupRun('nightly', 2);
+	fake.advance(run.members[0]);
+	await page.clock.setFixedTime(NOW);
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	await page.getByRole('button', { name: 'staging_job', exact: true }).click({ timeout: 20_000 });
+	const waits = page.getByTestId('member-waits-for');
+	await expect(waits.locator('[data-job="load_orders"]')).toHaveText(/^load_orders\s+running\s+stg_orders reads raw_orders\s*$/);
+	await expect(page.getByTestId('member-feeds').locator('[data-job="marts_job"]')).toContainText('orders reads stg_orders');
+	await expect(page.getByTestId('job-member-settings')).toHaveText(/^on_failure\s*partial/);
+	if (shots) await page.screenshot({ path: `${shots}/run-member-lineage-1440.png` });
+
+	await page.getByRole('button', { name: 'marts_job', exact: true }).click();
+	await expect(page.getByTestId('member-indirect-waits')).toHaveText(/load_orders\s+through staging_job\s+running/);
+	await expect(page.getByTestId('member-not-waited-for')).toContainText('monitoring_job');
+	await expect(page.getByTestId('job-member-settings')).toContainText(/on_failure\s*skip/);
+	await expect(page.getByTestId('job-member-settings')).toContainText(/wait_for\s*exclude monitoring_job/);
+	if (shots) await page.screenshot({ path: `${shots}/run-member-lineage-marts-1440.png` });
+});
+
+test("a group plan lists the picked member's waits and what it feeds above its plan", async ({ page }) => {
+	await page.goto(`/plan?mock&deepgroup&cmd=${encodeURIComponent('sqb build --select job_group:deep_nightly_job_group')}`);
+	const card = page.getByTestId('plan-member').nth(1);
+	await expect(card).toBeVisible({ timeout: 30_000 });
+	await card.click();
+	const lineage = page.getByTestId('plan-member-lineage');
+	await expect(lineage).toBeVisible();
+	await expect(lineage.getByTestId('member-waits-for').or(lineage.getByTestId('member-feeds')).first()).toBeVisible();
+	await lineage.scrollIntoViewIfNeeded();
+	if (shots) await page.screenshot({ path: `${shots}/plan-member-lineage-1440.png` });
+});

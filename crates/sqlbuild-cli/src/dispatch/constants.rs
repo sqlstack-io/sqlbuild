@@ -314,7 +314,7 @@ pub(crate) const SEED_ROUTE: Route = routed(
     REQUEST_KEYWORD_SHAPE,
 );
 
-const LINEAGE_FIELDS: [Field; 11] = [
+const LINEAGE_FIELDS: [Field; 12] = [
     PROJECT_DIR,
     NO_SQL_VALIDATION,
     field("targets", Source::TupleOf("lineage_targets")),
@@ -328,6 +328,7 @@ const LINEAGE_FIELDS: [Field; 11] = [
         Source::Member(class("ColumnLineageMode"), "lineage_mode"),
     ),
     attr("include_uses", "lineage_include_uses"),
+    attr("within", "lineage_within"),
     CLI_VARS,
 ];
 const LINEAGE_ARGUMENTS: [Field; 1] = [request(class("LineageCommandRequest"), &LINEAGE_FIELDS)];

@@ -22,7 +22,7 @@ use crate::credentials::models::{
     AuditContext, PasswordAuthority, PasswordLogin, RoleAssignmentRequest,
 };
 use crate::credentials::tests::location_helpers::create_location;
-use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::models::LocationWork;
 use crate::runs::tests::helpers::{request as run_request, request_run};

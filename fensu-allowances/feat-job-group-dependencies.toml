@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 102
+reason = "sqb lineage job_group: compiles the project offline and lists what each member waits for and feeds."

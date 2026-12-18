@@ -3102,6 +3102,11 @@ export interface components {
             /** @enum {string} */
             status: "unavailable";
         };
+        /**
+         * @description What a group member does when a job it depends on failed.
+         * @enum {string}
+         */
+        DependencyFailure: "partial" | "skip" | "run";
         /** @description The node one item of a discovered set became under one `for_each` asset. */
         DiscoveredNodeReadback: {
             /** @description The item's arguments; one that is not a string reads as its JSON text. */
@@ -3487,6 +3492,7 @@ export interface components {
             not_before?: null | components["schemas"]["StartBy"];
             /** @description Members upstream of it by lineage that it does not wait for, by `wait_for = { exclude }`; `reasons` names their links too. */
             not_waited_for: string[];
+            on_failure?: null | components["schemas"]["DependencyFailure"];
             /** @description Node by node, why it waits for each of `waits_for`; a wait with none follows lineage through another member. */
             reasons: components["schemas"]["WaitReason"][];
             start_by?: null | components["schemas"]["StartBy"];

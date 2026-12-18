@@ -15,6 +15,7 @@ import {
 	memberFolderBoxId,
 	memberFolderCardId,
 	memberGraph,
+	memberLineage,
 	memberLinks,
 	memberNodeId,
 	notWaitedLinks,
@@ -142,6 +143,31 @@ describe('member links', () => {
 
 	it('caps the reasons listed for a wait, counting the rest', () => {
 		expect(waitReasons('orders', members, links, 2)).toEqual([{ upstream: 'customers', reasons: links.get(pairKey('customers', 'orders'))!.slice(0, 2), more: 1 }]);
+	});
+
+	it('lists what a member waits for, reaches through its waits, and feeds, as sqb lineage job_group: does', () => {
+		const shipments = memberLineage('shipments', members, links);
+		expect(shipments.waitsFor).toEqual([
+			{ job: 'inventory', reasons: [], more: 0 },
+			{ job: 'orders', reasons: [{ from: 'model:order_lines', to: 'model:shipments' }], more: 0 }
+		]);
+		expect(shipments.indirectlyWaitsFor).toEqual([{ job: 'customers', through: 'orders' }]);
+		expect(shipments.feeds).toEqual([]);
+		// customers feeds orders only: shipments reaches it through orders, so it isn't fed directly.
+		const customers = memberLineage('customers', members, links, 1);
+		expect(customers.waitsFor).toEqual([]);
+		expect(customers.feeds).toEqual([{ job: 'orders', reasons: links.get(pairKey('customers', 'orders'))!.slice(0, 1), more: 2 }]);
+	});
+
+	it("lists an upstream a member reads without waiting for apart from its waits, with the links it reads through", () => {
+		const excluded = [
+			member('monitoring', 0),
+			{ ...member('ratings', 0), notWaitedFor: ['monitoring'], reasons: [{ upstreamJob: 'monitoring', fromNode: 'model:checks', toNode: 'model:ratings' }] }
+		];
+		const lineage = memberLineage('ratings', excluded, new Map());
+		expect(lineage.waitsFor).toEqual([]);
+		expect(lineage.notWaitedFor).toEqual([{ job: 'monitoring', reasons: [{ from: 'model:checks', to: 'model:ratings' }], more: 0 }]);
+		expect(memberLineage('monitoring', excluded, new Map()).feeds).toEqual([]);
 	});
 });
 

@@ -11,8 +11,8 @@ use crate::credentials::models::{BuiltinRole, DefaultRole, RoleAssignmentRequest
 use crate::credentials::tests::role_helpers::{
     SUPPORT_ROLE, assign, credentials, orders_grant, role_fixture,
 };
-use crate::declarations::main::list_person_jobs::list_person_jobs;
-use crate::declarations::main::read_person_job::read_person_job;
+use crate::declarations::main::jobs::list_person_jobs::list_person_jobs;
+use crate::declarations::main::jobs::read_person_job::read_person_job;
 use crate::declarations::models::ServerPoolCaps;
 use crate::runs::_helpers::requests::job::frozen_group_children;
 use crate::runs::main::{

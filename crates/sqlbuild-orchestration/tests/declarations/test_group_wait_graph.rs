@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use crate::declarations::constants::SHARED_READ_HINT;
-use crate::declarations::main::group_wait_graph::group_wait_graph;
+use crate::declarations::main::groups::group_wait_graph::group_wait_graph;
 use crate::declarations::tests::helpers::{chained_group, map};
 use crate::declarations::tests::test_types::{GroupWaitGraphTestCase, LargeGroupTestCase};
 
