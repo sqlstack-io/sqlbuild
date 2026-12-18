@@ -29,8 +29,11 @@ def run_load(
     base_connection: Any,
     database: str | None,
     on_rows: Callable[[int], None] | None = None,
+    on_table: Callable[[str, int | None, str | None, list[str]], None] | None = None,
 ) -> tuple[LoadedTable, ...]:
-    """Each table `entry` loads, `on_rows` hearing the committed total after each commit."""
+    """Each table `entry` loads, `on_rows` hearing the committed total after each commit and
+    `on_table` each table's name, rows, error and the required source tables it is, as it
+    finishes."""
     report: dict[str, Any] = json.loads(
         run_sqlload_project(
             project=project.text,
@@ -47,7 +50,7 @@ def run_load(
                 required_tables(entry=entry, source_map=source_map),
                 entry.is_reload,
             ),
-            callbacks=(on_rows, None),
+            callbacks=(on_rows, on_table),
         )
     )
     if report["missing"]:

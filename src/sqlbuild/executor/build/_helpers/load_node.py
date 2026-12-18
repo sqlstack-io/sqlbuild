@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from itertools import chain
 from typing import Any
@@ -10,6 +11,7 @@ from typing import Any
 from sqlbuild._native import (
     BuildVerdicts,
     CompiledObjectKey,
+    CompiledResourceType,
     CostContext,
     LoadPlanEntry,
     PlanOutput,
@@ -42,8 +44,10 @@ def execute_build_load_node(
     connection: Any,
     runtime: BuildRuntimeParams,
     callbacks: BuildCallbacks,
+    on_table: Callable[[str, int | None, str | None, list[str]], None] | None = None,
 ) -> LoadExecutionResult:
-    """Run `entry`'s load as one load result; the node boundary fails it when it raises."""
+    """Run `entry`'s load as one load result, `on_table` hearing each table as it finishes; the
+    node boundary fails it when it raises."""
 
     if callbacks.on_progress is not None:
         callbacks.on_progress(f"load: {entry.name}")
@@ -73,6 +77,7 @@ def execute_build_load_node(
         on_rows=rows_reporter(
             on_rows_written=callbacks.on_rows_written, label=f"load:{entry.name}"
         ),
+        on_table=on_table,
     )
     failures: list[str] = [f"{table.table}: {table.error}" for table in tables if table.error]
     fields: dict[str, Any] = {
@@ -94,6 +99,20 @@ def execute_build_load_node(
             **fields,
         )
     return LoadExecutionResult(status=ExecutionStatus.SUCCESS, **fields)
+
+
+def table_sources(
+    *, load: str, source_map: Mapping[str, SourceEntry]
+) -> dict[str, tuple[CompiledObjectKey, ...]]:
+    """The sources `load` fills, by the table each reads as the load requires it."""
+
+    sources: dict[str, list[CompiledObjectKey]] = {}
+    for name, source in source_map.items():
+        if source.load == load:
+            sources.setdefault(source.table or name, []).append(
+                CompiledObjectKey(resource_type=CompiledResourceType.SOURCE, name=name)
+            )
+    return {table: tuple(keys) for table, keys in sources.items()}
 
 
 def record_build_load_result(

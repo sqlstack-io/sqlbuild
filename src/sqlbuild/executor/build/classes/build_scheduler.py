@@ -59,6 +59,7 @@ from sqlbuild.executor.build._helpers.load_node import (
     execute_build_load_node,
     own_failure_or_recorded,
     record_build_load_result,
+    table_sources,
     verdict_load_skip,
 )
 from sqlbuild.executor.build._helpers.model_timeouts import (
@@ -105,6 +106,7 @@ from sqlbuild.executor.build.models import (
     BuildIndexes,
     BuildInitialState,
     BuildRuntimeParams,
+    FinishedTable,
     FunctionExecutionResult,
     NodeCompletion,
     SchedulerState,
@@ -518,6 +520,7 @@ class BuildScheduler:
                     result: ScheduledResult = self._execute_node(key=key, connection=connection)
                 connection = self._connection_recovery.usable(connection)
                 with self._scheduler_step(step=f"recording {_node_label(key)}'s result"):
+                    self._settle_finished_tables()
                     self._handle_completion(key=key, result=result)
         finally:
             self._connection_pool.put(connection)
@@ -580,6 +583,10 @@ class BuildScheduler:
                     )
                 )
             except queue.Empty:
+                continue
+            if completion.table is not None:
+                with self._scheduler_step(step=f"recording {_node_label(completion.key)}'s table"):
+                    self._finish_table(key=completion.key, table=completion.table)
                 continue
             self._finish_in_flight(completion.key)
             if completion.error is not None:
@@ -1296,6 +1303,7 @@ class BuildScheduler:
                 connection=connection,
                 runtime=self._runtime,
                 callbacks=self._callbacks,
+                on_table=self._table_reporter(key),
             )
         if key.resource_type in {CompiledResourceType.UDF, CompiledResourceType.TABLE_FN}:
             return self._execute_function_node(key=key, connection=connection)
@@ -1841,6 +1849,51 @@ class BuildScheduler:
         )
         self._seed_audit_results[key] = results
         return results
+
+    def _table_reporter(
+        self, load: CompiledObjectKey
+    ) -> Callable[[str, int | None, str | None, list[str]], None]:
+        """Queue each table `load` finishes for the sources reading it, from SQLLoad's thread."""
+
+        sources: dict[str, tuple[CompiledObjectKey, ...]] = table_sources(
+            load=load.name, source_map=self._plan.source_map
+        )
+
+        def finished(_table: str, _rows: int | None, error: str | None, read: list[str]) -> None:
+            for source in (key for table in read for key in sources.get(table, ())):
+                self._completion_queue.put(
+                    NodeCompletion(key=source, table=FinishedTable(error=error))
+                )
+
+        return finished
+
+    def _settle_finished_tables(self) -> None:
+        """Settle the tables a load finished in a serial build, before its own result holds any."""
+
+        while True:
+            try:
+                completion: NodeCompletion = self._completion_queue.get_nowait()
+            except queue.Empty:
+                return
+            if completion.table is not None:
+                self._finish_table(key=completion.key, table=completion.table)
+
+    def _finish_table(self, *, key: CompiledObjectKey, table: FinishedTable) -> None:
+        """End the source `key` as its table did while its load still runs, so its readers start
+        or are held back now, and a later failure of the load leaves them as they are."""
+
+        if key not in self._selected_execution_keys or key in self._completed_keys:
+            return
+        outcome: NodeOutcome = NodeOutcome.SUCCEEDED if table.error is None else NodeOutcome.FAILED
+        newly_held: tuple[CompiledObjectKey, ...] = self._verdicts.record(key, outcome)
+        if outcome == NodeOutcome.FAILED:
+            self._mark_unbuilt(key=key)
+            if self._fail_fast:
+                self._stop = True
+                self._failure_stopped = True
+        self._mark_complete(key)
+        if newly_held:
+            self._release_claims(newly_held)
 
     def _mark_complete(self, key: CompiledObjectKey) -> None:
         """Mark a key complete and enqueue any downstream that become ready."""

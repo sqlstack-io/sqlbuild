@@ -4158,7 +4158,8 @@ def run_sqlload_project(
     sessions: dict[str, dict[str, object]],
     plan: tuple[list[str], list[str], bool],
     callbacks: tuple[
-        Callable[[int], None] | None, Callable[[str, int | None, str | None], None] | None
+        Callable[[int], None] | None,
+        Callable[[str, int | None, str | None, list[str]], None] | None,
     ] = (None, None),
 ) -> str: ...
 def loader_projects(
