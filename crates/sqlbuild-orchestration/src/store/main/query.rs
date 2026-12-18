@@ -21,6 +21,10 @@ pub(crate) async fn query(
     #[cfg(test)]
     let mut steps: u64 = 0;
     let started: std::time::Instant = std::time::Instant::now();
+    if let Some(writer) = transaction.writer() {
+        writer.statements.fetch_add(1, Ordering::Relaxed);
+        writer.check_budget()?;
+    }
     let connection = transaction
         .connection
         .take()

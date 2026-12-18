@@ -667,20 +667,144 @@ fn seeded_member_group_snapshot(location: Uuid, members: usize) -> SnapshotInput
 /// The group of many members' job key.
 const MEMBER_GROUP: &str = "member_job_group";
 
-/// The statements of one scheduler writer turn over the group, then the scheduler's next pass.
-async fn one_turn_then_a_pass(store: &ControlStore, started: &Started) -> usize {
+/// The statements of one scheduler writer turn over the group and the rows they returned, then the scheduler's next pass.
+async fn one_turn_then_a_pass(store: &ControlStore, started: &Started) -> (usize, usize) {
     renew(store, started).await;
-    let ((), cost) = measured(async {
-        let transaction = begin(store, TransactionMode::Write).await.expect("begin");
-        let (transaction, _) =
-            advance_group(transaction, (started.group, None), &BTreeMap::new(), None)
-                .await
-                .expect("advance the group");
-        commit(transaction).await.expect("commit");
-    })
+    let (((), rows), cost) = measured(crate::store::_helpers::statement_count::ROWS.scope(
+        Cell::new(0),
+        async {
+            let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+            let (transaction, _) = advance_group(
+                transaction,
+                (started.group, None, None),
+                &BTreeMap::new(),
+                None,
+            )
+            .await
+            .expect("advance the group");
+            commit(transaction).await.expect("commit");
+            (
+                (),
+                crate::store::_helpers::statement_count::ROWS.with(Cell::get),
+            )
+        },
+    ))
     .await;
     advance(store, started).await;
-    cost.statements
+    (cost.statements, rows)
+}
+
+/// Retry a failed seed with many skipped dependents, while another worker is still active.
+pub(crate) async fn retry_writer_cost(members: usize) -> (usize, Duration) {
+    let fixture = fresh(Backend::Postgres).await;
+    let store = &fixture.store;
+    let snapshot = |location| {
+        let mut input = seeded_member_group_snapshot(location, members);
+        for index in 0..members {
+            let node = format!("other_{index:03}");
+            input
+                .nodes
+                .insert(node.clone(), input.nodes["member_000"].clone());
+            let job = format!("other_job_{index:03}");
+            input.documents.get_mut("jobs").expect("jobs")[&job] =
+                json!({"description": "Build another product", "selection": [node]});
+            let group = &mut input.documents.get_mut("groups").expect("groups")[MEMBER_GROUP];
+            group["jobs"][job] = json!(["seed_job"]);
+            group["selection"]
+                .as_array_mut()
+                .expect("selection")
+                .push(json!(node));
+        }
+        input
+    };
+    let started = start(store, (MEMBER_GROUP, snapshot), &mut BTreeMap::new()).await;
+    let seed = claim(store, &started).await;
+    finish(store, &seed, (NodeOutcome::Failed, RunOutcome::Failed)).await;
+    advance(store, &started).await;
+    assert_eq!(
+        members_ended(store, started.group, "skipped").await,
+        members
+    );
+    let worker = claim(store, &started).await;
+    report(store, &worker, RunChange::Started).await;
+    for _ in 1..members {
+        let sibling = claim(store, &started).await;
+        report(store, &sibling, RunChange::Started).await;
+    }
+    let (context, person) = &started.person;
+    let retry = RetryMemberRequest {
+        run_id: Uuid::now_v7(),
+        job_group_run_id: started.group,
+        job_key: "seed_job".into(),
+        scope: RetryMemberScope::UnfinishedNodes,
+        reason: "Retry the seed".into(),
+    };
+    let competing = RetryMemberRequest {
+        run_id: Uuid::now_v7(),
+        ..retry.clone()
+    };
+    let blocker = begin(store, TransactionMode::Write).await.expect("writer");
+    let activity = store
+        .writer_activity()
+        .expect("activity")
+        .expect("writer gate");
+    let attempt = |request| {
+        measured(costliest_writer_turn(request_member_retry(
+            store,
+            (context, *person),
+            request,
+        )))
+    };
+    let load = async {
+        for _ in 0..1000 {
+            let 0..=1 = activity.waiting.load(std::sync::atomic::Ordering::Relaxed) else {
+                break;
+            };
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(
+            activity.waiting.load(std::sync::atomic::Ordering::Relaxed),
+            2,
+            "both retries prepared against the same failed member"
+        );
+        tokio::time::timeout(Duration::from_secs(2), async {
+            crate::runs::main::execution::heartbeat_run::heartbeat_run(
+                store,
+                (worker.request.run_id, worker.claim_id),
+                Default::default(),
+            )
+            .await
+            .expect("heartbeat");
+            renew(store, &started).await;
+        })
+        .await
+        .expect("worker and scheduler stay live while both retries wait");
+        commit(blocker).await.expect("release the writer");
+    };
+    let (first, second, ()) = tokio::join!(attempt(&retry), attempt(&competing), load);
+    let mut results = [first, second];
+    results.sort_by_key(|((result, _), _)| result.is_err());
+    let [winner, loser] = results;
+    let ((result, (statements, _)), cost) = winner;
+    assert!(result.expect("one retry succeeds"));
+    assert!(
+        loser
+            .0
+            .0
+            .expect_err("the stale retry must not publish")
+            .to_string()
+            .contains("hasn't started yet")
+    );
+    assert_eq!(
+        members_ended(store, started.group, "running").await,
+        members
+    );
+    assert_eq!(
+        members_ended(store, started.group, "queued").await,
+        members + 1
+    );
+    close_test_store(fixture).await;
+    (statements, cost.hold)
 }
 
 /// How many of the group's member runs ended `status`.
@@ -729,11 +853,12 @@ pub(crate) async fn member_turn_costs(
     )
     .await
     .expect("cancel group");
-    let statements = Box::pin(one_turn_then_a_pass(store, &started)).await;
+    let (statements, rows) = Box::pin(one_turn_then_a_pass(store, &started)).await;
     costs.insert(
         "cancel the group's members",
         MemberTurnCost {
             statements,
+            rows,
             every_member_ended: members_ended(store, started.group, "cancelled").await
                 == members + 1,
         },
@@ -745,11 +870,12 @@ pub(crate) async fn member_turn_costs(
     renew(store, &started).await;
     let seed = claim(store, &started).await;
     finish(store, &seed, (NodeOutcome::Failed, RunOutcome::Failed)).await;
-    let statements = Box::pin(one_turn_then_a_pass(store, &started)).await;
+    let (statements, rows) = Box::pin(one_turn_then_a_pass(store, &started)).await;
     costs.insert(
         "skip the members of a failed seed",
         MemberTurnCost {
             statements,
+            rows,
             every_member_ended: members_ended(store, started.group, "skipped").await == members,
         },
     );
@@ -799,4 +925,35 @@ fn distinct_text(seed: usize, bytes: usize) -> String {
     .take(bytes)
     .map(char::from)
     .collect()
+}
+
+/// On a fresh `backend` store, the statements a person's request for a run of a group of `members` member jobs issues.
+pub(crate) async fn group_request_statements(backend: Backend, members: usize) -> usize {
+    let fixture = open_test_store(backend).await.expect("required backend");
+    let store = &fixture.store;
+    migrate_store(store).await.expect("migrate");
+    let roles = role_fixture(store).await;
+    let published = publish_snapshot(store, &member_group_snapshot(roles.location_id, members))
+        .await
+        .expect("publish");
+    snapshot_nodes(store, published.snapshot_id)
+        .await
+        .expect("decode");
+    let request = JobRunRequest {
+        run_id: Uuid::now_v7(),
+        location_id: roles.location_id,
+        target: "development".into(),
+        job_key: WIDE_GROUP.into(),
+        reason: "Build every product".into(),
+        priority: 0,
+        window: None,
+        full_refresh: false,
+        select: Vec::new(),
+        exclude: Vec::new(),
+    };
+    let (requested, cost) =
+        measured(request_job_run(store, (&roles.context, None), &request)).await;
+    requested.expect("request group");
+    close_test_store(fixture).await;
+    cost.statements
 }

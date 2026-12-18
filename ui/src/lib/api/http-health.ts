@@ -6,6 +6,7 @@ type Wire = components['schemas'];
 /** The server's health report in the UI's shape. */
 export function toServerHealth(wire: Wire['HealthReport']): ServerHealth {
 	return {
+		leaseAgeMs: wire.lease_age_ms ?? undefined,
 		status: wire.status,
 		checkedAt: wire.checked_at,
 		retrySeconds: wire.retry_seconds,
@@ -26,5 +27,15 @@ export function toServerHealth(wire: Wire['HealthReport']): ServerHealth {
 
 /** Administrators' health details in the UI's shape. */
 export function toHealthDetails(wire: Wire['HealthDetails']): HealthComponentDetails[] {
-	return wire.components.map((c) => ({ component: c.component, locationId: c.location_id ?? null, host: c.host ?? null, errorChain: c.error_chain, requestIds: c.request_ids, writerHold: c.writer_hold ?? null }));
+	return wire.components.map((c) => {
+		const summary = c.writer_summary;
+		return {
+			component: c.component, locationId: c.location_id ?? null, host: c.host ?? null,
+			errorChain: c.error_chain, requestIds: c.request_ids, writerHold: c.writer_hold ?? null,
+			writerBudget: summary?.over_budget_today == null ? undefined : {
+				overToday: summary.over_budget_today, longestMs: summary.longest_hour_ms,
+				operation: summary.longest_hour_operation, endedAt: summary.longest_hour_ended_at
+			}
+		};
+	});
 }
