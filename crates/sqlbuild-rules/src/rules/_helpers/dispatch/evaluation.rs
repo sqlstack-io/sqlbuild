@@ -16,8 +16,8 @@ use crate::query_facts::main::facts_available::facts_available;
 use crate::query_facts::main::model_shape::model_shape;
 use crate::query_facts::main::query_facts::query_facts;
 use crate::query_facts::models::{
-    CallKind, ColumnFact, ComparisonFacts, ItemFacts, ModelCall, ModelSource, QueryFacts,
-    RelationFacts, SelectFacts,
+    CallKind, ColumnFact, ComparisonFacts, ItemFacts, ModelCall, ModelSource, OperandLiteral,
+    QueryFacts, RelationFacts, SelectFacts,
 };
 use crate::rules::_helpers::contracts::{
     contract_name_types, dynamic_contracts, explicit_output_types, typed_contract_columns,
@@ -25,7 +25,7 @@ use crate::rules::_helpers::contracts::{
 use crate::rules::_helpers::layers::domain_layout::folder_layer_details;
 use crate::rules::_helpers::layers::model_layers;
 use crate::rules::_helpers::performance::{flatten_parent_copy, json_finer_grain};
-use crate::rules::_helpers::sql_checks::{numeric_decisions, sql_test_rules};
+use crate::rules::_helpers::sql_checks::{date_decisions, numeric_decisions, sql_test_rules};
 use crate::rules::models::{
     FaultCollector, ModelEvaluationRequest, ProjectEvaluationRequest, ResolvedThresholdOverride,
 };
@@ -37,6 +37,8 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 const MIXED_STAR_REMEDIATION: &str = "SELECT *, a, b mixes a passthrough star with derived columns. The * exemption permits a lone SELECT * only. Move a and b into an earlier CTE so they are computed upstream, leaving the final select a pure SELECT *. If you need those columns in the output, drop the * exemption and enumerate every column explicitly.";
 const NUMERIC_VALUE_LIST_REMEDIATION: &str = "Declare the values as a list or set CONSTANT and compare through [NOT] IN @const(\"<name>\"); only -1, 0, and 1 are self-explanatory.";
+const STRING_VALUE_LIST_REMEDIATION: &str = "Declare the values as a list or set CONSTANT and compare through [NOT] IN @const(\"<name>\"), or compare through the members of an @enum.";
+const DATE_VALUE_LIST_REMEDIATION: &str = "Declare each date as a CONSTANT with type date, timestamp or timestamptz and compare through @const(\"<name>\"); compare a computed date, such as CURRENT_DATE - INTERVAL '7 days', when the date should move.";
 
 #[derive(Clone)]
 struct Position {
@@ -359,6 +361,8 @@ fn requires_model_query(rule: &RuleMetadata) -> bool {
                     | "SQBRPROJECT106"
                     | "SQBRDECLARATION101"
                     | "SQBRDECLARATION102"
+                    | "SQBRDECLARATION103"
+                    | "SQBRDECLARATION104"
                     | "SQBRTEST201"
                     | "SQBRTEST202"
             ))
@@ -886,14 +890,74 @@ fn evaluate_literal_rules(
     faults: &FaultCollector,
 ) {
     let source_imports = source_import_names(parsed.facts);
-    for query in parsed.facts.all_queries() {
-        let Some(select) = query.root_select() else {
-            continue;
-        };
+    for select in parsed.facts.every_select() {
         let source_context = select_source_context(select, &source_imports);
         for comparison in &select.comparisons {
             evaluate_comparison(parsed, selected, (comparison, &source_context), faults);
         }
+    }
+}
+
+/// SQBRDECLARATION103 and SQBRDECLARATION104: quoted strings and fixed dates the query compares with a column.
+fn evaluate_named_value_rules(
+    parsed: &ParsedModel<'_>,
+    selected: &BTreeMap<String, &RuleMetadata>,
+    (comparison, sql, position): (&ComparisonFacts, &str, Option<&Position>),
+    faults: &FaultCollector,
+) {
+    if comparison.columns.is_empty() {
+        return;
+    }
+    let shown: String = numeric_decisions::single_spaced(sql, parsed.quote_policy);
+    let authored: Vec<&OperandLiteral> = comparison
+        .operand_literals
+        .iter()
+        .filter(|literal| parsed.model.authored_sql.contains(&literal.quoted))
+        .collect();
+    let first_date: Option<&&OperandLiteral> = authored
+        .iter()
+        .find(|literal| literal.typed_date || date_decisions::is_date_shaped(&literal.value));
+    if let (Some(rule), Some(first)) = (selected.get("SQBRDECLARATION104"), first_date) {
+        let remediation: String = if comparison.value_list {
+            DATE_VALUE_LIST_REMEDIATION.to_owned()
+        } else {
+            let kind: &str = date_decisions::constant_type(&first.value);
+            format!(
+                "Declare the date as a CONSTANT with type {kind} and compare through @const(\"<name>\"), for example CONSTANT (name history_start_date, type {kind}, value \"{}\"); compare a computed date, such as CURRENT_DATE - INTERVAL '7 days', when the date should move.",
+                first.value.trim()
+            )
+        };
+        faults.push(custom_fault!(
+            parsed.model,
+            rule,
+            position,
+            format!("fixed date comparison: {shown}"),
+            Some(remediation),
+        ));
+    }
+    let enum_compared: bool = selected.contains_key("SQBRDECLARATION101")
+        && comparison
+            .columns
+            .iter()
+            .any(|name| parsed.model.enum_columns.contains(name));
+    let unnamed_string: bool = authored.iter().any(|literal| {
+        !literal.typed_date
+            && !literal.value.is_empty()
+            && !date_decisions::is_date_shaped(&literal.value)
+    });
+    if let Some(rule) = selected.get("SQBRDECLARATION103")
+        && !enum_compared
+        && unnamed_string
+    {
+        faults.push(custom_fault!(
+            parsed.model,
+            rule,
+            position,
+            format!("unnamed string comparison: {shown}"),
+            comparison
+                .value_list
+                .then(|| STRING_VALUE_LIST_REMEDIATION.to_owned()),
+        ));
     }
 }
 
@@ -909,9 +973,13 @@ fn evaluate_comparison(
         .map_or(comparison.generated_sql.as_str(), |span| {
             parsed.source.text(span.start, span.end)
         });
-    if comparison.binary
-        && let Some(rule) = selected.get("SQBRDECLARATION101")
-    {
+    evaluate_named_value_rules(
+        parsed,
+        selected,
+        (comparison, sql, position.as_ref()),
+        faults,
+    );
+    if let Some(rule) = selected.get("SQBRDECLARATION101") {
         let enum_column = comparison
             .columns
             .iter()

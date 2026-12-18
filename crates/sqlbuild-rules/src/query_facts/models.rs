@@ -75,6 +75,8 @@ pub(crate) struct SelectFacts {
     pub(crate) joins: Vec<RelationFacts>,
     pub(crate) filtered: bool,
     pub(crate) comparisons: Vec<ComparisonFacts>,
+    /// The queries its FROM items and joins read as subqueries.
+    pub(crate) subqueries: Vec<QueryFacts>,
 }
 
 #[derive(Debug)]
@@ -156,13 +158,25 @@ pub(crate) struct ComparisonFacts {
     pub(crate) generated_sql: String,
     pub(crate) equality: bool,
     pub(crate) value_list: bool,
-    pub(crate) binary: bool,
     pub(crate) output_name: Option<String>,
     pub(crate) columns: BTreeSet<String>,
     pub(crate) string_literals: Vec<SourceText>,
     pub(crate) numeric_literals: Vec<String>,
     pub(crate) modified_columns: BTreeSet<ColumnFact>,
     pub(crate) modified_string_literal: bool,
+    /// The operands written as a literal value, in operand order.
+    pub(crate) operand_literals: Vec<OperandLiteral>,
+}
+
+/// A comparison operand written as a literal value: a quoted string or a fixed date.
+#[derive(Debug)]
+pub(crate) struct OperandLiteral {
+    /// The value in quotes, as the authored query writes it.
+    pub(crate) quoted: String,
+    /// The text between the quotes.
+    pub(crate) value: String,
+    /// Written as a date or timestamp: a typed literal, or a quoted string cast to a date type.
+    pub(crate) typed_date: bool,
 }
 
 impl QueryFacts {
@@ -204,6 +218,23 @@ impl QueryFacts {
         }
         let mut values: Vec<&SelectFacts> = Vec::new();
         collect(&self.body, &mut values);
+        values
+    }
+
+    /// Every plain SELECT in this query: its CTEs, set operation branches and FROM or join subqueries.
+    pub(crate) fn every_select(&self) -> Vec<&SelectFacts> {
+        fn collect<'a>(query: &'a QueryFacts, values: &mut Vec<&'a SelectFacts>) {
+            for nested in query.all_queries() {
+                for select in nested.body_selects() {
+                    values.push(select);
+                    for subquery in &select.subqueries {
+                        collect(subquery, values);
+                    }
+                }
+            }
+        }
+        let mut values: Vec<&SelectFacts> = Vec::new();
+        collect(self, &mut values);
         values
     }
 
