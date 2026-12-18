@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { RealServer } from './server';
 
@@ -10,7 +10,8 @@ const paymentGate = `    import os, time
     if not gate.exists():
         gate.touch()
         raise ConnectionError('payment API unavailable')
-    gate.with_suffix('.entered').touch()
+    with gate.with_suffix('.entered').open('a') as entries:
+        entries.write('retry\\n')
     deadline = time.monotonic() + 120
     while not gate.stat().st_size:
         if time.monotonic() > deadline:
@@ -31,23 +32,32 @@ async function finished(server: RealServer, id: string, expected: string): Promi
 		UNION ALL SELECT run_id FROM sqb_concurrency_slots`).trim()).toBe('');
 }
 
+async function failedLoad(server: RealServer): Promise<string> {
+	server.edit('python/nodes/raw_payments/loader.py', '    if BROKEN:\n        raise ConnectionError("payment API answered 503 Service Unavailable")', paymentGate);
+	await server.up();
+	const group = server.startGroupRun('nightly_job_group');
+	await server.until('the failed load and a running sibling', async () => {
+		const members = await server.members(group);
+		return members.some(m => m.job_key === 'load_job' && m.status === 'failed') && members.some(m => m.job_key === 'hold_job' && m.status === 'running');
+	});
+	return group;
+}
+
+function retryLoad(server: RealServer, group: string, id: string) {
+	return server.send('tester', 'POST', '/api/control/runs/retry-member', {
+		run_id: id, job_group_run_id: group, job_key: 'load_job', scope: 'unfinished_nodes', reason: 'Retry payments'
+	});
+}
+
 test('a Python loader killed inside a member retry fails the group and leaves the next group free to build', async () => {
 	test.setTimeout(300_000);
 	const server = new RealServer({ env: { SQLBUILD_WRITER_CUTOFF: '1' } });
 	try {
-		server.edit('python/nodes/raw_payments/loader.py', '    if BROKEN:\n        raise ConnectionError("payment API answered 503 Service Unavailable")', paymentGate);
-		await server.up();
-		const group = server.startGroupRun('nightly_job_group');
-		await server.until('the failed load and a running sibling', async () => {
-			const members = await server.members(group);
-			return members.some(m => m.job_key === 'load_job' && m.status === 'failed') && members.some(m => m.job_key === 'hold_job' && m.status === 'running');
-		});
+		const group = await failedLoad(server);
 		const lease = server.lease();
 		expect(lease).not.toBeNull();
 		const retry = randomUUID();
-		const result = await server.send('tester', 'POST', '/api/control/runs/retry-member', {
-			run_id: retry, job_group_run_id: group, job_key: 'load_job', scope: 'unfinished_nodes', reason: 'Retry payments'
-		});
+		const result = await retryLoad(server, group, retry);
 		expect(result.status).toBe(200);
 		server.release();
 		await server.until('the retry to enter Python', async () => existsSync(`${server.gate}.entered`) &&
@@ -64,6 +74,42 @@ test('a Python loader killed inside a member retry fails the group and leaves th
 		server.warehouse(`SELECT IF(count(*) = 20 AND count(DISTINCT order_id) = 20 AND count(*) FILTER (
 			WHERE order_id BETWEEN 1 AND 20 AND payment_id = order_id AND amount_minor = 1000 + order_id
 		) = 20, 1, error('missing, duplicate or incorrect payment')) FROM shop.raw_payments`);
+		expect(server.lease()).toEqual(lease);
+	} finally {
+		await server.down();
+	}
+});
+
+test('concurrent retries admit one payment load and unblock all its downstream models once', async () => {
+	test.setTimeout(300_000);
+	const server = new RealServer({ env: { SQLBUILD_WRITER_CUTOFF: '1' } });
+	try {
+		// Stage the rows left by the retry. A fresh automatic source load would overwrite them.
+		server.edit('orchestration/jobs/stage_job.toml', 'select = "sql/models orders_ready"', 'select = "sql/models orders_ready"\n\n[settings]\nload_sources = false');
+		for (let i = 0; i < 64; i++) {
+			server.write(`sql/models/staging/payment_${i}.sql`, `MODEL (\n description "Payment ${i}",\n columns (payment_id (type BIGINT),),\n);\n\nSELECT payment_id FROM __source("raw_payments")\n`);
+		}
+		const group = await failedLoad(server);
+		const lease = server.lease();
+		expect(lease).not.toBeNull();
+		const ids = Array.from({ length: 16 }, () => randomUUID());
+		const replies = await Promise.all(ids.map(id => retryLoad(server, group, id)));
+		const accepted = ids.filter((_, i) => replies[i].status === 200);
+		expect(accepted).toHaveLength(1);
+		for (const reply of replies.filter(r => r.status !== 200)) {
+			expect(reply).toMatchObject({ status: 400, body: { code: 'invalid_request', error: "load_job hasn't started yet" } });
+		}
+		server.release();
+		writeFileSync(`${server.gate}.payments`, 'released');
+		await finished(server, group, 'success');
+		expect(readFileSync(`${server.gate}.entered`, 'utf8')).toBe('retry\n');
+		const members = await server.members(group);
+		expect(members.filter(m => m.job_key === 'load_job')).toMatchObject([{ status: 'failed' }, { run_id: accepted[0], status: 'success' }]);
+		expect(members.filter(m => m.job_key === 'stage_job').map(m => m.status)).toEqual(['blocked', 'success']);
+		checkOrders(server);
+		const views = Array.from({ length: 64 }, (_, i) => `SELECT ${i} AS model, payment_id FROM shop.payment_${i}`);
+		server.warehouse(`SELECT IF(count(*) = 1280 AND count(DISTINCT (model, payment_id)) = 1280 AND count(*) FILTER (WHERE payment_id BETWEEN 1 AND 20) = 1280,
+			1, error('missing, duplicate or incorrect payment')) FROM (${views.join(' UNION ALL ')})`);
 		expect(server.lease()).toEqual(lease);
 	} finally {
 		await server.down();
