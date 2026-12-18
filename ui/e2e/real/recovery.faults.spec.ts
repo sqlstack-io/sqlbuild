@@ -66,6 +66,41 @@ function retryLoad(server: RealServer, group: string, id: string) {
 	});
 }
 
+test('killing a standalone worker inside a Python asset preserves prior output and the next run writes once', async () => {
+	test.setTimeout(240_000);
+	const server = new RealServer({ env: { SQLBUILD_WRITER_CUTOFF: '1' } });
+	try {
+		const asset = 'python/nodes/hold/asset.py';
+		server.edit(asset, '@asset(depends_on=orders_ready)', '@asset');
+		server.edit(asset, '    while not gate.exists():', `    gate.with_suffix('.entered').touch()
+    while not gate.exists():`);
+		server.edit(asset, '    return ctx.result', `    with gate.with_suffix('.orders').open('a') as orders:
+        print('order 2', file=orders)
+    return ctx.result`);
+		const orders = `${server.gate}.orders`;
+		writeFileSync(orders, 'order 1\n');
+		await server.up();
+		const first = server.startGroupRun('hold_job');
+		await server.until('the worker to be inside hold', async () => existsSync(`${server.gate}.entered`) &&
+			(await server.nodes(first)).some(n => n.node_key.endsWith('hold') && n.status === 'running'));
+		const lease = server.lease();
+		expect(lease).not.toBeNull();
+		server.stopWorker(first);
+		await finished(server, first, 'failed');
+		expect((await server.events(first)).filter(e => e.event_type === 'run_worker_lost')).toHaveLength(1);
+		expect(await server.nodes(first)).toMatchObject([{ status: 'failed', error_code: 'R013' }]);
+		expect(readFileSync(orders, 'utf8')).toBe('order 1\n');
+
+		server.release();
+		await finished(server, server.startGroupRun('hold_job'), 'success');
+		expect(readFileSync(orders, 'utf8')).toBe('order 1\norder 2\n');
+		expect(await server.status(first)).toBe('failed');
+		expect(server.lease()).toEqual(lease);
+	} finally {
+		await server.down();
+	}
+});
+
 test('promoting a PostgreSQL replica during a member retry preserves its group and payment rows', async () => {
 	test.setTimeout(300_000);
 	const cluster = new PostgresCluster();
