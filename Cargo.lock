@@ -6762,6 +6762,7 @@ name = "sqlbuild-core"
 version = "0.0.0"
 dependencies = [
  "dagnet-core",
+ "dagnet-discovery",
  "regex",
  "serde_json",
  "sha2 0.10.9",
@@ -6876,6 +6877,7 @@ name = "sqlbuild-pysource"
 version = "0.0.0"
 dependencies = [
  "dagnet-core",
+ "dagnet-discovery",
  "ruff_python_ast",
  "ruff_python_parser",
  "ruff_text_size",
@@ -6889,6 +6891,7 @@ version = "0.380.0"
 dependencies = [
  "chrono",
  "dagnet-core",
+ "dagnet-discovery",
  "dagnet-history",
  "dagnet-selector-syntax",
  "fensu-policy",
@@ -7069,6 +7072,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "dagnet-cursor",
+ "dagnet-discovery",
  "pyo3",
  "serde_json",
  "sqlbuild-analysis",

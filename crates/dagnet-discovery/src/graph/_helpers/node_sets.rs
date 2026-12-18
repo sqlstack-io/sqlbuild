@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::convert::Infallible;
 use std::hash::Hash;
 
-use crate::graph_walk::types::NodeSet;
+use crate::graph::types::NodeSet;
 
 impl<K: Eq + Hash + Clone> NodeSet<K> for HashSet<K> {
     type Error = Infallible;

@@ -3,9 +3,9 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::convert::Infallible;
 
+use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyDict, PyDictMethods, PyStringMethods, PyTuple};
-use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_project::planner_strategy::constants::END_ATTACHMENT;
 

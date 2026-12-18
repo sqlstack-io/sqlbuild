@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use sqlbuild_core::graph_walk::main::depth_first_postorder::depth_first_postorder;
+use dagnet_discovery::graph::main::depth_first_postorder::depth_first_postorder;
 
 /// Order models after their model dependencies using lexical traversal ties.
 pub fn discovery_order(dependencies: &BTreeMap<String, Vec<String>>) -> Vec<String> {

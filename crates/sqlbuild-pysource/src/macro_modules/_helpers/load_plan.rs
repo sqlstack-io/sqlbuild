@@ -3,8 +3,8 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, BinaryHeap, HashMap};
 
+use dagnet_discovery::graph::main::kahn_order::kahn_order;
 use sha2::{Digest, Sha256};
-use sqlbuild_core::graph_walk::main::kahn_order::kahn_order;
 
 use crate::macro_modules::constants::{SYNTHETIC_DIGEST_LENGTH, SYNTHETIC_PACKAGE_PREFIX};
 use crate::macro_modules::models::MacroModuleSpec;

@@ -16,6 +16,7 @@ default = []
 extension-module = ["pyo3/extension-module"]
 
 [dependencies]
+dagnet-discovery.workspace = true
 dagnet-history.workspace = true
 dagnet-core.workspace = true
 sqlbuild-python-load.workspace = true

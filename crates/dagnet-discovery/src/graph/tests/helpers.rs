@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 
-use crate::graph_walk::main::kahn_order::kahn_order;
-use crate::graph_walk::models::VisitOrder;
-use crate::graph_walk::tests::test_types::KahnTestCase;
-use crate::graph_walk::types::{NodeSet, ReadyQueue};
+use crate::graph::main::kahn_order::kahn_order;
+use crate::graph::models::VisitOrder;
+use crate::graph::tests::test_types::KahnTestCase;
+use crate::graph::types::{NodeSet, ReadyQueue};
 
 /// Adjacency from `(node, neighbours)` rows.
 pub(super) fn adjacency(

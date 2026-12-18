@@ -3,7 +3,7 @@
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 
-use sqlbuild_core::graph_walk::main::kahn_order::kahn_order;
+use dagnet_discovery::graph::main::kahn_order::kahn_order;
 
 use crate::planner_identity::_helpers::cycle_message::cycle_message;
 use crate::planner_identity::_helpers::dependency_counts::{DependencyCounts, dependency_counts};
