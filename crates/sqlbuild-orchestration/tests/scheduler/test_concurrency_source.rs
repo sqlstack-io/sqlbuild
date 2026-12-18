@@ -31,8 +31,8 @@ use crate::scheduler::tests::contracts::test_types::{
 };
 use crate::scheduler::tests::contracts::ticks::helpers::calendar_text;
 use crate::sensors::tests::helpers::append_events;
+use crate::snapshots::constants::UNREADABLE_PUBLICATION;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::constants::UNREADABLE_PUBLICATION;
 use crate::store::errors::ControlError;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;

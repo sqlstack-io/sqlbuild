@@ -22,8 +22,8 @@ use crate::credentials::tests::test_types::{
 use crate::declarations::models::TriggerChange;
 use crate::runs::tests::helpers::{rows, snapshot};
 use crate::scheduler::tests::contracts::helpers::store_old_job_definitions;
+use crate::snapshots::constants::UNREADABLE_PUBLICATION;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::constants::UNREADABLE_PUBLICATION;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{Parameter, TransactionMode};

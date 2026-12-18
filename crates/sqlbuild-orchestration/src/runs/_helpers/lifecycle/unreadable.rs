@@ -15,7 +15,7 @@ use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunOutcome,
 use crate::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use crate::scheduler::main::{check_lease::check_lease, renew_lease::renew_lease};
 use crate::scheduler::models::SchedulerLease;
-use crate::store::constants::{RUN_RECORD_UNREADABLE, UNREADABLE_SNAPSHOT};
+use crate::snapshots::constants::{RUN_RECORD_UNREADABLE, UNREADABLE_SNAPSHOT};
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, decode_row::decode_row, query::query};
 use crate::store::models::{

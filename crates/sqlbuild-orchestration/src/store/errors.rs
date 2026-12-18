@@ -1,7 +1,7 @@
 //! Control-store failures; callers must not publish a successful state after one.
 
 use crate::store::constants::{CLOSED_BEFORE_SSL_ANSWER, QUERY_CANCELED_CODE};
-use crate::store::models::LeaseStep;
+use crate::store::models::{LeaseStep, UnreadableWording};
 
 /// A rejected control-plane operation or failed durable write.
 #[derive(Debug, thiserror::Error)]
@@ -46,25 +46,19 @@ pub enum ControlError {
     #[error("scheduler lease expired or was fenced by another holder{}", ControlError::fenced_during(.0.as_ref()))]
     Fenced(Option<LeaseStep>),
     /// A pinned snapshot's documents no longer decode, such as after a breaking change to their shape; only the run, trigger or request that reads it fails, with a message that says which.
-    #[error("{}", ControlError::unreadable_message(run_id.as_ref()))]
+    #[error("{}", if run_id.is_some() { wording.run } else { wording.request })]
     UnreadableSnapshot {
         snapshot_id: uuid::Uuid,
         /// The run that read it, when the reader knows.
         run_id: Option<uuid::Uuid>,
         /// What failed to decode, for logs.
         detail: String,
+        /// What people read: the run's own message when it names one, otherwise the request's.
+        wording: UnreadableWording,
     },
 }
 
 impl ControlError {
-    /// What people read for an unreadable snapshot: a run's own message when it names one, otherwise one for the request.
-    fn unreadable_message(run_id: Option<&uuid::Uuid>) -> &'static str {
-        match run_id {
-            Some(_) => crate::store::constants::UNREADABLE_SNAPSHOT,
-            None => crate::store::constants::UNREADABLE_PUBLICATION,
-        }
-    }
-
     /// The step a fence stopped, after the fence's own message, when a lease check named it.
     fn fenced_during(step: Option<&LeaseStep>) -> String {
         step.map_or_else(String::new, |step| format!(" while {step}"))
@@ -77,11 +71,13 @@ impl ControlError {
             Self::UnreadableSnapshot {
                 snapshot_id,
                 detail,
+                wording,
                 ..
             } => Self::UnreadableSnapshot {
                 snapshot_id,
                 run_id: Some(run_id),
                 detail,
+                wording,
             },
             error => error,
         }

@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::declarations::_helpers::documents::decode_definitions;
 use crate::declarations::constants::DEFINITION_DOCUMENTS;
 use crate::declarations::models::FrozenDefinitions;
+use crate::snapshots::constants::UNREADABLE_WORDING;
 use crate::snapshots::main::reads::read_snapshots_documents::read_snapshots_documents;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
@@ -26,6 +27,7 @@ pub(crate) async fn frozen_definitions(
                 snapshot_id,
                 run_id: None,
                 detail,
+                wording: UNREADABLE_WORDING,
             });
         frozen.by_snapshot.insert(snapshot_id, decoded);
     }

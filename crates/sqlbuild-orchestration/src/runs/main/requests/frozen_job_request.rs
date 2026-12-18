@@ -16,6 +16,7 @@ use crate::runs::models::{
     JobRunRequest, RunCommand, RunKind, RunNarrowing, RunOrigin, RunRequest,
 };
 use crate::runs::types::CommandPlanner;
+use crate::snapshots::constants::UNREADABLE_WORDING;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
@@ -43,6 +44,7 @@ pub(crate) async fn frozen_job_request(
             snapshot_id,
             run_id: None,
             detail: error.to_string(),
+            wording: UNREADABLE_WORDING,
         })?;
     let image_id = serde_json::from_value(row["image_id"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;

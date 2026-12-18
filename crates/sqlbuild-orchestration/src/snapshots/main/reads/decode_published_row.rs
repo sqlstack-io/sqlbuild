@@ -3,6 +3,7 @@
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
+use crate::snapshots::constants::UNREADABLE_WORDING;
 use crate::store::errors::ControlError;
 use crate::store::main::decode_row::decode_row;
 use crate::store::types::Row;
@@ -19,6 +20,7 @@ pub(crate) fn decode_published_row<T: DeserializeOwned>(row: Row) -> Result<T, C
                 snapshot_id,
                 run_id: None,
                 detail,
+                wording: UNREADABLE_WORDING,
             })
         }
         (decoded, _) => decoded,

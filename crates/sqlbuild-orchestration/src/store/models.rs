@@ -39,6 +39,15 @@ impl std::fmt::Display for LeaseStep {
     }
 }
 
+/// What people read when a snapshot no longer decodes, in the host's words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UnreadableWording {
+    /// For a run that reads the snapshot.
+    pub run: &'static str,
+    /// For any other request that reads it, such as a job page.
+    pub request: &'static str,
+}
+
 /// A PostgreSQL session of this process's own for one purpose, outside the pool and the writer gate: it opens on first use with the pool's options, holds each statement and lock wait to `limit`, and is replaced after a statement on it fails or goes unanswered past `limit` and the answer margin.
 #[derive(Clone, Debug)]
 pub(crate) struct DedicatedSession {

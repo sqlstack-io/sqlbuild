@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::runs::models::{RunCommand, RunWork};
 use crate::scheduler::main::next_schedule_time::next_schedule_time;
 use crate::sensors::models::{SensorDefinition, SensorResume};
+use crate::snapshots::constants::UNREADABLE_WORDING;
 use crate::store::errors::ControlError;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -906,6 +907,7 @@ impl FrozenDefinitions {
                 snapshot_id,
                 run_id: None,
                 detail: "its declarations were not read".into(),
+                wording: UNREADABLE_WORDING,
             })
         })
     }

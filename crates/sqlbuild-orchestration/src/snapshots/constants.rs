@@ -1,6 +1,7 @@
 //! Snapshot retention keeps recent publications per location and target, collected in small batches.
 
 use crate::discovered_sets::constants::{DISCOVERED_ASSETS_DOCUMENT, DISCOVERED_DOCUMENT};
+use crate::store::models::UnreadableWording;
 
 pub(crate) const DEFAULT_SNAPSHOT_RETENTION_COUNT: u16 = 10;
 pub(crate) const SNAPSHOT_RETENTION_BATCH: usize = 10;
@@ -143,3 +144,15 @@ pub(crate) const BUILD_WAREHOUSE_GROUP: &str = "build";
 
 /// Snapshots whose documents one statement reads.
 pub(crate) const SNAPSHOTS_PER_STATEMENT: usize = 100;
+
+/// Why a run whose pinned snapshot no longer decodes fails on its own.
+pub(crate) const UNREADABLE_SNAPSHOT: &str = "this run's snapshot was published by an earlier SQLBuild release and can't be read; rerun it after its location publishes again";
+/// The reason a queued run whose own stored record no longer decodes ends failed, followed by the decode error.
+pub(crate) const RUN_RECORD_UNREADABLE: &str = "run_record_unreadable";
+/// Why a request that reads a published snapshot that no longer decodes, such as a job page, a group run request or an ad hoc plan, fails on its own.
+pub(crate) const UNREADABLE_PUBLICATION: &str = "this location's published snapshot came from an earlier SQLBuild release and this server can't read it; it works again after the location publishes again";
+/// How SQLBuild tells people a snapshot no longer decodes: for a run that reads it, and for any other request.
+pub(crate) const UNREADABLE_WORDING: UnreadableWording = UnreadableWording {
+    run: UNREADABLE_SNAPSHOT,
+    request: UNREADABLE_PUBLICATION,
+};
