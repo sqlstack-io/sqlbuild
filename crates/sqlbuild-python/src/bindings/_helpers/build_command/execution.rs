@@ -984,7 +984,10 @@ pub(crate) fn execute_direct_build<'py>(
         let failed = match &execution {
             Ok((_, outcome, checks)) => {
                 super::completion::node_exit_code(outcome, checks)? != 0
-                    || context.worker.as_deref().map_or(Ok(false), WorkerBuild::failed_so_far)?
+                    || context
+                        .worker
+                        .as_deref()
+                        .map_or(Ok(false), WorkerBuild::failed_so_far)?
             }
             Err(_) => true,
         };

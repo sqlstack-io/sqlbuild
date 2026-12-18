@@ -391,7 +391,10 @@ impl WorkerBuild {
     pub fn failed_so_far(&self) -> PyResult<bool> {
         let completed = self.completed.lock().map_err(|_| poisoned())?;
         let roots = intended_roots(&self.execution.upstream_outcomes);
-        Ok(matches!(run_verdict(&completed, &roots).0, RunOutcome::Failed))
+        Ok(matches!(
+            run_verdict(&completed, &roots).0,
+            RunOutcome::Failed
+        ))
     }
 
     /// The upstream members' nodes this run is told how they ended, which its plan counts as built so their readers are decided as one build decides them.
