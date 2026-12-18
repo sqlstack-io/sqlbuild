@@ -37,7 +37,9 @@ unselected nodes (such as a source between a loader job and models). It waits on
 upstream member(s). Dependency cycles between members fail `sqb compile` with `D017`.
 
 In a scheduled or triggered group run, each member runs as its own build, so members can differ
-on node-scoped settings such as `warehouse`. All members declared together on a target must agree on `vars` and `changed`
+on node-scoped settings such as `warehouse`, and the project's
+[run hooks](/docs/concepts/models/hooks#configure-run-hooks) run once per member: `pre_run` before
+its nodes and `post_run` after them. All members declared together on a target must agree on `vars` and `changed`
 (which affect compiled SQL); otherwise compilation fails with `D017`.
 
 Locally, `sqb build --select job_group:<group>` and `sqb plan --select job_group:<group>` build every member

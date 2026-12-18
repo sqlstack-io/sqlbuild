@@ -182,14 +182,24 @@ fn error_parts<'py>(
     Ok((code, message, help))
 }
 
-/// `message` followed by each note `error` carries, such as a post_run error raised after the build's own, so a run's record shows them too.
+/// How many errors down a raised error's cause chain its notes are read from.
+const MAX_NOTED_CAUSES: usize = 8;
+
+/// `message` followed by each note `error` and the errors it was raised from carry, such as a post_run error raised after the build's own, so a run's record shows them too.
 fn with_notes(message: String, error: &Bound<'_, PyAny>) -> PyResult<String> {
-    let Some(notes) = error.getattr_opt("__notes__")? else {
-        return Ok(message);
-    };
     let mut parts: Vec<String> = vec![message];
-    for note in notes.try_iter()? {
-        parts.push(note?.str()?.extract()?);
+    let mut current: Bound<'_, PyAny> = error.clone();
+    // Bounded, since nothing stops code from linking causes in a cycle.
+    for _ in 0..MAX_NOTED_CAUSES {
+        if let Some(notes) = current.getattr_opt("__notes__")? {
+            for note in notes.try_iter()? {
+                parts.push(note?.str()?.extract()?);
+            }
+        }
+        match current.getattr_opt("__cause__")? {
+            Some(cause) if !cause.is_none() => current = cause,
+            _ => break,
+        }
     }
     Ok(parts.join(" "))
 }

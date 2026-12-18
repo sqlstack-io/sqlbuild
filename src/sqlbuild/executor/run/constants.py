@@ -32,3 +32,6 @@ HOOK_IDENTITY_CACHE_SIZE: int = 256
 TABLE_NOT_REPLACED: str = "target table not replaced"
 TABLE_ALREADY_REPLACED: str = "target table already replaced"
 STAGING_KEPT: str = "staging relation kept for inspection"
+# How long post_run statements may run after `max_duration` stopped the build: the server clears a
+# lost run's claims this long after a BigQuery deadline, so a lost worker's hook must stop by then.
+POST_RUN_DEADLINE_GRACE_SECONDS: int = 300

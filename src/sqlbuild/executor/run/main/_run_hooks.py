@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import logging
+import math
+import time
 from collections.abc import Mapping
-from contextlib import nullcontext
+from contextlib import AbstractContextManager, nullcontext
 from typing import Any
 
 from sqlbuild._native import (
@@ -16,10 +18,12 @@ from sqlbuild._native import (
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
 from sqlbuild.executor.run._helpers.execution.hooks import execute_hooks
+from sqlbuild.executor.run.constants import POST_RUN_DEADLINE_GRACE_SECONDS
 from sqlbuild.executor.run.models import HookRelationLookup, HookRunContext
 from sqlbuild.executor.run.types import HookPhase
 from sqlbuild.provider.main.runtime import ProviderContainer
 from sqlbuild.runtime.execution_limits.main.current_build_deadline import current_build_deadline
+from sqlbuild.runtime.execution_limits.main.execution_deadline_scope import execution_deadline_scope
 from sqlbuild.runtime.execution_limits.main.execution_deadlines_suspended import (
     execution_deadlines_suspended,
 )
@@ -39,7 +43,7 @@ def execute_run_hooks(
     phase: str,
     failed: bool,
 ) -> None:
-    """Run one phase's hooks; post_run after `max_duration` stopped the build runs uncapped."""
+    """Run one phase's hooks; post_run after `max_duration` stopped the build gets a short grace."""
 
     hooks: tuple[SqlHookEntry | PythonHookEntry, ...] = (
         plan.failed_run_hooks if failed else plan.run_hooks
@@ -67,7 +71,10 @@ def execute_run_hooks(
         and deadline is not None
         and deadline.remaining_seconds == 0
     )
-    with execution_deadlines_suspended() if stopped else nullcontext():
+    with (
+        execution_deadlines_suspended() if stopped else nullcontext(),
+        _post_run_grace(deadline) if stopped and deadline is not None else nullcontext(),
+    ):
         connection: Any = adapter.connect(connection_config)
         try:
             _ = execute_hooks(
@@ -84,3 +91,15 @@ def execute_run_hooks(
             adapter.close(connection)
             for warning in warnings:
                 logging.getLogger(__name__).warning("%s", warning)
+
+
+def _post_run_grace(deadline: ExecutionDeadline) -> AbstractContextManager[None]:
+    """A deadline `POST_RUN_DEADLINE_GRACE_SECONDS` after the build's, which bounds each statement."""
+
+    seconds: float = deadline.deadline + POST_RUN_DEADLINE_GRACE_SECONDS - time.monotonic()
+    return execution_deadline_scope(
+        max_duration_seconds=max(1, math.ceil(seconds)),
+        max_duration=deadline.max_duration,
+        target_name=deadline.target_name,
+        remediation=deadline.remediation,
+    )

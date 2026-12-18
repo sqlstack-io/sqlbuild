@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from sqlbuild.executor.run.constants import POST_RUN_DEADLINE_GRACE_SECONDS
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     ExecutionLimitBuildE2ETestCase,
     SlowPostRunDeadlineE2ETestCase,
@@ -34,6 +35,22 @@ from sqlbuild.refs import model
 @asset(description="Exports orders, far slower than the build allows.", depends_on=model("orders"))
 def export_orders(ctx):
     time.sleep(300)
+"""
+
+
+_RECORD_BOUND_HOOK: str = """\
+from sqlbuild.hooks import hook
+from sqlbuild.runtime.execution_limits.main.current_execution_deadline import (
+    current_execution_deadline,
+)
+
+
+@hook
+def record_bound(ctx):
+    \"\"\"Record how long this hook's statements may still run.\"\"\"
+    deadline = current_execution_deadline()
+    bound = "NULL" if deadline is None else deadline.remaining_seconds
+    ctx.execute_sql(f"INSERT INTO hook_bound VALUES ({bound})")
 """
 
 
@@ -199,14 +216,19 @@ schema = "main"
 max_duration = "{_BUILD_LIMIT}"
 
 [hooks]
-pre_run = ['inline_sql("CREATE TABLE IF NOT EXISTS hook_log (failed BOOLEAN)")']
+pre_run = [
+  'inline_sql("CREATE TABLE IF NOT EXISTS hook_log (failed BOOLEAN)")',
+  'inline_sql("CREATE TABLE IF NOT EXISTS hook_bound (seconds DOUBLE)")',
+]
 post_run = [
   'inline_sql("INSERT INTO hook_log VALUES (__run_failed())")',
+  'python("record_bound")',
   'inline_sql("SELECT * FROM missing_relation")',
 ]
 """.strip(),
             "sql/models/orders.sql": "MODEL (description 'Orders.', materialized table);\n\nSELECT 1 AS id\n",
             "python/nodes/assets/export_orders/asset.py": _STUCK_EXPORT,
+            "sql/hooks/python/record_bound.py": _RECORD_BOUND_HOOK,
         },
     )
 
@@ -227,6 +249,13 @@ post_run = [
     assert query_duckdb(
         db_path=project_dir / "warehouse.duckdb", sql="SELECT failed FROM hook_log"
     ) == [(True,)], output
+    # Its statements still stop within the grace after the limit, so a lost worker's hook ends
+    # before the server lets another run write what this one claimed.
+    bounds: list[tuple[object, ...]] = query_duckdb(
+        db_path=project_dir / "warehouse.duckdb", sql="SELECT seconds FROM hook_bound"
+    )
+    assert len(bounds) == 1 and isinstance(bounds[0][0], float), (bounds, output)
+    assert 0 < bounds[0][0] <= POST_RUN_DEADLINE_GRACE_SECONDS, (bounds, output)
     assert "post_run failed:" in output, output
 
 
