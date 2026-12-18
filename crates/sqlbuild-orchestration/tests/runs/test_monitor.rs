@@ -46,9 +46,8 @@ fn given_a_postgres_writer_held_past_ttl_when_the_scheduler_blocks_then_workers_
     use crate::scheduler::main::run_scheduler::run_scheduler;
     use crate::scheduler::tests::contracts::ticks::test_types::IdleLauncher;
     use crate::store::main::open_server_store::open_server_store;
-    use crate::store::main::{begin::begin, commit::commit};
-    use crate::store::models::TransactionMode;
-    use crate::store::models::{ControlPool, Parameter};
+    use crate::store::models::ControlPool;
+    use crate::store::tests::store_helpers::{hold_writer, release_writer};
 
     let test_cases = [LiveWorkerTestCase {
         description: "a blocked monitor keeps its epoch and sees fresh worker heartbeats",
@@ -101,16 +100,12 @@ fn given_a_postgres_writer_held_past_ttl_when_the_scheduler_blocks_then_workers_
             let locked = start_run(store, &lease, &other).await;
             let beat = worker_heartbeat(store, &api.url, &claim).await;
             let waiting = worker_heartbeat(store, &api.url, &locked).await.send();
-            let writer = begin(&server, TransactionMode::Write)
+            let mut writer = hold_writer(&server).await;
+            sqlx_core::query::query("SELECT run_id FROM sqb_runs WHERE run_id=$1 FOR UPDATE")
+                .bind(other.run_id)
+                .fetch_one(&mut **writer.transaction().expect("transaction"))
                 .await
-                .expect("writer");
-            let (writer, _) = crate::store::main::query::query(
-                writer,
-                "SELECT run_id FROM sqb_runs WHERE run_id=$1 FOR UPDATE",
-                vec![Parameter::Id(other.run_id)],
-            )
-            .await
-            .expect("lock one worker");
+                .expect("lock the worker row");
             let held_at = chrono::Utc::now();
             let (stop, shutdown) = tokio::sync::watch::channel(false);
             let running = run_scheduler(store, state, shutdown, IdleLauncher);
@@ -157,7 +152,7 @@ fn given_a_postgres_writer_held_past_ttl_when_the_scheduler_blocks_then_workers_
                 let renewed = renew_lease(store, &lease).await.expect("same lease");
                 assert_eq!(renewed.epoch, lease.epoch, "{}", test_case.description);
                 stop.send(true).expect("stop");
-                commit(writer).await.expect("release writer");
+                release_writer(writer).await;
             };
             let (result, (), recovered) = tokio::join!(running, worker, waiting);
             result.expect("shutdown");
