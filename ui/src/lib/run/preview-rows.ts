@@ -141,6 +141,16 @@ export async function previewInputs(client: ApiClient, scope: Scope, model: stri
 	};
 }
 
+/** Where a preview's narrow table ends, from a page's `table_edge` parameter: `fill` stretches its last column to the frame, `end` stops the table at its last column. */
+const EDGE_KEY = 'sb-proto-table-edge';
+if (typeof location !== 'undefined') {
+	const asked = new URL(location.href).searchParams.get('table_edge');
+	if (asked !== null) localStorage.setItem(EDGE_KEY, asked);
+}
+export function previewTableEdge(): 'fill' | 'end' {
+	return typeof localStorage !== 'undefined' && localStorage.getItem(EDGE_KEY) === 'end' ? 'end' : 'fill';
+}
+
 /** Extra milliseconds each preview takes, from a page's `preview_delay` parameter, to show a slow query. */
 const DELAY_KEY = 'sb-proto-preview-delay';
 if (typeof location !== 'undefined') {
@@ -148,10 +158,18 @@ if (typeof location !== 'undefined') {
 	if (asked !== null) localStorage.setItem(DELAY_KEY, asked);
 }
 const extraDelay = () => (typeof localStorage === 'undefined' ? 0 : Number(localStorage.getItem(DELAY_KEY)) || 0);
+/** The most rows a model's table holds, from a page's `preview_rows` parameter, to show a short result; 0 for no cap. */
+const ROWS_KEY = 'sb-proto-preview-rows';
+if (typeof location !== 'undefined') {
+	const asked = new URL(location.href).searchParams.get('preview_rows');
+	if (asked !== null) localStorage.setItem(ROWS_KEY, asked);
+}
+const tableRows = () => (typeof localStorage === 'undefined' ? 0 : Number(localStorage.getItem(ROWS_KEY)) || 0);
 
 /** Reads a preview after a short pause, as a warehouse query would take; `columns` may still be being read. */
 export async function runPreview(model: string, columns: PreviewColumn[] | Promise<PreviewColumn[]> = [], readFrom: PreviewRows['readFrom'] = null, limit: number = PREVIEW_LIMIT): Promise<PreviewRows> {
-	const result = previewRows(model, await Promise.resolve(columns).catch(() => []), readFrom, limit);
+	const result = previewRows(model, await Promise.resolve(columns).catch(() => []), readFrom, tableRows() ? Math.min(limit, tableRows()) : limit);
+	result.limit = limit;
 	return new Promise((resolve) => setTimeout(() => resolve(result), 250 + result.seconds * 300 + extraDelay()));
 }
 

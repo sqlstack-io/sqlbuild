@@ -7,7 +7,7 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import { Button } from '$lib/components/ui/button';
 	import SpinnerCard from '$lib/components/spinner-card.svelte';
-	import { PREVIEW_LIMITS, type PreviewRows } from './preview-rows';
+	import { PREVIEW_LIMITS, previewTableEdge, type PreviewRows } from './preview-rows';
 
 	// A preview's rows as a small data viewer: a sticky header, columns sized to their values and resizable by
 	// dragging, a click on a header sorts the rows read (no new query), and a click on a cell shows its whole value.
@@ -103,9 +103,31 @@
 	const resize = (e: PointerEvent) => drag && (widths[drag.name] = Math.max(56, Math.round(drag.width + e.clientX - drag.x)));
 
 	const pickedValue = $derived(picked && preview ? rows[picked.row]?.[picked.column] : undefined);
+
+	/** Where a narrow table ends: its last column stretches to the frame's edge, or the table stops at its last column. */
+	const edge = previewTableEdge();
+
+	// The rows' frame shows the header and as many whole rows as fit, with room for a sideways scrollbar, so no row
+	// is cut in half; what's left of the height sits under the frame. A hidden one-row table gives the heights.
+	let roomHeight = $state(0);
+	let probe = $state<HTMLElement>();
+	let unit = $state<{ head: number; row: number; bar: number } | null>(null);
+	$effect(() => {
+		if (!probe) return;
+		// offsetHeight, which the dialog's opening zoom doesn't scale.
+		const height = (selector: string) => probe!.querySelector<HTMLElement>(selector)!.offsetHeight;
+		const bar = probe.querySelector<HTMLElement>('.bar')!;
+		unit = { head: height('thead'), row: height('tbody tr'), bar: bar.offsetHeight - bar.clientHeight };
+	});
+	const frameHeight = $derived.by(() => {
+		if (!unit || !roomHeight) return null;
+		const border = edge === 'fill' ? 2 : 0;
+		const fit = Math.max(1, Math.floor((roomHeight - border - unit.head - unit.bar) / unit.row));
+		return border + unit.head + fit * unit.row + unit.bar;
+	});
 </script>
 
-<div class="grid-view" data-testid="preview-rows">
+<div class="grid-view {edge}" data-testid="preview-rows">
 	<div class="toolbar">
 		<label class="limit">
 			<span>Limit</span>
@@ -119,7 +141,8 @@
 		{@render tools?.()}
 	</div>
 
-	<div class="area">
+	<div class="room" bind:clientHeight={roomHeight}>
+	<div class="area" class:sized={frameHeight !== null} style:height={frameHeight !== null ? `${frameHeight}px` : undefined}>
 		{#if preview}
 			<div class="scroll sb-scroll" class:dim={running}>
 				<table>
@@ -136,7 +159,6 @@
 									<span class="resize" role="separator" aria-orientation="vertical" aria-label="Resize {c.name}" onpointerdown={(e) => startResize(e, c.name)} onpointermove={resize} onpointerup={() => (drag = null)} ondblclick={() => delete widths[c.name]}></span>
 								</th>
 							{/each}
-							<th class="filler" aria-hidden="true"></th>
 						</tr>
 					</thead>
 					<tbody>
@@ -150,7 +172,6 @@
 										</div>
 									</td>
 								{/each}
-								<td class="filler" aria-hidden="true"></td>
 							</tr>
 						{/each}
 					</tbody>
@@ -171,6 +192,11 @@
 		{#if !preview || running}
 			<div class="waiting"><SpinnerCard title="Running the query on {target}…" /></div>
 		{/if}
+	</div>
+	</div>
+	<div class="probe" bind:this={probe} aria-hidden="true">
+		<table><thead><tr><th><span class="head"><span class="name">x</span><span class="type">x</span></span></th></tr></thead><tbody><tr><td><div class="v">x</div></td></tr></tbody></table>
+		<div class="bar"><div></div></div>
 	</div>
 
 	<div class="foot">
@@ -218,6 +244,15 @@
 	.spacer {
 		flex: 1;
 	}
+	.grid-view {
+		position: relative;
+	}
+	.room {
+		display: flex;
+		min-height: 0;
+		flex: 1;
+		flex-direction: column;
+	}
 	/* The rows' area keeps its size while the query runs, so nothing around it moves. */
 	.area {
 		position: relative;
@@ -228,6 +263,9 @@
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		overflow: hidden;
+	}
+	.area.sized {
+		flex: none;
 	}
 	.scroll {
 		min-height: 0;
@@ -244,10 +282,9 @@
 		display: grid;
 		place-items: center;
 	}
-	/* Columns are as wide as their values, so a number sits under its header; an empty last column carries the header
-	   and row lines to the frame's right edge, and the rows scroll sideways only when the columns don't fit. */
+	/* Columns are as wide as their values, so a number sits under its header, and the rows scroll sideways only when
+	   the columns don't fit. */
 	table {
-		min-width: 100%;
 		border-collapse: separate;
 		border-spacing: 0;
 		font-family: var(--font-mono);
@@ -294,10 +331,53 @@
 		background: var(--primary);
 		opacity: 0.5;
 	}
-	th.filler,
-	td.filler {
+	/* Fill: the last column stretches to the frame's right edge, so its header and row lines reach it. */
+	.fill table {
+		min-width: 100%;
+	}
+	.fill th:last-child,
+	.fill td:last-child {
 		width: 100%;
 		border-right: 0;
+	}
+	/* With no border to straddle, the last handle stays inside the frame. */
+	.fill th:last-child .resize {
+		right: 0;
+	}
+	/* A number in a stretched column still sits at its right edge, under its header. */
+	td.num .v {
+		margin-left: auto;
+	}
+	/* End: no frame; the table draws its own edges and stops at its last column. */
+	.end .area {
+		border: 0;
+		border-radius: 0;
+	}
+	.end th {
+		border-top: 1px solid var(--border);
+	}
+	.end th:first-child,
+	.end td:first-child {
+		border-left: 1px solid var(--border);
+	}
+	.probe {
+		position: absolute;
+		top: 0;
+		left: 0;
+		visibility: hidden;
+		pointer-events: none;
+	}
+	.probe .head {
+		display: flex;
+	}
+	.probe .bar {
+		width: 40px;
+		height: 40px;
+		overflow-x: scroll;
+	}
+	.probe .bar > div {
+		width: 80px;
+		height: 1px;
 	}
 	td {
 		padding: 0;
