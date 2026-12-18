@@ -432,6 +432,9 @@ const E_SQL_VALUE_KIND: EnumSpec = EnumSpec {
         ("LIST", "list"),
         ("SET", "set"),
         ("OBJECT", "object"),
+        ("DATE", "date"),
+        ("TIMESTAMP", "timestamp"),
+        ("TIMESTAMPTZ", "timestamptz"),
     ],
 };
 const E_STATE_SQL_VALUE_TYPE: EnumSpec = EnumSpec {

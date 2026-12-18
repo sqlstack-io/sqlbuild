@@ -6801,6 +6801,7 @@ dependencies = [
 name = "sqlbuild-model-config"
 version = "0.0.0"
 dependencies = [
+ "chrono",
  "dagnet-core",
  "regex",
  "sqlbuild-core",

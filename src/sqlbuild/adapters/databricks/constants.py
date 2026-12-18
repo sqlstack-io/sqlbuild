@@ -83,3 +83,9 @@ CREATE_RACE_CONFLICTS: tuple[str, ...] = (
 )
 
 STAGING_LOCAL_PATH_KEY: str = "staging_allowed_local_path"
+
+DATABRICKS_DATETIME_FORMS: dict[str, str] = {
+    "date": "DATE {}",
+    "timestamp": "TIMESTAMP_NTZ {}",
+    "timestamptz": "TIMESTAMP {}",
+}

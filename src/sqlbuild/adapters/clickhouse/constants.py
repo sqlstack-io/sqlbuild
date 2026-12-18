@@ -169,3 +169,9 @@ CLUSTER_PROCESSES: str = "clusterAllReplicas({cluster}, system.processes)"
 LOCAL_PROCESSES: str = "system.processes"
 KILL_RUN_QUERY_SQL: str = "KILL QUERY{on_cluster} WHERE query_id = {query_id} ASYNC"
 TABLE_KEY_KINDS: tuple[str, ...] = ("sorting key", "primary key", "partition key", "sampling key")
+
+CLICKHOUSE_DATETIME_FORMS: dict[str, str] = {
+    "date": "toDate32({})",
+    "timestamp": "parseDateTime64BestEffort({}, 6, 'UTC')",
+    "timestamptz": "parseDateTime64BestEffort({}, 6, 'UTC')",
+}
