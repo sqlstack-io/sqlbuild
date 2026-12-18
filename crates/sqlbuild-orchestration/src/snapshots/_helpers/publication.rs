@@ -28,24 +28,13 @@ pub(crate) fn snapshot_bodies<'a>(
     bodies
 }
 
-/// Store which nodes, source texts and documents of `prepared` make up `snapshot_id`, whose bodies are already stored, and how its node hashes changed from `previous`.
-pub(crate) async fn store_contents(
-    transaction: ControlTransaction,
-    snapshot_id: Uuid,
-    prepared: &PreparedSnapshot,
-    previous: &BTreeMap<String, String>,
-) -> Result<ControlTransaction, ControlError> {
-    let transaction = store_nodes(transaction, snapshot_id, &prepared.nodes).await?;
-    let transaction = store_documents(transaction, snapshot_id, &prepared.documents).await?;
-    store_changes(transaction, snapshot_id, previous, &prepared.hashes).await
+/// Node and source membership depends only on the input, so encode it before taking the writer.
+pub(crate) struct Membership {
+    nodes: Vec<String>,
+    sources: Vec<String>,
 }
 
-/// Store which nodes and source texts make up `snapshot_id`.
-async fn store_nodes(
-    transaction: ControlTransaction,
-    snapshot_id: Uuid,
-    nodes: &BTreeMap<String, PreparedNode>,
-) -> Result<ControlTransaction, ControlError> {
+pub(crate) fn membership(nodes: &BTreeMap<String, PreparedNode>) -> Membership {
     let mut node_rows: Vec<Value> = Vec::with_capacity(nodes.len());
     let mut source_rows: Vec<Value> = Vec::new();
     for (key, node) in nodes {
@@ -54,6 +43,26 @@ async fn store_nodes(
         }
         node_rows.push(json!({"node_key": key, "node_kind": node.kind, "node_hash": node.hash}));
     }
+    Membership {
+        nodes: encode_rows(node_rows),
+        sources: encode_rows(source_rows),
+    }
+}
+
+fn encode_rows(rows: Vec<Value>) -> Vec<String> {
+    ControlTransaction::json_chunks(rows)
+        .into_iter()
+        .map(|chunk| Value::Array(chunk).to_string())
+        .collect()
+}
+
+/// Changes still depend on the generation current under the writer lock.
+pub(crate) async fn store_contents(
+    transaction: ControlTransaction,
+    snapshot_id: Uuid,
+    (prepared, membership): (&PreparedSnapshot, Membership),
+    previous: &BTreeMap<String, String>,
+) -> Result<ControlTransaction, ControlError> {
     let transaction = insert_rows(
         transaction,
         snapshot_id,
@@ -65,10 +74,10 @@ async fn store_nodes(
                 ("node_hash", "TEXT"),
             ],
         ),
-        node_rows,
+        membership.nodes,
     )
     .await?;
-    insert_rows(
+    let transaction = insert_rows(
         transaction,
         snapshot_id,
         (
@@ -79,9 +88,11 @@ async fn store_nodes(
                 ("text_hash", "TEXT"),
             ],
         ),
-        source_rows,
+        membership.sources,
     )
-    .await
+    .await?;
+    let transaction = store_documents(transaction, snapshot_id, &prepared.documents).await?;
+    store_changes(transaction, snapshot_id, previous, &prepared.hashes).await
 }
 
 /// Store which document of each kind `snapshot_id` has.
@@ -101,7 +112,7 @@ async fn store_documents(
             "sqb_snapshot_documents",
             &[("kind", "TEXT"), ("document_hash", "TEXT")],
         ),
-        rows,
+        encode_rows(rows),
     )
     .await
 }
@@ -149,7 +160,7 @@ async fn store_changes(
                 ("after_hash", "TEXT"),
             ],
         ),
-        rows,
+        encode_rows(rows),
     )
     .await
 }
@@ -159,7 +170,7 @@ async fn insert_rows(
     transaction: ControlTransaction,
     snapshot_id: Uuid,
     (table, columns): (&str, &[(&str, &str)]),
-    rows: Vec<Value>,
+    rows: Vec<String>,
 ) -> Result<ControlTransaction, ControlError> {
     if rows.is_empty() {
         return Ok(transaction);
@@ -173,14 +184,11 @@ async fn insert_rows(
         selected.join(", ")
     );
     let mut transaction = transaction;
-    for chunk in ControlTransaction::json_chunks(rows) {
+    for chunk in rows {
         (transaction, _) = query(
             transaction,
             &statement,
-            vec![
-                Parameter::Id(snapshot_id),
-                Parameter::Json(Value::Array(chunk)),
-            ],
+            vec![Parameter::Id(snapshot_id), Parameter::Text(chunk)],
         )
         .await?;
     }

@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::declarations::main::publish_definitions::publish_definitions;
 use crate::declarations::main::snapshot_definitions::snapshot_definitions;
 use crate::snapshots::_helpers::preparation::prepare_snapshot;
-use crate::snapshots::_helpers::publication::{snapshot_bodies, store_contents};
+use crate::snapshots::_helpers::publication::{membership, snapshot_bodies, store_contents};
 use crate::snapshots::_helpers::staging::{insert_missing_bodies, stage_bodies};
 use crate::snapshots::models::{PreparedSnapshot, SnapshotInput, SnapshotRecord};
 use crate::store::errors::ControlError;
@@ -27,6 +27,7 @@ pub(crate) async fn publish_snapshot_with_defaults(
     let bodies = snapshot_bodies(&prepared.nodes, &prepared.documents);
     let transaction = require_newer(begin(store, TransactionMode::Read).await?, input).await?;
     stage_bodies(transaction, &bodies).await?;
+    let rows = membership(&prepared.nodes);
     let transaction = require_newer(begin(store, TransactionMode::Publish).await?, input).await?;
     let (mut transaction, previous) = current_hashes(transaction, input).await?;
     let record = SnapshotRecord {
@@ -48,7 +49,13 @@ pub(crate) async fn publish_snapshot_with_defaults(
             Parameter::Text(record.manifest_digest.clone()), Parameter::Time(record.published_at),
         ]).await?;
     transaction = insert_missing_bodies(transaction, &bodies).await?;
-    transaction = store_contents(transaction, record.snapshot_id, &prepared, &previous).await?;
+    transaction = store_contents(
+        transaction,
+        record.snapshot_id,
+        (&prepared, rows),
+        &previous,
+    )
+    .await?;
     (transaction, _) = query(
         transaction,
         "INSERT INTO sqb_current_snapshots (location_id, target, snapshot_id) VALUES ($1,$2,$3) \
