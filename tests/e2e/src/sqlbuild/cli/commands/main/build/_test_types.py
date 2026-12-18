@@ -458,9 +458,9 @@ class ReadThroughUnselectedE2ETestCase:
     """A selected reader other than a model, reading a selected ancestor through a left-out view."""
 
     description: str
-    # The build's selection, and the line that starts the reader.
     select: tuple[str, ...]
-    reader_start: str
+    # The output line that starts the reader, which comes after orders end.
+    expected_after_orders: str
 
 
 @dataclass(frozen=True)

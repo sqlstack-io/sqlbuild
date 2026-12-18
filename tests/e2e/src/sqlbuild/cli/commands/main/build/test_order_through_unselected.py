@@ -66,12 +66,12 @@ def test_given_an_unselected_model_between_two_selected_ones_when_built_concurre
         ReadThroughUnselectedE2ETestCase(
             description="a gating audit over the view starts after orders",
             select=("orders", "regions", "region_totals"),
-            reader_start=r"\borders_in_regions START",
+            expected_after_orders=r"\borders_in_regions START",
         ),
         ReadThroughUnselectedE2ETestCase(
             description="a Python asset reading the view starts after orders",
             select=("orders", "order_report"),
-            reader_start=r"\border_report START",
+            expected_after_orders=r"\border_report START",
         ),
     ],
     ids=lambda case: case.description,
@@ -92,5 +92,5 @@ def test_given_an_unselected_view_between_orders_and_a_reader_when_built_concurr
 
     assert built.returncode == 0, built.stdout + built.stderr
     assert output_line(built.stdout, r"\borders\b.*\bOK\b") < output_line(
-        built.stdout, test_case.reader_start
+        built.stdout, test_case.expected_after_orders
     ), built.stdout

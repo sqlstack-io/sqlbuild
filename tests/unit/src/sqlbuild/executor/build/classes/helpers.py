@@ -27,6 +27,7 @@ from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.executor.testing.types import SqlTestOutcome
 from tests.unit.src.sqlbuild.executor.build.classes._test_types import (
     ClaimReleaseBuildTestCase,
+    HeldReaderClaimsTestCase,
     JobLimitedBuildTestCase,
     SubworkerReservationTestCase,
 )
@@ -241,9 +242,12 @@ def run_claim_release_build(test_case: ClaimReleaseBuildTestCase) -> dict[str, b
     scheduler._in_degree = {}
     scheduler._compute_in_degrees()
     scheduler._ready.extend(
-        key
-        for key in upstream
-        if key in selected and key.name not in settled and not scheduler._in_degree[key]
+        filter(
+            lambda key: (
+                key in selected and key.name not in settled and not scheduler._in_degree[key]
+            ),
+            upstream,
+        )
     )
 
     def finish_slow() -> None:
@@ -267,6 +271,43 @@ def run_claim_release_build(test_case: ClaimReleaseBuildTestCase) -> dict[str, b
     scheduler._release_settled_claims()
     scheduler._run_concurrent()
     return {node.removeprefix("model:"): running for node, running in claims.released.items()}
+
+
+def claims_while_held_reader_runs(
+    test_case: HeldReaderClaimsTestCase,
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """The claims a worker build gives up while its held-back reader runs, then once it ends."""
+
+    upstream: dict[CompiledObjectKey, tuple[CompiledObjectKey, ...]] = {
+        model_key(name): tuple(map(model_key, reads)) for name, reads in test_case.upstream.items()
+    }
+    reader: CompiledObjectKey = model_key(test_case.reader)
+    released: list[str] = []
+    scheduler: Any = _bare_scheduler(job_limits={}, node_jobs={}, max_concurrency=4)
+    scheduler._write_claims = SimpleNamespace(release=released.extend, waiting=set)
+    scheduler._plan = SimpleNamespace(
+        upstream_deps=upstream,
+        downstream_deps=build_downstream_deps(upstream),
+        existing_model_names=frozenset(),
+    )
+    scheduler._selected_execution_keys = frozenset(map(model_key, test_case.selected))
+    scheduler._verdicts = verdicts_for(upstream)
+    scheduler._unbuilt_keys = set()
+    scheduler._end_audit_reads = frozenset()
+    scheduler._in_degree = {}
+    scheduler._compute_in_degrees()
+    for key in sorted(scheduler._selected_execution_keys - {reader}):
+        scheduler._completed_keys.add(key)
+        scheduler._release_claims((key,))
+    scheduler._in_flight = {reader}
+    scheduler._release_claims(
+        scheduler._verdicts.record(model_key(test_case.failing), NodeOutcome.FAILED)
+    )
+    while_running: tuple[str, ...] = tuple(sorted(released))
+    scheduler._in_flight = set()
+    scheduler._completed_keys.add(reader)
+    scheduler._release_claims((reader,))
+    return while_running, tuple(sorted(released))
 
 
 def run_build_whose_node_raises(

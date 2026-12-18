@@ -26,38 +26,32 @@ class PassThrough:
         self.nodes: frozenset[CompiledObjectKey] = pass_through_nodes(
             selected=selected, ended=ended, upstream=upstream, also_read=audits.reads()
         )
+        self._read_through: frozenset[CompiledObjectKey] = pass_through_nodes(
+            selected=selected, ended=frozenset(), upstream=upstream, also_read=audits.reads()
+        )
         self._selected: Set[CompiledObjectKey] = selected
         self._done: Set[CompiledObjectKey] = ended
         self._upstream: NodeDeps = upstream
+        self._downstream: NodeDeps = downstream
         self._end_audits: EndAudits = audits
-        self._reading: dict[CompiledObjectKey, int] = {
-            node: sum(
-                reader in self.nodes or reader in selected
-                for reader in audits.after(key=node, deps=downstream)
-            )
-            for node in self.nodes
-        }
+        self._reading: dict[CompiledObjectKey, int] = dict(
+            zip(self._read_through, map(self._readers, self._read_through), strict=True)
+        )
         self._ended: set[CompiledObjectKey] = set()
 
     def waits(self) -> dict[CompiledObjectKey, int]:
         """How many nodes each selected node still to run, and each pass-through node, waits for."""
 
-        return {
-            key: sum(
-                dep in self.nodes or (dep in self._selected and dep not in self._done)
-                for dep in self._before(key)
-            )
-            for key in (*self._selected, *self.nodes)
-            if key in self.nodes or key not in self._done
-        }
+        keys: frozenset[CompiledObjectKey] = self.nodes.union(
+            key for key in self._selected if key not in self._done
+        )
+        return dict(zip(keys, map(self._waits_for, keys), strict=True))
 
     def ended(self, keys: Iterable[CompiledObjectKey]) -> set[CompiledObjectKey]:
-        """Note that `keys` ended; what the pass-through nodes they drained read, now releasable."""
+        """Note that the selected `keys` ended; return what the left-out nodes they drained read."""
 
         freed: set[CompiledObjectKey] = set()
-        stack: list[CompiledObjectKey] = [
-            key for key in keys if key in self._selected or key in self.nodes
-        ]
+        stack: list[CompiledObjectKey] = [key for key in keys if key in self._selected]
         while stack:
             key: CompiledObjectKey = stack.pop()
             if key in self._ended:
@@ -72,9 +66,21 @@ class PassThrough:
         return freed
 
     def open(self, node: CompiledObjectKey) -> bool:
-        """Whether the pass-through `node` still has a reader in the build to pass reads on to."""
+        """Whether the left-out `node` still has a reader in the build to pass reads on to."""
 
-        return node in self.nodes and node not in self._ended
+        return node in self._read_through and node not in self._ended
+
+    def _readers(self, node: CompiledObjectKey) -> int:
+        return sum(
+            reader in self._read_through or reader in self._selected
+            for reader in self._end_audits.after(key=node, deps=self._downstream)
+        )
+
+    def _waits_for(self, key: CompiledObjectKey) -> int:
+        return sum(
+            dep in self.nodes or (dep in self._selected and dep not in self._done)
+            for dep in self._before(key)
+        )
 
     def _before(self, key: CompiledObjectKey) -> tuple[CompiledObjectKey, ...]:
         return self._end_audits.before(key=key, deps=self._upstream)

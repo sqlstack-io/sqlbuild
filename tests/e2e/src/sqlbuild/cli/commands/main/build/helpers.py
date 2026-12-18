@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable
 from contextlib import closing
 from datetime import date, timedelta
-from itertools import takewhile
+from itertools import chain, takewhile
 from pathlib import Path
 from textwrap import dedent
 from typing import Any, NamedTuple
@@ -3399,8 +3399,12 @@ def order_through_unselected_project(tmp_path: Path, middle_materialized: str) -
 
     models: dict[str, str] = {
         str(path.relative_to(ORDER_THROUGH_UNSELECTED_FIXTURE)): path.read_text(encoding="utf-8")
-        for path in sorted(ORDER_THROUGH_UNSELECTED_FIXTURE.rglob("*.*"))
-        if path.suffix in (".sql", ".py")
+        for path in sorted(
+            chain(
+                ORDER_THROUGH_UNSELECTED_FIXTURE.rglob("*.sql"),
+                ORDER_THROUGH_UNSELECTED_FIXTURE.rglob("*.py"),
+            )
+        )
     }
     models["sql/models/order_view.sql"] = models["sql/models/order_view.sql"].replace(
         "materialized view", f"materialized {middle_materialized}"

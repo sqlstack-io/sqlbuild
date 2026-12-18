@@ -500,8 +500,7 @@ def pass_through_nodes(
     upstream: Mapping[CompiledObjectKey, tuple[CompiledObjectKey, ...]],
     also_read: Iterable[CompiledObjectKey] = (),
 ) -> frozenset[CompiledObjectKey]:
-    """Left-out nodes between a selected node still to run and a selected reader or `also_read`,
-    each seen once."""
+    """Left-out nodes between a selected node still to run and a selected reader or `also_read`."""
 
     waits: dict[CompiledObjectKey, bool] = {}
     reads: Iterable[CompiledObjectKey] = chain(

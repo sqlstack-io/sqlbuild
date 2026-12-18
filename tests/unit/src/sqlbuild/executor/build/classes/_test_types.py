@@ -116,6 +116,21 @@ class ClaimReleaseBuildTestCase:
 
 
 @dataclass(frozen=True)
+class HeldReaderClaimsTestCase:
+    """A worker build in which `failing`, left out, fails while `reader`, now held back, runs."""
+
+    description: str
+    # Each node and the nodes it reads; the build runs `selected` and leaves out the rest.
+    upstream: dict[str, tuple[str, ...]]
+    selected: frozenset[str]
+    reader: str
+    failing: str
+    # The claims given up while `reader` runs, and every claim given up once it ends.
+    expected_while_running: tuple[str, ...]
+    expected_after: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class UnreportedNodeTestCase:
     description: str
     error: BaseException

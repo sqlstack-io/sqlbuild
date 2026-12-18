@@ -786,7 +786,9 @@ class BuildScheduler:
         if self._write_claims is None:
             return
         given: tuple[CompiledObjectKey, ...] = tuple(keys)
-        candidates: set[CompiledObjectKey] = self._pass_through.ended(given)
+        candidates: set[CompiledObjectKey] = self._pass_through.ended(
+            key for key in given if self._ended(key)
+        )
         key: CompiledObjectKey
         for key in given:
             candidates.add(key)
@@ -804,8 +806,8 @@ class BuildScheduler:
             and self._ended(node)
             and (node not in self._end_audit_reads or self._never_built(node))
             and all(
-                self._ended(reader)
-                or not (reader in self._selected_execution_keys or self._pass_through.open(reader))
+                not self._pass_through.open(reader)
+                and (self._ended(reader) or reader not in self._selected_execution_keys)
                 for reader in readers
             )
         )
