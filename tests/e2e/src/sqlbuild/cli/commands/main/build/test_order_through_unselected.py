@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import subprocess
 from pathlib import Path
 
@@ -11,39 +10,11 @@ import pytest
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     OrderThroughUnselectedE2ETestCase,
 )
-from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
-    REPO_ROOT,
-    prepare_inline_project,
-    query_duckdb,
-    run_sqb,
+from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
+    order_through_unselected_project,
+    output_line,
 )
-
-_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/order_through_unselected"
-
-
-def _project(tmp_path: Path, middle_materialized: str) -> Path:
-    models: dict[str, str] = {
-        f"sql/models/{path.name}": path.read_text(encoding="utf-8")
-        for path in sorted((_FIXTURE / "sql/models").glob("*.sql"))
-    }
-    models["sql/models/order_view.sql"] = models["sql/models/order_view.sql"].replace(
-        "materialized view", f"materialized {middle_materialized}"
-    )
-    return prepare_inline_project(
-        tmp_path=tmp_path,
-        project_name="order_project",
-        repo_files={
-            "sqlbuild_project.toml": (
-                'name = "order_project"\nadapter = "duckdb"\n\n'
-                '[connection]\ndatabase = "orders.duckdb"\n'
-            ),
-            **models,
-        },
-    )
-
-
-def _line(output: str, pattern: str) -> int:
-    return next(index for index, line in enumerate(output.splitlines()) if re.search(pattern, line))
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import query_duckdb, run_sqb
 
 
 @pytest.mark.parametrize(
@@ -65,7 +36,7 @@ def _line(output: str, pattern: str) -> int:
 def test_given_an_unselected_model_between_two_selected_ones_when_built_concurrently_then_the_reader_waits(
     tmp_path: Path, test_case: OrderThroughUnselectedE2ETestCase
 ) -> None:
-    project_dir: Path = _project(tmp_path, test_case.middle_materialized)
+    project_dir: Path = order_through_unselected_project(tmp_path, test_case.middle_materialized)
     first: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "build"), project_dir=project_dir
     )
@@ -79,7 +50,7 @@ def test_given_an_unselected_model_between_two_selected_ones_when_built_concurre
     )
 
     assert built.returncode == 0, built.stdout + built.stderr
-    assert _line(built.stdout, r"\borders\b.*\bOK\b") < _line(
+    assert output_line(built.stdout, r"\borders\b.*\bOK\b") < output_line(
         built.stdout, r"\border_totals START"
     ), built.stdout
     assert query_duckdb(

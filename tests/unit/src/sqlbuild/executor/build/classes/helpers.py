@@ -408,20 +408,25 @@ def warehouse_scheduler(adapter: RecordingWarehouseAdapter) -> Any:
     return scheduler
 
 
+def _intermediate_reads(index: int) -> tuple[str, ...]:
+    staging: tuple[str, ...] = tuple(f"stg{(index * 7 + read) % 3000}" for read in range(5))
+    earlier: tuple[str, ...] = tuple(f"int{other}" for other in range(max(0, index - 2), index))
+    return (*staging, *earlier)
+
+
+def _mart_reads(index: int) -> tuple[str, ...]:
+    return tuple(f"int{(index * 13 + read * 101) % 4000}" for read in range(5))
+
+
 def wide_left_out_layer() -> tuple[dict[str, tuple[str, ...]], frozenset[str]]:
     """3,000 selected staging models, 4,000 left-out intermediates, 3,000 selected marts."""
 
     staging: dict[str, tuple[str, ...]] = {f"stg{index}": () for index in range(3000)}
     intermediates: dict[str, tuple[str, ...]] = {
-        f"int{index}": (
-            *(f"stg{(index * 7 + read) % 3000}" for read in range(5)),
-            *(f"int{earlier}" for earlier in range(max(0, index - 2), index)),
-        )
-        for index in range(4000)
+        f"int{index}": _intermediate_reads(index) for index in range(4000)
     }
     marts: dict[str, tuple[str, ...]] = {
-        f"mart{index}": tuple(f"int{(index * 13 + read * 101) % 4000}" for read in range(5))
-        for index in range(3000)
+        f"mart{index}": _mart_reads(index) for index in range(3000)
     }
     return staging | intermediates | marts, frozenset((*staging, *marts))
 

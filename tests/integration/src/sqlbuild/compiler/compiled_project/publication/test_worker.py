@@ -73,6 +73,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     MARTS_CANCEL,
     MEMBER_CANCEL_OUTCOMES,
     MEMBER_CANCEL_REASON,
+    ORDER_THROUGH_VIEW_FILES,
     REGION_PROVIDER_FILES,
     SKIP_DECISION_SELECTION,
     STAGING_CANCEL,
@@ -4575,21 +4576,6 @@ def test_given_a_build_of_every_node_before_when_a_group_runs_with_one_feed_abse
     ), report
 
 
-_ORDER_THROUGH_VIEW_FILES: dict[str, str] = {
-    "sqlbuild_project.toml": (
-        'name = "orders"\nadapter = "duckdb"\n'
-        '[connections.local]\ndatabase = "warehouse.duckdb"\n'
-        '[targets.development]\nschema = "main"\nconcurrency = 2\n'
-    ),
-    **{
-        f"sql/models/{name}.sql": Path(
-            f"benchmarks/duckshop/edge_cases/order_through_unselected/sql/models/{name}.sql"
-        ).read_text()
-        for name in ("order_view", "order_totals")
-    },
-}
-
-
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -4604,7 +4590,7 @@ _ORDER_THROUGH_VIEW_FILES: dict[str, str] = {
             warehouse_query="SELECT (SELECT amount FROM orders) = (SELECT amount FROM order_totals)",
             expected_status="success",
             expected_rows=[(True,)],
-            files=_ORDER_THROUGH_VIEW_FILES | jobs,
+            files=ORDER_THROUGH_VIEW_FILES | jobs,
             default_job_files={},
             queued=(queued,),
             warehouse_setup=lambda path: (

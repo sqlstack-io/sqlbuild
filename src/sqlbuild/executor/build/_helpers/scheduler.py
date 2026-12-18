@@ -8,6 +8,7 @@ import queue
 import sys
 import time
 from collections.abc import Callable, Mapping, Set
+from itertools import chain
 from typing import Any
 
 from sqlbuild._native import (
@@ -490,3 +491,32 @@ def _running_python_steps(in_flight: Set[CompiledObjectKey]) -> tuple[str, ...]:
     return tuple(
         sorted(key.name for key in in_flight if key.resource_type == CompiledResourceType.PYTHON)
     )
+
+
+def pass_through_nodes(
+    *,
+    selected: Set[CompiledObjectKey],
+    ended: Set[CompiledObjectKey],
+    upstream: Mapping[CompiledObjectKey, tuple[CompiledObjectKey, ...]],
+) -> frozenset[CompiledObjectKey]:
+    """Left-out nodes between a selected node still to run and a selected reader, each seen once."""
+
+    waits: dict[CompiledObjectKey, bool] = {}
+    stack: list[CompiledObjectKey] = [
+        dep
+        for dep in chain.from_iterable(upstream.get(key, ()) for key in selected)
+        if dep not in selected
+    ]
+    while stack:
+        current: CompiledObjectKey = stack.pop()
+        if current in waits:
+            continue
+        deps: tuple[CompiledObjectKey, ...] = upstream.get(current, ())
+        pending: list[CompiledObjectKey] = [
+            dep for dep in deps if dep not in selected and dep not in waits
+        ]
+        if pending:
+            stack.extend((current, *pending))
+            continue
+        waits[current] = any(dep not in ended if dep in selected else waits[dep] for dep in deps)
+    return frozenset(node for node, waiting in waits.items() if waiting)
