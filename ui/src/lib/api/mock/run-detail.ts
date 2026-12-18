@@ -13,7 +13,6 @@ import type {
 	Run,
 	RunEvent,
 	RunEventLevel,
-	RunInvocation,
 	RunNode,
 	RunNodeStatus,
 	RunOutputLine,
@@ -409,31 +408,6 @@ export function commandOf(record: RunRecord): string {
 	for (const [flag, value] of Object.entries(script.flags)) parts.push(value === true ? flag : `${flag} ${shellQuote(value)}`);
 	parts.push(`--target ${run.target}`);
 	return parts.join(' ');
-}
-
-export function invocations(record: RunRecord): RunInvocation[] {
-	const { run } = record;
-	if (!run.startedAt || !record.script.nodes.length) return [];
-	const exitCode = !run.endedAt
-		? null
-		: run.status === 'cancelled'
-			? 143
-			: record.script.end === 'worker_lost'
-				? LOST_EXIT_CODE
-				: run.status === 'success' || run.status === 'warn'
-					? 0
-					: 1;
-	return [
-		{
-			invocationId: invocationId(run),
-			runId: run.id,
-			attempt: 1,
-			command: commandOf(record),
-			startedAt: run.startedAt,
-			endedAt: run.endedAt,
-			exitCode
-		}
-	];
 }
 
 const STATEMENT_KIND: Partial<Record<string, string>> = {

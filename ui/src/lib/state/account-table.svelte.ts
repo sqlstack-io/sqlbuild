@@ -14,7 +14,7 @@ export function createAccountTable(kind: Account['kind']) {
 	let source = $state<AssignmentSource[]>([]);
 
 	const people = $derived((directory.accounts.data ?? []).filter((a) => a.kind === kind));
-	const roleNames = $derived([...new Set((directory.assignments.data ?? []).filter((a) => !a.stale).map((a) => a.role))].sort());
+	const roleNames = $derived([...new Set((directory.assignments.data ?? []).map((a) => a.role))].sort());
 
 	function relevant(name: string) {
 		const all = directory.assignmentsOf(name);
@@ -25,8 +25,8 @@ export function createAccountTable(kind: Account['kind']) {
 		const q = query.trim().toLowerCase();
 		return people.filter((p) => {
 			const mine = relevant(p.name);
-			if (q && !`${p.name} ${p.displayName} ${p.email ?? ''} ${mine.map((m) => m.role).join(' ')}`.toLowerCase().includes(q)) return false;
-			if (role.length && !mine.some((m) => role.includes(m.role) && !m.stale)) return false;
+			if (q && !`${p.name} ${p.displayName} ${mine.map((m) => m.role).join(' ')}`.toLowerCase().includes(q)) return false;
+			if (role.length && !mine.some((m) => role.includes(m.role))) return false;
 			if (locationId && !mine.length) return false;
 			if (source.length && !mine.some((m) => source.includes(m.source))) return false;
 			return true;

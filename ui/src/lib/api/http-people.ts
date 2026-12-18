@@ -9,7 +9,6 @@ export function toAccount(wire: Wire['PersonSummary']): Account {
 		kind: 'user',
 		name: wire.name,
 		displayName: wire.name,
-		email: null,
 		source: wire.has_password ? 'password' : wire.groups.length ? 'oidc' : null,
 		ssoGroups: wire.groups,
 		createdAt: wire.created_at,
@@ -33,11 +32,7 @@ export function toRoleAssignments(holdings: Wire['RoleHoldings'], people: Wire['
 		role: a.role_key,
 		scope: { locationId: scopeKey(a.location_id, a.target) },
 		source: 'manual',
-		ssoGroup: null,
-		definedIn: null,
-		assignedBy: null,
-		assignedAt: null,
-		stale: false
+		ssoGroup: null
 	}));
 	const viaGroups: RoleAssignment[] = holdings.group_roles.flatMap((g) =>
 		people
@@ -48,11 +43,7 @@ export function toRoleAssignments(holdings: Wire['RoleHoldings'], people: Wire['
 				role: g.role_key,
 				scope: { locationId: scopeKey(g.location_id, g.target) },
 				source: 'sso' as const,
-				ssoGroup: g.group_name,
-				definedIn: null,
-				assignedBy: null,
-				assignedAt: null,
-				stale: false
+				ssoGroup: g.group_name
 			}))
 	);
 	return [...manual, ...viaGroups];

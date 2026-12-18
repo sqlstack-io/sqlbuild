@@ -63,7 +63,6 @@ export function toTick(wire: Wire['TickRecord']): Tick {
 		runId: wire.run_id ?? null,
 		coveredByRunId: wire.covered_by_run_id ?? null,
 		activeRunId: wire.active_run_id ?? null,
-		reason: null,
 		lateBySeconds: Math.max(0, Math.round((Date.parse(wire.evaluated_at) - Date.parse(wire.scheduled_for)) / 1000)),
 		catchUp: wire.missed_count != null,
 		missed: wire.missed_count != null && wire.first_missed_at && wire.last_missed_at ? { count: wire.missed_count, firstAt: wire.first_missed_at, lastAt: wire.last_missed_at } : null
@@ -94,8 +93,7 @@ export function toTrigger(wire: Wire['TriggerRecord'], runs: Run[], lastTick: Ti
 		lastRun: recentRuns[0] ?? null,
 		recentRuns,
 		sourceFile: d.declared_at ? `${d.declared_at.path}:${d.declared_at.line}` : null,
-		definitionChanged: false,
-		warning: null
+		definitionChanged: false
 	};
 }
 
@@ -189,9 +187,7 @@ export function triggerDetailOf(
 		catchUp: isSchedule(d) ? { mode: 'latest', max: 1 } : null,
 		upcoming: isSchedule(d) ? wire.upcoming : null,
 		calendar: calendar && {
-			horizon: null,
 			storedUntil: last === null ? null : new Date(last).toISOString(),
-			lastRefreshedAt: null,
 			nextRefreshAt: calendar.refresh_at,
 			// The server warns when a running calendar's last date is a day away or less.
 			lowHorizonWarningBelow: '1 day of dates',
@@ -234,7 +230,6 @@ export function toJob(wire: Wire['JobRecord'], triggers: Trigger[], runs: Run[])
 		kind: wire.kind === 'job_group' ? 'job_group' : 'job',
 		description: wire.description,
 		select: wire.select ?? null,
-		members: null,
 		nodeCount: wire.selection.length,
 		nodes: wire.selection,
 		overlap: wire.overlap,
@@ -243,7 +238,6 @@ export function toJob(wire: Wire['JobRecord'], triggers: Trigger[], runs: Run[])
 		concurrency: wire.concurrency ?? null,
 		resolvedConcurrency: wire.resolved_concurrency ?? null,
 		ignoreAuditFailures: wire.ignore_audit_failures ?? null,
-		priority: null,
 		owner: wire.owner?.trim() || null,
 		sourceFile: wire.declared_at ? `${wire.declared_at.path}:${wire.declared_at.line}` : null,
 		triggerIds: triggers.filter((t) => t.jobKey === wire.job_key).map((t) => t.id),
@@ -278,7 +272,6 @@ export function jobDetailOf(job: Job, wire: Wire['JobDetailRecord']): JobDetail 
 		settings: Object.fromEntries(Object.entries(wire.settings).map(([name, value]) => [name, shownSetting(value)])),
 		variables: variablesOf(wire),
 		resolvedNodes: wire.selection,
-		poolHolders: null,
 		targets: wire.targets.length ? wire.targets : null,
 		groupMembers: wire.kind === 'job_group' ? groupMembersOf(wire.members) : null,
 		memberOf: wire.member_of,

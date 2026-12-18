@@ -11,6 +11,8 @@ pub(crate) const BUILT_NODE_STATUSES: &str = "'success','warn'";
 pub(crate) const NODES_PER_STATEMENT: usize = 500;
 /// Who requests a run's automatic `[retry]` follow-ups.
 pub(crate) const RETRY_ACTOR: &str = "system:retry";
+/// A busy group must not keep a retry request planning indefinitely.
+pub(crate) const MEMBER_RETRY_PLANS: usize = 3;
 
 /// The most group members one scheduler writer turn cancels or skips. The scheduler takes another turn for the rest, so a large group never holds the writer for a turn that grows with its members.
 pub(crate) const MEMBER_CHANGES_PER_TURN: usize = 10;
@@ -210,3 +212,6 @@ pub const WINDOW_CURSOR_SETTINGS: [&str; 6] = [
     "start_cursor_int",
     "end_cursor_int",
 ];
+
+/// The kinds of event queuing a run appends, in order; the last one's storage cursor is the run's.
+pub(crate) const QUEUED_EVENT_KINDS: [&str; 2] = ["run_requested", "run_queued"];

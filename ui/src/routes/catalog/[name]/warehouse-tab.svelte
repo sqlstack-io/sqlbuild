@@ -6,10 +6,9 @@
 	import type { MicrobatchCoverage, WarehouseObject } from '$lib/api';
 	import KeyValues from '$lib/components/platform/key-values.svelte';
 	import Panel from '$lib/components/platform/panel.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { formatAgo, formatStamp } from '$lib/format/time';
-	import { formatBytes, formatNumber, relationName, warehouseColumnLabel, warehouseColumnTone } from '$lib/build-area/labels';
+	import { formatBytes, formatNumber, relationName } from '$lib/build-area/labels';
 
 	// The synced information-schema object, its sampled statistics and, for
 	// microbatch models, the projection of `_sqlbuild_microbatches`.
@@ -26,19 +25,14 @@
 		const y = (v: number) => (max === min ? H / 2 : H - 6 - ((v - min) / (max - min)) * (H - 12));
 		return s.map((p, i) => `${i ? 'L' : 'M'}${((i / (s.length - 1)) * W).toFixed(1)},${y(p.rows).toFixed(1)}`).join(' ');
 	});
-	/** Declared types are compared only where the sync knows them. */
-	const compared = $derived(warehouse.columns.some((c) => c.state));
-	const mismatched = $derived(warehouse.columns.filter((c) => c.state && c.state !== 'match').length);
 	const batchTone = { complete: 'var(--sb-success)', gap: 'var(--sb-error)', replay_required: 'var(--sb-warning)' } as const;
 	const batchLabel = { complete: 'complete', gap: 'gap', replay_required: 'replay required' } as const;
 	/** Timestamp bounds as local stamps; integer bounds as written. */
 	const bound = (text: string | null) => (microbatch?.cursorType === 'timestamp' ? formatStamp(text) : (text ?? '—'));
-	const columnColumns = $derived<TableColumn[]>([
+	const columnColumns: TableColumn[] = [
 		{ id: 'column', label: 'Column', minWidth: 200 },
-		...(compared ? [{ id: 'declared', label: 'Declared', width: '22%' }] : []),
-		{ id: 'actual', label: 'In the warehouse', width: '22%' },
-		...(compared ? [{ id: 'state', label: 'State', width: '160px' }] : [])
-	]);
+		{ id: 'actual', label: 'In the warehouse', width: '22%' }
+	];
 </script>
 
 <div class="wrap">
@@ -49,9 +43,7 @@
 					{ label: 'Relation', value: relationName(warehouse.relation), mono: true },
 					{ label: 'Type', value: warehouse.objectType },
 					warehouse.rows !== null && { label: 'Rows', value: formatNumber(warehouse.rows) },
-					warehouse.bytes !== null && { label: 'Size', value: formatBytes(warehouse.bytes) },
-					warehouse.createdAt && { label: 'Created', value: formatStamp(warehouse.createdAt) },
-					warehouse.lastAlteredAt && { label: 'Last altered', value: `${formatStamp(warehouse.lastAlteredAt)} · ${formatAgo(warehouse.lastAlteredAt, app.now)}` }
+					warehouse.bytes !== null && { label: 'Size', value: formatBytes(warehouse.bytes) }
 				].filter((row) => !!row)}
 			/>
 		</Panel>
@@ -68,14 +60,12 @@
 		{/if}
 	</div>
 
-	<Panel title="Columns" note={!compared ? `${warehouse.columns.length} columns` : mismatched ? `${mismatched} differ` : 'All match'}>
+	<Panel title="Columns" note={`${warehouse.columns.length} columns`}>
 		<DataTable class="static" embedded columns={columnColumns} rows={warehouse.columns} key={(c) => c.name} empty="No columns reported.">
 			{#snippet row(c)}
 					<tr>
 						<td><code>{c.name}</code></td>
-						{#if compared}<td><code class="muted">{c.declaredType ?? '—'}</code></td>{/if}
 						<td><code class="muted">{c.actualType ?? '—'}</code></td>
-						{#if compared}<td>{#if c.state}<StatusLabel tone={warehouseColumnTone[c.state]} label={warehouseColumnLabel[c.state]} muted={c.state === 'match'} />{/if}</td>{/if}
 					</tr>
 			{/snippet}
 		</DataTable>

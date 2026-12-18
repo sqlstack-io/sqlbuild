@@ -1,6 +1,7 @@
 //! Create the schema and observations table in `location` if missing, then append `rows`.
 
 use crate::native_host::constants::ROWS_PER_STATEMENT;
+use crate::native_host::main::ensure_schema::ensure_schema;
 use crate::native_host::main::execute::execute;
 use crate::native_host::main::literal::literal;
 use crate::native_host::main::state_table_name::state_table_name;
@@ -31,11 +32,7 @@ pub fn append_observations(
     else {
         return Ok(());
     };
-    for statement in
-        call_with(&native_field(adapter, "render_create_schema")?, &keywords)?.try_iter()?
-    {
-        execute(adapter, connection, &statement?.extract::<String>()?)?;
-    }
+    ensure_schema(adapter, connection, location)?;
     let create: String = call_with(
         &native_field(adapter, "render_create_observations_table_sql")?,
         &keywords,
