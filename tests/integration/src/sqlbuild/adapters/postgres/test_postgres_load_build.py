@@ -13,6 +13,7 @@ from sqlbuild._native import run_cli
 from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
 from tests.integration.src.sqlbuild.adapters.postgres._test_types import (
     PostgresLoadBuildTestCase,
+    PostgresTableFailureTestCase,
 )
 
 _SOURCES: str = """load:
@@ -39,6 +40,44 @@ _CUSTOMER_NAMES: str = """MODEL (
 
 select id, name from __source("shop__customers")
 """
+
+
+def write_shop_project(*, root: Path, schema: str, postgres: dict[str, object]) -> Path:
+    """A DuckDB project loading `schema`'s Postgres tables, with a model reading orders and one
+    reading customers."""
+
+    project_dir: Path = root / "project"
+    (project_dir / "sql" / "sources").mkdir(parents=True)
+    (project_dir / "sql" / "models").mkdir(parents=True)
+    (project_dir / "sqlbuild_project.toml").write_text(
+        dedent(
+            f"""
+            name = "shop_project"
+            adapter = "duckdb"
+            default_target = "dev"
+
+            [connections.local]
+            database = "shop.duckdb"
+
+            [connections.shop_db]
+            kind = "postgres"
+            host = "{postgres["host"]}"
+            port = {postgres["port"]}
+            user = "{postgres["user"]}"
+            dbname = "{postgres["dbname"]}"
+            password = "${{ENV:SHOP_DB_PASSWORD}}"
+
+            [targets.dev]
+            connection = "local"
+            schema = "dev"
+            loader_schema = "raw"
+            """
+        ).lstrip()
+    )
+    (project_dir / "sql" / "sources" / "shop.yml").write_text(_SOURCES.format(schema=schema))
+    (project_dir / "sql" / "models" / "order_names.sql").write_text(_ORDER_NAMES)
+    (project_dir / "sql" / "models" / "customer_names.sql").write_text(_CUSTOMER_NAMES)
+    return project_dir
 
 
 @pytest.mark.parametrize(
@@ -77,39 +116,9 @@ def test_given_a_postgres_load_with_a_pattern_when_building_then_its_tables_feed
             connection=connection, sql=f"INSERT INTO {postgres_schema}.{table} VALUES {values}"
         )
     monkeypatch.setenv("SHOP_DB_PASSWORD", str(postgres_container_config["password"]))
-    project_dir: Path = tmp_path / "project"
-    (project_dir / "sql" / "sources").mkdir(parents=True)
-    (project_dir / "sql" / "models").mkdir(parents=True)
-    (project_dir / "sqlbuild_project.toml").write_text(
-        dedent(
-            f"""
-            name = "shop_project"
-            adapter = "duckdb"
-            default_target = "dev"
-
-            [connections.local]
-            database = "shop.duckdb"
-
-            [connections.shop_db]
-            kind = "postgres"
-            host = "{postgres_container_config["host"]}"
-            port = {postgres_container_config["port"]}
-            user = "{postgres_container_config["user"]}"
-            dbname = "{postgres_container_config["dbname"]}"
-            password = "${{ENV:SHOP_DB_PASSWORD}}"
-
-            [targets.dev]
-            connection = "local"
-            schema = "dev"
-            loader_schema = "raw"
-            """
-        ).lstrip()
+    project_dir: Path = write_shop_project(
+        root=tmp_path, schema=postgres_schema, postgres=postgres_container_config
     )
-    (project_dir / "sql" / "sources" / "shop.yml").write_text(
-        _SOURCES.format(schema=postgres_schema)
-    )
-    (project_dir / "sql" / "models" / "order_names.sql").write_text(_ORDER_NAMES)
-    (project_dir / "sql" / "models" / "customer_names.sql").write_text(_CUSTOMER_NAMES)
 
     exit_code: int = run_cli(["--project-dir", str(project_dir), "--no-color", "build"])
 
@@ -137,3 +146,71 @@ def test_given_a_postgres_load_with_a_pattern_when_building_then_its_tables_feed
     assert tuple(orders) == test_case.expected_orders, test_case.description
     assert tuple(customers) == test_case.expected_customers, test_case.description
     assert loaded == test_case.expected_loaded, test_case.description
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PostgresTableFailureTestCase(
+            description="one node at a time, the reader of a table that loaded still builds",
+            args=(),
+            expected_models=("order_names",),
+        ),
+        PostgresTableFailureTestCase(
+            description="nodes at once, the reader of a table that loaded still builds",
+            args=("--concurrency", "4"),
+            expected_models=("order_names",),
+        ),
+        PostgresTableFailureTestCase(
+            description="--fail-fast stops at the failing table, before any reader",
+            args=("--fail-fast",),
+            expected_models=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_postgres_table_failing_while_its_load_runs_when_building_then_only_its_readers_skip(
+    test_case: PostgresTableFailureTestCase,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    adapter: PostgresAdapter,
+    connection: Any,
+    postgres_schema: str,
+    postgres_container_config: dict[str, object],
+) -> None:
+    adapter.execute(
+        connection=connection,
+        sql=(
+            f"CREATE TABLE {postgres_schema}.orders (id integer primary key, name text);"
+            f"INSERT INTO {postgres_schema}.orders VALUES (1, 'first order');"
+            f"CREATE TABLE {postgres_schema}.customer_rows (id integer, name text);"
+            f"INSERT INTO {postgres_schema}.customer_rows VALUES (7, 'a customer');"
+            # Reading the view divides by zero, so only this table fails while the load runs.
+            f"CREATE VIEW {postgres_schema}.customers AS "
+            f"SELECT id, name, 1 / (id - id) AS broken FROM {postgres_schema}.customer_rows"
+        ),
+    )
+    monkeypatch.setenv("SHOP_DB_PASSWORD", str(postgres_container_config["password"]))
+    project_dir: Path = write_shop_project(
+        root=tmp_path, schema=postgres_schema, postgres=postgres_container_config
+    )
+
+    exit_code: int = run_cli(
+        ["--project-dir", str(project_dir), "--no-color", "build", *test_case.args]
+    )
+
+    warehouse: duckdb.DuckDBPyConnection = duckdb.connect(str(project_dir / "shop.duckdb"))
+    try:
+        models: list[tuple[Any, ...]] = warehouse.sql(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'dev' "
+            "AND table_name IN ('customer_names', 'order_names') ORDER BY table_name"
+        ).fetchall()
+        loads: list[tuple[Any, ...]] = warehouse.sql(
+            "SELECT node_name, status FROM raw._sqlbuild_node_results WHERE node_type = 'load'"
+        ).fetchall()
+    finally:
+        warehouse.close()
+
+    assert exit_code == 1, test_case.description
+    assert tuple(name for (name,) in models) == test_case.expected_models, test_case.description
+    assert loads == [("shop", "failed")], test_case.description
