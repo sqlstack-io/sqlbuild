@@ -69,7 +69,7 @@ fn given_a_control_server_when_reading_runs_and_logs_then_the_cli_sends_the_righ
             expected_exit: 1,
             expected_requests: (1, 1),
             expected_stdout: "",
-            expected_stderr: "HTTP 403",
+            expected_stderr: "refused: needs view.evidence",
         },
         RunsCliTestCase {
             description: "a run ID that isn't a full UUID is refused before any request",

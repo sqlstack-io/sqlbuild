@@ -187,10 +187,11 @@ def compiled_files(project_dir: Path) -> dict[str, bytes]:
 
 
 def semantic_compile_payload(output: str) -> dict[str, object]:
-    """Return compile JSON without its timings and version, which vary between runs."""
+    """Return compile JSON without its timings, full compile reason and version, which vary."""
 
     payload: dict[str, object] = json.loads(output)
     payload.pop("compile_timings", None)
+    payload.pop("full_compile_reason", None)
     payload.pop("version", None)
     return payload
 

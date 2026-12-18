@@ -158,6 +158,8 @@ pub struct CompileReuseAttempt {
     pub native: Py<PyAny>,
     pub selected_target: Py<PyAny>,
     pub json_output: Py<PyAny>,
+    /// On a bypass, the name of the reason reuse is off.
+    pub bypass_reason: Option<String>,
 }
 
 #[pymethods]
@@ -182,6 +184,7 @@ impl CompileReuseAttempt {
             native: field("native")?,
             selected_target: field("selected_target")?,
             json_output: fields.value_or_false("json_output")?.unbind(),
+            bypass_reason: fields.value("bypass_reason")?.extract()?,
         })
     }
 }

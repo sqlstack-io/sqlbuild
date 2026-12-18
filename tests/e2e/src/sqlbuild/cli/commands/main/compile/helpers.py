@@ -3366,7 +3366,10 @@ _COMPILE_REUSE_RULES_CONFIG: str = (
 _FUTURE_MTIME_OFFSET_NS: int = 5_000_000_000
 _PHASE_DURATION: re.Pattern[str] = re.compile(r"  \(\d+\.\d+s\)")
 _PROGRESS_LINE: re.Pattern[str] = re.compile(r".+  (START|(OK|FAIL)  \(\d+\.\d+s\)(  .+)?)|  \S.*")
-_COMPILE_TIMINGS_PATTERN: re.Pattern[str] = re.compile(r'\n  "compile_timings": \{[^{}]*\n  \}')
+# Timings and the full compile reason differ between compiles of one project.
+_COMPILE_TIMINGS_PATTERN: re.Pattern[str] = re.compile(
+    r'\n  "compile_timings": \{[^{}]*\n  \}(?:,\n  "full_compile_reason": [^,\n]*)?'
+)
 _COMPILE_REUSE_EXTRA_PROJECT_FILES: dict[str, str] = {
     "sql/macros/python/_rounding.py": (
         "_SCALE: int = 2\n\n\ndef scale() -> int:\n"
@@ -5516,7 +5519,7 @@ def run_full_compile(project_dir: Path, *, args: tuple[str, ...]) -> DeltaCompil
 
 
 def without_compile_timings(*, report: str) -> str:
-    """A JSON report without its compile timings, which differ between compiles."""
+    """A JSON report without its timings and full compile reason, which differ between compiles."""
 
     return _COMPILE_TIMINGS_PATTERN.sub("", report)
 

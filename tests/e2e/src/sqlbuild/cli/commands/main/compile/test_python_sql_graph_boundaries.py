@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from sqlbuild._native import COMPILE_REUSE_DISABLE_ENV_VAR
 from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
     ALLOW_ROUND_TRIPS,
     SCORING_TASK,
@@ -15,6 +16,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build.helpers import (
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
     GraphBoundaryCompileTestCase,
+    GraphBoundaryEditTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     prepare_inline_project,
@@ -107,3 +109,42 @@ def test_given_a_graph_every_plan_refuses_when_compiling_then_compile_fails_with
     output: str = result.stdout + result.stderr
     assert result.returncode == test_case.expected_exit_code, output
     assert all(fragment in output for fragment in test_case.expected_output_fragments), output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        GraphBoundaryEditTestCase(
+            description="a model edit under a stored round-trip refusal names an expected reason",
+            model_path="sql/models/orders.sql",
+            expected_exit_code=1,
+            expected_stderr_line=(
+                "Full compile: the previous compile reports problems in files the edit leaves alone"
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_stored_graph_every_plan_refuses_when_a_model_is_edited_then_it_says_why_it_compiles_in_full(
+    tmp_path: Path,
+    test_case: GraphBoundaryEditTestCase,
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="partner_scoring",
+        repo_files=round_trip_project_files(project_settings="", task_body=SCORING_TASK),
+    )
+    reuse: dict[str, str] = {COMPILE_REUSE_DISABLE_ENV_VAR: "0"}
+    stored: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "compile"), project_dir=project_dir, env=reuse
+    )
+    assert stored.returncode == test_case.expected_exit_code, stored.stdout + stored.stderr
+    model: Path = project_dir / test_case.model_path
+    _ = model.write_text(model.read_text() + "\n-- edited\n")
+
+    edited: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "compile"), project_dir=project_dir, env=reuse
+    )
+
+    assert edited.returncode == test_case.expected_exit_code, edited.stdout + edited.stderr
+    assert test_case.expected_stderr_line in edited.stderr.splitlines(), edited.stderr

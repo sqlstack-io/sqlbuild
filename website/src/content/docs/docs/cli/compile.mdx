@@ -96,7 +96,10 @@ checks list each affected model and reason.
 
 `sqb compile --json` includes `summary`, `resources`, `diagnostics`, `compile_timings` (phase
 durations, cache hit/miss counters, per-custom-Rule `custom_rules.<code>.*` timings, and
-`total_ms`), `lineage_mode`, and `artifacts`.
+`total_ms`), `full_compile_reason`, `lineage_mode`, and `artifacts`.
+
+`full_compile_reason` names why the compile ran in full, such as `no_previous_compile`,
+`project_file_changed` or `no_cache`. It is `null` for a delta compile and for a reused compile.
 
 ## Column lineage modes
 
@@ -124,9 +127,26 @@ compiles reading `run.id` are never reused.
 When only model SQL or SQL test files changed since the previous compile, `sqb compile` runs a
 **delta compile**, checking only the edited files and models affected by upstream schema changes
 while reusing everything else (project-wide Rules still evaluate across the project). Output is
-identical to a full compile. Structural edits (added/deleted/renamed files, config/YAML/macro
-changes, header changes beyond `description`/`columns`/`audits`/`contract`/`view` ↔ `table`, or
-previous Rule failures) automatically fall back to a full compile.
+identical to a full compile, and stderr ends with
+`Compiled 1 changed file(s) against the previous compile (1 model(s), 0.2s)`.
+
+Every full compile prints its reason to stderr before it starts:
+
+```text
+Full compile: sqlbuild_project.toml changed
+```
+
+Structural edits run a full compile: added, deleted or renamed files; config, YAML or macro
+changes; header changes beyond `description`/`columns`/`audits`/`contract`/`view` ↔ `table`; a
+change to a model's `audits` or column audits in a project with jobs or sensors; and an edit after
+a compile whose Rules failed.
+
+A full compile after an edit a delta compile should handle prints a warning naming the edited
+files, so you can report it:
+
+```text
+Warning: full compile after editing sql/models/orders.sql: the delta compile failed: ...
+```
 
 Disable delta compiles with `[settings] delta_compile = false` or `SQLBUILD_DISABLE_DELTA_COMPILE=1`.
 
