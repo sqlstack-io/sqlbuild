@@ -467,7 +467,7 @@ def test_given_a_compiled_project_when_publishing_then_its_column_lineage_is_a_s
     "test_case",
     [
         SnapshotDescriptionTestCase(
-            description="a model's descriptions stay out of its node, so describing it changes no node hash; its column descriptions join the columns document",
+            description="a model's descriptions stay out of its node, so describing it changes no node hash; they join the columns document",
             files={
                 "sqlbuild_project.toml": 'name = "orders"\nadapter = "duckdb"\n',
                 "sql/models/orders.sql": (
@@ -480,6 +480,7 @@ def test_given_a_compiled_project_when_publishing_then_its_column_lineage_is_a_s
             },
             expected_model_descriptions={"model:orders": None},
             expected_column_descriptions={"order_id": "The order."},
+            expected_document_descriptions={"model:orders": "One row per order."},
         ),
     ],
     ids=lambda case: case.description,
@@ -505,14 +506,17 @@ def test_given_described_models_when_publishing_then_descriptions_reach_the_snap
         key: nodes[key]["definition"].get("description")
         for key in test_case.expected_model_descriptions
     }
-    columns: dict[str, Any] = publication["documents"]["columns"]["model:orders"]
+    document: dict[str, Any] = publication["documents"]["columns"]
+    columns: dict[str, Any] = document["model:orders"]
     assert (
         described,
         {name: columns[name].get("description") for name in test_case.expected_column_descriptions},
+        document.get("descriptions"),
         "The order." in json.dumps(nodes["model:orders"]["definition"]),
     ) == (
         test_case.expected_model_descriptions,
         test_case.expected_column_descriptions,
+        test_case.expected_document_descriptions,
         False,
     ), test_case.description
 

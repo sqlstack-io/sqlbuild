@@ -255,6 +255,7 @@ class SnapshotDescriptionTestCase:
     files: dict[str, str]
     expected_model_descriptions: dict[str, str | None]
     expected_column_descriptions: dict[str, str]
+    expected_document_descriptions: dict[str, str]
 
 
 @dataclass(frozen=True)

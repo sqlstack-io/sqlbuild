@@ -1012,6 +1012,9 @@ pub struct NodeStatus {
     /// The columns the current snapshot declares or, for a model, infers, with their declared descriptions.
     #[serde(default)]
     pub declared_columns: Vec<DeclaredColumn>,
+    /// A model's own description, kept out of its definition so it changes no node hash; a source's comes with its catalog entry instead.
+    #[serde(default)]
+    pub description: Option<String>,
 }
 
 /// A column as the snapshot knows it; `data_type` is absent when neither declared nor inferred.

@@ -18,8 +18,10 @@ pub(crate) const SNAPSHOT_CACHE_KEPT: usize = 2;
 /// How often the server logs what the decoded-snapshot cache did, when it did anything.
 pub(crate) const SNAPSHOT_CACHE_SUMMARY_SECONDS: u64 = 300;
 
-/// `{node_key: {column: {"expression_range": [start, end], "description": text}}}`, each key optional; readers skip unknown column keys.
+/// `{node_key: {column: {"expression_range": [start, end], "description": text}}, "descriptions": {node_key: text}}`, each key optional; readers skip unknown column keys.
 pub(crate) const COLUMNS_DOCUMENT: &str = "columns";
+/// The `columns` document key holding each model's own description; node keys have a kind prefix, so none is named this.
+pub const DESCRIPTIONS_KEY: &str = "descriptions";
 /// How long a publication waits for the server, which stores a large snapshot well past 30 s.
 pub(crate) const PUBLISH_TIMEOUT_SECONDS: u64 = 300;
 /// The target's non-secret connection settings, a `ConnectionDetails`.

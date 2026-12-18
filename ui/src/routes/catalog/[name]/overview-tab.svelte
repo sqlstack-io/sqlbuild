@@ -36,6 +36,7 @@
 
 <div class="overview" style:--rail-width={railWidth.width === null ? null : `${railWidth.width}px`} class:resizing={railWidth.dragging}>
 	<main class="overview-main">
+		{#if node.description}<p class="description">{node.description}</p>{/if}
 		{#if source}
 			<section class="panel">
 				<div class="status-top">
@@ -75,13 +76,6 @@
 						{#if r.reason === 'behind' || hasDrift}<em>{r.reason === 'behind' ? 'View lineage →' : 'View drift →'}</em>{/if}
 					</button>
 				{/each}
-			</section>
-		{/if}
-
-		{#if node.description}
-			<section class="section">
-				<h3>Description</h3>
-				<p class="description">{node.description}</p>
 			</section>
 		{/if}
 
@@ -192,7 +186,7 @@
 	.section h3 span { color: var(--muted-foreground); font-weight: 400; }
 	.section-head { display: flex; align-items: baseline; margin-bottom: 8px; }
 	.section-head h3 { margin: 0; }
-	.description { max-width: 88ch; margin: 0; color: var(--muted-foreground); font-size: 13px; line-height: 1.55; }
+	.description { max-width: 88ch; margin: 0 0 16px; font-size: 14px; line-height: 1.55; }
 	.rows { border: 1px solid var(--border); border-radius: var(--radius); }
 	.row { display: flex; align-items: center; gap: 14px; padding: 9px 14px; border-bottom: 1px solid var(--border); font-size: 12.5px; }
 	a.row:hover { background: var(--sb-hover); }

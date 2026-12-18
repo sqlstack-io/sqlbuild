@@ -218,6 +218,12 @@ describe('catalog node detail', () => {
 		expect(nodeDetailOf(listing, listing[0], unsynced, null, []).columns).toEqual([{ name: 'ORDER_ID', type: null, description: 'The order', audits: ['unique_id'] }]);
 	});
 
+	it("describes a model with the description its status carries, and a source with its listing's", () => {
+		const [model, source] = toCatalogNodes([node('model:orders', { materialization: 'table' }), node('source:raw_orders', { description: 'Orders as loaded' })]);
+		const described = { ...status({ status: 'matched', local_hash: 'a' }, observed), description: 'One row per order' };
+		expect([nodeDetailOf([model, source], model, described, null, []).description, nodeDetailOf([model, source], source, { ...described, description: null }, null, []).description, nodeDetailOf([model, source], model, null, null, []).description]).toEqual(['One row per order', 'Orders as loaded', '']);
+	});
+
 	it('leaves refused SQL out and unreported history unknown rather than empty', () => {
 		const refused = nodeDetailOf(nodes, nodes[0], null, null, []);
 		expect([refused.sql, refused.runs, refused.jobs, refused.history]).toEqual([null, null, null, null]);
