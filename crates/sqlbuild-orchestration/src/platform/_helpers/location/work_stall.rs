@@ -136,6 +136,8 @@ pub(crate) fn stalled_work_sql(first: usize, window: &StallWindow) -> String {
          SELECT 1 FROM sqb_location_instances i WHERE i.instance_id=w.session_id AND i.last_silence_at>COALESCE(w.claimed_at,w.requested_at))) \
          OR ({silent} AND w.claim_id IS NOT NULL AND w.last_progress_at IS NULL AND NOT EXISTS ( \
          SELECT 1 FROM sqb_location_instances i WHERE i.instance_id=w.session_id AND i.last_seen_at>={silence})) \
+         OR (w.claim_id IS NULL AND EXISTS (SELECT 1 FROM sqb_location_instances i \
+         WHERE i.location_id=w.location_id AND i.target=w.target AND i.target_silent_before>w.requested_at)) \
          OR ({silent} AND w.claim_id IS NULL AND w.requested_at<{silence} AND NOT EXISTS ( \
          SELECT 1 FROM sqb_location_instances i WHERE i.location_id=w.location_id AND i.target=w.target \
          AND i.last_seen_at>={silence}))))"

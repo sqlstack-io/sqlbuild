@@ -73,8 +73,12 @@ pub(crate) async fn location_heartbeat(
     let cutoff = now - chrono::TimeDelta::seconds(LOCATION_SILENCE_SECONDS);
     let waited = transaction.seen_hold > WORK_PROGRESS_INTERVAL;
     let (mut transaction, _) = query(transaction,
-        "INSERT INTO sqb_location_instances (instance_id, location_id, target, last_seen_at, health_json) \
-         VALUES ($1, $2, $3, $4, $5) ON CONFLICT (instance_id) DO UPDATE SET last_seen_at=$4, health_json=$5, \
+        "INSERT INTO sqb_location_instances (instance_id, location_id, target, last_seen_at, health_json, target_silent_before) \
+         VALUES ($1, $2, $3, $4, $5, CASE WHEN NOT $7 AND NOT EXISTS \
+         (SELECT 1 FROM sqb_writer_holds WHERE singleton=1 AND ended_at>=$6) AND NOT EXISTS \
+         (SELECT 1 FROM sqb_location_instances WHERE location_id=$2 AND target=$3 AND last_seen_at>=$6) THEN $6 END) \
+         ON CONFLICT (instance_id) DO UPDATE SET last_seen_at=$4, health_json=$5, \
+         target_silent_before=COALESCE(excluded.target_silent_before,target_silent_before), \
          last_silence_at=CASE WHEN last_seen_at<$6 AND NOT $7 AND NOT EXISTS \
          (SELECT 1 FROM sqb_writer_holds WHERE singleton=1 AND ended_at>=$6) THEN $4 ELSE last_silence_at END",
         vec![Parameter::Id(report.session_id), Parameter::Id(location_id), Parameter::Text(report.target.clone()),
@@ -102,14 +106,19 @@ async fn refresh(
     };
     let (notified,): (i64,) = sqlx_core::query_as::query_as(
         "WITH active AS (SELECT location_id FROM sqb_locations WHERE location_id=$2 AND archived_at IS NULL FOR SHARE), \
-         refreshed AS (INSERT INTO sqb_location_instances AS i (instance_id, location_id, target, last_seen_at, health_json) \
-         SELECT $1, location_id, $3, COALESCE($4, statement_timestamp()), $5 FROM active \
-         ON CONFLICT (instance_id) DO UPDATE SET last_seen_at=GREATEST(i.last_seen_at, excluded.last_seen_at), health_json=excluded.health_json \
-         , last_silence_at=CASE WHEN i.last_seen_at < excluded.last_seen_at - $7 * interval '1 second' \
-         AND NOT EXISTS (SELECT 1 FROM sqb_writer_holds WHERE singleton=1 AND ended_at >= excluded.last_seen_at - $7 * interval '1 second') \
+         cutoff AS (SELECT COALESCE($4, statement_timestamp()) - $7 * interval '1 second' AS since), \
+         silence AS (SELECT since FROM cutoff WHERE NOT EXISTS \
+         (SELECT 1 FROM sqb_writer_holds WHERE singleton=1 AND ended_at >= since) \
          AND NOT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid=l.pid \
          WHERE l.locktype='advisory' AND l.granted AND l.classid::bigint=$8 AND l.objid::bigint=$9 AND l.objsubid=2 \
-         AND l.database=(SELECT oid FROM pg_database WHERE datname=current_database()) AND clock_timestamp()-a.xact_start > $10 * interval '1 second') \
+         AND l.database=(SELECT oid FROM pg_database WHERE datname=current_database()) AND clock_timestamp()-a.xact_start > $10 * interval '1 second')), \
+         refreshed AS (INSERT INTO sqb_location_instances AS i (instance_id, location_id, target, last_seen_at, health_json, target_silent_before) \
+         SELECT $1, location_id, $3, COALESCE($4, statement_timestamp()), $5, \
+         CASE WHEN NOT EXISTS (SELECT 1 FROM sqb_location_instances WHERE location_id=$2 AND target=$3 AND last_seen_at>=(SELECT since FROM cutoff)) \
+         THEN (SELECT since FROM silence) END FROM active \
+         ON CONFLICT (instance_id) DO UPDATE SET last_seen_at=GREATEST(i.last_seen_at, excluded.last_seen_at), health_json=excluded.health_json, \
+         target_silent_before=GREATEST(i.target_silent_before,excluded.target_silent_before), \
+         last_silence_at=CASE WHEN i.last_seen_at < (SELECT since FROM cutoff) AND EXISTS (SELECT 1 FROM silence) \
          THEN excluded.last_seen_at ELSE i.last_silence_at END \
          WHERE i.location_id=excluded.location_id AND i.target=excluded.target \
          AND i.health_json->>'event_id' <> excluded.health_json->>'event_id' RETURNING instance_id) \

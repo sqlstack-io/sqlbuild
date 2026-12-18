@@ -1069,7 +1069,7 @@ fn given_a_plan_whose_location_stops_reporting_when_read_then_it_fails_at_its_li
             )),
         },
         StalledPlanTestCase {
-            description: "PostgreSQL, a check-in cannot revive an unclaimed plan already shown as failed",
+            description: "PostgreSQL, a check-in cannot revive an unclaimed plan before its first failure read",
             backend: Backend::Postgres,
             claimed: false,
             progress_until: None,
@@ -1193,21 +1193,23 @@ fn given_a_plan_whose_location_stops_reporting_when_read_then_it_fails_at_its_li
                 close_test_store(fixture).await;
                 return;
             };
+            set_database_clock(start + chrono::TimeDelta::seconds(at));
+            report_location_health(
+                store,
+                location,
+                &LocationHealthReport {
+                    event_id: Uuid::now_v7(),
+                    session_id: claim
+                        .as_ref()
+                        .map_or_else(Uuid::now_v7, |_| poll.session_id),
+                    target: poll.target.clone(),
+                    health: LocationHealth::Heartbeat {},
+                },
+            )
+            .await
+            .expect("returning heartbeat");
             let returns = test_case.claimed && test_case.progress_until.is_none();
             let fenced = futures_util::future::OptionFuture::from(returns.then_some(async {
-                set_database_clock(start + chrono::TimeDelta::seconds(at));
-                report_location_health(
-                    store,
-                    location,
-                    &LocationHealthReport {
-                        event_id: Uuid::now_v7(),
-                        session_id: poll.session_id,
-                        target: poll.target.clone(),
-                        health: LocationHealth::Heartbeat {},
-                    },
-                )
-                .await
-                .expect("returning heartbeat");
                 let rejected = late_reports_fenced(
                     store,
                     (location, asked.request_id),

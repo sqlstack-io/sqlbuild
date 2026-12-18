@@ -339,7 +339,8 @@ CREATE TABLE sqb_location_instances (
     target TEXT NOT NULL,
     last_seen_at {time} NOT NULL,
     health_json {json} NOT NULL,
-    last_silence_at {time}
+    last_silence_at {time},
+    target_silent_before {time}
 );
 CREATE INDEX sqb_location_instances_location_seen ON sqb_location_instances(location_id, last_seen_at);
 CREATE TABLE sqb_location_work (
