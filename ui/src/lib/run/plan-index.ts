@@ -109,6 +109,8 @@ export type PlanRow = {
 	linked: boolean;
 	/** A changed row's kinds of change. */
 	kinds?: string[];
+	/** A changed row's column changes, such as `outstanding_minor  BIGINT  (added)`. */
+	schema?: PlanEntry['schema'];
 	/** The row's diff is read on demand ('diff'), or the server has none to give ('unavailable'). */
 	fetch: 'diff' | 'unavailable' | null;
 };
@@ -226,6 +228,7 @@ function changedRow(e: PlanEntry, kind: ChangeKind | undefined, linked: boolean,
 		warnings: e.warnings ?? [],
 		linked,
 		kinds: [...kinds],
+		schema: e.schema,
 		fetch: diffOf && !held ? (fetched === undefined ? 'diff' : 'unavailable') : null
 	};
 }

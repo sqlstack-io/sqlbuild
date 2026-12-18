@@ -1118,6 +1118,54 @@ describe('testConnection', () => {
 	});
 });
 
+describe('previewModel', () => {
+	const done = (document: unknown) => ({
+		generation: 1,
+		requested_at: '2026-11-09T10:00:00Z',
+		requested_by: 'ada',
+		expires_at: '2026-11-09T10:05:00Z',
+		completed_at: '2026-11-09T10:00:02Z',
+		request_json: { location_id: 'loc', target: 'development', request_id: 'r', reason: 'x', work: { kind: 'preview' } },
+		result_json: { claim_id: 'c', session_id: 's', outcome: { kind: 'preview', document } }
+	});
+
+	function server(answers: unknown[]) {
+		const bodies: unknown[] = [];
+		vi.stubGlobal('document', { cookie: '' });
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (request: Request) => {
+				if (request.method === 'POST') {
+					bodies.push(await request.json());
+					return Response.json({ applied: true });
+				}
+				return Response.json(answers.length > 1 ? answers.shift() : answers[0]);
+			})
+		);
+		return { bodies, client: createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} }) };
+	}
+
+	async function preview(answers: unknown[]) {
+		const { bodies, client } = server(answers);
+		const result = client.previewModel(ORDERS, 'fct_orders', 500);
+		await vi.advanceTimersByTimeAsync(2000);
+		return { result: await result, bodies };
+	}
+
+	it('asks for the model and limit, then reads its rows once the location has them', async () => {
+		const rows = done({ model: 'fct_orders', target: 'dev', limit: 500, columns: [{ name: 'order_id', type: 'BIGINT' }, { name: 'tags', type: null }], rows: [[7, ['a']]], read_from: { target: 'prod', models: ['stg_orders'] }, sql: 'select 1', seconds: 0.4 });
+		const { result, bodies } = await preview([null, rows]);
+		expect(bodies).toEqual([expect.objectContaining({ model: 'fct_orders', limit: 500 })]);
+		expect(result).toEqual({ kind: 'rows', model: 'fct_orders', limit: 500, columns: [{ name: 'order_id', type: 'BIGINT' }, { name: 'tags', type: null }], rows: [[7, ['a']]], readFrom: { from: 'prod', models: ['stg_orders'] }, seconds: 0.4 });
+	});
+
+	it('says which upstreams are unbuilt, and why a preview failed', async () => {
+		expect((await preview([done({ model: 'fct_orders', target: 'dev', limit: 500, unbuilt: ['stg_orders'], defer_to: 'prod' })])).result).toEqual({ kind: 'unbuilt', model: 'fct_orders', models: ['stg_orders'], deferTo: 'prod' });
+		const failed = done({ model: 'fct_orders', target: 'dev', limit: 500, error: { code: null, message: "the location's preview printed no result (exit status 1)", help: "see the location's log for the error" } });
+		expect((await preview([failed])).result).toEqual({ kind: 'failed', model: 'fct_orders', code: null, message: "the location's preview printed no result (exit status 1)", help: "see the location's log for the error" });
+	});
+});
+
 describe('getCatalogNode', () => {
 	/** Answers the reads a node page makes; anything else, such as node status, is refused. */
 	function serve(actions: string[], sqlStatus = 200) {

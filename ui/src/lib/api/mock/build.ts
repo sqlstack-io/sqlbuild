@@ -9,6 +9,7 @@ import { groupStatusOf, problemRunsOf } from '../http-overview';
 import { clearedAcknowledgements, withConditions } from '$lib/build-area/attention-conditions';
 import { recentDeploys } from '$lib/build-area/overview-panels';
 import type {
+	PreviewResult,
 	AttentionItem,
 	BuiltDefinition,
 	CatalogNode,
@@ -36,6 +37,7 @@ import type {
 	StaleReason,
 	WarehouseObject
 } from '../types';
+import { mockPreview } from './preview';
 import { CHECK_SPECS, COLUMN_EDGES, DEPLOYS, EXTERNAL_BUILDS, NODE_SPECS, PYTHON_SOURCE, sourceFreshness, type CheckSpec } from './build-fixtures';
 import { compileSql, compileSqlBefore, rawSql, rawSqlBefore } from './build-sql';
 import { ancestors, descendants, SNAPSHOT_NODES, snapshotNode } from './operate-graph';
@@ -100,6 +102,11 @@ export class MockBuild {
 		const states = this.#states(scope);
 		const checks = this.#checks(scope, states);
 		return this.#ctx.reply(SNAPSHOT_NODES.map((sn) => this.#catalogNode(states.get(sn.key)!, checks)));
+	}
+
+	async previewModel(scope: Scope, model: string, limit: number): Promise<PreviewResult> {
+		this.#states(scope);
+		return mockPreview(model, (NODE_SPECS[`model:${model}`]?.columns ?? []).map((c) => ({ name: c.name, type: c.type })), limit);
 	}
 
 	async getCatalogNode(scope: Scope, key: string, _listing?: CatalogNode[], _checks?: Check[]): Promise<CatalogNodeDetail | null> {

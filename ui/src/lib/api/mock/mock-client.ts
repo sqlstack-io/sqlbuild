@@ -250,6 +250,10 @@ export class MockApiClient implements ApiClient {
 		this.#location(args[0]);
 		return this.#build.getCatalogNode(...args);
 	}
+	previewModel(...args: Parameters<ApiClient['previewModel']>) {
+		this.#location(args[0]);
+		return this.#build.previewModel(...args);
+	}
 	getColumnLineage(...args: Parameters<ApiClient['getColumnLineage']>) {
 		this.#location(args[0]);
 		return this.#build.getColumnLineage(args[0], args[1]);

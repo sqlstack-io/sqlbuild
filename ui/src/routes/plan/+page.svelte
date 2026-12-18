@@ -1110,6 +1110,7 @@
 						return node ? kindLine(node) : '';
 					}}
 					upstreamOf={(key) => byKey.get(key)?.upstream ?? []}
+					previewTarget={app.target?.name}
 				/>
 			{:else if shown?.verb === 'build' && members}
 				{@const groupStages = planStages(members)}
@@ -1176,6 +1177,7 @@
 									return node ? kindLine(node) : '';
 								}}
 								upstreamOf={(key) => byKey.get(key)?.upstream ?? []}
+								previewTarget={app.target?.name}
 							/>
 						{/key}
 					{/if}
