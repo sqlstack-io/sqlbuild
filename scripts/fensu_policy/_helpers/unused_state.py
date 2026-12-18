@@ -75,6 +75,7 @@ from scripts.fensu_policy.constants import (
     SQL_WORD_PATTERN,
     SQL_WRITE_WORDS,
     SYNCED_COPY_PATTERN,
+    WRITER_ACCESS_PATTERN,
 )
 from scripts.fensu_policy.models import EnumVariant, StateDefinition, StateReads
 
@@ -82,6 +83,7 @@ _OBSERVATION_STATE: re.Pattern[str] = re.compile(OBSERVATION_STATE_PATTERN)
 _SYNCED_COPY: re.Pattern[str] = re.compile(SYNCED_COPY_PATTERN)
 _SNAPSHOT_DEPS: re.Pattern[str] = re.compile(SNAPSHOT_DEPS_PATTERN)
 _OUTCOME_RECORDING: re.Pattern[str] = re.compile(OUTCOME_RECORDING_PATTERN)
+_WRITER_ACCESS: re.Pattern[str] = re.compile(WRITER_ACCESS_PATTERN)
 _PLANNER_WAREHOUSE_IDENTIFIER: re.Pattern[str] = re.compile(PLANNER_WAREHOUSE_IDENTIFIER_PATTERN)
 _PLANNER_WAREHOUSE_LITERAL: re.Pattern[str] = re.compile(PLANNER_WAREHOUSE_LITERAL_PATTERN)
 _LEXEMES: re.Pattern[str] = re.compile(RUST_LITERAL_PATTERN, re.DOTALL)
@@ -651,6 +653,12 @@ def outcome_recording_reference_lines(*, source: str) -> list[int]:
     """One-based lines whose code, not a line comment, names core's outcome-recording functions."""
 
     return _reference_lines(source=source, pattern=_OUTCOME_RECORDING)
+
+
+def writer_access_lines(*, source: str) -> list[int]:
+    """Code lines naming the general writer or the database it wraps."""
+
+    return _reference_lines(source=code_view(source=source), pattern=_WRITER_ACCESS)
 
 
 def warehouse_access_lines(*, source: str) -> list[int]:

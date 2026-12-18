@@ -125,7 +125,7 @@ pub(crate) fn router(store: &ControlStore, feed: ChangeFeed) -> Router<ControlSt
             "/api/runs/{run_id}/events/batches",
             post(runs::report_batch),
         )
-        .route("/api/runs/{run_id}/heartbeat", post(runs::heartbeat))
+        .route(crate::api::constants::HEARTBEAT_PATH, post(runs::heartbeat))
         .route("/api/runs/{run_id}/output", post(runs::output))
         .route(
             "/api/runs/{run_id}/output/batches",

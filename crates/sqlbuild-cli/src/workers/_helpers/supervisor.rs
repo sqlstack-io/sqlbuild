@@ -51,6 +51,7 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
         if let Some(lease) = lease {
             let eligible = self.configuration.dispatch_scopes();
             for location in self.configuration.locations() {
+                self.entering("advancing job groups", Some(lease));
                 let scope = location.scope();
                 advance_groups(
                     store,
@@ -66,10 +67,11 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                 .await?;
             }
             self.recover(store, lease).await?;
-            self.prune_snapshot_files(store).await?;
+            self.prune_snapshot_files(store, lease).await?;
         }
         let mut renewed = Instant::now();
         for index in (0..self.active.len()).rev() {
+            self.entering("inspecting a worker", lease);
             if renewed.elapsed() >= Duration::from_secs(RENEW_INTERVAL_SECONDS)
                 && let Some(lease) = lease
             {
@@ -279,6 +281,11 @@ impl Workers {
                 docker.reachable().await?;
             }
             for _ in running..scope.max_workers.get() {
+                sqlbuild_orchestration::scheduler::types::RunLauncher::entering(
+                    self,
+                    "dispatching a worker",
+                    Some(lease),
+                );
                 if renewed.elapsed() >= Duration::from_secs(RENEW_INTERVAL_SECONDS) {
                     renew_lease(store, lease).await?;
                     renewed = Instant::now();

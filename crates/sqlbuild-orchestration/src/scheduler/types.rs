@@ -6,6 +6,11 @@ use crate::store::models::ControlStore;
 
 /// Physical process ownership survives leadership loss, but durable writes require a live fence.
 pub trait RunLauncher {
+    /// Report a new unit of work within a poll that may inspect many workers.
+    fn entering(&self, step: &'static str, lease: Option<&SchedulerLease>) {
+        crate::scheduler::_helpers::leadership::entering(step, lease);
+    }
+
     fn poll(
         &mut self,
         store: &ControlStore,
