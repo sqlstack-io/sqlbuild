@@ -1,8 +1,8 @@
 //! `normalize_timestamp_text`: warehouse timestamp text in an ISO-compatible spelling.
 
-use sqlbuild_core::text::main::is_decimal_digit::is_decimal_digit;
-use sqlbuild_core::text::main::python_isspace::python_isspace;
-use sqlbuild_core::text::main::python_strip::python_strip;
+use dagnet_core::text::main::is_decimal_digit::is_decimal_digit;
+use dagnet_core::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_strip::python_strip;
 
 use crate::algebra::constants::{
     COMPACT_OFFSET_LENGTH, OFFSET_SEPARATOR, SEPARATED_OFFSET_LENGTH, SEPARATOR_POSITION,

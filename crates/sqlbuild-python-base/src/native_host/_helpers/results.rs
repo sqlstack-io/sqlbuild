@@ -3,10 +3,10 @@
 use crate::native_host::types::ReadResult;
 use std::path::PathBuf;
 
+use dagnet_core::json::models::JsonInteger;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::PyInt;
-use sqlbuild_core::json::models::JsonInteger;
 use sqlbuild_core::node_failures::models::FailureRecord;
 use sqlbuild_core::scenario_command::models::RetainedRelation;
 use sqlbuild_host::models::{

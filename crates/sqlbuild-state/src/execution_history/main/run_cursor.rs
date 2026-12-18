@@ -1,7 +1,7 @@
 //! `run_cursor`: the opaque cursor of one projected run.
 
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 
 use crate::execution_history::_helpers::base64url::encode;
 use crate::execution_history::_helpers::dialects::run_cursor_prefix;

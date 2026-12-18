@@ -5,7 +5,7 @@ use crate::sql_values::constants::{
 };
 use crate::sql_values::errors::SqlValueFailure;
 use crate::sql_values::models::{DecimalNumber, DecimalSpecial};
-use sqlbuild_core::text::main::decimal_digit_value::decimal_digit_value;
+use dagnet_core::text::main::decimal_digit_value::decimal_digit_value;
 
 const ZERO_DIGITS: &str = "0";
 const INFINITY_SPELLINGS: [&str; 2] = ["inf", "infinity"];

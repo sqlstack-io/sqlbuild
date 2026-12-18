@@ -1,6 +1,6 @@
 //! Why the DAG artifact could not be built, named after the Python error each reproduces.
 
-use sqlbuild_core::json::errors::JsonEmitError;
+use dagnet_core::json::errors::JsonEmitError;
 
 /// A failure building or encoding the DAG artifact.
 #[derive(Clone, Debug, PartialEq, Eq)]

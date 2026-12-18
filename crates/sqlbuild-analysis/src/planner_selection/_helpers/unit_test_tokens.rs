@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use sqlbuild_core::text::main::glob_match::glob_match;
+use dagnet_core::text::main::glob_match::glob_match;
 
 use crate::graph::main::selector_name_help::selector_name_help;
 use crate::planner_selection::constants::{

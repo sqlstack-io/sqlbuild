@@ -1,4 +1,4 @@
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 use crate::diff_report::models::{
     DiffColumnFacts, DiffDocumentOptions, DiffExampleOptions, DiffModelFacts, DiffRequestFacts,

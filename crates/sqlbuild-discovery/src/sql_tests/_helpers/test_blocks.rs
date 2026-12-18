@@ -4,7 +4,7 @@ use crate::_helpers::header_syntax::header_position;
 use crate::_helpers::statement_headers::{StatementHeader, parse_statement_header};
 use crate::models::{DiscoveryFailure, FailureKind};
 use crate::sql_tests::models::{DiscoveredSqlTestFile, SqlTestBlock, SqlTestFileOptions};
-use sqlbuild_core::text::main::python_cleandoc::python_cleandoc;
+use dagnet_core::text::main::python_cleandoc::python_cleandoc;
 use sqlbuild_sqltext::compiler::main::statement_header_matching::match_statement_header;
 
 const TEST_KEYWORD: &str = "TEST";

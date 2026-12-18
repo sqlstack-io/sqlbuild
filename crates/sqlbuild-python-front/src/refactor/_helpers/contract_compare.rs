@@ -1,10 +1,10 @@
 //! Contract adoption's comparison of authored contracts with physical warehouse columns.
 
+use dagnet_core::text::main::python_casefold::python_casefold;
 use pyo3::exceptions::PyException;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple};
-use sqlbuild_core::text::main::python_casefold::python_casefold;
 use sqlbuild_host::entries::models::AdapterHost;
 
 use crate::contracts::main::matching_dynamic_families::matching_dynamic_families;

@@ -1,7 +1,7 @@
 //! `sqb rules list` text: one `code  message` line per rule, or the sorted JSON document.
 
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 
 use crate::rule_catalogue::models::RuleListing;
 

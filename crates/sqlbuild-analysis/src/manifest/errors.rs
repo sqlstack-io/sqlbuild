@@ -1,6 +1,6 @@
 //! Why the manifest could not be built or encoded, named after the Python error each reproduces.
 
-use sqlbuild_core::json::errors::JsonEmitError;
+use dagnet_core::json::errors::JsonEmitError;
 
 /// A failure while building the manifest, raised where Python's builder raised it.
 #[derive(Clone, Debug, PartialEq, Eq)]

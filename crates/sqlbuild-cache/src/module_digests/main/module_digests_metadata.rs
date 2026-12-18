@@ -1,8 +1,8 @@
 //! The store metadata that records each module file's content digest.
 
-use sqlbuild_core::json::errors::JsonEmitError;
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::errors::JsonEmitError;
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 
 use crate::module_digests::_helpers::python_code_points::python_code_points;
 use crate::module_digests::types::RowKey;

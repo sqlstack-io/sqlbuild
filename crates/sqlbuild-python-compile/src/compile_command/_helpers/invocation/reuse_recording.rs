@@ -12,8 +12,8 @@ use pyo3::IntoPyObjectExt;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyRef, PyResult, Python};
 use pyo3::types::{PyList, PyListMethods, PyString};
 
+use dagnet_core::posix_path::main::posix_abspath::posix_abspath;
 use sqlbuild_cache::project_reuse::models::RecordedArtifact;
-use sqlbuild_core::posix_path::main::posix_abspath::posix_abspath;
 use sqlbuild_host::entries::models::{FacadeHost, UserCodeHost};
 
 use crate::compile_command::_helpers::invocation::reuse_attempt::reuse_rules;

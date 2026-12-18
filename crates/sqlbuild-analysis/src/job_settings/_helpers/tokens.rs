@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use sqlbuild_core::text::main::glob_match::glob_match;
+use dagnet_core::text::main::glob_match::glob_match;
 
 use crate::graph::constants::PATTERN_CHARACTERS;
 

@@ -1,6 +1,6 @@
 //! The JSON value `json.dumps` encodes, or the `TypeError` it raises first in output order.
 
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 use crate::python_values::models::PythonValue;
 

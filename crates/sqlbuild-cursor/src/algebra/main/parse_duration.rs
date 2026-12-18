@@ -1,6 +1,6 @@
 //! `parse_duration`: the units of a duration string like `1y6mo`, `30d` or `6h`.
 
-use sqlbuild_core::text::main::decimal_digit_value::decimal_digit_value;
+use dagnet_core::text::main::decimal_digit_value::decimal_digit_value;
 
 use crate::algebra::constants::{LINE_FEED, UNIT_SUFFIXES};
 use crate::algebra::models::DurationDigits;

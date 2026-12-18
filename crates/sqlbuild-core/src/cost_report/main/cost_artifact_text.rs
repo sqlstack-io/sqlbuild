@@ -2,8 +2,8 @@
 
 use crate::cost_report::_helpers::payloads::artifact;
 use crate::cost_report::models::CostRun;
-use crate::json::main::dumps::dumps;
-use crate::json::models::{JsonDialect, StdlibJsonOptions};
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, StdlibJsonOptions};
 
 /// `json.dumps(asdict(record), indent=2, sort_keys=True) + "\n"`.
 #[must_use]

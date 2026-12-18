@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use dagnet_core::text::main::python_casefold::python_casefold;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::sync::PyOnceLock;
@@ -9,7 +10,6 @@ use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyTuple};
 use sqlbuild_analysis::assembly::analysis_session::main::projection_facts::projection_facts;
 use sqlbuild_analysis::assembly::analysis_session::models::ProjectionFacts;
 use sqlbuild_core::panics::main::native_failure::native_failure;
-use sqlbuild_core::text::main::python_casefold::python_casefold;
 
 use crate::analysis_session::_helpers::stage_functions::query_column_rows;
 use crate::analysis_session::models::FixtureInferenceCount;

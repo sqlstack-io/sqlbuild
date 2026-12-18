@@ -1,6 +1,6 @@
 //! Python's `str()` and `repr()` of config values: plain scalars in Rust, the rest by Python.
 
-use sqlbuild_core::json::main::python_float_repr::python_float_repr;
+use dagnet_core::json::main::python_float_repr::python_float_repr;
 
 use crate::config_values::constants::{FALSE_TEXT, NONE_TEXT, TRUE_TEXT};
 use crate::config_values::models::ConfigNode;

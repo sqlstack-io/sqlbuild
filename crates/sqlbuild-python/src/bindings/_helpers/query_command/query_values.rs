@@ -1,5 +1,6 @@
 //! Query cell values as display text and JSON values.
 
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 use pyo3::exceptions::{PyUnicodeEncodeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{
@@ -7,7 +8,6 @@ use pyo3::types::{
     PyStringMethods, PyTuple,
 };
 use pyo3::{pyfunction, wrap_pyfunction};
-use sqlbuild_core::json::models::{JsonInteger, JsonValue};
 
 use sqlbuild_python_base::boundary::main::imported::imported;
 

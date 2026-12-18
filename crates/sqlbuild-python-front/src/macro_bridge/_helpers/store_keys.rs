@@ -9,8 +9,8 @@ use pyo3::types::{
     PyTuple, PyTypeMethods,
 };
 
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 use sqlbuild_cache::macro_store_keys::main::canonical_sort_text::canonical_sort_text;
-use sqlbuild_core::json::models::{JsonInteger, JsonValue};
 
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;

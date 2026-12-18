@@ -2,6 +2,7 @@
 members = [
     "crates/sqlbuild-build-features",
     "crates/sqlbuild-build-identity",
+    "crates/dagnet-core",
     "crates/sqlbuild-core",
     "crates/sqlbuild-selector-syntax",
     "crates/sqlbuild-cursor",
@@ -42,6 +43,7 @@ resolver = "2"
 # of product-prefix (SQLBuild) crates and features. See crates/README.md.
 [workspace.metadata.native-layers]
 order = [
+    "dagnet-core",
     "sqlbuild-build-features",
     "sqlbuild-build-identity",
     "sqlbuild-core",
@@ -208,6 +210,7 @@ sqlbuild-build-identity = { path = "crates/sqlbuild-build-identity" }
 sqlbuild-cache = { path = "crates/sqlbuild-cache" }
 sqlbuild-cli = { path = "crates/sqlbuild-cli" }
 sqlbuild-config = { path = "crates/sqlbuild-config" }
+dagnet-core = { path = "crates/dagnet-core" }
 sqlbuild-core = { path = "crates/sqlbuild-core" }
 sqlbuild-selector-syntax = { path = "crates/sqlbuild-selector-syntax" }
 sqlbuild-cursor = { path = "crates/sqlbuild-cursor" }

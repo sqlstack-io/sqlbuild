@@ -6,11 +6,11 @@ use pyo3::exceptions::{PyRecursionError, PyUnicodeEncodeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyString, PyStringMethods, PyTuple};
 
+use dagnet_core::json::errors::JsonEmitError;
+use dagnet_core::json::models::JsonValue;
 use sqlbuild_cache::hosted_shapes::main::captured_shape_name::captured_shape_name;
 use sqlbuild_cache::stage_capture::constants::SKIPPED_SLOTS;
 use sqlbuild_cache::stage_capture::main::capture_sort_key::capture_sort_key;
-use sqlbuild_core::json::errors::JsonEmitError;
-use sqlbuild_core::json::models::JsonValue;
 
 use crate::records::main::fields::field::field as native_field;
 use crate::records::main::fields::mapping_items::mapping_items;

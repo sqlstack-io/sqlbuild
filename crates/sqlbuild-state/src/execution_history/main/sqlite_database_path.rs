@@ -1,7 +1,7 @@
 //! `sqlite_database_path`: where a SQLite history lives, once its settings are valid.
 
-use sqlbuild_core::posix_path::main::posix_join::posix_join;
-use sqlbuild_core::posix_path::main::posix_parts::posix_parts;
+use dagnet_core::posix_path::main::posix_join::posix_join;
+use dagnet_core::posix_path::main::posix_parts::posix_parts;
 use sqlbuild_core::process_environment::main::state_project_dir::state_project_dir;
 
 use crate::execution_history::constants::{

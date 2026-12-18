@@ -3,10 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
 
+use dagnet_core::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
 use sqlbuild_core::graph_walk::main::directed_path_nodes::directed_path_nodes;
-use sqlbuild_core::text::main::python_isspace::python_isspace;
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
 
 use crate::dag_artifact::constants::{
     SELECTOR_KIND_CHECK, SELECTOR_KIND_JOB, SELECTOR_KIND_NAME, SELECTOR_KIND_PATH,

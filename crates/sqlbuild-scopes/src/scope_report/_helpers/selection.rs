@@ -15,8 +15,8 @@ use crate::scope_report::constants::{
 use crate::scope_report::models::{
     DeclarationReport, DiagnosticFacts, Provenance, ReportFilters, ScopeChainEntry, ScopeSection,
 };
-use sqlbuild_core::posix_path::main::posix_parent::posix_parent;
-use sqlbuild_core::text::main::glob_match::glob_match;
+use dagnet_core::posix_path::main::posix_parent::posix_parent;
+use dagnet_core::text::main::glob_match::glob_match;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// Declarations at input positions with what each carries: a provenance or a hidden reason.

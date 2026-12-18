@@ -1,5 +1,7 @@
 //! `sqb diff`: validate, discover, run a model or raw-query comparison and publish its output.
 
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, StdlibJsonOptions};
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python, pyfunction};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyInt, PyTuple};
@@ -14,8 +16,6 @@ use sqlbuild_cli::diff_report::models::{
     DiffModelFacts, DiffRequestFacts, FullDiffModelFacts, FullDiffSideFacts, SizeGuardReport,
 };
 use sqlbuild_cli::diff_report::types::QueryDiffPhase;
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{JsonDialect, StdlibJsonOptions};
 use sqlbuild_host::entries::models::{AdapterHost, ExecutorHost};
 
 use crate::bindings::_helpers::command_runtime::connection::resolve_target_connection_config;

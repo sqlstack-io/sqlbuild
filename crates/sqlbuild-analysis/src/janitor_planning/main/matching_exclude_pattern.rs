@@ -1,6 +1,6 @@
 //! Janitor exclude patterns matched against relation and qualified names.
 
-use sqlbuild_core::text::main::glob_match::glob_match;
+use dagnet_core::text::main::glob_match::glob_match;
 
 /// The first pattern matching the name or the qualified display name, ignoring case.
 #[must_use]

@@ -1,6 +1,6 @@
 //! Required fixture columns derived from compiler read evidence.
 
-use sqlbuild_core::text::main::python_casefold::python_casefold;
+use dagnet_core::text::main::python_casefold::python_casefold;
 use std::collections::HashMap;
 
 use crate::planner_fixtures::_helpers::resolved_reads::resolved_reads;

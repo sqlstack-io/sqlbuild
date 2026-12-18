@@ -1,6 +1,6 @@
 //! The subset of Rich's console layout the diff summary uses: text, groups, tables and columns.
 
-use sqlbuild_core::text::main::cell_len::cell_len;
+use dagnet_core::text::main::cell_len::cell_len;
 
 use crate::diff_report::_helpers::text_cells::wrap_line;
 

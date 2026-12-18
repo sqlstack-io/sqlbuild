@@ -22,7 +22,7 @@ use crate::scope_report::models::{
     DeclarationTarget, DiagnosticFacts, Explanation, Provenance, QueryTarget, ReportFailure,
     ResourceReport,
 };
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 
 /// A diagnostic the query raises, with only a code, message and optional path.
 pub(crate) fn diagnostic(code: &str, message: String, path: Option<String>) -> DiagnosticFacts {

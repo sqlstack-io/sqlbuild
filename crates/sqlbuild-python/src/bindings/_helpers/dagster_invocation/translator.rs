@@ -1,5 +1,6 @@
 //! The default `SqlBuildDagsterTranslator` mappings its overridable methods call.
 
+use dagnet_core::text::main::python_strip::python_strip;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyBytes, PyDict, PyDictMethods, PyString, PyStringMethods, PyTuple};
@@ -8,7 +9,6 @@ use sqlbuild_core::dagster_invocation::main::asset_description::asset_descriptio
 use sqlbuild_core::dagster_invocation::main::dagster_name_segment::dagster_name_segment;
 use sqlbuild_core::dagster_invocation::main::dagster_tag_key::dagster_tag_key;
 use sqlbuild_core::dagster_invocation::main::fallback_asset_description::fallback_asset_description;
-use sqlbuild_core::text::main::python_strip::python_strip;
 use sqlbuild_host::entries::models::ThirdPartyHost;
 
 use crate::bindings::_helpers::dagster_invocation::access::{get, value_or};

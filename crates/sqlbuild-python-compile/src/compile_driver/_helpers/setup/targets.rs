@@ -13,6 +13,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyString, PyStringMethods};
 
+use dagnet_core::text::main::python_strip::python_strip;
 use sqlbuild_analysis::assembly::target_checks::constants::{
     LOADER_COLLISION_CODE, MISSING_TARGET_PARTS_CODE, NAMED_TARGET_SCHEMA_CODE,
 };
@@ -22,7 +23,6 @@ use sqlbuild_analysis::assembly::target_checks::main::first_shared_namespace::fi
 use sqlbuild_analysis::assembly::target_checks::main::missing_target_parts::missing_target_parts;
 use sqlbuild_analysis::assembly::target_checks::main::target_error_message::target_error_message;
 use sqlbuild_analysis::assembly::target_checks::models::{LoaderCollision, MissingParts};
-use sqlbuild_core::text::main::python_strip::python_strip;
 
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;

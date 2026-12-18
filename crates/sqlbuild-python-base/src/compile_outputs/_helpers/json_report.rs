@@ -1,6 +1,10 @@
 //! Emit a command's JSON report as orjson would, or as `json.dumps` does when orjson rejects it.
 
 use crate::boundary::main::utf16_units::utf16_units;
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{
+    JsonDialect, JsonInteger, JsonValue, OrjsonOptions, StdlibJsonOptions,
+};
 use pyo3::exceptions::{PyRecursionError, PyTypeError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult};
 use pyo3::types::{
@@ -8,10 +12,6 @@ use pyo3::types::{
     PyStringMethods, PyTuple, PyTypeMethods,
 };
 use pyo3::{pyfunction, wrap_pyfunction};
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{
-    JsonDialect, JsonInteger, JsonValue, OrjsonOptions, StdlibJsonOptions,
-};
 
 use crate::boundary::main::compiler_guard::compiler_guard;
 use crate::boundary::main::native_compiler_error::native_compiler_error;

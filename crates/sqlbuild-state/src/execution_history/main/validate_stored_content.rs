@@ -1,6 +1,6 @@
 //! `validate_stored_content`: an already stored event must hold the same canonical content.
 
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 
 use crate::execution_history::errors::{HistoryError, HistoryErrorKind};
 use crate::execution_history::models::PreparedEvent;

@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 use serde_json::{Value as Json, json};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::graph::main::run_selector_ids::run_selector_ids;
@@ -12,7 +13,6 @@ use sqlbuild_analysis::planner_selection::models::SelectorGroups;
 use sqlbuild_analysis::python_selection::main::python_run_key::python_run_key;
 use sqlbuild_analysis::python_selection::main::resolve_python_sql_run_selection::resolve_python_sql_run_selection;
 use sqlbuild_analysis::python_selection::models::SqlSelectionGraph;
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
 use sqlbuild_orchestration::runs::models::{
     CommandLocation, CommandPlan, PinnedJob, PlannerResource, PublishedJobs, SelectionProblem,
     SelectionVocabulary,

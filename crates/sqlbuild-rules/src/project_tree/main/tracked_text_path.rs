@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use sqlbuild_core::posix_path::main::posix_suffix::posix_suffix;
+use dagnet_core::posix_path::main::posix_suffix::posix_suffix;
 
 use crate::project_tree::constants::TRACKED_TEXT_SUFFIXES;
 

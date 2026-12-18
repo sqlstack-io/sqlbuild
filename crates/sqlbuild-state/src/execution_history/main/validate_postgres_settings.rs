@@ -1,6 +1,6 @@
 //! `validate_postgres_settings`: the PostgreSQL history DSN, timeouts and retry budget.
 
-use sqlbuild_core::text::main::python_strip::python_strip;
+use dagnet_core::text::main::python_strip::python_strip;
 
 use crate::execution_history::constants::{
     MIN_RETRIES, MIN_TIMEOUT, POSTGRES_MAX_CONNECT_TIMEOUT_SECONDS,

@@ -2,8 +2,8 @@
 
 use crate::models::{DiscoveryFailure, FailureKind, ProjectRoot, ReadFailure};
 use crate::tree::models::ProjectTree;
-use sqlbuild_core::text::errors::TextDecodeError;
-use sqlbuild_core::text::main::decode_text::decode_text;
+use dagnet_core::text::errors::TextDecodeError;
+use dagnet_core::text::main::decode_text::decode_text;
 use std::path::Path;
 
 /// The high half of a `FACILITY_WIN32` HRESULT, which wraps a Win32 error in its low half.

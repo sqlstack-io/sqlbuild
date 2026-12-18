@@ -37,7 +37,6 @@ pub mod identifier_text;
 pub mod init_command;
 pub mod integration_results;
 pub mod janitor_text;
-pub mod json;
 pub mod lifecycle_events;
 pub mod load_command;
 pub mod migration_values;
@@ -47,7 +46,6 @@ pub mod node_failures;
 pub mod number_text;
 pub mod panics;
 pub mod plan_display;
-pub mod posix_path;
 pub mod process_environment;
 pub mod progress;
 pub mod query_command;
@@ -60,7 +58,6 @@ pub mod seed_command;
 pub mod shell_text;
 pub mod terminal_events;
 pub mod test_command;
-pub mod text;
 pub mod thread_scope;
 
 #[cfg(test)]

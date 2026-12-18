@@ -1,6 +1,6 @@
 //! The text of a runtime SQL artifact: its statements, each terminated.
 
-use sqlbuild_core::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_isspace::python_isspace;
 
 /// The statements joined by blank lines, each ending in `;`, with one final newline.
 #[must_use]
