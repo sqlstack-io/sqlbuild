@@ -30,8 +30,11 @@ use crate::store::main::{decode_row::decode_row, query::query, query_records::qu
 use crate::store::models::{ControlTransaction, LeaseStep, Parameter};
 use crate::store::types::Row;
 
-/// A page of claimable queued runs, each with its local database file, and runs whose stored record doesn't decode, each with why.
-pub(crate) type QueuedPage = (Vec<(QueueCandidate, Option<String>)>, Vec<(Uuid, String)>);
+/// Queued candidates with their local database file and whether their parent still awaits admission, plus records that failed to decode.
+pub(crate) type QueuedPage = (
+    Vec<(QueueCandidate, Option<String>, bool)>,
+    Vec<(Uuid, String)>,
+);
 
 /// The next page of claimable queued runs after the cursor, with each run of it whose stored record doesn't decode failed under the scheduler's lease and added to `failed`, which it returns; it reads on past a page that held only such runs. Failing a run drops the claim's reads of `groups`, as the failed run may be a member another member waits for.
 pub(crate) async fn readable_page(
@@ -71,7 +74,9 @@ async fn queued_page(
     (after, dispatch, locking): (Option<&QueueCandidate>, RunDispatch<'_>, &str),
 ) -> Result<(ControlTransaction, QueuedPage), ControlError> {
     let (transaction, rows) = query(transaction,
-            &format!("SELECT r.run_id, r.request_json, r.queued_at FROM sqb_runs r WHERE r.status='queued' AND r.kind<>'group' AND r.cancel_requested_at IS NULL \
+            &format!("SELECT r.run_id, r.request_json, r.queued_at, p.run_id AS waiting_parent \
+             FROM sqb_runs r LEFT JOIN sqb_runs p ON p.run_id=r.parent_run_id AND p.kind='group' AND p.status='queued' \
+             WHERE r.status='queued' AND r.kind<>'group' AND r.cancel_requested_at IS NULL \
              AND r.worker_instance IS NULL \
              AND ($4 IS NULL OR (r.location_id=$4 AND r.target=$5)) \
              AND ($1 IS NULL OR r.priority<$1 OR (r.priority=$1 AND (r.queued_at>$2 OR (r.queued_at=$2 AND r.run_id>$3)))) \
@@ -81,12 +86,18 @@ async fn queued_page(
                 Parameter::OptionalId(after.map(|value| value.request_json.run_id)),
                 Parameter::OptionalId(dispatch.scope.map(|(location, _)| location)),
                 Parameter::OptionalText(dispatch.scope.map(|(_, target)| target.to_owned()))]).await?;
-    let mut page: Vec<QueueCandidate> = Vec::with_capacity(rows.len());
+    let mut page: Vec<(QueueCandidate, bool)> = Vec::with_capacity(rows.len());
     let mut unreadable: Vec<(Uuid, String)> = Vec::new();
     for row in rows {
         let key = row.clone();
-        match decode_row(row) {
-            Ok(candidate) => page.push(candidate),
+        match decode_row::<QueueCandidate>(row) {
+            Ok(candidate) => {
+                let waiting = candidate
+                    .request_json
+                    .parent_run_id
+                    .is_some_and(|parent| key["waiting_parent"] == parent.to_string());
+                page.push((candidate, waiting));
+            }
             Err(error) => {
                 let detail = decode_failure(error);
                 unreadable.extend(unreadable_run_id(&key, &detail).map(|run_id| (run_id, detail)));
@@ -95,14 +106,15 @@ async fn queued_page(
     }
     let snapshots: BTreeSet<_> = page
         .iter()
-        .map(|candidate| candidate.request_json.snapshot_id)
+        .filter(|(_, waiting)| !waiting)
+        .map(|(candidate, _)| candidate.request_json.snapshot_id)
         .collect();
     let (transaction, files) = snapshot_database_files(transaction, &snapshots).await?;
-    let page: Vec<(QueueCandidate, Option<String>)> = page
+    let page: Vec<(QueueCandidate, Option<String>, bool)> = page
         .into_iter()
-        .map(|candidate| {
+        .map(|(candidate, waiting)| {
             let file = files.get(&candidate.request_json.snapshot_id).cloned();
-            (candidate, file)
+            (candidate, file, waiting)
         })
         .collect();
     Ok((transaction, (page, unreadable)))
