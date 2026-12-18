@@ -35,6 +35,7 @@ use crate::dev_stop::main::stop_switch::stop_switch;
 use crate::snapshot_files::main::snapshot_copy::snapshot_copy;
 use crate::workers::_helpers::invocation::{arguments, environment, excluded};
 use crate::workers::constants::SLOW_SCHEDULER_CYCLE;
+use crate::workers::constants::WORKER_NAMES;
 use crate::workers::models::{
     ClaimedWorker, DockerWorker, LaunchFailure, Launcher, LocalLauncher, LocalSpawn, WorkerChild,
     WorkerExit, Workers,
@@ -535,6 +536,7 @@ impl LocalLauncher {
             project_dir: &self.project_dir,
             location_id: self.location_id,
             claim_id: claim.claim_id,
+            names: WORKER_NAMES,
         }
     }
 }

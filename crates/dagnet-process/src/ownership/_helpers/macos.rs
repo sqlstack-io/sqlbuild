@@ -23,7 +23,7 @@ pub(crate) fn signal_owners(owner: &RecoveredOwnership, force: bool) -> std::io:
         let Some(environment) = initial_environment(raw) else {
             continue;
         };
-        if !carries_claim(&environment, owner.claim_id)
+        if !carries_claim(&environment, owner.claim_env, owner.claim_id)
             || !holds_descriptor(raw, &expected)
             || start_time(raw) != Some(started)
         {
