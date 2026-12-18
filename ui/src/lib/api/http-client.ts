@@ -37,19 +37,6 @@ import { newRequestId } from '$lib/browser/request-id';
 
 type Wire = components['schemas'];
 
-/**
- * Client methods the server has no endpoint for yet. The shell hides what needs them, and each rejects with a 501
- * naming itself. The type checker holds every other `ApiClient` method to a real implementation below.
- */
-export const UNAVAILABLE = [
-	'effectiveAccess',
-	'explainAccess',
-	'lookupDecision'
-] as const satisfies readonly (keyof ApiClient)[];
-type Unavailable = (typeof UNAVAILABLE)[number];
-const isUnavailable = (method: keyof ApiClient): method is Unavailable => (UNAVAILABLE as readonly string[]).includes(method);
-
-
 /** How often a connection test asks for the location's answer, and the longest it waits. */
 const CONNECTION_TEST_POLL_MS = 1000;
 /** How long one republish poll holds open; the server ends the wait once the request expires. */
@@ -102,8 +89,6 @@ export function toBootstrap(wire: Wire['ControlBootstrap']): Bootstrap {
 			(location): Location => ({
 				id: locationKey(location.location_id, location.target),
 				name: location.name,
-				health: null,
-				lastSeenAt: null,
 				target: { name: location.target, adapter: location.adapter ?? null, connectionSummary: null },
 				warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false },
 				capabilities: location.actions as Capability[]
@@ -275,10 +260,7 @@ export type HttpClientOptions = {
 	changes?: ChangeSubscription;
 };
 
-/**
- * The server-backed client. Methods without an endpoint throw, and `supports`
- * reports them so the shell never shows a page it cannot load.
- */
+/** The server-backed client: every `ApiClient` method reads or writes through the server. */
 export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, fetch: answer, changes }: HttpClientOptions): ApiClient {
 	const http = createFetch<paths>({ baseUrl, credentials: 'same-origin', fetch: answer });
 	if (onUnavailable)
@@ -364,7 +346,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 	}
 
 	const implemented = {
-		supports: (method: keyof ApiClient) => !isUnavailable(method),
+		supports: () => true,
 		changes: followedFeed(changes ?? new HttpChangeFeed(baseUrl, (scope) => feedAllowed(baseUrl, scope, onUnauthorized))),
 		async bootstrap(): Promise<Bootstrap> {
 			const { data, error, response } = await http.GET('/api/control/bootstrap');
@@ -882,7 +864,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			});
 			if (response.status === 401) onUnauthorized();
 			if (!data) throw new ApiError(errorText(error, response), response.status);
-			return data.map((s) => ({ generation: s.generation, publishedAt: s.published_at, publishedBy: null }));
+			return data.map((s) => ({ generation: s.generation, publishedAt: s.published_at }));
 		},
 		/** Newest first, reading at most `AUDIT_PAGES` server pages to find `limit` matching entries. */
 		async listAuditEntries(query: AuditQuery = {}): Promise<AuditEntry[]> {
@@ -1978,13 +1960,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 		forgetKept(signal.channel);
 		inFlight.clear();
 	});
-	const unavailable = Object.fromEntries(
-		UNAVAILABLE.map((method) => [method, () => Promise.reject(new ApiError(`${method} is not available on this server yet`, 501))])
-	) as { [M in Unavailable]: () => Promise<never> };
-	// A method is either implemented or named unavailable, never both.
-	const exclusive: Extract<keyof typeof implemented, Unavailable> extends never ? true : never = true;
-	void exclusive;
-	return Object.assign(implemented, unavailable) satisfies Required<ApiClient>;
+	return implemented satisfies Required<ApiClient>;
 }
 
 /** A lost run's block as the server sends it. */

@@ -3,6 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use sqlbuild_core::full_compile::constants::{
+    HEADER_CHANGED, NO_RECORDED_HEADER, REFERENCES_CHANGED,
+};
+use sqlbuild_core::full_compile::models::{FullCompile, FullCompileReason};
 use sqlbuild_sqltext::compiler::models::AuthoredValue;
 
 use crate::header_changes::_helpers::references::references_read;
@@ -21,7 +25,7 @@ pub fn header_change(
     (stored, upstream): (Option<&HeaderKeys>, &[(String, String)]),
 ) -> HeaderChange {
     let Some(stored) = stored else {
-        return HeaderChange::Unsupported(format!("{relative_path} has no recorded header"));
+        return unsupported(NO_RECORDED_HEADER, relative_path.to_owned());
     };
     let Ok(contents) = std::fs::read_to_string(project_dir.join(relative_path)) else {
         return HeaderChange::Unparsed;
@@ -38,7 +42,7 @@ pub fn header_change(
         return HeaderChange::Unparsed;
     };
     if !references_read(&parsed.query_sql, upstream) {
-        return HeaderChange::Unsupported(format!("{relative_path} changed what it references"));
+        return unsupported(REFERENCES_CHANGED, relative_path.to_owned());
     }
     let current: HeaderKeys = header_key_digests(&parsed.header_values);
     let stored_map: BTreeMap<&str, &str> = stored
@@ -58,24 +62,43 @@ pub fn header_change(
     if changed.is_empty() {
         return HeaderChange::Unchanged;
     }
+    patched(changed, &parsed.header_values, relative_path)
+}
+
+/// `changed` as a patch, or why the delta cannot recompile a change to one of its keys.
+fn patched(
+    changed: BTreeSet<String>,
+    header_values: &[(String, AuthoredValue)],
+    relative_path: &str,
+) -> HeaderChange {
     for key in &changed {
         if key == MATERIALIZED_KEY {
-            let value = parsed.header_values.iter().find(|(name, _)| name == key);
+            let value = header_values.iter().find(|(name, _)| name == key);
             let supported: bool = matches!(
                 value,
                 Some((_, AuthoredValue::BareWord(word) | AuthoredValue::String(word)))
                     if PATCHED_MATERIALIZATIONS.contains(&word.as_str())
             );
             if !supported {
-                return HeaderChange::Unsupported(format!(
-                    "{relative_path} changed its materialization beyond views and tables"
-                ));
+                return unsupported(
+                    HEADER_CHANGED,
+                    format!("{relative_path} changed its materialization beyond views and tables"),
+                );
             }
         } else if !PATCHED_KEYS.contains(&key.as_str()) {
-            return HeaderChange::Unsupported(format!(
-                "{relative_path} changed its {key} header key"
-            ));
+            return unsupported(
+                HEADER_CHANGED,
+                format!("{relative_path} changed its {key} header key"),
+            );
         }
     }
     HeaderChange::Patched(changed)
+}
+
+/// The delta cannot recompile this header change, for `reason` with `detail`.
+fn unsupported(reason: FullCompileReason, detail: String) -> HeaderChange {
+    HeaderChange::Unsupported(FullCompile {
+        reason,
+        detail: Some(detail),
+    })
 }

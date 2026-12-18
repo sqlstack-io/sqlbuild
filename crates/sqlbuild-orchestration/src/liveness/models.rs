@@ -93,6 +93,18 @@ impl Liveness {
         lease.log_slow_renewal(&self.store, waited);
     }
 
+    pub(crate) async fn started(
+        &self,
+        claim: (Uuid, Uuid),
+        event_id: Uuid,
+    ) -> Result<bool, ControlError> {
+        ControlStore::answered_within(
+            crate::health::constants::HEALTH_PROBE_ANSWER_LIMIT,
+            crate::runs::main::execution::record_start::record_start(self.reads(), claim, event_id),
+        )
+        .await
+    }
+
     pub(crate) async fn heartbeat(
         &self,
         claim: (Uuid, Uuid),

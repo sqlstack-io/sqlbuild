@@ -61,8 +61,7 @@ for (const [from, to, current] of [
 	['/admin/people/tester', '/settings/people/tester', 'People*'],
 	['/admin/roles', '/settings/roles', 'Roles*'],
 	['/admin/audit', '/settings/audit', 'Audit*'],
-	['/admin/people/a%23b', '/settings/people/a%23b', 'People*'],
-	['/admin/check-access', '/settings/check-access', 'People*']
+	['/admin/people/a%23b', '/settings/people/a%23b', 'People*']
 ] as const) {
 	test(`${from} opens ${to}`, async ({ page }) => {
 		await page.goto(`${server.uiUrl}${from}`);

@@ -2,12 +2,11 @@
 
 use crate::execution_graph::models::{ExecutionGraph, Outcome, Outcomes, SkipCause};
 
-/// Record how `node` ended and the nodes it newly holds back; with `stop_at_ended` the walk also stops at nodes that already ended, as nodes another build ran do.
+/// Record how `node` ended and the nodes it newly holds back; the walk stops at nodes that already ended, which keep their outcome.
 pub(crate) fn hold_downstream(
     graph: &ExecutionGraph,
     mut outcomes: Outcomes,
     (node, outcome): (&str, Outcome),
-    stop_at_ended: bool,
 ) -> (Outcomes, Vec<String>) {
     let Some(&start) = graph.index.get(node) else {
         return (outcomes, Vec::new());
@@ -25,10 +24,7 @@ pub(crate) fn hold_downstream(
     }
     while let Some(next) = stack.pop() {
         outcomes.visits += 1;
-        if next == start
-            || outcomes.held[next].is_some()
-            || (stop_at_ended && outcomes.ended[next].is_some())
-        {
+        if next == start || outcomes.held[next].is_some() || outcomes.ended[next].is_some() {
             continue;
         }
         outcomes.held[next] = Some((root, cause));

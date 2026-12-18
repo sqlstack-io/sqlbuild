@@ -25,7 +25,7 @@ fn statement_activity(py: Python<'_>) -> PyResult<(bool, bool)> {
         .extract()
 }
 
-/// Read the wakeup descriptor until told to stop, forcing the exit where `may_force` allows. A press is noted as soon as it is read, before the interpreter is taken back, so a command that returns meanwhile still ends as interrupted.
+/// Read the wakeup descriptor until told to stop, forcing the exit where `may_force` allows. A press is noted as soon as it is read, before the interpreter is taken back, so a command that returns meanwhile still ends as interrupted; each return with the interpreter counts as progress for the stuck-process guard.
 pub(crate) fn watch_signals(py: Python<'_>, watch: &InterruptWatch) -> PyResult<()> {
     let mut presses: Option<InterruptPresses> = None;
     loop {
@@ -38,12 +38,14 @@ pub(crate) fn watch_signals(py: Python<'_>, watch: &InterruptWatch) -> PyResult<
                 && !(watch.terminated)()
             {
                 WATCHED_INTERRUPT.store(true, Ordering::SeqCst);
+                watch.progress(true);
             }
             if let Ok(bytes) = &received {
                 acknowledge_syncs(watch, bytes);
             }
             received
         })?;
+        watch.progress(false);
         let count: usize = received
             .iter()
             .filter(|byte| **byte == INTERRUPT_BYTE)

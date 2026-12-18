@@ -1,5 +1,6 @@
 //! Delta-compile hooks of semantic shapes: coverage reasons and the model shapes a compile publishes.
 
+use sqlbuild_core::full_compile::constants::SEMANTIC_COVERAGE_NOT_RECORDED;
 use std::collections::HashSet;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
@@ -29,9 +30,7 @@ pub(crate) fn semantic_reasons(
         ),
         Some(injection) => {
             let Some(stored) = &injection.coverage else {
-                return Err(delta_unsupported(
-                    "the stored compile recorded no semantic coverage",
-                ));
+                return Err(delta_unsupported(SEMANTIC_COVERAGE_NOT_RECORDED));
             };
             (
                 merged_order(&injection.coverage_order, &order),

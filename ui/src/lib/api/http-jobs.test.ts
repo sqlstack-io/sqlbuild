@@ -171,7 +171,7 @@ describe('job mapping', () => {
 		};
 		const triggers = [toTrigger(daily, [], null), toTrigger(onInventory, [], null)];
 		const job = toJob(wire, triggers, [run('r-inv', 'inventory', null), run('r-ord', 'orders', null)]);
-		expect(job).toMatchObject({ key: 'orders', kind: 'job', nodeCount: 2, triggerIds: ['t-daily'], concurrency: 4, select: '+orders', sourceFile: 'orchestration/jobs.py:12', owner: 'Orders team', overlap: 'skip', onFailure: { retries: 2, retryDelaySeconds: 300 }, priority: null });
+		expect(job).toMatchObject({ key: 'orders', kind: 'job', nodeCount: 2, triggerIds: ['t-daily'], concurrency: 4, select: '+orders', sourceFile: 'orchestration/jobs.py:12', owner: 'Orders team', overlap: 'skip', onFailure: { retries: 2, retryDelaySeconds: 300 } });
 		expect(toJob({ ...wire, owner: ' ', overlap: 'queue', on_failure: null }, triggers, [])).toMatchObject({ owner: null, overlap: 'queue', onFailure: null });
 		expect(job.lastRun?.id).toBe('r-ord');
 		expect(job.pools).toEqual([{ pool: 'warehouse_heavy', amount: 3, limit: 4, cap: 2, serverLimit: 2, clamped: true, sharedWith: ['nightly'] }]);
@@ -184,7 +184,7 @@ describe('job mapping', () => {
 		expect(detail.variables, 'a value only where the server sent one').toEqual([{ name: 'region', value: 'eu' }, { name: 'secret' }]);
 		expect([detail.groupMembers, detail.members, detail.memberOf]).toEqual([null, null, ['nightly']]);
 		expect([detail.exclude, detail.targets, detail.cursorType]).toEqual([['stg_orders', 'audit_orders'], ['production'], 'integer']);
-		expect([detail.poolHolders, detail.declaration]).toEqual([null, null]);
+		expect(detail.declaration).toBeNull();
 		expect(toJob({ ...wire, job_key: 'nightly', kind: 'job_group' }, triggers, []).kind).toBe('job_group');
 	});
 
@@ -254,7 +254,7 @@ describe('schedule due times', () => {
 
 	it('reports the last stored calendar time, the next refresh, and whether it is running out of dates', () => {
 		const at = (now: string) => triggerDetailOf(toTrigger(calendar, [], null), calendar, [], [], null, Date.parse(now)).calendar;
-		expect(at('2026-11-08T12:00:00Z')).toMatchObject({ storedUntil: '2026-11-10T09:00:00.000Z', nextRefreshAt: '2026-11-08T00:00:00Z', horizon: null, low: false });
+		expect(at('2026-11-08T12:00:00Z')).toMatchObject({ storedUntil: '2026-11-10T09:00:00.000Z', nextRefreshAt: '2026-11-08T00:00:00Z', low: false });
 		// The last date is 23 hours away: under the server's one-day warning.
 		expect(at('2026-11-09T10:00:00Z')).toMatchObject({ low: true, lowHorizonWarningBelow: '1 day of dates' });
 		// The server warns only about running calendars.

@@ -234,6 +234,8 @@ pub struct DeltaInjection {
     pub coverage_order: Vec<(String, Vec<String>)>,
     /// The audit factories each model file's header attaches, for files attaching any.
     pub audit_references: BTreeMap<String, Vec<String>>,
+    /// Whether a rerun model's header changed the audits it attaches, which job and sensor selectors can name.
+    pub audits_changed: bool,
 }
 
 /// What a delta compile's reuse record keeps of the stored compile it patched.

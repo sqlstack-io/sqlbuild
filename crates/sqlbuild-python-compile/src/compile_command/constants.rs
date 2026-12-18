@@ -131,6 +131,7 @@ pub(crate) const REUSE_ATTEMPT_FIELDS: (&[&str], &[&str]) = (
         "native",
         "selected_target",
         "json_output",
+        "bypass_reason",
     ],
 );
 

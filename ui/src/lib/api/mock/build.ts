@@ -22,7 +22,6 @@ import type {
 	CheckSql,
 	CheckOutcome,
 	ColumnLineage,
-	CostChange,
 	IgnoredAuditFailure,
 	MicrobatchCoverage,
 	NodeBuild,
@@ -40,7 +39,6 @@ import type {
 import { CHECK_SPECS, COLUMN_EDGES, DEPLOYS, EXTERNAL_BUILDS, NODE_SPECS, PYTHON_SOURCE, sourceFreshness, type CheckSpec } from './build-fixtures';
 import { compileSql, compileSqlBefore, rawSql, rawSqlBefore } from './build-sql';
 import { ancestors, descendants, SNAPSHOT_NODES, snapshotNode } from './operate-graph';
-import { TRIGGER_DEFS, triggerId } from './operate';
 import type { MockOperate } from './operate-store';
 import type { MockPlatformApi } from './platform';
 import { invocationId } from './run-detail';
@@ -285,10 +283,6 @@ export class MockBuild {
 		for (const entry of queue.filter((q) => q.waits.length && Date.parse(q.run.queuedAt) < now - 10 * MIN && !q.run.parentRunId)) {
 			attention.push({ kind: 'queue_blocked', runId: entry.run.id, jobKey: entry.run.jobKey, queuedAt: entry.run.queuedAt, waits: entry.waits });
 		}
-		const triggers = await this.#ctx.operate.listTriggers(scope);
-		for (const t of triggers.filter((t) => t.kind === 'calendar_schedule' && t.warning)) {
-			attention.push({ kind: 'calendar_low', triggerId: t.id, triggerName: t.name, detail: t.warning! });
-		}
 
 		const latest = runs.find((r) => r.endedAt);
 		return this.#ctx.reply({
@@ -485,13 +479,8 @@ export class MockBuild {
 				.filter((d) => builtAt === null || d.publishedAt > builtAt)
 				.flatMap((d) => d.nodes.filter((n) => n.key === sn.key).flatMap((n) => n.columns.filter((c) => c.op === 'added').map((c) => c.name)))
 		);
-		const columns: WarehouseObject['columns'] = spec.columns.map((c) => ({
-			name: c.name,
-			declaredType: c.type,
-			actualType: missing.has(c.name) ? null : warehouseType(c.type),
-			state: missing.has(c.name) ? 'missing' : 'match'
-		}));
-		if (sn.kind === 'source') columns.push({ name: '_synced_at', declaredType: null, actualType: 'TIMESTAMP_NTZ(9)', state: 'undeclared' });
+		const columns: WarehouseObject['columns'] = spec.columns.map((c) => ({ name: c.name, actualType: missing.has(c.name) ? null : warehouseType(c.type) }));
+		if (sn.kind === 'source') columns.push({ name: '_synced_at', actualType: 'TIMESTAMP_NTZ(9)' });
 		const isView = sn.kind === 'view';
 		const base = 800 + (hash(sn.key) % 40_000);
 		const stats = isView
@@ -503,8 +492,6 @@ export class MockBuild {
 		return {
 			relation,
 			objectType: isView ? 'view' : 'table',
-			createdAt: iso(now - (120 + (hash(sn.key) % 200)) * DAY),
-			lastAlteredAt: lastBuild?.builtAt ?? iso(now - 30 * DAY),
 			rows: stats.at(-1)?.rows ?? null,
 			bytes: stats.at(-1)?.bytes ?? null,
 			columns,
@@ -553,7 +540,6 @@ export class MockBuild {
 			id: spec.id,
 			name: spec.name,
 			definition: spec.definition,
-			kind: spec.kind,
 			attachment: spec.attachment,
 			node: spec.node,
 			column: spec.column,
@@ -575,13 +561,12 @@ export class MockBuild {
 		const warnLevel = spec.thresholds.find((t) => t.level === 'warn');
 		const breach = warnLevel && typeof warnLevel.value === 'number' ? round(warnLevel.value * (warnLevel.operator === 'below' ? 0.9 : 1.4), 3) : null;
 		const isViolations = spec.evaluationMode === 'violations';
-		type Extra = { runId?: string | null; evaluatedAt: string; violations?: number; measured?: number };
+		type Extra = { evaluatedAt: string; violations?: number; measured?: number };
 		const at = (seed: string, index: number, outcome: CheckOutcome, extra: Extra): CheckEvaluation => {
 			const counted = outcome === 'pass' || outcome === 'warn' || outcome === 'fail';
 			const violations = !isViolations || !counted ? null : outcome === 'pass' ? 0 : (extra.violations ?? 1 + (hash(seed) % 5));
 			return {
 				id: `ar-${hash(`${spec.id}/${seed}`).toString(16)}`,
-				runId: extra.runId ?? null,
 				fingerprintRunId: seed,
 				evaluatedAt: extra.evaluatedAt,
 				outcome,
@@ -595,7 +580,7 @@ export class MockBuild {
 		// Audits run inside the build, so the node's outcome bounds the check's.
 		const out: CheckEvaluation[] = entries.map((e, i) => {
 			const seed = e.fingerprintRunId ?? invocationIdLike(e.runId ?? spec.id);
-			const base = { runId: e.runId, evaluatedAt: e.startedAt };
+			const base = { evaluatedAt: e.startedAt };
 			if (e.outcome === 'failed') return spec.errorOnFailure ? at(seed, i, 'error', base) : at(seed, i, 'skipped', base);
 			const latest = i === 0 ? { violations: spec.latest.violations, measured: spec.latest.measured } : {};
 			if (e.outcome === 'warn' && spec.latest.outcome === 'warn') return at(seed, i, 'warn', { ...base, ...latest, violations: i === 0 ? spec.latest.violations : undefined });
@@ -612,7 +597,7 @@ export class MockBuild {
 		}
 		// The latest result of an audit a build let fail: from that run, failed, and marked ignored.
 		if (spec.ignoredIn && out.length) {
-			out[0] = { ...at(spec.ignoredIn, 0, 'fail', { runId: spec.ignoredIn, evaluatedAt: out[0].evaluatedAt, violations: spec.latest.violations }), ignored: true };
+			out[0] = { ...at(spec.ignoredIn, 0, 'fail', { evaluatedAt: out[0].evaluatedAt, violations: spec.latest.violations }), ignored: true };
 		}
 		return out.slice(0, limit);
 	}
@@ -621,7 +606,6 @@ export class MockBuild {
 
 	#changes(scope: Scope): SnapshotChange[] {
 		const runs = this.#ctx.operate.topLevelRuns(scope);
-		const costed = this.#hasCost(scope);
 		const windowRuns = (i: number) => {
 			const from = this.#deploys[i].publishedAt;
 			const until = i > 0 ? this.#deploys[i - 1].publishedAt : Infinity;
@@ -629,19 +613,6 @@ export class MockBuild {
 		};
 		return this.#deploys.map((d, i) => {
 			const after = windowRuns(i);
-			const before = i + 1 < this.#deploys.length ? windowRuns(i + 1) : [];
-			let costChanges: CostChange[] | null = null;
-			if (costed) {
-				const avg = (rs: Run[], job: string) => {
-					const costs = rs.filter((r) => r.jobKey === job && r.cost).map((r) => r.cost!.value);
-					return costs.length ? costs.reduce((a, b) => a + b, 0) / costs.length : null;
-				};
-				costChanges = [...new Set(after.map((r) => r.jobKey).filter((k): k is string => !!k))].flatMap((job) => {
-					const b = avg(before, job);
-					const a = avg(after, job);
-					return a !== null && b !== null && Math.abs(a - b) / b >= 0.1 ? [{ jobKey: job, before: round(b), after: round(a), unit: 'credits' as const, runsAfter: after.filter((r) => r.jobKey === job && r.cost).length }] : [];
-				});
-			}
 			return {
 				snapshotId: `snap-${d.gitRevision}`,
 				generation: d.generation,
@@ -650,13 +621,10 @@ export class MockBuild {
 				gitDirty: d.gitDirty,
 				gitAuthor: d.gitAuthor,
 				publishedAt: iso(d.publishedAt),
-				publishedBy: d.publishedBy,
 				nodes: d.nodes.map((n) => ({ ...n, kind: snapshotNode(n.key)?.kind ?? null, columns: [...n.columns] })),
-				orchestration: d.orchestration.map((o) => ({ ...o, triggerId: (o.kind === 'trigger' || o.kind === 'sensor') && TRIGGER_DEFS.some((t) => t.name === o.key) ? triggerId(o.key) : null })),
 				roles: structuredClone(d.roles),
 				environment: d.environment ? { ...d.environment } : null,
-				followingRuns: [...after].reverse().slice(0, 6).map((r) => ({ id: r.id, jobKey: r.jobKey, kind: r.kind, status: r.status, startedAt: r.startedAt, queuedAt: r.queuedAt })),
-				costChanges
+				followingRuns: [...after].reverse().slice(0, 6).map((r) => ({ id: r.id, jobKey: r.jobKey, kind: r.kind, status: r.status, startedAt: r.startedAt, queuedAt: r.queuedAt }))
 			};
 		});
 	}

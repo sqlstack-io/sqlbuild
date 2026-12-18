@@ -37,9 +37,9 @@ describe('check mapping', () => {
 
 	it('keeps the sqb run apart from a scheduler run and reads text booleans and numbers', () => {
 		const warn = toCheck(result('e1', '2026-11-07T06:00:00Z', 'warn', { measured_value: '12.5', evidence_truncated: 'false' }));
-		expect([warn.latest?.runId, warn.latest?.fingerprintRunId, warn.latest?.measuredValue, warn.latest?.evidenceTruncated]).toEqual([null, 'run-e1', 12.5, false]);
+		expect([warn.latest?.fingerprintRunId, warn.latest?.measuredValue, warn.latest?.evidenceTruncated]).toEqual(['run-e1', 12.5, false]);
 		const truncated = toCheck(result('e1', '2026-11-07T06:00:00Z', 'pass', { evidence_truncated: 'true' }));
-		expect([truncated.latest?.evidenceTruncated, truncated.kind, truncated.recentOutcomes]).toEqual([true, null, null]);
+		expect([truncated.latest?.evidenceTruncated, truncated.recentOutcomes]).toEqual([true, null]);
 	});
 
 	it('takes the detail from the newest result and lists recent outcomes oldest first', () => {

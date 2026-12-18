@@ -18,6 +18,8 @@ use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyBool, PyString, PyTuple, PyTupleMethods};
 use sqlbuild_analysis::graph::constants::PLANNER_DEFAULT_CODE;
+use sqlbuild_core::full_compile::constants::AUDITS_JOBS_SELECT;
+use sqlbuild_discovery::orchestration_files::models::OrchestrationInventory;
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
@@ -27,6 +29,8 @@ use sqlbuild_python_base::build_progress::main::progress::current_projector::cur
 use sqlbuild_python_base::build_progress::models::NativeProgressProjector;
 use sqlbuild_python_base::build_progress::models::PhaseProgress;
 use sqlbuild_python_base::command_runtime::main::resolve_cli_adapter::resolve_cli_adapter;
+use sqlbuild_python_base::compile_context::main::delta::delta_unsupported::delta_unsupported;
+use sqlbuild_python_base::compile_context::main::delta::injection::injection;
 use sqlbuild_python_base::compile_driver::constants::COLUMN_LINEAGE;
 use sqlbuild_python_base::compile_driver::constants::MODEL_CONTRACTS;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
@@ -37,6 +41,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
+use sqlbuild_python_front::discovery::main::sources::orchestration_declarations::orchestration_declarations;
 use sqlbuild_python_project::contracts::main::evaluate_model_contracts::evaluate_model_contracts;
 use sqlbuild_python_project::graph::main::python_nodes::project_graph_error::project_graph_error;
 use sqlbuild_python_project::graph::models::CompiledProjectGraph;
@@ -212,6 +217,10 @@ fn analyzed<'py>(
             early_rules.stop(py);
         }
         early_lint_wait_ms = early_lint.borrow().stop(py)?.into_pyobject(py)?.into_any();
+    } else if let Some(delta) = injection() {
+        if delta.audits_changed && declares_selections(&options.project_dir)? {
+            return Err(delta_unsupported(AUDITS_JOBS_SELECT));
+        }
     } else {
         let compiled: &Bound<'py, CompiledProjectGraph> = graph.cast()?;
         let native = compiled.get().native(py);
@@ -637,12 +646,21 @@ fn with_rule_diagnostics<'py>(
     PyTuple::new(py, diagnostics)
 }
 
-/// Compile errors for what every plan refuses: an execution-order cycle and the first SQL/Python boundary error.
+/// Whether the project declares jobs or sensors, whose selectors and group members a full compile checks against the whole graph. A delta compile's graph holds only the rerun models, and it runs only when no orchestration file changed and no rerun model changed its references, so what they select is the stored compile's unless a rerun model's audits changed.
+fn declares_selections(project_dir: &Bound<'_, PyAny>) -> PyResult<bool> {
+    let inventory: OrchestrationInventory = orchestration_declarations(project_dir)?;
+    Ok(!inventory.jobs.is_empty() || !inventory.sensors.is_empty())
+}
+
+/// Compile errors for what every plan refuses: an execution-order cycle and the first SQL/Python boundary error. A delta compile reports none: its graph holds only the rerun models, and it runs only when no file was added or removed, only model and SQL test files changed and no rerun model changed its references, so the boundary is the stored compile's, and a stored boundary error the delta does not repeat makes it fall back.
 fn boundary_diagnostics<'py>(
     graph: &Bound<'py, PyAny>,
     discovered: &Bound<'py, PyAny>,
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
     let py: Python<'py> = graph.py();
+    if injection().is_some() {
+        return Ok(Vec::new());
+    }
     let mut refusals: Vec<SelectorError> = Vec::new();
     if let Some(message) = execution_cycle(&native_field(graph, "project")?)? {
         refusals.push(SelectorError {

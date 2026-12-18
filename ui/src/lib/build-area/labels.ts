@@ -9,8 +9,7 @@ import type {
 	EvaluationMode,
 	NodeBuild,
 	NodeKind,
-	RunScopePhase,
-	WarehouseColumnState
+	RunScopePhase
 } from '$lib/api';
 import type { SqlVersion } from '$lib/sql/versions';
 import { formatAgo, formatStamp } from '$lib/format/time';
@@ -130,20 +129,6 @@ export const changeOpTone: Record<ChangeOp, string> = {
 	removed: 'var(--sb-error)',
 	changed: 'var(--sb-stale)',
 	renamed: 'var(--primary)'
-};
-
-export const warehouseColumnLabel: Record<WarehouseColumnState, string> = {
-	match: 'Matches',
-	type_differs: 'Type differs',
-	missing: 'Missing in warehouse',
-	undeclared: 'Not declared'
-};
-
-export const warehouseColumnTone: Record<WarehouseColumnState, string> = {
-	match: 'var(--sb-success)',
-	type_differs: 'var(--sb-warning)',
-	missing: 'var(--sb-stale)',
-	undeclared: 'var(--sb-text-faint)'
 };
 
 /** A UUID's first block, or the random suffix of an `sqb` run id such as `20261107T061043Z_ea9122fb7f42`. */

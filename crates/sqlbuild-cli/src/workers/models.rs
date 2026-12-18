@@ -167,7 +167,7 @@ pub(super) struct DockerWorker {
 pub(super) struct ClaimedWorker {
     pub(super) claim: RunClaim,
     pub(super) child: Option<WorkerChild>,
-    pub(super) stopping: Option<Instant>,
+    pub(super) stopping: Option<(Instant, &'static str)>,
     pub(super) exit: Option<WorkerExit>,
     pub(super) launch_failure: Option<&'static str>,
     /// Supervision resumed after a scheduler restart rather than from this scheduler's launch.

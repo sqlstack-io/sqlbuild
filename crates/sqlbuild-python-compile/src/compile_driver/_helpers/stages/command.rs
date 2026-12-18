@@ -306,6 +306,7 @@ fn compiled_with_status<'py>(
         &native_field(&analysis, "graph")?,
         &diagnostics,
     )?;
+    crate::compile_command::main::invocation::settle_full_compile::settle_full_compile(py)?;
     let mut exit_code: i64 = 0;
     for diagnostic in diagnostics.as_any().try_iter()? {
         if native_field(&diagnostic?, "is_error")?.is_truthy()? {

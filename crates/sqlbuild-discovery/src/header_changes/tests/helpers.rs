@@ -6,6 +6,7 @@ use crate::header_changes::models::HeaderChange;
 use crate::header_changes::tests::test_types::HeaderChangeTestCase;
 use crate::model_files::main::model_file_options::model_file_options;
 use crate::model_files::main::parse_model_text::parse_model_text;
+use sqlbuild_core::full_compile::models::{FullCompile, FullCompileReason};
 
 const RELATIVE_PATH: &str = "sql/models/orders.sql";
 const UPSTREAM: [(&str, &str); 1] = [("model", "customers")];
@@ -39,4 +40,12 @@ pub(super) fn edited_change(test_case: &HeaderChangeTestCase) -> HeaderChange {
 /// The set of changed keys a header change names.
 pub(super) fn keys(names: &[&str]) -> BTreeSet<String> {
     names.iter().map(|name| (*name).to_owned()).collect()
+}
+
+/// The change the delta cannot recompile, for `reason` with `detail`.
+pub(super) fn unsupported(reason: FullCompileReason, detail: &str) -> HeaderChange {
+    HeaderChange::Unsupported(FullCompile {
+        reason,
+        detail: Some(detail.to_owned()),
+    })
 }

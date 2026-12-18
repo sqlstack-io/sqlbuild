@@ -7,6 +7,7 @@ import itertools
 import re
 import uuid
 from pathlib import Path
+from textwrap import dedent
 from typing import Any
 
 import psycopg
@@ -91,3 +92,67 @@ def statements_wait(
         execute_statements(adapter=adapter, connection=connection, statements=statements)
         return False
     return True
+
+
+SHOP_SOURCES: str = """load:
+  name: shop
+  kind: postgres
+  connection: shop_db
+  include: ["{schema}.*"]
+  write_strategy: replace
+sources:
+  - name: shop__orders
+    description: Orders
+"""
+SHOP_ORDER_NAMES: str = """MODEL (
+  materialized table,
+  description "Order names"
+);
+
+select id, name from __source("shop__orders")
+"""
+SHOP_CUSTOMER_NAMES: str = """MODEL (
+  materialized table,
+  description "Customer names"
+);
+
+select id, name from __source("shop__customers")
+"""
+
+
+def write_shop_project(*, root: Path, schema: str, postgres: dict[str, object]) -> Path:
+    """A DuckDB project loading `schema`'s Postgres tables, with a model reading orders and one
+    reading customers."""
+
+    project_dir: Path = root / "project"
+    (project_dir / "sql" / "sources").mkdir(parents=True)
+    (project_dir / "sql" / "models").mkdir(parents=True)
+    (project_dir / "sqlbuild_project.toml").write_text(
+        dedent(
+            f"""
+            name = "shop_project"
+            adapter = "duckdb"
+            default_target = "dev"
+
+            [connections.local]
+            database = "shop.duckdb"
+
+            [connections.shop_db]
+            kind = "postgres"
+            host = "{postgres["host"]}"
+            port = {postgres["port"]}
+            user = "{postgres["user"]}"
+            dbname = "{postgres["dbname"]}"
+            password = "${{ENV:SHOP_DB_PASSWORD}}"
+
+            [targets.dev]
+            connection = "local"
+            schema = "dev"
+            loader_schema = "raw"
+            """
+        ).lstrip()
+    )
+    (project_dir / "sql" / "sources" / "shop.yml").write_text(SHOP_SOURCES.format(schema=schema))
+    (project_dir / "sql" / "models" / "order_names.sql").write_text(SHOP_ORDER_NAMES)
+    (project_dir / "sql" / "models" / "customer_names.sql").write_text(SHOP_CUSTOMER_NAMES)
+    return project_dir

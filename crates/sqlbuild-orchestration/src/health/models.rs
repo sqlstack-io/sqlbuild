@@ -246,6 +246,13 @@ pub struct ComponentDetails {
 /// One server's control database writes over the last minute: how many writers wait for a turn, and how long writers waited for their turn and held the writer lock, overall and by operation.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct WriterSummary {
+    /// This server's over-budget writes since midnight UTC or server start, whichever came later.
+    #[serde(default)]
+    pub over_budget_today: u64,
+    /// Longest completed hold in the past hour, in milliseconds.
+    pub longest_hour_ms: Option<u64>,
+    pub longest_hour_operation: Option<String>,
+    pub longest_hour_ended_at: Option<DateTime<Utc>>,
     /// How far back the summary looks, in seconds.
     pub window_seconds: u64,
     /// Writers waiting for a turn now.

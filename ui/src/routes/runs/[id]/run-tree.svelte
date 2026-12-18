@@ -378,10 +378,15 @@
 	const sec = (ms: number | null) => (ms === null ? null : (ms - origin) / 1000);
 	const nowSec = $derived((now - origin) / 1000);
 	const ends = $derived(Math.max(60, prep ? sec(prep.end)! : 0, ...tree.map((r) => (r.start === null ? 0 : (sec(r.end) ?? nowSec)))));
-	const fullSpan = $derived(ends + Math.max(60, ends * 0.2));
-	const span = $derived(ui.vspan || fullSpan);
 	let axisBox = $state<DOMRectReadOnly>();
 	const trackWidth = $derived(axisBox?.width ?? 800);
+	/** The window: the run so far and a margin after it. While the run goes, a building node's bar ends at now, so the
+	 * margin holds its words, rows so far and time, up to half the track: a phone's narrow track would cut them short. */
+	const fullSpan = $derived.by(() => {
+		const words = live ? Math.min(LIVE_WORDS * CHAR_PX + 12, trackWidth / 2) : 0;
+		return ends + Math.max(60, ends * 0.2, (ends * words) / (trackWidth - words));
+	});
+	const span = $derived(ui.vspan || fullSpan);
 	const step = $derived(tickStep(span, Math.max(2, Math.floor(trackWidth / 110))));
 	/** A label is centred on its tick, so one within half a label of either end would be cut in half there;
 	 * only 0 is drawn from its tick rightwards. None are drawn until the axis is measured: ticks placed for the
@@ -417,6 +422,8 @@
 	const countsOf = (c: RowCounts) => countsText(c, live, done);
 	/** About how wide a character of a bar's words is, in pixels. */
 	const CHAR_PX = 6.5;
+	/** About how many characters a building node's words take, such as `12,345 rows · 1m 07s so far`. */
+	const LIVE_WORDS = 26;
 	/** A finished row's words: the clock no longer changes them, so a tick doesn't work them out again. */
 	const finishedWords = new WeakMap<TreeRow, { label: string; title: string }>();
 	/** A row's bar: a node's from its start to its end; a job's or folder's as its nodes' busy stretches, joined by a faint line across the gaps. */
@@ -432,9 +439,10 @@
 		if (!words) {
 			// A job still preparing has no node work yet: its time since its worker started.
 			const length = formatSpan(Math.max(0, timing && timing.start !== null ? ((r.end === null && live ? now : timing.end!) - timing.start) / 1000 : e - s));
-			// A building node's rows so far ride on its bar.
+			// A building node's rows so far ride on its bar, ahead of its time: where its words are cut short, as on a
+			// phone's narrow track, the count is what stays.
 			const rows = r.node?.status === 'running' ? rowsText(r.node) : null;
-			const time = r.end === null ? `${length} so far${rows ? ` · ${rows.replace(/ so far$/, '')}` : ''}` : length;
+			const time = r.end === null ? [rows?.replace(/ so far$/, ''), `${length} so far`].filter(Boolean).join(' · ') : length;
 			const action = r.node?.action ? nodeActionLabel[r.node.action] : null;
 			const lead = (r.kind === 'node' ? [action] : [r.run && attemptFailure(r.run), r.kind === 'job' && blockers.get(r.runId), preparing(r) && 'preparing', r.finishing !== undefined && 'finishing…', countsOf(r.counts)]).filter(Boolean).join(' · ');
 			const label = [lead, time].filter(Boolean).join(' · ');
@@ -741,11 +749,12 @@
 					{/if}
 				{/each}
 			</div>
+			<!-- Inside the rows' full height, not the scroller's view, so the lines reach every row, scrolled or not. -->
+			{#if mode === 'timeline'}
+				<span class="now" style:--t={nowSec} aria-hidden="true"></span>
+				{#each shownMarks as m (m.label)}<span class="mark" style:--t={sec(m.at)} aria-hidden="true"></span>{/each}
+			{/if}
 		</div>
-		{#if mode === 'timeline'}
-			<span class="now" style:--t={nowSec} aria-hidden="true"></span>
-			{#each shownMarks as m (m.label)}<span class="mark" style:--t={sec(m.at)} aria-hidden="true"></span>{/each}
-		{/if}
 	</div>
 </div>
 
@@ -910,6 +919,9 @@
 		flex: 1;
 		overflow: auto;
 		contain: strict;
+	}
+	.space {
+		position: relative;
 	}
 	.line {
 		height: 27px;

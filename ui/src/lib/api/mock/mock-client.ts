@@ -276,7 +276,7 @@ export class MockApiClient implements ApiClient {
 	}
 
 	async listPublications(scope: Scope, query: { limit: number }): Promise<Publication[]> {
-		return (await this.listSnapshotChanges(scope, query)).map(({ generation, publishedAt, publishedBy }) => ({ generation, publishedAt, publishedBy }));
+		return (await this.listSnapshotChanges(scope, query)).map(({ generation, publishedAt }) => ({ generation, publishedAt }));
 	}
 
 	// ---- end BUILD ----
@@ -717,17 +717,8 @@ export class MockApiClient implements ApiClient {
 	listAuditEntries(...args: Parameters<PlatformApi['listAuditEntries']>) {
 		return this.#platform.listAuditEntries(...args);
 	}
-	explainAccess(...args: Parameters<PlatformApi['explainAccess']>) {
-		return this.#platform.explainAccess(...args);
-	}
 	getRole(...args: Parameters<PlatformApi['getRole']>) {
 		return this.#platform.getRole(...args);
-	}
-	lookupDecision(...args: Parameters<PlatformApi['lookupDecision']>) {
-		return this.#platform.lookupDecision(...args);
-	}
-	effectiveAccess(...args: Parameters<PlatformApi['effectiveAccess']>) {
-		return this.#platform.effectiveAccess(...args);
 	}
 	serverSettings(...args: Parameters<PlatformApi['serverSettings']>) {
 		return this.#platform.serverSettings(...args);
