@@ -113,8 +113,6 @@
 							<div class="cell-desc">Rerun of <a href={to(`/runs/${r.rerunOfRunId}`)}>{shortRunId(r.rerunOfRunId)}</a></div>
 						{:else if r.origin === 'schedule' && r.tickScheduledFor}
 							<div class="cell-desc" title="Scheduled time of the tick that requested it">due {formatStamp(r.tickScheduledFor).slice(11)}</div>
-						{:else if r.runKey}
-							<div class="cell-desc" title="Sensor run key: one run per key">for <code>{r.runKey}</code></div>
 						{/if}
 					</td>
 					<td>

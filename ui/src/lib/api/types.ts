@@ -105,9 +105,6 @@ export type Location = {
 	/** Opaque server-generated UUID; the name is a mutable label. */
 	id: string;
 	name: string;
-	/** Null when the server does not report health yet. */
-	health: LocationHealth | null;
-	lastSeenAt: Iso | null;
 	target: LocationTarget;
 	/** Null when nothing is deployed; absent when the server does not report it here. */
 	snapshot?: Snapshot | null;

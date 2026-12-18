@@ -2,11 +2,10 @@
 	import type { RoleDefinition } from '$lib/api';
 	import { roleSourceLabel } from '$lib/platform/access';
 
-	let { role }: { role: Pick<RoleDefinition, 'source' | 'definedIn'> } = $props();
+	let { role }: { role: Pick<RoleDefinition, 'source'> } = $props();
 </script>
 
 <span class="badge {role.source}">{roleSourceLabel[role.source]}</span>
-{#if role.definedIn}<code>{role.definedIn}</code>{/if}
 
 <style>
 	.badge {
@@ -22,10 +21,5 @@
 	.badge.project {
 		background: color-mix(in srgb, var(--primary) 10%, transparent);
 		color: var(--foreground);
-	}
-	code {
-		color: var(--muted-foreground);
-		font-family: var(--font-mono);
-		font-size: 11.5px;
 	}
 </style>

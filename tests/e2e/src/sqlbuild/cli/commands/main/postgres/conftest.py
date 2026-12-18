@@ -35,3 +35,20 @@ def postgres_e2e_config(postgres_e2e_container: Any) -> dict[str, object]:
         "user": postgres_e2e_container.username,
         "password": postgres_e2e_container.password,
     }
+
+
+@pytest.fixture
+def role_login(postgres_e2e_config: dict[str, object]) -> Any:
+    """The `role_login` login's connection, a member of the role `Transformer`, which owns a
+    fresh schema; yields the schema and the connection."""
+
+    from tests.e2e.src.sqlbuild.cli.commands.main.postgres.helpers import (
+        cleanup_postgres_schema,
+        execute_postgres_sql,
+        role_schema,
+    )
+
+    schema: str = role_schema(login="role_login", role="Transformer", config=postgres_e2e_config)
+    yield schema, {**postgres_e2e_config, "user": "role_login", "password": "role_login"}
+    execute_postgres_sql(sql="ALTER ROLE role_login RESET role", config=postgres_e2e_config)
+    cleanup_postgres_schema(schema_name=schema, config=postgres_e2e_config)

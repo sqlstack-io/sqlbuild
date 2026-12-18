@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { countBy } from '$lib/list/count-by';
-	import { groupedCount, plural } from '$lib/format/plural';
+	import { groupedCount } from '$lib/format/plural';
 	import PageBody from '$lib/components/page-body.svelte';
 	import BreakableName from '$lib/components/names/breakable-name.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
@@ -18,13 +18,13 @@
 	import { createResource } from '$lib/state/resource.svelte';
 	import { formatAgo, formatStamp } from '$lib/format/time';
 	import { runStatusLabel, runStatusTone } from '$lib/status';
-	import { changeOpLabel, changeOpTone, formatCredits } from '$lib/build-area/labels';
+	import { changeOpLabel, changeOpTone } from '$lib/build-area/labels';
 	import { NODE_LIST_LIMIT, nodeChangeGroups, summarizeChange } from '$lib/build-area/changes';
 	import { quietDeployLine, recentDeployRows } from '$lib/build-area/overview-panels';
 	import { shortRunId } from '$lib/operate/labels';
-	import { nodeHref, orchestrationHref, percentChange, shortRevision } from './utils';
+	import { nodeHref, shortRevision } from './utils';
 
-	type Area = 'all' | 'nodes' | 'orchestration' | 'roles' | 'environment';
+	type Area = 'all' | 'nodes' | 'roles' | 'environment';
 
 	const changes = createResource((client, scope) => client.listSnapshotChanges(scope), ['snapshot', 'runs']);
 	const all = $derived(changes.data ?? []);
@@ -34,7 +34,6 @@
 	const hasArea = (c: SnapshotChange, a: Area) =>
 		a === 'all' ||
 		(a === 'nodes' && c.nodes.length > 0) ||
-		(a === 'orchestration' && c.orchestration.length > 0) ||
 		(a === 'roles' && c.roles.length > 0) ||
 		(a === 'environment' && !!c.environment);
 	const filtered = $derived(
@@ -42,7 +41,7 @@
 			if (!hasArea(c, area)) return false;
 			const q = query.trim().toLowerCase();
 			if (!q) return true;
-			return [c.gitRevision ?? '', c.gitAuthor ?? '', String(c.generation), ...c.nodes.map((n) => n.key), ...c.nodes.map((n) => n.formerKey ?? ''), ...c.orchestration.map((o) => o.key), ...c.roles.map((r) => r.role)].some((s) => s.toLowerCase().includes(q));
+			return [c.gitRevision ?? '', c.gitAuthor ?? '', String(c.generation), ...c.nodes.map((n) => n.key), ...c.nodes.map((n) => n.formerKey ?? ''), ...c.roles.map((r) => r.role)].some((s) => s.toLowerCase().includes(q));
 		})
 	);
 	/** Deploys, by snapshot, whose long node list is shown in full. */
@@ -53,11 +52,10 @@
 	let openQuiet = $state<Record<string, boolean>>({});
 	const newest = $derived(all[0]?.snapshotId);
 	const hasBody = (c: SnapshotChange) =>
-		c.nodes.length > 0 || c.orchestration.length > 0 || c.roles.length > 0 || !!c.environment || !!c.costChanges?.length || c.followingRuns.length > 0;
+		c.nodes.length > 0 || c.roles.length > 0 || !!c.environment || c.followingRuns.length > 0;
 	const areaOptions: { value: Area; label: string }[] = [
 		{ value: 'all', label: 'All' },
 		{ value: 'nodes', label: 'Nodes' },
-		{ value: 'orchestration', label: 'Jobs and triggers' },
 		{ value: 'roles', label: 'Roles' },
 		{ value: 'environment', label: 'Environment' }
 	];
@@ -87,7 +85,7 @@
 			</div>
 			<div class="who">
 				{#if c.gitAuthor}<span>{c.gitAuthor}</span>{/if}
-				<span class="faint">{c.publishedBy ? `deployed by ${c.publishedBy.displayName} · ` : 'published '}<span title={formatStamp(c.publishedAt)}>{formatAgo(c.publishedAt, app.now)}</span></span>
+				<span class="faint">published <span title={formatStamp(c.publishedAt)}>{formatAgo(c.publishedAt, app.now)}</span></span>
 			</div>
 		</header>
 
@@ -124,21 +122,6 @@
 					</section>
 				{/if}
 
-				{#if c.orchestration.length}
-					<section>
-						<h3>Jobs, triggers and sensors <span>{c.orchestration.length}</span></h3>
-						{#each c.orchestration as o (o.kind + o.key)}
-							{@const href = orchestrationHref(o)}
-							<div class="row">
-								<span class="op" style:--tone={changeOpTone[o.op]}>{changeOpLabel[o.op]}</span>
-								<span class="faint kind">{o.kind}</span>
-								{#if href}<a class="key" href={to(href)}><BreakableName text={o.key} /></a>{:else}<code><BreakableName text={o.key} /></code>{/if}
-								<span class="detail">{o.detail}</span>
-							</div>
-						{/each}
-					</section>
-				{/if}
-
 				{#if c.roles.length}
 					<section>
 						<h3>Roles <span>{c.roles.length}</span></h3>
@@ -148,9 +131,6 @@
 								{#if !r.role}<span class="faint" title="Only people who can give roles see which role changed">a role</span>
 								{:else if app.client.supports('getRole')}<a class="key" href={to(`/settings/roles/${encodeURIComponent(r.role)}`)}>{r.role}</a>
 								{:else}<code>{r.role}</code>{/if}
-								<span class="detail">
-									{#if r.coverage}<b>now covers {plural(r.coverage.after, 'node')}</b>{`${r.coverage.before !== r.coverage.after ? ` (was ${r.coverage.before})` : ''} · `}{/if}{r.detail}
-								</span>
 							</div>
 						{/each}
 					</section>
@@ -164,19 +144,6 @@
 							<span class="detail">{c.environment.detail}</span>
 							<code class="faint">{c.environment.before} → {c.environment.after}</code>
 						</div>
-					</section>
-				{/if}
-
-				{#if c.costChanges?.length}
-					<section>
-						<h3>Cost since this deploy</h3>
-						{#each c.costChanges as cc (cc.jobKey)}
-							{@const pct = percentChange(cc.before, cc.after)}
-							<div class="row">
-								<a class="key" href={to(`/jobs/${cc.jobKey}`)}>{cc.jobKey}</a>
-								<span class="detail">{formatCredits(cc.before)} → {formatCredits(cc.after)} per run <b class:up={pct > 0} class:down={pct < 0}>{pct > 0 ? '+' : ''}{pct}%</b> <span class="faint">over {plural(cc.runsAfter, 'run')} since {c.gitRevision ? `revision ${shortRevision(c.gitRevision)}` : 'this deploy'}</span></span>
-							</div>
-						{/each}
 					</section>
 				{/if}
 
@@ -332,10 +299,6 @@
 		font-weight: 500;
 		opacity: 0.85;
 	}
-	.kind {
-		flex: 0 0 52px;
-		font-size: 12px;
-	}
 	.key {
 		color: var(--primary);
 		font: 12px var(--font-mono);
@@ -363,16 +326,6 @@
 	}
 	.detail {
 		color: var(--muted-foreground);
-	}
-	.detail b {
-		color: var(--foreground);
-		font-weight: 500;
-	}
-	.detail b.up {
-		color: var(--sb-warning);
-	}
-	.detail b.down {
-		color: var(--sb-success);
 	}
 	.icon-inline {
 		color: var(--muted-foreground);

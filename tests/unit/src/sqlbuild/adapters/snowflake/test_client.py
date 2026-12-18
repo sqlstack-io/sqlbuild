@@ -368,6 +368,23 @@ def test_given_snowflake_adapter_when_getting_inference_profile_then_returns_exp
             expected_session_statements=("USE SECONDARY ROLES ALL",),
         ),
         SnowflakeConnectConfigTestCase(
+            description="a key pair's text passphrase reaches the connector as the bytes it takes",
+            config={
+                "account": "acct",
+                "user": "loader",
+                "private_key_file": "rsa_key.p8",
+                "private_key_passphrase": "pässphrase",
+            },
+            expected_connect_kwargs={
+                "account": "acct",
+                "client_session_keep_alive": True,
+                "user": "loader",
+                "private_key_file": "rsa_key.p8",
+                "private_key_passphrase": "pässphrase".encode(),
+            },
+            expected_session_statements=(),
+        ),
+        SnowflakeConnectConfigTestCase(
             description="programmatic token selects role during authentication without switching it",
             config={
                 "account": "acct",

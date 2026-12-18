@@ -20,7 +20,7 @@
 	import RepublishNow from '$lib/components/platform/republish-now.svelte';
 	import type { LocationInstance } from '$lib/api';
 	import { formatAgo, formatStamp } from '$lib/format/time';
-	import { brokenDeployPolicyHelp, brokenDeployPolicyLabel, healthHelp, locationVerdict, shortImage, targetWords, verdictTone } from '$lib/platform/labels';
+	import { healthHelp, locationVerdict, shortImage, targetWords, verdictTone } from '$lib/platform/labels';
 	import { syncNowState } from '$lib/platform/sync-now';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
@@ -99,7 +99,7 @@
 				<span class="muted">
 					{#if processes.live.length === 1 && running}
 						<b class="fg">Running</b> ·
-						{#if running.imageId}image <code title={running.imageId}>{shortImage(running.imageId)}</code> ·{:else if detail.imageId === null}<span title="Runs start as local processes, not containers">local process</span> ·{/if}
+						{#if detail.imageId === null}<span title="Runs start as local processes, not containers">local process</span> ·{/if}
 						<span title={formatStamp(running.lastSeenAt)}>last check-in {formatAgo(running.lastSeenAt, app.now)}</span>
 					{:else if processes.live.length > 1}
 						<b class="fg" title="Usually a deploy in progress; the new one takes over once it loads">{processes.live.length} processes running</b>
@@ -115,7 +115,7 @@
 			</div>
 
 			<div class="line strip" data-testid="location-actions">
-				<ConnectionTest compact scope={{ locationId: detail.id }} connection={detail.warehouseConnection ?? 'warehouse'} last={detail.connectionTest} deployedAt={detail.snapshot?.publishedAt ?? null} problemsHref="#problems" ontested={() => location.refresh()} />
+				<ConnectionTest compact scope={{ locationId: detail.id }} connection={detail.target.name} last={detail.connectionTest} deployedAt={detail.snapshot?.publishedAt ?? null} problemsHref="#problems" ontested={() => location.refresh()} />
 				<WarehouseSyncNow scope={{ locationId: detail.id }} problemsHref="#problems" blocked={detail.connectionTest?.outcome === 'failed'} />
 				{#if app.client.supports('republish')}<RepublishNow scope={{ locationId: detail.id }} snapshot={detail.snapshot} ondone={() => location.refresh()} />{/if}
 			</div>
@@ -126,8 +126,7 @@
 						<li class:off={i.state === 'gone'}>
 							<StatusLabel tone={instanceTone[i.state]} label={instanceLabel[i.state]} muted={i.state !== 'live'} />
 							<code class="muted" title={i.id}>{i.id}</code>
-							{#if i.imageId && i.gitRevision}<span class="muted">image <code title={i.imageId}>{shortImage(i.imageId)}</code> · commit <code>{i.gitRevision}</code></span>{/if}
-							<span class="muted">{#if i.startedAt}started <RelativeTime value={formatAgo(i.startedAt, app.now)} exact={formatStamp(i.startedAt)} /> ·{/if} last check-in <RelativeTime value={formatAgo(i.lastSeenAt, app.now)} exact={formatStamp(i.lastSeenAt)} /></span>
+							<span class="muted">last check-in <RelativeTime value={formatAgo(i.lastSeenAt, app.now)} exact={formatStamp(i.lastSeenAt)} /></span>
 						</li>
 					{/each}
 				</ul>
@@ -139,7 +138,7 @@
 						<TriangleAlertIcon size={14} />
 						<span class="summary-text">
 							<b>Deploy failed {formatAgo(detail.failedDeploy.attemptedAt, app.now)}</b>
-							· {detail.brokenDeployPolicy === 'queue' ? 'runs held' : `on version ${detail.snapshot ? detail.snapshot.generation : 'before'}`}
+							· {detail.health === 'falling_back' ? `on version ${detail.snapshot ? detail.snapshot.generation : 'before'}` : 'runs held'}
 							· <code>{firstLine(detail.failedDeploy.error)}</code>
 						</span>
 						<span class="more">View error</span>
@@ -182,16 +181,9 @@
 					<KeyValues
 						rows={[
 							{ label: 'Location ID', value: detail.id, mono: true },
-							detail.createdAt && { label: 'Created', value: formatAgo(detail.createdAt, app.now), title: formatStamp(detail.createdAt) },
 							{ label: 'Target', value: [targetWords(detail.target), detail.target.connectionSummary].filter(Boolean).join(' · ') },
-							detail.warehouseConnection && { label: 'Warehouse connection', value: detail.warehouseConnection, mono: true },
 							detail.warehouses.length && { label: 'Warehouses', content: warehouses },
-							detail.poolCapWarnings.length && { label: 'Pool caps', help: 'This server’s pool_caps lower a pool’s limit below what these jobs ask for; each takes the whole pool, so it runs alone in it.', content: poolCaps },
-							detail.brokenDeployPolicy && {
-								label: 'If a deploy fails',
-								value: brokenDeployPolicyLabel[detail.brokenDeployPolicy === 'fallback' ? 'fallback' : 'hold'],
-								help: brokenDeployPolicyHelp[detail.brokenDeployPolicy === 'fallback' ? 'fallback' : 'hold']
-							}
+							detail.poolCapWarnings.length && { label: 'Pool caps', help: 'This server’s pool_caps lower a pool’s limit below what these jobs ask for; each takes the whole pool, so it runs alone in it.', content: poolCaps }
 						].filter((row) => !!row)}
 					/>
 				</div>

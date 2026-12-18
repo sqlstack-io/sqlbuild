@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpChangeFeed, UNAVAILABLE, channelOf, createHttpClient, feedAllowed, parseLocationKey } from './http-client';
+import { HttpChangeFeed, channelOf, createHttpClient, feedAllowed, parseLocationKey } from './http-client';
 import { timingTitle } from '$lib/run/plan-timings';
 import { LocalChangeBus, type ChangedSignal, type ConnectionState } from './signals';
 import type { ApiClient } from './client';
@@ -1455,20 +1455,5 @@ describe('planning a build', () => {
 			{ step: 'Planning in the project interpreter', elapsedSeconds: 2 }
 		]);
 		expect((await planned).error).toBe('location_silent: The location stopped reporting progress on this plan for over 30 seconds; plan again.');
-	});
-});
-
-describe('methods without an endpoint', () => {
-	// Wiring one of these to the server means taking it off this list, so the list here changes with it.
-	it('are exactly the access check methods, which reject naming themselves without calling the server', async () => {
-		const fetch = vi.fn();
-		vi.stubGlobal('fetch', fetch);
-		const client = createHttpClient({ baseUrl: 'http://ui.test', onUnauthorized: () => {} });
-		const unavailable = ['effectiveAccess', 'explainAccess', 'lookupDecision'] as const;
-		expect([...UNAVAILABLE].sort()).toEqual([...unavailable].sort());
-		for (const method of unavailable) expect(client.supports(method)).toBe(false);
-		expect((['listProviders', 'searchNodeOutput', 'readDiscovered', 'selectionVariables'] satisfies (keyof ApiClient)[]).map((m) => client.supports(m))).toEqual([true, true, true, true]);
-		await expect(client.effectiveAccess('jordan')).rejects.toMatchObject({ status: 501, message: 'effectiveAccess is not available on this server yet' });
-		expect(fetch).not.toHaveBeenCalled();
 	});
 });

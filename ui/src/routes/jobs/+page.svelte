@@ -53,14 +53,14 @@
 			if (kind !== 'all' && j.kind !== kind) return false;
 			if (lastRun.length && !lastRun.some((f) => matchesLastRun(j, f))) return false;
 			const q = query.trim().toLowerCase();
-			return !q || `${j.key} ${j.description} ${j.select ?? ''} ${(j.members ?? []).join(' ')}`.toLowerCase().includes(q);
+			return !q || `${j.key} ${j.description} ${j.select ?? ''}`.toLowerCase().includes(q);
 		})
 	);
 	const scheduledCount = $derived(all.filter((j) => j.triggerIds.some((id) => triggerById.get(id)?.state === 'running')).length);
 	// Columns the server doesn't report stay hidden rather than showing dashes.
 	const showPolicy = $derived(all.some((j) => jobPolicyText(j) !== ''));
 	const showOwner = $derived(all.some((j) => j.owner !== null));
-	const showSelection = $derived(all.some((j) => j.select !== null || j.members !== null));
+	const showSelection = $derived(all.some((j) => j.select !== null));
 	const jobColumns = $derived<TableColumn[]>([
 		{ id: 'job', label: 'Job', minWidth: 200, truncate: false },
 		...(showSelection ? [{ id: 'selection', label: 'Selection', width: '22%', truncate: false }] : []),
@@ -146,9 +146,7 @@
 					{#if showSelection}
 						<td>
 							{#if j.kind === 'job_group'}
-								<FittingItems items={j.members ?? []} label="members">
-									{#snippet item(member)}<span class="sb-tag pill" title={member}>{member}</span>{/snippet}
-								</FittingItems>
+								<span class="muted">—</span>
 							{:else}
 								<FittingItems items={selectionTokens(j.select)} label="selectors">
 									{#snippet item(tok)}<span class="sb-tag pill" title={tok.token}>{#if tok.prefix}<span class="pfx">{tok.prefix}</span>{/if}{tok.name}</span>{/snippet}
@@ -157,7 +155,7 @@
 						</td>
 					{/if}
 					<td class="num muted nowrap">{j.nodeCount}</td>
-					{#if showPolicy}<td class="muted" title={[j.overlap ? `overlap = ${j.overlap}: ${overlapHelp[j.overlap]}` : '', j.onFailure ? `[retry] attempts = ${j.onFailure.retries + 1}, delay_seconds = ${j.onFailure.retryDelaySeconds}` : '', j.priority ? 'Higher priority runs go first when they wait for the same slot' : ''].filter(Boolean).join('\n') || undefined}>{jobPolicyText(j) || '—'}</td>{/if}
+					{#if showPolicy}<td class="muted" title={[j.overlap ? `overlap = ${j.overlap}: ${overlapHelp[j.overlap]}` : '', j.onFailure ? `[retry] attempts = ${j.onFailure.retries + 1}, delay_seconds = ${j.onFailure.retryDelaySeconds}` : ''].filter(Boolean).join('\n') || undefined}>{jobPolicyText(j) || '—'}</td>{/if}
 					<td>
 						{#if jobTriggers.length === 0}
 							<span class="muted nowrap" title="No schedule or sensor starts it; start it from its page">Manual</span>

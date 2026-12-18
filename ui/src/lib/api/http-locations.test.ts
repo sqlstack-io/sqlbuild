@@ -86,7 +86,7 @@ describe('location processes', () => {
 });
 
 describe('toLocationDetail', () => {
-	const location = { id: 'loc:prod', name: 'orders', health: null, lastSeenAt: null, target: { name: 'prod', adapter: null, connectionSummary: null }, warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false } };
+	const location = { id: 'loc:prod', name: 'orders', target: { name: 'prod', adapter: null, connectionSummary: null }, warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false } };
 	const server = (fact: 'deploy_failed_on_previous' | 'healthy', tier: 'needs_attention' | null) => ({ verdict: { fact, tier }, warehouse_sync: { failing: false, completed_at: null } });
 
 	it("shows the server's state, without inventing a failed deploy or error text", () => {
@@ -172,7 +172,7 @@ describe('warehouseSyncOf', () => {
 	});
 
 	it("gives each table its newest sync, the time it last synced cleanly, and where the state tables are read from", () => {
-		const location = { id: 'loc:development', name: 'Orders', health: null, lastSeenAt: null, target: { name: 'development', adapter: null, connectionSummary: null }, warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false } };
+		const location = { id: 'loc:development', name: 'Orders', target: { name: 'development', adapter: null, connectionSummary: null }, warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false } };
 		const connection = toWarehouseConnection(location, [
 			sync('2026-11-08T12:03:00Z', 'statistics', 'read'),
 			sync('2026-11-08T12:02:00Z', 'catalog', null),
@@ -187,7 +187,7 @@ describe('warehouseSyncOf', () => {
 	});
 
 	it('counts the records mirrored of each table from its newest counted read, and names the next sync from the report that completed one', () => {
-		const location = { id: 'loc:development', name: 'Orders', health: null, lastSeenAt: null, target: { name: 'development', adapter: null, connectionSummary: null }, warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false } };
+		const location = { id: 'loc:development', name: 'Orders', target: { name: 'development', adapter: null, connectionSummary: null }, warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false } };
 		const counted = (at: string, table: 'catalog' | 'statistics', records: number) => {
 			const report = sync(at, table, null);
 			return { ...report, report: { ...report.report, health: { ...report.report.health, mirrored_records: records } } };
@@ -210,7 +210,7 @@ describe('warehouseSyncOf', () => {
 	});
 
 	it('marks a sync that failed reads stopped, from the newest report only', () => {
-		const location = { id: 'loc:development', name: 'Orders', health: null, lastSeenAt: null, target: { name: 'development', adapter: null, connectionSummary: null }, warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false } };
+		const location = { id: 'loc:development', name: 'Orders', target: { name: 'development', adapter: null, connectionSummary: null }, warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false } };
 		const failed = sync('2026-11-08T12:03:00Z', 'catalog', 'read', 'permission denied for table _sqlbuild_catalog');
 		const progress = { position: 2, kinds: 14, rows: 40, elapsed_millis: 900, completed: false, halted: true };
 		const stopped = { ...failed, report: { ...failed.report, health: { ...failed.report.health, progress } } };
@@ -221,7 +221,7 @@ describe('warehouseSyncOf', () => {
 	});
 
 	it('shows the connection settings published with the newest snapshot, and none before it publishes them', () => {
-		const location = { id: 'loc:development', name: 'Orders', health: null, lastSeenAt: null, target: { name: 'development', adapter: null, connectionSummary: null }, warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false } };
+		const location = { id: 'loc:development', name: 'Orders', target: { name: 'development', adapter: null, connectionSummary: null }, warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false } };
 		const published = {
 			snapshot_id: 'snap-1',
 			generation: 3,
@@ -261,7 +261,7 @@ describe('warehouseSyncOf', () => {
 	});
 
 	it('shows a slow read retrying a smaller page as no failure and not as a clean sync', () => {
-		const location = { id: 'loc:development', name: 'Orders', health: null, lastSeenAt: null, target: { name: 'development', adapter: null, connectionSummary: null }, warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false } };
+		const location = { id: 'loc:development', name: 'Orders', target: { name: 'development', adapter: null, connectionSummary: null }, warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false } };
 		const slow = sync('2026-11-08T12:03:00Z', 'catalog', null, 'no reply within 120 s');
 		const observations = [{ ...slow, report: { ...slow.report, health: { ...slow.report.health, read_failure: { kind: 'timed_out' as const, seconds: 120 } } } }, sync('2026-11-08T12:01:00Z', 'catalog', null)];
 		expect(toWarehouseConnection(location, observations, idle).tables.map((t) => [t.failure, t.lastSyncedAt])).toEqual([[null, '2026-11-08T12:01:00Z']]);
@@ -270,7 +270,7 @@ describe('warehouseSyncOf', () => {
 	});
 
 	it('shows a build holding the warehouse file as a wait, not a failure', () => {
-		const location = { id: 'loc:development', name: 'Orders', health: null, lastSeenAt: null, target: { name: 'development', adapter: null, connectionSummary: null }, warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false } };
+		const location = { id: 'loc:development', name: 'Orders', target: { name: 'development', adapter: null, connectionSummary: null }, warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false } };
 		const observations = [sync('2026-11-08T12:03:00Z', 'catalog', 'busy'), sync('2026-11-08T12:01:00Z', 'catalog', null)];
 		expect(toWarehouseConnection(location, observations, idle).tables.map((t) => [t.failure, t.waiting, t.lastSyncedAt])).toEqual([['Waiting for a build that holds the warehouse file', true, '2026-11-08T12:01:00Z']]);
 		expect(warehouseSyncOf(observations, idle)).toEqual({ lastSyncedAt: '2026-11-08T12:01:00Z', lastError: null, lastReportedAt: '2026-11-08T12:03:00Z', requested: null, syncing: null, stalled: false, completed: null, completedAt: null, failing: null });
@@ -323,7 +323,7 @@ describe('warehouseSyncOf', () => {
 	});
 
 	it("shows a failed read's warehouse error after its stage", () => {
-		const location = { id: 'loc:development', name: 'Orders', health: null, lastSeenAt: null, target: { name: 'development', adapter: null, connectionSummary: null }, warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false } };
+		const location = { id: 'loc:development', name: 'Orders', target: { name: 'development', adapter: null, connectionSummary: null }, warehouseSync: { lastSyncedAt: null, lastError: null, stalled: false } };
 		const observations = [sync('2026-11-08T12:03:00Z', 'catalog', 'read', 'Insufficient privileges on schema STATE')];
 		expect(toWarehouseConnection(location, observations, idle).tables.map((t) => [t.failure, t.error])).toEqual([['Failed while reading the warehouse', 'Insufficient privileges on schema STATE']]);
 		expect(warehouseSyncOf(observations, idle)?.lastError).toBe('catalog: failed while reading the warehouse: Insufficient privileges on schema STATE');

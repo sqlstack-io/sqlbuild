@@ -278,7 +278,6 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		triggerName: wire.trigger_name ?? null,
 		tickId: wire.tick_id ?? null,
 		tickScheduledFor: null,
-		runKey: null,
 		rerunOfRunId: wire.rerun_of_run_id ?? null,
 		memberAttempt: wire.member_attempt ?? null,
 		narrowing: wire.narrowing ?? null,
@@ -302,7 +301,6 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		endedAt: wire.ended_at ?? null,
 		lastHeartbeatAt: wire.last_heartbeat_at ?? null,
 		nodeCounts: countsOf(wire),
-		cost: null,
 		ignoredAuditFailures: wire.ignored_audit_failures ?? 0,
 		versionPolicy: wire.version_policy ?? null,
 		skippedVersions: (wire.skipped_versions ?? []).map((s) => ({ generation: s.generation, job: s.job_key ?? '', reason: s.reason_code, message: s.message })),
@@ -520,7 +518,6 @@ export function runDetailOf(run: Run, wire: Wire['RunRecord'], listed: Run[], no
 		parent: run.parentRunId ? (byId.get(run.parentRunId) ?? null) : null,
 		children: listed.filter((r) => r.parentRunId === run.id).sort((a, b) => a.queuedAt.localeCompare(b.queuedAt)),
 		nodes,
-		invocations: [],
 		cancel: cancelOf(run, wire),
 		provenance:
 			wire.snapshot_generation != null
