@@ -10,18 +10,12 @@ type CycleEdges<'a> = (
     &'a HashMap<(GraphKey, GraphKey), String>,
 );
 
-/// The message for the keys Kahn's algorithm could not order.
+/// The message for the keys, ascending, that Kahn's algorithm could not order.
 pub(crate) fn cycle_message(
-    ordered: &[GraphKey],
-    node_keys: HashSet<&GraphKey>,
+    cycle_keys: &[GraphKey],
     (upstream, injected_edge_origins): CycleEdges<'_>,
 ) -> String {
-    let ordered_set: HashSet<&GraphKey> = ordered.iter().collect();
-    let mut cycle_keys: Vec<&GraphKey> = node_keys
-        .into_iter()
-        .filter(|key| !ordered_set.contains(key))
-        .collect();
-    cycle_keys.sort();
+    let cycle_keys: Vec<&GraphKey> = cycle_keys.iter().collect();
     let names: Vec<String> = cycle_keys
         .iter()
         .map(|key| format!("{}:{}", key.kind, key.name))

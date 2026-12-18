@@ -1,18 +1,17 @@
 //! Kahn's algorithm inputs: every key, each key's upstream count and its downstream keys.
 
 use std::collections::{HashMap, HashSet};
-
-use crate::planner_identity::models::GraphKey;
+use std::hash::Hash;
 
 /// Every key named in the edges, its number of upstream entries and its downstream keys, one per edge.
-pub(crate) struct DependencyCounts<'a> {
-    pub(crate) node_keys: HashSet<&'a GraphKey>,
-    pub(crate) indegree: HashMap<&'a GraphKey, usize>,
-    pub(crate) downstream: HashMap<&'a GraphKey, Vec<&'a GraphKey>>,
+pub(crate) struct DependencyCounts<'a, K> {
+    pub(crate) node_keys: HashSet<&'a K>,
+    pub(crate) indegree: HashMap<&'a K, usize>,
+    pub(crate) downstream: HashMap<&'a K, Vec<&'a K>>,
 }
 
 /// The counts of `upstream`, counting repeated upstream entries once per entry.
-pub(crate) fn dependency_counts(upstream: &[(GraphKey, Vec<GraphKey>)]) -> DependencyCounts<'_> {
+pub(crate) fn dependency_counts<K: Eq + Hash>(upstream: &[(K, Vec<K>)]) -> DependencyCounts<'_, K> {
     let mut counts = DependencyCounts {
         node_keys: HashSet::new(),
         indegree: HashMap::new(),

@@ -1,8 +1,11 @@
+use crate::plan::main::dependency_order::dependency_order;
 use crate::plan::main::finalize_waves::finalize_waves;
 use crate::plan::main::propagate_invalidation::propagate_invalidation;
 use crate::plan::models::Cycle;
 use crate::plan::tests::helpers::{PROJECT, graph};
-use crate::plan::tests::test_types::{GraphTestCase, InvalidationTestCase, WavesTestCase};
+use crate::plan::tests::test_types::{
+    GraphTestCase, InvalidationTestCase, OrderTestCase, WavesTestCase,
+};
 
 #[test]
 fn given_upstream_rows_when_building_a_graph_then_keeps_distinct_inner_edges_both_ways() {
@@ -90,6 +93,41 @@ fn given_changed_nodes_when_propagating_then_invalidates_them_and_everything_dow
 
         assert_eq!(
             invalidated, test_case.expected_invalidated,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_upstream_rows_when_ordering_then_takes_the_smallest_ready_key_or_reports_the_cycle() {
+    let test_cases = [
+        OrderTestCase {
+            description: "the smallest ready key goes first, not the first listed",
+            upstream: &[("d", &["c", "a"]), ("c", &["b"]), ("a", &[])],
+            expected_order: Ok(vec!["a", "b", "c", "d"]),
+        },
+        OrderTestCase {
+            description: "a repeated upstream entry still orders its reader once, after it",
+            upstream: &[("a", &["b", "b"]), ("b", &[])],
+            expected_order: Ok(vec!["b", "a"]),
+        },
+        OrderTestCase {
+            description: "a cycle leaves over its keys and their readers, ascending",
+            upstream: &[("y", &["x"]), ("x", &["y"]), ("z", &["y"]), ("a", &[])],
+            expected_order: Err(vec!["x", "y", "z"]),
+        },
+    ];
+    for test_case in test_cases {
+        let upstream: Vec<(&str, Vec<&str>)> = test_case
+            .upstream
+            .iter()
+            .map(|(key, deps)| (*key, deps.to_vec()))
+            .collect();
+
+        assert_eq!(
+            dependency_order(&upstream),
+            test_case.expected_order,
             "{}",
             test_case.description
         );
