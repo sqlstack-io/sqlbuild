@@ -1,7 +1,7 @@
 //! Run one compile command request, replaying the previous compile when nothing changed.
 
 use crate::compile_command::_helpers::invocation::full_compile_notice::{
-    announce, clear, edited_files,
+    announce, clear, edited_files, settle,
 };
 use crate::compile_command::_helpers::invocation::reuse_attempt::HIT;
 use crate::compile_command::_helpers::invocation::reuse_attempt::MISS;
@@ -47,8 +47,19 @@ pub fn run_compile<'py>(request: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAn
         announce(py, reason.into(), edited_files(&attempt)?)
             .and_then(|()| run_compile_command(py, request.clone(), Some(attempt)))
     };
+    finished(py, code)
+}
+
+/// End the command: say why a full compile that raised ran in full, then forget this compile's delta and notice state.
+fn finished(py: Python<'_>, code: PyResult<i64>) -> PyResult<Bound<'_, PyAny>> {
+    let printed: PyResult<()> = if code.is_err() {
+        settle(py, false)
+    } else {
+        Ok(())
+    };
     clear();
     reset();
     disarm();
+    printed?;
     code.and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))
 }

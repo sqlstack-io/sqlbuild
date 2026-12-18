@@ -25,6 +25,7 @@ from scripts.delta_compile_series.constants import (
     MISMATCH_EXIT_CODE,
     SQL_TEST_CACHE_LOG_PREFIX,
     STALE_PROBLEMS,
+    VERIFYING_REASON,
 )
 from scripts.delta_compile_series.models import DeltaCompileEdit, DeltaCompileOutcome
 
@@ -32,9 +33,13 @@ _STREAMS: tuple[str, ...] = ("exit code", "stdout", "stderr")
 
 
 def fallback_reason(*, outcome: DeltaCompileOutcome) -> str | None:
-    """Why the compile fell back from a delta, when it says."""
+    """Why the compile fell back from a delta, when it says; verifying a delta is no fallback."""
 
-    reasons: list[str] = re.findall(DELTA_FALLBACK_PATTERN, outcome.stderr, flags=re.MULTILINE)
+    reasons: list[str] = [
+        reason
+        for reason in re.findall(DELTA_FALLBACK_PATTERN, outcome.stderr, flags=re.MULTILINE)
+        if reason != VERIFYING_REASON
+    ]
     return reasons[0] if reasons else None
 
 

@@ -143,6 +143,25 @@ _AUDIT_REMOVED: tuple[str, str, str] = (
     'amount (type DOUBLE, nullable false, description "Order quantity measure", audits [not_null])',
     'amount (type DOUBLE, nullable false, description "Order quantity measure")',
 )
+_NIGHTLY_JOB: tuple[str, str] = (
+    "orchestration/jobs/nightly_job.toml",
+    """name = "nightly_job"
+description = "Refresh the nightly orders."
+select = "tag:nightly"
+""",
+)
+_DELTA_OFF_SETTING: tuple[str, str, str] = (
+    "sqlbuild_project.toml",
+    "[defaults]",
+    "[settings]\ndelta_compile = false\n\n[defaults]",
+)
+_NIGHTLY_TAG: tuple[str, str, str] = (
+    _SMALL_EDITED_MODEL,
+    'MODEL (description "Generated dense model.",',
+    'MODEL (description "Generated dense model.", tags [nightly],',
+)
+_NIGHTLY_TAG_REMOVED: tuple[str, str, str] = (_SMALL_EDITED_MODEL, " tags [nightly],", "")
+_DELTA_OFF: str = "Full compile: delta compiles are off"
 _AUDITS_JOBS_SELECT: str = (
     "Full compile: a model's audits changed in a project whose jobs or sensors select nodes"
 )
@@ -683,6 +702,14 @@ def test_given_project_shape_when_compiling_an_edit_then_it_prints_what_a_full_c
             edits=(_AUDIT_REMOVED,),
             env={DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
             expected_stderr_line=_AUDITS_JOBS_SELECT,
+        ),
+        DeltaCompileVerifyTestCase(
+            description="a full compile that refuses the edit still says why it ran in full",
+            files=(_NIGHTLY_JOB,),
+            stored_edits=(_DELTA_OFF_SETTING, _NIGHTLY_TAG),
+            edits=(_NIGHTLY_TAG_REMOVED,),
+            env={},
+            expected_stderr_line=_DELTA_OFF,
         ),
         DeltaCompileVerifyTestCase(
             description="a test missing from the SQL Rules cache keeps the delta and its exceptions",

@@ -14,6 +14,7 @@ DELTA_VERIFIED_LINE: str = "delta compile verified"
 DELTA_FALLBACK_PATTERN: str = (
     r"^(?:Full compile|Warning: full compile(?: after editing .*?)?): (.*)$"
 )
+VERIFYING_REASON: str = "the delta compile is being verified"
 FULL_COMPILE_LINE_PREFIXES: tuple[str, ...] = ("Full compile: ", "Warning: full compile")
 DELTA_MISMATCH_PATTERN: str = r"^delta compile mismatch: .*$"
 COMPILE_REUSE_HIT_LINE: str = "Inputs unchanged; reused the previous compile"

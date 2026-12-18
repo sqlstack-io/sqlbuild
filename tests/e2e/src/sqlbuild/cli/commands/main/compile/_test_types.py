@@ -1494,6 +1494,16 @@ class GraphBoundaryCompileTestCase:
 
 
 @dataclass(frozen=True)
+class GraphBoundaryEditTestCase:
+    """A stored round-trip compile every plan refuses, a model edit, and the compile's reason."""
+
+    description: str
+    model_path: str
+    expected_exit_code: int
+    expected_stderr_line: str
+
+
+@dataclass(frozen=True)
 class JobGroupCyclesCase:
     description: str
     fixed_group_toml: str

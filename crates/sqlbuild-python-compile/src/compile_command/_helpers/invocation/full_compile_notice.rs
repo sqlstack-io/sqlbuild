@@ -67,8 +67,8 @@ pub(crate) fn defer(undecided: Undecided, edited: Vec<String>) {
     });
 }
 
-/// Once the full compile has its diagnostics, decide a held reason and print its line.
-pub(crate) fn settle(py: Python<'_>) -> PyResult<()> {
+/// Decide a held reason and print its line, once the full compile has its diagnostics or, when it raised before then, with what it has: a reason about other files' diagnostics stays as first held.
+pub(crate) fn settle(py: Python<'_>, finished: bool) -> PyResult<()> {
     let mut slot = locked(&NOTICE);
     let Some(notice) = slot.as_mut() else {
         return Ok(());
@@ -79,6 +79,7 @@ pub(crate) fn settle(py: Python<'_>) -> PyResult<()> {
     match undecided {
         Undecided::NoImage if !capturing() => notice.full = DELTA_OFF.into(),
         Undecided::NoImage => {}
+        Undecided::Elsewhere(_) if !finished => {}
         Undecided::Elsewhere(seen) => {
             let mut reported: HashSet<String> = HashSet::new();
             capture(|capture| {

@@ -991,14 +991,17 @@ fn upstream_models(upstream: &[(String, String)]) -> Vec<String> {
         .collect()
 }
 
-/// Whether only a full compile would repeat a stored non-rule diagnostic outside the rerun.
+/// Whether only a full compile would repeat a stored non-rule diagnostic outside the rerun, such as a project-wide error a plan refuses, which names no file.
 fn kept_only_by_full_compiles(rerun: &Rerun, diagnostic: &CapturedDiagnostic) -> bool {
     !rerun.owns(diagnostic)
         && !diagnostic.json.contains(RULE_PHASE)
-        && diagnostic
+        && (diagnostic
             .paths
             .iter()
             .any(|path| path.starts_with(MODELS_ROOT) || path.starts_with(TESTS_ROOT))
+            || diagnostic.error
+                && diagnostic.paths.is_empty()
+                && diagnostic.resource_name.is_none())
 }
 
 /// Whether a stored diagnostic concerns a file other than a model or SQL test.
