@@ -3,10 +3,11 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::runs::models::{NodeOutcome, RunChange, RunChangeRequest};
-use crate::worker::errors::WorkerError;
-use crate::worker::models::{OutboxShared, RunOutbox};
 use crate::worker::tests::helpers::finished;
 use crate::worker::tests::test_types::OutboxAdmissionTestCase;
+use crate::worker::types::RunOutbox;
+use dagnet_worker::worker::errors::OutboxError;
+use dagnet_worker::worker::models::OutboxShared;
 
 #[test]
 fn given_an_event_id_already_queued_when_queueing_again_then_one_content_per_id_is_sent() {
@@ -52,7 +53,7 @@ fn given_an_event_id_already_queued_when_queueing_again_then_one_content_per_id_
 
         let conflict = matches!(
             outbox.push(request(second_id, test_case.second.clone())),
-            Err(WorkerError::ConflictingChange { event_id, position: 1, .. }) if event_id == first_id
+            Err(OutboxError::ConflictingChange { event_id, position: 1, .. }) if event_id == first_id
         );
 
         let queued: Vec<RunChange> = outbox

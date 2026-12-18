@@ -1,7 +1,8 @@
 //! Transport failures are distinct from rejected pinned execution inputs.
 
-use crate::worker::_helpers::outage::spoken;
 use crate::worker::constants::{MAX_CONTROL_GRACE, WORKER_SILENCE_LIMIT};
+use dagnet_worker::worker::errors::OutboxError;
+use dagnet_worker::worker::main::spoken::spoken;
 
 #[derive(Debug, thiserror::Error)]
 pub enum WorkerError {
@@ -79,6 +80,23 @@ impl From<dagnet_api::api::errors::ClientError> for WorkerError {
             refused @ dagnet_api::api::errors::ClientError::Refused { .. } => {
                 Self::Unreported(refused.to_string())
             }
+        }
+    }
+}
+
+impl From<OutboxError> for WorkerError {
+    fn from(error: OutboxError) -> Self {
+        match error {
+            OutboxError::Unreported(failure) => Self::Unreported(failure),
+            OutboxError::ConflictingChange {
+                event_id,
+                position,
+                content,
+            } => Self::ConflictingChange {
+                event_id,
+                position,
+                content,
+            },
         }
     }
 }

@@ -4,7 +4,8 @@ use pyo3::exceptions::PyRuntimeError;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sqlbuild_orchestration::worker::models::{RunOutbox, WorkerClient, WorkerSession};
+use sqlbuild_orchestration::worker::models::{WorkerClient, WorkerSession};
+use sqlbuild_orchestration::worker::types::RunOutbox;
 
 #[derive(Debug)]
 pub(crate) struct WorkerOwner {

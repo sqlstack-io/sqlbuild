@@ -1799,6 +1799,7 @@ impl NativeOrchestrationWorker {
             RunChange::Finished { .. } => outbox.push(request).and_then(|()| outbox.drain()),
             _ => outbox.push(request),
         }
+        .map_err(WorkerError::from)
         .map_err(|error| match error {
             WorkerError::ConflictingChange { .. } => PyRuntimeError::new_err(error.to_string()),
             error => ControlServerLost::new_err(error.to_string()),

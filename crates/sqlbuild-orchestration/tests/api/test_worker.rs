@@ -357,7 +357,7 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                         help: None,
                     },
                 })?;
-                let unreported = refused.drain();
+                let unreported = refused.drain().map_err(WorkerError::from);
                 let refusal = refused.refusal();
                 refused.close();
                 let outbox = open()?;
@@ -384,7 +384,11 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                         node_key: "orders".into(),
                     },
                 })?;
-                Ok::<_, WorkerError>((unreported, refusal, reconnected.drain()))
+                Ok::<_, WorkerError>((
+                    unreported,
+                    refusal,
+                    reconnected.drain().map_err(WorkerError::from),
+                ))
             })
             .await
             .expect("outbox thread")
