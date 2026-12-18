@@ -19,9 +19,11 @@ from sqlbuild.executor.run._helpers.execution.hooks import execute_hooks
 from sqlbuild.executor.run.models import HookRelationLookup, HookRunContext
 from sqlbuild.executor.run.types import HookPhase
 from sqlbuild.provider.main.runtime import ProviderContainer
+from sqlbuild.runtime.execution_limits.main.current_build_deadline import current_build_deadline
 from sqlbuild.runtime.execution_limits.main.execution_deadlines_suspended import (
     execution_deadlines_suspended,
 )
+from sqlbuild.runtime.execution_limits.models import ExecutionDeadline
 
 
 def execute_run_hooks(
@@ -37,7 +39,7 @@ def execute_run_hooks(
     phase: str,
     failed: bool,
 ) -> None:
-    """Run one phase's hooks; post_run ignores execution deadlines, so it runs after a timeout."""
+    """Run one phase's hooks; post_run after `max_duration` stopped the build runs uncapped."""
 
     hooks: tuple[SqlHookEntry | PythonHookEntry, ...] = (
         plan.failed_run_hooks if failed else plan.run_hooks
@@ -59,7 +61,13 @@ def execute_run_hooks(
         warnings=warnings,
     )
     hook_phase: HookPhase = HookPhase(phase)
-    with execution_deadlines_suspended() if hook_phase is HookPhase.POST_RUN else nullcontext():
+    deadline: ExecutionDeadline | None = current_build_deadline()
+    stopped: bool = (
+        hook_phase is HookPhase.POST_RUN
+        and deadline is not None
+        and deadline.remaining_seconds == 0
+    )
+    with execution_deadlines_suspended() if stopped else nullcontext():
         connection: Any = adapter.connect(connection_config)
         try:
             _ = execute_hooks(

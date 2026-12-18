@@ -39,6 +39,13 @@ class StuckAssetDeadlineE2ETestCase:
 
 
 @dataclass(frozen=True)
+class SlowPostRunDeadlineE2ETestCase:
+    description: str
+    expected_status: str
+    expected_error_code: str
+
+
+@dataclass(frozen=True)
 class MeasurementAuditCliE2ETestCase:
     description: str
     repo_files: dict[str, str]
