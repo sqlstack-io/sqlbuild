@@ -41,3 +41,9 @@ pub(crate) struct InvalidationScalingTestCase {
     pub(crate) sources: usize,
     pub(crate) expected_max_duration: std::time::Duration,
 }
+
+pub(crate) struct WavesScalingTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) width: usize,
+    pub(crate) expected_max_duration: std::time::Duration,
+}
