@@ -387,6 +387,13 @@ impl WorkerBuild {
         self.command() == RunCommand::Janitor || !self.execution.claim.request.selection.is_empty()
     }
 
+    /// Whether the nodes reported so far already fail the run, as its post_run hooks read it: a member whose nodes another member's failure held back fails, though none of its own did.
+    pub fn failed_so_far(&self) -> PyResult<bool> {
+        let completed = self.completed.lock().map_err(|_| poisoned())?;
+        let roots = intended_roots(&self.execution.upstream_outcomes);
+        Ok(matches!(run_verdict(&completed, &roots).0, RunOutcome::Failed))
+    }
+
     /// The upstream members' nodes this run is told how they ended, which its plan counts as built so their readers are decided as one build decides them.
     #[must_use]
     pub fn seeded_keys(&self) -> BTreeSet<String> {

@@ -69,6 +69,7 @@ use sqlbuild_cli::launcher::constants::LAUNCH_RECORD_OPTION;
 use sqlbuild_core::cli_text::main::format_coded_error::format_coded_error;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
+use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use sqlbuild_python_base::boundary::main::failure_reason::failure_reason;
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::boundary::main::within::within;
@@ -179,6 +180,18 @@ fn error_parts<'py>(
         _ => py.None().into_bound(py),
     };
     Ok((code, message, help))
+}
+
+/// `message` followed by each note `error` carries, such as a post_run error raised after the build's own, so a run's record shows them too.
+fn with_notes(message: String, error: &Bound<'_, PyAny>) -> PyResult<String> {
+    let Some(notes) = error.getattr_opt("__notes__")? else {
+        return Ok(message);
+    };
+    let mut parts: Vec<String> = vec![message];
+    for note in notes.try_iter()? {
+        parts.push(note?.str()?.extract()?);
+    }
+    Ok(parts.join(" "))
 }
 
 /// Print the coded error text of `error` to stderr.
@@ -463,7 +476,7 @@ fn report_failure<'py>(
     report_failure_cause(FailureCause {
         error_type: effective.get_type().name()?.to_string(),
         error_code: code.extract()?,
-        message: message.extract()?,
+        message: with_notes(message.extract()?, &effective)?,
         help: help.extract()?,
     });
     if effective.is_instance(&error_class(py, ErrorId::QueryDiffOutcome)?)? {
@@ -1079,7 +1092,8 @@ fn execute_parsed_invocation<'py>(
         };
         if let Some((what, error)) = failed {
             write_stderr(py, &format!("{what}: {}\n", failure_reason(error)))?;
-            worker.refuse(&format!("{what}: {}", failure_reason(error)))?;
+            let reason: String = with_notes(failure_reason(error), error.value(py))?;
+            worker.refuse(&format!("{what}: {}", redact_error_text(&reason)))?;
         } else if let Some(cause) = cause.filter(|_| exit_status.is_some_and(|code| code != 0)) {
             worker.command_failed(&cause.message, cause.help.as_deref())?;
         }

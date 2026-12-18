@@ -12,7 +12,7 @@ use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_host::models::{BuildExecutionResult, BuildStatus, ExecutionStatus};
 use sqlbuild_python_front::compile_driver::main::planned_load_projects::planned_load_projects;
 use sqlbuild_python_front::compile_driver::main::planned_loader_projects::planned_loader_projects;
-use sqlbuild_python_project::project_snapshot::models::WriteClaims;
+use sqlbuild_python_project::project_snapshot::models::{WorkerBuild, WriteClaims};
 use std::sync::Arc;
 
 use crate::bindings::_helpers::build_command::invocation::BuildContext;
@@ -982,14 +982,21 @@ pub(crate) fn execute_direct_build<'py>(
             Ok((preparation, outcome, checks))
         })();
         let failed = match &execution {
-            Ok((_, outcome, checks)) => super::completion::node_exit_code(outcome, checks)? != 0,
+            Ok((_, outcome, checks)) => {
+                super::completion::node_exit_code(outcome, checks)? != 0
+                    || context.worker.as_deref().map_or(Ok(false), WorkerBuild::failed_so_far)?
+            }
             Err(_) => true,
         };
         let post = run_hooks(context, pipeline, providers, ("post_run", failed));
         let (preparation, mut outcome, checks) = match (execution, &post) {
             (Ok(ran), _) => ran,
+            // The build's own error stays the run's cause; the post_run error rides on it as a note, so the run's record shows both.
             (Err(error), Err(post)) => {
                 let _ = write_console(py, "stderr", &format!("{}\n", post.value(py)));
+                error
+                    .value(py)
+                    .call_method1("add_note", (post.value(py).str()?,))?;
                 return Err(error);
             }
             (Err(error), Ok(())) => return Err(error),
