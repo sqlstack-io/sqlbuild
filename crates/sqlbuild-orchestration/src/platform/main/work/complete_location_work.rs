@@ -80,7 +80,7 @@ pub async fn complete_location_work(
     Ok(true)
 }
 
-/// Warehouse text in a plan's error and warnings, a sensor's traceback and a publish error is redacted before it is compared or stored.
+/// Warehouse text in a plan's or preview's error and warnings, a sensor's traceback and a publish error is redacted before it is compared or stored.
 fn redacted(result: &LocationWorkResult) -> LocationWorkResult {
     let mut result = result.clone();
     if let LocationWorkOutcome::PublishFailed { error, .. } = &mut result.outcome {
@@ -97,6 +97,13 @@ fn redacted(result: &LocationWorkResult) -> LocationWorkResult {
     }
     if let LocationWorkOutcome::Plan { document, .. } = &mut result.outcome {
         *document = redacted_plan(std::mem::take(document));
+    }
+    if let LocationWorkOutcome::Preview { document } = &mut result.outcome {
+        for pointer in ["/error/message", "/error/help"] {
+            if let Some(serde_json::Value::String(text)) = document.pointer_mut(pointer) {
+                *text = redact_error_text(text);
+            }
+        }
     }
     result
 }
@@ -118,6 +125,11 @@ fn valid_outcome(work: &LocationWork, outcome: &LocationWorkOutcome) -> bool {
             LocationWorkOutcome::Plan { document, .. },
         ) => {
             plan_shaped(document, members, *previews)
+                && serde_json::to_vec(document)
+                    .is_ok_and(|bytes| bytes.len() <= PLAN_DOCUMENT_BYTES)
+        }
+        (LocationWork::Preview { .. }, LocationWorkOutcome::Preview { document }) => {
+            document.is_object()
                 && serde_json::to_vec(document)
                     .is_ok_and(|bytes| bytes.len() <= PLAN_DOCUMENT_BYTES)
         }

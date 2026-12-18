@@ -83,11 +83,12 @@ const LIVE: &str = "live";
 const DEFAULT_SECTION_ENTRIES: i64 = 50;
 const CONNECTION_TIMING: [&str; 2] = ["connection_count", "elapsed_seconds"];
 /// Request fields passed to the compile pipeline under the same name.
-const PIPELINE_FIELDS: [&str; 13] = [
+const PIPELINE_FIELDS: [&str; 14] = [
     "no_sql_validation",
     "no_cache",
     "verbose",
     "defer_to",
+    "defer_only",
     "defer_sources_to",
     "cursor_overrides",
     "full_refresh",
@@ -557,6 +558,19 @@ fn synced_copy_text(facade: &SyncedReads) -> String {
 }
 
 /// Run one `sqb plan` request.
+/// The plan of `request`, unprinted, with the adapter and connection config it planned through.
+pub(crate) fn plan_pipeline<'py>(
+    request: &Bound<'py, PyAny>,
+) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>)> {
+    let invocation: PlanInvocation<'py> = resolve_invocation(request, (PlanProject::Compiled, None))?;
+    let pipeline: Bound<'py, PyAny> = compile_pipeline(request, &invocation, PlanProject::Compiled)?;
+    Ok((
+        pipeline,
+        native_field(&invocation.context, "adapter")?,
+        native_field(&invocation.context, "connection_config")?,
+    ))
+}
+
 #[pyfunction]
 #[pyo3(signature = (*, request))]
 pub(crate) fn run_plan_command(request: &Bound<'_, PyAny>) -> PyResult<i32> {

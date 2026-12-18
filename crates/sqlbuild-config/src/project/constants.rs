@@ -239,7 +239,7 @@ pub(crate) const MAX_POOL_LIMIT: i64 = 10_000;
 pub(crate) const PLAN_FROM_KEY: &str = "plan_from";
 /// What `plan_from` may name; `live` is the default.
 pub(crate) const PLAN_FROM_SOURCES: [&str; 2] = ["live", "synced_state"];
-pub(crate) const TARGET_KEYS: [&str; 37] = [
+pub(crate) const TARGET_KEYS: [&str; 38] = [
     "connection",
     "connections",
     "catalog_connection",
@@ -251,6 +251,7 @@ pub(crate) const TARGET_KEYS: [&str; 37] = [
     "default_schema",
     "defer_sources_to",
     "defer_clone_from",
+    "defer_preview_to",
     "compile_cache",
     "time_travel_retention",
     "owns_time_travel_retention_namespace",

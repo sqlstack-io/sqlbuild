@@ -85,6 +85,13 @@ pub(crate) const TARGET_FIELDS: &[TargetField] = &[
         },
     },
     TargetField {
+        group: None,
+        name: "defer_preview_to",
+        rule: MergeRule::Overlay {
+            decided_by: &["defer_preview_to"],
+        },
+    },
+    TargetField {
         group: CLONE,
         name: "allow_as_clone_origin",
         rule: MergeRule::Overlay {

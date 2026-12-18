@@ -621,6 +621,14 @@ pub enum LocationWork {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         job: Option<PlanJob>,
     },
+    /// `sqb preview --json`: one model's query run read-only, its row limit placed in the query.
+    Preview {
+        model: String,
+        limit: u32,
+        /// The target unbuilt upstreams are read from; absent uses the target's `defer_preview_to`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        defer_to: Option<String>,
+    },
     /// Compile and publish again, calling every discover function, as `r` does in `sqb dev`.
     Republish {
         /// The name of whoever asked, which the location prints with the request's reason.
@@ -676,6 +684,19 @@ pub struct PersonWorkRequest {
     pub reason: String,
 }
 
+/// A person asks a location to preview one model's rows.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PersonPreviewRequest {
+    pub request_id: Uuid,
+    pub model: String,
+    /// Rows to read, from 1 to 1,000, placed in the query.
+    pub limit: u32,
+    /// Read unbuilt upstreams from this target instead of the target's `defer_preview_to`.
+    #[serde(default)]
+    pub defer_to: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LocationWorkPoll {
@@ -694,9 +715,9 @@ pub struct LocationWorkPoll {
 pub enum LocationWorkScope {
     /// Every kind of work, while the location serves a publication of its current files.
     All,
-    /// Every kind of work but plans, which the location's plan slots take.
+    /// Every kind of work but plans and previews, which the location's plan slots take.
     Work,
-    /// Only plans, taken by one of the location's plan slots.
+    /// Only plans and previews, taken by one of the location's plan slots.
     Plans,
     /// Only republishes, while the location has no publication of its current files.
     RepublishOnly,
@@ -728,6 +749,11 @@ pub enum LocationWorkOutcome {
         /// Model diff text, which the document never carries; stored apart, never read back here.
         #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
         diffs: std::collections::BTreeMap<String, PlanModelDiff>,
+    },
+    /// The document `sqb preview --json` printed: the rows, the unbuilt upstreams, or a coded error.
+    Preview {
+        #[schema(value_type = Object)]
+        document: serde_json::Value,
     },
     /// The location took the request; its next metadata sync reads the warehouse.
     SyncStarted {},

@@ -107,6 +107,8 @@ use crate::api::_helpers::resources::{
     person_location_work::request,
     person_location_work::request_sync,
     person_location_work::result,
+    person_location_work::request_model_preview,
+    person_location_work::preview_result,
     person_republish::request,
     person_republish::read,
     person_republish::discovered,

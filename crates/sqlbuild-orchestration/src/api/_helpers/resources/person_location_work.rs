@@ -1,4 +1,4 @@
-//! Person connection tests and warehouse syncs reuse the location's named outbound work, not arbitrary commands.
+//! Person connection tests, warehouse syncs and previews reuse the location's named outbound work, not arbitrary commands.
 
 use axum::extract::{Path, State};
 use axum::{Extension, Json};
@@ -10,8 +10,9 @@ use crate::credentials::models::AuditContext;
 use crate::credentials::models::AuthenticatedPerson;
 use crate::platform::main::health::read_person_connection_test::read_person_connection_test;
 use crate::platform::main::work::request_location_work::request_location_work;
+use crate::platform::main::work::request_preview::{read_preview, request_preview};
 use crate::platform::models::{
-    LocationWork, LocationWorkRecord, LocationWorkRequest, PersonWorkRequest,
+    LocationWork, LocationWorkRecord, LocationWorkRequest, PersonPreviewRequest, PersonWorkRequest,
 };
 use crate::store::models::ControlStore;
 
@@ -96,6 +97,51 @@ pub(crate) async fn result(
 ) -> Result<Json<Option<LocationWorkRecord>>, ApiError> {
     Ok(Json(
         read_person_connection_test(
+            &store,
+            (&context, principal),
+            (location_id, &target, request_id),
+        )
+        .await?,
+    ))
+}
+
+#[utoipa::path(post, path = "/api/control/locations/{location_id}/targets/{target}/previews",
+    operation_id = "requestPreview",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("x-sqb-csrf" = String, Header)),
+    request_body = PersonPreviewRequest,
+    responses((status = 200, body = MutationResponse), (status = 400, body = crate::api::models::ApiErrorBody),
+        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 409, description = "The location isn't checking in", body = crate::api::models::ApiErrorBody)),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn request_model_preview(
+    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+    Path((location_id, target)): Path<(Uuid, String)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+    Json(request): Json<PersonPreviewRequest>,
+) -> Result<Json<MutationResponse>, ApiError> {
+    Ok(Json(MutationResponse {
+        applied: request_preview(
+            &store,
+            (&context, principal),
+            (location_id, &target),
+            &request,
+        )
+        .await?,
+    }))
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/previews/{request_id}",
+    operation_id = "readPreview",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("request_id" = Uuid, Path)),
+    responses((status = 200, body = Option<LocationWorkRecord>), (status = 401, description = "Session rejected"),
+        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn preview_result(
+    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+    Path((location_id, target, request_id)): Path<(Uuid, String, Uuid)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<Option<LocationWorkRecord>>, ApiError> {
+    Ok(Json(
+        read_preview(
             &store,
             (&context, principal),
             (location_id, &target, request_id),

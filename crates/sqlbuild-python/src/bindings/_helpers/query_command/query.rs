@@ -289,7 +289,7 @@ fn column_types(result: &Bound<'_, PyAny>, width: usize) -> PyResult<Vec<Option<
 }
 
 /// The result in the requested format; a statement without columns prints `OK`.
-fn render(
+pub(crate) fn render(
     result: &Bound<'_, PyAny>,
     output_format: Option<&str>,
     limit: Option<i64>,

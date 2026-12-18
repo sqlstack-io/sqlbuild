@@ -431,6 +431,7 @@ fn text_fields(mapping: &Entries) -> Loaded<Fields> {
         "default_schema",
         "defer_sources_to",
         "defer_clone_from",
+        "defer_preview_to",
     ]
     .into_iter()
     .map(|key| keyed(key, optional_text_field(mapping, key)))
