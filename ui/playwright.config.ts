@@ -25,7 +25,8 @@ export default defineConfig({
 		{ name: 'real-timing', testMatch: /\/real\/run-timeline-rows\.spec\.ts/, use: { reducedMotion: 'reduce' } },
 		// Real outages on the same harness: minutes of waiting each, so CI runs them beside `real`, nightly and when
 		// the code they cover changes.
-		{ name: 'faults', testMatch: /\/real\/.*\.faults\.spec\.ts/, use: { reducedMotion: 'reduce' } }
+		{ name: 'faults', testMatch: /\/real\/.*\.faults\.spec\.ts/, testIgnore: /\/memory\.faults\.spec\.ts/, use: { reducedMotion: 'reduce' } },
+		{ name: 'memory', testMatch: /\/real\/memory\.faults\.spec\.ts/ }
 	],
 	use: {
 		baseURL: process.env.UI_URL || 'http://127.0.0.1:4175',
