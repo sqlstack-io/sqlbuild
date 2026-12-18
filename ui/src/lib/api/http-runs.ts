@@ -499,8 +499,8 @@ export function runDetailOf(run: Run, wire: Wire['RunRecord'], listed: Run[], no
 		parent: run.parentRunId ? (byId.get(run.parentRunId) ?? null) : null,
 		children: listed.filter((r) => r.parentRunId === run.id).sort((a, b) => a.queuedAt.localeCompare(b.queuedAt)),
 		nodes,
-		// The server reports when a cancel was requested and by whom, not how far it got; a run that has ended says so itself.
-		cancel: isActiveRun(run.status) && wire.cancel_requested_at ? { requestedAt: wire.cancel_requested_at, requestedBy: cancellerOf(wire), sigtermAt: null, graceSeconds: 0, sigkillAt: null, exitCode: null, terminatedAt: null } : null,
+		// The server reports when a cancel was requested, by whom, and how long the run may take to stop, not how far it got; a run that has ended says so itself.
+		cancel: isActiveRun(run.status) && wire.cancel_requested_at ? { requestedAt: wire.cancel_requested_at, requestedBy: cancellerOf(wire), sigtermAt: null, graceSeconds: 0, stoppingUntil: wire.stopping_until ?? null, sigkillAt: null, exitCode: null, terminatedAt: null } : null,
 		provenance:
 			wire.snapshot_generation != null
 				? {
