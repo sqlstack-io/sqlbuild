@@ -6,7 +6,9 @@ use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
-use crate::declarations::main::{change_trigger::change_trigger, list_triggers::list_triggers};
+use crate::declarations::main::{
+    triggers::change_trigger::change_trigger, triggers::list_triggers::list_triggers,
+};
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::scheduler::_helpers::tick_retention::prune_ticks;
