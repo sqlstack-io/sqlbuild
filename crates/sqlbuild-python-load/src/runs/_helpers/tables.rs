@@ -1,5 +1,7 @@
 //! Which required destination tables a plan leaves out, and the plan lines SQLBuild shows.
 
+use std::collections::HashMap;
+
 use sqlbuild_load::loads::main::load_message::load_message;
 use sqlload::adapters::dispatch::main::dialect::sql_adapter::sql_adapter;
 use sqlload::column_types::models::Warehouse;
@@ -91,6 +93,31 @@ pub(crate) fn missing_tables(
     required
         .iter()
         .filter(|table| !is_planned(planned, warehouse, table))
+        .cloned()
+        .collect()
+}
+
+/// The names in `required` each table `plan` loads is, by the name its outcome is reported under, matched as [`missing_tables`] matches them.
+pub(crate) fn required_by_outcome(
+    plan: &ProjectPlan,
+    required: &[String],
+    warehouse: Option<Warehouse>,
+) -> HashMap<String, Vec<String>> {
+    plan.tables
+        .iter()
+        .map(|table| {
+            let names: Vec<String> =
+                required_names(required, warehouse, &table.spec.destination.table);
+            (table.outcome_name(), names)
+        })
+        .collect()
+}
+
+/// The names in `required` that are `table` on `warehouse` (see [`same_table`]).
+fn required_names(required: &[String], warehouse: Option<Warehouse>, table: &str) -> Vec<String> {
+    required
+        .iter()
+        .filter(|name| same_table(warehouse, name, table))
         .cloned()
         .collect()
 }
