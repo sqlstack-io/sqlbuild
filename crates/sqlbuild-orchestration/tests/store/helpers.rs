@@ -14,23 +14,21 @@ const MEASUREMENT_MARKER: &str = "own-process-measurement: ";
 /// Refresh planner statistics on a seeded fixture table before opening the read under test.
 pub(crate) async fn analyze_fixture(store: &ControlStore, table: &str) {
     let sql = format!("ANALYZE {table}");
-    match store {
-        ControlStore::Sqlite(path) => {
-            let path = path.clone();
-            tokio::task::spawn_blocking(move || {
-                rusqlite::Connection::open(path)?.execute_batch(&sql)
-            })
+    let ControlStore::Postgres(pool) = store else {
+        let ControlStore::Sqlite(path) = store else {
+            unreachable!()
+        };
+        let path = path.clone();
+        tokio::task::spawn_blocking(move || rusqlite::Connection::open(path)?.execute_batch(&sql))
             .await
             .expect("join statistics setup")
             .expect("SQLite statistics");
-        }
-        ControlStore::Postgres(pool) => {
-            sqlx_core::query::query(&sql)
-                .execute(pool)
-                .await
-                .expect("PostgreSQL statistics");
-        }
-    }
+        return;
+    };
+    sqlx_core::query::query(&sql)
+        .execute(pool)
+        .await
+        .expect("PostgreSQL statistics");
 }
 
 /// Hold the actual database lock and writer gate without starting a control operation.
