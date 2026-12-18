@@ -11,8 +11,8 @@ use crate::runs::tests::cost_budget_helpers::{
 };
 use crate::runs::tests::test_types::{
     BatchTurnCostTestCase, CostBudgetTestCase, GroupQueueCostTestCase,
-    InterruptedUnreadableGroupTestCase, MemberTurnCost, MemberTurnCostTestCase,
-    PublicationBytesTestCase, StepCost, UnreadableGroupCostTestCase,
+    InterruptedUnreadableGroupTestCase, LockedParentTestCase, MemberTurnCost,
+    MemberTurnCostTestCase, PublicationBytesTestCase, StepCost, UnreadableGroupCostTestCase,
 };
 use crate::store::tests::store_helpers::run;
 use crate::store::tests::store_test_types::Backend;
@@ -219,21 +219,27 @@ fn given_a_group_of_10_or_100_queued_members_when_its_snapshot_becomes_unreadabl
 #[test]
 fn given_a_locked_unreadable_parent_when_cancellation_ends_then_the_next_pass_fails_it_after_unlock()
  {
-    let (skipped, resumed) = run(locked_unreadable_group());
-    assert_eq!(
-        skipped,
-        BTreeMap::from([
-            ("group running".to_owned(), 1),
-            ("job cancelled".to_owned(), 1)
-        ])
-    );
-    assert_eq!(
-        resumed,
-        BTreeMap::from([
-            ("group failed".to_owned(), 1),
-            ("job cancelled".to_owned(), 1)
-        ])
-    );
+    let test_cases = [LockedParentTestCase {
+        description: "PostgreSQL parent locked after the last cancellation",
+        expected_locked: [("group running", 1), ("job cancelled", 1)],
+        expected_resumed: [("group failed", 1), ("job cancelled", 1)],
+    }];
+    for test_case in test_cases {
+        let (skipped, resumed) = run(locked_unreadable_group());
+        let owned = |(status, count): (&str, usize)| (status.to_owned(), count);
+        assert_eq!(
+            skipped,
+            BTreeMap::from(test_case.expected_locked.map(owned)),
+            "{}: skip the locked parent",
+            test_case.description
+        );
+        assert_eq!(
+            resumed,
+            BTreeMap::from(test_case.expected_resumed.map(owned)),
+            "{}: fail the parent after unlock",
+            test_case.description
+        );
+    }
 }
 
 #[test]
