@@ -22,11 +22,12 @@ use crate::sensors::models::{
     SensorResume,
 };
 use crate::snapshots::models::SnapshotInput;
-use crate::store::main::append_control_event::append_control_event;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::query::query;
-use crate::store::models::{ControlEvent, ControlStore, Parameter, TransactionMode};
+use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::store_recall::main::append_control_event::append_control_event;
+use crate::store_recall::models::ControlEvent;
 
 use crate::runs::tests::helpers::snapshot as base_snapshot;
 use crate::runs::tests::helpers::{json_column, rows};

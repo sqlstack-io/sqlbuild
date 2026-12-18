@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use crate::run_output::models::{RecallBatch, RecallRecord};
-use crate::store::main::read_recall_view::read_recall_view;
 use crate::store::models::ControlStore;
+use crate::store_recall::main::read_recall_view::read_recall_view;
 use crate::worker::errors::WorkerError;
 use crate::worker::models::WorkerClient;
 use serde_json::json;

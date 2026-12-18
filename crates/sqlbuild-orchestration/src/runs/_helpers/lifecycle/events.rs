@@ -5,8 +5,10 @@ use uuid::Uuid;
 
 use crate::changes::models::Change;
 use crate::store::errors::ControlError;
-use crate::store::main::append_control_event::append_control_event;
-use crate::store::models::{ControlEvent, ControlTransaction};
+use crate::store::models::ControlTransaction;
+use crate::store_recall::main::append_control_event::append_control_event;
+use crate::store_recall::main::append_control_events::append_control_events;
+use crate::store_recall::models::ControlEvent;
 
 /// An event that changes the run itself, such as its status; listings of runs reload on it.
 pub(crate) async fn append_run_event(
@@ -48,9 +50,8 @@ pub(crate) async fn append_run_progresses(
             payload,
         })
         .collect();
-    let (mut transaction, cursors) = transaction
-        .append_control_events((&invocation_id, events))
-        .await?;
+    let (mut transaction, cursors) =
+        append_control_events(transaction, (&invocation_id, events)).await?;
     if !cursors.is_empty() {
         transaction.changes.insert(Change::RunProgress(run_id));
     }

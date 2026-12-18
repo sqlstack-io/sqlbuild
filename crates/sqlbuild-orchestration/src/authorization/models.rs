@@ -53,3 +53,10 @@ pub(crate) struct RoleHolderCount {
 pub(crate) struct CurrentSnapshotId {
     pub(crate) snapshot_id: Uuid,
 }
+
+/// A row whose location and target decide whether a person's target-scoped read may name it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum TargetRow {
+    Run(Uuid),
+    Trigger(Uuid),
+}

@@ -29,11 +29,11 @@ use crate::scheduler::tests::contracts::ticks::test_types::{
 };
 use crate::store::tests::clock_helpers::set_database_clock;
 use crate::store::tests::fault_helpers::{install_fault, remove_fault};
-use crate::store::tests::helpers::read_recall_events;
 use crate::store::tests::lease_helpers::expire_lease;
 use crate::store::tests::replica_helpers::second_store;
 use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store};
 use crate::store::tests::store_test_types::Backend;
+use crate::store_recall::tests::helpers::read_recall_events;
 
 /// More than one due-trigger page of requesting triggers keeps every crash point reachable.
 const FAULT_TRIGGERS: usize = 400;

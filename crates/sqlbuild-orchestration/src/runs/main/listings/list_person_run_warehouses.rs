@@ -3,6 +3,7 @@
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::row_in_target::row_in_target;
+use crate::authorization::models::TargetRow;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::runs::_helpers::lifecycle::warehouses::requests_warehouses;
 use crate::runs::constants::SUPERSEDED_CHILD;
@@ -10,7 +11,7 @@ use crate::runs::models::{RunKind, RunRequest};
 use crate::snapshots::models::EffectiveWarehouse;
 use crate::store::errors::ControlError;
 use crate::store::main::{commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TargetRow};
+use crate::store::models::{ControlStore, Parameter};
 use crate::store::types::Row;
 
 fn request_of(row: &Row) -> Result<RunRequest, ControlError> {

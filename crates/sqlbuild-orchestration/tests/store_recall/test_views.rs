@@ -4,9 +4,9 @@ use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::decode_row::decode_row;
 use crate::store::main::query::query;
-use crate::store::main::read_recall_view::read_recall_view;
 use crate::store::models::{Parameter, TransactionMode};
 use crate::store_migrations::main::migrate_store::migrate_store;
+use crate::store_recall::main::read_recall_view::read_recall_view;
 use crate::warehouse_history::_helpers::run_recall::{
     NESTED_INVOCATIONS, page_sql, run_statements_in, summaries_sql,
 };
@@ -23,13 +23,13 @@ use sqlbuild_recall::records::models::{
     ArtifactInput, DeliveryCounts, InvocationContext, OutputChunk, OutputStream, RowEnvelope,
 };
 
-use crate::store::tests::helpers::{
-    RUN_STATEMENTS, publish_recall, read_recall_events, scoped_statement_rows,
-};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
-use crate::store::tests::test_types::{
+use crate::store_recall::tests::test_types::{
     RecallViewTestCase, ScopedStatementsTestCase, StatementPlanTestCase,
+};
+use crate::store_recall::tests::helpers::{
+    RUN_STATEMENTS, publish_recall, read_recall_events, scoped_statement_rows,
 };
 
 #[test]

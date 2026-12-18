@@ -14,7 +14,6 @@ use crate::sensors::tests::test_types::PartialOutcomeUpgradeTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::TransactionMode;
-use crate::store::tests::helpers::read_recall_events;
 use crate::store::tests::schema::helpers::{
     POSTGRES_STORE, SQLITE_STORE, create_unversioned_baseline,
 };
@@ -22,6 +21,7 @@ use crate::store::tests::store_helpers::{close_test_store, open_test_store, run}
 use crate::store_migrations::_helpers::migration::{MIGRATIONS, migration_sql, statements};
 use crate::store_migrations::_helpers::migration_run::migrate_with;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use crate::store_recall::tests::helpers::read_recall_events;
 
 #[test]
 fn given_a_store_with_partial_runs_and_sensors_when_upgraded_then_they_are_failed_runs_and_failed_watchers()

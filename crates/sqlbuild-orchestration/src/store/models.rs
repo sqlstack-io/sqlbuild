@@ -7,11 +7,9 @@ use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Utc};
 use serde_json::Value;
-use sqlbuild_recall::store::models::ConflictEvidence;
 use uuid::Uuid;
 
 use crate::store::_helpers::postgres_pool::{dedicated_session, open_dedicated_session};
-use crate::store::_helpers::recall_rows::append_events;
 use crate::store::_helpers::writer_hold::{record_abandoned_postgres, record_abandoned_sqlite};
 use crate::store::constants::JSON_STATEMENT_BYTES;
 use crate::store::errors::ControlError;
@@ -150,33 +148,6 @@ impl AsRef<Path> for SqliteStore {
     fn as_ref(&self) -> &Path {
         &self.path
     }
-}
-
-/// The first copy wins; duplicate events retain their original storage cursor.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RecallAppendOutcome {
-    pub inserted: bool,
-    pub storage_id: Option<i64>,
-    pub conflict: Option<ConflictEvidence>,
-}
-
-/// A control-plane fact shares Recall's durable sequencing and conflict handling.
-#[derive(Debug)]
-pub(crate) struct ControlEvent<'a> {
-    pub(crate) event_id: Uuid,
-    pub(crate) invocation_id: String,
-    pub(crate) event_type: &'a str,
-    pub(crate) producer: &'static str,
-    pub(crate) occurred_at: DateTime<Utc>,
-    pub(crate) run_id: Option<Uuid>,
-    pub(crate) payload: serde_json::Value,
-}
-
-/// A row whose location and target decide whether a person's target-scoped read may name it.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum TargetRow {
-    Run(Uuid),
-    Trigger(Uuid),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -499,14 +470,6 @@ impl ControlStore {
 }
 
 impl ControlTransaction {
-    /// Append many new facts of one invocation in a fixed number of statements, however many there are: each event's storage ID, in the order given. Every event belongs to `invocation_id` and is new: one the store already holds is an error, since a retried fact is appended one at a time with its conflict evidence.
-    pub(crate) async fn append_control_events(
-        self,
-        (invocation_id, events): (&str, Vec<ControlEvent<'_>>),
-    ) -> Result<(Self, Vec<i64>), ControlError> {
-        append_events(self, (invocation_id, events)).await
-    }
-
     /// Whether the store is PostgreSQL, for the few reads written differently there.
     pub(crate) fn is_postgres(&self) -> bool {
         matches!(self.connection, Some(Connection::Postgres(_)))

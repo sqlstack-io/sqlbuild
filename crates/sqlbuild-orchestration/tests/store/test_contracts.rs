@@ -1,4 +1,4 @@
-//! Recall storage integration contracts for SQLite and PostgreSQL.
+//! Control-store integration contracts for SQLite and PostgreSQL.
 
 #[path = "answer_deadline/test_contracts.rs"]
 mod answer_deadline;
@@ -10,8 +10,6 @@ pub(crate) mod clock_helpers;
 pub(crate) mod fault_helpers;
 #[path = "faults/test_types.rs"]
 pub(crate) mod fault_types;
-#[path = "recall/helpers.rs"]
-pub(crate) mod helpers;
 #[path = "leases/helpers.rs"]
 pub(crate) mod lease_helpers;
 #[path = "logical_state/helpers.rs"]
@@ -30,14 +28,6 @@ pub(crate) mod store_helpers;
 pub(crate) mod store_test_types;
 #[path = "teardown/test_contracts.rs"]
 mod teardown;
-#[path = "recall/test_contract.rs"]
-mod test_contract;
-#[path = "recall/test_run_statements.rs"]
-mod test_run_statements;
-#[path = "recall/test_types.rs"]
-mod test_types;
-#[path = "recall/test_views.rs"]
-mod test_views;
 #[path = "url_file/test_contracts.rs"]
 mod url_file;
 #[path = "writer_queue/test_contracts.rs"]

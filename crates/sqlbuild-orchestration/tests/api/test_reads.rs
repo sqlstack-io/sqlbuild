@@ -30,8 +30,8 @@ use crate::runs::models::{RunAuthority, RunChange, RunChangeRequest, RunOutcome,
 use crate::runs::tests::helpers::request_run;
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, evaluate_trigger};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::tests::helpers::publish_recall;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use crate::store_recall::tests::helpers::publish_recall;
 use crate::worker::main::connect_worker::connect_worker;
 use chrono::Utc;
 use reqwest::StatusCode;

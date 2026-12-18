@@ -18,7 +18,7 @@ use crate::runs::models::{RunKind, RunOutcome, RunTrigger, RunTriggerKind};
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
-use crate::store::tests::helpers::read_recall_events;
+use crate::store_recall::tests::helpers::read_recall_events;
 use chrono::{TimeDelta, Utc};
 use serde_json::json;
 use sqlbuild_recall::records::models::RecallValue;

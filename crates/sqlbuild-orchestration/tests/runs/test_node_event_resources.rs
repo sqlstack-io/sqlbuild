@@ -16,10 +16,10 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{Parameter, TransactionMode};
-use crate::store::tests::helpers::read_recall_events;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 use crate::store::types::Row;
+use crate::store_recall::tests::helpers::read_recall_events;
 use crate::warehouse_history::_helpers::run_recall::node_of;
 use crate::warehouse_history::main::runs::read_person_run_events::read_person_run_events;
 

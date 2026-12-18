@@ -1,8 +1,8 @@
 //! Worker output contract helpers inspect durable bytes on both databases.
 
 use crate::run_output::models::OutputPublication;
-use crate::store::main::read_recall_view::read_recall_view;
 use crate::store::models::ControlStore;
+use crate::store_recall::main::read_recall_view::read_recall_view;
 use crate::worker::errors::WorkerError;
 use crate::worker::models::WorkerClient;
 use serde_json::json;

@@ -3,12 +3,13 @@
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::row_in_target::row_in_target;
+use crate::authorization::models::TargetRow;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::declarations::_helpers::reads::trigger_changes_in;
 use crate::declarations::models::PersonTriggerChange;
 use crate::store::errors::ControlError;
 use crate::store::main::commit::commit;
-use crate::store::models::{ControlStore, TargetRow};
+use crate::store::models::ControlStore;
 
 /// `None` when the trigger is not in this location and target; authorization runs first either way.
 pub async fn list_person_trigger_changes(

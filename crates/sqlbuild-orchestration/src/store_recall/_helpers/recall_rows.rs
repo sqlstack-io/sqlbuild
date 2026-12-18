@@ -20,9 +20,8 @@ use sqlbuild_recall::store::main::relational_row::relational_row;
 use crate::releases::main::release_version::release_version;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
-use crate::store::models::{
-    Connection, ControlEvent, ControlTransaction, NullKind, Parameter, RecallAppendOutcome,
-};
+use crate::store::models::{ControlTransaction, NullKind, Parameter};
+use crate::store_recall::models::{ControlEvent, RecallAppendOutcome};
 
 fn parameters(values: &[(&RecallValue, ColumnType)]) -> Result<Vec<Parameter>, ControlError> {
     values
@@ -63,7 +62,7 @@ pub(crate) async fn write_events(
     transaction: ControlTransaction,
     rows: &[RecallRow],
 ) -> Result<(ControlTransaction, BTreeMap<String, i64>), ControlError> {
-    let postgres = matches!(transaction.connection, Some(Connection::Postgres(_)));
+    let postgres = transaction.is_postgres();
     let stored: Vec<Cow<'_, RecallRow>> = rows.iter().map(relational_row).collect();
     if stored.is_empty() {
         return Ok((transaction, BTreeMap::new()));
@@ -177,7 +176,7 @@ pub(crate) async fn write_row(
     transaction: ControlTransaction,
     row: &RecallRow,
 ) -> Result<(ControlTransaction, RecallAppendOutcome), ControlError> {
-    let postgres = matches!(transaction.connection, Some(Connection::Postgres(_)));
+    let postgres = transaction.is_postgres();
     let ingested = RecallValue::Text(transaction.now.to_rfc3339_opts(SecondsFormat::Micros, true));
     let columns: HashSet<String> = table_columns(row.table)
         .into_iter()
@@ -273,7 +272,7 @@ pub(crate) fn event_row(
     event_object_row(&envelope, &object).map_err(|error| ControlError::Invalid(error.to_string()))
 }
 
-/// Append many new events of one invocation, as `ControlTransaction::append_control_events` describes.
+/// Append many new events of one invocation, as `append_control_events` describes.
 pub(crate) async fn append_events(
     transaction: ControlTransaction,
     (invocation_id, events): (&str, Vec<ControlEvent<'_>>),

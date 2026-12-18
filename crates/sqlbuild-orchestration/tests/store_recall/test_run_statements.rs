@@ -5,17 +5,17 @@ use std::collections::BTreeMap;
 
 use crate::store::_helpers::statement_count::STATEMENTS;
 use crate::store::models::{ControlStore, Parameter};
-use crate::store::tests::helpers::{
+use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::store::tests::store_test_types::Backend;
+use crate::store_recall::tests::test_types::{
+    LargeRunReadTestCase, SharedPageTestCase, StatementCursorTestCase,
+};
+use crate::store_migrations::main::migrate_store::migrate_store;
+use crate::store_recall::tests::helpers::{
     claimed_row, execute, finished_running_row, large_run_sql, publish_recall, read_statements,
     rows_read, scoped_statement_rows, settle_recall_events, until_a_read_waits_on_a_lock,
     whole_scans,
 };
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
-use crate::store::tests::test_types::{
-    LargeRunReadTestCase, SharedPageTestCase, StatementCursorTestCase,
-};
-use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_history::_helpers::run_recall::{
     NESTED_INVOCATIONS, page_sql, shared_run_statements, summaries_sql,
 };

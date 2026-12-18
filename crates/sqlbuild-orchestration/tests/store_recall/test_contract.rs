@@ -1,9 +1,9 @@
 //! Idempotency and commit-order paging through real store transactions.
 
-use crate::store::tests::helpers::recall_contract;
 use crate::store::tests::store_helpers::run;
 use crate::store::tests::store_test_types::Backend;
-use crate::store::tests::test_types::RecallTestCase;
+use crate::store_recall::tests::test_types::RecallTestCase;
+use crate::store_recall::tests::helpers::recall_contract;
 
 use std::time::Duration;
 
@@ -18,7 +18,7 @@ use crate::store::main::insert_bodies::insert_bodies;
 use crate::store::main::query::query;
 use crate::store::models::{Parameter, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store};
-use crate::store::tests::test_types::CommitCancellationTestCase;
+use crate::store_recall::tests::test_types::CommitCancellationTestCase;
 use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]

@@ -3,12 +3,11 @@
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
+use crate::authorization::models::TargetRow;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{
-    ControlStore, ControlTransaction, Parameter, TargetRow, TransactionMode,
-};
+use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
 /// Authorizes first, then `None` (after committing) when the row is not in this location and target.
 pub(crate) async fn row_in_target(

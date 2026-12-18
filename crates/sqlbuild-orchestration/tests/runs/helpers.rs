@@ -45,7 +45,7 @@ use crate::runs::tests::claim_helpers::succeed;
 use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::models::SchedulerLease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
-use crate::store::main::append_recall::append_recall;
+use crate::store_recall::main::append_recall::append_recall;
 
 pub(crate) async fn request_run(
     store: &ControlStore,

@@ -15,9 +15,10 @@ use crate::runs::models::{
     ChangingRun, NodeOutcome, RunChange, RunChangeRequest, RunOutcome, RunReasonCode,
 };
 use crate::store::errors::ControlError;
-use crate::store::main::append_control_event::append_control_event;
 use crate::store::main::query::query;
-use crate::store::models::{ControlEvent, ControlTransaction, Parameter};
+use crate::store::models::{ControlTransaction, Parameter};
+use crate::store_recall::main::append_control_event::append_control_event;
+use crate::store_recall::models::ControlEvent;
 
 /// A change's event payload; node and check events also name their node for Recall's resource columns.
 pub(in crate::runs) fn change_payload(request: &RunChangeRequest) -> Value {

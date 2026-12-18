@@ -1,13 +1,14 @@
 //! Recall publication fixtures exercise the control store's durable append boundary.
 
 use crate::store::errors::ControlError;
-use crate::store::main::append_recall::append_recall;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::query::query;
-use crate::store::models::{ControlStore, Parameter, RecallAppendOutcome, TransactionMode};
+use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::store::types::Row;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use crate::store_recall::main::append_recall::append_recall;
+use crate::store_recall::models::RecallAppendOutcome;
 use serde_json::json;
 use sqlbuild_recall::records::main::artifact_rows::artifact_rows;
 use sqlbuild_recall::records::main::event_object_row::event_object_row;

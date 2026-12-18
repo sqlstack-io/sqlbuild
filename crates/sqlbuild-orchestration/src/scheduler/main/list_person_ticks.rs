@@ -3,12 +3,13 @@
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::row_in_target::row_in_target;
+use crate::authorization::models::TargetRow;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::scheduler::_helpers::reads::ticks_in;
 use crate::scheduler::models::TickRecord;
 use crate::store::errors::ControlError;
 use crate::store::main::commit::commit;
-use crate::store::models::{ControlStore, TargetRow};
+use crate::store::models::ControlStore;
 
 /// `None` when the trigger is not in this location and target; authorization runs first either way.
 pub async fn list_person_ticks(

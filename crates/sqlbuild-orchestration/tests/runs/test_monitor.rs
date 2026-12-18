@@ -19,8 +19,8 @@ use crate::scheduler::models::SchedulerState;
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, scheduler_cycle};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
-use crate::store::tests::helpers::read_recall_events;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use crate::store_recall::tests::helpers::read_recall_events;
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
