@@ -1,10 +1,10 @@
 //! `sqb server migrate`: plan and apply the control store's numbered migrations.
 
+use dagnet_store::migrations::models::MigrationPlan;
 use dagnet_store::store::errors::ControlError;
 use sqlbuild_orchestration::control_store::main::open_store::open_store;
 use sqlbuild_orchestration::store_migrations::main::migrate_store::migrate_store;
 use sqlbuild_orchestration::store_migrations::main::plan_store_migration::plan_store_migration;
-use sqlbuild_orchestration::store_migrations::models::StoreMigrationPlan;
 
 use crate::argv::models::{Namespace, Stream};
 use crate::native_commands::_helpers::command::decision::{
@@ -67,24 +67,24 @@ async fn store_migration(namespace: &Namespace, dry_run: bool) -> Result<String,
 }
 
 /// The plan as lines for a person: what would happen with `--dry-run`, what happened without it.
-fn describe(plan: &StoreMigrationPlan, dry_run: bool) -> String {
+fn describe(plan: &MigrationPlan, dry_run: bool) -> String {
     let (create, upgrade, record) = if dry_run {
         ("would create", "would migrate", "would record")
     } else {
         ("created", "migrated", "recorded")
     };
     match plan {
-        StoreMigrationPlan::Create { version } => {
+        MigrationPlan::Create { version } => {
             format!("The control store is empty: {create} schema version {version}.\n")
         }
-        StoreMigrationPlan::Current { version } => {
+        MigrationPlan::Current { version } => {
             format!("The control store is at schema version {version}: nothing to migrate.\n")
         }
-        StoreMigrationPlan::Upgrade { from, to, names } if names.is_empty() => format!(
+        MigrationPlan::Upgrade { from, to, names } if names.is_empty() => format!(
             "The control store's schema is version {from} without a recorded version: \
              {record} version {to}.\n"
         ),
-        StoreMigrationPlan::Upgrade { from, to, names } => format!(
+        MigrationPlan::Upgrade { from, to, names } => format!(
             "The control store {upgrade} from schema version {from} to {to}:\n{}",
             names
                 .iter()

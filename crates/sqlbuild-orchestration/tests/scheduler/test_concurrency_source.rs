@@ -36,9 +36,10 @@ use crate::sensors::tests::helpers::append_events;
 use crate::snapshots::constants::UNREADABLE_PUBLICATION;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::_helpers::migration::MIGRATIONS;
-use crate::store_migrations::_helpers::migration_run::migrate_with;
+use crate::store_migrations::_helpers::migration::sqlbuild_schema;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::migrations::main::migrate::migrate;
 use dagnet_store::store::errors::ControlError;
 
 /// The schedule of a group whose snapshot can't be read, as the live problems list it.
@@ -77,7 +78,7 @@ fn given_jobs_published_before_0004_when_migrating_then_plain_job_runs_work_and_
                 .await
                 .expect("required backend");
             let store = &fixture.store;
-            migrate_with(store, &MIGRATIONS[..2])
+            migrate(store, &sqlbuild_schema(&MIGRATIONS[..2]))
                 .await
                 .expect("a store at version 3");
             let roles = role_fixture(store).await;
@@ -124,7 +125,7 @@ fn given_jobs_published_before_0004_when_migrating_then_plain_job_runs_work_and_
                 ]
             };
 
-            migrate_with(store, &MIGRATIONS[..3])
+            migrate(store, &sqlbuild_schema(&MIGRATIONS[..3]))
                 .await
                 .expect("migrate to version 4");
             let stored = rows(
@@ -220,7 +221,7 @@ fn given_a_group_schedule_published_before_0004_when_the_scheduler_cycles_then_o
                 .await
                 .expect("required backend");
             let store = &fixture.store;
-            migrate_with(store, &MIGRATIONS[..2])
+            migrate(store, &sqlbuild_schema(&MIGRATIONS[..2]))
                 .await
                 .expect("a store at version 3");
             let roles = role_fixture(store).await;
@@ -236,7 +237,7 @@ fn given_a_group_schedule_published_before_0004_when_the_scheduler_cycles_then_o
             publish_snapshot(store, &input).await.expect("publish");
             store_old_job_definitions(store, test_case.stored_source).await;
             store_old_documents(store, test_case.stored_source).await;
-            migrate_with(store, &MIGRATIONS[..3])
+            migrate(store, &sqlbuild_schema(&MIGRATIONS[..3]))
                 .await
                 .expect("migrate to version 4");
             let other = create_location(store, "returns", "test-admin")
@@ -320,7 +321,7 @@ fn given_a_job_published_before_0004_when_its_run_fails_before_a_republish_then_
                 .await
                 .expect("required backend");
             let store = &fixture.store;
-            migrate_with(store, &MIGRATIONS[..2])
+            migrate(store, &sqlbuild_schema(&MIGRATIONS[..2]))
                 .await
                 .expect("a store at version 3");
             let location = create_location(store, "orders", "test-admin")
@@ -336,7 +337,7 @@ fn given_a_job_published_before_0004_when_its_run_fails_before_a_republish_then_
             publish_snapshot(store, &input).await.expect("publish");
             store_old_job_definitions(store, test_case.stored_source).await;
             store_old_documents(store, test_case.stored_source).await;
-            migrate_with(store, &MIGRATIONS[..3])
+            migrate(store, &sqlbuild_schema(&MIGRATIONS[..3]))
                 .await
                 .expect("migrate to version 4");
             request_job_run(store, (&operator(), None), &manual_run(location, "orders"))

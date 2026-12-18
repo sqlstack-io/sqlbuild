@@ -1530,6 +1530,7 @@ name = "dagnet-store"
 version = "0.0.0"
 dependencies = [
  "chrono",
+ "dagnet-core",
  "flate2",
  "futures-util",
  "rusqlite",

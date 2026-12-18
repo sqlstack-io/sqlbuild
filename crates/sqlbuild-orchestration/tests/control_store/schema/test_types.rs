@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use crate::control_store::tests::store_test_types::Backend;
-use crate::store_migrations::models::StoreMigrationPlan;
+use dagnet_store::migrations::models::MigrationPlan;
 
 pub(crate) struct CrashRecoveryTestCase {
     pub(crate) description: &'static str,
@@ -88,8 +88,8 @@ pub(crate) struct MigrationRefusalTestCase {
 pub(crate) struct StoreMigrationPlanTestCase {
     pub(crate) description: &'static str,
     pub(crate) dialect: &'static StoreDialect,
-    pub(crate) expected_plans: (StoreMigrationPlan, StoreMigrationPlan, Option<i64>),
-    pub(crate) expected_after: (StoreMigrationPlan, StoreMigrationPlan),
+    pub(crate) expected_plans: (MigrationPlan, MigrationPlan, Option<i64>),
+    pub(crate) expected_after: (MigrationPlan, MigrationPlan),
 }
 
 pub(crate) struct PinnedChecksumTestCase {

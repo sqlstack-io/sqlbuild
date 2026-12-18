@@ -13,17 +13,20 @@ use crate::control_store::tests::schema::test_types::{
     TableRebuildTestCase,
 };
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store_migrations::_helpers::migration::{
-    MIGRATIONS, current_version, migration_plan, schema_digest, schema_text_digest,
-};
-use crate::store_migrations::_helpers::migration_run::migrate_with;
-use crate::store_migrations::_helpers::recall_schema::recall_schema;
+use crate::store_migrations::_helpers::migration::MIGRATIONS;
+use crate::store_migrations::_helpers::migration::sqlbuild_schema;
 use crate::store_migrations::constants::{INDEXES, SCHEMA};
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_migrations::main::plan_store_migration::plan_store_migration;
-use crate::store_migrations::models::{StoreMigration, StoreMigrationPlan};
 use dagnet_auth::credentials::main::service_keys::authenticate_service_key::authenticate_service_key;
 use dagnet_auth::credentials::models::ServiceKeyCheck;
+use dagnet_store::migrations::main::migrate::migrate;
+use dagnet_store::migrations::models::Schema;
+use dagnet_store::migrations::models::{Migration, MigrationPlan};
+use dagnet_store::migrations::testing::current_version;
+use dagnet_store::migrations::testing::migration_plan;
+use dagnet_store::migrations::testing::schema_digest;
+use dagnet_store::store::models::ControlStore;
 
 const SKIPPED_RUN: &str = "INSERT INTO sqb_runs (run_id, location_id, target, snapshot_id, kind, \
     origin, root_run_id, parent_run_id, requested_by, selection_json, request_json, \
@@ -327,25 +330,25 @@ fn given_store_at_the_baseline_when_migrating_then_it_matches_a_new_store_and_ke
             description: "SQLite store from a Linux or macOS release",
             dialect: &SQLITE_STORE,
             recorded_checksum: "228a951fe04d75eedcefdb44095afe652b178d9b2f32f3a5287c143877d39ce2",
-            expected_version: current_version(MIGRATIONS),
+            expected_version: current_version(&sqlbuild_schema(MIGRATIONS)),
         },
         BaselineUpgradeTestCase {
             description: "SQLite store from a Windows release, built from CRLF SQL",
             dialect: &SQLITE_STORE,
             recorded_checksum: "4cb5c0c4f392a2b3f4f2229e2ab8401870cd37b65346ada92cc70aa3ca2e0542",
-            expected_version: current_version(MIGRATIONS),
+            expected_version: current_version(&sqlbuild_schema(MIGRATIONS)),
         },
         BaselineUpgradeTestCase {
             description: "PostgreSQL store from a Linux or macOS release",
             dialect: &POSTGRES_STORE,
             recorded_checksum: "163045e32da43a8b0ddf17ea22f6dd41d1ff7bffe81836f3cbb35a8754915c3e",
-            expected_version: current_version(MIGRATIONS),
+            expected_version: current_version(&sqlbuild_schema(MIGRATIONS)),
         },
         BaselineUpgradeTestCase {
             description: "PostgreSQL store from a Windows release, built from CRLF SQL",
             dialect: &POSTGRES_STORE,
             recorded_checksum: "90758add355967a65ddfcf233b5e66893f92449e17c84e8f9bab42fb703917ab",
-            expected_version: current_version(MIGRATIONS),
+            expected_version: current_version(&sqlbuild_schema(MIGRATIONS)),
         },
     ];
     for test_case in test_cases {
@@ -402,28 +405,28 @@ fn given_a_store_from_before_service_accounts_when_upgraded_then_it_matches_a_ne
             dialect: &SQLITE_STORE,
             versions_behind: 0,
             expected_objects_before: 0,
-            expected_version: current_version(MIGRATIONS),
+            expected_version: current_version(&sqlbuild_schema(MIGRATIONS)),
         },
         ServiceAccountUpgradeTestCase {
             description: "PostgreSQL store from the version before service accounts",
             dialect: &POSTGRES_STORE,
             versions_behind: 0,
             expected_objects_before: 0,
-            expected_version: current_version(MIGRATIONS),
+            expected_version: current_version(&sqlbuild_schema(MIGRATIONS)),
         },
         ServiceAccountUpgradeTestCase {
             description: "SQLite store from two versions earlier",
             dialect: &SQLITE_STORE,
             versions_behind: 2,
             expected_objects_before: 0,
-            expected_version: current_version(MIGRATIONS),
+            expected_version: current_version(&sqlbuild_schema(MIGRATIONS)),
         },
         ServiceAccountUpgradeTestCase {
             description: "PostgreSQL store from two versions earlier",
             dialect: &POSTGRES_STORE,
             versions_behind: 2,
             expected_objects_before: 0,
-            expected_version: current_version(MIGRATIONS),
+            expected_version: current_version(&sqlbuild_schema(MIGRATIONS)),
         },
     ];
     for test_case in test_cases {
@@ -442,9 +445,12 @@ fn given_a_store_from_before_service_accounts_when_upgraded_then_it_matches_a_ne
                 .iter()
                 .position(|migration| migration.name == "service_accounts")
                 .expect("the service accounts migration");
-            migrate_with(store, &MIGRATIONS[..position - test_case.versions_behind])
-                .await
-                .expect("a store from an older release");
+            migrate(
+                store,
+                &sqlbuild_schema(&MIGRATIONS[..position - test_case.versions_behind]),
+            )
+            .await
+            .expect("a store from an older release");
             let objects_before = schema_shape(store, test_case.dialect)
                 .await
                 .into_iter()
@@ -494,13 +500,13 @@ fn given_a_version_1_store_with_live_work_when_migrating_then_rows_default_and_r
             description: "SQLite store",
             dialect: &SQLITE_STORE,
             foreign_key_check: "SELECT \"table\" || ' ' || parent AS item FROM pragma_foreign_key_check",
-            expected_version: current_version(MIGRATIONS),
+            expected_version: current_version(&sqlbuild_schema(MIGRATIONS)),
         },
         LiveWorkUpgradeTestCase {
             description: "PostgreSQL store",
             dialect: &POSTGRES_STORE,
             foreign_key_check: "SELECT 'enforced' AS item WHERE FALSE",
-            expected_version: current_version(MIGRATIONS),
+            expected_version: current_version(&sqlbuild_schema(MIGRATIONS)),
         },
     ];
     for test_case in test_cases {
@@ -582,7 +588,9 @@ fn given_a_migration_rebuilding_a_referenced_table_when_migrating_then_rows_and_
                 return;
             };
             let store = &fixture.store;
-            migrate_with(store, &[]).await.expect("create the store");
+            migrate(store, &sqlbuild_schema(&[]))
+                .await
+                .expect("create the store");
             execute(store, BASELINE_ROWS).await;
             let mut before = table_rows(store, &POPULATED_TABLES).await;
             before.pop();
@@ -591,15 +599,15 @@ fn given_a_migration_rebuilding_a_referenced_table_when_migrating_then_rows_and_
                 .into_iter()
                 .filter(|item| !item.contains("'cancelled'"))
                 .collect();
-            let migration = StoreMigration {
+            let migration = Migration {
                 name: "widen_run_status",
                 sqlite: rebuilt_runs_table(store).await,
                 postgres: WIDEN_RUN_STATUS_POSTGRES,
                 step: None,
-                rebuilds_recall_views: false,
+                rebuilds_views: false,
             };
 
-            migrate_with(store, &[migration])
+            migrate(store, &sqlbuild_schema(&[migration]))
                 .await
                 .expect("rebuild sqb_runs");
             execute(store, SKIPPED_RUN).await;
@@ -716,11 +724,11 @@ fn given_a_store_this_build_cannot_upgrade_when_migrating_then_it_is_refused_unc
 
 #[test]
 fn given_a_store_when_planning_its_migration_then_the_plan_is_reported_without_changing_it() {
-    let current = current_version(MIGRATIONS);
+    let current = current_version(&sqlbuild_schema(MIGRATIONS));
     let expected_plans = || {
         (
-            StoreMigrationPlan::Create { version: current },
-            StoreMigrationPlan::Upgrade {
+            MigrationPlan::Create { version: current },
+            MigrationPlan::Upgrade {
                 from: 1,
                 to: current,
                 names: migration_names(MIGRATIONS, 1),
@@ -730,8 +738,8 @@ fn given_a_store_when_planning_its_migration_then_the_plan_is_reported_without_c
     };
     let expected_after = || {
         (
-            StoreMigrationPlan::Current { version: current },
-            StoreMigrationPlan::Upgrade {
+            MigrationPlan::Current { version: current },
+            MigrationPlan::Upgrade {
                 from: current,
                 to: current + 1,
                 names: vec![format!("{:04}_widen_run_status", current + 1)],
@@ -779,13 +787,13 @@ fn given_a_store_when_planning_its_migration_then_the_plan_is_reported_without_c
             migrate_store(&baseline.store)
                 .await
                 .expect("upgrade the baseline store");
-            let mut with_pending: Vec<StoreMigration> = MIGRATIONS.to_vec();
-            with_pending.push(StoreMigration {
+            let mut with_pending: Vec<Migration> = MIGRATIONS.to_vec();
+            with_pending.push(Migration {
                 name: "widen_run_status",
                 sqlite: "",
                 postgres: "",
                 step: None,
-                rebuilds_recall_views: false,
+                rebuilds_views: false,
             });
             let after = (
                 plan_store_migration(&baseline.store)
@@ -793,8 +801,15 @@ fn given_a_store_when_planning_its_migration_then_the_plan_is_reported_without_c
                     .expect("plan the upgraded store"),
                 migration_plan(
                     &baseline.store,
-                    Some((schema_digest(&baseline.store).as_str(), Some(current))),
-                    &with_pending,
+                    Some((
+                        schema_digest(
+                            &sqlbuild_schema(MIGRATIONS),
+                            matches!(&baseline.store, ControlStore::Postgres(_)),
+                        )
+                        .as_str(),
+                        Some(current),
+                    )),
+                    &sqlbuild_schema(&with_pending),
                 )
                 .expect("plan a pending migration"),
             );
@@ -844,15 +859,19 @@ fn given_this_builds_schema_when_checksummed_then_it_matches_the_checksum_pinned
             let Some(fixture) = open_test_store(test_case.dialect.backend).await else {
                 return;
             };
-            let current = current_version(MIGRATIONS);
+            let current = current_version(&sqlbuild_schema(MIGRATIONS));
             let checked_out = |sql: &str| {
                 sql.replace("\r\n", "\n")
                     .replace('\n', test_case.line_ending)
             };
-            let checksum: String = schema_text_digest(
-                &recall_schema(&fixture.store).join(";\n"),
-                &checked_out(SCHEMA),
-                &checked_out(INDEXES),
+            let (schema, indexes) = (checked_out(SCHEMA), checked_out(INDEXES));
+            let checksum: String = schema_digest(
+                &Schema {
+                    schema: &schema,
+                    indexes: &indexes,
+                    ..sqlbuild_schema(MIGRATIONS)
+                },
+                matches!(fixture.store, ControlStore::Postgres(_)),
             );
 
             assert_eq!(
@@ -893,16 +912,18 @@ fn given_a_migration_that_breaks_a_reference_when_migrating_then_it_is_refused_u
                 return;
             };
             let store = &fixture.store;
-            migrate_with(store, &[]).await.expect("create the store");
-            let migration = StoreMigration {
+            migrate(store, &sqlbuild_schema(&[]))
+                .await
+                .expect("create the store");
+            let migration = Migration {
                 name: "dangling_run_node",
                 sqlite: DANGLING_RUN_NODE,
                 postgres: DANGLING_RUN_NODE,
                 step: None,
-                rebuilds_recall_views: false,
+                rebuilds_views: false,
             };
 
-            let error = migrate_with(store, &[migration])
+            let error = migrate(store, &sqlbuild_schema(&[migration]))
                 .await
                 .expect_err("refuse the migration")
                 .to_string();

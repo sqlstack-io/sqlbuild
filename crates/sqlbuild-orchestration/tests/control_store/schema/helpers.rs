@@ -12,15 +12,17 @@ use crate::control_store::tests::replica_helpers::second_store;
 use crate::control_store::tests::schema::test_types::StoreDialect;
 use crate::control_store::tests::store_helpers::{close_store, run};
 use crate::control_store::tests::store_test_types::Backend;
-use crate::store_migrations::_helpers::migration::{
-    MIGRATIONS, migration_sql, schema_digest, statements,
-};
+use crate::store_migrations::_helpers::migration::MIGRATIONS;
+use crate::store_migrations::_helpers::migration::sqlbuild_schema;
 use crate::store_migrations::constants::{
     BASELINE_VERSION, POSTGRES_BASELINE_CHECKSUMS, SQLITE_BASELINE_CHECKSUMS,
 };
 use crate::store_migrations::main::migrate_store::migrate_store;
-use crate::store_migrations::models::StoreMigration;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::migrations::models::Migration;
+use dagnet_store::migrations::testing::migration_sql;
+use dagnet_store::migrations::testing::schema_digest;
+use dagnet_store::migrations::testing::statements;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -393,7 +395,7 @@ pub(crate) async fn rebuilt_runs_table(store: &ControlStore) -> &'static str {
 }
 
 /// The numbered names a migration plan lists for `migrations` after version `from`.
-pub(crate) fn migration_names(migrations: &[StoreMigration], from: i64) -> Vec<String> {
+pub(crate) fn migration_names(migrations: &[Migration], from: i64) -> Vec<String> {
     migrations
         .iter()
         .skip(usize::try_from(from - 1).expect("version at or after the baseline"))
@@ -424,10 +426,7 @@ pub(crate) fn concurrent_first_opens((openers, rounds): (usize, usize)) -> Vec<S
 }
 
 /// Each migration number in `directory` whose SQLite and PostgreSQL files don't name exactly the migration `migrations` holds at that version, and each migration with no files, as `NNNN: <files> / <migration>`.
-pub(crate) fn migration_file_mismatches(
-    directory: &Path,
-    migrations: &[StoreMigration],
-) -> Vec<String> {
+pub(crate) fn migration_file_mismatches(directory: &Path, migrations: &[Migration]) -> Vec<String> {
     let mut files: std::collections::BTreeMap<i64, std::collections::BTreeSet<String>> =
         std::collections::BTreeMap::new();
     for entry in std::fs::read_dir(directory).expect("migration directory") {
@@ -478,7 +477,7 @@ pub(crate) async fn older_release(store: &ControlStore, applied: usize) {
     let migrations = &MIGRATIONS[..applied];
     let sql: Vec<String> = migrations
         .iter()
-        .map(|migration| migration_sql(store, migration))
+        .map(|migration| migration_sql(store, &sqlbuild_schema(MIGRATIONS), migration))
         .collect();
     let steps: Vec<_> = migrations
         .iter()
@@ -505,7 +504,10 @@ pub(crate) async fn older_release(store: &ControlStore, applied: usize) {
         "UPDATE sqb_schema_version SET version = $1, checksum = $2",
         vec![
             Parameter::Integer(version),
-            Parameter::Text(schema_digest(store)),
+            Parameter::Text(schema_digest(
+                &sqlbuild_schema(MIGRATIONS),
+                matches!(store, ControlStore::Postgres(_)),
+            )),
         ],
     )
     .await

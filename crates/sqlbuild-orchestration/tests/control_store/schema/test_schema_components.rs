@@ -6,8 +6,12 @@ use crate::control_store::tests::schema::helpers::{
 };
 use crate::control_store::tests::schema::test_types::SchemaComponentsTestCase;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store_migrations::_helpers::migration::{MIGRATIONS, current_version, schema_digest};
+use crate::store_migrations::_helpers::migration::MIGRATIONS;
+use crate::store_migrations::_helpers::migration::sqlbuild_schema;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::migrations::testing::current_version;
+use dagnet_store::migrations::testing::schema_digest;
+use dagnet_store::store::models::ControlStore;
 
 #[test]
 fn given_a_store_from_every_version_when_opened_twice_then_components_follow_its_schema_version() {
@@ -16,13 +20,13 @@ fn given_a_store_from_every_version_when_opened_twice_then_components_follow_its
             description: "SQLite store",
             dialect: &SQLITE_STORE,
             expected_components: ["core", "sqlbuild"],
-            expected_version: current_version(MIGRATIONS),
+            expected_version: current_version(&sqlbuild_schema(MIGRATIONS)),
         },
         SchemaComponentsTestCase {
             description: "PostgreSQL store",
             dialect: &POSTGRES_STORE,
             expected_components: ["core", "sqlbuild"],
-            expected_version: current_version(MIGRATIONS),
+            expected_version: current_version(&sqlbuild_schema(MIGRATIONS)),
         },
     ];
     for test_case in test_cases {
@@ -45,7 +49,10 @@ fn given_a_store_from_every_version_when_opened_twice_then_components_follow_its
                 migrate_store(store).await.expect("second open");
                 let second = component_rows(store).await;
 
-                let digest = schema_digest(store);
+                let digest = schema_digest(
+                    &sqlbuild_schema(MIGRATIONS),
+                    matches!(store, ControlStore::Postgres(_)),
+                );
                 assert_eq!(
                     (
                         first

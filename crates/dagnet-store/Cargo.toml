@@ -11,6 +11,7 @@ rust-version.workspace = true
 test-support = []
 
 [dependencies]
+dagnet-core.workspace = true
 chrono.workspace = true
 flate2.workspace = true
 futures-util.workspace = true

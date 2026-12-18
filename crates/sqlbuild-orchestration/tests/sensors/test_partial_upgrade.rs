@@ -16,10 +16,13 @@ use crate::sensors::models::{RunEventKind, SensorDefinition};
 use crate::sensors::tests::helpers::{finish_run, watch_kinds, watched_run_kinds};
 use crate::sensors::tests::test_types::PartialOutcomeUpgradeTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store_migrations::_helpers::migration::{MIGRATIONS, migration_sql, statements};
-use crate::store_migrations::_helpers::migration_run::migrate_with;
+use crate::store_migrations::_helpers::migration::MIGRATIONS;
+use crate::store_migrations::_helpers::migration::sqlbuild_schema;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::read_recall_events;
+use dagnet_store::migrations::main::migrate::migrate;
+use dagnet_store::migrations::testing::migration_sql;
+use dagnet_store::migrations::testing::statements;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -86,7 +89,7 @@ fn given_a_store_with_partial_runs_and_sensors_when_upgraded_then_they_are_faile
                 test_case.dialect.baseline_checksum,
             )
             .await;
-            migrate_with(store, &MIGRATIONS[..before_0012])
+            migrate(store, &sqlbuild_schema(&MIGRATIONS[..before_0012]))
                 .await
                 .expect("a store from before 0012");
             // This build finishes the fixture's run, records each node's action, warning count and the
@@ -103,7 +106,9 @@ fn given_a_store_with_partial_runs_and_sensors_when_upgraded_then_they_are_faile
                 ]
                 .contains(&migration.name)
             }) {
-                for statement in statements(&migration_sql(store, lent)) {
+                for statement in
+                    statements(&migration_sql(store, &sqlbuild_schema(MIGRATIONS), lent))
+                {
                     (transaction, _) = query(transaction, statement, Vec::new())
                         .await
                         .expect("lend what this build writes");

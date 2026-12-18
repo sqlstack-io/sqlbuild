@@ -17,8 +17,9 @@ use crate::sensors::tests::helpers::{add_old_form_sensor, finish_run, triggers_d
 use crate::sensors::tests::test_types::SensorUpgradeTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::_helpers::migration::MIGRATIONS;
-use crate::store_migrations::_helpers::migration_run::migrate_with;
+use crate::store_migrations::_helpers::migration::sqlbuild_schema;
 use crate::store_migrations::_helpers::old_form_sensors::drop_old_form_sensors;
+use dagnet_store::migrations::main::migrate::migrate;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -45,7 +46,7 @@ fn given_a_snapshot_with_an_old_form_sensor_when_the_store_upgrades_then_its_job
                 return;
             };
             let store = &fixture.store;
-            migrate_with(store, &MIGRATIONS[..3])
+            migrate(store, &sqlbuild_schema(&MIGRATIONS[..3]))
                 .await
                 .expect("a version 4 store");
             let roles = role_fixture(store).await;
@@ -72,11 +73,11 @@ fn given_a_snapshot_with_an_old_form_sensor_when_the_store_upgrades_then_its_job
                 .expect("publish before upgrade");
             add_old_form_sensor(store, &snapshot).await;
 
-            migrate_with(store, &MIGRATIONS[..4])
+            migrate(store, &sqlbuild_schema(&MIGRATIONS[..4]))
                 .await
                 .expect("upgrade to version 5");
             let migrated = triggers_document(store, snapshot.snapshot_id).await;
-            migrate_with(store, &MIGRATIONS[..4])
+            migrate(store, &sqlbuild_schema(&MIGRATIONS[..4]))
                 .await
                 .expect("open again");
             let again =

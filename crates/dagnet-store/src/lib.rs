@@ -6,3 +6,5 @@ pub mod causes;
 pub mod store;
 
 pub mod store_notes;
+
+pub mod migrations;
