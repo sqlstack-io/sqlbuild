@@ -35,6 +35,10 @@ pub(crate) fn run_control_invocation(namespace: &Namespace) -> Option<i32> {
             }
         });
     }
+    let migrate = text(namespace, "server_command").as_deref() == Some("migrate");
+    if command == SERVER_COMMAND && !migrate {
+        dagnet_process::allocator::main::limit_server_arenas::limit_server_arenas();
+    }
     let runtime = match scheduler_runtime() {
         Ok(runtime) => runtime,
         Err(error) => {
@@ -45,7 +49,7 @@ pub(crate) fn run_control_invocation(namespace: &Namespace) -> Option<i32> {
             return Some(1);
         }
     };
-    if text(namespace, "server_command").as_deref() == Some("migrate") {
+    if migrate {
         return Some(run_store_migration(namespace, &runtime));
     }
     let admin = command == ADMIN_COMMAND;

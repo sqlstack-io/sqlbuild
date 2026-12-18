@@ -8,17 +8,20 @@ use sqlbuild_load::loads::main::run_project_text::run_project_text;
 use sqlbuild_load::loads::models::LoadTarget;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
-use crate::compile_driver::_helpers::load_projects::{WAREHOUSE_SESSION, named_connection};
+use crate::compile_driver::_helpers::load_projects::{
+    WAREHOUSE_SESSION, load_connections, stage_connection,
+};
 use crate::compile_driver::_helpers::loaders::loader_declaration;
 use crate::compile_driver::constants::{LOADER_SCHEMA, LOADER_TARGET};
 use crate::compile_driver::main::project_load_warehouse::project_load_warehouse;
 use crate::compile_driver::models::ProjectConfiguration;
 
-/// `{loader: (project text, Python source JSON)}` for each `@loader`, into `target` (its name and default schema) through the warehouse session.
+/// `{loader: (project text, Python source JSON)}` for each `@loader`, into `target` (its name and default schema) through the warehouse session `connection_config` opens, or `loader_connection_config` when set.
 pub fn planned_loader_projects<'py>(
     discovered: &Bound<'py, PyAny>,
     project: &Bound<'py, PyAny>,
     (target, schema): (Option<&str>, Option<&str>),
+    (connection_config, loader_connection_config): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyDict>> {
     let py: Python<'py> = discovered.py();
     let projects: Bound<'py, PyDict> = PyDict::new(py);
@@ -39,6 +42,7 @@ pub fn planned_loader_projects<'py>(
     };
     let source_files: Bound<'py, PyAny> = native_field(discovered, "source_files")?;
     let warehouse = project_load_warehouse(&config)?.map_err(PyValueError::new_err)?;
+    let stage: Option<String> = stage_connection((connection_config, loader_connection_config))?;
     let sqlbuild_target: Option<&str> = target;
     let target = LoadTarget {
         name: target.unwrap_or(LOADER_TARGET).to_owned(),
@@ -47,10 +51,11 @@ pub fn planned_loader_projects<'py>(
     };
     for loader in loaders.try_iter()? {
         let (declaration, _) = loader_declaration(&loader?, &source_files)?;
-        let connections = named_connection(
+        let connections = load_connections(
             &config,
             effective_vars.cast()?,
-            (declaration.connection.as_deref(), sqlbuild_target),
+            (declaration.connection.as_deref(), stage.as_deref()),
+            sqlbuild_target,
         )?;
         let text: String =
             run_project_text(None, connections, &target).map_err(PyValueError::new_err)?;

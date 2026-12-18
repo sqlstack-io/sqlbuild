@@ -10,7 +10,7 @@ use chrono::{DateTime, Utc};
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use serde_json::{Value, json};
 use sqlbuild_orchestration::platform::constants::{
-    GROUP_PLAN_REQUEST, PLAN_MEMBER_DIFF_SEPARATOR, PLAN_MEMBERS_KEY,
+    GROUP_PLAN_REQUEST, PLAN_MEMBER_DIFF_SEPARATOR, PLAN_MEMBERS_KEY, PREVIEW_COPY_TIMEOUT,
 };
 use sqlbuild_orchestration::platform::models::{LocationWorkClient, PlanMember, WorkProgressPings};
 use sqlbuild_orchestration::runs::models::RunCommand;
@@ -23,7 +23,7 @@ use crate::argv::models::Stream;
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::_helpers::location::execution::{plan_failure, without_diffs};
 use crate::native_commands::_helpers::location::held_copy::{
-    HELD_COPY, held_copy, hold_copy, pin_held,
+    COPY_REFRESH, HELD_COPY, held_copy, hold_copy, pin_held,
 };
 use crate::native_commands::_helpers::location::plan_document::bounded_plan;
 use crate::native_commands::_helpers::location::plan_request::{
@@ -73,11 +73,19 @@ pub(crate) async fn plan_group(
     let consumption: bool = inputs
         .iter()
         .any(|input| input.as_ref().is_ok_and(|input| input.consumption));
-    let held: PinnedCopy =
-        match read_copy(options, (client, session_id, generation), consumption).await? {
-            Ok(held) => held,
-            Err(message) => return Ok(Some((group_plan(members, plans, &message), None))),
-        };
+    tokio::pin!(stopped);
+    let held: PinnedCopy = match read_copy(
+        options,
+        ((client, session_id, generation), pings),
+        consumption,
+        stopped.as_mut(),
+    )
+    .await?
+    {
+        Some(Ok(held)) => held,
+        Some(Err(message)) => return Ok(Some((group_plan(members, plans, &message), None))),
+        None => return Ok(None),
+    };
     let (reused, requests): MemberRequests =
         member_requests((members, &inputs), (generation, &held, fresh));
     for (index, plan) in reused {
@@ -373,8 +381,34 @@ pub(crate) fn member_input(
     })
 }
 
-/// The synced warehouse copy held for this generation, read again unless unchanged, pinned for the plan that reads it, or why it is unavailable. A copy the server says is unchanged but that another plan replaced meanwhile is read again in full.
+/// Wait for the previous slot to publish its copy, then validate it under this plan's lease. Shutdown and lease expiry interrupt both the wait and the transfer.
 pub(crate) async fn read_copy(
+    options: &LocationServe,
+    (source, pings): ((&LocationWorkClient, Uuid, i64), Option<&WorkProgressPings>),
+    consumption: bool,
+    stopped: impl Future<Output = Result<(), ControlError>>,
+) -> Result<Option<Result<PinnedCopy, String>>, ControlError> {
+    let refresh = async {
+        let Ok(_refresh) = tokio::time::timeout(PREVIEW_COPY_TIMEOUT, COPY_REFRESH.lock()).await
+        else {
+            return Ok(Some(Err(
+                "timed out waiting for the synced warehouse copy to refresh".into(),
+            )));
+        };
+        if pings.is_some_and(WorkProgressPings::fenced) {
+            return Ok(None);
+        }
+        refresh_copy(options, source, consumption).await.map(Some)
+    };
+    tokio::select! {
+        biased;
+        result = stopped => result.map(|()| None),
+        copy = refresh => copy,
+    }
+}
+
+/// Pin the copy the server validated, requesting a full copy if the held version is no longer available.
+async fn refresh_copy(
     options: &LocationServe,
     (client, session_id, generation): (&LocationWorkClient, Uuid, i64),
     consumption: bool,

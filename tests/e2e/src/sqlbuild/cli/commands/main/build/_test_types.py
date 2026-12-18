@@ -444,6 +444,16 @@ class TextCursorWindowTestCase:
 
 
 @dataclass(frozen=True)
+class OrderThroughUnselectedE2ETestCase:
+    """A selected model reading a selected ancestor through a model the build leaves out."""
+
+    description: str
+    middle_materialized: str
+    # Whether the reader ends with its ancestor's new value, or the left-out table's stored one.
+    expected_same_value: bool
+
+
+@dataclass(frozen=True)
 class AppendCursorBuildE2ETestCase:
     """Test case for append cursor lower-bound behavior across reruns."""
 
