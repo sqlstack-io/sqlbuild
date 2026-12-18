@@ -2,7 +2,7 @@
 
 use crate::plan::models::{Cycle, Graph};
 
-/// Waves of the `selected` nodes, each ascending after the selected nodes it reads; unselected nodes neither run nor hold others back, and a cycle errs with the nodes left over.
+/// Waves of the `selected` nodes, each ascending after the selected nodes it reads directly; as in SQLBuild's build scheduler, an unselected node between two selected ones does not order them, and a cycle errs with the nodes left over.
 pub fn finalize_waves(graph: &Graph, selected: &[bool]) -> Result<Vec<Vec<usize>>, Cycle> {
     let chosen = |node: usize| selected.get(node).copied().unwrap_or(false);
     let mut pending: Vec<usize> = graph

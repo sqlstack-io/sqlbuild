@@ -51,7 +51,7 @@ fn given_selected_nodes_when_finalizing_waves_then_returns_sorted_dependency_wav
             expected_waves: Ok(vec![vec![1], vec![2], vec![0], vec![3]]),
         },
         WavesTestCase {
-            description: "unselected nodes neither run nor hold back selected ones",
+            description: "as SQLBuild's build scheduler does, C reading A through unselected B does not wait for A",
             upstream: &[&[], &[0], &[1]],
             selected: &[true, false, true],
             expected_waves: Ok(vec![vec![0, 2]]),
