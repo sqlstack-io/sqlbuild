@@ -1,28 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { RealServer } from './server';
-
-// Sequence increments survive rollback. Only the first transaction pauses, so recovery must
-// finish the original operation without the test changing the database behind the server.
-function interrupt(server: RealServer, event: string) {
-	server.query(`CREATE SEQUENCE interruption;
-		CREATE FUNCTION pause_once() RETURNS trigger LANGUAGE plpgsql AS $$
-		BEGIN
-			IF nextval('interruption') = 1 THEN PERFORM pg_sleep(5); END IF;
-			RETURN NEW;
-		END $$;
-		CREATE TRIGGER interrupt BEFORE ${event} EXECUTE FUNCTION pause_once()`);
-}
-
-async function paused(server: RealServer): Promise<number> {
-	let pid = 0;
-	await server.until('the transaction to reach its trigger', async () => {
-		pid = Number(server.query(`SELECT pid FROM pg_stat_activity WHERE datname = current_database()
-			AND wait_event = 'PgSleep' AND (SELECT is_called FROM interruption)`).trim());
-		return pid > 0;
-	}, 60_000);
-	return pid;
-}
+import { interrupt, paused, RealServer } from './server';
 
 for (const failure of ['server crash', 'lost connection']) {
 	test(`a ${failure} during publication leaves one complete new version`, async () => {

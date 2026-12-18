@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { PostgresCluster } from './cluster';
-import { RealServer } from './server';
+import { interrupt, paused, RealServer } from './server';
 
 // Acknowledging entry from Python distinguishes a kill inside the loader from a lost launch.
 const paymentGate = `    import os, time
@@ -123,6 +123,45 @@ test('a Python loader killed inside a member retry fails the group and leaves th
 		checkOrders(server);
 		checkPayments(server);
 		expect(server.lease()).toEqual(lease);
+	} finally {
+		await server.down();
+	}
+});
+
+test('a lost connection while recording a retry rolls back both attempts and the same request can finish once', async () => {
+	test.setTimeout(300_000);
+	const server = new RealServer({ env: { SQLBUILD_WRITER_CUTOFF: '1' } });
+	try {
+		stageExistingRows(server);
+		const group = await failedLoad(server);
+		await server.until('the dependent to be blocked', async () =>
+			(await server.members(group)).some(m => m.job_key === 'stage_job' && m.status === 'blocked'));
+		const retry = randomUUID();
+		const audits = () => server.query(`SELECT scope_json->>'run_id' FROM sqb_security_audit WHERE action = 'run.member_retry_requested'`).trim();
+		// The audit follows both the requested load and its resumed dependent in the same transaction.
+		interrupt(server, `INSERT ON sqb_security_audit FOR EACH ROW WHEN (NEW.action = 'run.member_retry_requested')`);
+		const pending = retryLoad(server, group, retry);
+		const pid = await paused(server);
+		expect(server.query(`SELECT pg_terminate_backend(${pid})`).trim()).toBe('t');
+		expect((await pending).status).toBe(503);
+		expect(audits()).toBe('');
+		const before = await server.members(group);
+		expect(before.filter(m => m.job_key === 'load_job')).toMatchObject([{ status: 'failed' }]);
+		expect(before.filter(m => m.job_key === 'stage_job')).toMatchObject([{ status: 'blocked' }]);
+
+		expect((await retryLoad(server, group, retry)).status).toBe(200);
+		server.release();
+		writeFileSync(`${server.gate}.payments`, 'released');
+		await finished(server, group, 'success');
+		expect(audits()).toBe(retry);
+		expect(await server.nodes(retry)).toMatchObject([{ node_key: 'source:raw_payments', status: 'success' }]);
+		const after = await server.members(group);
+		expect(after.filter(m => m.job_key === 'load_job')).toMatchObject([{ status: 'failed' }, { run_id: retry, status: 'success' }]);
+		expect(after.filter(m => m.job_key === 'stage_job').map(m => m.status)).toEqual(['blocked', 'success']);
+		expect(readFileSync(`${server.gate}.entered`, 'utf8')).toBe('retry\n');
+		checkOrders(server);
+		checkPayments(server);
+		expect(server.lease()).not.toBeNull();
 	} finally {
 		await server.down();
 	}

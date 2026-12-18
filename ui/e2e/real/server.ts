@@ -824,3 +824,25 @@ export async function confirmRerun(page: Page, row: RegExp | null): Promise<stri
 	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
 	return page.url().match(/\/runs\/([0-9a-f-]{36})$/)![1];
 }
+
+// Sequence increments survive rollback. Only the first transaction pauses, so recovery must
+// finish the original operation without the test changing the database behind the server.
+export function interrupt(server: RealServer, event: string) {
+	server.query(`CREATE SEQUENCE interruption;
+		CREATE FUNCTION pause_once() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF nextval('interruption') = 1 THEN PERFORM pg_sleep(5); END IF;
+			RETURN NEW;
+		END $$;
+		CREATE TRIGGER interrupt BEFORE ${event} EXECUTE FUNCTION pause_once()`);
+}
+
+export async function paused(server: RealServer): Promise<number> {
+	let pid = 0;
+	await server.until('the transaction to reach its trigger', async () => {
+		pid = Number(server.query(`SELECT pid FROM pg_stat_activity WHERE datname = current_database()
+			AND wait_event = 'PgSleep' AND (SELECT is_called FROM interruption)`).trim());
+		return pid > 0;
+	}, 60_000);
+	return pid;
+}
