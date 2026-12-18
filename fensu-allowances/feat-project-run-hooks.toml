@@ -1,4 +1,4 @@
 [[allowance]]
 cap = "crates/sqlbuild-python/Cargo.toml"
-lines = 69
+lines = 77
 reason = "Run project hooks around ingress, build execution and Python checks with the effective target and variables. Preserve completed node results if a post-run hook fails."

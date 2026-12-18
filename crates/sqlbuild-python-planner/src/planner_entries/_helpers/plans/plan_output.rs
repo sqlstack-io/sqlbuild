@@ -8,6 +8,7 @@ use crate::planner_entries::_helpers::entries::values::{
 use crate::planner_entries::_helpers::plans::audit_gates::audit_gates;
 use crate::planner_entries::_helpers::plans::connection_functions::connection_function_entries;
 use crate::planner_entries::_helpers::plans::load_entries::{PlannedLoads, planned_loads};
+use crate::planner_entries::_helpers::plans::run_status::with_run_status;
 use crate::planner_entries::models::PlanOutputInputs;
 use crate::planner_resolution::main::references::resolve_function_sql::resolve_function_sql;
 use crate::planner_resolution::models::Resolution;
@@ -19,22 +20,15 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyTupleMethods;
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyList, PyTuple};
-use sqlbuild_core::models::SqlValue;
-use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::write_console::write_console;
 use sqlbuild_python_base::native_host::models::Dialect;
-use sqlbuild_python_base::native_host::types::Syntax;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
-use sqlbuild_python_base::records::main::fields::replaced_keywords::replaced_keywords;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
-use sqlbuild_python_front::authored_values::main::sql_value::sql_value;
-use sqlbuild_python_front::authored_values::models::SqlValueClasses;
-use sqlbuild_python_front::sqltext::main::render_run_status::render_run_status;
 use sqlbuild_python_project::compiled_project::models::NativeCompiledProject;
 use sqlbuild_python_project::compiled_views::main::project::sql_tests::sql_tests;
 use sqlbuild_python_project::compiled_views::models::NativeProjectView;
@@ -70,35 +64,6 @@ const MATERIALIZATION_CONSUMER: &str = "custom materialization";
 
 fn tuple_of<'py>(py: Python<'py>, items: Vec<Bound<'py, PyAny>>) -> PyResult<Bound<'py, PyAny>> {
     Ok(PyTuple::new(py, items)?.into_any())
-}
-
-/// `hooks` with `__run_failed()` in each SQL hook bound to `failed`, so the executor only picks a variant.
-fn with_run_status<'py>(
-    hooks: &Bound<'py, PyAny>,
-    (dialect, syntax): (&Bound<'py, Dialect>, &Bound<'py, PyAny>),
-    failed: bool,
-) -> PyResult<Bound<'py, PyAny>> {
-    let py = hooks.py();
-    let value = sql_value(&SqlValue::Boolean(failed), &SqlValueClasses::load(py)?)?;
-    let literal: String =
-        call_with(&dialect.syntax("render_typed_scalar")?, &[("value", value)])?.extract()?;
-    let sql = record_class(py, RecordId::SqlHookEntry)?;
-    let mut entries: Vec<Bound<'py, PyAny>> = Vec::new();
-    for entry in hooks.try_iter()? {
-        let entry = entry?;
-        if !entry.is_instance(&sql)? {
-            entries.push(entry);
-            continue;
-        }
-        let statement: String = native_field(&entry, "statement")?.extract()?;
-        let changes = PyDict::new(py);
-        changes.set_item(
-            "statement",
-            render_run_status(&statement, syntax, &literal)?,
-        )?;
-        entries.push(replaced_keywords(&entry, &changes)?);
-    }
-    tuple_of(py, entries)
 }
 
 /// `mapping.get(key)` for an optional mapping.

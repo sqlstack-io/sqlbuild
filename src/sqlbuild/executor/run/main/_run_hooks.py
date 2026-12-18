@@ -37,6 +37,8 @@ def execute_run_hooks(
     phase: str,
     failed: bool,
 ) -> None:
+    """Run one phase's hooks; post_run ignores execution deadlines, so it runs after a timeout."""
+
     hooks: tuple[SqlHookEntry | PythonHookEntry, ...] = (
         plan.failed_run_hooks if failed else plan.run_hooks
     )[phase]
@@ -56,15 +58,15 @@ def execute_run_hooks(
         enforce_explicit_references=plan.enforce_explicit_references,
         warnings=warnings,
     )
-    # post_run still runs after `max_duration` stopped the build, like rollback and cleanup.
-    with execution_deadlines_suspended() if phase == "post_run" else nullcontext():
+    hook_phase: HookPhase = HookPhase(phase)
+    with execution_deadlines_suspended() if hook_phase is HookPhase.POST_RUN else nullcontext():
         connection: Any = adapter.connect(connection_config)
         try:
             _ = execute_hooks(
                 connection=connection,
                 adapter=adapter,
                 hooks=hooks,
-                phase=HookPhase(phase),
+                phase=hook_phase,
                 hook_functions=plan.hook_functions,
                 hook_run=context,
             )

@@ -6,4 +6,5 @@ pub(crate) mod display_plan;
 pub(crate) mod execution_plan;
 pub(crate) mod load_entries;
 pub(crate) mod plan_output;
+pub(crate) mod run_status;
 pub(crate) mod test_planning;

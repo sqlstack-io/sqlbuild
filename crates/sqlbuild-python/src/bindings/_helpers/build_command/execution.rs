@@ -989,7 +989,6 @@ pub(crate) fn execute_direct_build<'py>(
         let (preparation, mut outcome, checks) = match (execution, &post) {
             (Ok(ran), _) => ran,
             (Err(error), Err(post)) => {
-                // The build's error is the one returned; post_run's is only shown.
                 let _ = write_console(py, "stderr", &format!("{}\n", post.value(py)));
                 return Err(error);
             }
