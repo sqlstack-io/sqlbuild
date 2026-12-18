@@ -1,19 +1,21 @@
 //! A person's retry of a member job inside its group run, which is still going, published with its audit atomically. Retrying a member that is running stops it first.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use serde_json::json;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_person::authorize_person;
+use crate::authorization::main::decisions::decide_person_scopes::decide_person_scopes;
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
 use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::groups::lifecycle::{group_change, latest_member_nodes};
-use crate::runs::_helpers::groups::selection::{member_dependencies, upstream_outcomes};
-use crate::runs::_helpers::lifecycle::events::append_run_event;
+use crate::runs::_helpers::groups::selection::{group_upstream_outcomes, member_dependencies};
+use crate::runs::_helpers::lifecycle::events::{append_run_event, append_run_events};
+use crate::runs::_helpers::lifecycle::queued::queue_members;
 use crate::runs::_helpers::lifecycle::retries::member_unfinished;
-use crate::runs::_helpers::requests::permissions::authorize_execution;
+use crate::runs::_helpers::requests::permissions::{authorize_execution, execution_scopes};
 use crate::runs::_helpers::requests::publication::{record_authored, request_retry};
 use crate::runs::_helpers::requests::rerun::rerun_scope;
 use crate::runs::_helpers::requests::run_id::refuse_derived_run_id;
@@ -204,7 +206,33 @@ async fn resumed_attempts(
     (group, retry): (&JobGroupContext, &RunRequest),
 ) -> Result<(ControlTransaction, Vec<(RunRequest, String)>), ControlError> {
     let group_id = group.parent.request_json.run_id;
-    let (mut transaction, latest_nodes) = latest_member_nodes(transaction, group_id).await?;
+    let (transaction, latest_nodes) = latest_member_nodes(transaction, group_id).await?;
+    let running: Vec<_> = group
+        .children
+        .iter()
+        .filter(|member| {
+            !member.state.status.is_terminal()
+                && member.state.worker_instance.is_some()
+                && member.request_json.job_key != retry.job_key
+        })
+        .map(|member| &member.request_json)
+        .collect();
+    let (transaction, outcomes) = group_upstream_outcomes(transaction, group, &running).await?;
+    let (mut transaction, rows) = query(
+        transaction,
+        "SELECT run_id, request_json FROM sqb_runs WHERE parent_run_id=$1",
+        vec![Parameter::Id(group_id)],
+    )
+    .await?;
+    let firsts: BTreeMap<_, _> = rows
+        .into_iter()
+        .map(|mut row| {
+            (
+                row["run_id"].as_str().unwrap_or_default().to_owned(),
+                row.remove("request_json").unwrap_or_default(),
+            )
+        })
+        .collect();
     let mut rebuilt: BTreeSet<String> = retry.selection.clone();
     let mut again: BTreeSet<&str> = retry.job_key.as_deref().into_iter().collect();
     let mut resumed: Vec<(usize, RunRequest, String)> = Vec::new();
@@ -239,10 +267,10 @@ async fn resumed_attempts(
                     .map(|((_, key), _)| key.clone())
                     .collect()
             } else if member.state.worker_instance.is_some() {
-                let upstream;
-                (transaction, upstream) = upstream_outcomes(transaction, latest).await?;
-                let held = upstream
-                    .iter()
+                let held = outcomes
+                    .get(&latest.run_id)
+                    .into_iter()
+                    .flatten()
                     .filter_map(|seed| seed.root.as_ref())
                     .any(|root| rebuilt.contains(&root.node_key));
                 if held {
@@ -264,18 +292,44 @@ async fn resumed_attempts(
                 }
             }
             let next;
-            (transaction, next) = resume_request(transaction, (latest, retry), selection).await?;
-            let authorized;
-            (transaction, authorized) = authorize_execution(
-                transaction,
-                (context, credentials),
-                (&next, Action::RunRerun),
-            )
-            .await?;
+            let original = firsts.get(&first.to_string()).ok_or_else(|| {
+                ControlError::Invalid(format!("{job} has no first attempt in this job group run"))
+            })?;
+            let original: RunRequest = serde_json::from_value(original.clone())
+                .map_err(|error| ControlError::Invalid(error.to_string()))?;
+            (transaction, next) =
+                resume_request(transaction, (latest, retry, original), selection).await?;
             rebuilt.extend(next.selection.iter().cloned());
             again.insert(job);
-            resumed.push((order, next, authorized.actor));
+            resumed.push((order, next, context.actor.clone()));
             grew = true;
+        }
+    }
+    if !resumed.is_empty() {
+        let scopes: Vec<_> = resumed
+            .iter()
+            .flat_map(|(_, next, _)| {
+                execution_scopes(next, std::slice::from_ref(next), Action::RunRerun)
+            })
+            .map(|(scope, _)| scope)
+            .collect();
+        let decisions;
+        (transaction, decisions) =
+            decide_person_scopes(transaction, credentials, (&retry.target, &scopes)).await?;
+        if scopes
+            .iter()
+            .any(|scope| scope.target.as_ref() != Some(&retry.target))
+            || decisions.is_none_or(|results| results.iter().any(Option::is_some))
+        {
+            for (_, next, _) in &resumed {
+                transaction = authorize_execution(
+                    transaction,
+                    (context, credentials),
+                    (next, Action::RunRerun),
+                )
+                .await?
+                .0;
+            }
         }
     }
     resumed.sort_by_key(|(order, _, _)| *order);
@@ -291,12 +345,10 @@ async fn resumed_attempts(
 /// The member's next attempt after `latest`, building `selection` once `retry` has run, with what its first attempt in the group run writes of it, found on the version `latest` runs.
 async fn resume_request(
     transaction: ControlTransaction,
-    (latest, retry): (&RunRequest, &RunRequest),
+    (latest, retry, first): (&RunRequest, &RunRequest, RunRequest),
     selection: BTreeSet<String>,
 ) -> Result<(ControlTransaction, RunRequest), ControlError> {
     let job = latest.job_key.clone().unwrap_or_default();
-    let group_id = latest.parent_run_id.unwrap_or_default();
-    let (transaction, first) = first_attempt(transaction, (group_id, &job)).await?;
     let on_latest = RunRequest {
         snapshot_id: latest.snapshot_id,
         ..first
@@ -327,6 +379,8 @@ async fn queue_resumed(
     (group, retry): (&JobGroupContext, &RunRequest),
     resumed: &[(RunRequest, String)],
 ) -> Result<ControlTransaction, ControlError> {
+    let mut requests: Vec<&RunRequest> = Vec::new();
+    let mut events: Vec<((Uuid, Uuid), &str, Value)> = Vec::new();
     for (next, actor) in resumed {
         let running = group.children.iter().any(|child| {
             Some(child.request_json.run_id) == next.rerun_of_run_id
@@ -334,38 +388,38 @@ async fn queue_resumed(
         });
         if running {
             let member = next.rerun_of_run_id.unwrap_or_default();
-            (transaction, _) = append_run_event(
-                transaction,
+            events.push((
                 (
                     member,
                     Uuid::new_v5(&next.run_id, MEMBER_RESUME_HELD_EVENT.as_bytes()),
                 ),
                 MEMBER_RESUME_HELD_EVENT,
                 json!({"resume": next, "actor": actor, "resumes_after": retry.job_key, "causes": retry.selection}),
-            )
-            .await?;
+            ));
             continue;
         }
-        transaction = queue_run(transaction, next).await?;
-        transaction = resume_event(
-            transaction,
+        requests.push(next);
+        events.push(resume_event(
             (next, &next.selection),
             (next.run_id, actor, retry.job_key.as_deref()),
-        )
-        .await?;
+        ));
+    }
+    if !requests.is_empty() {
+        transaction = queue_members(transaction, requests).await?;
+    }
+    if !events.is_empty() {
+        (transaction, _) = append_run_events(transaction, events).await?;
     }
     Ok(transaction)
 }
 
 /// The group run event for resumed attempt `next`, naming the `nodes` that `actor` asked for after the retry of `resumes_after`; one per retry it follows, seeded by that retry's resume ID.
-async fn resume_event(
-    transaction: ControlTransaction,
+fn resume_event(
     (next, nodes): (&RunRequest, &BTreeSet<String>),
     (seed, actor, resumes_after): (Uuid, &str, Option<&str>),
-) -> Result<ControlTransaction, ControlError> {
+) -> ((Uuid, Uuid), &'static str, Value) {
     let job = next.job_key.clone().unwrap_or_default();
-    let (transaction, _) = append_run_event(
-        transaction,
+    (
         (
             next.parent_run_id.unwrap_or_default(),
             Uuid::new_v5(&seed, MEMBER_RETRYING_EVENT.as_bytes()),
@@ -385,8 +439,6 @@ async fn resume_event(
             }
         }),
     )
-    .await?;
-    Ok(transaction)
 }
 
 /// When a member running at a person's retry of another ends, queue one next attempt of the nodes it did skip because of the nodes of each retry held on it, each part authorized at its retry; none if it already has a next attempt, if it has unfinished nodes of its own, was cancelled, or its group run is ending.
@@ -500,12 +552,11 @@ pub(crate) async fn resume_held(
         rerun_scope(transaction, &on_next, &next.selection).await?;
     transaction = queue_run(transaction, &next).await?;
     for (part, actor, resumes_after) in &parts {
-        transaction = resume_event(
-            transaction,
+        let (ids, kind, payload) = resume_event(
             (&next, &part.selection),
             (part.run_id, actor, resumes_after.as_deref()),
-        )
-        .await?;
+        );
+        (transaction, _) = append_run_event(transaction, ids, kind, payload).await?;
     }
     Ok(transaction)
 }

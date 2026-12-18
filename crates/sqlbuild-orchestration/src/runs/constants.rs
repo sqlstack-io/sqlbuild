@@ -210,3 +210,6 @@ pub const WINDOW_CURSOR_SETTINGS: [&str; 6] = [
     "start_cursor_int",
     "end_cursor_int",
 ];
+
+/// The kinds of event queuing a run appends, in order; the last one's storage cursor is the run's.
+pub(crate) const QUEUED_EVENT_KINDS: [&str; 2] = ["run_requested", "run_queued"];
