@@ -7,8 +7,8 @@ use crate::yaml_files::models::YamlFileOutcome;
 use dagnet_discovery::tree::main::read_authored_text::read_authored_text;
 use dagnet_discovery::tree::models::ProjectTree;
 use dagnet_discovery::tree::models::{ProjectRoot, StageFailure};
+use dagnet_discovery::yaml::main::safe_load::safe_load;
 use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
-use sqlbuild_config::yaml::main::safe_load::safe_load;
 
 /// Each file's outcome, in the order of `relative_paths`; failures are raised as `kind`.
 pub fn load_yaml_files(

@@ -1,8 +1,8 @@
-use crate::models::ConfigValue;
 use crate::recall::main::recall_section::recall_section;
 use crate::recall::models::RecallSection;
 use crate::recall::tests::helpers::{table, text};
 use crate::recall::tests::test_types::{InvalidSectionTestCase, ValidSectionTestCase};
+use dagnet_discovery::models::ConfigValue;
 
 #[test]
 fn given_valid_sections_when_validated_then_settings_are_typed() {

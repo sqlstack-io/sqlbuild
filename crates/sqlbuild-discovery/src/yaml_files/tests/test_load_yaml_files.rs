@@ -1,8 +1,8 @@
 use crate::yaml_files::models::YamlFileOutcome;
 use crate::yaml_files::tests::helpers::{file_outcome, owned_failure, text_failure};
 use crate::yaml_files::tests::test_types::{YamlFileTestCase, YamlTextTestCase};
+use dagnet_discovery::models::ConfigValue;
 use dagnet_discovery::tree::models::ReadFailure;
-use sqlbuild_config::models::ConfigValue;
 use std::mem::discriminant;
 
 #[test]

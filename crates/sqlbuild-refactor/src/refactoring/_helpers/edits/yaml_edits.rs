@@ -1,8 +1,8 @@
 //! Model and column references in YAML declarations, as `yaml_edits.py` finds them.
 
-use sqlbuild_config::errors::ConfigErrorKind;
-use sqlbuild_config::models::{ComposedYaml, ComposedYamlContent, ComposedYamlNode};
-use sqlbuild_config::yaml::main::compose_marks::compose_marks;
+use dagnet_discovery::errors::ConfigErrorKind;
+use dagnet_discovery::models::{ComposedYaml, ComposedYamlContent, ComposedYamlNode};
+use dagnet_discovery::yaml::main::compose_marks::compose_marks;
 
 use crate::refactoring::_helpers::edits::text_edits::{path_edits, text_edit};
 use crate::refactoring::_helpers::scanning::chars::{chars, find};

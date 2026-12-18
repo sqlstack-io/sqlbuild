@@ -1,10 +1,10 @@
 //! Loaded configuration values as the Python objects `tomllib` builds.
 
 use crate::records::main::fields::field::field as native_field;
+use dagnet_discovery::models::{ConfigDate, ConfigDateTime, ConfigTime, ConfigValue};
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::{Bound, IntoPyObject, Py, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::types::{IntoPyDict, PyDict, PyDictMethods, PyList, PyListMethods};
-use sqlbuild_config::models::{ConfigDate, ConfigDateTime, ConfigTime, ConfigValue};
 
 type PyObject = Py<PyAny>;
 
