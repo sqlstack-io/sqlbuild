@@ -1,4 +1,4 @@
 [[allowance]]
 cap = "crates/sqlbuild-python/Cargo.toml"
-lines = 423
+lines = 413
 reason = "sqb preview: one model's query run read-only with its row limit in the query, unbuilt upstreams read from a deferred target only when the own target hasn't built them, and its JSON and error output."
