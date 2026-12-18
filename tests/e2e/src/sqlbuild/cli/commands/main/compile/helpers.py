@@ -5487,28 +5487,33 @@ def output_or_stacks(*, process: subprocess.Popen[str], timeout: float) -> str:
         return process.communicate(timeout=timeout)[0]
     except subprocess.TimeoutExpired:
         pass
-    threads: list[str] = []
-    for task in sorted(Path(f"/proc/{process.pid}/task").glob("*")):
-        state: str = (task / "stat").read_text().rsplit(") ", 1)[-1].split()[0]
-        name: str = (task / "comm").read_text().strip()
-        threads.append(f"{task.name} {name} {state} {(task / 'wchan').read_text()}")
     try:
-        native: str = subprocess.run(
+        threads: str = "\n".join(
+            f"{task.name} {(task / 'comm').read_text().strip()} "
+            f"{(task / 'stat').read_text().rsplit(') ', 1)[-1].split()[0]} "
+            f"{(task / 'wchan').read_text()}"
+            for task in sorted(Path(f"/proc/{process.pid}/task").glob("*"))
+        )
+    except OSError as error:
+        threads = f"unreadable: {error}"
+    try:
+        gdb: subprocess.CompletedProcess[str] = subprocess.run(
             ["gdb", "-p", str(process.pid), "-batch", "-ex", "thread apply all bt 40"],
             capture_output=True,
             text=True,
             timeout=60,
             check=False,
-        ).stdout
-    except FileNotFoundError:
-        native = "gdb is not installed"
+        )
+        native: str = gdb.stdout + gdb.stderr
+    except (OSError, subprocess.TimeoutExpired) as error:
+        native = f"gdb did not run: {error}"
     process.send_signal(signal.SIGUSR1)
     time.sleep(2.0)
     process.kill()
     output: str = process.communicate()[0]
     pytest.fail(
         f"sqb did not exit within {timeout} s\n--- output and Python stacks\n{output}\n"
-        "--- threads\n" + "\n".join(threads) + f"\n--- native stacks\n{native}"
+        f"--- threads\n{threads}\n--- native stacks\n{native}"
     )
 
 

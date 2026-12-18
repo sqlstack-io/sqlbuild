@@ -131,8 +131,9 @@ pub(crate) fn guard_stuck(
     Ok((stop, thread))
 }
 
-/// Say the process is stuck, list its threads and their Python stacks, then exit with 130.
+/// Say the process is stuck, list its threads and their Python stacks, then exit with 130; it is killed `STUCK_EXIT_WAIT` from now if a write or C exit handler blocks on what a stuck thread holds.
 fn end_stuck(watch: &InterruptWatch) -> ! {
+    kill_later();
     let mut stderr: std::io::Stderr = std::io::stderr();
     drop(writeln!(
         stderr,
@@ -144,7 +145,7 @@ fn end_stuck(watch: &InterruptWatch) -> ! {
         write_python_stacks();
     }
     announce(watch);
-    exit_now()
+    std::process::exit(i32::try_from(INTERRUPTED_CODE).unwrap_or(1))
 }
 
 /// Each thread of the process with its state and what the kernel says it waits in.
@@ -187,12 +188,14 @@ fn write_python_stacks() {
 #[cfg(not(unix))]
 fn write_python_stacks() {}
 
-/// Exit with 130; a C exit handler stuck on a lock a stuck thread holds can't keep the process alive, as it is killed after `STUCK_EXIT_WAIT`.
-fn exit_now() -> ! {
-    #[cfg(unix)]
+/// Kill the process after `STUCK_EXIT_WAIT`, whatever its other threads hold.
+#[cfg(unix)]
+fn kill_later() {
     drop(std::thread::Builder::new().spawn(|| {
         std::thread::sleep(STUCK_EXIT_WAIT);
         let _ = nix::sys::signal::kill(nix::unistd::Pid::this(), nix::sys::signal::Signal::SIGKILL);
     }));
-    std::process::exit(i32::try_from(INTERRUPTED_CODE).unwrap_or(1))
 }
+
+#[cfg(not(unix))]
+fn kill_later() {}

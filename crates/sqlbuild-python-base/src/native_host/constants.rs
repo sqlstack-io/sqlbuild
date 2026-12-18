@@ -54,8 +54,8 @@ pub(crate) const POLL: Duration = Duration::from_millis(50);
 pub(crate) const STUCK_AFTER: Duration = Duration::from_secs(20);
 /// How often the stuck-process guard checks the watcher's progress.
 pub(crate) const STUCK_POLL: Duration = Duration::from_secs(1);
-/// How long a stuck process's exit may take, running C exit handlers, before it is killed.
-pub(crate) const STUCK_EXIT_WAIT: Duration = Duration::from_secs(2);
+/// How long a stuck process may take to list its threads and exit, running C exit handlers, before it is killed.
+pub(crate) const STUCK_EXIT_WAIT: Duration = Duration::from_secs(5);
 /// The line a stuck process ends with before its threads, after `STUCK_AFTER` seconds.
 pub(crate) const STUCK_LINE: &str = "error: sqb did not stop after Ctrl+C; ending it. Its threads and Python stacks follow; please report them.";
 /// How long a forced exit waits for statements to cancel, and for output to flush.
