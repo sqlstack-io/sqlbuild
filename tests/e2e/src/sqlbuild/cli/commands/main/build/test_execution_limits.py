@@ -37,6 +37,20 @@ def export_orders(ctx):
 """
 
 
+_SLOW_POST_RUN_HOOK: str = """\
+import time
+
+from sqlbuild.hooks import hook
+
+
+@hook
+def slow_record(ctx):
+    \"\"\"Record the outcome after outlasting the build limit.\"\"\"
+    time.sleep(8)
+    ctx.execute_sql(f"INSERT INTO hook_log VALUES ({ctx.run_failed})")
+"""
+
+
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -214,20 +228,6 @@ post_run = [
         db_path=project_dir / "warehouse.duckdb", sql="SELECT failed FROM hook_log"
     ) == [(True,)], output
     assert "post_run failed:" in output, output
-
-
-_SLOW_POST_RUN_HOOK: str = """\
-import time
-
-from sqlbuild.hooks import hook
-
-
-@hook
-def slow_record(ctx):
-    \"\"\"Record the outcome after outlasting the build limit.\"\"\"
-    time.sleep(8)
-    ctx.execute_sql(f"INSERT INTO hook_log VALUES ({ctx.run_failed})")
-"""
 
 
 @pytest.mark.parametrize(
