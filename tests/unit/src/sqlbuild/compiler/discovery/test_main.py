@@ -1069,10 +1069,10 @@ def test_given_a_load_sqlload_refuses_when_discovering_then_its_file_and_line_ar
                     '[connections.erp]\nkind = "postgres"\nhost = "db"\nuser = "reader"\n'
                     'dbname = "erp"\n'
                 ),
-                "sqlbuild_local.toml": '[connections.erp]\nport = "${env:ERP_PORT}"\n',
+                "sqlbuild_local.toml": '[connections.erp]\nkeepalives_count = "${env:ERP_KEEPALIVES}"\n',
             },
             expected_error_fragment=(
-                'invalid type: string "${env:ERP_PORT}", expected u16\nin `connections.erp`'
+                'invalid type: string "${env:ERP_KEEPALIVES}", expected u32\nin `connections.erp`'
             ),
             expected_file="sqlbuild_project.toml",
         ),
@@ -1084,10 +1084,10 @@ def test_given_a_load_sqlload_refuses_when_discovering_then_its_file_and_line_ar
                     '[connections.erp]\nkind = "postgres"\nhost = "db"\nuser = "reader"\n'
                     'dbname = "erp"\n\n[targets.dev]\nschema = "dev"\n'
                 ),
-                "sqlbuild_local.toml": '[targets.dev.connections.erp]\nport = "${env:ERP_PORT}"\n',
+                "sqlbuild_local.toml": '[targets.dev.connections.erp]\nkeepalives_count = "${env:ERP_KEEPALIVES}"\n',
             },
             expected_error_fragment=(
-                '(target dev) invalid type: string "${env:ERP_PORT}", expected u16'
+                '(target dev) invalid type: string "${env:ERP_KEEPALIVES}", expected u32'
             ),
             expected_file="sqlbuild_local.toml",
         ),
