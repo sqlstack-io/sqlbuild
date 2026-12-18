@@ -15,8 +15,7 @@ use crate::runs::_helpers::lifecycle::unreadable::{
     decode_failure, fail_unreadable_record, logged_unreadable_records, unreadable_run_id,
 };
 use crate::runs::constants::{
-    NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT, NODES_PER_STATEMENT, NOT_WAITED_FOR_KEY,
-    RUN_CLAIMED_EVENT,
+    NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT, NOT_WAITED_FOR_KEY, RUN_CLAIMED_EVENT,
 };
 use crate::runs::models::{
     LimitWaiter, NodeWait, QueueCandidate, RunClaim, RunDispatch, RunOrigin, RunRequest,
@@ -364,55 +363,49 @@ async fn reserve_nodes(
     claimed: i64,
 ) -> Result<(ControlTransaction, Vec<NodeWait>), ControlError> {
     let mut waits: Vec<NodeWait> = Vec::new();
-    let nodes: Vec<&String> = request.write_set.iter().collect();
-    for chunk in nodes.chunks(NODES_PER_STATEMENT) {
-        let values = (3..chunk.len() + 3)
-            .map(|index| format!("($1,${index},$2)"))
-            .collect::<Vec<_>>()
-            .join(",");
-        let mut parameters = vec![
-            Parameter::Text(request.target.clone()),
-            Parameter::Id(request.run_id),
-        ];
-        parameters.extend(chunk.iter().map(|node| Parameter::Text((*node).clone())));
+    let nodes: Vec<_> = request.write_set.iter().map(|node| json!(node)).collect();
+    let places = node_list(&transaction);
+    for chunk in ControlTransaction::json_chunks(nodes) {
         let taken;
         (transaction, taken) = query(
             transaction,
             &format!(
-                "INSERT INTO sqb_write_claims (target, node_key, run_id) VALUES {values} \
+                "INSERT INTO sqb_write_claims (target, node_key, run_id) \
+                 SELECT $1, n.node_key, $3 FROM ({places}) n WHERE true \
                  ON CONFLICT (target, node_key) DO NOTHING RETURNING node_key"
             ),
-            parameters,
+            vec![
+                Parameter::Text(request.target.clone()),
+                Parameter::Json(json!(chunk)),
+                Parameter::Id(request.run_id),
+            ],
         )
         .await?;
         let taken: BTreeSet<&str> = taken
             .iter()
             .filter_map(|row| row.get("node_key").and_then(serde_json::Value::as_str))
             .collect();
-        let held: Vec<&String> = chunk
-            .iter()
-            .copied()
-            .filter(|node| !taken.contains(node.as_str()))
+        let held: Vec<_> = chunk
+            .into_iter()
+            .filter(|node| !taken.contains(node.as_str().unwrap_or_default()))
             .collect();
         if held.is_empty() {
             continue;
         }
-        let mut parameters = vec![
-            Parameter::Text(request.target.clone()),
-            Parameter::Id(request.location_id),
-        ];
-        parameters.extend(held.iter().map(|node| Parameter::Text((*node).clone())));
         let order = transaction.byte_order("c.node_key");
         let holders;
         (transaction, holders) = query(
             transaction,
             &format!(
-                "SELECT c.node_key, CASE WHEN r.location_id=$2 THEN c.run_id END AS run_id \
+                "SELECT c.node_key, CASE WHEN r.location_id=$3 THEN c.run_id END AS run_id \
                  FROM sqb_write_claims c JOIN sqb_runs r ON r.run_id=c.run_id \
-                 WHERE c.target=$1 AND c.node_key IN ({}) ORDER BY {order}",
-                Parameter::placeholders(3..=held.len() + 2)
+                 WHERE c.target=$1 AND c.node_key IN ({places}) ORDER BY {order}"
             ),
-            parameters,
+            vec![
+                Parameter::Text(request.target.clone()),
+                Parameter::Json(json!(held)),
+                Parameter::Id(request.location_id),
+            ],
         )
         .await?;
         waits.extend(
@@ -421,22 +414,18 @@ async fn reserve_nodes(
                 .map(decode_row)
                 .collect::<Result<Vec<NodeWait>, _>>()?,
         );
-        let values = (4..held.len() + 4)
-            .map(|index| format!("($1,${index},$2,$3)"))
-            .collect::<Vec<_>>()
-            .join(",");
-        let mut parameters = vec![
-            Parameter::Text(request.target.clone()),
-            Parameter::Id(request.run_id),
-            Parameter::Integer(claimed),
-        ];
-        parameters.extend(held.into_iter().map(|node| Parameter::Text(node.clone())));
         (transaction, _) = query(
             transaction,
             &format!(
-                "INSERT INTO sqb_write_claim_waits (target, node_key, run_id, claimed_storage_id) VALUES {values}"
+                "INSERT INTO sqb_write_claim_waits (target, node_key, run_id, claimed_storage_id) \
+                 SELECT $1, n.node_key, $3, $4 FROM ({places}) n"
             ),
-            parameters,
+            vec![
+                Parameter::Text(request.target.clone()),
+                Parameter::Json(serde_json::Value::Array(held)),
+                Parameter::Id(request.run_id),
+                Parameter::Integer(claimed),
+            ],
         )
         .await?;
     }
@@ -488,9 +477,9 @@ pub(crate) async fn release_nodes(
 
 fn node_list(transaction: &ControlTransaction) -> &'static str {
     if transaction.is_postgres() {
-        "SELECT jsonb_array_elements_text($2)"
+        "SELECT jsonb_array_elements_text($2) AS node_key"
     } else {
-        "SELECT value FROM json_each($2)"
+        "SELECT value AS node_key FROM json_each($2)"
     }
 }
 
