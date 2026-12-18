@@ -110,9 +110,8 @@ schema = "DEV_ALICE"
   default target and supplies `database` and `schema`. Once `[connections.*]` or `[targets]` are
   used, `database` and `schema` on connections are ignored—set them on targets instead.
 - Warehouse commands fail with `D001` if no connection is configured (SQLBuild never defaults to an
-  implicit `:memory:` DuckDB; declare `database = ":memory:"` explicitly). Offline commands
-  (`compile`, `format`, `lineage`, `scope`, `rename`, `mv`, local `test`/`scenario`) work without
-  a connection.
+  implicit `:memory:` DuckDB; declare `database = ":memory:"` explicitly). Offline commands (`compile`,
+  `format`, `lineage`, `scope`, `rename`, `mv`, local `test`/`scenario`) work without a connection.
 
 ### Warehouse and source connections
 
@@ -158,6 +157,7 @@ Each `[targets.<name>]` table defines a build environment:
 | `connections` | Per-target values for source connections ([Per-target connection values](loading-data.md#per-target-connection-values)) |
 | `vars` | Target-specific project variables |
 | `defer_sources_to` | Target to read managed sources from ([Source deferral](python-nodes/loaders.md#source-deferral)) |
+| `defer_preview_to` | Target [`sqb preview`](../cli/preview.md#reading-unbuilt-upstreams) reads unbuilt upstream models from; builds and plans ignore it |
 | `clone` | Clone origin/destination permissions ([Clone policies](#clone-policies)) |
 | `missing_migration_origin` | `allow` (default), `require_confirmation`, or `deny` ([Migrations](models/migrations.md#missing-migration-origins)) |
 | `warehouses` | Snowflake warehouse names, such as `large = "LARGE_WH"` ([Snowflake](adapters/snowflake.md#command-group-warehouses)) |

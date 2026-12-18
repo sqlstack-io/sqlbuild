@@ -124,6 +124,7 @@ const PLAIN: Record<Capability, string> = {
 	'run.adhoc': 'run sqb commands on any selection of nodes',
 	'connection.test': 'test warehouse connections',
 	'location.republish': 'republish locations',
+	'data.preview': 'preview model rows',
 	'plan.preview': 'preview build plans',
 	'location.manage': 'manage locations',
 	'user.manage': 'manage people',
