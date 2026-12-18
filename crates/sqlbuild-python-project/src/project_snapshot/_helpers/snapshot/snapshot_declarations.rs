@@ -182,7 +182,7 @@ fn run_pools(
 }
 
 /// The job's own `build_functions` setting when it has one, otherwise the configured value.
-fn job_builds_functions(settings: &BTreeMap<String, Value>, configured: bool) -> bool {
+pub(crate) fn job_builds_functions(settings: &BTreeMap<String, Value>, configured: bool) -> bool {
     settings
         .get(BUILD_FUNCTIONS_SETTING)
         .and_then(Value::as_bool)
@@ -190,7 +190,10 @@ fn job_builds_functions(settings: &BTreeMap<String, Value>, configured: bool) ->
 }
 
 /// `selection` without its functions when the job does not build them, so it neither writes nor claims them, and waits on the group member that does.
-fn without_unbuilt_functions(selection: BTreeSet<String>, builds: bool) -> BTreeSet<String> {
+pub(crate) fn without_unbuilt_functions(
+    selection: BTreeSet<String>,
+    builds: bool,
+) -> BTreeSet<String> {
     if builds {
         return selection;
     }

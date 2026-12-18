@@ -1524,6 +1524,15 @@ class JobGroupWaitExclusionCase:
 
 
 @dataclass(frozen=True)
+class JobGroupAcceptedExclusionCase:
+    description: str
+    fixture: str
+    files: dict[str, str]
+    group_path: str
+    group_text: str
+
+
+@dataclass(frozen=True)
 class OrchestrationSelectorCompileTestCase:
     """Orchestration files whose selectors publication would refuse, the errors, and their fix."""
 
