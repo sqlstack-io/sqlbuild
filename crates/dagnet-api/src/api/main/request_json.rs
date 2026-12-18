@@ -32,7 +32,7 @@ impl<T: DeserializeOwned, S: Send + Sync> FromRequest<S> for JsonBody<T> {
 }
 
 /// `body` as JSON after its declared encoding; gzip streams into the parser and stops past `limit` bytes.
-pub(crate) fn request_json<T: DeserializeOwned>(
+pub fn request_json<T: DeserializeOwned>(
     headers: &HeaderMap,
     body: &[u8],
     limit: usize,

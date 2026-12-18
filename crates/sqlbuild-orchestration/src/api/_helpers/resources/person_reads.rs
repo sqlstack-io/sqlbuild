@@ -11,7 +11,6 @@ use uuid::Uuid;
 
 use crate::api::_helpers::resources::cached_json::cached_json;
 use crate::api::_helpers::resources::runs::no_output_store;
-use crate::api::errors::ApiError;
 use crate::api::models::BrowserOrigin;
 use crate::api::models::{
     CostQuery, PlatformEventsQuery, ReadQuery, RunEventsQuery, RunFamilyQuery, RunNodeChangesQuery,
@@ -79,6 +78,7 @@ use crate::warehouse_history::models::RunOutput;
 use crate::warehouse_history::models::{CheckEvidence, CostSummaryRecord, NodeCostRecord};
 use crate::warehouse_history::models::{RunStatementRecord, RunStatementSql};
 use crate::warehouse_metadata::models::{CatalogNodeRecord, WarehouseResourceCostRecord};
+use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_control::scheduler::models::TickRecord;
 use dagnet_store::store::errors::ControlError;
@@ -91,7 +91,7 @@ const COST_DAYS: (u32, u32) = (7, 90);
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/nodes", operation_id = "listPersonRunNodes",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
     responses((status = 200, body = Vec<RunNodeRecord>), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_nodes(
@@ -114,7 +114,7 @@ pub(crate) async fn run_nodes(
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/node-changes", operation_id = "listPersonRunNodeChanges",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), RunNodeChangesQuery),
     responses((status = 200, body = RunNodeChanges, description = "The nodes of the run and of each of its member runs changed since `since`, by run, oldest run first; every node, marked full, without `since` or when the server can't answer from it"),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_node_changes(
@@ -140,7 +140,7 @@ pub(crate) async fn run_node_changes(
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/family", operation_id = "readPersonRunFamily",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), RunFamilyQuery),
     responses((status = 200, body = RunFamily, description = "The run, its group run, its member runs, the run it reruns and its reruns: the ids of all of them, newest first, and the runs changed since `since`; every run, marked full, without `since` or when it is newer than the family's version"),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found in this location and target")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_family(
@@ -166,7 +166,7 @@ pub(crate) async fn run_family(
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/root-failures", operation_id = "listPersonRunRootFailures",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
     responses((status = 200, body = Vec<JobGroupRootFailure>, description = "A group run's root failures by job and node, each with the other jobs and the nodes held back because of it, as its run_failed event lists them; empty while no member has failed"),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_root_failures(
@@ -189,7 +189,7 @@ pub(crate) async fn run_root_failures(
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/edges", operation_id = "listPersonRunEdges",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
     responses((status = 200, body = Vec<RunEdgeRecord>, description = "Lineage between the run's nodes, and its member runs' for a group, from the snapshots they were pinned to"),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_edges(
@@ -216,7 +216,7 @@ pub(crate) async fn run_edges(
             headers(("ETag" = String, description = "\"<snapshot_id>\"; absent before the first publication"))),
         (status = 304, description = "Unchanged since the If-None-Match ETag", headers(("ETag" = String))),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn nodes(
     (Extension(cache), Extension(context)): (Extension<NodeStateCache>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,
@@ -237,7 +237,7 @@ pub(crate) async fn nodes(
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = NodeStatesRecord, description = "Every current node's state at the state version node_status events continue from"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn node_states(
     (Extension(cache), Extension(context)): (Extension<NodeStateCache>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,
@@ -259,7 +259,7 @@ pub(crate) async fn node_states(
         ("limit" = Option<u32>, Query, description = "Maximum recent runs; defaults to 100, capped at 1000")),
     responses((status = 200, body = Vec<NodeRunRecord>, description = "Runs that built the node, newest first"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn node_runs(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,
@@ -286,7 +286,7 @@ pub(crate) async fn node_runs(
         ("limit" = Option<u32>, Query, description = "Maximum events; defaults to 1000, capped at 5000"),
         ("types" = Option<String>, Query, description = "Comma-separated event types to return, such as `audit_completed`; every type when absent")),
     responses((status = 200, body = Vec<RunEventRecord>, description = "Event metadata oldest first, without payloads"),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_events(
@@ -320,7 +320,7 @@ pub(crate) async fn run_events(
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/lost-run-blocks", operation_id = "readPersonLostRunBlocks",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
     responses((status = 200, body = LostRunBlocks, description = "The lost runs still blocking nodes the run failed with R015, and the nodes it still blocks if it is lost itself"),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn lost_run_blocks(
@@ -345,7 +345,7 @@ pub(crate) async fn lost_run_blocks(
         ("after" = Option<i64>, Query, description = "A `cursor` from an earlier read: only statements with events stored since are listed, each in full; defaults to 0, every statement"),
         ("limit" = Option<u32>, Query, description = "Maximum statements; defaults to 1000, capped at 5000. A full page's `cursor` reads on from where it stopped")),
     responses((status = 200, body = Vec<RunStatementRecord>, description = "Statement metadata in start order, without SQL; each carries the cursor to read on from"),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_statements(
@@ -374,7 +374,7 @@ pub(crate) async fn run_statements(
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/ignored-audits", operation_id = "listPersonRunIgnoredAudits",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
     responses((status = 200, body = Vec<RunIgnoredAuditFailure>, description = "The error-severity audit failures the run and its current group members let through, run by run"),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_ignored_audits(
@@ -397,7 +397,7 @@ pub(crate) async fn run_ignored_audits(
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/warehouses", operation_id = "listPersonRunWarehouses",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
     responses((status = 200, body = Vec<EffectiveWarehouse>, description = "The warehouses the run connects with and where each was set; a group run lists its current members'; empty for an adapter without session warehouses"),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_warehouses(
@@ -420,7 +420,7 @@ pub(crate) async fn run_warehouses(
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/cost", operation_id = "readPersonRunCost",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
     responses((status = 200, body = Vec<WarehouseResourceCostRecord>, description = "The latest estimated query cost observation of each resource and warehouse the run used, and its member runs for a group run, so a group run's page reads it once; empty when none was synced"),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_cost(
@@ -448,7 +448,7 @@ fn cost_days(query: &CostQuery) -> u32 {
     params(("location_id" = Uuid, Path), ("target" = String, Path),
         ("days" = Option<u32>, Query, description = "Runs that started in the last this many days; defaults to 7, capped at 90")),
     responses((status = 200, body = CostSummaryRecord, description = "Estimated query cost by job, warehouse size and node, most expensive first"),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody)),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn cost_summary(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
@@ -472,7 +472,7 @@ pub(crate) async fn cost_summary(
         ("days" = Option<u32>, Query, description = "Builds that started in the last this many days; defaults to 7, capped at 90"),
         ("limit" = Option<u32>, Query, description = "Maximum builds; defaults to 100, capped at 1000")),
     responses((status = 200, body = Vec<NodeCostRecord>, description = "The node's estimated query cost in each build, newest first"),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody)),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn node_costs(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
@@ -502,7 +502,7 @@ pub(crate) async fn node_costs(
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path),
         ("statement_id" = String, Query, description = "One statement of this run")),
     responses((status = 200, body = RunStatementSql), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody, description = "Needs view.sql on every node the run selected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.sql on every node the run selected"),
         (status = 404, description = "Run or statement not found")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_statement_sql(
@@ -530,7 +530,7 @@ pub(crate) async fn run_statement_sql(
         ("result_id" = String, Path, description = "One check result of this run, as its `audit_completed` event names it")),
     responses((status = 200, body = CheckEvidence, description = "The rows the run kept of the check's result; none when it kept none"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
         (status = 404, description = "Run or check result not found")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_check_evidence(
@@ -556,7 +556,7 @@ pub(crate) async fn run_check_evidence(
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/nodes/{node_key}/error", operation_id = "readPersonRunNodeError",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), ("node_key" = String, Path)),
     responses((status = 200, body = RunNodeFailure), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody, description = "Needs view.evidence on the node"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on the node"),
         (status = 404, description = "Node not found in this run")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_node_error(
@@ -594,7 +594,7 @@ pub(crate) async fn run_node_error(
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("x-sqb-csrf" = String, Header)),
     request_body = RunNodeErrorsRequest,
     responses((status = 200, body = Vec<RunNodeErrorRead>, description = "Each asked node's error, refusal, or neither when it is not in that run, in the order asked"),
-        (status = 400, body = crate::api::models::ApiErrorBody, description = "Asked for none or more than 100 nodes"),
+        (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "Asked for none or more than 100 nodes"),
         (status = 401, description = "Session rejected")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_node_errors(
@@ -617,7 +617,7 @@ pub(crate) async fn run_node_errors(
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output", operation_id = "readPersonRunOutput",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
     responses((status = 200, body = RunOutput), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_output(
@@ -640,7 +640,7 @@ pub(crate) async fn run_output(
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/index", operation_id = "readPersonRunOutputIndex",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), OutputIndexQuery),
     responses((status = 200, body = RunOutputIndex), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_output_index(
@@ -669,9 +669,9 @@ pub(crate) async fn run_output_index(
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/lines", operation_id = "readPersonRunOutputLines",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), OutputPageQuery),
     responses((status = 200, body = OutputPage), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
         (status = 404, description = "Run not found for a person who may view the whole target"),
-        (status = 503, body = crate::api::models::ApiErrorBody, description = "The server keeps no run output")),
+        (status = 503, body = dagnet_api::api::models::ApiErrorBody, description = "The server keeps no run output")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_output_lines(
     (State(store), Extension(context), Extension(facts)): (
@@ -704,11 +704,11 @@ pub(crate) async fn run_output_lines(
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/search", operation_id = "searchPersonRunOutput",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), OutputSearchQuery),
-    responses((status = 200, body = OutputSearch), (status = 400, body = crate::api::models::ApiErrorBody, description = "Empty search text"),
+    responses((status = 200, body = OutputSearch), (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "Empty search text"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
         (status = 404, description = "Run not found for a person who may view the whole target"),
-        (status = 503, body = crate::api::models::ApiErrorBody, description = "The server keeps no run output")),
+        (status = 503, body = dagnet_api::api::models::ApiErrorBody, description = "The server keeps no run output")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_output_search(
     (State(store), Extension(context), Extension(facts)): (
@@ -741,11 +741,11 @@ pub(crate) async fn run_output_search(
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/matches", operation_id = "countPersonRunOutputMatches",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), OutputMatchesQuery),
-    responses((status = 200, body = OutputMatches), (status = 400, body = crate::api::models::ApiErrorBody, description = "Empty search text"),
+    responses((status = 200, body = OutputMatches), (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "Empty search text"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
         (status = 404, description = "Run not found for a person who may view the whole target"),
-        (status = 503, body = crate::api::models::ApiErrorBody, description = "The server keeps no run output")),
+        (status = 503, body = dagnet_api::api::models::ApiErrorBody, description = "The server keeps no run output")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_output_matches(
     (State(store), Extension(context), Extension(facts)): (
@@ -780,9 +780,9 @@ pub(crate) async fn run_output_matches(
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), OutputDownloadQuery),
     responses((status = 200, content_type = "text/plain", body = String, description = "The node's whole stream"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
         (status = 404, description = "Run not found for a person who may view the whole target"),
-        (status = 503, body = crate::api::models::ApiErrorBody, description = "The server keeps no run output")),
+        (status = 503, body = dagnet_api::api::models::ApiErrorBody, description = "The server keeps no run output")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_output_download(
     (State(store), Extension(context), Extension(facts)): (
@@ -834,7 +834,7 @@ pub(crate) async fn run_output_download(
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/jobs/{job_key}", operation_id = "readPersonJob",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("job_key" = String, Path)),
     responses((status = 200, body = JobDetailRecord), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody, description = "Needs view on every current node of the target"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view on every current node of the target"),
         (status = 404, description = "No published job by that name")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn job(
@@ -857,7 +857,7 @@ pub(crate) async fn job(
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/jobs", operation_id = "listPersonJobs",
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = Vec<JobRecord>), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn jobs(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     (Extension(default_role), Extension(facts)): (Extension<DefaultRole>, Extension<ServerFacts>),
@@ -878,7 +878,7 @@ pub(crate) async fn jobs(
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/providers", operation_id = "readPersonProviders",
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = ProvidersRead, description = "Declared providers without setting values"), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn providers(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,
@@ -899,7 +899,7 @@ pub(crate) async fn providers(
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/triggers", operation_id = "listPersonTriggers",
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = Vec<PersonTriggerRecord>, description = "Published triggers with their newest tick"), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn triggers(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,
@@ -921,7 +921,7 @@ pub(crate) async fn triggers(
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("trigger_id" = Uuid, Path),
         ("limit" = Option<u32>, Query, description = "Maximum recent ticks; defaults to 100, capped at 1000")),
     responses((status = 200, body = Vec<TickRecord>), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Trigger not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn ticks(
@@ -953,7 +953,7 @@ pub(crate) async fn ticks(
         ("limit" = Option<u32>, Query, description = "Maximum ticks per trigger; defaults to 200, capped at 1000")),
     responses((status = 200, body = Vec<TickRecord>, description = "Each current trigger's newest ticks, newest first"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn target_ticks(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
@@ -980,7 +980,7 @@ pub(crate) async fn target_ticks(
         ("limit" = Option<u32>, Query, description = "Maximum recent changes; defaults to 100, capped at 1000")),
     responses((status = 200, body = Vec<PersonTriggerChange>, description = "Operator changes, newest first"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Trigger not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn trigger_changes(
@@ -1011,7 +1011,7 @@ pub(crate) async fn trigger_changes(
         ("limit" = Option<u32>, Query, description = "Maximum recent checks and run requests; defaults to 100, capped at 1000")),
     responses((status = 200, body = PersonSensorState, description = "The cursor, recent checks newest first and requested runs"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Sensor not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn sensor_state(
@@ -1050,10 +1050,10 @@ pub(crate) struct SensorEventsQuery {
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/sensors/{name}/events", operation_id = "readPersonSensorEvents",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("name" = String, Path), SensorEventsQuery),
     responses((status = 200, body = SensorTrialEvents, description = "The published sensor and the chosen events, newest first; reading them changes nothing"),
-        (status = 400, body = crate::api::models::ApiErrorBody, description = "More than one of latest, event and run"),
+        (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "More than one of latest, event and run"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody),
-        (status = 409, body = crate::api::models::ApiErrorBody, description = "No such sensor, event or matching run, and why")),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 409, body = dagnet_api::api::models::ApiErrorBody, description = "No such sensor, event or matching run, and why")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn sensor_events(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
@@ -1106,7 +1106,7 @@ pub(crate) async fn sensor_events(
         ("limit" = Option<u32>, Query, description = "Maximum recent publications; defaults to 20, capped at 100")),
     responses((status = 200, body = Vec<PublishedSnapshot>, description = "Publications newest first, each with its changed nodes and roles"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn snapshots(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,
@@ -1128,7 +1128,7 @@ pub(crate) async fn snapshots(
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = PersonLocationHealth, description = "This target's state and the newest health observations and instance check-ins it was computed from"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn health(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     (Extension(default_role), Extension(facts)): (Extension<DefaultRole>, Extension<ServerFacts>),

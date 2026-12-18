@@ -7,7 +7,7 @@ use crate::api::errors::ClientError;
 use crate::api::models::ApiErrorBody;
 
 /// The error for `response`, which did not succeed: `Refused` with the server's reason for a 400, 409, 413, 415 or 422 that gives one as JSON, `Busy` for a 503 that names a busy control database, else `Rejected`. An older server's plain-text 422 stays `Rejected`, which callers read as an older server.
-pub(crate) async fn client_refusal(response: reqwest::Response) -> ClientError {
+pub async fn client_refusal(response: reqwest::Response) -> ClientError {
     let status = response.status();
     if status == StatusCode::SERVICE_UNAVAILABLE {
         return busy_store(response).await;

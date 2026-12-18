@@ -57,22 +57,26 @@ impl WorkerError {
     pub fn retryable(&self) -> bool {
         match self {
             Self::Transport(_) => true,
-            Self::Rejected(status) => crate::api::errors::ClientError::retryable_status(*status),
+            Self::Rejected(status) => {
+                dagnet_api::api::errors::ClientError::retryable_status(*status)
+            }
             _ => false,
         }
     }
 }
 
-impl From<crate::api::errors::ClientError> for WorkerError {
-    fn from(error: crate::api::errors::ClientError) -> Self {
+impl From<dagnet_api::api::errors::ClientError> for WorkerError {
+    fn from(error: dagnet_api::api::errors::ClientError) -> Self {
         match error {
-            crate::api::errors::ClientError::Configuration(message) => Self::Configuration(message),
-            crate::api::errors::ClientError::Transport(error) => Self::Transport(error),
-            crate::api::errors::ClientError::Rejected(status) => Self::Rejected(status),
-            crate::api::errors::ClientError::Busy { .. } => {
+            dagnet_api::api::errors::ClientError::Configuration(message) => {
+                Self::Configuration(message)
+            }
+            dagnet_api::api::errors::ClientError::Transport(error) => Self::Transport(error),
+            dagnet_api::api::errors::ClientError::Rejected(status) => Self::Rejected(status),
+            dagnet_api::api::errors::ClientError::Busy { .. } => {
                 Self::Rejected(reqwest::StatusCode::SERVICE_UNAVAILABLE)
             }
-            refused @ crate::api::errors::ClientError::Refused { .. } => {
+            refused @ dagnet_api::api::errors::ClientError::Refused { .. } => {
                 Self::Unreported(refused.to_string())
             }
         }

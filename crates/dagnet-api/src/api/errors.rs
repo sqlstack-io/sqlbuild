@@ -8,8 +8,8 @@ use axum::response::{IntoResponse, Response};
 use uuid::Uuid;
 
 use crate::api::models::{ApiErrorBody, ApiErrorCode, ErrorReply};
-use crate::health::main::control_cause::control_cause;
-use crate::health::models::{ControlCause, ControlTarget};
+use dagnet_store::causes::main::control_cause::control_cause;
+use dagnet_store::causes::models::{ControlCause, ControlTarget};
 use dagnet_store::store::constants::STATEMENT_TIMEOUT;
 use dagnet_store::store::errors::ControlError;
 
@@ -24,7 +24,7 @@ pub enum ClientError {
     /// The server answered 503 because its control database was busy, not down: the same request may succeed shortly.
     #[error("API answered HTTP 503: {reason}")]
     Busy {
-        case: crate::health::models::ControlCauseCase,
+        case: dagnet_store::causes::models::ControlCauseCase,
         reason: String,
     },
     /// The server refused a request as invalid or conflicting and said why, naming its code, the body field and the request ID when it gave them.
@@ -70,7 +70,7 @@ impl ClientError {
     }
 
     /// Whether the server may accept the same request later: it was unreachable or busy, rather than refusing it.
-    pub(crate) fn retryable(&self) -> bool {
+    pub fn retryable(&self) -> bool {
         match self {
             Self::Transport(_) | Self::Busy { .. } => true,
             Self::Rejected(status) => Self::retryable_status(*status),
@@ -79,7 +79,7 @@ impl ClientError {
     }
 
     /// Whether an HTTP answer says the server, or a proxy in front of it, couldn't take the request now: rate limited, its store unavailable or busy, or no answer from behind a gateway. A plain 500 is a store failure that a retry meets again, so it isn't one.
-    pub(crate) const fn retryable_status(status: reqwest::StatusCode) -> bool {
+    pub const fn retryable_status(status: reqwest::StatusCode) -> bool {
         matches!(
             status,
             reqwest::StatusCode::TOO_MANY_REQUESTS
@@ -92,15 +92,15 @@ impl ClientError {
 
 #[derive(Debug)]
 pub struct ApiError {
-    pub(crate) status: StatusCode,
-    pub(crate) message: String,
-    pub(crate) decision_id: Option<Uuid>,
+    pub status: StatusCode,
+    pub message: String,
+    pub decision_id: Option<Uuid>,
     /// A more specific refusal code than its status gives.
-    pub(crate) code: Option<ApiErrorCode>,
+    pub code: Option<ApiErrorCode>,
     /// The request body field it refuses, boxed to keep every handler's error small.
-    pub(crate) field: Option<Box<str>>,
+    pub field: Option<Box<str>>,
     /// The control database failure behind it, which the response names and the server's health records.
-    pub(crate) cause: Option<ControlCause>,
+    pub cause: Option<ControlCause>,
 }
 
 impl From<ControlError> for ApiError {

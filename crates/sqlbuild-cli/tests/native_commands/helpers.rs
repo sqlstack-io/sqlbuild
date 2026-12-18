@@ -3,8 +3,8 @@ use std::process::{Command, ExitStatus, Stdio};
 use std::time::Duration;
 
 use crate::test_types::{ServiceTestCase, TestControl};
+use dagnet_api::tls::main::client_builder::client_builder;
 use sqlbuild_orchestration::releases::main::set_release_version::set_release_version;
-use sqlbuild_orchestration::tls::main::client_builder::client_builder;
 
 pub(crate) fn isolated_binary(directory: &Path) -> std::path::PathBuf {
     let binary = directory.join(format!("sqb{}", std::env::consts::EXE_SUFFIX));

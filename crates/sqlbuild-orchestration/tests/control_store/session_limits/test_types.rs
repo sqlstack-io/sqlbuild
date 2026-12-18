@@ -1,6 +1,6 @@
 //! Cases for the limits PostgreSQL holds the server's sessions to.
 
-use crate::health::models::ControlCauseCase;
+use dagnet_store::causes::models::ControlCauseCase;
 use dagnet_store::store::models::TransactionMode;
 
 #[derive(Debug)]

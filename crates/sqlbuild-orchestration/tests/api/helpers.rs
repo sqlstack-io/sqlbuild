@@ -9,9 +9,9 @@ use crate::platform::models::{
 };
 use crate::runs::models::RunLogRetention;
 use crate::runs::tests::test_types::ExactKeyPlanner;
-use crate::tls::main::client_builder::client_builder;
 use crate::warehouse_metadata::models::{WarehouseHistoryKind, WarehouseStateLocation};
 use chrono::Utc;
+use dagnet_api::tls::main::client_builder::client_builder;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -147,7 +147,7 @@ pub(crate) fn gzip_bomb() -> Vec<u8> {
     let filler =
         dagnet_store::store::main::compress::compress(&vec![b'a'; 1024 * 1024]).expect("gzip");
     let mut body = dagnet_store::store::main::compress::compress(br#"{"padding":""#).expect("gzip");
-    for _ in 0..=crate::api::constants::DECOMPRESSED_BODY_BYTES / (1024 * 1024) {
+    for _ in 0..=dagnet_api::api::constants::DECOMPRESSED_BODY_BYTES / (1024 * 1024) {
         body.extend_from_slice(&filler);
     }
     body
@@ -156,7 +156,7 @@ pub(crate) fn gzip_bomb() -> Vec<u8> {
 /// Plain JSON one byte longer than the wire bound.
 pub(crate) fn oversized_json() -> Vec<u8> {
     let mut body = br#"{"padding":""#.to_vec();
-    body.resize(crate::api::constants::BODY_BYTES - 1, b'a');
+    body.resize(dagnet_api::api::constants::BODY_BYTES - 1, b'a');
     body.extend_from_slice(br#""}"#);
     body
 }

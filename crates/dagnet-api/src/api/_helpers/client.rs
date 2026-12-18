@@ -2,18 +2,21 @@
 
 use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderName, HeaderValue};
 
-use crate::api::constants::{API_CONNECT_TIMEOUT, API_REQUEST_TIMEOUT, VERSION_HEADER};
+use crate::api::constants::{API_CONNECT_TIMEOUT, API_REQUEST_TIMEOUT};
 use crate::api::errors::ClientError;
-use crate::api::models::ControlClient;
-use crate::releases::main::release_version::release_version;
+use crate::api::models::{ClientRelease, ControlClient};
 use crate::tls::main::client_builder::client_builder;
 
-pub(crate) fn http_client(authorization: HeaderValue) -> Result<reqwest::Client, ClientError> {
+/// A client that sends `authorization` and names `release` on every request.
+pub(crate) fn http_client(
+    authorization: HeaderValue,
+    release: ClientRelease,
+) -> Result<reqwest::Client, ClientError> {
     let mut headers = HeaderMap::new();
     headers.insert(AUTHORIZATION, authorization);
-    if let Some(version) = release_version() {
+    if let Some(version) = release.version {
         headers.insert(
-            HeaderName::from_static(VERSION_HEADER),
+            HeaderName::from_static(release.header),
             HeaderValue::from_static(version),
         );
     }
@@ -26,15 +29,16 @@ pub(crate) fn http_client(authorization: HeaderValue) -> Result<reqwest::Client,
 }
 
 impl ControlClient {
-    pub(crate) fn independent(&self) -> Result<Self, ClientError> {
+    pub fn independent(&self) -> Result<Self, ClientError> {
         Ok(Self {
-            client: http_client(self.authorization.clone())?,
+            client: http_client(self.authorization.clone(), self.release)?,
             authorization: self.authorization.clone(),
             base_url: self.base_url.clone(),
+            release: self.release,
         })
     }
 
-    pub(crate) fn endpoint(&self, segments: &[&str]) -> Result<reqwest::Url, ClientError> {
+    pub fn endpoint(&self, segments: &[&str]) -> Result<reqwest::Url, ClientError> {
         let mut url = self.base_url.clone();
         url.path_segments_mut()
             .map_err(|_| ClientError::Configuration("server URL cannot contain an API path"))?

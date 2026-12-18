@@ -4,13 +4,13 @@ use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::api::errors::ApiError;
 use crate::api::models::MutationResponse;
 use crate::platform::main::health::read_person_connection_test::read_person_connection_test;
 use crate::platform::main::work::request_location_work::request_location_work;
 use crate::platform::models::{
     LocationWork, LocationWorkRecord, LocationWorkRequest, PersonWorkRequest,
 };
+use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_auth::credentials::models::AuthenticatedPerson;
 use dagnet_store::store::models::ControlStore;
@@ -19,9 +19,9 @@ use dagnet_store::store::models::ControlStore;
     operation_id = "requestConnectionTest",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("x-sqb-csrf" = String, Header)),
     request_body = PersonWorkRequest,
-    responses((status = 200, body = MutationResponse), (status = 400, body = crate::api::models::ApiErrorBody),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
-        (status = 409, description = "The location isn't checking in", body = crate::api::models::ApiErrorBody)),
+    responses((status = 200, body = MutationResponse), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 409, description = "The location isn't checking in", body = dagnet_api::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn request(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
@@ -42,9 +42,9 @@ pub(crate) async fn request(
     operation_id = "requestWarehouseSync",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("x-sqb-csrf" = String, Header)),
     request_body = PersonWorkRequest,
-    responses((status = 200, body = MutationResponse), (status = 400, body = crate::api::models::ApiErrorBody),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody),
-        (status = 409, description = "The location isn't checking in", body = crate::api::models::ApiErrorBody)),
+    responses((status = 200, body = MutationResponse), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 409, description = "The location isn't checking in", body = dagnet_api::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn request_sync(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
@@ -88,7 +88,7 @@ async fn request_work(
     operation_id = "readConnectionTest",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("request_id" = Uuid, Path)),
     responses((status = 200, body = Option<LocationWorkRecord>), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn result(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Path((location_id, target, request_id)): Path<(Uuid, String, Uuid)>,

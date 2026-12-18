@@ -6,7 +6,6 @@ use std::time::Instant;
 
 use chrono::{DateTime, SubsecRound, Utc};
 
-use crate::api::errors::ClientError;
 use crate::run_output::constants::{
     BATCH_TEXT_BYTES, BATCH_WINDOW, MAX_BATCH_SEGMENTS, MAX_PARTIAL_LINE_BYTES, MAX_QUEUED_BATCHES,
     UTF8_CONTINUATION, UTF8_PREFIX_MASK,
@@ -16,6 +15,7 @@ use crate::run_output::models::{
 };
 use crate::worker::main::retry_through_outage::retry_through_outage;
 use crate::worker::models::{Unsent, WorkerClient};
+use dagnet_api::api::errors::ClientError;
 
 /// The run output of this process's run; a worker process runs one run.
 pub(crate) static ATTACHED: Mutex<Option<Arc<RunOutputUploader>>> = Mutex::new(None);

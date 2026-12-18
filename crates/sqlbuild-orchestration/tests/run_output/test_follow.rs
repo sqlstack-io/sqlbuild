@@ -16,7 +16,7 @@ use crate::run_output::models::OutputStream;
 use crate::run_output::tests::helpers::{batch, claimed_run_in, output_store, segment};
 use crate::run_output::tests::test_types::OutputFollowTestCase;
 use crate::store_migrations::main::migrate_store::migrate_store;
-use crate::tls::main::client_builder::client_builder;
+use dagnet_api::tls::main::client_builder::client_builder;
 use dagnet_auth::credentials::models::IssuedSession;
 
 #[test]

@@ -1508,7 +1508,7 @@ paths = ["crates/sqlbuild-host/src/models.rs", "crates/sqlbuild-orchestration/sr
 reason = "ExecutionPhase::value and NodeAction::as_str each name their own enum's stored strings, one arm per variant, in crates that don't depend on each other; only the variant-to-string match shape is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-host/src/models.rs", "crates/sqlbuild-orchestration/src/api/models.rs"]
+paths = ["crates/sqlbuild-host/src/models.rs", "crates/dagnet-api/src/api/models.rs"]
 reason = "ExecutionResourceKind::value and ApiErrorCode::as_str each name their own enum's variants, one arm per variant, in crates that don't depend on each other; only the variant-to-string match shape is alike."
 
 [[dupes.allowlist]]
@@ -2210,7 +2210,7 @@ reason = "Person credential and handoff models implement Debug manually to redac
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/api/_helpers/resources/plain_http.rs"
+path = "crates/dagnet-api/src/api/_helpers/plain_http.rs"
 symbols = ["warn_plain_http"]
 reason = "Locations, workers and remote publication share this client; it warns once per process on stderr, before any request, when a bearer token would travel over plain HTTP to a non-loopback host."
 
@@ -2472,6 +2472,7 @@ crate_names = [
     "dagnet-process",
     "dagnet-auth",
     "dagnet-control",
+    "dagnet-api",
     "dagnet-selector-syntax",
     "dagnet-store",
     "sqlbuild-analysis",

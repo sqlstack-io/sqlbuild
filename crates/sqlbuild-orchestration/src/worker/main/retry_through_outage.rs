@@ -3,9 +3,9 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use crate::api::errors::ClientError;
 use crate::worker::constants::{OUTAGE_FIRST_WAIT, OUTAGE_LONGEST_WAIT};
 use crate::worker::models::Unsent;
+use dagnet_api::api::errors::ClientError;
 
 /// Call `attempt` until it succeeds, the server refuses it, or the worker gives up on its server: `lost` is set, or every attempt has failed for `grace`, timed from the first failed attempt's start. Waits double between attempts.
 pub(crate) fn retry_through_outage<T>(
