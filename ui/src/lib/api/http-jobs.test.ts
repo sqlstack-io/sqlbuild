@@ -58,21 +58,16 @@ describe('trigger mapping', () => {
 		expect(toTrigger(onInventory, runs, null).lastRun).toBeNull();
 	});
 
-	it('shows where a trigger is declared, its code and the targets it is limited to, and nothing for an older snapshot', () => {
-		const code = "@sensor(description='Restock')\ndef restock(context):\n    return []";
-		const declared = {
-			...trigger('t-cal', 'fulfillment_calendar', 'orders', {
-				...onInventory.definition_json,
-				targets: ['production'],
-				declared_at: { path: 'orchestration/orders.py', line: 8 }
-			} as W['SensorDefinition']),
-			declaration: { source_file: 'orchestration/orders.py', line: 8, code }
-		};
+	it('shows where a trigger is declared and the targets it is limited to, and nothing for an older snapshot', () => {
+		const declared = trigger('t-cal', 'fulfillment_calendar', 'orders', {
+			...onInventory.definition_json,
+			targets: ['production'],
+			declared_at: { path: 'orchestration/orders.py', line: 8 }
+		} as W['SensorDefinition']);
 		const detail = triggerDetailOf(toTrigger(declared, [], null), declared, [], []);
 		expect([detail.sourceFile, detail.targets]).toEqual(['orchestration/orders.py:8', ['production']]);
-		expect(detail.declaration).toEqual({ sourceFile: 'orchestration/orders.py', line: 8, code });
 		const older = triggerDetailOf(toTrigger(daily, [], null), daily, [], []);
-		expect([older.sourceFile, older.targets, older.declaration]).toEqual([null, null, null]);
+		expect([older.sourceFile, older.targets]).toEqual([null, null]);
 	});
 
 	it('links a group trigger to its group run, not a child listed before it', () => {
@@ -183,15 +178,13 @@ describe('job mapping', () => {
 		expect(job.resolvedConcurrency).toEqual({ limit: 4 });
 		expect(toJob({ ...wire, resolved_concurrency: null }, triggers, []).resolvedConcurrency).toBeNull();
 		expect(toJob({ ...wire, concurrency: null }, triggers, []).concurrency).toBeNull();
-		const code = 'name = "orders"\nselect = "+orders"';
-		const declaration = { source_file: 'orchestration/jobs/orders.toml', line: 1, code };
-		const detail = jobDetailOf(job, { ...wire, settings: { concurrency: 4, empty_ok: true, models: ['a', 'b'] }, variables: [{ name: 'region', value: 'eu' }, { name: 'secret' }], members: [], member_of: ['nightly'], exclude: ' stg_orders  audit_orders', targets: ['production'], cursor_type: 'integer', declaration } as Parameters<typeof jobDetailOf>[1]);
+		const detail = jobDetailOf(job, { ...wire, settings: { concurrency: 4, empty_ok: true, models: ['a', 'b'] }, variables: [{ name: 'region', value: 'eu' }, { name: 'secret' }], members: [], member_of: ['nightly'], exclude: ' stg_orders  audit_orders', targets: ['production'], cursor_type: 'integer' } as Parameters<typeof jobDetailOf>[1]);
 		expect(detail.resolvedNodes).toEqual(['model:customers', 'model:orders']);
 		expect(detail.settings).toEqual({ concurrency: '4', empty_ok: true, models: '["a","b"]' });
 		expect(detail.variables, 'a value only where the server sent one').toEqual([{ name: 'region', value: 'eu' }, { name: 'secret' }]);
 		expect([detail.groupMembers, detail.members, detail.memberOf]).toEqual([null, null, ['nightly']]);
 		expect([detail.exclude, detail.targets, detail.cursorType]).toEqual([['stg_orders', 'audit_orders'], ['production'], 'integer']);
-		expect([detail.poolHolders, detail.declaration]).toEqual([null, { sourceFile: 'orchestration/jobs/orders.toml', line: 1, code }]);
+		expect([detail.poolHolders, detail.declaration]).toEqual([null, null]);
 		expect(toJob({ ...wire, job_key: 'nightly', kind: 'job_group' }, triggers, []).kind).toBe('job_group');
 	});
 

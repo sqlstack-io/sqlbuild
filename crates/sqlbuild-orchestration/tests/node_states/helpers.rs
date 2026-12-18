@@ -15,11 +15,6 @@ pub(crate) fn at(hours: i64) -> DateTime<Utc> {
         + Duration::hours(hours)
 }
 
-/// An RFC 3339 time.
-pub(crate) fn time(text: &str) -> DateTime<Utc> {
-    text.parse().expect("an RFC 3339 time")
-}
-
 pub(crate) fn built(hours: i64) -> Option<CatalogNodeBuild> {
     Some(CatalogNodeBuild {
         observed_at: at(hours),
@@ -33,7 +28,6 @@ pub(crate) fn outcome(status: &str, hours: i64) -> Option<CatalogNodeOutcome> {
         status: status.to_owned(),
         at: at(hours),
         run_id: None,
-        job_key: None,
     })
 }
 

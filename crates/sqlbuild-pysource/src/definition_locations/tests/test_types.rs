@@ -10,9 +10,3 @@ pub(super) struct DecoratedFunctionsTestCase {
     pub(super) contents: &'static str,
     pub(super) expected_functions: &'static [&'static str],
 }
-
-pub(super) struct FunctionLinesTestCase {
-    pub(super) description: &'static str,
-    pub(super) contents: &'static str,
-    pub(super) expected_lines: Option<(usize, usize)>,
-}

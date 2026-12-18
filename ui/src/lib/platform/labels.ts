@@ -69,8 +69,8 @@ export const brokenDeployPolicyHelp = { fallback: 'Keep running the previous ver
 export function healthWords(location: Pick<LocationSummary, 'health' | 'failedDeploy' | 'brokenDeployPolicy' | 'snapshot'>): string {
 	const version = location.snapshot?.generation;
 	if (location.failedDeploy) {
-		if (location.brokenDeployPolicy === 'queue') return 'Deploy failed · runs held';
-		return `Deploy failed · on version${version != null ? ` ${version}` : ' before'}`;
+		if (location.brokenDeployPolicy === 'fallback') return `Deploy failed · on version${version != null ? ` ${version}` : ' before'}`;
+		return 'Deploy failed · runs held';
 	}
 	return location.health ? healthLabel[location.health] : 'Unknown';
 }

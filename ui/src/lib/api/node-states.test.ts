@@ -31,7 +31,6 @@ const built = (key: string, builtAt: string, extra: Partial<NodeState> = {}): No
 	checks: { total: 1, passing: 1, warning: 0, failing: 0 },
 	status: 'current',
 	statusAt: builtAt,
-	sourceFreshness: null,
 	...extra
 });
 

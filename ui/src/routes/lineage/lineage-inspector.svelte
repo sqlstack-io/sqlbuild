@@ -197,7 +197,7 @@
 			<InspectorSection title="Source">
 				<dl class="kv">
 					<div><dt>Relation</dt><dd class="mono">{relationName(d.relation)}</dd></div>
-					<div><dt>Freshness</dt><dd>{d.sourceFreshness ? (d.sourceFreshness.status ?? 'no policy') : 'no check'}</dd></div>
+					<div><dt>Freshness</dt><dd>{d.sourceFreshness ? d.sourceFreshness.status : 'no check'}</dd></div>
 					<div><dt>Newest data</dt><dd>{d.sourceFreshness?.loadedAt ? `loaded ${formatAgo(d.sourceFreshness.loadedAt, app.now)}` : '—'}</dd></div>
 					<div><dt>Thresholds</dt><dd>{d.sourceFreshness ? `warn ${Math.round((d.sourceFreshness.warnAfterSeconds ?? 0) / 60)}m · error ${Math.round((d.sourceFreshness.errorAfterSeconds ?? 0) / 60)}m` : '—'}</dd></div>
 				</dl>

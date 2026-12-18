@@ -271,8 +271,7 @@ describe('HttpChangeFeed', () => {
 						definitionChanged: false,
 						checks: { total: 1, passing: 0, warning: 0, failing: 1 },
 						status: 'failed',
-						statusAt: '2026-01-02T00:00:00Z',
-						sourceFreshness: null
+						statusAt: '2026-01-02T00:00:00Z'
 					}
 				}
 			},

@@ -163,9 +163,6 @@ function cursorMovedAt(state: Wire['PersonSensorState'], history: TriggerStateEv
 	return times.length ? times.reduce((a, b) => (Date.parse(a) >= Date.parse(b) ? a : b)) : null;
 }
 
-/** A job's, group's or trigger's source as published; null for a snapshot published without it. */
-const declarationOf = (d: Wire['DeclarationSource'] | null | undefined) => (d ? { sourceFile: d.source_file, line: d.line, code: d.code } : null);
-
 /** A calendar is running out of dates once its last one is this close, as the server judges it. */
 const CALENDAR_LOW_MS = 24 * 60 * 60 * 1000;
 
@@ -186,7 +183,7 @@ export function triggerDetailOf(
 	return {
 		...trigger,
 		definitionChanged: !!state && lastEvaluatedFingerprint !== null && lastEvaluatedFingerprint !== state.definition_fingerprint,
-		declaration: declarationOf(wire.declaration),
+		declaration: null,
 		targets: d.targets?.length ? d.targets : null,
 		// The scheduler ticks only the latest missed time after downtime, and a run still waiting covers it.
 		catchUp: isSchedule(d) ? { mode: 'latest', max: 1 } : null,
@@ -275,7 +272,8 @@ export function jobDetailOf(job: Job, wire: Wire['JobDetailRecord']): JobDetail 
 		...job,
 		snapshotId: wire.snapshot_id,
 		members: wire.kind === 'job_group' ? wire.members.map((m) => m.job_key) : null,
-		declaration: declarationOf(wire.declaration),
+		// Published snapshots record where a job is declared but not its code.
+		declaration: null,
 		exclude: wire.exclude?.split(/\s+/).filter(Boolean) ?? [],
 		settings: Object.fromEntries(Object.entries(wire.settings).map(([name, value]) => [name, shownSetting(value)])),
 		variables: variablesOf(wire),

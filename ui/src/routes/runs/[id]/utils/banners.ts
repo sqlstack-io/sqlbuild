@@ -12,11 +12,7 @@ const short = (seconds: number) => formatSeconds(seconds).replace(/^(\d+)m 00s$/
 export function cancelWords(cancel: CancelProgress, now: number): string {
 	const by = cancel.requestedBy ? ` by ${cancel.requestedBy.displayName}` : '';
 	if (cancel.terminatedAt) {
-		if (cancel.sigkillAt) {
-			// A kill before the grace ran out was a forced cancel, not a worker that outstayed it.
-			const early = cancel.sigtermAt && Date.parse(cancel.sigkillAt) - Date.parse(cancel.sigtermAt) < cancel.graceSeconds * 1000;
-			return early ? `Cancelled${by}, then force-stopped without waiting for it to stop.` : `Cancelled${by}. It didn't stop within ${cancel.graceSeconds}s, so it was force-stopped.`;
-		}
+		if (cancel.sigkillAt) return `Cancelled${by}. It didn't stop within ${cancel.graceSeconds}s, so it was force-stopped.`;
 		if (!cancel.sigtermAt) return `Cancelled${by} before it started.`;
 		return `Cancelled${by} ${formatAgo(cancel.terminatedAt, now)}.`;
 	}
@@ -97,16 +93,6 @@ export function bannersFor(detail: RunDetail, now: number, cause: string | null 
 			tone: stuck ? 'error' : 'warn',
 			title: stuck ? "Cancel can't reach the run." : 'Cancelling.',
 			body: [{ text: stuck ? 'The worker has gone quiet, so it can’t be told to stop. The cancel lands if it comes back.' : cancelWords(cancel, now) }],
-			detail: cancelTechnical(cancel)
-		});
-	}
-	// A cancelled run whose worker the server stopped says how: asked to stop, or killed, and the signals' times under it.
-	if (cancel?.terminatedAt && (cancel.sigtermAt || cancel.sigkillAt)) {
-		out.push({
-			key: 'cancel',
-			tone: 'info',
-			title: cancel.sigkillAt ? 'The worker was force-stopped.' : 'The worker stopped when asked.',
-			body: [{ text: cancelWords(cancel, now) }],
 			detail: cancelTechnical(cancel)
 		});
 	}

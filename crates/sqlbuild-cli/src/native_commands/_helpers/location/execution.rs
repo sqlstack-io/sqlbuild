@@ -1784,8 +1784,6 @@ pub(crate) async fn finish_compile(
                 generation,
                 rules,
                 error: Some(error),
-                git_revision: watch.observed.1.clone(),
-                image_id: options.image_id.clone(),
             };
             tokio::select! {
                 result = &mut stopped => { result?; return Ok(None); },

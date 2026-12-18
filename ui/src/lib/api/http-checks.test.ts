@@ -42,10 +42,6 @@ describe('check mapping', () => {
 		expect([truncated.latest?.evidenceTruncated, truncated.kind, truncated.recentOutcomes]).toEqual([true, null, null]);
 	});
 
-	it('keeps the recent outcomes the check list sends, oldest first', () => {
-		expect(toCheck(result('e3', '2026-11-07T08:00:00Z', 'error', { recent_outcomes: ['pass', 'warn', 'error'] })).recentOutcomes).toEqual(['pass', 'warn', 'error']);
-	});
-
 	it('takes the detail from the newest result and lists recent outcomes oldest first', () => {
 		const detail = checkDetailOf([result('e3', '2026-11-07T08:00:00Z', 'error'), result('e2', '2026-11-07T07:00:00Z', 'warn'), result('e1', '2026-11-07T06:00:00Z', 'pass')]);
 		expect(detail?.latest?.id).toBe('e3');

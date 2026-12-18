@@ -1,7 +1,6 @@
 //! Positions, unknown keys and value checks shared by job and group files.
 
 use std::collections::BTreeMap;
-use std::ops::Range;
 
 use sqlbuild_core::text::main::close_matches::close_matches;
 use toml::Spanned;
@@ -101,26 +100,8 @@ pub(crate) fn nonblank(
     Ok(positioned(text, value))
 }
 
-/// A schedule's lines: its inline table's entry, or its `[schedule]` header (its whole span) through its last line before the next table.
-fn schedule_lines(text: &str, span: Range<usize>) -> (usize, usize) {
-    let first: usize = position(text, span.start).line;
-    let last: usize = position(text, span.end.saturating_sub(1).max(span.start)).line;
-    if !text[span.start..].starts_with('[') {
-        return (first, last);
-    }
-    let body = text
-        .lines()
-        .enumerate()
-        .skip(first)
-        .take_while(|(_, line)| !line.trim_start().starts_with('['))
-        .filter(|(_, line)| !line.trim().is_empty())
-        .last();
-    (first, body.map_or(last, |(index, _)| index + 1))
-}
-
 fn schedule(text: &str, raw: Spanned<RawSchedule>) -> Result<ScheduleFile, FileError> {
     let start: usize = raw.span().start;
-    let lines = schedule_lines(text, raw.span());
     let raw: RawSchedule = raw.into_inner();
     let source: ScheduleSource = match (raw.cron, raw.calendar) {
         (Some(cron), None) => ScheduleSource::Cron(positioned(text, cron)),
@@ -140,7 +121,6 @@ fn schedule(text: &str, raw: Spanned<RawSchedule>) -> Result<ScheduleFile, FileE
         timezone: positioned(text, raw.timezone),
         starts_at: raw.starts_at.map(|starts_at| positioned(text, starts_at)),
         default_status: raw.default_status,
-        lines,
     })
 }
 

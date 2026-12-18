@@ -292,8 +292,6 @@ pub(crate) struct CheckListRebuildTestCase {
     pub(crate) backend: Backend,
     pub(crate) expected_listed: (&'static str, &'static str),
     pub(crate) expected_revalidated: u16,
-    /// The held tag's status once a late older result arrives.
-    pub(crate) expected_late: u16,
 }
 
 pub(crate) struct MirrorConflictTestCase {
@@ -551,13 +549,6 @@ pub(crate) struct PlanTimingsReadTestCase {
     pub(crate) timings: serde_json::Value,
     /// Whether the plan's summary reads.
     pub(crate) expected_read: bool,
-}
-
-pub(crate) struct DeclarationSourcesTestCase {
-    pub(crate) description: &'static str,
-    pub(crate) backend: Backend,
-    pub(crate) expected_job: serde_json::Value,
-    pub(crate) expected_trigger: serde_json::Value,
 }
 
 pub(crate) struct UpcomingTestCase {

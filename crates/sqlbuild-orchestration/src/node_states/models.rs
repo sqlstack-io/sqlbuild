@@ -28,39 +28,6 @@ pub struct NodeState {
     /// When the status was reached: the last build, or the last run for a node without a table.
     #[serde(default)]
     pub status_at: Option<DateTime<Utc>>,
-    /// A source's newest freshness observation of its current relation; absent for other nodes and before one is observed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_freshness: Option<SourceFreshness>,
-}
-
-/// A source's newest observation, judged against its `freshness.age_policy` as `sqb freshness` judges it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct SourceFreshness {
-    /// The loaded-at value's age when it was observed against the policy; null without a policy or a timestamp value.
-    pub status: Option<FreshnessStatus>,
-    /// The newest loaded-at value observed, when the source is observed by a timestamp.
-    pub loaded_at: Option<DateTime<Utc>>,
-    pub checked_at: DateTime<Utc>,
-    pub warn_after_seconds: Option<u64>,
-    pub error_after_seconds: Option<u64>,
-}
-
-/// The source name and relation a freshness observation names, as source sensors match them.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct ObservedSource {
-    pub(crate) source_name: String,
-    pub(crate) database: Option<String>,
-    pub(crate) schema: Option<String>,
-    pub(crate) table: Option<String>,
-}
-
-/// How old a source's data was when observed, against its age policy.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum FreshnessStatus {
-    Pass,
-    Warn,
-    Error,
 }
 
 /// Where a node stands: built and current, or why not.

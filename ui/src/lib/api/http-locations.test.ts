@@ -100,15 +100,6 @@ describe('toLocationDetail', () => {
 		expect(detail.lastLoadError).toBe('Compile failed: 3 rule findings\nmodels/orders.sql:2 [SQBRMODEL102] SELECT * is allowed only inside dependency import CTEs\n… and 2 more');
 	});
 
-	it('shows the failed deploy the server reports, with its rule findings as sqb compile prints them, on the page and in the list', () => {
-		const failed_deploy = { git_revision: '9c4b2d1', image_id: null, attempted_at: at(20), error: 'job x: unknown', rules: null };
-		const read = { ...server('deploy_failed_on_previous', 'needs_attention'), state: 'falling_back' as const, observations: [], release_refusal: null, failed_deploy };
-		expect(toLocationDetail(location, read, null, now).failedDeploy).toEqual({ gitRevision: '9c4b2d1', imageId: null, attemptedAt: at(20), error: 'job x: unknown' });
-		const rules = { finding_count: 1, findings: [{ code: 'SQBRMODEL102', message: 'SELECT * is allowed only inside dependency import CTEs', path: 'models/orders.sql', line: 2 }] };
-		const summary = toLocationSummary(location, { ...read, failed_deploy: { ...failed_deploy, error: null, rules } }, null, 0, now);
-		expect(summary.failedDeploy?.error).toBe('Compile failed: 1 rule finding\nmodels/orders.sql:2 [SQBRMODEL102] SELECT * is allowed only inside dependency import CTEs');
-	});
-
 	it('shows no load error once the server reads the location healthy again', () => {
 		const detail = toLocationDetail(location, { ...server('healthy', null), state: 'healthy', observations: [seen(5, { kind: 'connection', generation: 4, healthy: true }), seen(20, { kind: 'compile_failed', generation: 3, error: 'job x: unknown' })] }, null, now);
 		expect([detail.health, detail.lastLoadError, detail.connectionTest?.outcome]).toEqual(['healthy', null, 'ok']);

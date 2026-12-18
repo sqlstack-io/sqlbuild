@@ -248,17 +248,6 @@ class SnapshotExpressionRangeTestCase:
 
 
 @dataclass(frozen=True)
-class SnapshotDescriptionTestCase:
-    """A published model's descriptions, and where each lands."""
-
-    description: str
-    files: dict[str, str]
-    expected_model_descriptions: dict[str, str | None]
-    expected_column_descriptions: dict[str, str]
-    expected_document_descriptions: dict[str, str]
-
-
-@dataclass(frozen=True)
 class SnapshotLineageTestCase:
     description: str
     files: dict[str, str]
@@ -338,13 +327,6 @@ class SnapshotScheduleTestCase:
             "default_status": "running",
         }
     )
-
-
-@dataclass(frozen=True)
-class SnapshotDeclarationSourceTestCase:
-    description: str
-    job: str
-    expected_schedule: dict[str, object]
 
 
 @dataclass(frozen=True)

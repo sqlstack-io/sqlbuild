@@ -120,10 +120,8 @@ export type TestOutcome = 'ok' | 'failed';
 export type BrokenDeployPolicy = 'fallback' | 'queue';
 
 export type FailedDeploy = {
-	/** Null outside Git and for a location that doesn't report it. */
-	gitRevision: string | null;
-	/** Null for a location that runs in no image, such as `sqb dev`. */
-	imageId: string | null;
+	gitRevision: string;
+	imageId: string;
 	attemptedAt: Iso;
 	/** The last load error reported by the location while compiling or publishing. */
 	error: string;

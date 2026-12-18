@@ -2,7 +2,6 @@
 
 pub(crate) mod current_instance;
 pub(crate) mod event_history;
-pub(crate) mod failed_deploy;
 pub(crate) mod failing_locations;
 pub(crate) mod failing_sinks;
 pub(crate) mod failing_syncs;

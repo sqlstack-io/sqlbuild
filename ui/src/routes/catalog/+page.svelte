@@ -183,7 +183,7 @@
 					{#if showBuildState}
 					<td>
 						{#if n.kind === 'source'}
-							{#if n.sourceFreshness?.status}<StatusLabel tone={n.sourceFreshness.status === 'pass' ? 'var(--sb-success)' : n.sourceFreshness.status === 'warn' ? 'var(--sb-warning)' : 'var(--sb-error)'} label="Freshness {n.sourceFreshness.status}" />
+							{#if n.sourceFreshness}<StatusLabel tone={n.sourceFreshness.status === 'pass' ? 'var(--sb-success)' : n.sourceFreshness.status === 'warn' ? 'var(--sb-warning)' : 'var(--sb-error)'} label="Freshness {n.sourceFreshness.status}" />
 							{:else}<span class="muted">External</span>{/if}
 						{:else if statusLabel(n)}
 							{@const s = statusLabel(n)!}

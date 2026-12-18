@@ -1,7 +1,7 @@
 import { shortName } from '$lib/build-area/labels';
 import type { components } from '$control/schema.d.ts';
 import type { Location, LocationHealth, PlatformEvent, Snapshot, WarehouseSync } from './types';
-import type { ConnectionDetails, ConnectionTest, EffectiveWarehouse, FailedDeploy, LocationDetail, LocationVerdictFact, MissingProviderSecrets, PoolCapWarning, LocationInstance, LocationSummary, WarehouseConnection, WarehouseTableSync } from './types/platform';
+import type { ConnectionDetails, ConnectionTest, EffectiveWarehouse, LocationDetail, LocationVerdictFact, MissingProviderSecrets, PoolCapWarning, LocationInstance, LocationSummary, WarehouseConnection, WarehouseTableSync } from './types/platform';
 import { groupedCount } from '$lib/format/plural';
 
 type Wire = components['schemas'];
@@ -136,7 +136,7 @@ export function toLocationSummary(
 		target: { ...location.target, connectionSummary: connectionSummaryOf(published) },
 		...known,
 		brokenDeployPolicy: null,
-		failedDeploy: failedDeployOf(read),
+		failedDeploy: null,
 		connectionTest: observations ? connectionTestOf(observations) : null,
 		verdict: read ? verdictOf(read.verdict) : null,
 		activeProblems,
@@ -162,25 +162,15 @@ export function poolCapWarningsOf(observations: Wire['LocationHealthObservation'
 	return (latestOf(observations, 'pool_capped')?.report.health.jobs ?? []).map((w) => ({ jobKey: w.job_key, kind: w.kind === 'job_group' ? 'job_group' : 'job', pool: w.pool, amount: w.amount, cap: w.cap, message: w.message }));
 }
 
-/** Why a load failed: the location's error, or its rule findings as `sqb compile` prints them. */
-function loadErrorText(failed: { error?: string | null; rules?: Wire['LocationRuleFailure'] | null } | undefined): string | null {
+/** Why the newest load failed: the location's error, or its rule findings as `sqb compile` prints them; null when it isn't falling back. */
+export function loadErrorOf(observations: Wire['LocationHealthObservation'][], health: LocationHealth): string | null {
+	const failed = health === 'falling_back' ? latestOf(observations, 'compile_failed')?.report.health : undefined;
 	const rules = failed?.rules;
 	if (!rules) return failed?.error ?? null;
 	const noun = rules.finding_count === 1 ? 'rule finding' : 'rule findings';
 	const lines = rules.findings.map((f) => `${f.path ? `${f.path}${f.line ? `:${f.line}` : ''} ` : ''}[${f.code}] ${f.message}`);
 	const more = rules.finding_count - rules.findings.length;
 	return [`Compile failed: ${rules.finding_count} ${noun}`, ...lines, ...(more > 0 ? [`… and ${more} more`] : [])].join('\n');
-}
-
-/** Why the newest load failed; null when it isn't falling back. */
-export function loadErrorOf(observations: Wire['LocationHealthObservation'][], health: LocationHealth): string | null {
-	return loadErrorText(health === 'falling_back' ? latestOf(observations, 'compile_failed')?.report.health : undefined);
-}
-
-/** The newest load that failed since the current publication, as the server reports it; null once a later one publishes. */
-function failedDeployOf(read: Wire['PersonLocationHealth'] | null): FailedDeploy | null {
-	const failed = read?.failed_deploy;
-	return failed ? { gitRevision: failed.git_revision ?? null, imageId: failed.image_id ?? null, attemptedAt: failed.attempted_at, error: loadErrorText(failed) ?? '' } : null;
 }
 
 export function toLocationDetail(location: Location, read: Wire['PersonLocationHealth'], published: Wire['PublishedSnapshot'] | null, now: number): LocationDetail {
@@ -192,7 +182,7 @@ export function toLocationDetail(location: Location, read: Wire['PersonLocationH
 		health,
 		createdAt: null,
 		brokenDeployPolicy: null,
-		failedDeploy: failedDeployOf(read),
+		failedDeploy: null,
 		lastLoadError: loadErrorOf(observations, health),
 		poolCapWarnings: poolCapWarningsOf(observations),
 		missingSecrets: missingSecretsOf(observations),

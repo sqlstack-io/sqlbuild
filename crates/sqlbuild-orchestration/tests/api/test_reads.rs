@@ -411,8 +411,8 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
             );
             assert_eq!(
                 json!(history[0].changes),
-                json!([{"change_kind": "removed", "subject_key": "products", "compiled_only": false, "detail": null, "columns": []},
-                    {"change_kind": "added", "subject_key": "role:order_support", "compiled_only": false, "detail": null, "columns": []}]),
+                json!([{"change_kind": "removed", "subject_key": "products"},
+                    {"change_kind": "added", "subject_key": "role:order_support"}]),
                 "only the subjects that changed; a role assigner sees the role's name"
             );
             assert_eq!(
@@ -448,8 +448,8 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
                     .expect("viewer snapshots")[0]
                         .changes
                 ),
-                json!([{"change_kind": "removed", "subject_key": "products", "compiled_only": false, "detail": null, "columns": []},
-                    {"change_kind": "added", "subject_key": "role:", "compiled_only": false, "detail": null, "columns": []}]),
+                json!([{"change_kind": "removed", "subject_key": "products"},
+                    {"change_kind": "added", "subject_key": "role:"}]),
                 "a viewer sees that a role changed, not which"
             );
             assert_eq!(

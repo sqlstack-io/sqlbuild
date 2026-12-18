@@ -2,7 +2,7 @@ import type { components } from '$control/schema.d.ts';
 import { shortName } from '$lib/build-area/labels';
 import { cardStatus } from '$lib/lineage/catalog-graph';
 import { withBehind } from './node-states';
-import type { CatalogNode, CatalogNodeDetail, Check, CheckCounts, ColumnDef, ColumnLens, ColumnLineage, ListedAudit, MicrobatchCoverage, NodeCost, NodeJob, NodeOutcome, NodeRunEntry, NodeState, NodeStates, NodeStatusDelta, WarehouseObject } from './types/build';
+import type { CatalogNode, CatalogNodeDetail, Check, CheckCounts, ColumnLens, ColumnLineage, ListedAudit, MicrobatchCoverage, NodeCost, NodeJob, NodeOutcome, NodeRunEntry, NodeState, NodeStates, NodeStatusDelta, WarehouseObject } from './types/build';
 import type { NodeBuildCost, NodeKind } from './types/operate';
 import type { MaintenanceHistory } from './types/platform';
 
@@ -50,7 +50,7 @@ export function toCatalogNode(wire: Wire['CatalogNodeRecord']): CatalogNode | nu
 			state.definitionChanged && state.lastBuild
 				? [{ reason: 'changed', change: 'definition', detail: 'The definition changed since it was last built here.', since: state.lastBuild.builtAt }]
 				: [],
-		sourceFreshness: state.sourceFreshness,
+		sourceFreshness: null,
 		checks: state.checks,
 		// The listing carries no state; the node-states read sets it.
 		status: null,
@@ -58,42 +58,19 @@ export function toCatalogNode(wire: Wire['CatalogNodeRecord']): CatalogNode | nu
 	};
 }
 
-/**
- * A node's build state, from its listing record or the node-states map, which carry the same fields. The last build's
- * scheduler run and job are the newest attempt's when that attempt succeeded at or after the build; a build outside the
- * scheduler, or one older than a later attempt, names none.
- */
+/** A node's build state, from its listing record or the node-states map, which carry the same fields. */
 export function toNodeState(wire: Wire['NodeState']): NodeState {
 	const outcome = wire.last_outcome?.status;
-	const build = wire.last_build;
-	const attempt = wire.last_outcome;
-	const byAttempt = !!build && !!attempt?.run_id && (outcome === 'success' || outcome === 'warn') && Date.parse(attempt.at) >= Date.parse(build.observed_at);
-	const freshness = 'source_freshness' in wire ? wire.source_freshness : null;
 	return {
-		lastBuild: build
-			? {
-					fingerprintRunId: build.run_id,
-					runId: byAttempt ? (attempt?.run_id ?? null) : null,
-					jobKey: byAttempt ? (attempt?.job_key ?? null) : null,
-					builtAt: build.observed_at,
-					fingerprint: build.version_hash
-				}
+		lastBuild: wire.last_build
+			? { fingerprintRunId: wire.last_build.run_id, runId: null, jobKey: null, builtAt: wire.last_build.observed_at, fingerprint: wire.last_build.version_hash }
 			: null,
 		lastOutcome: outcome === 'success' || outcome === 'warn' || outcome === 'failed' ? outcome : null,
 		definitionChanged: wire.definition_changed,
 		// A recording from an older server, such as the static demo's, has no counts: unknown, not zero.
 		checks: wire.checks ?? null,
 		status: 'status' in wire ? (wire.status ?? null) : null,
-		statusAt: 'status_at' in wire ? (wire.status_at ?? null) : null,
-		sourceFreshness: freshness
-			? {
-					status: freshness.status ?? null,
-					loadedAt: freshness.loaded_at ?? null,
-					checkedAt: freshness.checked_at,
-					warnAfterSeconds: freshness.warn_after_seconds ?? null,
-					errorAfterSeconds: freshness.error_after_seconds ?? null
-				}
-			: null
+		statusAt: 'status_at' in wire ? (wire.status_at ?? null) : null
 	};
 }
 
@@ -248,24 +225,9 @@ export function toMicrobatchCoverage(wire: Wire['MicrobatchCoverage']): Microbat
 }
 
 /**
- * The synced relation's columns, or before a sync has observed it the ones the snapshot declares, each with its declared
- * description and the audits attached to it. Warehouses may fold a declared name's case, so names match ignoring it.
- */
-function columnsOf(physical: { name: string; data_type?: string | null }[] | null, declared: Wire['DeclaredColumn'][], audits: ListedAudit[]): ColumnDef[] {
-	const same = (a: string | null, b: string) => a?.toLowerCase() === b.toLowerCase();
-	const listed = physical ?? declared;
-	return listed.map((c) => ({
-		name: c.name,
-		type: c.data_type ?? null,
-		description: declared.find((d) => same(d.name, c.name))?.description ?? '',
-		audits: audits.filter((a) => same(a.column, c.name)).map((a) => a.name)
-	}));
-}
-
-/**
- * A listed node with its status, SQL or Python source, run history, jobs, checks, build costs, synced warehouse
- * object, and the renames and moves into it (`moves`). `sql` and `code` are null when the person may not see
- * source; `runs`, `jobs` and `history` are null when their reads failed.
+ * A listed node with its status, SQL, run history, jobs, checks, build costs, synced warehouse
+ * object, and the renames and moves into it (`moves`). `sql` is null when the person may not see
+ * SQL; `runs`, `jobs` and `history` are null when their reads failed.
  */
 export function nodeDetailOf(
 	nodes: CatalogNode[],
@@ -287,8 +249,6 @@ export function nodeDetailOf(
 	const physical = status?.physical.status === 'observed' ? status.physical.observation.record : null;
 	return {
 		...node,
-		// A model's own description comes with its status, kept out of its definition so it changes no hash.
-		description: node.description || status?.description || '',
 		stale: node.stale ?? [],
 		checks: checkCountsOf(own),
 		downstream: nodes.filter((n) => n.upstream.includes(node.key)).map((n) => n.key),
@@ -297,9 +257,9 @@ export function nodeDetailOf(
 		rowsDelta: rowsDeltaOf(statistics),
 		lastDurationMs: runs?.find((r) => r.durationMs !== null)?.durationMs ?? null,
 		cost: nodeCostOf(costs ?? [], now),
-		columns: columnsOf(physical?.columns ?? null, status?.declared_columns ?? [], audits),
+		columns: (physical?.columns ?? []).map((c) => ({ name: c.name, type: c.data_type, description: '', audits: [] })),
 		sql: sql?.raw_sql ? { raw: sql.raw_sql, compiled: sql.compiled_sql ?? sql.raw_sql } : null,
-		code: sql?.python_source ? { file: sql.path ?? '', source: sql.python_source } : null,
+		code: null,
 		builds: [],
 		jobs,
 		runs,

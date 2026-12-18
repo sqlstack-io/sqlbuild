@@ -207,7 +207,6 @@ pub(crate) fn validate_change(
                 && state.worker_instance == Some(worker_id)
         }
         RunChange::Unresponsive => state.status == Running,
-        RunChange::WorkerSignalled { .. } => state.worker_instance.is_some(),
         RunChange::Recovered => state.status == Unresponsive,
         RunChange::CancelRequested { .. } => state.cancel_requested_at.is_none(),
         RunChange::ForceCancelRequested { .. } => true,

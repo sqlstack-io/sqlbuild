@@ -17,7 +17,6 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.cancel
     claims,
     ended,
     stubborn_run,
-    worker_stop,
 )
 
 
@@ -34,7 +33,6 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.cancel
                     "the cancel was forced, so the worker was killed without waiting for it to stop",
                 )
             ],
-            expected_stop={"grace_seconds": 60, "killed_after_terminate": True},
         ),
     ],
     ids=lambda case: case.description,
@@ -54,7 +52,6 @@ def test_given_a_worker_ignoring_its_cancel_when_a_person_forces_it_then_it_stop
             run.worker.log.read_text()
         )
         assert claims(run) == [(0,)]
-        assert worker_stop(run) == {"run_id": run.run_id} | test_case.expected_stop
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX TERM/KILL escalation")

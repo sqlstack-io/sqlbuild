@@ -934,8 +934,6 @@ fn given_a_location_whose_load_fails_when_planning_then_waiting_and_new_plans_fa
                     generation: 2,
                     rules: None,
                     error: test_case.load_error.map(str::to_owned),
-                    git_revision: None,
-                    image_id: None,
                 }),
             )
             .await

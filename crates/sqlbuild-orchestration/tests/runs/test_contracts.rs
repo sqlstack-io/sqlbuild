@@ -128,5 +128,3 @@ pub(crate) mod test_types;
 mod test_unreadable_runs;
 #[path = "test_withheld_vars.rs"]
 mod test_withheld_vars;
-#[path = "test_worker_stops.rs"]
-mod test_worker_stops;

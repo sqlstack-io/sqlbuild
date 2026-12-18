@@ -1009,20 +1009,6 @@ pub struct NodeStatus {
     pub definition: DefinitionEvidence,
     pub build: Option<FingerprintObservation>,
     pub source_data: SourceDataStatus,
-    /// The columns the current snapshot declares or, for a model, infers, with their declared descriptions.
-    #[serde(default)]
-    pub declared_columns: Vec<DeclaredColumn>,
-    /// A model's own description, kept out of its definition so it changes no node hash; a source's comes with its catalog entry instead.
-    #[serde(default)]
-    pub description: Option<String>,
-}
-
-/// A column as the snapshot knows it; `data_type` is absent when neither declared nor inferred.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct DeclaredColumn {
-    pub name: String,
-    pub data_type: Option<String>,
-    pub description: Option<String>,
 }
 
 /// A metadata estimate at collection time, never evidence of source-data currency.
@@ -1197,9 +1183,6 @@ pub struct CatalogNodeOutcome {
     pub status: String,
     pub at: DateTime<Utc>,
     pub run_id: Option<Uuid>,
-    /// The job the scheduler run ran; null for a run of no job and a build outside the scheduler.
-    #[serde(default)]
-    pub job_key: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]

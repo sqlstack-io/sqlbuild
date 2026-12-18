@@ -12,7 +12,7 @@ use crate::store::tests::store_helpers::{close_test_store, open_test_store, run}
 use crate::store::tests::store_test_types::Backend;
 
 #[test]
-fn given_rule_findings_an_error_and_an_image_when_a_location_reports_a_failed_load_then_only_bounded_reports_are_accepted()
+fn given_rule_findings_and_an_error_when_a_location_reports_a_failed_load_then_only_bounded_reports_are_accepted()
  {
     let test_cases = [
         CompileFailureTestCase {
@@ -21,7 +21,6 @@ fn given_rule_findings_an_error_and_an_image_when_a_location_reports_a_failed_lo
             listed: 1,
             message_chars: 60,
             error_chars: 80,
-            image_chars: 80,
             expected_accepted: true,
         },
         CompileFailureTestCase {
@@ -30,7 +29,6 @@ fn given_rule_findings_an_error_and_an_image_when_a_location_reports_a_failed_lo
             listed: 50,
             message_chars: 500,
             error_chars: 4000,
-            image_chars: 80,
             expected_accepted: true,
         },
         CompileFailureTestCase {
@@ -39,7 +37,6 @@ fn given_rule_findings_an_error_and_an_image_when_a_location_reports_a_failed_lo
             listed: 51,
             message_chars: 60,
             error_chars: 80,
-            image_chars: 80,
             expected_accepted: false,
         },
         CompileFailureTestCase {
@@ -48,7 +45,6 @@ fn given_rule_findings_an_error_and_an_image_when_a_location_reports_a_failed_lo
             listed: 2,
             message_chars: 60,
             error_chars: 80,
-            image_chars: 80,
             expected_accepted: false,
         },
         CompileFailureTestCase {
@@ -57,16 +53,6 @@ fn given_rule_findings_an_error_and_an_image_when_a_location_reports_a_failed_lo
             listed: 1,
             message_chars: 60,
             error_chars: 4001,
-            image_chars: 80,
-            expected_accepted: false,
-        },
-        CompileFailureTestCase {
-            description: "an over-long image",
-            finding_count: 1,
-            listed: 1,
-            message_chars: 60,
-            error_chars: 80,
-            image_chars: 501,
             expected_accepted: false,
         },
         CompileFailureTestCase {
@@ -75,7 +61,6 @@ fn given_rule_findings_an_error_and_an_image_when_a_location_reports_a_failed_lo
             listed: 1,
             message_chars: 501,
             error_chars: 80,
-            image_chars: 80,
             expected_accepted: false,
         },
     ];
@@ -112,8 +97,6 @@ fn given_rule_findings_an_error_and_an_image_when_a_location_reports_a_failed_lo
                         findings: vec![finding; test_case.listed],
                     }),
                     error: Some("e".repeat(test_case.error_chars)),
-                    git_revision: Some("a1b2c3d".into()),
-                    image_id: Some("i".repeat(test_case.image_chars)),
                 },
             };
             assert_eq!(

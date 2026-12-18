@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CancelProgress, RunDetail, RunFailure } from '$lib/api';
+import type { RunDetail, RunFailure } from '$lib/api';
 import { bannersFor } from './banners';
 
 const failed = (failure: RunFailure | null) =>
@@ -60,35 +60,3 @@ describe('the banner of a run whose worker has gone quiet', () => {
 		expect(bannersFor(run('running', '2026-11-30T18:17:30Z'), now)).toEqual([]);
 	});
 });
-
-describe('the banner of a cancelled run', () => {
-	const now = Date.parse('2026-11-30T18:20:00Z');
-	const kevin = { kind: 'user', name: 'p-1', displayName: 'Kevin' } as const;
-	const cancelled = (cancel: Partial<CancelProgress>) =>
-		({
-			run: { status: 'cancelled', statusReason: null, nodeCounts: { failed: 0 }, waitingFor: [], lastHeartbeatAt: null },
-			cancel: { requestedAt: '2026-11-30T18:15:00Z', requestedBy: kevin, sigtermAt: null, graceSeconds: 60, sigkillAt: null, exitCode: null, terminatedAt: '2026-11-30T18:16:30Z', ...cancel },
-			waits: []
-		}) as unknown as RunDetail;
-	const say = (detail: RunDetail) => bannersFor(detail, now).map((b) => [b.title, b.body.map((p) => p.text).join(''), b.detail]);
-
-	it('says the worker outstayed its grace and was killed, with the signals under it', () => {
-		expect(say(cancelled({ sigtermAt: '2026-11-30T18:15:01Z', sigkillAt: '2026-11-30T18:16:01Z', exitCode: 137 }))).toEqual([
-			[
-				'The worker was force-stopped.',
-				"Cancelled by Kevin. It didn't stop within 60s, so it was force-stopped.",
-				expect.stringMatching(/^cancel_requested .* by p-1\nSIGTERM .* \(grace 60s\)\nSIGKILL .*\nexit code 137$/)
-			]
-		]);
-	});
-
-	it('tells a forced cancel from a worker that outstayed its grace, and one that stopped when asked', () => {
-		expect(say(cancelled({ sigtermAt: '2026-11-30T18:15:01Z', sigkillAt: '2026-11-30T18:15:02Z' }))[0][1]).toBe('Cancelled by Kevin, then force-stopped without waiting for it to stop.');
-		expect(say(cancelled({ sigtermAt: '2026-11-30T18:15:01Z' }))[0].slice(0, 2)).toEqual(['The worker stopped when asked.', 'Cancelled by Kevin 3m ago.']);
-	});
-
-	it('says nothing more for a run cancelled before its worker was signalled', () => {
-		expect(bannersFor(cancelled({}), now)).toEqual([]);
-	});
-});
-

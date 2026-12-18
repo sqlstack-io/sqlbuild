@@ -6,9 +6,7 @@ use uuid::Uuid;
 
 use sqlbuild_core::event_export::constants::VERSION_SKIPPED_EVENT_TYPE;
 
-use crate::runs::constants::{
-    NODES_PER_STATEMENT, RUN_CLAIMED_EVENT, RUN_TERMINATED_EVENT, WORKER_SIGNALLED_EVENT,
-};
+use crate::runs::constants::{NODES_PER_STATEMENT, RUN_CLAIMED_EVENT, RUN_TERMINATED_EVENT};
 use crate::runs::models::{
     RunChange, RunChangeRequest, RunKind, RunReasonCode, RunRecord, RunStatus,
 };
@@ -17,7 +15,7 @@ use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 
-/// The scheduler's events the listing describes `runs` from, in one read per chunk: the terminal event of each that ended without succeeding, each group member's claim, the version skips each group run's members recorded, and the signals that stopped the worker of each asked to cancel; a payload this release can't decode is left out.
+/// The scheduler's events the listing describes `runs` from, in one read per chunk: the terminal event of each that ended without succeeding, each group member's claim, and the version skips each group run's members recorded; a payload this release can't decode is left out.
 pub(crate) async fn scheduler_events(
     mut transaction: ControlTransaction,
     runs: &[RunRecord],
@@ -27,7 +25,6 @@ pub(crate) async fn scheduler_events(
         .filter(|run| {
             run.parent_run_id.is_some()
                 || run.kind == RunKind::JobGroup
-                || run.cancel_requested_at.is_some()
                 || matches!(
                     run.status,
                     RunStatus::Failed | RunStatus::Cancelled | RunStatus::Skipped
@@ -44,14 +41,13 @@ pub(crate) async fn scheduler_events(
             transaction,
             &format!(
                 "SELECT event_type, run_id, payload FROM recall_events \
-                 WHERE event_type IN ($1, $2, $3, $4) AND invocation_id IN ({})",
-                Parameter::placeholders(5..=chunk.len() + 4)
+                 WHERE event_type IN ($1, $2, $3) AND invocation_id IN ({})",
+                Parameter::placeholders(4..=chunk.len() + 3)
             ),
             [
                 RUN_TERMINATED_EVENT,
                 RUN_CLAIMED_EVENT,
                 VERSION_SKIPPED_EVENT_TYPE,
-                WORKER_SIGNALLED_EVENT,
             ]
             .into_iter()
             .map(|event| Parameter::Text(event.into()))

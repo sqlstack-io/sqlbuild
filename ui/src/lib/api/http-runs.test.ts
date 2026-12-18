@@ -245,29 +245,6 @@ describe('run detail', () => {
 		expect(nodes[2].skippedBecauseOf).toEqual({ nodeKey: 'model.n1', runId: 'run', jobKey: 'orders_daily' });
 	});
 
-	it('shows how the server stopped a cancelled run\'s worker, while it stops and once it has ended, and no cancel for a run that ended otherwise', () => {
-		const stop = { sigterm_at: '2026-11-06T10:05:01Z', grace_seconds: 60, sigkill_at: '2026-11-06T10:06:01Z', exit_code: 137 };
-		const asked = { cancel_requested_at: '2026-11-06T10:05:00Z', cancelled_by: 'principal:p-1', canceller_name: 'Kevin', worker_stop: stop };
-		const wires = [
-			wire('stopping', { ...asked, status: 'running', worker_stop: { ...stop, sigkill_at: null, exit_code: null } }),
-			wire('stopped', { ...asked, status: 'cancelled', ended_at: '2026-11-06T10:06:02Z' }),
-			wire('finished', { ...asked, status: 'success', ended_at: '2026-11-06T10:05:30Z', worker_stop: null })
-		];
-		const runs = toRuns(wires, LOCATION);
-		const [stopping, stopped, finished] = runs.map((run, i) => runDetailOf(run, wires[i], runs, []).cancel);
-		expect(stopping).toMatchObject({ sigtermAt: '2026-11-06T10:05:01Z', graceSeconds: 60, sigkillAt: null, exitCode: null, terminatedAt: null });
-		expect(stopped).toEqual({
-			requestedAt: '2026-11-06T10:05:00Z',
-			requestedBy: { kind: 'user', name: 'p-1', displayName: 'Kevin' },
-			sigtermAt: '2026-11-06T10:05:01Z',
-			graceSeconds: 60,
-			sigkillAt: '2026-11-06T10:06:01Z',
-			exitCode: 137,
-			terminatedAt: '2026-11-06T10:06:02Z'
-		});
-		expect(finished, 'a run that finished despite the cancel keeps none').toBeNull();
-	});
-
 	it("shows the version a run executes from its snapshot, and none when the server doesn't report it", () => {
 		const built = wire('built', { snapshot_generation: 7, git_revision: 'c31f0b9', git_dirty: true, sqb_version: '0.216.0', image_id: null });
 		const [run, bare] = toRuns([built, wire('bare')], LOCATION);
@@ -282,7 +259,7 @@ describe('run detail', () => {
 		expect(runDetailOf(bare, wire('bare'), [bare], []).provenance).toBeNull();
 	});
 
-	it('carries a cancel requested on a run still under way, naming the person who asked, and keeps it, ended, once the run is cancelled', () => {
+	it('carries a cancel requested on a run still under way, naming the person who asked, and none once the run has ended', () => {
 		const at = '2026-11-29T21:00:00Z';
 		const live = wire('live', { status: 'running', cancel_requested_at: at, cancelled_by: `principal:${PERSON_ID}`, canceller_name: 'Ada Admin' });
 		const byGroup = wire('member', { status: 'running', cancel_requested_at: at, cancelled_by: 'system:group' });
@@ -290,7 +267,7 @@ describe('run detail', () => {
 		const [running, member, cancelled] = toRuns([live, byGroup, ended], LOCATION);
 		expect(runDetailOf(running, live, [running], []).cancel).toEqual({ requestedAt: at, requestedBy: { kind: 'user', name: PERSON_ID, displayName: 'Ada Admin' }, sigtermAt: null, graceSeconds: 0, sigkillAt: null, exitCode: null, terminatedAt: null });
 		expect(runDetailOf(member, byGroup, [member], []).cancel?.requestedBy).toBeNull();
-		expect(runDetailOf(cancelled, ended, [cancelled], []).cancel).toMatchObject({ requestedAt: at, terminatedAt: '2026-11-29T21:01:00Z' });
+		expect(runDetailOf(cancelled, ended, [cancelled], []).cancel).toBeNull();
 	});
 });
 

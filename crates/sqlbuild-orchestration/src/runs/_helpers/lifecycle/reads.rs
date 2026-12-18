@@ -14,7 +14,6 @@ use crate::runs::_helpers::lifecycle::reason_codes::{reason_codes, scheduler_eve
 use crate::runs::_helpers::lifecycle::started_exclusions::started_exclusions;
 use crate::runs::_helpers::lifecycle::unreadable::decode_failure;
 use crate::runs::_helpers::lifecycle::waits::{node_waits, queue_states};
-use crate::runs::_helpers::lifecycle::worker_stops::worker_stops;
 
 use crate::runs::constants::LOADER_KEY_PREFIX;
 use crate::runs::models::{
@@ -219,7 +218,6 @@ async fn describe_runs(
     skipped_versions(&mut runs, &events)?;
     reason_codes(&mut runs, &events);
     started_exclusions(&mut runs, &events);
-    worker_stops(&mut runs, &events);
     let transaction = with_cancellations(transaction, &mut runs).await?;
     let transaction = live_group_counts(transaction, &mut runs).await?;
     let transaction = if queue {

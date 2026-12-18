@@ -33,8 +33,7 @@ const failed = (runId: string): NodeState => ({
 	status: 'failed',
 	statusAt: '2026-01-02T00:00:00.000Z',
 	definitionChanged: false,
-	checks: null,
-	sourceFreshness: null
+	checks: null
 });
 
 /** A server stand-in that counts reads and answers with what the test sets. */

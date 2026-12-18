@@ -64,19 +64,13 @@ fn given_a_reported_lookup_failure_when_built_then_it_is_a_failed_load_of_the_ne
             .into_iter()
             .for_each(|generation| lookups.answered(generation));
         assert_eq!(
-            lookup_failure_health(
-                lookups,
-                "timed out".into(),
-                (Some("9c4b2d1".into()), Some("sha256:9c4b2d18e07f".into()))
-            ),
+            lookup_failure_health(lookups, "timed out".into()),
             LocationHealth::CompileFailed {
                 generation: test_case.expected_generation,
                 rules: None,
                 error: Some("timed out".into()),
-                git_revision: Some("9c4b2d1".into()),
-                image_id: Some("sha256:9c4b2d18e07f".into()),
             },
-            "{}: a failed load of the commit and image the location runs, which the server reads as falling_back",
+            "{}: a failed load, which the server reads as falling_back",
             test_case.description
         );
     }

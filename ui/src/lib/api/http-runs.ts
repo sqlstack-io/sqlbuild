@@ -2,7 +2,7 @@ import type { components } from '$control/schema.d.ts';
 import { isActiveRun, isUnfinishedNode, UNFINISHED_NODE_STATUSES } from '$lib/status';
 import { shellQuote } from '$lib/run/command';
 import type { Capability, Principal } from './types';
-import type { AdhocRunCheck, CancelProgress, GroupPlanMember, GroupPlanWaits, GroupRootFailure, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlannedNode, PlanResult, PlanWarning, WorkPlan, QueueEntry, QueueWait, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRow, RunRowPage, RunRowQuery, RunTabCounts, UnreadableRun, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
+import type { AdhocRunCheck, GroupPlanMember, GroupPlanWaits, GroupRootFailure, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlannedNode, PlanResult, PlanWarning, WorkPlan, QueueEntry, QueueWait, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRow, RunRowPage, RunRowQuery, RunTabCounts, UnreadableRun, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
 import { RECALL_EVENT_TYPES, SCHEDULER_FACTS, variablesOf } from './types/operate';
 
 type Wire = components['schemas'];
@@ -210,25 +210,6 @@ function cancellerOf(wire: Wire['RunRecord']): Principal | null {
 	if (!wire.cancelled_by?.startsWith(PERSON)) return null;
 	const id = wire.cancelled_by.slice(PERSON.length);
 	return { kind: 'user', name: id, displayName: wire.canceller_name ?? id };
-}
-
-/**
- * A cancel and how the server stopped the run's worker: the signals it sent, the grace it gave and the exit code it ended
- * the run with. Kept once a cancelled run has ended, so it says how its cancel went; null for any other ended run.
- */
-function cancelOf(run: Run, wire: Wire['RunRecord']): CancelProgress | null {
-	const active = isActiveRun(run.status);
-	if (!wire.cancel_requested_at || !(active || (run.status === 'cancelled' && wire.ended_at))) return null;
-	const stop = wire.worker_stop;
-	return {
-		requestedAt: wire.cancel_requested_at,
-		requestedBy: cancellerOf(wire),
-		sigtermAt: stop?.sigterm_at ?? null,
-		graceSeconds: stop?.grace_seconds ?? 0,
-		sigkillAt: stop?.sigkill_at ?? null,
-		exitCode: stop?.exit_code ?? null,
-		terminatedAt: active ? null : (wire.ended_at ?? null)
-	};
 }
 
 /** Who requested a run: a person by display name and principal ID, otherwise the trigger or system actor. */
@@ -521,7 +502,8 @@ export function runDetailOf(run: Run, wire: Wire['RunRecord'], listed: Run[], no
 		children: listed.filter((r) => r.parentRunId === run.id).sort((a, b) => a.queuedAt.localeCompare(b.queuedAt)),
 		nodes,
 		invocations: [],
-		cancel: cancelOf(run, wire),
+		// The server reports when a cancel was requested and by whom, not how far it got; a run that has ended says so itself.
+		cancel: isActiveRun(run.status) && wire.cancel_requested_at ? { requestedAt: wire.cancel_requested_at, requestedBy: cancellerOf(wire), sigtermAt: null, graceSeconds: 0, sigkillAt: null, exitCode: null, terminatedAt: null } : null,
 		provenance:
 			wire.snapshot_generation != null
 				? {

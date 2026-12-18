@@ -36,7 +36,7 @@ export function toEvaluation(wire: Wire['CheckResult']): CheckEvaluation {
 	};
 }
 
-/** A check from its newest result, with the outcomes of its recent results the check list sends. The server stores no check kind. */
+/** A check from its newest result. The server stores no check kind or recent outcomes with the listing. */
 export function toCheck(wire: Wire['CheckResult']): Check {
 	return {
 		id: wire.binding_key,
@@ -52,7 +52,7 @@ export function toCheck(wire: Wire['CheckResult']): Check {
 		thresholds: thresholdsOf(wire.thresholds_json),
 		description: wire.audit_description ?? null,
 		latest: toEvaluation(wire),
-		recentOutcomes: (wire.recent_outcomes as CheckOutcome[] | null | undefined) ?? null
+		recentOutcomes: null
 	};
 }
 

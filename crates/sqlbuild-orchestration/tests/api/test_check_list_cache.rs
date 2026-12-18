@@ -1,4 +1,6 @@
-//! The check list is held per target and tagged by its snapshot and content: a new or late result replaces it, an unchanged rebuild revalidates.
+//! The check list is held per target and tagged by its snapshot and content: a new result replaces it, an unchanged rebuild revalidates.
+
+use std::time::Duration;
 
 use reqwest::StatusCode;
 
@@ -96,14 +98,12 @@ fn given_a_check_list_tag_when_the_list_is_rebuilt_unchanged_then_it_still_reval
             backend: Backend::Sqlite,
             expected_listed: ("run-1", "pass"),
             expected_revalidated: 304,
-            expected_late: 200,
         },
         CheckListRebuildTestCase {
             description: "PostgreSQL check list",
             backend: Backend::Postgres,
             expected_listed: ("run-1", "pass"),
             expected_revalidated: 304,
-            expected_late: 200,
         },
     ];
     for test_case in test_cases {
@@ -126,36 +126,29 @@ fn given_a_check_list_tag_when_the_list_is_rebuilt_unchanged_then_it_still_reval
             let scope = (api.url.as_str(), viewer.as_str(), location);
             let feed = watch_changes(&client, scope).await;
             let (rebuilt, _, _) = read_checks(&client, scope, Some(&tag)).await;
-            // An older result arriving late leaves every check's newest result as it was, but joins its recent outcomes.
+            // An older result arriving late signals a change but leaves every check's newest result as it was.
             ingest_result(
                 store,
                 (location, session_id),
                 ("result-0", "run-0", "2026-02-02T04:05:06Z", "error"),
             )
             .await;
-            let (late, late_tag, _) = read_changed_checks(&client, scope, &tag).await;
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            let (late, _, _) = read_checks(&client, scope, Some(&tag)).await;
             let (status, fresh_tag, list) = read_checks(&client, scope, None).await;
             assert_eq!(
-                (
-                    rebuilt.as_u16(),
-                    late.as_u16(),
-                    status,
-                    late_tag != Some(tag.clone()),
-                    fresh_tag == late_tag,
-                    list
-                ),
+                (rebuilt.as_u16(), late.as_u16(), status, fresh_tag, list),
                 (
                     test_case.expected_revalidated,
-                    test_case.expected_late,
+                    test_case.expected_revalidated,
                     StatusCode::OK,
-                    true,
-                    true,
+                    Some(tag.clone()),
                     vec![(
                         test_case.expected_listed.0.to_owned(),
                         test_case.expected_listed.1.to_owned()
                     )]
                 ),
-                "{}: a rebuild with the same results keeps the tag, and a late older result changes it",
+                "{}: a rebuild with the same results keeps the tag",
                 test_case.description
             );
             drop(feed);

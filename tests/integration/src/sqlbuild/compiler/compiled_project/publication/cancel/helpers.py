@@ -23,7 +23,6 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person.helpers import (
     person_login,
-    person_read,
     person_request,
     provision_person,
 )
@@ -112,19 +111,3 @@ def ended(run: StubbornRun) -> list[tuple[Any, ...]]:
 def claims(run: StubbornRun) -> list[tuple[Any, ...]]:
     """How many write claims the server holds."""
     return control_query(run.database, "SELECT count(*) FROM sqb_write_claims")
-
-
-def worker_stop(run: StubbornRun) -> dict[str, Any]:
-    """The grace the person run listing says the server gave the run's worker after SIGTERM, and
-    whether it sent SIGKILL after it; the stubborn run is the listing's only run."""
-    listed: list[dict[str, Any]] = person_read(
-        run.worker.api,
-        f"/api/control/locations/{run.worker.api.location_id}/targets/development/runs",
-        session=run.session,
-    )["runs"]
-    stop: dict[str, Any] = listed[0]["worker_stop"]
-    return {
-        "run_id": listed[0]["run_id"],
-        "grace_seconds": stop["grace_seconds"],
-        "killed_after_terminate": stop["sigterm_at"] <= stop["sigkill_at"],
-    }

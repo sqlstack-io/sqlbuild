@@ -40,9 +40,6 @@ pub struct CheckResult {
     /// An error-severity failure its build let through instead of holding anything back.
     #[serde(default)]
     pub ignored: bool,
-    /// The check list's outcomes of the check's newest results, oldest first, ending with this one; absent from a check's history.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub recent_outcomes: Option<Vec<String>>,
 }
 
 impl CheckResult {
@@ -74,7 +71,6 @@ impl CheckResult {
             evidence_truncated: record.evidence_truncated,
             reused: record.reused,
             ignored,
-            recent_outcomes: None,
         }
     }
 }
