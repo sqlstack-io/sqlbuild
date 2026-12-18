@@ -225,6 +225,7 @@ function cancelOf(run: Run, wire: Wire['RunRecord']): CancelProgress | null {
 		requestedBy: cancellerOf(wire),
 		sigtermAt: stop?.sigterm_at ?? null,
 		graceSeconds: stop?.grace_seconds ?? 0,
+		stoppingUntil: active ? (wire.stopping_until ?? null) : null,
 		sigkillAt: stop?.sigkill_at ?? null,
 		exitCode: stop?.exit_code ?? null,
 		terminatedAt: active ? null : (wire.ended_at ?? null)

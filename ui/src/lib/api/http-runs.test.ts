@@ -261,6 +261,7 @@ describe('run detail', () => {
 			requestedBy: { kind: 'user', name: 'p-1', displayName: 'Kevin' },
 			sigtermAt: '2026-11-06T10:05:01Z',
 			graceSeconds: 60,
+			stoppingUntil: null,
 			sigkillAt: '2026-11-06T10:06:01Z',
 			exitCode: 137,
 			terminatedAt: '2026-11-06T10:06:02Z'
@@ -288,9 +289,12 @@ describe('run detail', () => {
 		const byGroup = wire('member', { status: 'running', cancel_requested_at: at, cancelled_by: 'system:group' });
 		const ended = wire('ended', { status: 'cancelled', cancel_requested_at: at, ended_at: '2026-11-29T21:01:00Z' });
 		const [running, member, cancelled] = toRuns([live, byGroup, ended], LOCATION);
-		expect(runDetailOf(running, live, [running], []).cancel).toEqual({ requestedAt: at, requestedBy: { kind: 'user', name: PERSON_ID, displayName: 'Ada Admin' }, sigtermAt: null, graceSeconds: 0, sigkillAt: null, exitCode: null, terminatedAt: null });
+		expect(runDetailOf(running, live, [running], []).cancel).toEqual({ requestedAt: at, requestedBy: { kind: 'user', name: PERSON_ID, displayName: 'Ada Admin' }, sigtermAt: null, graceSeconds: 0, stoppingUntil: null, sigkillAt: null, exitCode: null, terminatedAt: null });
 		expect(runDetailOf(member, byGroup, [member], []).cancel?.requestedBy).toBeNull();
 		expect(runDetailOf(cancelled, ended, [cancelled], []).cancel).toMatchObject({ requestedAt: at, terminatedAt: '2026-11-29T21:01:00Z' });
+		const stopping = wire('stopping', { status: 'running', cancel_requested_at: at, stopping_until: '2026-11-29T21:02:00Z' });
+		const [stoppingRun] = toRuns([stopping], LOCATION);
+		expect(runDetailOf(stoppingRun, stopping, [stoppingRun], []).cancel?.stoppingUntil).toBe('2026-11-29T21:02:00Z');
 	});
 });
 

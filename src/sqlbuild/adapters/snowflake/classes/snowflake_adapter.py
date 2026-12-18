@@ -175,6 +175,7 @@ from sqlbuild.adapters.snowflake._helpers.show_metadata import (
     is_missing_object_error,
     listed_relation_from_show_table,
     listed_relation_from_show_view,
+    show_like_exact_pattern,
     show_like_pattern,
 )
 from sqlbuild.adapters.snowflake._helpers.state_table_retention import (
@@ -1203,7 +1204,11 @@ class SnowflakeAdapter(
         schema: str | None,
         statement_recorder: StatementRecorder,
     ) -> None:
-        if schema is None:
+        """Create only a missing schema; CREATE SCHEMA needs the grant even when it exists."""
+
+        if schema is None or self.schema_exists(
+            connection=connection, database=database, schema=schema
+        ):
             return
         statements: tuple[str, ...] = self.render_create_schema(
             database=database,
@@ -4888,8 +4893,9 @@ class SnowflakeAdapter(
         database: str | None,
         schema: str,
     ) -> bool:
-        """Check with SHOW SCHEMAS, which needs no running warehouse, where the name allows."""
+        """Check with SHOW SCHEMAS where the name allows, matching the name exactly as stored."""
 
+        stored_schema: str = catalog_name(schema)
         show_database: str | None = (
             database if database is not None else self._current_database(connection=connection)
         )
@@ -4898,7 +4904,7 @@ class SnowflakeAdapter(
                 rows: list[dict[str, object]] = self._fetch_show_rows(
                     connection=connection,
                     query=(
-                        f"SHOW SCHEMAS LIKE '{show_like_pattern(schema.upper())}' "
+                        f"SHOW SCHEMAS LIKE '{show_like_exact_pattern(stored_schema)}' "
                         f"IN DATABASE {self.render_identifier(show_database)}"
                     ),
                 )
@@ -4906,11 +4912,9 @@ class SnowflakeAdapter(
                 if not is_missing_object_error(error):
                     raise
                 return False
-            return any(str(row.get("name")).upper() == schema.upper() for row in rows)
-        query: str = (
-            "SELECT 1 FROM information_schema.schemata WHERE UPPER(schema_name) = UPPER(%s)"
-        )
-        params: list[str] = [schema]
+            return any(str(row.get("name")) == stored_schema for row in rows)
+        query: str = "SELECT 1 FROM information_schema.schemata WHERE schema_name = %s"
+        params: list[str] = [stored_schema]
         if database is not None:
             query += " AND UPPER(catalog_name) = UPPER(%s)"
             params.append(database)

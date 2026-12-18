@@ -3,13 +3,12 @@
 use std::time::{Duration, Instant};
 
 use chrono::TimeDelta;
-use sqlbuild_orchestration::runs::models::{
-    RunChange, RunObservation, RunOutcome, RunReasonCode, RunStatus,
-};
+use sqlbuild_orchestration::runs::models::{RunChange, RunOutcome, RunReasonCode, RunStatus};
 use sqlbuild_orchestration::scheduler::models::SchedulerLease;
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::models::ControlStore;
 use sqlbuild_orchestration::worker::constants::WORKER_SILENCE_LIMIT;
+use sqlbuild_orchestration::worker::models::RunObservation;
 
 use crate::workers::_helpers::supervisor::{publish_end, unreported_exit};
 use crate::workers::models::{ClaimedWorker, WorkerExit};

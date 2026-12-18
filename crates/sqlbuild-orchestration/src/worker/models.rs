@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::api::models::ControlClient;
 use crate::lost_runs::models::Takeover;
-use crate::runs::models::RunExecution;
+use crate::runs::models::{RunExecution, RunStatus};
 use crate::worker::types::{KnownTakeovers, WaitingNodes};
 
 #[derive(Clone, Debug)]
@@ -32,6 +32,8 @@ pub struct WorkerSession {
     pub(crate) takeovers: Arc<KnownTakeovers>,
     /// Set once no heartbeat has reached the server for the grace period; the session is then also cancelled.
     pub(crate) control_lost: Arc<AtomicBool>,
+    /// When the server last heard from the worker, once control is lost.
+    pub(crate) lost_contact: Arc<crate::worker::types::LostContact>,
     /// How long the worker keeps going without its server.
     pub grace: std::time::Duration,
     pub(crate) stop: tokio::sync::watch::Sender<bool>,
@@ -115,7 +117,7 @@ pub enum WorkerSignal {
 pub struct WorkerStop {
     /// The newest SIGTERM; null when the server only killed the worker.
     pub sigterm_at: Option<DateTime<Utc>>,
-    /// How long the server waits after SIGTERM before SIGKILL.
+    /// How long the server waits after SIGTERM before SIGKILL, at least; a Python step stopping can extend it up to the server's `max_cancel_grace`.
     pub grace_seconds: u32,
     pub sigkill_at: Option<DateTime<Utc>>,
     /// The worker's exit code when the server ended the run after it exited; null when the worker reported the end itself.
@@ -132,4 +134,23 @@ pub struct HeartbeatResponse {
     /// Ended runs whose statements may still write nodes another run handed this one, which it hasn't started; it stops each before writing them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub takeovers: Vec<Takeover>,
+}
+
+/// A physical launcher uses the database clock and current liveness, never an old run event.
+#[derive(Debug, Deserialize)]
+pub struct RunObservation {
+    pub status: RunStatus,
+    pub cancel_requested_at: Option<DateTime<Utc>>,
+    /// Whether a person forced the cancel, so the worker is killed without its grace period; read from the force's event.
+    #[serde(default)]
+    pub force_cancel_requested: bool,
+    pub claimed_at: Option<DateTime<Utc>>,
+    /// When the run's newest launch was interrupted before its container started, while the run waits to start; its next launch follows it.
+    #[serde(default)]
+    pub launch_interrupted_at: Option<DateTime<Utc>>,
+    pub last_heartbeat_at: Option<DateTime<Utc>>,
+    pub observed_at: DateTime<Utc>,
+    /// When the last Python step its worker reported stopping reaches the end of its cancel grace; read from the steps' stopping events.
+    #[serde(default)]
+    pub stopping_until: Option<DateTime<Utc>>,
 }

@@ -67,7 +67,7 @@ describe('the banner of a cancelled run', () => {
 	const cancelled = (cancel: Partial<CancelProgress>) =>
 		({
 			run: { status: 'cancelled', statusReason: null, nodeCounts: { failed: 0 }, waitingFor: [], lastHeartbeatAt: null },
-			cancel: { requestedAt: '2026-11-30T18:15:00Z', requestedBy: kevin, sigtermAt: null, graceSeconds: 60, sigkillAt: null, exitCode: null, terminatedAt: '2026-11-30T18:16:30Z', ...cancel },
+			cancel: { requestedAt: '2026-11-30T18:15:00Z', requestedBy: kevin, sigtermAt: null, graceSeconds: 60, stoppingUntil: null, sigkillAt: null, exitCode: null, terminatedAt: '2026-11-30T18:16:30Z', ...cancel },
 			waits: []
 		}) as unknown as RunDetail;
 	const say = (detail: RunDetail) => bannersFor(detail, now).map((b) => [b.title, b.body.map((p) => p.text).join(''), b.detail]);
@@ -92,3 +92,23 @@ describe('the banner of a cancelled run', () => {
 	});
 });
 
+describe('the banner of a cancelled run whose Python steps are stopping', () => {
+	const now = Date.parse('2026-12-12T10:00:00Z');
+	const cancelling = (stoppingUntil: string | null) =>
+		({
+			run: { status: 'running', statusReason: null, nodeCounts: { failed: 0 }, waitingFor: [] },
+			cancel: { requestedAt: '2026-12-12T09:59:00Z', requestedBy: null, sigtermAt: null, graceSeconds: 0, stoppingUntil, sigkillAt: null, exitCode: null, terminatedAt: null },
+			waits: []
+		}) as unknown as RunDetail;
+	const words = (detail: RunDetail) => bannersFor(detail, now).find((b) => b.key === 'cancel')?.body[0].text;
+
+	it('says how long the cancel callbacks have left, and that the force stop comes after it', () => {
+		expect(words(cancelling('2026-12-12T10:01:30Z'))).toBe('Stopping: Python steps are running their cancel callbacks. Force stop in 1m 30s if they\'re still running.');
+		expect(bannersFor(cancelling('2026-12-12T10:01:30Z'), now).find((b) => b.key === 'cancel')?.detail).toMatch(/\nPython steps stopping until /);
+	});
+
+	it('says the force stop is due once the grace has passed, and waits for the worker when no step stops', () => {
+		expect(words(cancelling('2026-12-12T09:59:59Z'))).toBe("Stopping: Python steps' cancel callbacks ran out of time. Force-stopping now.");
+		expect(words(cancelling(null))).toBe('Cancel requested 1m ago. Asking the run to stop…');
+	});
+});

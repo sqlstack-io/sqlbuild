@@ -5565,6 +5565,12 @@ export interface components {
             message: string;
             node_key: string;
         } | {
+            /** Format: int32 */
+            grace_seconds: number;
+            /** @enum {string} */
+            kind: "node_stopping";
+            node_key: string;
+        } | {
             action?: null | components["schemas"]["NodeAction"];
             error_code?: string | null;
             /** @description Redacted and bounded on the way in, whoever sends it; absent from older workers. */
@@ -6187,6 +6193,11 @@ export interface components {
             started_at?: string | null;
             status: components["schemas"]["RunStatus"];
             status_reason?: string | null;
+            /**
+             * Format: date-time
+             * @description When the last Python step the run's worker reported stopping reaches the end of its cancel grace; null unless a cancelled run's steps are running their cancel callbacks.
+             */
+            stopping_until?: string | null;
             target: string;
             /** Format: uuid */
             tick_id?: string | null;
@@ -7713,7 +7724,7 @@ export interface components {
             exit_code?: number | null;
             /**
              * Format: int32
-             * @description How long the server waits after SIGTERM before SIGKILL.
+             * @description How long the server waits after SIGTERM before SIGKILL, at least; a Python step stopping can extend it up to the server's `max_cancel_grace`.
              */
             grace_seconds: number;
             /** Format: date-time */
