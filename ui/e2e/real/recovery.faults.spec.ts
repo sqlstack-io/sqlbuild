@@ -112,8 +112,10 @@ test('a Python loader killed inside a member retry fails the group and leaves th
 		server.release();
 		await server.until('the retry to enter Python', async () => existsSync(`${server.gate}.entered`) &&
 			(await server.nodes(retry)).some(n => n.node_key === 'source:raw_payments' && n.status === 'running'));
+		await server.waitForHeartbeats(retry);
 		server.stopWorker(retry);
 		await finished(server, group, 'failed');
+		await server.waitForHeartbeats();
 		expect(await server.status(retry)).toBe('failed');
 		expect(await server.nodes(retry)).toMatchObject([{ node_key: 'source:raw_payments', status: 'failed', error_code: 'R013' }]);
 		expect((await server.members(group)).filter(m => m.job_key === 'load_job').map(m => m.status)).toEqual(['failed', 'failed']);
@@ -167,19 +169,35 @@ test('slow PostgreSQL replies still let the scheduler renew and finish consecuti
 	test.setTimeout(300_000);
 	const server = new RealServer({ postgresDelayMs: 15, env: { SQLBUILD_WRITER_CUTOFF: '1' } });
 	try {
+		server.edit('python/nodes/raw_orders/loader.py', '    return [', `    import os, time
+    from pathlib import Path
+    gate = Path(os.environ['RERUN_FIXTURE_GATE'])
+    with gate.with_suffix('.loads').open('a') as loads:
+        loads.write('orders\\n')
+    deadline = time.monotonic() + 90
+    while not gate.exists():
+        if time.monotonic() > deadline:
+            raise TimeoutError('orders gate still closed')
+        time.sleep(0.1)
+    return [`);
 		server.write('orchestration/jobs/orders_job.toml', 'name = "orders_job"\ndescription = "Orders"\nselect = "raw_orders"\n');
 		server.write('orchestration/job_groups/orders_job_group.toml', 'name = "orders_job_group"\ndescription = "Orders"\njobs = ["orders_job"]\n');
 		await server.up();
 		const lease = server.lease();
 		expect(lease).not.toBeNull();
-		const expiry = server.query('SELECT expires_at FROM sqb_scheduler_lease').trim();
 		for (let run = 0; run < 2; run++) {
 			const group = server.startGroupRun('orders_job_group');
+			if (run === 0) {
+				await server.until('orders to enter Python', async () => existsSync(`${server.gate}.loads`));
+				const [member] = await server.members(group);
+				await server.waitForHeartbeats(member.run_id);
+				server.release();
+			}
 			await finished(server, group, 'success');
 			expect(await server.members(group)).toMatchObject([{ job_key: 'orders_job', status: 'success' }]);
+			expect(readFileSync(`${server.gate}.loads`, 'utf8')).toBe('orders\n'.repeat(run + 1));
 			checkOrders(server);
 		}
-		await server.until('lease renewal', async () => server.query(`SELECT expires_at > '${expiry}' FROM sqb_scheduler_lease`).trim() === 't');
 		expect(server.lease()).toEqual(lease);
 	} finally {
 		await server.down();

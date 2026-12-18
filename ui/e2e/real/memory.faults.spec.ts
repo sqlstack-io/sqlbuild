@@ -40,8 +40,7 @@ test('a 10K-model server under a memory cap serves two builds and renews between
 				server.warehouse(`SELECT IF(count(*) = 250 AND count(DISTINCT expected) = 250 AND count(*) FILTER (WHERE id = expected) = 250,
 					1, error('incorrect view results')) FROM (${views.join(' UNION ALL ')})`);
 			}
-			const expiry = server.query('SELECT expires_at FROM sqb_scheduler_lease').trim();
-			await server.until('renewal while idle', async () => server.query(`SELECT expires_at > '${expiry}' FROM sqb_scheduler_lease`).trim() === 't');
+			await server.waitForHeartbeats();
 			expect(server.lease()).toEqual(lease);
 			expect(counter('events')).toMatch(/^oom_kill 0$/m);
 		}

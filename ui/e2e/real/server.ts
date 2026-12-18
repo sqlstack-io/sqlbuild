@@ -308,6 +308,17 @@ export class RealServer {
 		return { holder, epoch: Number(epoch) };
 	}
 
+	/** Require fresh reports after this point, not just the timestamps recorded at startup or claim. */
+	async waitForHeartbeats(workerRun?: string): Promise<void> {
+		const [since, expiry] = this.query('SELECT now(), expires_at FROM sqb_scheduler_lease WHERE expires_at > now()').trim().split('|');
+		if (!expiry) throw new Error('No live scheduler lease');
+		const worker = workerRun ? `AND EXISTS (SELECT FROM sqb_runs WHERE run_id = '${workerRun}' AND last_heartbeat_at > '${since}')` : '';
+		await this.until('fresh scheduler, location and active worker reports', async () => this.query(`SELECT
+			EXISTS (SELECT FROM sqb_scheduler_lease WHERE expires_at > '${expiry}' AND expires_at > now())
+			AND EXISTS (SELECT FROM sqb_location_instances WHERE location_id = '${this.locationId}' AND last_seen_at > '${since}')
+			${worker}`).trim() === 't', 45_000);
+	}
+
 	/** Starts a second `sqb server` on the same control database once the first holds the scheduler's lease; it stands by. */
 	async addStandby(): Promise<void> {
 		await this.until("the first server to take the scheduler's lease", async () => this.lease() !== null);
