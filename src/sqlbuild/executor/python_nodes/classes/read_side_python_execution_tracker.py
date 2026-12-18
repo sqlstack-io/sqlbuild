@@ -165,7 +165,7 @@ class ReadSidePythonExecutionTracker:
             )
         self.complete_scheduled(result)
 
-    def cancelled_scheduled(self, name: str, external_work: str | None = None) -> None:
+    def cancelled_scheduled(self, *, name: str, external_work: str | None = None) -> None:
         """Report a node still running when the build was cancelled, and why its work may run on."""
 
         if self._on_node_cancelled is None:
@@ -183,7 +183,7 @@ class ReadSidePythonExecutionTracker:
         name: str
         external_work: str | None
         for name, external_work in steps:
-            self.cancelled_scheduled(name, external_work)
+            self.cancelled_scheduled(name=name, external_work=external_work)
 
     def finalize_unrun_python_nodes(self) -> tuple[PythonNodeExecutionResult, ...]:
         """Record selected Python nodes that could not run after SQL scheduling finished."""

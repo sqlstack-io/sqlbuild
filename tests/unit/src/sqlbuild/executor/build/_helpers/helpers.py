@@ -246,7 +246,7 @@ class RecordingPythonSteps:
     def __init__(self) -> None:
         self.cancelled: list[tuple[str, str | None]] = []
 
-    def cancelled_scheduled(self, name: str, external_work: str | None = None) -> None:
+    def cancelled_scheduled(self, *, name: str, external_work: str | None = None) -> None:
         self.cancelled.append((name, external_work))
 
     def abandon_scheduled(self, steps: tuple[tuple[str, str | None], ...]) -> None:

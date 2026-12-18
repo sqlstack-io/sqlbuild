@@ -454,8 +454,8 @@ def settle_python_steps(
         else:
             error: BaseException | None = completion.error
             python_nodes.cancelled_scheduled(
-                completion.key.name,
-                error.external_work if isinstance(error, StepCancelled) else None,
+                name=completion.key.name,
+                external_work=error.external_work if isinstance(error, StepCancelled) else None,
             )
     running: tuple[str, ...] = _running_python_steps(in_flight)
     if not running:

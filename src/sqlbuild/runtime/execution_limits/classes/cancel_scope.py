@@ -139,7 +139,8 @@ class CancelScope:
         self._runner.start()
 
     def _run(self) -> None:
-        # A repeated cancel must not cut short the SQL a callback runs to stop external work.
+        """Run the pending callbacks, their SQL out of reach of a repeated cancel."""
+
         _ = current_bookkeeping_context.set(True)
         while True:
             with self._lock:
