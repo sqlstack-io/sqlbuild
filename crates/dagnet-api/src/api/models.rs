@@ -2,6 +2,11 @@
 
 use serde::{Deserialize, Serialize};
 
+/// The OpenAPI components every host's control API shares: the error body each refusal answers with.
+#[derive(Debug, utoipa::OpenApi)]
+#[openapi(components(schemas(ApiErrorBody, ApiErrorCode, ErrorCause)))]
+pub struct ControlContract;
+
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ApiErrorBody {
     pub error: String,

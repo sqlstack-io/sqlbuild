@@ -64,11 +64,6 @@ use dagnet_auth::credentials::models::AuthenticatedPerson;
     person_run_follow::follow_run,
     person_reads::run_ignored_audits,
     person_reads::run_warehouses,
-    person_reads::run_cost,
-    person_reads::cost_summary,
-    person_cost::cost_selection,
-    person_cost::cost_series,
-    person_reads::node_costs,
     person_reads::run_statement_sql,
     person_reads::run_check_evidence,
     person_reads::run_output,
@@ -164,6 +159,17 @@ use dagnet_auth::credentials::models::AuthenticatedPerson;
     trigger_reads::current,
     trigger_reads::events,
     trigger_reads::ticks,
+))]
+pub(crate) struct ControlApi;
+
+/// SQLBuild's warehouse endpoints: metadata reports and syncs, changed builds and warehouse cost.
+#[derive(Debug, utoipa::OpenApi)]
+#[openapi(paths(
+    person_reads::run_cost,
+    person_reads::cost_summary,
+    person_cost::cost_selection,
+    person_cost::cost_series,
+    person_reads::node_costs,
     warehouse_metadata::report,
     warehouse_metadata::preview_copy,
     changed_builds::report,
@@ -175,7 +181,7 @@ use dagnet_auth::credentials::models::AuthenticatedPerson;
     warehouse_metadata::scan_tokens,
     warehouse_metadata::scan_token
 ))]
-pub(crate) struct ControlApi;
+pub(crate) struct WarehouseApi;
 
 /// A page of runs, newest first; the `before_*` pair names the last run of the previous page, and `node` keeps the runs that select that node. `queued` lists the queue instead.
 #[derive(Debug, Deserialize)]
