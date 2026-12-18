@@ -5,7 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from tests.e2e.src.sqlbuild.cli.commands.main.build.run_hooks._test_types import RunHookTestCase
+from tests.e2e.src.sqlbuild.cli.commands.main.build.run_hooks._test_types import (
+    RunHookTestCase,
+    RunHookUdfTestCase,
+)
 from tests.e2e.src.sqlbuild.cli.commands.main.build.run_hooks.helpers import check_run_hooks
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     prepare_inline_project,
@@ -46,9 +49,24 @@ schema = "main"
     )
 
 
-@pytest.mark.parametrize("phase", ["pre_run", "post_run"])
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RunHookUdfTestCase(
+            description="pre_run before and after the build creates the UDF",
+            phase="pre_run",
+            expected_rows=[(True,)],
+        ),
+        RunHookUdfTestCase(
+            description="post_run before and after the build creates the UDF",
+            phase="post_run",
+            expected_rows=[(True,)],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_a_run_hook_calling_a_python_udf_when_building_on_duckdb_then_the_hook_calls_it(
-    phase: str, tmp_path: Path
+    test_case: RunHookUdfTestCase, tmp_path: Path
 ) -> None:
     database: Path = tmp_path / "orders.duckdb"
     project: Path = prepare_inline_project(
@@ -63,7 +81,7 @@ database = "{database}"
 [targets.dev]
 schema = "main"
 [hooks]
-{phase} = ['sql("flag_completed")']
+{test_case.phase} = ['sql("flag_completed")']
 ''',
             "sql/functions/python/is_completed.py": (
                 "from sqlbuild.functions import udf\n\n\n"
@@ -83,10 +101,15 @@ schema = "main"
             ),
         },
     )
-    # The first build creates the UDF; the second only registers it for the model that calls it.
-    for _ in range(2):
-        built: subprocess.CompletedProcess[str] = run_sqb(command=("build",), project_dir=project)
-        assert built.returncode == 0, built.stdout + built.stderr
-        assert query_duckdb(db_path=database, sql="SELECT completed FROM hook_completed") == [
-            (True,)
-        ]
+    first: subprocess.CompletedProcess[str] = run_sqb(command=("build",), project_dir=project)
+    assert first.returncode == 0, first.stdout + first.stderr
+    assert (
+        query_duckdb(db_path=database, sql="SELECT completed FROM hook_completed")
+        == test_case.expected_rows
+    )
+    second: subprocess.CompletedProcess[str] = run_sqb(command=("build",), project_dir=project)
+    assert second.returncode == 0, second.stdout + second.stderr
+    assert (
+        query_duckdb(db_path=database, sql="SELECT completed FROM hook_completed")
+        == test_case.expected_rows
+    )

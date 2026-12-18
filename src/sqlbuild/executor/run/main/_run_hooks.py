@@ -82,7 +82,7 @@ def execute_run_hooks(
     ):
         connection: Any = adapter.connect(connection_config)
         try:
-            _register_connection_functions(plan=plan, adapter=adapter, connection=connection)
+            _ = _register_connection_functions(plan=plan, adapter=adapter, connection=connection)
             _ = execute_hooks(
                 connection=connection,
                 adapter=adapter,
@@ -120,7 +120,7 @@ def _register_connection_functions(
 
 
 def _post_run_grace(deadline: ExecutionDeadline) -> AbstractContextManager[None]:
-    """A deadline `POST_RUN_DEADLINE_GRACE_SECONDS` after the build's, bounding each statement."""
+    """A deadline `POST_RUN_DEADLINE_GRACE_SECONDS` past the build's, when the server frees it."""
 
     seconds: float = deadline.deadline + POST_RUN_DEADLINE_GRACE_SECONDS - time.monotonic()
     return execution_deadline_scope(

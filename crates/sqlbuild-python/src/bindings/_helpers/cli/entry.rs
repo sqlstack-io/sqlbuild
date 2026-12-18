@@ -92,6 +92,8 @@ const DIFF_OUTCOME_PREFIX: &str = "Query diff outcome  ";
 const ERROR_MESSAGE_CHARACTERS: usize = 500;
 /// The error type recorded when a raised error cannot be read.
 const FALLBACK_ERROR_TYPE: &str = "Exception";
+/// How many errors down a raised error's cause chain its notes are read from; bounded, since nothing stops code from linking causes in a cycle.
+const MAX_NOTED_CAUSES: usize = 8;
 /// Expected staying-Python command failures, loaded only once a command raised.
 const EXPECTED_COMMAND_FAILURES: [ExecutorHost; 4] = [
     ExecutorHost::AuditExecutionError,
@@ -182,14 +184,10 @@ fn error_parts<'py>(
     Ok((code, message, help))
 }
 
-/// How many errors down a raised error's cause chain its notes are read from.
-const MAX_NOTED_CAUSES: usize = 8;
-
 /// `message` followed by each note `error` and the errors it was raised from carry, such as a post_run error raised after the build's own, so a run's record shows them too.
 fn with_notes(message: String, error: &Bound<'_, PyAny>) -> PyResult<String> {
     let mut parts: Vec<String> = vec![message];
     let mut current: Bound<'_, PyAny> = error.clone();
-    // Bounded, since nothing stops code from linking causes in a cycle.
     for _ in 0..MAX_NOTED_CAUSES {
         if let Some(notes) = current.getattr_opt("__notes__")? {
             for note in notes.try_iter()? {

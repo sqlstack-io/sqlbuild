@@ -994,7 +994,6 @@ pub(crate) fn execute_direct_build<'py>(
         let post = run_hooks(context, pipeline, providers, ("post_run", failed));
         let (preparation, mut outcome, checks) = match (execution, &post) {
             (Ok(ran), _) => ran,
-            // The build's own error stays the run's cause; the post_run error rides on it as a note, so the run's record shows both.
             (Err(error), Err(post)) => {
                 let _ = write_console(py, "stderr", &format!("{}\n", post.value(py)));
                 error
