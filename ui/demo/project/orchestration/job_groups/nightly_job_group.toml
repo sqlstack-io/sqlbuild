@@ -6,3 +6,7 @@ schedule = { cron = "0 2 * * *", timezone = "Europe/London" }
 [dependencies]
 wait_for = "job"
 on_failure = "partial"
+
+# The marts refresh for the morning dashboards, not before the shop's overnight orders have settled.
+[dependencies.marts_job]
+not_before = "05:30"

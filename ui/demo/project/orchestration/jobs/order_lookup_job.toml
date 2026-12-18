@@ -1,0 +1,7 @@
+name = "order_lookup_job"
+description = "Refresh the order lookup report for one customer, chosen with lookup_customer_id"
+select = "rpt_customer_order_lookup"
+owner = "Customer support"
+
+[settings]
+vars = { lookup_customer_id = "C000002" }
