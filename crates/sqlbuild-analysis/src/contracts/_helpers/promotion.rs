@@ -26,16 +26,25 @@ pub(crate) fn promotion_conflicts(request: &PromotionRequest) -> Vec<PromotionCo
         .models
         .iter()
         .enumerate()
-        .filter(|(_, model)| uses_staged_table_lifecycle(model))
+        .filter(|(_, model)| model.formatted_cursor || uses_staged_table_lifecycle(model))
         .map(|(model_index, model)| PromotionConflict {
             model_index,
             code: PROMOTION_CONFLICT_CODE,
-            message: format!(
+            message: if model.formatted_cursor {
+                format!("model '{}': cursor_format requires staged table promotion to check text cursor values before writing the target", model.name)
+            } else { format!(
                 "model '{}': contract enforced requires staged table promotion; immediate table \
                  promotion cannot validate runtime output before target mutation",
                 model.name
-            ),
-            help: help.clone(),
+            ) },
+            help: if model.formatted_cursor {
+                setting_help("to validate text cursor values before promotion", &StringSetting {
+                    file_name: &request.settings_file,
+                    section: SETTINGS_SECTION,
+                    key: TABLE_PROMOTION_MODE_SETTING_KEY,
+                    value: STAGED_PROMOTION_MODE,
+                })
+            } else { help.clone() },
         })
         .collect()
 }

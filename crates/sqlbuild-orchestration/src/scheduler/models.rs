@@ -73,7 +73,7 @@ impl SchedulerLease {
     }
 
     /// Write `line`, about the scheduler's lease, to the server log, standard error.
-    fn log(line: &str) {
+    pub(crate) fn log(line: &str) {
         eprintln!("{line}");
         #[cfg(test)]
         crate::health::tests::helpers::note_server_log(line);

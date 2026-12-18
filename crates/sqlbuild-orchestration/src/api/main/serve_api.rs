@@ -1,14 +1,11 @@
 //! One native server owns migrations and all storage writes; locations and workers speak HTTP.
 
-use axum::Json;
-use axum::routing::get;
 use sqlbuild_recall::records::models::ServerRequestFacts;
 
 use crate::api::_helpers::authentication::configure::configure;
 use crate::api::_helpers::resources::application::{application_router, development_application};
 use crate::api::_helpers::resources::changes;
 use crate::api::constants::{CHANGE_PROBE_DEADLINE, CHANGE_PROBE_INTERVAL};
-use crate::api::main::openapi_document::openapi_document;
 use crate::api::models::{ApiAuthentication, GroupRole, ServerFacts};
 use crate::authorization::main::roles::publish_group_roles::publish_group_roles;
 use crate::health::main::drain_server_requests::drain_server_requests;
@@ -46,18 +43,14 @@ pub async fn serve_api(
         prepare_store(&store, &group_roles, &health).await?;
     let (sender, listener_changes) = subscribe_changes(&store).await?;
     let (stop, stopped) = tokio::sync::watch::channel(false);
-    let probing = (health.clone(), stopped.clone());
     let (node_states, refresh_node_states) = start_node_states(&store, &sender);
-    let application = application_router(
+    let (application, liveness) = application_router(
         &store,
-        (sender.clone(), stopped),
+        (sender.clone(), stopped.clone()),
         (authentication_routes, recorded),
         (node_states, (images, planner), facts),
-    )
-    .route(
-        "/api/openapi.json",
-        get(|| async { Json(openapi_document()) }),
     );
+    let probing = (health.clone(), stopped, liveness);
     let application = development_application(application, (development_scope, &health), address);
     let server = axum::serve(
         listener,
@@ -93,13 +86,40 @@ fn background_roles(
         Option<sqlx_postgres::PgListener>,
         tokio::sync::broadcast::Sender<crate::store::models::ChangeMessage>,
     ),
-    (refresh_node_states, (health, stopped)): (
+    (refresh_node_states, (health, stopped, liveness)): (
         impl Future<Output = ()> + Send + 'static,
-        (ServerHealth, tokio::sync::watch::Receiver<bool>),
+        (
+            ServerHealth,
+            tokio::sync::watch::Receiver<bool>,
+            crate::liveness::models::Liveness,
+        ),
     ),
 ) -> tokio::task::JoinSet<Result<(), ControlError>> {
-    let probe = probe_control_database(store.clone(), health, stopped);
+    let probe = probe_control_database(liveness, health.clone(), stopped.clone());
     let mut roles = tokio::task::JoinSet::new();
+    let reporting = store.clone();
+    roles.spawn(async move {
+        let mut stopped = stopped;
+        while !*stopped.borrow() {
+            if let Err(error) =
+                crate::platform::main::health::report_session_cut_offs::report_session_cut_offs(
+                    &reporting, &health,
+                )
+                .await
+                && let Some(cause) = crate::health::main::control_cause::control_cause(
+                    &error,
+                    (&Default::default(), false),
+                )
+            {
+                crate::health::main::log_cause::log_cause(None, &health.locate(cause));
+            }
+            tokio::select! {
+                () = tokio::time::sleep(crate::health::constants::HEALTH_PROBE_INTERVAL) => {},
+                changed = stopped.changed() => if changed.is_err() { break },
+            }
+        }
+        Ok(())
+    });
     roles.spawn(changes::relay(
         store,
         (listener_changes, sender),

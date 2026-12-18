@@ -33,21 +33,19 @@ pub(crate) fn typed_values<'py>(
             values.set_item(&name, &read)?;
             value = read;
         }
-        if declaration
-            .cast::<PyDict>()?
-            .get_item(UNCHECKED_DECLARATION)?
-            .is_some()
-        {
+        let declaration = declaration.cast::<PyDict>()?;
+        if declaration.contains(UNCHECKED_DECLARATION)? {
             continue;
         }
         if !default.is_none() && !expected.admits(Kind::of(&value)) {
             return Err(mistyped(py, &name, expected.named(), &value)?);
         }
-        let allowed: Bound<'py, PyAny> = declaration.get_item("allowed")?;
-        if allowed.is_none() || allows(&allowed, &value)? {
-            continue;
+        if let Some(allowed) = declaration.get_item("allowed")?
+            && !allowed.is_none()
+            && !allows(&allowed, &value)?
+        {
+            return Err(disallowed(py, &name, &allowed, &value)?);
         }
-        return Err(disallowed(py, &name, &allowed, &value)?);
     }
     Ok(())
 }

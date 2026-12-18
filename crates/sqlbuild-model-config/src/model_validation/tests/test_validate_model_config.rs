@@ -259,6 +259,20 @@ fn given_effective_configs_when_validating_natively_then_python_outcomes_result(
             expected_outcome: "model 'orders_daily': @@@placeholders are only allowed on custom materializations",
         },
         ValidateTestCase {
+            description: "a year-first compact text date",
+            config: incremental(vec![("cursor_format", Value::Str("%Y%m%d"))]),
+            references: &["ref:orders"],
+            query_sql: "select 1",
+            expected_outcome: "accepted",
+        },
+        ValidateTestCase {
+            description: "a month-first text date would sort out of order across years",
+            config: incremental(vec![("cursor_format", Value::Str("%m/%d/%Y"))]),
+            references: &["ref:orders"],
+            query_sql: "select 1",
+            expected_outcome: "model 'orders_daily': cursor_format '%m/%d/%Y' must sort chronologically as text; use a fixed-width, year-first format such as %Y-%m-%d or %Y-%m-%d %H:%M:%S",
+        },
+        ValidateTestCase {
             description: "a timestamp cursor without a grain",
             config: vec![
                 ("materialized", Value::Str("incremental")),

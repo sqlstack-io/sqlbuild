@@ -4,6 +4,7 @@ LAYERS_METADATA_KEY: str = "native-layers"
 PYO3_PACKAGE: str = "pyo3"
 POLYGLOT_PACKAGE: str = "polyglot-sql"
 DEPENDENCY_TABLES: tuple[str, ...] = ("dependencies", "build-dependencies", "dev-dependencies")
+FEATURE_FLAG_PATTERN: str = r'\bfeature\s*=\s*"[^"]*{product}'
 CARGO_MANIFEST: str = "Cargo.toml"
 CARGO_LOCKFILE: str = "Cargo.lock"
 PYPROJECT_MANIFEST: str = "pyproject.toml"

@@ -1874,6 +1874,7 @@ tests = []
 tooling = []
 rule_packs = ["rust"]
 rule_modules = [
+    "scripts.fensu_policy.rules.liveness",
     "scripts.fensu_policy.rules.native_boundary",
     "scripts.fensu_policy.rules.observation_boundary",
     "scripts.fensu_policy.rules.planner_reads",
@@ -1896,6 +1897,7 @@ select = [
     "XSB080",
     "XSB082",
     "XSB083",
+    "XSB084",
 ]
 
 [[targets.rust.threshold_overrides]]
@@ -1959,6 +1961,14 @@ allowed_paths = [
     "crates/sqlbuild-python/src/bindings/_helpers/location_command/snapshot.rs=Publishes Python nodes' deps and the loads that fill them.",
     "crates/sqlbuild-python-project/src/native_host/main/compile_sensors.rs=Picks the checks a sensor's selection reads.",
     "crates/sqlbuild-python-project/src/project_snapshot/main/published_upstream.rs=Reads published deps for core's execution graph and for the functions a worker's build excludes; it decides no node's outcome.",
+]
+
+[targets.rust.rule_options.XSB084]
+liveness_paths = [
+    "crates/sqlbuild-orchestration/src/scheduler/_helpers/leadership.rs=Renewal must keep running while a scheduler step waits on the writer.",
+    "crates/sqlbuild-orchestration/src/scheduler/main/renew_lease.rs=Only the dedicated renewal operation may extend leadership.",
+    "crates/sqlbuild-orchestration/src/runs/main/execution/heartbeat_run.rs=An ordinary heartbeat must not wait for the control writer.",
+    "crates/sqlbuild-orchestration/src/health/main/probe_control_database.rs=Health checks must not queue behind the control writer.",
 ]
 
 [targets.rust.rule_options.XSB083]
@@ -2687,7 +2697,7 @@ pending_budgets = [
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/analysis.rs=8",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/analysis_cache.rs=20",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/assembly.rs=3",
-    "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/command.rs=20",
+    "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/command.rs=16",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/deferral.rs=1",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/diff.rs=3",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/discovery.rs=3",
@@ -3156,7 +3166,7 @@ pending_budgets = [
     "crates/sqlbuild-python-project/src/resource_views/main/seed_views/paired_seeds.rs=1",
     "crates/sqlbuild-python-project/src/semantic_shapes/_helpers/coverage.rs=1",
     "crates/sqlbuild-python-project/src/semantic_shapes/_helpers/shapes.rs=3",
-    "crates/sqlbuild-python-project/src/semantic_shapes/_helpers/source_bindings.rs=13",
+    "crates/sqlbuild-python-project/src/semantic_shapes/_helpers/source_bindings.rs=12",
     "crates/sqlbuild-python-project/src/sql_test_glue/_helpers/inputs/cursor_window.rs=2",
     "crates/sqlbuild-python-project/src/sql_test_glue/_helpers/inputs/fixture_validation.rs=4",
     "crates/sqlbuild-python-project/src/sql_test_glue/_helpers/plan/plan_driver.rs=1",
@@ -3320,7 +3330,6 @@ pending_budgets = [
     "crates/sqlbuild-python-base/src/event_exporting/models.rs=5",
     "crates/sqlbuild-python-base/src/frontier/_helpers/python_types.rs=15",
     "crates/sqlbuild-python-base/src/frontier/models.rs=1",
-    "crates/sqlbuild-python-base/src/planner_identity/_helpers/json_values.rs=2",
     "crates/sqlbuild-python-base/src/presentation_text/_helpers/functions.rs=1",
     "crates/sqlbuild-python-base/src/records/_helpers/native_classes/error_classes.rs=1",
     "crates/sqlbuild-python-base/src/records/models.rs=3",

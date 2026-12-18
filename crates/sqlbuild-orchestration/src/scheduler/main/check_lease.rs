@@ -17,6 +17,7 @@ pub(crate) async fn check_lease(
     lease: &SchedulerLease,
     step: LeaseStep,
 ) -> Result<ControlTransaction, ControlError> {
+    crate::scheduler::_helpers::leadership::entering(step.name, Some(lease));
     let transaction = refresh_clock(transaction).await?;
     let now = transaction.now;
     let (transaction, rows) = query(transaction,

@@ -477,7 +477,7 @@ class SqliteAdapter(
     def render_cursor_operand(self, *, expression: str, cursor_type: str | None) -> str:
         """Compare timestamp cursors in canonical UTC text, whatever form the column stores."""
 
-        if str(cursor_type).lower() == CursorKind.INTEGER:
+        if str(cursor_type).lower() in (CursorKind.INTEGER, CursorKind.TEXT):
             return expression
         return f"{CURSOR_TEXT_FUNCTION_NAME}({expression})"
 
@@ -2822,6 +2822,8 @@ class SqliteAdapter(
 
         if str(cursor_type).lower() == CursorKind.INTEGER:
             return value
+        if cursor_type == CursorKind.TEXT:
+            return _quote_sql_string(value)
         if value in {MICROBATCH_START_SENTINEL, MICROBATCH_END_SENTINEL}:
             return f"{CURSOR_TEXT_FUNCTION_NAME}({_quote_sql_string(value)})"
         return _quote_sql_string(canonical_timestamp_text(value))

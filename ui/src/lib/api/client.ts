@@ -89,7 +89,8 @@ export interface ApiClient extends PlatformApi {
 	/** Sets whether the signed-in person's job graphs draw their jobs by folder. */
 	setJobGraphFolders(on: boolean): Promise<void>;
 
-	navCounts(scope: Scope): Promise<NavCounts>;
+	/** The sidebar's counts; `newVersion` reads the node listing again instead of counting the one held. */
+	navCounts(scope: Scope, newVersion?: boolean): Promise<NavCounts>;
 
 	// ---- BUILD: overview, catalog and lineage, checks, changes (types/build.ts) ----
 	/**

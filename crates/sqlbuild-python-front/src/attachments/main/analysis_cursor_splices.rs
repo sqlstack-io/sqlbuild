@@ -9,8 +9,9 @@ use sqlbuild_attachments::cursor_intrinsics::main::replace_intrinsics_with_spans
 pub fn analysis_cursor_splices(
     sql: &str,
     cursor_type: Option<&str>,
+    formatted: bool,
 ) -> Result<(String, Vec<TextSplice>), String> {
-    let literal: &str = analysis_bound(cursor_type);
+    let literal: &str = analysis_bound(cursor_type, formatted);
     let (replaced, spans) =
         replace_intrinsics_with_spans(sql, MODEL_SQL_CONTEXT, |_| literal.to_owned())?;
     let splices: Vec<TextSplice> = spans

@@ -56,6 +56,7 @@ class TableFreshnessStatus(StrEnum):
 
 
 class CursorKind(StrEnum):
+    TEXT = "text"
     TIMESTAMP = "timestamp"
     INTEGER = "integer"
 

@@ -16,12 +16,14 @@ pub fn cursor_query_groups(requests: &[CursorTagRequest]) -> Vec<PhysicalCursorQ
             group.relation == request.relation
                 && group.cursor_column == request.cursor_column
                 && group.cursor_type == cursor_type
+                && group.cursor_format == request.cursor_format
         });
         let index = position.unwrap_or_else(|| {
             groups.push(PhysicalCursorQuery {
                 relation: request.relation.clone(),
                 cursor_column: request.cursor_column.clone(),
                 cursor_type,
+                cursor_format: request.cursor_format.clone(),
                 min_tags: Vec::new(),
                 max_tags: Vec::new(),
             });
