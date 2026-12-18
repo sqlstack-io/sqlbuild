@@ -2,6 +2,8 @@
 
 use std::collections::BTreeSet;
 
+use sqlbuild_core::full_compile::models::FullCompile;
+
 /// What an edit did to one model's header.
 #[derive(Debug, PartialEq, Eq)]
 pub enum HeaderChange {
@@ -10,7 +12,7 @@ pub enum HeaderChange {
     /// These keys changed, every one of which the delta recompiles.
     Patched(BTreeSet<String>),
     /// Why the delta cannot recompile this header change.
-    Unsupported(String),
+    Unsupported(FullCompile),
     /// The file does not parse; the delta reports its error as a full compile would.
     Unparsed,
 }

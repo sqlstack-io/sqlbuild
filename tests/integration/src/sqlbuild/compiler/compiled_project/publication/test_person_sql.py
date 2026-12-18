@@ -151,13 +151,16 @@ def test_given_published_orders_when_cli_reads_sql_then_only_live_scoped_authori
             assert process.returncode == 0 and not stdout
         denied: subprocess.CompletedProcess[str] = invoke(command)
         assert (
-            denied.returncode != 0 and not denied.stdout and "HTTP 403; decision " in denied.stderr
+            denied.returncode != 0
+            and not denied.stdout
+            and "refused: missing view.sql permission for this target; decision " in denied.stderr
         )
         refused: subprocess.CompletedProcess[str] = invoke(sync)
         assert (
             refused.returncode != 0
             and not refused.stdout
-            and "Warehouse sync request rejected (HTTP 403; decision " in refused.stderr
+            and "Warehouse sync request refused: missing " in refused.stderr
+            and "; decision " in refused.stderr
         )
         administrator, _ = browser(origin, certificate)
         admin_csrf: str = sign_in(
@@ -242,7 +245,8 @@ def test_given_published_orders_when_cli_reads_sql_then_only_live_scoped_authori
         assert (
             revoked.returncode != 0
             and not revoked.stdout
-            and "HTTP 403; decision " in revoked.stderr
+            and " refused: " in revoked.stderr
+            and "; decision " in revoked.stderr
         )
         assert invoke(sync).returncode != 0
         changed: subprocess.CompletedProcess[str] = administer(

@@ -54,6 +54,7 @@ def lineage_run(
     )
     report: dict[str, object] = json.loads(compiled.stdout.replace(str(project_dir), "<project>"))
     timings: dict[str, int] = cast(dict[str, int], report.pop("compile_timings", {}))
+    _ = report.pop("full_compile_reason", None)
     traces: list[tuple[int, str, str]] = []
     for target, direction in product(targets, _DIRECTIONS):
         result: subprocess.CompletedProcess[str] = run_installed_sqb(
