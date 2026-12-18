@@ -2,11 +2,11 @@
 
 use std::time::{Duration, Instant};
 
+use dagnet_core::text::main::cell_len::cell_len;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::screen_text::models::{
     DevHeader, Problem, ProblemLevel, ResultLine, ScreenFacts, WarehouseState,
 };
-use sqlbuild_core::text::main::cell_len::cell_len;
 use sqlbuild_orchestration::dev_events::models::{
     DevEvent, DevPhase, DevStepState, SourcePosition, UnsetProviderSecrets,
 };

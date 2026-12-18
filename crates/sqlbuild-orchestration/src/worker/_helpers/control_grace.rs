@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use sqlbuild_cursor::algebra::main::parse_duration::parse_duration;
+use dagnet_cursor::algebra::main::parse_duration::parse_duration;
 
 use crate::worker::constants::{CONTROL_GRACE_VARIABLE, DEFAULT_CONTROL_GRACE, MAX_CONTROL_GRACE};
 use crate::worker::errors::WorkerError;

@@ -1,7 +1,7 @@
 //! `old_name_view_event_id`: the content-addressed ID of one old-name step of a recorded move.
 
-use sqlbuild_core::json::errors::JsonEmitError;
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::errors::JsonEmitError;
+use dagnet_core::json::models::JsonValue;
 
 use crate::events::_helpers::identity::{json_digest, text};
 use crate::events::constants::OLD_NAME_EVENT_TAG;

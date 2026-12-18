@@ -14,8 +14,8 @@ use crate::lint_text::constants::{
 };
 use crate::lint_text::errors::LintTextError;
 use crate::lint_text::models::SuppressionFinding;
+use dagnet_core::text::main::python_isspace::python_isspace;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
-use sqlbuild_core::text::main::python_isspace::python_isspace;
 use sqlbuild_sqltext::sql_scan::main::dialect_non_code_ranges::dialect_non_code_ranges;
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 

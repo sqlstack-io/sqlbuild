@@ -23,6 +23,6 @@ pub(crate) fn platform_lines(contents: Vec<u8>) -> Vec<u8> {
 /// `sql` with trailing whitespace replaced by one newline.
 pub(crate) fn sql_artifact(sql: &str) -> Vec<u8> {
     let trimmed: &str =
-        sql.trim_end_matches(sqlbuild_core::text::main::python_isspace::python_isspace);
+        sql.trim_end_matches(dagnet_core::text::main::python_isspace::python_isspace);
     format!("{trimmed}\n").into_bytes()
 }

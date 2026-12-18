@@ -8,6 +8,7 @@ use std::process::{ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use chrono::{TimeDelta, Utc};
+use dagnet_process::ownership::main::{prepare_worker::prepare_worker, start_worker::start_worker};
 use sqlbuild_orchestration::credentials::main::tokens::issue_token::issue_token;
 use sqlbuild_orchestration::credentials::models::{AuditContext, CredentialScope};
 use sqlbuild_orchestration::runs::constants::UNREPORTED_END_KEYS;
@@ -17,8 +18,8 @@ use sqlbuild_orchestration::runs::main::execution::change_run_batch::change_run_
 use sqlbuild_orchestration::runs::main::execution::claim_next_run::claim_next_run;
 use sqlbuild_orchestration::runs::main::execution::observe_run::observe_run;
 use sqlbuild_orchestration::runs::models::{
-    RunAuthority, RunChange, RunChangeRequest, RunClaim, RunDispatch, RunObservation, RunOutcome,
-    RunReasonCode, RunStatus,
+    RunAuthority, RunChange, RunChangeRequest, RunClaim, RunDispatch, RunOutcome, RunReasonCode,
+    RunStatus,
 };
 use sqlbuild_orchestration::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use sqlbuild_orchestration::scheduler::main::renew_lease::renew_lease;
@@ -26,9 +27,8 @@ use sqlbuild_orchestration::scheduler::models::{SchedulerCycle, SchedulerLease};
 use sqlbuild_orchestration::snapshots::main::reads::current_snapshot_record::current_snapshot_record;
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::models::ControlStore;
-use sqlbuild_process_ownership::ownership::main::{
-    prepare_worker::prepare_worker, start_worker::start_worker,
-};
+use sqlbuild_orchestration::worker::main::kill_due::kill_due;
+use sqlbuild_orchestration::worker::models::RunObservation;
 use tokio::process::Command;
 use uuid::Uuid;
 
@@ -126,10 +126,16 @@ impl sqlbuild_orchestration::scheduler::types::RunLauncher for Workers {
                     child.terminate().await?;
                     worker.stopping = Some((Instant::now(), cause));
                 }
+                let stopping_left: Duration =
+                    state.stopping_until.map_or(Duration::ZERO, |until| {
+                        (until - state.observed_at)
+                            .to_std()
+                            .unwrap_or(Duration::ZERO)
+                    });
                 if state.force_cancel_requested
-                    || worker
-                        .stopping
-                        .is_some_and(|(at, _)| at.elapsed() >= Duration::from_secs(60))
+                    || worker.stopping.is_some_and(|(at, _)| {
+                        kill_due(at.elapsed(), stopping_left, self.max_cancel_grace)
+                    })
                 {
                     worker.forced |= state.force_cancel_requested;
                     child.kill().await?;
@@ -488,8 +494,8 @@ impl LocalLauncher {
     pub(in crate::workers) fn claim<'a>(
         &'a self,
         claim: &RunClaim,
-    ) -> sqlbuild_process_ownership::ownership::models::Claim<'a> {
-        sqlbuild_process_ownership::ownership::models::Claim {
+    ) -> dagnet_process::ownership::models::Claim<'a> {
+        dagnet_process::ownership::models::Claim {
             project_dir: &self.project_dir,
             location_id: self.location_id,
             claim_id: claim.claim_id,

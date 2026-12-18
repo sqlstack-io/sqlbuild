@@ -3,7 +3,7 @@
 use crate::models::Natural;
 use crate::project::constants::PYTHON_INT_MAX_STR_DIGITS;
 use crate::project::errors::ConfigFailure;
-use sqlbuild_core::text::main::decimal_digit_value::decimal_digit_value;
+use dagnet_core::text::main::decimal_digit_value::decimal_digit_value;
 
 const UNITS: [&str; 6] = ["y", "mo", "d", "h", "m", "s"];
 const DAY_INDEX: usize = 2;

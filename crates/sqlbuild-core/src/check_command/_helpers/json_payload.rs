@@ -1,7 +1,7 @@
 //! JSON payload pieces of check output.
 
 use crate::check_command::models::{CheckResultText, CheckStatus};
-use crate::json::models::{JsonInteger, JsonValue};
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 
 /// A JSON string, or null.
 pub(crate) fn text(value: Option<&str>) -> JsonValue {

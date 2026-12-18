@@ -1,6 +1,6 @@
 //! `Path.suffix` and `Path.glob` name matching as Python applies them to listed names.
 
-use sqlbuild_core::text::main::glob_name_match::glob_name_match;
+use dagnet_core::text::main::glob_name_match::glob_name_match;
 
 /// Python's `PurePath.suffix` of a file name.
 pub(crate) fn python_suffix(name: &str) -> &str {

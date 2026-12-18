@@ -1,6 +1,6 @@
 //! The top-level CTE scan of `extract_top_level_ctes_with_scanner`.
 
-use sqlbuild_core::text::main::is_letter::is_letter;
+use dagnet_core::text::main::is_letter::is_letter;
 use sqlbuild_sqltext::sql_scan::main::dialect_matching_paren::dialect_matching_paren;
 use sqlbuild_sqltext::sql_scan::main::dialect_non_code_end::dialect_non_code_end;
 use sqlbuild_sqltext::sql_scan::models::{LexicalSyntax, Unclosed};

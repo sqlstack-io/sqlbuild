@@ -53,6 +53,9 @@ use crate::bindings::_helpers::check::check_results::check_result_text;
 use crate::bindings::_helpers::check::check_results::results_json;
 use crate::bindings::_helpers::check::check_results::write_results;
 use crate::bindings::_helpers::command_runtime::invocation::resolve_reported_command_invocation;
+use dagnet_selector_syntax::selector::constants::{AUDIT_KIND, INTERSECTION_SEPARATOR};
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -65,9 +68,6 @@ use sqlbuild_python_front::declared_targets::main::pipeline_target::pipeline_tar
 use sqlbuild_python_output::result_output::models::ExecutionEventWriter;
 use sqlbuild_python_project::graph::main::python_nodes::python_node_graph::python_node_graph;
 use sqlbuild_python_project::graph::main::python_nodes::python_node_names::python_node_names;
-use sqlbuild_selector_syntax::selector::constants::{AUDIT_KIND, INTERSECTION_SEPARATOR};
-use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
-use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 
 const GRAPH_OPERATOR_CODE: &str = "C681";
 const GRAPH_OPERATOR_MESSAGE: &str = "sqb check selectors do not support graph operators; \

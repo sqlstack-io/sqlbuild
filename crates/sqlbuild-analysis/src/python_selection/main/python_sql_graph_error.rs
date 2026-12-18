@@ -2,7 +2,7 @@
 
 use crate::python_selection::_helpers::validation::validate_boundaries;
 use crate::python_selection::models::{PythonSelectionGraph, SelectionContext, SqlSelectionGraph};
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 
 /// The error every selection of this graph refuses with, whatever it selects, such as a dependency cycle.
 #[must_use]

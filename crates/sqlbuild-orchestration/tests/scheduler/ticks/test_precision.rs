@@ -5,7 +5,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
-use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::scheduler::main::{_acquire_lease::acquire_lease, _evaluate_trigger::evaluate_trigger};
 use crate::scheduler::tests::contracts::ticks::helpers::{set_trigger_state, snapshot, tick_times};
 use crate::scheduler::tests::contracts::ticks::test_types::FirstTickPrecisionTestCase;

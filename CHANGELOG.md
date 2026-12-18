@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.382.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.382.0...v0.382.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **python:** run step cancel callbacks within a cancel grace ([#2293](https://github.com/sqlstack-io/sqlbuild/issues/2293)) ([6665625](https://github.com/sqlstack-io/sqlbuild/commit/66656251b4490f8a8a1cfe4d3513cf00f02a7708))
+
+## [0.382.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.381.0...v0.382.0) (2026-12-18)
+
+
+### Features
+
+* start a load's readers as each of its tables loads ([#2521](https://github.com/sqlstack-io/sqlbuild/issues/2521)) ([31017fe](https://github.com/sqlstack-io/sqlbuild/commit/31017fe37012830508c0bd3ff247bf9990b9cb63))
+
+
+### Bug Fixes
+
+* bound the control writer while retrying a group member ([#2516](https://github.com/sqlstack-io/sqlbuild/issues/2516)) ([48616af](https://github.com/sqlstack-io/sqlbuild/commit/48616af5b22f569e23d2f8a1295fa562cdc6eb72))
+* **clickhouse:** connect to the host, user and database a dsn names ([#2524](https://github.com/sqlstack-io/sqlbuild/issues/2524)) ([c497dc3](https://github.com/sqlstack-io/sqlbuild/commit/c497dc3e5eaac51148362dc3586f6238322c8d2c))
+* **cli:** print why the server refused a request ([#2507](https://github.com/sqlstack-io/sqlbuild/issues/2507)) ([41f8943](https://github.com/sqlstack-io/sqlbuild/commit/41f89434fc7f49fc395a511ba7a682f2f35e997d))
+* draw the run timeline's now line down every row ([#2530](https://github.com/sqlstack-io/sqlbuild/issues/2530)) ([a803b15](https://github.com/sqlstack-io/sqlbuild/commit/a803b15d5e0e13074ef225f14503b77b261dfb13))
+* end sqb when it is stuck after Ctrl+C, and show its threads ([#2517](https://github.com/sqlstack-io/sqlbuild/issues/2517)) ([b9811e9](https://github.com/sqlstack-io/sqlbuild/commit/b9811e98ffda7e1d36169271bed6722b725a1a2f))
+* enforce the type of plain project variable defaults ([#2496](https://github.com/sqlstack-io/sqlbuild/issues/2496)) ([78e2309](https://github.com/sqlstack-io/sqlbuild/commit/78e2309d14821ff5fc897be24b83dd33a0b75deb))
+* keep scheduler leases and heartbeats live with at most one extra PostgreSQL connection per server ([#2506](https://github.com/sqlstack-io/sqlbuild/issues/2506)) ([d0b3ab8](https://github.com/sqlstack-io/sqlbuild/commit/d0b3ab8bc64c0887604dd1162cf94664b04d4734))
+* keep starting workers alive during control writer contention ([#2515](https://github.com/sqlstack-io/sqlbuild/issues/2515)) ([dbed843](https://github.com/sqlstack-io/sqlbuild/commit/dbed843d1ef2925e75a51e56b5deb8f3c1b5b427))
+* say why a compile runs in full and keep delta compiles in projects with jobs ([#2510](https://github.com/sqlstack-io/sqlbuild/issues/2510)) ([7a0307f](https://github.com/sqlstack-io/sqlbuild/commit/7a0307f601915f3e883e841ca2e926f2cb29a2be))
+* **snowflake:** build into a schema the role owns without CREATE SCHEMA on the database ([#2511](https://github.com/sqlstack-io/sqlbuild/issues/2511)) ([d8ab8cd](https://github.com/sqlstack-io/sqlbuild/commit/d8ab8cd30bbf3cfa60424521ba408fe22a2aa36c))
+* **sqlserver:** connect localhost to the loopback address ([#2523](https://github.com/sqlstack-io/sqlbuild/issues/2523)) ([939ef2b](https://github.com/sqlstack-io/sqlbuild/commit/939ef2bd73a18c14ffbe420afa294b7340c21aae))
+* take a Postgres role and a Snowflake key passphrase string ([#2527](https://github.com/sqlstack-io/sqlbuild/issues/2527)) ([211be15](https://github.com/sqlstack-io/sqlbuild/commit/211be15a851b806aef68f7b694e631929b1865a2))
+* **ui:** drop what the mock showed that the server doesn't report ([#2508](https://github.com/sqlstack-io/sqlbuild/issues/2508)) ([1c8ec99](https://github.com/sqlstack-io/sqlbuild/commit/1c8ec99a51cae502dc22b744ad3b7cf1944fd89e))
+* **ui:** show a running node's rows so far on a phone's run timeline ([#2518](https://github.com/sqlstack-io/sqlbuild/issues/2518)) ([24bfecd](https://github.com/sqlstack-io/sqlbuild/commit/24bfecd2cd9b66313077c8e6b6a6f2bd07e59428))
+* **ui:** show what the server sends that only the mock server showed ([#2500](https://github.com/sqlstack-io/sqlbuild/issues/2500)) ([29faf63](https://github.com/sqlstack-io/sqlbuild/commit/29faf634b33c35a0a6b64121dff0c1d48b5cd382))
+
+
+### Performance Improvements
+
+* pause the garbage collector while a location plans ([#2502](https://github.com/sqlstack-io/sqlbuild/issues/2502)) ([ba38722](https://github.com/sqlstack-io/sqlbuild/commit/ba38722da9a3cfc00dfc8d478609c67f36f99d56))
+* wake a location's plan slots when a plan is queued ([#2497](https://github.com/sqlstack-io/sqlbuild/issues/2497)) ([4e184c1](https://github.com/sqlstack-io/sqlbuild/commit/4e184c1b28b0451d4e4e00bcfb6473ad8d9ae299))
+
 ## [0.381.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.380.0...v0.381.0) (2026-12-18)
 
 

@@ -1,6 +1,6 @@
 //! Python `re` building blocks over code points: `\s`, `\w`, `\b` and ignore-case words.
 
-use sqlbuild_core::text::main::is_word_char::is_word_char;
+use dagnet_core::text::main::is_word_char::is_word_char;
 
 /// Python's `\w` for the character at `index`, false past either end.
 pub(crate) fn word_at(text: &[char], index: Option<usize>) -> bool {

@@ -11,7 +11,7 @@ use crate::python_selection::main::python_node_graph_indexes::python_node_graph_
 use crate::python_selection::models::{
     InventoryIndexes, InventoryNode, PythonSelectionGraph, PythonSelectionNode, SqlSelectionGraph,
 };
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 
 /// `(name, kind, tags, upstream nodes, sql deps)`.
 type NodeSpec = (

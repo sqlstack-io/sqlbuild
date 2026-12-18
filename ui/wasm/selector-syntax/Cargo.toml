@@ -11,7 +11,7 @@ crate-type = ["cdylib"]
 path = "lib.rs"
 
 [dependencies]
-sqlbuild-selector-syntax = { path = "../../../crates/sqlbuild-selector-syntax" }
+dagnet-selector-syntax = { path = "../../../crates/dagnet-selector-syntax" }
 
 [profile.release]
 opt-level = "z"

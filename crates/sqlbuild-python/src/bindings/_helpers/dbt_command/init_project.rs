@@ -3,6 +3,7 @@
 use crate::bindings::_helpers::dbt_interop::profile_connection::profile_error;
 use std::io;
 
+use dagnet_core::text::main::python_strip::python_strip;
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple};
@@ -10,7 +11,6 @@ use pyo3::wrap_pyfunction;
 use pyo3::{IntoPyObjectExt, pyfunction};
 use sqlbuild_core::dbt_process::main::run_dbt_process::run_dbt_process;
 use sqlbuild_core::dbt_process::models::DbtProcessOutput;
-use sqlbuild_core::text::main::python_strip::python_strip;
 
 use sqlbuild_host::entries::models::ThirdPartyHost;
 

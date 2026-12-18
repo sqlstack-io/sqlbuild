@@ -1,12 +1,12 @@
 //! Integration-result records built from a claimed terminal and its executor result.
 
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFloat, PyInt};
 use sqlbuild_core::integration_results::errors::IntegrationRecordError;
 use sqlbuild_core::integration_results::main::encode_integration_value::encode_integration_value;
 use sqlbuild_core::integration_results::main::normalize_integration_record::normalize_integration_record;
-use sqlbuild_core::json::models::{JsonInteger, JsonValue};
 use sqlbuild_host::models::{
     AuditEvaluationMode, AuditExecutionResult, AuditOutcome, FunctionExecutionResult,
     LoadExecutionResult, ModelExecutionResult, SeedExecutionResult, SqlTestExecutionResult,

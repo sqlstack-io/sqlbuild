@@ -1269,7 +1269,7 @@ reason = "Empty package kept so the tests of the native CLI presentation keep th
 [[targets.python.rule_exceptions]]
 rule = "FFR309"
 path = "src/sqlbuild/cursor_algebra/__init__.py"
-reason = "The native cursor algebra in sqlbuild-cursor owns cursor behavior; this package only declares the cursor value models, sentinels and grain metadata callers import."
+reason = "The native cursor algebra in dagnet-cursor owns cursor behavior; this package only declares the cursor value models, sentinels and grain metadata callers import."
 
 [[targets.python.rule_exceptions]]
 rule = "FFR309"
@@ -1412,7 +1412,7 @@ path = "src/sqlbuild/adapters/sqlserver/classes/sqlserver_adapter.py"
 reason = "The SQL Server adapter intentionally keeps overrideable backend behavior on one class."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-selector-syntax/src/selector/_helpers/json.rs", "crates/sqlbuild-analysis/src/sql_macros/_helpers/rendering/expansion.rs", "crates/sqlbuild-recall/src/clickhouse/_helpers/literals.rs"]
+paths = ["crates/dagnet-selector-syntax/src/selector/_helpers/json.rs", "crates/sqlbuild-analysis/src/sql_macros/_helpers/rendering/expansion.rs", "crates/sqlbuild-recall/src/clickhouse/_helpers/literals.rs"]
 reason = "Each escapes a string for its own target: JSON for the web UI, a Python literal and a ClickHouse literal. The selector crate has no dependencies so it builds to WebAssembly, and cannot use sqlbuild-core's JSON emitter."
 
 [[dupes.allowlist]]
@@ -1476,7 +1476,7 @@ paths = ["crates/sqlbuild-orchestration/src/authorization/main/roles/assign_buil
 reason = "Each authorizes its own action through begin_authorized in the transaction mode its work needs, then does different work: assign a role, list role definitions, report health details. Only the authorize call shape is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/declarations/main/published_job.rs", "crates/sqlbuild-orchestration/src/scheduler/main/active_job_run.rs"]
+paths = ["crates/sqlbuild-orchestration/src/declarations/main/jobs/published_job.rs", "crates/sqlbuild-orchestration/src/scheduler/main/active_job_run.rs"]
 reason = "Each reads one row by location, target and job key: the published job, decoded with its snapshot named when it no longer decodes, and the run a skip overlap yields to. Only the keyed one-row query shape is alike."
 
 [[dupes.allowlist]]
@@ -1528,7 +1528,7 @@ paths = ["crates/sqlbuild-orchestration/src/api/_helpers/resources/administrator
 reason = "Each function is one utoipa-annotated axum route: OpenAPI needs one annotated handler per operation, and each body only checks the caller's scope and calls one store operation. Scope checks and store work live in their shared owners."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/authorization/main/roles/list_role_definitions.rs", "crates/sqlbuild-orchestration/src/authorization/main/decisions/read_security_audit.rs", "crates/sqlbuild-orchestration/src/credentials/_helpers/active_session.rs", "crates/sqlbuild-orchestration/src/declarations/_helpers/reads.rs", "crates/sqlbuild-orchestration/src/declarations/main/published_job.rs", "crates/sqlbuild-orchestration/src/declarations/main/list_person_jobs.rs", "crates/sqlbuild-orchestration/src/declarations/main/list_person_trigger_changes.rs", "crates/sqlbuild-orchestration/src/declarations/main/list_person_triggers.rs", "crates/sqlbuild-orchestration/src/declarations/main/list_triggers.rs", "crates/sqlbuild-orchestration/src/platform/main/work/read_location_work.rs", "crates/sqlbuild-orchestration/src/platform/main/health/read_person_location_health.rs", "crates/sqlbuild-orchestration/src/platform/main/health/location_health.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/current_snapshot_record.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_runs.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_nodes.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_edges.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_run_nodes.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_runs.rs", "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/reads.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/checks.rs", "crates/sqlbuild-orchestration/src/scheduler/main/list_person_ticks.rs", "crates/sqlbuild-orchestration/src/store/main/read_records.rs", "crates/sqlbuild-orchestration/src/platform/main/work/location_work.rs", "crates/sqlbuild-orchestration/src/scheduler/main/list_ticks.rs", "crates/sqlbuild-orchestration/src/sensors/_helpers/ticks/attempts.rs", "crates/sqlbuild-orchestration/src/sensors/_helpers/ticks/facts.rs", "crates/sqlbuild-orchestration/src/sensors/main/read_person_sensor_events.rs", "crates/sqlbuild-orchestration/src/sensors/main/read_sensor_events.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_current_record.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_documents.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_nodes.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/person_reads/read_person_catalog.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_check.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_checks.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_maintenance.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_microbatch_coverage.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/person_reads/read_person_statistics.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_node_runs.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_run_events.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_run_ignored_audits.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_run_statements.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/node_runs.rs", "crates/sqlbuild-orchestration/src/scheduler/_helpers/reads.rs", "crates/sqlbuild-orchestration/src/platform/_helpers/health/failing_syncs.rs", "crates/sqlbuild-orchestration/src/platform/_helpers/health/release_refusal.rs"]
+paths = ["crates/sqlbuild-orchestration/src/authorization/main/roles/list_role_definitions.rs", "crates/sqlbuild-orchestration/src/authorization/main/decisions/read_security_audit.rs", "crates/sqlbuild-orchestration/src/credentials/_helpers/active_session.rs", "crates/sqlbuild-orchestration/src/declarations/_helpers/reads.rs", "crates/sqlbuild-orchestration/src/declarations/main/jobs/published_job.rs", "crates/sqlbuild-orchestration/src/declarations/main/jobs/list_person_jobs.rs", "crates/sqlbuild-orchestration/src/declarations/main/triggers/list_person_trigger_changes.rs", "crates/sqlbuild-orchestration/src/declarations/main/triggers/list_person_triggers.rs", "crates/sqlbuild-orchestration/src/declarations/main/triggers/list_triggers.rs", "crates/sqlbuild-orchestration/src/platform/main/work/read_location_work.rs", "crates/sqlbuild-orchestration/src/platform/main/health/read_person_location_health.rs", "crates/sqlbuild-orchestration/src/platform/main/health/location_health.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/current_snapshot_record.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_runs.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_nodes.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_edges.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_run_nodes.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_runs.rs", "crates/sqlbuild-orchestration/src/runs/_helpers/lifecycle/reads.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/checks.rs", "crates/sqlbuild-orchestration/src/scheduler/main/list_person_ticks.rs", "crates/sqlbuild-orchestration/src/store/main/read_records.rs", "crates/sqlbuild-orchestration/src/platform/main/work/location_work.rs", "crates/sqlbuild-orchestration/src/scheduler/main/list_ticks.rs", "crates/sqlbuild-orchestration/src/sensors/_helpers/ticks/attempts.rs", "crates/sqlbuild-orchestration/src/sensors/_helpers/ticks/facts.rs", "crates/sqlbuild-orchestration/src/sensors/main/read_person_sensor_events.rs", "crates/sqlbuild-orchestration/src/sensors/main/read_sensor_events.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_current_record.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_documents.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_snapshot_nodes.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/person_reads/read_person_catalog.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_check.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_checks.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_maintenance.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_microbatch_coverage.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/person_reads/read_person_statistics.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_node_runs.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_run_events.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_run_ignored_audits.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/read_person_run_statements.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/node_runs.rs", "crates/sqlbuild-orchestration/src/scheduler/_helpers/reads.rs", "crates/sqlbuild-orchestration/src/platform/_helpers/health/failing_syncs.rs", "crates/sqlbuild-orchestration/src/platform/_helpers/health/release_refusal.rs"]
 reason = "Each is one control-store read with its own SQL and record type. Transactions, person authorization and decoding go through the shared begin_authorized, row_in_target, query_records, read_records and query_bodies helpers; what remains alike is the call shape."
 
 [[dupes.allowlist]]
@@ -2353,12 +2353,12 @@ reason = "NullabilityCallback implements Debug manually because it holds the ada
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"
-path = "crates/sqlbuild-selector-syntax/src/selector/main/selection_json.rs"
+path = "crates/dagnet-selector-syntax/src/selector/main/selection_json.rs"
 reason = "The web UI's WebAssembly build of the selector parser (ui/wasm/selector-syntax) imports it; that build is its own Cargo workspace, outside the crates this policy reads."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"
-path = "crates/sqlbuild-selector-syntax/src/selector/main/selector_kinds_json.rs"
+path = "crates/dagnet-selector-syntax/src/selector/main/selector_kinds_json.rs"
 reason = "The web UI's WebAssembly build of the selector parser (ui/wasm/selector-syntax) imports it; that build is its own Cargo workspace, outside the crates this policy reads."
 
 [[targets.rust.rule_exceptions]]
@@ -2423,43 +2423,43 @@ forbidden_packages = [
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL302"
-path = "crates/sqlbuild-process-ownership/Cargo.toml"
-reason = "The workspace allows unsafe code only in sqlbuild-process-ownership, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+path = "crates/dagnet-process/Cargo.toml"
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH012"
-path = "crates/sqlbuild-process-ownership/src/lib.rs"
-reason = "The workspace allows unsafe code only in sqlbuild-process-ownership, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+path = "crates/dagnet-process/src/lib.rs"
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH013"
-path = "crates/sqlbuild-process-ownership/src/terminal/_helpers/session.rs"
-reason = "The workspace allows unsafe code only in sqlbuild-process-ownership; giving a prompting child its controlling terminal needs a pre-exec hook, with an item-level allow and a SAFETY comment."
+path = "crates/dagnet-process/src/terminal/_helpers/session.rs"
+reason = "The workspace allows unsafe code only in dagnet-process; giving a prompting child its controlling terminal needs a pre-exec hook, with an item-level allow and a SAFETY comment."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH002"
-path = "crates/sqlbuild-process-ownership/src/terminal/_helpers/session.rs"
-reason = "The workspace allows unsafe code only in sqlbuild-process-ownership; giving a prompting child its controlling terminal needs a pre-exec hook, with an item-level allow and a SAFETY comment."
+path = "crates/dagnet-process/src/terminal/_helpers/session.rs"
+reason = "The workspace allows unsafe code only in dagnet-process; giving a prompting child its controlling terminal needs a pre-exec hook, with an item-level allow and a SAFETY comment."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH013"
-path = "crates/sqlbuild-process-ownership/src/ownership/_helpers/macos.rs"
-reason = "The workspace allows unsafe code only in sqlbuild-process-ownership, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+path = "crates/dagnet-process/src/ownership/_helpers/macos.rs"
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH002"
-path = "crates/sqlbuild-process-ownership/src/ownership/_helpers/macos.rs"
-reason = "The workspace allows unsafe code only in sqlbuild-process-ownership, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+path = "crates/dagnet-process/src/ownership/_helpers/macos.rs"
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH013"
-path = "crates/sqlbuild-process-ownership/src/ownership/_helpers/windows.rs"
-reason = "The workspace allows unsafe code only in sqlbuild-process-ownership, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+path = "crates/dagnet-process/src/ownership/_helpers/windows.rs"
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH002"
-path = "crates/sqlbuild-process-ownership/src/ownership/_helpers/windows.rs"
-reason = "The workspace allows unsafe code only in sqlbuild-process-ownership, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+path = "crates/dagnet-process/src/ownership/_helpers/windows.rs"
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSR701"
@@ -2478,6 +2478,11 @@ remediation = "consume SQLBuild-owned SQL fact rows instead of raw parser types"
 
 [targets.rust.rule_options.FPRSL304]
 crate_names = [
+    "dagnet-core",
+    "dagnet-cursor",
+    "dagnet-history",
+    "dagnet-process",
+    "dagnet-selector-syntax",
     "sqlbuild-analysis",
     "sqlbuild-attachments",
     "sqlbuild-build-features",
@@ -2486,30 +2491,27 @@ crate_names = [
     "sqlbuild-cli",
     "sqlbuild-config",
     "sqlbuild-core",
-    "sqlbuild-cursor",
     "sqlbuild-discovery",
     "sqlbuild-host",
     "sqlbuild-load",
     "sqlbuild-model-config",
     "sqlbuild-orchestration",
-    "sqlbuild-process-ownership",
     "sqlbuild-project",
     "sqlbuild-pysource",
+    "sqlbuild-python",
     "sqlbuild-python-base",
+    "sqlbuild-python-compile",
     "sqlbuild-python-entry",
     "sqlbuild-python-front",
-    "sqlbuild-python-project",
-    "sqlbuild-python-planner",
-    "sqlbuild-python-compile",
-    "sqlbuild-python-output",
     "sqlbuild-python-load",
-    "sqlbuild-python",
+    "sqlbuild-python-output",
+    "sqlbuild-python-planner",
+    "sqlbuild-python-project",
     "sqlbuild-recall",
     "sqlbuild-refactor",
     "sqlbuild-render",
     "sqlbuild-rules",
     "sqlbuild-scopes",
-    "sqlbuild-selector-syntax",
     "sqlbuild-sqltext",
     "sqlbuild-state",
 ]
@@ -4342,7 +4344,7 @@ paths = ["crates/sqlbuild-python-compile/src/rules/_helpers/sql/sql_test_objects
 reason = "Each parses one closed string set into its own enum: SQL test modes, directly tested resource kinds, and Python node kinds. Only the match-or-ValueError shape is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-orchestration/src/declarations/main/published_job.rs", "crates/sqlbuild-orchestration/src/run_output/_helpers/store/index.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_current_record.rs"]
+paths = ["crates/sqlbuild-orchestration/src/declarations/main/jobs/published_job.rs", "crates/sqlbuild-orchestration/src/run_output/_helpers/store/index.rs", "crates/sqlbuild-orchestration/src/snapshots/main/reads/read_current_record.rs"]
 reason = "Each reads at most one row of its own table by its own key: a published job, one stream of a run's output, the current snapshot record. Only the query-then-take-the-first shape is alike."
 
 [[dupes.allowlist]]

@@ -1,6 +1,6 @@
 //! `build_audit_gate_identity`: a gate's binding and blocking set hashes.
 
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 use crate::auditing::_helpers::payloads::{audit_identity, hash_payload, identity_payload};
 use crate::auditing::constants::BLOCKING_SEVERITY;

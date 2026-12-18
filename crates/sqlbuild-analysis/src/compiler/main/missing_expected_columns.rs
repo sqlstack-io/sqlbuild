@@ -1,6 +1,6 @@
 //! Explain expected-output columns that a model does not produce.
 
-use sqlbuild_core::text::main::python_casefold::python_casefold;
+use dagnet_core::text::main::python_casefold::python_casefold;
 
 use crate::compiler::constants::SQL_TEST_IDENTIFIER_QUOTES;
 

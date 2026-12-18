@@ -1,6 +1,6 @@
 //! Report facts, requests and the report results Python's scope report models mirror.
 
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 use crate::scope_index::models::{
     DeclarationIdentity, DeclarationRecord, GrantKind, IdentityFailure, OwnershipRoot,

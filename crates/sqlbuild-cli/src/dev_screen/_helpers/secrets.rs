@@ -2,12 +2,12 @@
 
 use std::collections::BTreeSet;
 
+use dagnet_core::text::main::cell_len::cell_len;
 use sqlbuild_core::screen_text::main::render_problem::render_problem;
 use sqlbuild_core::screen_text::main::render_step_line::render_step_line;
 use sqlbuild_core::screen_text::models::{
     PhaseState, Problem, ProblemLevel, Segment, StepLine, Tone,
 };
-use sqlbuild_core::text::main::cell_len::cell_len;
 use sqlbuild_orchestration::dev_events::models::UnsetProviderSecrets;
 
 use crate::dev_screen::constants::{

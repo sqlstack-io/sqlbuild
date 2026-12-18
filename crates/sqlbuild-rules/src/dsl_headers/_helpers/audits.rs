@@ -1,6 +1,6 @@
 //! Header audit lists split one item per line when a header line is too long.
 
-use sqlbuild_core::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_isspace::python_isspace;
 
 use crate::dsl_headers::_helpers::quoted::quoted_value_end;
 use crate::dsl_headers::_helpers::text::{chars, contains, is_word, lstrip, slice, strip};

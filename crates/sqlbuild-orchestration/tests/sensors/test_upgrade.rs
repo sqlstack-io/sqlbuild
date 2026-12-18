@@ -5,8 +5,8 @@ use uuid::Uuid;
 
 use crate::credentials::models::DefaultRole;
 use crate::credentials::tests::role_helpers::{credentials, role_fixture};
-use crate::declarations::main::frozen_definitions::frozen_definitions;
-use crate::declarations::main::read_person_job::read_person_job;
+use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
+use crate::declarations::main::jobs::read_person_job::read_person_job;
 use crate::declarations::models::ServerPoolCaps;
 use crate::runs::main::requests::request_job_run::request_job_run;
 use crate::runs::models::{JobRunRequest, NodeOutcome, RunOutcome};

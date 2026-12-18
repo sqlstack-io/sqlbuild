@@ -1,5 +1,6 @@
 //! Command-output text and JSON values across the Python boundary.
 
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::{PyUnicodeEncodeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
@@ -9,7 +10,6 @@ use pyo3::types::{
 };
 use sqlbuild_core::command_output::errors::UnencodableText;
 use sqlbuild_core::command_output::types::PassText;
-use sqlbuild_core::json::models::{JsonInteger, JsonValue};
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_python_base::native_host::main::host_error::host_error;
 

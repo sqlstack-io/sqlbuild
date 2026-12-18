@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import inspect
+
 import clickhouse_connect.driver
 import pytest
 
@@ -7,6 +9,7 @@ from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapters.clickhouse.classes.clickhouse_adapter import ClickHouseAdapter
 from tests.unit.src.sqlbuild.adapters.clickhouse._test_types import (
     ConnectionAddressTestCase,
+    DsnRefusalTestCase,
     SessionSettingConflictTestCase,
 )
 
@@ -58,7 +61,7 @@ class _ClientOpened(Exception):
         ConnectionAddressTestCase(
             description="a dsn alone gives the host, port, user and database",
             config={"dsn": "clickhouse://loader:secret@ch.example.com:8443/analytics"},
-            expected_address=("https", "ch.example.com", 8443, "loader", "analytics", 15),
+            expected_address=("https", "ch.example.com", 8443, "loader", "analytics", 15, None),
         ),
         ConnectionAddressTestCase(
             description="keys the connection sets win over the dsn",
@@ -69,22 +72,42 @@ class _ClientOpened(Exception):
                 "password": "r",
                 "connect_timeout": 3,
             },
-            expected_address=("https", "replica.example.com", 8443, "reader", "analytics", 3),
+            expected_address=("https", "replica.example.com", 8443, "reader", "analytics", 3, None),
         ),
         ConnectionAddressTestCase(
             description="without a dsn, the defaults stay, and the user's own database is used",
             config={},
-            expected_address=("http", "localhost", 8123, "default", None, 15),
+            expected_address=("http", "localhost", 8123, "default", None, 15, None),
         ),
         ConnectionAddressTestCase(
             description="repeating the dsn's own user keeps its password",
             config={"user": "loader", "dsn": "clickhouse://loader:secret@ch.example.com"},
-            expected_address=("http", "ch.example.com", 8123, "loader", None, 15),
+            expected_address=("http", "ch.example.com", 8123, "loader", None, 15, None),
+        ),
+        ConnectionAddressTestCase(
+            description="a dsn's secure=true connects over HTTPS",
+            config={"dsn": "clickhouse://loader:secret@ch.example.com/analytics?secure=true"},
+            expected_address=("https", "ch.example.com", 8443, "loader", "analytics", 15, None),
+        ),
+        ConnectionAddressTestCase(
+            description="the clickhouses scheme connects over HTTPS",
+            config={"dsn": "clickhouses://loader:secret@ch.example.com/analytics"},
+            expected_address=("https", "ch.example.com", 8443, "loader", "analytics", 15, None),
+        ),
+        ConnectionAddressTestCase(
+            description="a dsn's verify and timeouts are read as their own keys",
+            config={"dsn": "clickhouses://loader@ch.example.com?verify=false&connect_timeout=4"},
+            expected_address=("https", "ch.example.com", 8443, "loader", None, 4, False),
+        ),
+        ConnectionAddressTestCase(
+            description="the connection's secure wins over the dsn's scheme",
+            config={"dsn": "clickhouses://loader@ch.example.com", "secure": False},
+            expected_address=("http", "ch.example.com", 8123, "loader", None, 15, None),
         ),
         ConnectionAddressTestCase(
             description="username names the user too",
             config={"host": "ch", "username": "reader", "secure": True},
-            expected_address=("https", "ch", 8443, "reader", None, 15),
+            expected_address=("https", "ch", 8443, "reader", None, 15, None),
         ),
     ],
     ids=lambda case: case.description,
@@ -92,17 +115,22 @@ class _ClientOpened(Exception):
 def test_given_a_connection_when_connecting_then_it_reaches_the_server_its_keys_and_dsn_name(
     test_case: ConnectionAddressTestCase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def opened(
-        interface: str,
-        host: str,
-        port: int,
-        username: str,
-        password: str,
-        database: str | None,
-        *_: object,
-        **options: object,
-    ) -> None:
-        raise _ClientOpened((interface, host, port, username, database, options["connect_timeout"]))
+    real_client: inspect.Signature = inspect.signature(clickhouse_connect.driver.HttpClient)
+
+    def opened(*arguments: object, **options: object) -> None:
+        bound: inspect.BoundArguments = real_client.bind(*arguments, **options)
+        given: dict[str, object] = bound.arguments
+        raise _ClientOpened(
+            (
+                given["interface"],
+                given["host"],
+                given["port"],
+                given["username"],
+                given["database"],
+                given["connect_timeout"],
+                given.get("verify"),
+            )
+        )
 
     monkeypatch.setattr(clickhouse_connect.driver, "HttpClient", opened)
 
@@ -166,3 +194,65 @@ def test_given_a_dsn_password_and_another_user_when_connecting_then_it_is_refuse
         test_case.expected_code,
         test_case.expected_message,
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DsnRefusalTestCase(
+            description="a query key SQLLoad doesn't read from a dsn",
+            dsn="clickhouse://loader@ch.example.com?compress=lz4",
+            expected_message=(
+                "ClickHouse dsn sets 'compress', which SQLBuild doesn't read from a dsn"
+            ),
+        ),
+        DsnRefusalTestCase(
+            description="a secure that is neither true nor false",
+            dsn="clickhouse://loader@ch.example.com?secure=yes",
+            expected_message="ClickHouse dsn sets secure = 'yes', which is not true or false",
+        ),
+        DsnRefusalTestCase(
+            description="secure set twice, which SQLLoad would read differently",
+            dsn="clickhouses://loader:secret@ch.example.com?secure=true&secure=false",
+            expected_message="ClickHouse dsn sets secure more than once",
+        ),
+        DsnRefusalTestCase(
+            description="a password with an unescaped slash is not shown",
+            dsn="clickhouse://loader:pa/ss@ch.example.com/db",
+            expected_message="ClickHouse dsn has an @ after its host",
+        ),
+        DsnRefusalTestCase(
+            description="a digit password with an unescaped question mark is not shown",
+            dsn="clickhouse://loader:2024?Secret@ch.example.com",
+            expected_message="ClickHouse dsn has an @ after its host",
+        ),
+        DsnRefusalTestCase(
+            description="a digit password with an unescaped slash is not sent as a database",
+            dsn="clickhouse://loader:123/ss@ch.example.com/db",
+            expected_message="ClickHouse dsn has an @ after its host",
+        ),
+        DsnRefusalTestCase(
+            description="a port out of range",
+            dsn="clickhouse://loader@ch.example.com:99999",
+            expected_message="ClickHouse dsn has an invalid port",
+        ),
+        DsnRefusalTestCase(
+            description="a user and password but no host",
+            dsn="clickhouse://loader:secret@/db",
+            expected_message="ClickHouse dsn names a user but no host",
+        ),
+        DsnRefusalTestCase(
+            description="another scheme",
+            dsn="https://loader@ch.example.com",
+            expected_message="ClickHouse dsn starts with 'https'",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_dsn_sqlload_cannot_read_when_connecting_then_it_is_refused(
+    test_case: DsnRefusalTestCase,
+) -> None:
+    with pytest.raises(AdapterUserError) as error:
+        ClickHouseAdapter().connect({"dsn": test_case.dsn})
+
+    assert (error.value.code, error.value.message) == ("A722", test_case.expected_message)

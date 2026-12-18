@@ -728,11 +728,11 @@ pub(crate) async fn insert_check(
     commit(transaction).await.expect("commit");
 }
 
-/// How a refusal says the build goes beyond the runs it names, without the decision a response adds.
+/// How a refusal says the build goes beyond the runs it names, without the roles that grant it.
 pub(crate) fn beyond_rerun(reason: &str) -> Option<&str> {
     reason
         .split_once("covers only a build of the runs it names, and ")
-        .and_then(|(_, beyond)| beyond.split("; decision ").next())
+        .and_then(|(_, beyond)| beyond.split("; granted by roles: ").next())
 }
 
 /// Make `name` read `deps` in `input`, as a compiled model's `ref` calls do.
@@ -1180,11 +1180,14 @@ pub(crate) async fn trigger_rows_read(
     crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes(store, published.snapshot_id)
         .await
         .expect("decode the snapshot once, as the publication's background decode would");
-    let trigger =
-        crate::declarations::main::list_triggers::list_triggers(store, location, "development")
-            .await
-            .expect("trigger")[0]
-            .trigger_id;
+    let trigger = crate::declarations::main::triggers::list_triggers::list_triggers(
+        store,
+        location,
+        "development",
+    )
+    .await
+    .expect("trigger")[0]
+        .trigger_id;
     let lease =
         crate::scheduler::tests::contracts::helpers::acquire_lease(store, (Uuid::now_v7(), None))
             .await

@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use dagnet_core::json::models::JsonValue;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use rayon::prelude::{IntoParallelRefIterator, ParallelIterator};
 use sqlbuild_cache::artifacts::main::read_sql_test_cache::read_sql_test_cache;
@@ -10,7 +11,6 @@ use sqlbuild_cache::artifacts::main::write_sql_test_cache::write_sql_test_cache;
 use sqlbuild_cache::artifacts::models::SqlTestArtifactRecord;
 use sqlbuild_cache::digest::main::bytes_digest::bytes_digest;
 use sqlbuild_cache::digest::main::hex_digest::hex_digest;
-use sqlbuild_core::json::models::JsonValue;
 
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::compile_outputs::main::orjson_sorted::orjson_sorted;

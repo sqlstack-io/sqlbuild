@@ -1,6 +1,6 @@
 //! JSON payloads of relation graphs, column traces and semantic uses.
 
-use sqlbuild_core::json::models::{JsonInteger, JsonValue};
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 
 use crate::lineage_command::_helpers::graph_text::node_id;
 use crate::lineage_command::models::{

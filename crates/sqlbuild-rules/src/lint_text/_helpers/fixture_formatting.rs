@@ -1,8 +1,8 @@
 //! Schema-aware simplification of authored fixture projections.
 
+use dagnet_core::text::main::python_casefold::python_casefold;
+use dagnet_core::text::main::python_splitlines::python_splitlines;
 use regex::Regex;
-use sqlbuild_core::text::main::python_casefold::python_casefold;
-use sqlbuild_core::text::main::python_splitlines::python_splitlines;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 

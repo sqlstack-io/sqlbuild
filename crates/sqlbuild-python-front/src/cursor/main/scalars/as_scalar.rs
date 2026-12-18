@@ -2,8 +2,8 @@
 
 use crate::cursor::main::scalars::parse_value::parse_value;
 use crate::cursor::models::CursorSession;
+use dagnet_cursor::algebra::models::Scalar;
 use pyo3::prelude::{Bound, PyAny, PyResult};
-use sqlbuild_cursor::algebra::models::Scalar;
 
 /// `raw` unchanged when it is already a typed value, else parsed.
 pub fn as_scalar<'py>(

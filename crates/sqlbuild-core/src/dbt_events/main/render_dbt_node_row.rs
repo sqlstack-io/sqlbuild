@@ -8,7 +8,7 @@ use crate::dbt_events::constants::{
     RESOURCE_TYPE_WIDTH, STATUS_WIDTH, WARN_LEVEL,
 };
 use crate::dbt_events::models::{DbtNodeResult, DbtRowPosition};
-use crate::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_isspace::python_isspace;
 
 /// The row text with a trailing newline, then one line per node message.
 #[must_use]
