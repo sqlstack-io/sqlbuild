@@ -796,28 +796,35 @@ fn given_custom_roles_on_different_nodes_when_a_member_is_refused_one_then_only_
         RefusalRolesTestCase {
             description: "SQLite names the one custom role covering the refused node",
             backend: Backend::Sqlite,
-            member_permissions: &["view", "run.adhoc"],
+            viewed_nodes: &["customers", "inventory", "orders", "products"],
             refused_node: "customers",
             expected_refusal: "missing run.adhoc permission for this target; granted by roles: developer, admin, orders_returns",
         },
         RefusalRolesTestCase {
             description: "PostgreSQL names the one custom role covering the refused node",
             backend: Backend::Postgres,
-            member_permissions: &["view", "run.adhoc"],
+            viewed_nodes: &["customers", "inventory", "orders", "products"],
             refused_node: "customers",
             expected_refusal: "missing run.adhoc permission for this target; granted by roles: developer, admin, orders_returns",
         },
         RefusalRolesTestCase {
             description: "SQLite names only built-in roles for a node no custom role covers",
             backend: Backend::Sqlite,
-            member_permissions: &["view", "run.adhoc"],
+            viewed_nodes: &["customers", "inventory", "orders", "products"],
             refused_node: "inventory",
+            expected_refusal: "missing run.adhoc permission for this target; granted by roles: developer, admin",
+        },
+        RefusalRolesTestCase {
+            description: "SQLite names no custom role to a member who can view only part of the location",
+            backend: Backend::Sqlite,
+            viewed_nodes: &["orders"],
+            refused_node: "customers",
             expected_refusal: "missing run.adhoc permission for this target; granted by roles: developer, admin",
         },
         RefusalRolesTestCase {
             description: "SQLite names no custom role to a member who can't view the location",
             backend: Backend::Sqlite,
-            member_permissions: &["run.adhoc"],
+            viewed_nodes: &[],
             refused_node: "customers",
             expected_refusal: "missing run.adhoc permission for this target; granted by roles: developer, admin",
         },
@@ -835,7 +842,7 @@ fn given_custom_roles_on_different_nodes_when_a_member_is_refused_one_then_only_
             input.documents.insert(
                 "roles".into(),
                 json!({
-                    SUPPORT_ROLE: {"description": "Answer order questions", "grants": [orders_grant(json!(test_case.member_permissions), &["orders"])]},
+                    SUPPORT_ROLE: {"description": "Answer order questions", "grants": [orders_grant(json!(["run.adhoc"]), &["orders"]), orders_grant(json!(["view"]), test_case.viewed_nodes)]},
                     "orders_returns": {"description": "Handle returns", "grants": developer_grants("tag:returns", &["customers"])},
                 }),
             );
