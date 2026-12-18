@@ -19,8 +19,7 @@ const deploy = (id: string, hoursAgo: number, changed: boolean): SnapshotChange 
 	orchestration: [],
 	roles: [],
 	environment: null,
-	followingRuns: [],
-	costChanges: null
+	followingRuns: []
 });
 
 describe('recent deploys', () => {

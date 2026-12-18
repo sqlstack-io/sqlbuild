@@ -33,7 +33,7 @@
 	import { formatNodeCounts, isActiveRun, nodeOutcomeLabel, nodeOutcomeTone, runOriginLabel, runStatusLabel, runStatusTone } from '$lib/status';
 	import { kindLine, shortName } from '$lib/build-area/labels';
 	import { planHref, selectionHref } from '$lib/run/command';
-	import { CONCURRENCY_DOCS, formatCost, narrowingTag, onFailureText, overlapHelp, overlapPlain, poolText, runConcurrencyHelp, shortRunId } from '$lib/operate/labels';
+	import { CONCURRENCY_DOCS, narrowingTag, onFailureText, overlapHelp, overlapPlain, poolText, runConcurrencyHelp, shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import MemberGraph from '$lib/lineage/member-graph.svelte';
 	import { notWaitedLinks, waitLinks, waitReasons, type MemberInfo, type MemberSelection } from '$lib/lineage/member-graph';
@@ -94,7 +94,6 @@
 	// As chosen here, before the server's answer or a fresh read shows it.
 	const jobTriggers = $derived((triggers.data ?? []).filter((t) => def?.triggerIds.includes(t.id)).map((t) => ({ ...t, state: shownState(t) })));
 	readsReplaceChoices(triggers, () => triggers.data ?? []);
-	const showCost = $derived(runs.some((r) => r.cost !== null));
 	const canToggle = $derived(app.can('trigger.toggle'));
 	// A run is always reviewed on the plan page before it starts.
 	function run() {
@@ -151,8 +150,6 @@
 	});
 	// Each pool the job takes, as published.
 	const pools = $derived(def?.pools ?? []);
-	/** Runs holding a pool's slots now, where the server reports them. */
-	const holdersOf = (pool: string) => def?.poolHolders?.find((g) => g.pool === pool)?.holders ?? [];
 	const hasSettings = $derived(!!def && (!!def.onFailure || !!def.ignoreAuditFailures || !!def.targets || !!(def.settings && Object.keys(def.settings).length) || def.variables.length > 0));
 	// Turning on a paused sensor with missed events asks what to do with them first.
 	const changes = new TriggerChanges(() => triggers.refresh());
@@ -171,8 +168,7 @@
 		{ id: 'nodes', label: 'Nodes', width: '22%' },
 		{ id: 'took', label: 'Took', width: '90px' },
 		{ id: 'started', label: 'Started', width: '120px' },
-		{ id: 'who', label: 'Who', width: '140px' },
-		...(showCost ? [{ id: 'cost', label: 'Cost', width: '90px', align: 'right' as const }] : [])
+		{ id: 'who', label: 'Who', width: '140px' }
 	]);
 </script>
 
@@ -417,14 +413,10 @@
 									<ul class="pools">
 										{#each pools as use (use.pool)}
 											{@const text = poolText(use)}
-											{@const holders = holdersOf(use.pool)}
 											<li class="pool" class:clamped={text.clamped}>
 												<span
 													>{#if text.clamped}<TriangleAlertIcon size={12} class="inline-icon" />{/if}{text.text}{#if text.detail}&nbsp;<span class:muted={!text.clamped}>({text.detail})</span>{/if}{#if text.shared.length}, shared with {#each text.shared as other, i (other)}{i ? ', ' : ''}<a href={to(`/jobs/${other}`)}>{other}</a>{/each}{#if text.more}&nbsp;+{text.more} more{/if}{/if}</span
 												>
-												{#if holders.length}
-													<span class="muted">Running now: {#each holders as h, i (h)}{i ? ', ' : ''}<a class="mono" href={to(`/runs/${h}`)} title={h}>{shortRunId(h)}</a>{/each}</span>
-												{/if}
 											</li>
 										{/each}
 									</ul>
@@ -475,7 +467,6 @@
 						<td class="faint">{r.startedAt ? formatDuration(r.startedAt, r.endedAt, app.now) : '—'}</td>
 						<td class="faint" title={formatStamp(r.queuedAt)}>{formatAgo(r.startedAt ?? r.queuedAt, app.now)}</td>
 						<td class="faint" title={r.requestedBy.name}>{r.requestedBy.displayName}</td>
-						{#if showCost}<td class="faint" title={r.cost ? `Estimated warehouse cost: ${r.cost.source}` : 'No cost reported'}>{formatCost(r.cost)}</td>{/if}
 					</tr>
 				{/snippet}
 			</DataTable>

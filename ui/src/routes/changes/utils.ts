@@ -8,10 +8,6 @@ export function orchestrationHref(change: OrchestrationChange): string | null {
 	return change.triggerId ? `/triggers/${change.triggerId}` : null;
 }
 
-export function percentChange(before: number, after: number): number {
-	return before ? Math.round(((after - before) / before) * 100) : 0;
-}
-
 /**
  * A changed node's page: its catalog detail, or the lineage graph when the server has no detail read.
  * Only nodes in the graph have either, so an audit or test changed has no page.

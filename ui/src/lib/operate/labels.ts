@@ -11,7 +11,6 @@ import type {
 	OverlapPolicy,
 	PoolUse,
 	QueueWait,
-	RunCost,
 	RunEvent,
 	RunNodeStatus,
 	SensorEvaluationOutcome,
@@ -75,11 +74,6 @@ export const plannedActionLabel: Record<string, string> = {
 
 /** Rail order: problems and live work first. */
 export const NODE_STATUS_ORDER: RunNodeStatus[] = ['failed', 'running', 'warn', 'success', 'skipped', 'cancelled', 'not_run', 'pending'];
-
-export function formatCost(cost: RunCost | null): string {
-	if (!cost) return '—';
-	return `${cost.value < 0.01 ? cost.value.toFixed(4) : cost.value.toFixed(3)} cr`;
-}
 
 export const overlapHelp: Record<OverlapPolicy, string> = {
 	queue: 'A schedule tick or sensor request while a run of this job is active queues another run after it',

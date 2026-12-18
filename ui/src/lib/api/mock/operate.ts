@@ -8,7 +8,6 @@ import type {
 	CatchUpPolicy,
 	JobDetail,
 	LaunchVerb,
-	PoolHolders,
 	PoolUse,
 	ResolvedConcurrency,
 	Principal,
@@ -41,7 +40,7 @@ export const SNAPSHOT_GENERATION = 42;
 type Known<T, K extends keyof T> = Omit<T, K> & { [P in K]-?: NonNullable<T[P]> };
 
 type JobDef = Known<
-	Omit<JobDetail, 'nodeCount' | 'nodes' | 'resolvedNodes' | 'lastRun' | 'triggerIds' | 'pools' | 'concurrency' | 'resolvedConcurrency' | 'poolHolders' | 'memberOf' | 'cursorType' | 'groupMembers' | 'ignoreAuditFailures' | 'work' | 'snapshotId' | 'variables'>,
+	Omit<JobDetail, 'nodeCount' | 'nodes' | 'resolvedNodes' | 'lastRun' | 'triggerIds' | 'pools' | 'concurrency' | 'resolvedConcurrency' | 'memberOf' | 'cursorType' | 'groupMembers' | 'ignoreAuditFailures' | 'work' | 'snapshotId' | 'variables'>,
 	'members' | 'overlap' | 'sourceFile' | 'declaration' | 'settings'
 > & {
 	/** Each pool the job takes, with its amount. */
@@ -491,10 +490,6 @@ export function poolUsesOf(job: JobDef | undefined): PoolUse[] {
 		clamped: amount > serverLimitOf(pool),
 		sharedWith: JOB_DEFS.filter((other) => other.key !== job?.key && pool in other.pools).map((other) => other.key)
 	}));
-}
-
-export function poolHoldersOf(job: JobDef | undefined): PoolHolders[] {
-	return Object.keys(job?.pools ?? {}).map((pool) => ({ pool, limit: serverLimitOf(pool), holders: [] }));
 }
 
 /** What a run of the job uses: its own setting, else the limit the mock gives it, else the mock project's 4. */
@@ -996,7 +991,6 @@ export function createOperateFixtures(now: number): OperateFixtures {
 			endedAt: ended ? new Date(ended).toISOString() : null,
 			lastHeartbeatAt: null,
 			nodeCounts: { success: 0, warn: 0, failed: 0, skipped: 0, notRun: 0, running: 0, pending: 0 },
-			cost: null,
 			ignoredAuditFailures: seed.ignored ?? 0,
 			versionPolicy: null,
 			skippedVersions: [],

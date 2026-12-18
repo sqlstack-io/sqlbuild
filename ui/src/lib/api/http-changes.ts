@@ -58,8 +58,7 @@ export function toSnapshotChanges(wire: Wire['PublishedSnapshot'][], runs: Run[]
 				.filter((r) => r.snapshotId === snapshot.snapshot_id && !r.parentRunId)
 				.reverse()
 				.slice(0, FOLLOWING_RUNS)
-				.map(({ id, jobKey, kind, status, startedAt, queuedAt }) => ({ id, jobKey, kind, status, startedAt, queuedAt })),
-			costChanges: null
+				.map(({ id, jobKey, kind, status, startedAt, queuedAt }) => ({ id, jobKey, kind, status, startedAt, queuedAt }))
 		};
 	});
 }

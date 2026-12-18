@@ -22,7 +22,6 @@ import type {
 	CheckSql,
 	CheckOutcome,
 	ColumnLineage,
-	CostChange,
 	IgnoredAuditFailure,
 	MicrobatchCoverage,
 	NodeBuild,
@@ -619,7 +618,6 @@ export class MockBuild {
 
 	#changes(scope: Scope): SnapshotChange[] {
 		const runs = this.#ctx.operate.topLevelRuns(scope);
-		const costed = this.#hasCost(scope);
 		const windowRuns = (i: number) => {
 			const from = this.#deploys[i].publishedAt;
 			const until = i > 0 ? this.#deploys[i - 1].publishedAt : Infinity;
@@ -627,19 +625,6 @@ export class MockBuild {
 		};
 		return this.#deploys.map((d, i) => {
 			const after = windowRuns(i);
-			const before = i + 1 < this.#deploys.length ? windowRuns(i + 1) : [];
-			let costChanges: CostChange[] | null = null;
-			if (costed) {
-				const avg = (rs: Run[], job: string) => {
-					const costs = rs.filter((r) => r.jobKey === job && r.cost).map((r) => r.cost!.value);
-					return costs.length ? costs.reduce((a, b) => a + b, 0) / costs.length : null;
-				};
-				costChanges = [...new Set(after.map((r) => r.jobKey).filter((k): k is string => !!k))].flatMap((job) => {
-					const b = avg(before, job);
-					const a = avg(after, job);
-					return a !== null && b !== null && Math.abs(a - b) / b >= 0.1 ? [{ jobKey: job, before: round(b), after: round(a), unit: 'credits' as const, runsAfter: after.filter((r) => r.jobKey === job && r.cost).length }] : [];
-				});
-			}
 			return {
 				snapshotId: `snap-${d.gitRevision}`,
 				generation: d.generation,
@@ -653,8 +638,7 @@ export class MockBuild {
 				orchestration: d.orchestration.map((o) => ({ ...o, triggerId: (o.kind === 'trigger' || o.kind === 'sensor') && TRIGGER_DEFS.some((t) => t.name === o.key) ? triggerId(o.key) : null })),
 				roles: structuredClone(d.roles),
 				environment: d.environment ? { ...d.environment } : null,
-				followingRuns: [...after].reverse().slice(0, 6).map((r) => ({ id: r.id, jobKey: r.jobKey, kind: r.kind, status: r.status, startedAt: r.startedAt, queuedAt: r.queuedAt })),
-				costChanges
+				followingRuns: [...after].reverse().slice(0, 6).map((r) => ({ id: r.id, jobKey: r.jobKey, kind: r.kind, status: r.status, startedAt: r.startedAt, queuedAt: r.queuedAt }))
 			};
 		});
 	}

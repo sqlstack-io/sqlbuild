@@ -18,11 +18,11 @@
 	import { createResource } from '$lib/state/resource.svelte';
 	import { formatAgo, formatStamp } from '$lib/format/time';
 	import { runStatusLabel, runStatusTone } from '$lib/status';
-	import { changeOpLabel, changeOpTone, formatCredits } from '$lib/build-area/labels';
+	import { changeOpLabel, changeOpTone } from '$lib/build-area/labels';
 	import { NODE_LIST_LIMIT, nodeChangeGroups, summarizeChange } from '$lib/build-area/changes';
 	import { quietDeployLine, recentDeployRows } from '$lib/build-area/overview-panels';
 	import { shortRunId } from '$lib/operate/labels';
-	import { nodeHref, orchestrationHref, percentChange, shortRevision } from './utils';
+	import { nodeHref, orchestrationHref, shortRevision } from './utils';
 
 	type Area = 'all' | 'nodes' | 'orchestration' | 'roles' | 'environment';
 
@@ -53,7 +53,7 @@
 	let openQuiet = $state<Record<string, boolean>>({});
 	const newest = $derived(all[0]?.snapshotId);
 	const hasBody = (c: SnapshotChange) =>
-		c.nodes.length > 0 || c.orchestration.length > 0 || c.roles.length > 0 || !!c.environment || !!c.costChanges?.length || c.followingRuns.length > 0;
+		c.nodes.length > 0 || c.orchestration.length > 0 || c.roles.length > 0 || !!c.environment || c.followingRuns.length > 0;
 	const areaOptions: { value: Area; label: string }[] = [
 		{ value: 'all', label: 'All' },
 		{ value: 'nodes', label: 'Nodes' },
@@ -164,19 +164,6 @@
 							<span class="detail">{c.environment.detail}</span>
 							<code class="faint">{c.environment.before} → {c.environment.after}</code>
 						</div>
-					</section>
-				{/if}
-
-				{#if c.costChanges?.length}
-					<section>
-						<h3>Cost since this deploy</h3>
-						{#each c.costChanges as cc (cc.jobKey)}
-							{@const pct = percentChange(cc.before, cc.after)}
-							<div class="row">
-								<a class="key" href={to(`/jobs/${cc.jobKey}`)}>{cc.jobKey}</a>
-								<span class="detail">{formatCredits(cc.before)} → {formatCredits(cc.after)} per run <b class:up={pct > 0} class:down={pct < 0}>{pct > 0 ? '+' : ''}{pct}%</b> <span class="faint">over {plural(cc.runsAfter, 'run')} since {c.gitRevision ? `revision ${shortRevision(c.gitRevision)}` : 'this deploy'}</span></span>
-							</div>
-						{/each}
 					</section>
 				{/if}
 
@@ -367,12 +354,6 @@
 	.detail b {
 		color: var(--foreground);
 		font-weight: 500;
-	}
-	.detail b.up {
-		color: var(--sb-warning);
-	}
-	.detail b.down {
-		color: var(--sb-success);
 	}
 	.icon-inline {
 		color: var(--muted-foreground);

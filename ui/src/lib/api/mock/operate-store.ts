@@ -88,7 +88,6 @@ import {
 	DECLARED_WAITS,
 	SNAPSHOT_GENERATION,
 	TRIGGER_DEFS,
-	poolHoldersOf,
 	poolUsesOf,
 	resolvedConcurrencyOf,
 	runConcurrencyOf,
@@ -1203,11 +1202,6 @@ export class MockOperate {
 		run.waitingFor = this.#waitingFor(rec);
 		run.lastHeartbeatAt = lastHeartbeatAt(rec, Date.now());
 		run.cancelRequestedAt = rec.script.cancel && !rec.script.cancel.terminatedAt ? rec.script.cancel.requestedAt : null;
-		run.cost = null;
-		if (run.endedAt && run.startedAt && this.#ctx.adapter(scope) === 'snowflake') {
-			const seconds = nodes.reduce((sum, n) => sum + (n.startedAt && n.endedAt ? (Date.parse(n.endedAt) - Date.parse(n.startedAt)) / 1000 : 0), 0);
-			if (seconds > 0) run.cost = { value: Math.round(seconds * 9) / 10_000, unit: 'credits', source: 'Busy-compute estimate from statement history' };
-		}
 		return run;
 	}
 
@@ -1462,7 +1456,6 @@ export class MockOperate {
 				endedAt: null,
 				lastHeartbeatAt: null,
 				nodeCounts: { success: 0, warn: 0, failed: 0, skipped: 0, notRun: 0, running: 0, pending: 0 },
-				cost: null,
 				ignoredAuditFailures: 0,
 				versionPolicy: null,
 				skippedVersions: [],
@@ -1714,7 +1707,6 @@ export class MockOperate {
 			.filter((r) => r.run.jobKey === key && !r.run.parentRunId)
 			.sort((a, b) => b.run.queuedAt.localeCompare(a.run.queuedAt))[0];
 		const view = latest ? this.#view(latest, scope) : null;
-		const holders = this.#records.filter((r) => HOLDING.has(r.run.status));
 		const resolved = job.kind === 'job_group' ? jobNodes(key) : resolveJobSelection(job).nodes;
 		return structuredClone({
 			...job,
@@ -1729,7 +1721,6 @@ export class MockOperate {
 			ignoreAuditFailures: job.ignoreAuditFailures ?? null,
 			work: job.work ?? { command: 'build', cloneFrom: null },
 			resolvedConcurrency: resolvedConcurrencyOf(job),
-			poolHolders: poolHoldersOf(job).map((g) => ({ ...g, holders: holders.filter((h) => g.pool in h.script.pools).map((h) => h.run.id) })),
 			memberOf: JOB_DEFS.filter((g) => g.members.includes(key)).map((g) => g.key),
 			cursorType: resolved.map((n) => snapshotNode(n)?.cursor).find((c) => c) ?? null,
 			groupMembers: this.#groupMembers(key),

@@ -182,7 +182,7 @@ describe('job mapping', () => {
 		expect(detail.variables, 'a value only where the server sent one').toEqual([{ name: 'region', value: 'eu' }, { name: 'secret' }]);
 		expect([detail.groupMembers, detail.members, detail.memberOf]).toEqual([null, null, ['nightly']]);
 		expect([detail.exclude, detail.targets, detail.cursorType]).toEqual([['stg_orders', 'audit_orders'], ['production'], 'integer']);
-		expect([detail.poolHolders, detail.declaration]).toEqual([null, null]);
+		expect(detail.declaration).toBeNull();
 		expect(toJob({ ...wire, job_key: 'nightly', kind: 'job_group' }, triggers, []).kind).toBe('job_group');
 	});
 
