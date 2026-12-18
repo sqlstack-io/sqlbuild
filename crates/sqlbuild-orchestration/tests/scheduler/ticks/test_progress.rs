@@ -6,8 +6,8 @@ use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::declarations::_helpers::operator_change::change_trigger_in;
 use crate::declarations::main::{
-    change_trigger::change_trigger, list_trigger_events::list_trigger_events,
-    list_triggers::list_triggers,
+    triggers::change_trigger::change_trigger, triggers::list_trigger_events::list_trigger_events,
+    triggers::list_triggers::list_triggers,
 };
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
 use crate::scheduler::main::{_acquire_lease::acquire_lease, _evaluate_trigger::evaluate_trigger};

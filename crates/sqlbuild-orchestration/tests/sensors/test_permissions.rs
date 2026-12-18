@@ -6,7 +6,7 @@ use crate::credentials::models::DefaultRole;
 use crate::credentials::tests::role_helpers::{
     SUPPORT_ROLE, credentials, orders_grant, role_fixture,
 };
-use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::declarations::models::TriggerChange;
 use crate::sensors::main::read_person_sensor::read_person_sensor;
 use crate::sensors::models::SensorResume;

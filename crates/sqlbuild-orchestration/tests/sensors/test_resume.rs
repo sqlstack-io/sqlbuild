@@ -5,8 +5,8 @@ use uuid::Uuid;
 
 use crate::credentials::models::DefaultRole;
 use crate::credentials::tests::role_helpers::{credentials, role_fixture};
-use crate::declarations::main::change_person_triggers::change_person_triggers;
-use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::main::triggers::change_person_triggers::change_person_triggers;
+use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::declarations::models::{TriggerBatchOutcome, TriggerChange, TriggerChangeRequest};
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;

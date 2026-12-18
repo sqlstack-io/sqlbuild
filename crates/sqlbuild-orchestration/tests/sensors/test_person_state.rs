@@ -11,7 +11,7 @@ use crate::credentials::models::{BuiltinRole, DefaultRole, RoleAssignmentRequest
 use crate::credentials::tests::role_helpers::{
     SUPPORT_ROLE, assign, credentials, orders_grant, role_fixture,
 };
-use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;
 use crate::sensors::main::read_person_sensor::read_person_sensor;
