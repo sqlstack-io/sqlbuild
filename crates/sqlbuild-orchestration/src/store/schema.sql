@@ -338,7 +338,8 @@ CREATE TABLE sqb_location_instances (
     location_id {uuid} NOT NULL REFERENCES sqb_locations(location_id),
     target TEXT NOT NULL,
     last_seen_at {time} NOT NULL,
-    health_json {json} NOT NULL
+    health_json {json} NOT NULL,
+    last_silence_at {time}
 );
 CREATE INDEX sqb_location_instances_location_seen ON sqb_location_instances(location_id, last_seen_at);
 CREATE TABLE sqb_location_work (
@@ -359,7 +360,8 @@ CREATE TABLE sqb_location_work (
     last_progress_at {time},
     progress_step TEXT,
     last_polled_at {time},
-    left_at {time}
+    left_at {time},
+    claimed_at {time}
 );
 CREATE INDEX sqb_location_work_pending ON sqb_location_work(location_id, target, requested_at);
 CREATE TABLE sqb_writer_holds (

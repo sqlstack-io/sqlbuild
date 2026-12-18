@@ -26,48 +26,50 @@ pub(crate) async fn read_person_plan_with_sql(
     (context, principal_id): (&AuditContext, Uuid),
     (location_id, target, request_id): (Uuid, &str, Uuid),
 ) -> Result<Option<(LocationWorkRecord, bool)>, ControlError> {
-    let (transaction, context) = authorize_listing(
-        begin(store, TransactionMode::Read).await?,
-        (context, principal_id),
-        (location_id, target),
-        DefaultRole::None,
-    )
-    .await?;
-    let (transaction, record, stalled) =
-        read_target_work(transaction, (location_id, target, request_id)).await?;
-    let Some(mut record) = record.filter(|record| {
-        record.requested_by == context.actor
-            && matches!(record.request_json.work, LocationWork::Plan { .. })
-    }) else {
-        commit(transaction).await?;
-        return Ok(None);
-    };
-    let (transaction, sql) = holds_on_current_nodes(
-        transaction,
-        principal_id,
-        (Action::ViewSql, location_id, target),
-    )
-    .await?;
-    let now = transaction.now;
-    let (transaction, due) = query(
-        transaction,
-        &format!("SELECT request_id FROM sqb_location_work WHERE {UNRECORDED_READ}"),
-        unrecorded_read(request_id, now),
-    )
-    .await?;
-    commit(transaction).await?;
-    if stalled {
-        let Some(current) = fence_stall(store, (location_id, target, request_id)).await? else {
+    loop {
+        let (transaction, context) = authorize_listing(
+            begin(store, TransactionMode::Read).await?,
+            (context, principal_id),
+            (location_id, target),
+            DefaultRole::None,
+        )
+        .await?;
+        let (transaction, record, stalled) =
+            read_target_work(transaction, (location_id, target, request_id)).await?;
+        let Some(mut record) = record.filter(|record| {
+            record.requested_by == context.actor
+                && matches!(record.request_json.work, LocationWork::Plan { .. })
+        }) else {
+            commit(transaction).await?;
             return Ok(None);
         };
-        record = current;
-    } else if !due.is_empty() {
-        drop(record_plan_read(store, request_id).await);
+        if stalled {
+            commit(transaction).await?;
+            fence_stall(store, (location_id, target, request_id)).await?;
+            continue;
+        }
+        let (transaction, sql) = holds_on_current_nodes(
+            transaction,
+            principal_id,
+            (Action::ViewSql, location_id, target),
+        )
+        .await?;
+        let now = transaction.now;
+        let (transaction, due) = query(
+            transaction,
+            &format!("SELECT request_id FROM sqb_location_work WHERE {UNRECORDED_READ}"),
+            unrecorded_read(request_id, now),
+        )
+        .await?;
+        commit(transaction).await?;
+        if !due.is_empty() {
+            drop(record_plan_read(store, request_id).await);
+        }
+        if !sql {
+            without_code_diffs(&mut record);
+        }
+        return Ok(Some((record, sql)));
     }
-    if !sql {
-        without_code_diffs(&mut record);
-    }
-    Ok(Some((record, sql)))
 }
 
 fn unrecorded_read(request_id: Uuid, now: chrono::DateTime<chrono::Utc>) -> Vec<Parameter> {

@@ -220,6 +220,13 @@ pub(crate) const MIGRATIONS: &[StoreMigration] = &[
         step: None,
         rebuilds_recall_views: false,
     },
+    StoreMigration {
+        name: "location_silence",
+        sqlite: include_str!("../sql/0031_location_silence.sqlite.sql"),
+        postgres: include_str!("../sql/0031_location_silence.postgres.sql"),
+        step: None,
+        rebuilds_recall_views: false,
+    },
 ];
 
 /// The schema version a store created by this build has.

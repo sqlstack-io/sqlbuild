@@ -53,6 +53,7 @@ async fn claim(
     let (transaction, _) = query(
         transaction,
         "UPDATE sqb_location_work SET claim_id=$1, session_id=$2, claimed_until=$3, \
+         claimed_at=CASE WHEN claim_id=$1 THEN claimed_at ELSE $5 END, \
          last_progress_at=CASE WHEN claim_id=$1 THEN last_progress_at END, \
          progress_step=CASE WHEN claim_id=$1 THEN progress_step END WHERE request_id=$4",
         vec![
@@ -60,6 +61,7 @@ async fn claim(
             Parameter::Id(poll.session_id),
             Parameter::Time(lease_expires_at),
             Parameter::Id(request_id),
+            Parameter::Time(now),
         ],
     )
     .await?;

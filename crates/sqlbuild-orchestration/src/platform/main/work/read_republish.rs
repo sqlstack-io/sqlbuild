@@ -40,7 +40,7 @@ pub async fn read_republish(
         let (transaction, joined) = joined_republish(transaction, request_id).await?;
         let joined = joined.filter(|joined| joined.scope == (location_id, target.to_owned()));
         let read_id: Uuid = joined.as_ref().map_or(request_id, |joined| joined.joined);
-        let (transaction, mut record, stalled) =
+        let (transaction, record, stalled) =
             read_target_work(transaction, (location_id, target, read_id)).await?;
         commit(transaction).await?;
         if stalled
@@ -48,7 +48,8 @@ pub async fn read_republish(
                 .as_ref()
                 .is_some_and(|record| republish_status(record, now).is_some())
         {
-            record = fence_stall(store, (location_id, target, read_id)).await?;
+            fence_stall(store, (location_id, target, read_id)).await?;
+            continue;
         }
         let status: Option<RepublishStatus> = record
             .and_then(|record| republish_status(&record, now))

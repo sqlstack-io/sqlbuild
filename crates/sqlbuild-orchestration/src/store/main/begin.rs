@@ -8,12 +8,10 @@ use chrono::Utc;
 use crate::health::main::note_request::note_request;
 use crate::store::_helpers::long_transaction::long_transaction;
 use crate::store::_helpers::open_sqlite::sqlite_session;
-use crate::store::_helpers::postgres_pool::{login_rejected, refreshed_url};
 use crate::store::_helpers::writer_gate::{writer_held_for, writer_turn};
 use crate::store::_helpers::writer_hold::{holding, initial_clock, postgres_session};
 use crate::store::errors::ControlError;
-use crate::store::main::refresh_clock::refresh_clock;
-use crate::store::models::{Connection, ControlStore, ControlTransaction, TransactionMode};
+use crate::store::models::{ControlStore, ControlTransaction, TransactionMode};
 
 pub(crate) async fn begin(
     store: &ControlStore,
@@ -41,7 +39,8 @@ pub(crate) async fn begin(
                 tokio::task::spawn_blocking(move || sqlite_session(&path, mode, writer)).await??
             }
             ControlStore::Postgres(pool) => {
-                let (connection, at) = postgres_session_after_rotation(pool, mode).await?;
+                let (connection, at) =
+                    ControlStore::after_rotation(pool, || postgres_session(pool, mode)).await?;
                 locked_at = at;
                 (connection, None)
             }
@@ -82,18 +81,4 @@ fn note_writer_wait(waited: Duration) {
         total.fetch_add(micros, Ordering::Relaxed);
         longest.fetch_max(micros, Ordering::Relaxed);
     });
-}
-
-/// A session from `pool`; when PostgreSQL rejects the login and the pool's URL file now names another URL, one more try with it.
-async fn postgres_session_after_rotation(
-    pool: &sqlx_postgres::PgPool,
-    mode: TransactionMode,
-) -> Result<(Connection, Option<chrono::DateTime<Utc>>), ControlError> {
-    let rejected = pool.connect_options();
-    match postgres_session(pool, mode).await {
-        Err(error) if login_rejected(&error) && refreshed_url(pool, &rejected).await => {
-            postgres_session(pool, mode).await
-        }
-        result => result,
-    }
 }

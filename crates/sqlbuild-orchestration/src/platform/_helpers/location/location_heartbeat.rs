@@ -4,7 +4,9 @@ use serde_json::json;
 use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
+use crate::platform::constants::{LOCATION_SILENCE_SECONDS, WORK_PROGRESS_INTERVAL};
 use crate::platform::models::LocationHealthReport;
+use crate::store::constants::WRITER_LOCK_KEYS;
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
@@ -20,7 +22,14 @@ pub(crate) async fn location_heartbeat(
 ) -> Result<bool, ControlError> {
     let mode = match store {
         ControlStore::Postgres(pool) => {
-            if refresh(pool, location_id, report).await? {
+            if ControlStore::after_rotation(pool, || {
+                ControlStore::answered_within(
+                    ControlStore::write_deadline(),
+                    refresh(pool, location_id, report),
+                )
+            })
+            .await?
+            {
                 return Ok(true);
             }
             TransactionMode::Read
@@ -61,11 +70,15 @@ pub(crate) async fn location_heartbeat(
         return Ok(false);
     }
     let now = transaction.now;
+    let cutoff = now - chrono::TimeDelta::seconds(LOCATION_SILENCE_SECONDS);
+    let waited = transaction.seen_hold > WORK_PROGRESS_INTERVAL;
     let (mut transaction, _) = query(transaction,
         "INSERT INTO sqb_location_instances (instance_id, location_id, target, last_seen_at, health_json) \
-         VALUES ($1, $2, $3, $4, $5) ON CONFLICT (instance_id) DO UPDATE SET last_seen_at=$4, health_json=$5",
+         VALUES ($1, $2, $3, $4, $5) ON CONFLICT (instance_id) DO UPDATE SET last_seen_at=$4, health_json=$5, \
+         last_silence_at=CASE WHEN last_seen_at<$6 AND NOT $7 AND NOT EXISTS \
+         (SELECT 1 FROM sqb_writer_holds WHERE singleton=1 AND ended_at>=$6) THEN $4 ELSE last_silence_at END",
         vec![Parameter::Id(report.session_id), Parameter::Id(location_id), Parameter::Text(report.target.clone()),
-             Parameter::Time(now), Parameter::Json(json!(report))]).await?;
+             Parameter::Time(now), Parameter::Json(json!(report)), Parameter::Time(cutoff), Parameter::Boolean(waited)]).await?;
     transaction
         .changes
         .insert(Change::LocationHealth(location_id, report.target.clone()));
@@ -92,9 +105,16 @@ async fn refresh(
          refreshed AS (INSERT INTO sqb_location_instances AS i (instance_id, location_id, target, last_seen_at, health_json) \
          SELECT $1, location_id, $3, COALESCE($4, statement_timestamp()), $5 FROM active \
          ON CONFLICT (instance_id) DO UPDATE SET last_seen_at=GREATEST(i.last_seen_at, excluded.last_seen_at), health_json=excluded.health_json \
+         , last_silence_at=CASE WHEN i.last_seen_at < excluded.last_seen_at - $7 * interval '1 second' \
+         AND NOT EXISTS (SELECT 1 FROM sqb_writer_holds WHERE singleton=1 AND ended_at >= excluded.last_seen_at - $7 * interval '1 second') \
+         AND NOT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid=l.pid \
+         WHERE l.locktype='advisory' AND l.granted AND l.classid::bigint=$8 AND l.objid::bigint=$9 AND l.objsubid=2 \
+         AND l.database=(SELECT oid FROM pg_database WHERE datname=current_database()) AND clock_timestamp()-a.xact_start > $10 * interval '1 second') \
+         THEN excluded.last_seen_at ELSE i.last_silence_at END \
          WHERE i.location_id=excluded.location_id AND i.target=excluded.target \
          AND i.health_json->>'event_id' <> excluded.health_json->>'event_id' RETURNING instance_id) \
          SELECT COUNT(pg_notify('sqb_changes_' || md5(current_schema()), $6)) FROM refreshed",
-    ).bind(report.session_id).bind(location_id).bind(&report.target).bind(now).bind(json!(report)).bind(json!(message).to_string()).fetch_one(pool).await?;
+    ).bind(report.session_id).bind(location_id).bind(&report.target).bind(now).bind(json!(report)).bind(json!(message).to_string())
+     .bind(LOCATION_SILENCE_SECONDS).bind(i64::from(WRITER_LOCK_KEYS.0)).bind(i64::from(WRITER_LOCK_KEYS.1)).bind(WORK_PROGRESS_INTERVAL.as_secs_f64()).fetch_one(pool).await?;
     Ok(notified != 0)
 }

@@ -14,7 +14,6 @@ use crate::platform::constants::{
     REPUBLISH_PROGRESS_SILENCE_SECONDS, WORK_PROGRESS_INTERVAL,
 };
 use crate::platform::main::work::_read_target_work::read_target_work;
-use crate::platform::models::LocationWorkRecord;
 use crate::platform::models::{
     LocationWork, LocationWorkOutcome, LocationWorkResult, StoredLocationWork,
 };
@@ -133,6 +132,8 @@ pub(crate) fn stalled_work_sql(first: usize, window: &StallWindow) -> String {
          (w.last_progress_at IS NOT NULL AND ( \
          ({plans} AND w.request_json->'work'->>'kind'='plan' AND w.last_progress_at<{plan}) \
          OR ({republishes} AND w.request_json->'work'->>'kind'='republish' AND w.last_progress_at<{republish}))) \
+         OR (w.claim_id IS NOT NULL AND w.last_progress_at IS NULL AND EXISTS ( \
+         SELECT 1 FROM sqb_location_instances i WHERE i.instance_id=w.session_id AND i.last_silence_at>COALESCE(w.claimed_at,w.requested_at))) \
          OR ({silent} AND w.claim_id IS NOT NULL AND w.last_progress_at IS NULL AND NOT EXISTS ( \
          SELECT 1 FROM sqb_location_instances i WHERE i.instance_id=w.session_id AND i.last_seen_at>={silence})) \
          OR ({silent} AND w.claim_id IS NULL AND w.requested_at<{silence} AND NOT EXISTS ( \
@@ -234,7 +235,7 @@ pub(crate) async fn stalled_rows(
 pub(in crate::platform) async fn fence_stall(
     store: &ControlStore,
     scope: (Uuid, &str, Uuid),
-) -> Result<Option<LocationWorkRecord>, ControlError> {
+) -> Result<(), ControlError> {
     let transaction = begin(store, TransactionMode::Write).await?;
     let now = transaction.now;
     let (mut transaction, record, stalled) = read_target_work(transaction, scope).await?;
@@ -243,6 +244,5 @@ pub(in crate::platform) async fn fence_stall(
             "UPDATE sqb_location_work SET result_json=$2, completed_at=$3 WHERE request_id=$1 AND completed_at IS NULL",
             vec![Parameter::Id(scope.2), Parameter::Json(serde_json::json!(record.result_json)), Parameter::Time(now)]).await?;
     }
-    commit(transaction).await?;
-    Ok(record)
+    commit(transaction).await
 }
