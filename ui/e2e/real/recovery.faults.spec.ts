@@ -163,6 +163,127 @@ test('concurrent retries admit one payment load and unblock all its downstream m
 	}
 });
 
+test('simultaneous retries of distinct failed members each unblock their own summary exactly once', async () => {
+	test.setTimeout(600_000);
+	const server = new RealServer({ maxWorkers: 2, env: { SQLBUILD_WRITER_CUTOFF: '1' } });
+	try {
+		const feeds = Array.from({ length: 16 }, (_, i) => `feed_${i}`);
+		// The file has one slot. Only hold it once every feed has failed, irrespective of claim order.
+		const starts = feeds.map(feed => `${feed}_start`);
+		server.edit('python/nodes/hold/asset.py', 'from python.nodes.orders_ready.asset import orders_ready', starts.map(start => `from python.nodes.${start}.asset import ${start}`).join('\n'));
+		server.edit('python/nodes/hold/asset.py', '@asset(depends_on=orders_ready)', `@asset(depends_on=[${starts.join(', ')}])`);
+		const jobs = feeds.flatMap(feed => [`${feed}_job`, `${feed}_summary_job`]);
+		for (const feed of feeds) {
+			server.write(`python/nodes/${feed}_start/asset.py`, `from sqlbuild.assets import asset
+
+@asset
+def ${feed}_start(ctx):
+    """Record the attempt before contacting the feed."""
+    return ctx.result(metadata={'started': True})
+`);
+			server.write(`python/nodes/${feed}/asset.py`, `import os
+from pathlib import Path
+from sqlbuild.assets import asset
+from python.nodes.${feed}_start.asset import ${feed}_start
+
+@asset(depends_on=${feed}_start)
+def ${feed}(ctx):
+    """Read the feed after the outage."""
+    gate = Path(os.environ['RERUN_FIXTURE_GATE'])
+    if not Path(str(gate) + '.restored').exists():
+        raise ConnectionError('feed unavailable')
+    with Path(str(gate) + '.completed').open('a') as log:
+        log.write('${feed}\\n')
+    return ctx.result(metadata={'ready': True})
+`);
+			server.write(`python/nodes/${feed}_summary/asset.py`, `import os
+from pathlib import Path
+from sqlbuild.assets import asset
+from python.nodes.${feed}.asset import ${feed}
+
+@asset(depends_on=${feed})
+def ${feed}_summary(ctx):
+    """Summarize the restored feed."""
+    with Path(os.environ['RERUN_FIXTURE_GATE'] + '.completed').open('a') as log:
+        log.write('${feed}_summary\\n')
+    return ctx.result(metadata={'built': True})
+`);
+		}
+		for (const job of jobs) {
+			const asset = job.slice(0, -4);
+			const select = feeds.includes(asset) ? `${asset}_start ${asset}` : asset;
+			server.write(`orchestration/jobs/${job}.toml`, `name = "${job}"\ndescription = "Recover ${job}"\nselect = "${select}"\n`);
+		}
+		server.write('orchestration/job_groups/restore_job_group.toml', `name = "restore_job_group"\ndescription = "Recover feeds"\njobs = ${JSON.stringify([...jobs, 'hold_job'])}\n\n[dependencies]\non_failure = "skip"\n\n[dependencies.hold_job]\non_failure = "run"\n`);
+		await server.up();
+		const lease = server.lease();
+		expect(lease).not.toBeNull();
+		const group = server.startGroupRun('restore_job_group');
+		await server.until('all feeds to fail while the group stays open', async () => {
+			const members = await server.members(group);
+			return members.filter(m => m.status === 'failed').length === feeds.length && members.some(m => m.job_key === 'hold_job' && m.status === 'running');
+		});
+		writeFileSync(`${server.gate}.restored`, 'ready');
+		const retries = feeds.map(feed => ({ job_key: `${feed}_job`, run_id: randomUUID() }));
+		const send = (retry: typeof retries[number]) => server.send('tester', 'POST', '/api/control/runs/retry-member', {
+			...retry, job_group_run_id: group, scope: 'unfinished_nodes', reason: 'Restore feeds'
+		});
+		const replies = await Promise.all(retries.map(send));
+		expect(replies.some(reply => reply.status === 200)).toBe(true);
+		// Concurrent commits invalidate other members' plans. Replay only explicit busy responses, with the same IDs.
+		for (const [i, reply] of replies.entries()) {
+			if (reply.status === 200) continue;
+			expect(reply).toMatchObject({ status: 503, body: { error: 'control store is busy; retry the request' } });
+			expect(await send(retries[i])).toMatchObject({ status: 200 });
+		}
+		server.release();
+		await finished(server, group, 'success');
+		const members = await server.members(group);
+		const completed = readFileSync(`${server.gate}.completed`, 'utf8').trim().split('\n');
+		for (const [i, retry] of retries.entries()) {
+			expect(members.filter(m => m.job_key === retry.job_key)).toMatchObject([{ status: 'failed' }, { ...retry, status: 'success' }]);
+			expect(members.filter(m => m.job_key === `${feeds[i]}_summary_job`).map(m => m.status)).toEqual(['blocked', 'success']);
+			expect(completed.indexOf(feeds[i])).toBeLessThan(completed.indexOf(`${feeds[i]}_summary`));
+		}
+		expect(completed.sort()).toEqual(jobs.map(job => job.slice(0, -4)).sort());
+		expect(server.lease()).toEqual(lease);
+	} finally {
+		await server.down();
+	}
+});
+
+test('a writer held beyond the scheduler lease does not lose the retry or its worker', async () => {
+	test.setTimeout(300_000);
+	const server = new RealServer({ env: { SQLBUILD_WRITER_CUTOFF: '1' } });
+	try {
+		stageExistingRows(server);
+		const group = await failedLoad(server);
+		const retry = randomUUID();
+		expect((await retryLoad(server, group, retry)).status).toBe(200);
+		server.release();
+		await server.until('the retry to enter Python', async () => existsSync(`${server.gate}.entered`));
+		const lease = server.lease();
+		expect(lease).not.toBeNull();
+		await server.withWriterLocked(async () => {
+			const expiry = server.query('SELECT expires_at FROM sqb_scheduler_lease').trim();
+			await server.until('a writer still waiting past the original lease expiry', async () => server.query(`SELECT now() > '${expiry}' AND EXISTS (
+				SELECT FROM pg_locks WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database())
+				AND locktype = 'advisory' AND classid = 1936810572 AND objid = 1 AND NOT granted)`).trim() === 't', 50_000);
+			expect(server.lease()).toEqual(lease);
+			expect(await server.status(retry)).toBe('running');
+		});
+		writeFileSync(`${server.gate}.payments`, 'released');
+		await finished(server, group, 'success');
+		expect(await server.status(retry)).toBe('success');
+		expect(readFileSync(`${server.gate}.entered`, 'utf8')).toBe('retry\n');
+		checkOrders(server);
+		checkPayments(server);
+		expect(server.lease()).toEqual(lease);
+	} finally {
+		await server.down();
+	}
+});
+
 test('slow PostgreSQL replies still let the scheduler renew and finish consecutive groups', async () => {
 	test.setTimeout(300_000);
 	const server = new RealServer({ postgresDelayMs: 15, env: { SQLBUILD_WRITER_CUTOFF: '1' } });

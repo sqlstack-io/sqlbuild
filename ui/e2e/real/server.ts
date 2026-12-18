@@ -300,6 +300,23 @@ export class RealServer {
 		return this.psql(sql, this.control);
 	}
 
+	/** Hold the control writer from an independent session, outside any server operation. */
+	async withWriterLocked(check: () => Promise<void>): Promise<void> {
+		const session = spawn('psql', [this.control, '-XAt', '-v', 'ON_ERROR_STOP=1'], { stdio: ['pipe', 'pipe', 'inherit'] });
+		const closed = new Promise<number | null>(resolve => session.once('close', resolve));
+		try {
+			session.stdin.write("BEGIN; SET LOCAL lock_timeout = '10s'; SET LOCAL idle_in_transaction_session_timeout = '90s'; SELECT pg_advisory_xact_lock(1936810572, 1); SELECT 'locked';\n");
+			let output = '';
+			session.stdout.on('data', chunk => { output += chunk; });
+			await this.until('the external session to hold the writer', async () => output.includes('locked'), 15_000);
+			await check();
+		} finally {
+			session.stdin.end('ROLLBACK;\n');
+			await closed;
+		}
+		expect(session.exitCode).toBe(0);
+	}
+
 	/** The scheduler's lease, or null while no server holds one. */
 	lease(): Lease | null {
 		const row = this.psql(`SELECT holder, epoch FROM sqb_scheduler_lease WHERE name = 'scheduler' AND expires_at > now()`, this.control).trim();
