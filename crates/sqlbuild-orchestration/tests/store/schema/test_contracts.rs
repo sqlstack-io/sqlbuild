@@ -8,6 +8,8 @@ mod test_crash_recovery;
 mod test_first_open;
 #[path = "test_foreign_key_indexes.rs"]
 mod test_foreign_key_indexes;
+#[path = "test_schema_components.rs"]
+mod test_schema_components;
 #[path = "test_store_migrations.rs"]
 mod test_store_migrations;
 #[path = "test_store_upgrade.rs"]

@@ -5,9 +5,10 @@ use crate::credentials::models::ServiceKeyCheck;
 use crate::store::constants::{INDEXES, SCHEMA};
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::schema::helpers::{
-    BASELINE_ROWS, POPULATED_TABLES, POSTGRES_STORE, SQLITE_STORE, create_unversioned_baseline,
-    execute, migration_file_mismatches, migration_names, query_items, rebuilt_runs_table,
-    recorded_version, schema_shape, service_account_key, table_rows, without_added_columns,
+    BASELINE_ROWS, POPULATED_TABLES, POSTGRES_STORE, SQLITE_STORE, component_rows,
+    create_unversioned_baseline, execute, migration_file_mismatches, migration_names, query_items,
+    rebuilt_runs_table, recorded_version, schema_shape, service_account_key, table_rows,
+    without_added_columns,
 };
 use crate::store::tests::schema::test_types::{
     BaselineUpgradeTestCase, BrokenMigrationTestCase, LiveWorkUpgradeTestCase,
@@ -681,6 +682,7 @@ fn given_a_store_this_build_cannot_upgrade_when_migrating_then_it_is_refused_unc
             migrate_store(store).await.expect("create the store");
             execute(store, test_case.tamper).await;
             let version_before = recorded_version(store).await;
+            let components_before = component_rows(store).await;
 
             let error = migrate_store(store)
                 .await
@@ -694,8 +696,16 @@ fn given_a_store_this_build_cannot_upgrade_when_migrating_then_it_is_refused_unc
                 .filter(|fragment| error.contains(fragment))
                 .collect();
             assert_eq!(
-                (found, recorded_version(store).await),
-                (test_case.expected_fragments.clone(), version_before),
+                (
+                    found,
+                    recorded_version(store).await,
+                    component_rows(store).await,
+                ),
+                (
+                    test_case.expected_fragments.clone(),
+                    version_before,
+                    components_before,
+                ),
                 "{}: {error}",
                 test_case.description
             );

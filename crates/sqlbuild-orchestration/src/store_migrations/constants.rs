@@ -14,3 +14,6 @@ pub(crate) const POSTGRES_BASELINE_CHECKSUMS: &[&str] = &[
     "163045e32da43a8b0ddf17ea22f6dd41d1ff7bffe81836f3cbb35a8754915c3e",
     "90758add355967a65ddfcf233b5e66893f92449e17c84e8f9bab42fb703917ab",
 ];
+
+/// The components each store mirrors `sqb_schema_version` into, in `sqb_schema_components`, while SQLBuild is its only host.
+pub(crate) const SCHEMA_COMPONENTS: [&str; 2] = ["core", "sqlbuild"];

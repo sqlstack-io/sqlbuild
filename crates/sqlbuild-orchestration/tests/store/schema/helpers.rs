@@ -20,6 +20,9 @@ use crate::store::tests::schema::test_types::StoreDialect;
 use crate::store::tests::store_helpers::{close_store, run};
 use crate::store::tests::store_test_types::Backend;
 use crate::store::types::Row;
+use crate::store_migrations::_helpers::migration::{
+    MIGRATIONS, migration_sql, schema_digest, statements,
+};
 use crate::store_migrations::constants::{
     BASELINE_VERSION, POSTGRES_BASELINE_CHECKSUMS, SQLITE_BASELINE_CHECKSUMS,
 };
@@ -463,6 +466,76 @@ pub(crate) fn migration_file_mismatches(
                     migration.unwrap_or("none")
                 )
             })
+        })
+        .collect()
+}
+
+/// A baseline store taken through its first `applied` migrations and stamped with that version, without Recall view rebuilds.
+pub(crate) async fn older_release(store: &ControlStore, applied: usize) {
+    let mut transaction = begin(store, TransactionMode::Migrate).await.expect("begin");
+    let migrations = &MIGRATIONS[..applied];
+    let sql: Vec<String> = migrations
+        .iter()
+        .map(|migration| migration_sql(store, migration))
+        .collect();
+    let steps: Vec<_> = migrations
+        .iter()
+        .filter_map(|migration| migration.step)
+        .collect();
+    for statement in sql.iter().flat_map(|sql| statements(sql)) {
+        (transaction, _) = query(transaction, statement, vec![])
+            .await
+            .expect("migrate");
+    }
+    for step in steps {
+        transaction = step(transaction).await.expect("data step");
+    }
+    let version = BASELINE_VERSION + i64::try_from(applied).expect("small");
+    (transaction, _) = query(
+        transaction,
+        "ALTER TABLE sqb_schema_version ADD COLUMN version BIGINT",
+        vec![],
+    )
+    .await
+    .expect("versioned");
+    (transaction, _) = query(
+        transaction,
+        "UPDATE sqb_schema_version SET version = $1, checksum = $2",
+        vec![
+            Parameter::Integer(version),
+            Parameter::Text(schema_digest(store)),
+        ],
+    )
+    .await
+    .expect("stamp");
+    commit(transaction).await.expect("commit");
+}
+
+/// Each component row as `(component version checksum, applied_at)`, in component order.
+pub(crate) async fn component_rows(store: &ControlStore) -> Vec<(String, String)> {
+    let transaction = begin(store, TransactionMode::Read)
+        .await
+        .expect("begin read");
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT component, version, checksum, CAST(applied_at AS TEXT) AS applied_at \
+         FROM sqb_schema_components ORDER BY component",
+        vec![],
+    )
+    .await
+    .expect("read components");
+    commit(transaction).await.expect("finish read");
+    rows.iter()
+        .map(|row| {
+            (
+                format!(
+                    "{} {} {}",
+                    text(row, "component"),
+                    row["version"].as_i64().unwrap_or(-1),
+                    text(row, "checksum")
+                ),
+                text(row, "applied_at"),
+            )
         })
         .collect()
 }

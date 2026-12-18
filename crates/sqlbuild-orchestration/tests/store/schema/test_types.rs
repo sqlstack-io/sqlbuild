@@ -136,3 +136,10 @@ pub(crate) struct ShippedMigrationFilesTestCase {
     /// Each number whose files don't name exactly the migration at that version.
     pub(crate) expected_mismatches: &'static [&'static str],
 }
+
+pub(crate) struct SchemaComponentsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) dialect: &'static StoreDialect,
+    pub(crate) expected_components: [&'static str; 2],
+    pub(crate) expected_version: i64,
+}
