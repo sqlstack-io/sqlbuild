@@ -15,6 +15,7 @@ use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::main::write_console::write_console;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_front::native_host::main::ensure_schema::ensure_schema;
 use sqlbuild_python_front::native_host::main::execute::execute;
 use sqlbuild_python_front::native_host::main::literal::literal;
 use sqlbuild_state::runs::constants::RUN_COLUMN_TYPES;
@@ -311,15 +312,8 @@ impl<'py> RunWriter<'_, 'py> {
     ) -> PyResult<()> {
         let py: Python<'py> = self.adapter.py();
         if ensure_table {
+            ensure_schema(self.adapter, connection, &table.location)?;
             let keywords = table.location.keywords(py);
-            for statement in call_with(
-                &native_field(self.adapter, "render_create_schema")?,
-                &keywords,
-            )?
-            .try_iter()?
-            {
-                execute(self.adapter, connection, &statement?.extract::<String>()?)?;
-            }
             let create: String =
                 call_with(&native_field(self.adapter, CREATE_TABLE_METHOD)?, &keywords)?
                     .extract()?;

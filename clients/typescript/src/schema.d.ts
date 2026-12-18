@@ -3354,12 +3354,22 @@ export interface components {
             components: components["schemas"]["ComponentHealth"][];
             /**
              * Format: int64
+             * @description Milliseconds since this scheduler acquired or renewed leadership.
+             */
+            lease_age_ms?: number | null;
+            /**
+             * Format: int64
              * @description How often a client should ask again while the server isn't healthy, in seconds.
              */
             retry_seconds: number;
             server: components["schemas"]["ServerSummary"];
             /** @description The worst component's: unavailable when the control database is, degraded when anything else isn't healthy. */
             status: components["schemas"]["HealthStatus"];
+            /**
+             * Format: int64
+             * @description Elapsed milliseconds of the current local writer turn, if any.
+             */
+            writer_held_ms?: number | null;
         };
         /**
          * @description How a component, or the server as a whole, stands.
@@ -6014,7 +6024,7 @@ export interface components {
          * @description Why a run ended without succeeding, from a closed set; a failed run always has one, except from a worker of a release before codes.
          * @enum {string}
          */
-        RunReasonCode: "node_failed" | "command_failed" | "run_refused" | "worker_start_failed" | "control_lost" | "reports_refused" | "worker_lost" | "launch_rejected" | "launch_failed" | "launcher_unavailable" | "snapshot_unreadable" | "run_record_unreadable" | "member_failed" | "upstream_not_succeeded" | "cancelled" | "release_mismatch" | "other";
+        RunReasonCode: "node_failed" | "command_failed" | "run_refused" | "worker_start_failed" | "control_lost" | "reports_refused" | "worker_lost" | "supervisor_stopped" | "launch_rejected" | "launch_failed" | "launcher_unavailable" | "snapshot_unreadable" | "run_record_unreadable" | "member_failed" | "upstream_not_succeeded" | "cancelled" | "release_mismatch" | "other";
         RunRecord: {
             /** @description The jobs an ad hoc group run, a build naming jobs, runs, in the order they start; empty for every other run. */
             adhoc_jobs?: string[];
@@ -7616,8 +7626,21 @@ export interface components {
         WriterSummary: {
             /** @description How long writers held the writer lock, in milliseconds. */
             hold_ms: components["schemas"]["WriterTimes"];
+            /** Format: date-time */
+            longest_hour_ended_at?: string | null;
+            /**
+             * Format: int64
+             * @description Longest completed hold in the past hour, in milliseconds.
+             */
+            longest_hour_ms?: number | null;
+            longest_hour_operation?: string | null;
             /** @description The same by operation, the longest total wait and hold first. */
             operations: components["schemas"]["WriterOperationSummary"][];
+            /**
+             * Format: int64
+             * @description This server's over-budget writes since midnight UTC or server start, whichever came later.
+             */
+            over_budget_today?: number;
             /**
              * Format: int64
              * @description The most writers waiting at once.
@@ -12992,7 +13015,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description changed events: all, runs, run:<id>, ticks, snapshot:<location>, node_status:<target>, and a keepalive event every 15 s. Refetch REST on all/reconnect; no durable cursor. node_status carries version, previous_version and the changed states (empty when none changed), or full: refetch node states when full is set or previous_version is not the version held. */
+            /** @description changed events: all, runs, run:<id>, ticks, snapshot:<location>, node_status:<target>, location_work (work was queued for this location), and a keepalive event every 15 s. Refetch REST on all/reconnect; no durable cursor. node_status carries version, previous_version and the changed states (empty when none changed), or full: refetch node states when full is set or previous_version is not the version held. */
             200: {
                 headers: {
                     [name: string]: unknown;

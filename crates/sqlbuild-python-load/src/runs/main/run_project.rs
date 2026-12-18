@@ -1,6 +1,6 @@
 //! Plan, apply and load a SQLLoad project whose targets write through SQLBuild's sessions.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use sqlload::adapters::session::models::SessionConnection;
 use sqlload::committed_rows::types::CommittedRows;
@@ -13,20 +13,24 @@ use sqlload::project::main::parse_python_project::parse_python_project;
 use sqlload::python_sources::models::PythonSource;
 use std::sync::Arc;
 
+use sqlload::loader::models::TableOutcome;
 use sqlload::python_sources::types::PythonHost;
+use sqlload::table_done::types::TableDone;
 
 use crate::runs::_helpers::stack::on_load_stack;
 use crate::runs::_helpers::tables::{
-    load_messages, missing_tables, planned_tables, unloaded_tables,
+    load_messages, loaded_table, missing_tables, planned_tables, required_by_outcome,
+    unloaded_tables,
 };
 use crate::runs::models::{LoadedTable, ProjectRun};
+use crate::runs::types::{TableHeard, TableTold};
 
-/// Each selected table's load of the project `text` with the `python` sources `host` runs, `committed` hearing the rows it has committed after each commit; nothing loads when the plan lacks a `required` table.
+/// Each selected table's load of the project `text` with the `python` sources `host` runs, `committed` hearing the rows it has committed after each commit and `heard` each table's load as the report records it (as it finishes, or once the load ends for a table that never ran); nothing loads when the plan lacks a `required` table.
 pub fn run_project(
     (text, python, host): (&str, Vec<PythonSource>, Option<Arc<dyn PythonHost>>),
     sessions: BTreeMap<String, SessionConnection>,
     (options, required): (PlanOptions, Vec<String>),
-    committed: Option<CommittedRows>,
+    (committed, heard): (Option<CommittedRows>, Option<TableHeard>),
 ) -> Result<ProjectRun, String> {
     let warehouse = sessions.values().next().map(|session| session.warehouse);
     let mut project = parse_python_project(text, &|_| None, (&python, sessions))
@@ -60,25 +64,33 @@ pub fn run_project(
             host,
             options: &options,
         };
-        let mut tables: Vec<LoadedTable> = Vec::new();
-        for outcome in load_tables(&run, &plan, None, committed.clone()).await {
-            let (loaded, changes, warnings) = match outcome.loaded {
-                Ok(loaded) => (Ok(loaded.rows), loaded.changes, loaded.warnings),
-                Err(error) => (
-                    Err(load_messages(&project, vec![error]).concat()),
-                    Vec::new(),
-                    Vec::new(),
-                ),
-            };
-            tables.push(LoadedTable {
-                table: outcome.table,
-                loaded,
-                changes,
-                warnings,
-                retryable: outcome.retryable,
-            });
+        let load: Option<String> = project.sources.keys().next().cloned();
+        let required_by: Arc<HashMap<String, Vec<String>>> =
+            Arc::new(required_by_outcome(&plan, &required, warehouse));
+        let tell: Option<TableTold> = heard.map(|heard| {
+            let required_by = Arc::clone(&required_by);
+            Arc::new(move |table: &LoadedTable| {
+                heard(
+                    table,
+                    required_by.get(&table.table).map_or(&[][..], Vec::as_slice),
+                );
+            }) as TableTold
+        });
+        let table_done: Option<TableDone> = tell.clone().map(|tell| -> TableDone {
+            let load: Option<String> = load.clone();
+            Arc::new(move |outcome: &TableOutcome| tell(&loaded_table(load.as_deref(), outcome)))
+        });
+        let mut tables: Vec<LoadedTable> =
+            load_tables(&run, &plan, None, (committed.clone(), table_done))
+                .await
+                .iter()
+                .map(|outcome| loaded_table(load.as_deref(), outcome))
+                .collect();
+        let unloaded: Vec<LoadedTable> = unloaded_tables(&project, &plan, &tables);
+        if let Some(tell) = &tell {
+            unloaded.iter().for_each(|table| tell(table));
         }
-        tables.extend(unloaded_tables(&project, &plan, &tables));
+        tables.extend(unloaded);
         Ok(ProjectRun {
             tables,
             planned,

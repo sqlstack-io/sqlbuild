@@ -1,6 +1,8 @@
 //! Shared HTTP transport bounds for the server and native clients.
 
 pub const BODY_BYTES: usize = 64 * 1024 * 1024;
+pub(crate) const HEARTBEAT_PATH: &str = "/api/runs/{run_id}/heartbeat";
+pub(crate) const RUN_EVENT_PATH: &str = "/api/runs/{run_id}/events";
 /// The most of a server's refusal reason a client keeps, so a proxy's long answer can't fill a run's record.
 pub(crate) const MAX_REFUSAL_REASON_CHARS: usize = 1000;
 /// Causes of a 503 that say the control database is busy rather than down, so a client waits and sends the same request again.

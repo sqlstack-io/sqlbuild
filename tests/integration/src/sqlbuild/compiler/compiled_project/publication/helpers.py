@@ -3515,11 +3515,11 @@ def runtime_plan_document(reply: dict[str, Any]) -> tuple[object, dict[str, obje
     return reply["exit_code"], document
 
 
-def runtime_plan_replies(
-    project: Path, request: dict[str, object]
-) -> tuple[list[dict[str, object]], dict[str, Any], str]:
-    """The location runtime's `plan_progress` lines for `request`, its reply, and its stderr."""
-    runtime: subprocess.CompletedProcess[str] = subprocess.run(
+def location_runtime(
+    project: Path, requests: list[dict[str, object]]
+) -> subprocess.CompletedProcess[str]:
+    """A location runtime of `project` that was sent `requests` in turn, then closed its input."""
+    return subprocess.run(
         [
             str(Path(sys.executable).with_name("sqb")),
             "--project-dir",
@@ -3533,12 +3533,19 @@ def runtime_plan_replies(
             "--target",
             "development",
         ],
-        input=json.dumps(request) + "\n",
+        input="".join(json.dumps(request) + "\n" for request in requests),
         capture_output=True,
         text=True,
         timeout=120,
         check=False,
     )
+
+
+def runtime_plan_replies(
+    project: Path, request: dict[str, object]
+) -> tuple[list[dict[str, object]], dict[str, Any], str]:
+    """The location runtime's `plan_progress` lines for `request`, its reply, and its stderr."""
+    runtime: subprocess.CompletedProcess[str] = location_runtime(project, [request])
     lines: list[str] = runtime.stdout.splitlines()
     progress: list[dict[str, object]] = [json.loads(line)["plan_progress"] for line in lines[:-1]]
     return progress, json.loads(lines[-1]), runtime.stderr

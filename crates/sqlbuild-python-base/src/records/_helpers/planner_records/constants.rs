@@ -582,6 +582,7 @@ const R_MODEL_PLAN_ENTRY: RecordSpec = RecordSpec {
         FieldSpec::new("incremental_mode", FieldDefault::None),
         FieldSpec::new("microbatch_strategy", FieldDefault::None),
         FieldSpec::new("cursor_watermark_mode", FieldDefault::None),
+        FieldSpec::new("cursor_format", FieldDefault::None),
         FieldSpec::new("cursor_column", FieldDefault::None),
         FieldSpec::new("cursor_type", FieldDefault::None),
         FieldSpec::new("cursor_grain", FieldDefault::None),

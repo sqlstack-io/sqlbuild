@@ -1162,31 +1162,31 @@ wheels = [
 
 [[package]]
 name = "fensu"
-version = "0.32.0"
+version = "0.33.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "fensu-cli" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/94/e5/1a1378fa16732f5895b82628dfd4720186563a2a5b3e602a4d522e20fe03/fensu-0.32.0.tar.gz", hash = "sha256:e60b3383bb2379d7f839e8ca8e6e44a1e8473b190ed85a291b1e0a754f0935af", size = 538941, upload-time = "2026-12-02T12:36:33.641Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/00/82/37bceec230292379f2357660367e9662c94053d6301f3c49cd2eec98a0b5/fensu-0.33.2.tar.gz", hash = "sha256:874a1c4f68a29281de443257b3b5eaff38d859c3df42a318488167f2c82276a9", size = 539151, upload-time = "2026-12-17T22:30:43.085Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1f/cd/8e3e440b48247e50d6510a74bc2fd6dbd94e866585804593adef6a603500/fensu-0.32.0-cp312-abi3-macosx_10_12_x86_64.whl", hash = "sha256:e4ffe7798506df5d25fbb19203c15683a4ae4096fe95d9bf02be28120bbf75bd", size = 4155061, upload-time = "2026-12-02T12:36:16.773Z" },
-    { url = "https://files.pythonhosted.org/packages/08/0f/16a7779c066a9439a8d64f1a29de8b29b6e73f251b3797cdda62b1a1b646/fensu-0.32.0-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:be6f333e915a5f8e495478982958b7a16ae46557f3b22cc186dc2d8425a0d1b5", size = 4011938, upload-time = "2026-12-02T12:36:18.482Z" },
-    { url = "https://files.pythonhosted.org/packages/87/a1/265465ae40401d98e7c9e8de966713e223dba4601c198f0a706620f6918e/fensu-0.32.0-cp312-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:e49f91cde9989cc5b636107035904ad2dac1ead796e2fbb06d3d0e849fa4fb9d", size = 4249093, upload-time = "2026-12-02T12:36:20.424Z" },
-    { url = "https://files.pythonhosted.org/packages/db/d1/6e298a885a35181fa32dc24c1628dd4eb90e3dea1e3c42cdfaf2c284f75b/fensu-0.32.0-cp312-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:6b7cbe31c4da0a5d33f9dfe8b21d3d4a72e241fc1292a52516ed4faf1d466d4d", size = 4323071, upload-time = "2026-12-02T12:36:22.008Z" },
-    { url = "https://files.pythonhosted.org/packages/e0/a3/1c2bb40692eee55a2b8c887550706ab8705c9e6846697a300dc4b404d7ef/fensu-0.32.0-cp312-abi3-win_amd64.whl", hash = "sha256:657ef28e521f9364a253c72fa6c17464a9e58fd3fb2c2ddb40762f474743afc7", size = 3980604, upload-time = "2026-12-02T12:36:23.507Z" },
+    { url = "https://files.pythonhosted.org/packages/f3/5c/c55cc0c237cec6c83f38b373c41be8b072ad6cfc24388eec007bba2f876b/fensu-0.33.2-cp312-abi3-macosx_10_12_x86_64.whl", hash = "sha256:ab60864870b7937f1dcd6e310b50ce2e2dd5aa49f364e8680e993f26db919fc0", size = 4156727, upload-time = "2026-12-17T22:30:19.713Z" },
+    { url = "https://files.pythonhosted.org/packages/15/31/bd7967db89fac50cf79db234437e4e6df8f9cbe3ce25b82a18918711b269/fensu-0.33.2-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:fa7b2771788b99de930e61e34c4acee5987c1d7ce0a68f3dddf184bf9ac347cf", size = 4012006, upload-time = "2026-12-17T22:30:22.092Z" },
+    { url = "https://files.pythonhosted.org/packages/ba/e6/554a125bd63b09cf56a75ba34a7a50d8fe40778cf2dff8e99bd8107dbec9/fensu-0.33.2-cp312-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:0a55f7f1df04413494454aa28f85223ade3e594e8bcf6f7c8517feba75a3f87d", size = 4248527, upload-time = "2026-12-17T22:30:24.409Z" },
+    { url = "https://files.pythonhosted.org/packages/8b/ac/78e829ae06199c1f06667329f8fc562d2a14ab916eadfedadc2a317d79f7/fensu-0.33.2-cp312-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:0b802855a4cb546eea425c67f3c363538876647f8e021519fffd72c3247e5cd3", size = 4323653, upload-time = "2026-12-17T22:30:26.961Z" },
+    { url = "https://files.pythonhosted.org/packages/7b/a4/5c2942c45ce081e12d67232208144ca9bd1808605263a44f13183869e08e/fensu-0.33.2-cp312-abi3-win_amd64.whl", hash = "sha256:80025d99fee6cb66cc150ba3bed4b488413a6cb6009051f8512f068f8e07885e", size = 3979219, upload-time = "2026-12-17T22:30:28.732Z" },
 ]
 
 [[package]]
 name = "fensu-cli"
-version = "0.32.0"
+version = "0.33.2"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/82/dc/a9885e9128060d954a810b0f9a8d941a828cb51427458b7c95b7a2d6bc30/fensu_cli-0.32.0.tar.gz", hash = "sha256:7387d53570f9e3802efbbfb7b2fff80d1fe8087a9a82cb02a6be44d20110b361", size = 783292, upload-time = "2026-12-02T12:36:34.957Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7b/23/d185813e20a4d6baff8abf6650f2bdd52d3ab0425622e03cf91fb14e14cb/fensu_cli-0.33.2.tar.gz", hash = "sha256:e88480743ade7ef04f1b341a03453483cae13bad31dd5e567ed7ed1b1f114e7f", size = 797089, upload-time = "2026-12-17T22:30:44.375Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/09/46/009a85a7cb44a59fb853c60680987df6adb13dd0b88c42fe4806628fc6fe/fensu_cli-0.32.0-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:adc3e6e27227d19face4c04233ea5d14dfc643ee1be5bf2378c097f338fa2842", size = 8039912, upload-time = "2026-12-02T12:36:25.215Z" },
-    { url = "https://files.pythonhosted.org/packages/04/72/40090b9527380ebc286b54431cd5c22d902e19980471e9937b651ab6fd7a/fensu_cli-0.32.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:cfdde02f64ce77bc956ead655d73cf88d5b68383612eba074d2ef01e978610dd", size = 7537157, upload-time = "2026-12-02T12:36:26.845Z" },
-    { url = "https://files.pythonhosted.org/packages/66/08/3605ab74f208ef6f6774a1137196ff0e358adebc7f07584e0533e407c4e6/fensu_cli-0.32.0-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:41e9546d178087012f75c52456d437783223a91e26b13c38707f5bdcd44011ef", size = 7902608, upload-time = "2026-12-02T12:36:28.497Z" },
-    { url = "https://files.pythonhosted.org/packages/7c/0a/a7ea2836bef4308e08bc2f325f97473b5fd36c5a0f619b1dbc77275df70c/fensu_cli-0.32.0-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:09d11d5496991878c7eb99b734e82cae1a0086d7245491200ea5bebe9af9c8a2", size = 8354841, upload-time = "2026-12-02T12:36:30.293Z" },
-    { url = "https://files.pythonhosted.org/packages/00/0c/c254a68cda6ca3c9972d7d46b04973da98ecf3119f3fd98814d53675cc3e/fensu_cli-0.32.0-py3-none-win_amd64.whl", hash = "sha256:4ac4f7a8a729a48fc1ba185fca96d68ca2e6d61a9bd6b75ba0ec80c52466b147", size = 7751254, upload-time = "2026-12-02T12:36:32.026Z" },
+    { url = "https://files.pythonhosted.org/packages/27/89/d222ffb6179b17a1887322102e28b095bf864715db6bec71093115edf5b3/fensu_cli-0.33.2-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:0b2857d422f886b75090d17f2d7d71ce744f900a62ae90a5038df6406c548b52", size = 8143605, upload-time = "2026-12-17T22:30:31.103Z" },
+    { url = "https://files.pythonhosted.org/packages/8b/cb/f9f5cd079b6cd2ce8a4d78303a3b26c793ef907bbd9549002cda651883d7/fensu_cli-0.33.2-py3-none-macosx_11_0_arm64.whl", hash = "sha256:6ec708852d78aa60ddcb6a479a3cec483da9f995df543c3ac8e2fde917665dbf", size = 7624106, upload-time = "2026-12-17T22:30:33.928Z" },
+    { url = "https://files.pythonhosted.org/packages/ba/8b/f329e83f726e4997831360018ba5c9583f9bcec33ebcbca891f045ca17eb/fensu_cli-0.33.2-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:e7313a49d49bb9b26a87d28b0b57acc560440377b4099ab43299b3aabcba661b", size = 8022839, upload-time = "2026-12-17T22:30:36.289Z" },
+    { url = "https://files.pythonhosted.org/packages/57/f0/8a228a4b95e17cbee2a03217e7d9f7c0c2ac7fc222fb34ab712f1712fc1b/fensu_cli-0.33.2-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:94f99acfbf6d44455adcc9122d524165a02fc2e430b079d07001d6dc66aa2647", size = 8483098, upload-time = "2026-12-17T22:30:38.38Z" },
+    { url = "https://files.pythonhosted.org/packages/f8/a8/a0a91c1661196851a0d4f8c45858e3bb3950835e713cdb42373920f52460/fensu_cli-0.33.2-py3-none-win_amd64.whl", hash = "sha256:317f06c012859a3481f1fdd591982d2bf05bd85404adb2cd531ab8c967d114b3", size = 7865579, upload-time = "2026-12-17T22:30:41.05Z" },
 ]
 
 [[package]]
@@ -3842,7 +3842,7 @@ wheels = [
 
 [[package]]
 name = "sqlbuild"
-version = "0.379.0"
+version = "0.381.0"
 source = { editable = "." }
 dependencies = [
     { name = "duckdb" },
@@ -3931,7 +3931,7 @@ requires-dist = [
     { name = "snowflake-connector-python", marker = "extra == 'snowflake'", specifier = ">=4.7.1,<5" },
     { name = "sqlbabel", specifier = "==0.100.0" },
     { name = "sqlbuild-cli", directory = "crates/sqlbuild-cli" },
-    { name = "sqlload-api", specifier = "==0.100.0" },
+    { name = "sqlload-api", specifier = "==0.104.0" },
 ]
 provides-extras = ["dbt", "snowflake", "bigquery", "databricks", "dagster", "postgres", "sqlserver", "clickhouse", "rivers"]
 
@@ -3945,7 +3945,7 @@ dev = [
     { name = "dbt-postgres", specifier = ">=1.9.0,<1.11" },
     { name = "dbt-snowflake", specifier = "==1.12.0b1" },
     { name = "dbt-sqlserver", specifier = ">=1.9.0,<1.11" },
-    { name = "fensu", specifier = ">=0.32.0" },
+    { name = "fensu", specifier = ">=0.33.2" },
     { name = "jsonschema", specifier = ">=4.23.0" },
     { name = "maturin", specifier = ">=1.9,<2" },
     { name = "polars", specifier = ">=1.0" },
@@ -3964,11 +3964,11 @@ source = { directory = "crates/sqlbuild-cli" }
 
 [[package]]
 name = "sqlload-api"
-version = "0.100.0"
+version = "0.104.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/c9/fc/64f306a840c7f176bf98f1cc0f26ec86173d2989ec51db8d8b49675e0c27/sqlload_api-0.100.0.tar.gz", hash = "sha256:4e1e577356632804ce2bf5e46b34f4e7d6d9bc2f8b8e5ae0b8a7ef438bfb2fc2", size = 32005, upload-time = "2026-12-17T00:35:11.85Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/90/03/443e8fb0876e8c38ea5b833d8019c342a26f1dd0a17633dd73477051aa55/sqlload_api-0.104.0.tar.gz", hash = "sha256:c3b858c178daa3d384dd70ef7c3e87fdda65a4e224a84aadf3420bba9fc1ecf9", size = 32029, upload-time = "2026-12-17T18:36:49.55Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2f/2f/2983ae4801e2b0b1db59fa0158040c95895fe8b377643d8acc659b9025ff/sqlload_api-0.100.0-py3-none-any.whl", hash = "sha256:634c6eaba646655365d1bfd7c3a8ceaddd026cc31667d0b2b4f77d5c9385d779", size = 38355, upload-time = "2026-12-17T00:35:10.77Z" },
+    { url = "https://files.pythonhosted.org/packages/d6/c5/8a683f231a4d00277909c3aa54abaf9a28caa6eecd3d8588fb2d451c0139/sqlload_api-0.104.0-py3-none-any.whl", hash = "sha256:fcb1d420bbe4c99a81fe3205b13d0562c21c1163e7150d726a63db5df4f40cb6", size = 38357, upload-time = "2026-12-17T18:36:48.588Z" },
 ]
 
 [[package]]

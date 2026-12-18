@@ -4,13 +4,14 @@ use std::path::PathBuf;
 
 use pyo3::exceptions::{PyImportError, PyOSError, PyUnicodeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
-use pyo3::types::{PyBool, PyCFunction, PyDict, PyDictMethods, PyTuple};
+use pyo3::types::{PyCFunction, PyDict, PyTuple};
 
 use sqlbuild_host::entries::models::{AdapterHost, UserCodeHost};
 
 use crate::compile_driver::main::setup::attached_inputs::attached_inputs;
 use crate::compile_driver::main::setup::compile_adapter_context::compile_adapter_context;
 use crate::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use crate::compile_driver::models::DiscoveryRequest;
 use crate::compile_driver::models::InputsRequest;
 use crate::frontier::main::bridged::bridged;
 use crate::frontier::main::cache_directory::cache_directory;
@@ -51,10 +52,11 @@ pub(crate) fn project_adapter<'py>(
     project_dir: &Bound<'py, PyAny>,
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyAny>)> {
     let py: Python<'py> = project_dir.py();
-    let discover_keywords: Bound<'py, PyDict> = PyDict::new(py);
-    discover_keywords.set_item("project_dir", project_dir)?;
-    discover_keywords.set_item("extract_output_column_locations", false)?;
-    let discovered: Bound<'py, PyAny> = discover_project_inputs(py, Some(discover_keywords))?;
+    let request: DiscoveryRequest = DiscoveryRequest {
+        extract_output_column_locations: false,
+        ..DiscoveryRequest::of(project_dir)?
+    };
+    let discovered: Bound<'py, PyAny> = discover_project_inputs(py, &request)?;
     let adapter_name: Bound<'py, PyAny> = resolve_effective_adapter_name(
         &native_field(&discovered, "project_config")?,
         &native_field(&discovered, "local_config")?,
@@ -78,14 +80,14 @@ pub(crate) fn compiled_index<'py>(
     let inputs: InputsRequest = InputsRequest {
         discovered_inputs: discovered.unbind(),
         adapter_context: adapter_context.unbind(),
-        selected_target: py.None(),
+        selected_target: None,
         cli_vars: py.None(),
-        run_id: py.None(),
-        no_sql_validation: PyBool::new(py, true).to_owned().into_any().unbind(),
-        defer_model_sql_validation: PyBool::new(py, true).to_owned().into_any().unbind(),
+        run_id: None,
+        no_sql_validation: true,
+        defer_model_sql_validation: true,
         external_sql_reference_resolver: py.None(),
         resolved_connection: PyDict::new(py).into_any().unbind(),
-        no_cache: PyBool::new(py, true).to_owned().into_any().unbind(),
+        no_cache: true,
     };
     let stage: Bound<'py, PyCFunction> = PyCFunction::new_closure(
         py,

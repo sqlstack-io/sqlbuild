@@ -27,7 +27,7 @@ pub fn run<'py>(
     held_phases: &PhaseRecorder,
 ) -> PyResult<DeltaOutcome<'py>> {
     if !delta_enabled() {
-        return fallback("delta compiles are off");
+        return fallback(sqlbuild_core::full_compile::constants::DELTA_OFF);
     }
     if let Some(reason) = ineligible(request)? {
         return fallback(reason);

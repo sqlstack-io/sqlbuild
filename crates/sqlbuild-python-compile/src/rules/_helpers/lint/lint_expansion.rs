@@ -2,7 +2,7 @@
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::pyfunction;
-use pyo3::types::{PyBool, PyDict};
+use pyo3::types::PyDict;
 use sqlbuild_host::entries::models::AdapterHost;
 
 use crate::compile_attachment::main::present::present;
@@ -10,8 +10,8 @@ use crate::compile_attachment::main::sql_expansion_inputs::sql_expansion_inputs;
 use crate::compile_attachment::models::ExpansionSources;
 use crate::compile_attachment::models::ExpansionVars;
 use crate::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use crate::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;
@@ -81,18 +81,12 @@ fn expansion_inputs(sources: LintExpansionSources<'_>) -> PyResult<SqlExpansionI
     let discovered: Bound<'_, PyAny> = match sources.discovered_inputs {
         Some(discovered) => discovered,
         None => {
-            let no: Bound<'_, PyAny> = PyBool::new(py, false).to_owned().into_any();
-            discover_project_inputs(
-                py,
-                Some(keywords(
-                    py,
-                    &[
-                        ("project_dir", project_dir.clone()),
-                        ("sql_analysis_enabled_override", no.clone()),
-                        ("extract_output_column_locations", no),
-                    ],
-                )?),
-            )?
+            let request: DiscoveryRequest = DiscoveryRequest {
+                sql_analysis_enabled_override: Some(false),
+                extract_output_column_locations: false,
+                ..DiscoveryRequest::of(&project_dir)?
+            };
+            discover_project_inputs(py, &request)?
         }
     };
     let renderer: Bound<'_, PyAny> = match sources.value_renderer {

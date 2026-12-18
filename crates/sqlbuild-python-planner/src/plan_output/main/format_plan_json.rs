@@ -27,12 +27,10 @@ use crate::plan_output::main::dict::dict;
 use crate::plan_output::main::items::items;
 use crate::planner_entries::main::plans::plan_has_errors::plan_has_errors;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods};
 use sqlbuild_core::plan_display::constants::{
     IS_RENAME_FIELD, OLD_NAME_FIELD, ORIGIN_MODEL_FIELD, SYNCED_COPY_KEY,
 };
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::compile_outputs::main::indented_json::indented_json;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
@@ -44,108 +42,39 @@ use sqlbuild_python_project::compiled_project::constants::{
 use std::collections::HashMap;
 
 /// The plan as one JSON document, `json.dumps(indent=2)`.
-#[pyfunction]
-#[pyo3(signature = (**options))]
-pub fn format_plan_json(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> PyResult<String> {
-    let arguments: KeywordArguments<'_> = KeywordArguments::read(
-        py,
-        "format_plan_json",
-        options,
-        (
-            &["plan"],
-            &["python_plan_entries", SYNCED_COPY_KEY, CHANGED_KEY],
-        ),
-    )?;
-    let plan: Bound<'_, PyAny> = arguments.value("plan")?;
-    let python_entries: Vec<Bound<'_, PyAny>> = if arguments.passed("python_plan_entries")? {
-        items(&arguments.value("python_plan_entries")?)?
-    } else {
-        Vec::new()
+pub fn format_plan_json<'py>(
+    plan: Bound<'py, PyAny>,
+    python_plan_entries: Option<Bound<'py, PyAny>>,
+    synced_copy: Option<Bound<'py, PyAny>>,
+    changed: Option<Bound<'py, PyAny>>,
+) -> PyResult<String> {
+    let py: Python<'_> = plan.py();
+    let python_entries: Vec<Bound<'_, PyAny>> = match &python_plan_entries {
+        Some(entries) => items(entries)?,
+        None => Vec::new(),
     };
-    let length = |field: &str| -> PyResult<usize> { native_field(&plan, field)?.len() };
-    let synced_copy: Bound<'_, PyAny> = arguments.value(SYNCED_COPY_KEY)?;
-    let location_plan: bool = !synced_copy.is_none();
-    let python_nodes: Vec<Bound<'_, PyAny>> = python_entries
-        .iter()
-        .map(|entry| python_entry_json(entry, location_plan))
-        .collect::<PyResult<_>>()?;
-    let result: Bound<'_, PyDict> = dict(
-        py,
-        vec![
-            (
-                "selected_count",
-                any(
-                    py,
-                    length("model_entries")?
-                        + length("seed_entries")?
-                        + length("function_entries")?,
-                )?,
-            ),
-            (
-                "source_load_count",
-                any(py, length("source_load_entries")?)?,
-            ),
-            ("python_node_count", any(py, python_nodes.len())?),
-            (
-                "models",
-                mapped(&native_field(&plan, "model_entries")?, model_json)?,
-            ),
-            (
-                "seeds",
-                mapped(&native_field(&plan, "seed_entries")?, seed_json)?,
-            ),
-            (
-                "source_loads",
-                mapped(
-                    &native_field(&plan, "source_load_entries")?,
-                    source_load_json,
-                )?,
-            ),
-            (
-                "functions",
-                mapped(&native_field(&plan, "function_entries")?, function_json)?,
-            ),
-            ("python_nodes", PyList::new(py, python_nodes)?.into_any()),
-            (
-                "audits",
-                PyList::new(
-                    py,
-                    native_field(&plan, "selected_audit_names")?.extract::<Vec<String>>()?,
-                )?
-                .into_any(),
-            ),
-            ("audits_not_run", audits_not_run_json(py, &plan)?),
-            ("audit_gates", audit_gates_json(py, &plan)?),
-            (
-                "connection_functions",
-                PyList::new(py, connection_function_names(&plan)?)?.into_any(),
-            ),
-            ("providers", providers_json(&plan, &python_entries)?),
-            ("warnings", mapped(&plan_findings(&plan)?, warning_json)?),
-            ("has_errors", any(py, plan_has_errors(&plan)?)?),
-            ("retention", retention_json(&plan)?),
-            ("table_type_conversions", table_type_json(&plan)?),
-            ("migrations", migrations_json(&plan)?),
-            ("column_migrations", column_migrations_json(&plan)?),
-            (
-                "old_names",
-                mapped(
-                    &native_field(&plan, "old_name_view_entries")?,
-                    old_name_json,
-                )?,
-            ),
-        ],
-    )?;
-    add_build_steps(&plan, &result)?;
+    let synced_copy: Option<&Bound<'_, PyAny>> =
+        synced_copy.as_ref().filter(|copy| !copy.is_none());
+    let location_plan: bool = synced_copy.is_some();
+    let result: Bound<'_, PyDict> = plan_sections(&plan, &python_entries, location_plan)?;
+    mark_renames(&result)?;
+    let hooks: Vec<String> = run_hook_labels(&plan)?;
+    if !hooks.is_empty() {
+        result.set_item("run_hooks", hooks)?;
+    }
+    let loads: Bound<'_, PyAny> = native_field(&plan, "load_entries")?;
+    if loads.is_truthy()? {
+        result.set_item("loads", mapped(&loads, load_json)?)?;
+    }
     let metadata: Bound<'_, PyAny> = native_field(&plan, "metadata")?;
     if metadata.is_truthy()? {
         result.set_item("metadata", &metadata)?;
     }
-    if location_plan {
+    if let Some(synced_copy) = synced_copy {
         result.set_item(SYNCED_COPY_KEY, synced_copy)?;
     }
-    if arguments.passed(CHANGED_KEY)? {
-        result.set_item(CHANGED_KEY, arguments.value(CHANGED_KEY)?)?;
+    if let Some(changed) = &changed {
+        result.set_item(CHANGED_KEY, changed)?;
     }
     if native_field(&plan, IGNORE_AUDIT_FAILURES_KEY)?.is_truthy()? {
         result.set_item(IGNORE_AUDIT_FAILURES_KEY, true)?;
@@ -178,20 +107,6 @@ pub fn format_plan_json(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> P
         }
     }
     indented_json(result.as_any())
-}
-
-/// Add the build steps that run outside individual model materializations.
-fn add_build_steps(plan: &Bound<'_, PyAny>, result: &Bound<'_, PyDict>) -> PyResult<()> {
-    mark_renames(result)?;
-    let hooks = run_hook_labels(plan)?;
-    if !hooks.is_empty() {
-        result.set_item("run_hooks", hooks)?;
-    }
-    let loads: Bound<'_, PyAny> = native_field(plan, "load_entries")?;
-    if loads.is_truthy()? {
-        result.set_item("loads", mapped(&loads, load_json)?)?;
-    }
-    Ok(())
 }
 
 /// Marks renamed models' own migrations and copies their origin and old name onto the model rows.
@@ -232,4 +147,82 @@ fn mark_renames(result: &Bound<'_, PyDict>) -> PyResult<()> {
         }
     }
     Ok(())
+}
+
+/// The plan document's counts and entry sections, before renames, metadata and loads.
+fn plan_sections<'py>(
+    plan: &Bound<'py, PyAny>,
+    python_entries: &[Bound<'py, PyAny>],
+    location_plan: bool,
+) -> PyResult<Bound<'py, PyDict>> {
+    let py: Python<'py> = plan.py();
+    let length = |field: &str| -> PyResult<usize> { native_field(plan, field)?.len() };
+    let python_nodes: Vec<Bound<'_, PyAny>> = python_entries
+        .iter()
+        .map(|entry| python_entry_json(entry, location_plan))
+        .collect::<PyResult<_>>()?;
+    dict(
+        py,
+        vec![
+            (
+                "selected_count",
+                any(
+                    py,
+                    length("model_entries")?
+                        + length("seed_entries")?
+                        + length("function_entries")?,
+                )?,
+            ),
+            (
+                "source_load_count",
+                any(py, length("source_load_entries")?)?,
+            ),
+            ("python_node_count", any(py, python_nodes.len())?),
+            (
+                "models",
+                mapped(&native_field(plan, "model_entries")?, model_json)?,
+            ),
+            (
+                "seeds",
+                mapped(&native_field(plan, "seed_entries")?, seed_json)?,
+            ),
+            (
+                "source_loads",
+                mapped(
+                    &native_field(plan, "source_load_entries")?,
+                    source_load_json,
+                )?,
+            ),
+            (
+                "functions",
+                mapped(&native_field(plan, "function_entries")?, function_json)?,
+            ),
+            ("python_nodes", PyList::new(py, python_nodes)?.into_any()),
+            (
+                "audits",
+                PyList::new(
+                    py,
+                    native_field(plan, "selected_audit_names")?.extract::<Vec<String>>()?,
+                )?
+                .into_any(),
+            ),
+            ("audits_not_run", audits_not_run_json(py, plan)?),
+            ("audit_gates", audit_gates_json(py, plan)?),
+            (
+                "connection_functions",
+                PyList::new(py, connection_function_names(plan)?)?.into_any(),
+            ),
+            ("providers", providers_json(plan, python_entries)?),
+            ("warnings", mapped(&plan_findings(plan)?, warning_json)?),
+            ("has_errors", any(py, plan_has_errors(plan)?)?),
+            ("retention", retention_json(plan)?),
+            ("table_type_conversions", table_type_json(plan)?),
+            ("migrations", migrations_json(plan)?),
+            ("column_migrations", column_migrations_json(plan)?),
+            (
+                "old_names",
+                mapped(&native_field(plan, "old_name_view_entries")?, old_name_json)?,
+            ),
+        ],
+    )
 }

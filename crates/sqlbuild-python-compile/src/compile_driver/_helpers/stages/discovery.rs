@@ -2,7 +2,8 @@
 
 use crate::compile_driver::_helpers::stages::implicit_sources::with_implicit_load_sources;
 use crate::compile_driver::_helpers::stages::loader_settings::with_loader_settings;
-use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
+use crate::compile_driver::models::DiscoveryRequest;
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PySet, PySetMethods, PyTuple};
 use pyo3::{IntoPyObject, pyfunction};
 use sqlbuild_python_front::discovery::main::sources::invocation_target::invocation_target;
@@ -191,14 +192,6 @@ pub(crate) fn lifecycle<'py>(py: Python<'py>, name: &str) -> PyResult<Bound<'py,
     )
 }
 
-/// The keyword arguments of one discovery, kept for the frontier stage.
-pub(crate) struct DiscoveryRequest {
-    pub(crate) project_dir: Py<PyAny>,
-    pub(crate) sql_analysis_enabled_override: Py<PyAny>,
-    pub(crate) extract_output_column_locations: bool,
-    pub(crate) secret_policy: SecretPolicy,
-}
-
 /// Whether `--allow-missing-secrets`, `SQLBUILD_ALLOW_MISSING_SECRETS` or the local `allow_missing_secrets` setting lets a static command run without provider secrets.
 fn missing_secrets_allowed(local_config: &Bound<'_, PyAny>) -> PyResult<bool> {
     if invocation_allows_missing_secrets() {
@@ -241,7 +234,7 @@ pub(crate) fn assembled_inputs<'py>(
     py: Python<'py>,
     request: &DiscoveryRequest,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let project_dir: &Bound<'py, PyAny> = request.project_dir.bind(py);
+    let project_dir: &Bound<'py, PyAny> = &request.project_dir.as_path().into_pyobject(py)?;
     let project_config: Bound<'py, PyAny> =
         load_project_config_file(py, project_dir)?.into_bound(py);
     let local_config: Bound<'py, PyAny> = load_local_config_file(py, project_dir)?.into_bound(py);
@@ -268,15 +261,18 @@ pub(crate) fn assembled_inputs<'py>(
     {
         sqlbuild_python_base::compile_context::main::delta::stop_capture::stop_capture();
     }
-    let sql_analysis_override: &Bound<'py, PyAny> = request.sql_analysis_enabled_override.bind(py);
-    let sql_analysis_enabled: Bound<'py, PyAny> = if !sql_analysis_override.is_none() {
-        sql_analysis_override.clone()
-    } else if native_field(&local_config, "setting_overrides")?
-        .contains(SQL_ANALYSIS_SETTING_KEY)?
-    {
-        native_field(&local_config, "settings")?.getattr("sql_analysis")?
-    } else {
-        native_field(&project_config, "settings")?.getattr("sql_analysis")?
+    let sql_analysis_enabled: bool = match request.sql_analysis_enabled_override {
+        Some(enabled) => enabled,
+        None if native_field(&local_config, "setting_overrides")?
+            .contains(SQL_ANALYSIS_SETTING_KEY)? =>
+        {
+            native_field(&local_config, "settings")?
+                .getattr("sql_analysis")?
+                .is_truthy()?
+        }
+        None => native_field(&project_config, "settings")?
+            .getattr("sql_analysis")?
+            .is_truthy()?,
     };
     let secret_policy: SecretPolicy = if request.secret_policy == SecretPolicy::Require
         && missing_secrets_allowed(&local_config)?
@@ -294,7 +290,7 @@ pub(crate) fn assembled_inputs<'py>(
         py,
         (project_dir, &project_config, &local_config),
         (
-            sql_analysis_enabled.is_truthy()?,
+            sql_analysis_enabled,
             request.extract_output_column_locations,
         ),
         secret_policy,

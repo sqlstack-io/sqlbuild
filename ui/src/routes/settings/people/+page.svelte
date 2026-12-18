@@ -1,9 +1,8 @@
 <script lang="ts">
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
-	import { openRow, to } from '$lib/paths';
+	import { openRow } from '$lib/paths';
 	import UserIcon from '@lucide/svelte/icons/user';
-	import ShieldQuestionIcon from '@lucide/svelte/icons/shield-question';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
@@ -122,7 +121,6 @@
 		{/snippet}
 		{#snippet actions()}
 			{#if canAdd}<Button variant="outline" size="bar" onclick={() => ((selected = null), (adding = true))} data-testid="add-person"><UserPlusIcon size={14} /> Add person</Button>{/if}
-			{#if app.client.supports('explainAccess')}<Button variant="outline" size="bar" href={to(`/settings/check-access`)}><ShieldQuestionIcon size={14} /> Check access</Button>{/if}
 		{/snippet}
 	</ListToolbar>
 	{#if arriveBySigningIn}<p class="arrive" data-testid="people-arrive">People appear here the first time they sign in. Pick a role to change it.</p>{/if}

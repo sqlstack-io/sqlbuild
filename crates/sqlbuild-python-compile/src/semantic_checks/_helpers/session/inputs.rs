@@ -70,10 +70,13 @@ pub(crate) fn sql_test_columns<'py>(
             Some(&arguments),
         )?);
     }
-    let arguments: Bound<'py, PyDict> = PyDict::new(py);
-    arguments.set_item("queries", PyTuple::new(py, queries)?)?;
-    arguments.set_item("profile", profile)?;
-    let analyses: Bound<'py, PyAny> = infer_native_query_columns(Some(&arguments))?.into_any();
+    let empty: Bound<'py, PyAny> = PyDict::new(py).into_any();
+    let analyses: Bound<'py, PyAny> = infer_native_query_columns(
+        PyTuple::new(py, queries)?.as_any(),
+        profile,
+        (&empty, &empty),
+    )?
+    .into_any();
     for (sql, analysis) in bodies.keys().iter().zip(analyses.try_iter()?) {
         let analysis: Bound<'py, PyAny> = analysis?;
         let mut names: Vec<Bound<'py, PyAny>> = Vec::new();

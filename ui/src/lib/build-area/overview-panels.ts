@@ -9,9 +9,9 @@ export const RECENT_DEPLOYS = 4;
 /** Folders the Overview's Build status card shows at most; the catalog's folder view lists them all. */
 export const FOLDER_ROWS = 8;
 
-/** Whether a deploy changed any definition: a node, a job or trigger, a role or the environment. */
+/** Whether a deploy changed any definition: a node, a role or the environment. */
 export function changedSomething(change: SnapshotChange): boolean {
-	return change.nodes.length > 0 || change.orchestration.length > 0 || change.roles.length > 0 || change.environment !== null;
+	return change.nodes.length > 0 || change.roles.length > 0 || change.environment !== null;
 }
 
 /**

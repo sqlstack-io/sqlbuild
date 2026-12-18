@@ -395,3 +395,27 @@ class PostgresMixedCaseSchemaE2ETestCase:
     schema_prefix: str = "SqlbuildMixedCase"
     # Objects created first in a quoted schema of the configured name, which SQLBuild never uses.
     quoted_schema_objects: str = ""
+
+
+@dataclass(frozen=True)
+class PostgresRoleOwnerE2ETestCase:
+    description: str
+    # Keys added to the login's connection, such as its `role`.
+    connection_keys: dict[str, object]
+    expected_owner: str
+
+
+@dataclass(frozen=True)
+class PostgresRoleCaseE2ETestCase:
+    description: str
+    role: str
+    expected_error: tuple[str, str]
+
+
+@dataclass(frozen=True)
+class PostgresRoleCancelE2ETestCase:
+    description: str
+    connection_keys: dict[str, object]
+    # Run as the admin before cancelling, such as a login default for the role.
+    login_setup_sql: str
+    expected_outcome: tuple[bool, int, tuple[str, ...]]

@@ -5,7 +5,6 @@ pub mod old_name_retention;
 pub mod old_name_views;
 pub mod read_events;
 pub mod read_histories;
-pub mod register_migration_io;
 pub mod register_migration_projections;
 pub mod register_migration_rows;
 pub mod stored_columns_binding;

@@ -77,6 +77,10 @@ pub const CURSOR_TYPES: [&str; 2] = ["timestamp", "integer"];
 pub const TIMESTAMP_CURSOR: &str = "timestamp";
 /// The integer cursor type.
 pub const INTEGER_CURSOR: &str = "integer";
+/// Fixed-width calendar dates and timestamps whose text order matches time order.
+pub const DATE_FORMATS: [&str; 3] = ["%Y-%m-%d", "%Y%m%d", "%Y/%m/%d"];
+pub const TIMESTAMP_FORMATS: [&str; 3] = ["%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y%m%d%H%M%S"];
+pub const CALENDAR_GRAINS: [&str; 3] = ["day", "month", "year"];
 /// `CursorGrain` values with their `GRAIN_BATCH_SIZE` durations.
 pub const CURSOR_GRAIN_BATCH_SIZES: [(&str, &str); 6] = [
     ("second", "1s"),

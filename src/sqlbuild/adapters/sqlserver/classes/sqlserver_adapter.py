@@ -140,6 +140,7 @@ from sqlbuild.adapters.sqlserver.constants import (
     BOOLEAN_RETURN_TYPE,
     CERTIFICATE_ERROR,
     CREATE_RACE_CONFLICTS,
+    DBNAME_KEY,
     DEFAULT_LOGIN_TIMEOUT_SECONDS,
     DIFF_CHARACTER_LENGTH_TYPES,
     DIFF_DATETIME_PRECISION_TYPES,
@@ -152,11 +153,14 @@ from sqlbuild.adapters.sqlserver.constants import (
     HIDDEN_SESSIONS_MESSAGE,
     INDEX_FIELD,
     INFORMATION_SCHEMA_NULLABLE_VALUE,
+    INSTANCE_SEPARATOR,
     INTEGER_TYPE_TOKEN,
     ISO8601_CONVERT_STYLE,
     KILL_SESSION_SQL,
     LOCAL_SERVER_NAMES,
+    LOCALHOST,
     LOGIN_TIMEOUT_KEY,
+    LOOPBACK_ADDRESS,
     PROGRAM_NAME_CHARACTERS,
     RUN_SESSION_PREFIX,
     RUN_SESSIONS_SQL,
@@ -278,6 +282,8 @@ class SqlServerAdapter(
         )
 
     def connect(self, config: dict[str, Any]) -> _SqlServerConnection:
+        if DBNAME_KEY in config:
+            raise AdapterUserError("Unknown SQL Server connection key 'dbname'. Use 'database'.")
         user: Any = config.get("user", config.get("username"))
         if user is None or not str(user).strip():
             raise AdapterUserError("SQL Server requires a user. Set user or username.")
@@ -309,15 +315,15 @@ class SqlServerAdapter(
         timeout: int = _login_timeout(config.get(LOGIN_TIMEOUT_KEY))
         try:
             raw_connection: Any = mssql_python.connect(
-                server=_server_address(host=host, port=str(config.get("port", 1433))),
                 uid=str(user),
                 pwd=str(password),
-                database=str(config.get("database", config.get("dbname", "master"))),
+                database=str(config.get("database", "master")),
                 app=session_name(user_name=None, limit=PROGRAM_NAME_CHARACTERS),
                 encrypt=ENCRYPTION_MODES[encrypt],
                 trustservercertificate=DRIVER_BOOLEANS[trust],
                 attrs_before={mssql_python.SQL_ATTR_LOGIN_TIMEOUT: timeout},
                 autocommit=True,
+                **_server_options(host=host, port=str(config.get("port", 1433))),
             )
         except mssql_python.OperationalError as error:
             if CERTIFICATE_ERROR not in str(error).lower():
@@ -3575,16 +3581,19 @@ def _row_count_estimate(row: tuple[Any, ...] | None) -> RelationRowCountEstimate
     return RelationRowCountEstimate(row_count=int(row[1]))
 
 
-def _server_address(*, host: str, port: str) -> str:
-    """Keep named instances and embedded ports when translating to driver syntax."""
-    server, separator, instance = host.partition("\\")
-    if server in LOCAL_SERVER_NAMES:
-        server = "localhost"
-    if separator:
-        return f"{server}\\{instance}"
+def _server_options(*, host: str, port: str) -> dict[str, Any]:
+    """Driver server options; a local name without an instance dials loopback as localhost."""
+    server: str = host.partition(INSTANCE_SEPARATOR)[0]
+    local: bool = server.lower() in LOCAL_SERVER_NAMES
+    if INSTANCE_SEPARATOR in host:
+        instance: str = host.partition(INSTANCE_SEPARATOR)[2]
+        return {"server": f"{LOCALHOST if local else server}{INSTANCE_SEPARATOR}{instance}"}
     if server.count(":") == 1 and server.rpartition(":")[2].isdigit():
-        return server.replace(":", ",")
-    return f"{server},{port}"
+        port = server.rpartition(":")[2]
+        server = server.rpartition(":")[0]
+    if server.lower() in LOCAL_SERVER_NAMES:
+        return {"server": f"{LOOPBACK_ADDRESS},{port}", "hostnameincertificate": LOCALHOST}
+    return {"server": f"{server},{port}"}
 
 
 def _login_timeout(configured: Any) -> int:

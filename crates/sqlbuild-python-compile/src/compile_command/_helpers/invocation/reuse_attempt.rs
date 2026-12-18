@@ -1,6 +1,17 @@
 //! Check whether a compile can replay the stored result, replay it on a hit and leave a launch record.
 
+use crate::compile_command::_helpers::invocation::full_compile_notice::{
+    Undecided, announce, defer, edited_files,
+};
 use crate::compile_command::main::invocation::reuse_debug::reuse_debug;
+use crate::compile_outputs::models::NativeReuseAttempt;
+use sqlbuild_cache::project_reuse::models::DeltaCandidate;
+use sqlbuild_core::full_compile::constants::{
+    DEBUG, EDIT_COMPILE_FAILED, EDIT_VERIFICATION, MANIFEST_REQUESTED, NO_CACHE, NO_PROJECT_IMAGE,
+    PROFILING_FLAG,
+};
+use sqlbuild_core::full_compile::main::full_compile_text::full_compile_text;
+use sqlbuild_core::full_compile::models::FullCompile;
 use std::path::PathBuf;
 
 use pyo3::exceptions::PyOSError;
@@ -290,17 +301,26 @@ fn reuse_check<'py>(
         invocation: invocation_identity(request, project_dir, use_color)?.extract()?,
         runtime: runtime_identity(py)?,
         search_path: py.import("sys")?.getattr("path")?.extract()?,
-        bypass_requested: flag("no_cache")?
-            || flag("manifest")?
-            || flag("profiling")?
-            || flag("debug")?,
+        bypass_requested: [
+            ("no_cache", NO_CACHE),
+            ("manifest", MANIFEST_REQUESTED),
+            ("profiling", PROFILING_FLAG),
+            ("debug", DEBUG),
+        ]
+        .into_iter()
+        .find_map(|(name, reason)| match flag(name) {
+            Ok(true) => Some(Ok(reason.name.to_owned())),
+            Ok(false) => None,
+            Err(error) => Some(Err(error)),
+        })
+        .transpose()?,
         json_output: native_field(request, "json_output")?.extract()?,
         rules: reuse_rules(py)?,
     })
 }
 
 /// `print(text, file=sys.stderr)`.
-fn print_stderr(py: Python<'_>, text: &Bound<'_, PyAny>) -> PyResult<()> {
+pub(crate) fn print_stderr(py: Python<'_>, text: &Bound<'_, PyAny>) -> PyResult<()> {
     py.import("builtins")?.getattr("print")?.call(
         (text,),
         Some(&keywords(
@@ -412,6 +432,14 @@ pub(crate) fn attempt_compile_reuse<'py>(
     ];
     if checked == CHECKED_BYPASS {
         base.push(("outcome", outcome(py, BYPASS)?));
+        let reason: Option<&'static str> = native
+            .cast::<NativeReuseAttempt>()?
+            .get()
+            .with_attempt(|attempt| match attempt.delta {
+                DeltaCandidate::Unavailable(reason) => Some(reason.name),
+                DeltaCandidate::Files(_) => None,
+            })?;
+        base.push(("bypass_reason", reason.into_bound_py_any(py)?));
         return reuse_attempt(py, &base);
     }
     reuse_debug_with(
@@ -509,7 +537,10 @@ pub(crate) fn compiled_with_delta<'py>(
         .unwrap_or_default();
     let delta: DeltaOutcome<'py> = match ran {
         Ok(delta) => delta,
-        Err(error) => DeltaOutcome::Fallback(format!("the delta compile failed: {error}")),
+        Err(error) => DeltaOutcome::Fallback(FullCompile {
+            reason: EDIT_COMPILE_FAILED,
+            detail: Some(error.to_string()),
+        }),
     };
     let write_held = || -> PyResult<()> {
         if let Some(projector) = &projector {
@@ -550,15 +581,30 @@ pub(crate) fn compiled_with_delta<'py>(
             write_held()?;
             return Err(error);
         }
-        DeltaOutcome::Fallback(reason) => {
-            reuse_debug(py, &format!("Delta compile fell back: {reason}"))?;
-            if verifying {
-                print_stderr(
-                    py,
-                    &format!("delta compile fell back: {reason}").into_bound_py_any(py)?,
-                )?;
-            }
+        DeltaOutcome::Fallback(full) => {
+            reuse_debug(
+                py,
+                &format!(
+                    "Delta compile fell back ({}): {}",
+                    full.reason.name,
+                    full_compile_text(&full)
+                ),
+            )?;
             start_capture();
+            if full.reason == NO_PROJECT_IMAGE {
+                defer(Undecided::NoImage, edited_files(attempt)?);
+            } else {
+                announce(py, full, edited_files(attempt)?)?;
+            }
+            return run_compile_command(py, request.clone(), Some(attempt.clone()));
+        }
+        DeltaOutcome::Elsewhere(seen) => {
+            reuse_debug(
+                py,
+                "Delta compile fell back: diagnostics outside the changed files differ",
+            )?;
+            start_capture();
+            defer(Undecided::Elsewhere(seen), edited_files(attempt)?);
             return run_compile_command(py, request.clone(), Some(attempt.clone()));
         }
         DeltaOutcome::Finished(finished) => hold_expected(Expected {
@@ -579,6 +625,7 @@ pub(crate) fn compiled_with_delta<'py>(
         }),
     }
     start_capture();
+    announce(py, EDIT_VERIFICATION.into(), Vec::new())?;
     let full: PyResult<i64> = run_compile_command(py, request.clone(), Some(attempt.clone()));
     let raised: Option<String> = full.as_ref().err().map(ToString::to_string);
     let differences: Vec<String> =

@@ -20,10 +20,6 @@ function assignment(
     scope: { locationId },
     source,
     ssoGroup: source === "sso" ? "analytics" : null,
-    definedIn: null,
-    assignedBy: null,
-    assignedAt: null,
-    stale: false,
   };
 }
 const DEFAULT = assignment("viewer", "built_in");

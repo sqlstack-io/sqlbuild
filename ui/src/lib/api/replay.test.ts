@@ -84,6 +84,15 @@ describe('demo replay', () => {
 		expect((await get(fetch, '/api/l/runs/missing/family')).status).toBe(404);
 	});
 
+	it("answers a model's moves from the recorded target history, filtered as the server filters it", async () => {
+		const move = (event_id: string, destination_model: string) => ({ event_id, destination_model });
+		const view = (event_id: string, migration_event_id: string) => ({ event_id, migration_event_id });
+		const history = { migrations: [move('m1', 'orders'), move('m2', 'customers')], old_name_views: [view('v1', 'm1'), view('v2', 'm2')], janitor_events: [{ event_id: 'j1' }] };
+		const fetch = replayFetch(async () => ({ recordedAt: '2026-11-13T12:00:00.000Z', responses: [ok('GET', '/api/l/maintenance', history)] }), () => now);
+		expect(await (await get(fetch, '/api/l/maintenance?node=customers')).json()).toEqual({ migrations: [move('m2', 'customers')], old_name_views: [view('v2', 'm2')], janitor_events: [] });
+		expect(await (await get(fetch, '/api/l/maintenance?node=never_moved')).json()).toEqual({ migrations: [], old_name_views: [], janitor_events: [] });
+	});
+
 	it('refuses every write with the read-only message', async () => {
 		const response = await post(replay(), '/api/control/runs', { run_id: 'x', job_key: 'nightly' });
 		expect(response.status).toBe(403);

@@ -17,6 +17,7 @@ from sqlbuild.executor.loads._helpers.tables import (
 from sqlbuild.executor.loads.exceptions import LoadRunError
 from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from sqlbuild.executor.loads.models import LoadedTable, LoadProject
+from sqlbuild.executor.loads.types import TableHeard
 
 
 def run_load(
@@ -29,8 +30,9 @@ def run_load(
     base_connection: Any,
     database: str | None,
     on_rows: Callable[[int], None] | None = None,
+    on_table: TableHeard | None = None,
 ) -> tuple[LoadedTable, ...]:
-    """Each table `entry` loads, `on_rows` hearing the committed total after each commit."""
+    """Each table `entry` loads, `on_rows` hearing each commit's total and `on_table` each table."""
     report: dict[str, Any] = json.loads(
         run_sqlload_project(
             project=project.text,
@@ -47,7 +49,7 @@ def run_load(
                 required_tables(entry=entry, source_map=source_map),
                 entry.is_reload,
             ),
-            on_rows=on_rows,
+            callbacks=(on_rows, on_table),
         )
     )
     if report["missing"]:

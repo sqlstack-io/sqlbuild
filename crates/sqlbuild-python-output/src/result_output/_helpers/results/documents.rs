@@ -3,6 +3,7 @@
 use crate::result_output::main::results::audit_execution_json::audit_execution_json;
 use crate::result_output::main::results::audit_projection::audit_projection;
 use crate::result_output::main::results::test_execution_json::test_execution_json;
+use crate::result_output::types::BuildJsonInputs;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyTuple};
@@ -11,6 +12,7 @@ use sqlbuild_host::models::{
     AuditExecutionResult, BuildExecutionResult, BuildStatus, ExecutionStatus,
     ScenarioLocalRunStatus, ScenarioRunResult, SqlTestExecutionResult,
 };
+use sqlbuild_python_base::python_entry;
 
 use crate::build_progress::models::BuildResultRefs;
 use crate::result_output::_helpers::results::aggregation::RetainedBuildResults;
@@ -27,6 +29,8 @@ use crate::result_output::_helpers::results::checks::scenario_result;
 use crate::result_output::_helpers::results::checks::sql_test_checks;
 use crate::result_output::_helpers::results::projection::Projection;
 use crate::result_output::_helpers::results::projection::rounded;
+use crate::result_output::main::results::format_build_execution_json::format_build_execution_json;
+use crate::result_output::models::BuildJsonOptions;
 use sqlbuild_core::build_progress::main::unreconciled_retention_warning::unreconciled_retention_warning;
 use sqlbuild_core::build_progress::main::unrecorded_fingerprints_warning::unrecorded_fingerprints_warning;
 use sqlbuild_core::build_progress::models::{BuildResultCounts, StatusCounts};
@@ -206,34 +210,60 @@ pub(crate) fn passed<'py>(
     Ok((!value.is_none()).then_some(value))
 }
 
+/// The build JSON options and inputs a keyword entry was passed; absent and `None` values read as not given.
+pub(crate) fn read_build_json<'py>(
+    arguments: &KeywordArguments<'py>,
+) -> PyResult<(BuildJsonOptions, BuildJsonInputs<'py>)> {
+    Ok((
+        BuildJsonOptions {
+            command: if arguments.passed("command")? {
+                Some(arguments.value("command")?.extract()?)
+            } else {
+                None
+            },
+            execution_succeeded: arguments.flag("execution_succeeded")?,
+        },
+        (
+            arguments.value("plan")?,
+            (
+                passed(arguments, "python_node_results")?,
+                passed(arguments, "python_check_results")?,
+            ),
+            (passed(arguments, "run_id")?, passed(arguments, "cost")?),
+        ),
+    ))
+}
+
+/// The command name of `options`, `build` when not given.
+fn command_name(options: &BuildJsonOptions) -> String {
+    options
+        .command
+        .clone()
+        .unwrap_or_else(|| "build".to_owned())
+}
+
 /// A sequence argument that defaults to empty.
 fn sequence<'py>(py: Python<'py>, value: Option<Bound<'py, PyAny>>) -> Bound<'py, PyAny> {
     value.unwrap_or_else(|| PyTuple::empty(py).into_any())
 }
 
 /// The build document with its audit-history projection, or a minimal degraded document.
-#[pyfunction]
-#[pyo3(signature = (**options))]
-pub(crate) fn format_degradable_build_execution_json<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
-) -> PyResult<String> {
-    let arguments: KeywordArguments<'py> = KeywordArguments::read(
-        py,
-        "format_degradable_build_execution_json",
-        options,
-        DEGRADABLE_BUILD_OPTIONS,
-    )?;
-    let result = BuildExecutionResult::read(&arguments.value("result")?)?;
-    degradable_build_json(py, &arguments, &result)
+#[python_entry("format_degradable_build_execution_json", keywords = DEGRADABLE_BUILD_OPTIONS)]
+fn format_degradable_build_execution_json(arguments: KeywordArguments<'_>) -> PyResult<String> {
+    degradable_build_json(
+        &arguments,
+        &BuildExecutionResult::read(&arguments.value("result")?)?,
+    )
 }
 
+/// The build document for `result` and the `arguments` options, or a minimal degraded one.
 pub(crate) fn degradable_build_json<'py>(
-    py: Python<'py>,
     arguments: &KeywordArguments<'py>,
     result: &BuildExecutionResult<Bound<'py, PyAny>>,
 ) -> PyResult<String> {
-    let execution_succeeded: bool = arguments.flag("execution_succeeded")?;
+    let (options, inputs) = &read_build_json(arguments)?;
+    let py: Python<'py> = inputs.0.py();
+    let execution_succeeded: bool = options.execution_succeeded;
     let rendered: PyResult<String> = audit_projection(
         py,
         (
@@ -242,7 +272,7 @@ pub(crate) fn degradable_build_json<'py>(
             result.audit_result_projection_failed_count,
         ),
     )
-    .and_then(|trailing| build_json(py, arguments, result, trailing));
+    .and_then(|trailing| build_json(options, inputs, result, trailing));
     let error: pyo3::PyErr = match rendered {
         Ok(payload) => return Ok(payload),
         Err(error) => error,
@@ -256,11 +286,7 @@ pub(crate) fn degradable_build_json<'py>(
     if !degradable {
         return Err(error);
     }
-    let command: String = if arguments.passed("command")? {
-        arguments.value("command")?.extract()?
-    } else {
-        "build".to_owned()
-    };
+    let command: String = command_name(options);
     degraded_document(
         py,
         (command, if execution_succeeded { SUCCESS } else { FAILED }),
@@ -270,22 +296,16 @@ pub(crate) fn degradable_build_json<'py>(
 }
 
 pub(crate) fn build_json<'py>(
-    py: Python<'py>,
-    arguments: &KeywordArguments<'py>,
+    options: &BuildJsonOptions,
+    (plan, (python_node_results, python_check_results), (run_id, cost)): &BuildJsonInputs<'py>,
     result: &BuildExecutionResult<Bound<'py, PyAny>>,
     trailing: Vec<(&'static str, Bound<'py, PyAny>)>,
 ) -> PyResult<String> {
-    let plan: Bound<'py, PyAny> = arguments.value("plan")?;
-    let command: String = if arguments.passed("command")? {
-        arguments.value("command")?.extract()?
-    } else {
-        "build".to_owned()
-    };
+    let py: Python<'py> = plan.py();
+    let command: String = command_name(options);
     let projection: Projection<'py> = Projection::installed(py)?;
-    let python_node_results: Bound<'py, PyAny> =
-        sequence(py, passed(arguments, "python_node_results")?);
-    let python_check_results: Bound<'py, PyAny> =
-        sequence(py, passed(arguments, "python_check_results")?);
+    let python_node_results: Bound<'py, PyAny> = sequence(py, python_node_results.clone());
+    let python_check_results: Bound<'py, PyAny> = sequence(py, python_check_results.clone());
     let retained = RetainedBuildResults::new(result, &projection)?;
     let nodes: Vec<Bound<'py, PyAny>> = projection.terminal_results(&python_node_results)?;
     let checks_run: Vec<Bound<'py, PyAny>> = projection.terminal_results(&python_check_results)?;
@@ -313,12 +333,12 @@ pub(crate) fn build_json<'py>(
     }
     checks.extend(python_checks(&projection, &checks_run)?);
     let mut assets: Vec<Bound<'py, PyDict>> =
-        model_assets(&projection, &retained.models, Some(&plan))?;
-    assets.extend(seed_assets(&projection, &retained.seeds, Some(&plan))?);
+        model_assets(&projection, &retained.models, Some(plan))?;
+    assets.extend(seed_assets(&projection, &retained.seeds, Some(plan))?);
     assets.extend(function_assets(
         &projection,
         &retained.functions,
-        Some(&plan),
+        Some(plan),
     )?);
     assets.extend(load_assets(&projection, &retained.loads)?);
     assets.extend(python_node_assets(&projection, &nodes)?);
@@ -388,8 +408,8 @@ pub(crate) fn build_json<'py>(
             checks,
         },
         Extras {
-            run_id: passed(arguments, "run_id")?,
-            cost: passed(arguments, "cost")?,
+            run_id: run_id.clone(),
+            cost: cost.clone(),
             trailing,
             ..Extras::default()
         },
@@ -579,4 +599,12 @@ fn degraded_document(
         ],
     )?;
     Ok(indented_json(payload.as_any())? + "\n")
+}
+
+/// Python entry for `format_build_execution_json`.
+#[python_entry("format_build_execution_json", keywords = BUILD_OPTIONS)]
+fn format_build_execution_json_keywords<'py>(arguments: KeywordArguments<'py>) -> PyResult<String> {
+    let result = BuildExecutionResult::read(&arguments.value("result")?)?;
+    let (options, inputs) = read_build_json(&arguments)?;
+    format_build_execution_json(&result, &options, inputs)
 }

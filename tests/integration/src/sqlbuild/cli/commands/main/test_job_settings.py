@@ -274,17 +274,24 @@ def test_given_a_named_job_when_building_then_its_settings_apply_below_the_comma
         ),
         JobVarsMergeTestCase(
             description="--vars setting every variable the job sets replaces them all",
-            build_args=("--select", "job:north_job", "--vars", "amount=3", "--vars", "region=east"),
+            build_args=(
+                "--select",
+                "job:north_job",
+                "--vars",
+                'amount="3"',
+                "--vars",
+                "region=east",
+            ),
             expected_row=(3, "east"),
         ),
         JobVarsMergeTestCase(
             description="--vars sets one variable and the job's other variable still applies",
-            build_args=("--select", "job:north_job", "--vars", "amount=3"),
+            build_args=("--select", "job:north_job", "--vars", 'amount="3"'),
             expected_row=(3, "north"),
         ),
         JobVarsMergeTestCase(
             description="jobs that differ only on a variable --vars sets build together",
-            build_args=("--select", "job:north_job", "job:north_daily_job", "--vars", "amount=3"),
+            build_args=("--select", "job:north_job", "job:north_daily_job", "--vars", 'amount="3"'),
             expected_row=(3, "north"),
         ),
         JobVarsMergeTestCase(
@@ -332,7 +339,7 @@ def test_given_a_named_job_and_vars_when_building_then_they_merge_by_name_and_va
                 "job:north_job",
                 "job:south_job",
                 "--vars",
-                "amount=3",
+                'amount="3"',
             ),
             expected_fragment=(
                 'error[S027]: jobs north_job and south_job set vars differently ({"region":"north"} '

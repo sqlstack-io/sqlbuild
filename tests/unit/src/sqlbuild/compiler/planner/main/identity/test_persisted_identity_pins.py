@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from enum import IntEnum
+from pathlib import Path, PurePosixPath
+from types import MappingProxyType
 
 import pytest
 
@@ -19,6 +21,22 @@ from tests.unit.src.sqlbuild.compiler.planner.main.identity.helpers import (
     build_contract_model,
     build_identity_function,
     build_identity_seed,
+)
+
+UNCOMMON_CONFIG: dict[str, object] = {
+    "materialized": "incremental",
+    "batch_size": 2**70,
+    "lookback": IntEnum("Priority", {"HIGH": 3}).HIGH,
+    "cursor_inputs": {2: "b", 1: -7},
+    "cursor": PurePosixPath("orders/raw"),
+    "full_refresh": False,
+    "ignored": 1,
+}
+UNCOMMON_IDENTITY: str = (
+    '{"config":{"batch_size":1180591620717411303424,"cursor":"orders/raw",'
+    '"cursor_inputs":{"1":-7,"2":"b"},"full_refresh":false,"lookback":3,'
+    '"materialized":"incremental"},"execution_signature":{},"local_function_hashes":{},'
+    '"model_name":"orders"}'
 )
 
 
@@ -43,6 +61,30 @@ from tests.unit.src.sqlbuild.compiler.planner.main.identity.helpers import (
                 '{"config":{"batch_size":10,"cursor_inputs":{"a":true,"b":null},'
                 '"lookback":1.5,"materialized":"table","unique_key":["id","caf\\u00e9"]},'
                 '"execution_signature":{},"local_function_hashes":{"f":"h"},"model_name":"orders"}'
+            ),
+        ),
+        PersistedIdentityTestCase(
+            description="version identity metadata with uncommon values",
+            build=lambda _: build_version_identity_metadata_json(
+                model_name="orders", config_values=UNCOMMON_CONFIG
+            ),
+            expected_identity=UNCOMMON_IDENTITY,
+        ),
+        PersistedIdentityTestCase(
+            description="version identity metadata from a read-only config mapping",
+            build=lambda _: build_version_identity_metadata_json(
+                model_name="orders", config_values=MappingProxyType(UNCOMMON_CONFIG)
+            ),
+            expected_identity=UNCOMMON_IDENTITY,
+        ),
+        PersistedIdentityTestCase(
+            description="version identity metadata skipping an unencodable config key",
+            build=lambda _: build_version_identity_metadata_json(
+                model_name="orders", config_values={"materialized": "table", "\ud800": 1}
+            ),
+            expected_identity=(
+                '{"config":{"materialized":"table"},"execution_signature":{},'
+                '"local_function_hashes":{},"model_name":"orders"}'
             ),
         ),
         PersistedIdentityTestCase(

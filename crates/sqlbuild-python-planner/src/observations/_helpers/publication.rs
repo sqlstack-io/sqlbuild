@@ -65,6 +65,7 @@ pub(crate) fn cursor_reads(
             relation: qualified.extract()?,
             cursor_column,
             cursor_type: config_str(&model, "cursor_type")?,
+            cursor_format: config_str(&model, "cursor_format")?,
             min_tag: None,
             max_tag: name.clone(),
         }])

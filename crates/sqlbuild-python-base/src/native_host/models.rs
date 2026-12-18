@@ -15,6 +15,7 @@ use pyo3::prelude::Py;
 use pyo3::prelude::PyAny;
 use pyo3::prelude::PyAnyMethods;
 use pyo3::prelude::PyErr;
+use pyo3::prelude::PyModule;
 use pyo3::prelude::PyResult;
 use pyo3::prelude::Python;
 use pyo3::prelude::pyclass;
@@ -324,6 +325,31 @@ pub(crate) struct InterruptWatch {
     pub(crate) terminated: fn() -> bool,
     pub(crate) pressed: std::sync::atomic::AtomicBool,
     pub(crate) announced: std::sync::atomic::AtomicBool,
+    /// When the watcher last made progress after the first Ctrl+C: it read a press, or took the interpreter back to act on one; `None` before any press.
+    pub(crate) progressed: std::sync::Mutex<Option<std::time::Instant>>,
+    /// Whether SIGUSR1 makes Python's `faulthandler` write every thread's stack to standard error while the command runs.
+    pub(crate) dumps_stacks: bool,
+}
+
+impl InterruptWatch {
+    /// Note that the watcher made progress; before the first press only a press counts.
+    pub(crate) fn progress(&self, press: bool) {
+        let mut progressed = self
+            .progressed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if press || progressed.is_some() {
+            *progressed = Some(std::time::Instant::now());
+        }
+    }
+
+    /// How long the watcher has made no progress since the first press; `None` before any press.
+    pub(crate) fn stalled(&self) -> Option<std::time::Duration> {
+        self.progressed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .map(|progressed| progressed.elapsed())
+    }
 }
 
 /// The Ctrl+C presses so far.
@@ -343,6 +369,8 @@ pub(crate) struct InterruptSession {
     pub(crate) watch: std::sync::Arc<InterruptWatch>,
     pub(crate) watcher: std::thread::JoinHandle<PyResult<()>>,
     pub(crate) previous_wakeup: Py<PyAny>,
+    /// The stuck-process guard: dropping the sender stops its thread.
+    pub(crate) stuck_guard: (std::sync::mpsc::Sender<()>, std::thread::JoinHandle<()>),
 }
 
 /// Python objects kept under a key, each looked up once.
@@ -373,5 +401,39 @@ impl<K: Eq + Hash> ObjectCache<K> {
 impl<K: Eq + Hash> Default for ObjectCache<K> {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// What happens to Python's cyclic garbage collector after work it was paused for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AfterPause {
+    /// Freeze the heap: the process exits soon, so collecting it would be wasted work.
+    Freeze,
+    /// Resume it if it ran before.
+    Resume,
+    /// Resume it if it ran before and collect the youngest generation now. A process that lives on, such as a location runtime between plans, may run no Python that would trigger that collection before its next piece of work.
+    ResumeAndCollect,
+}
+
+impl AfterPause {
+    /// Run `body` with the cyclic collector paused, as it allocates many short-lived objects beside a large long-lived project that each collection would walk again, then leave the collector as `self` says.
+    pub fn paused<T>(self, py: Python<'_>, body: impl FnOnce() -> T) -> PyResult<T> {
+        let gc: Bound<'_, PyModule> = py.import("gc")?;
+        let running: bool = gc.call_method0("isenabled")?.is_truthy()?;
+        gc.call_method0("disable")?;
+        let result: T = body();
+        match self {
+            Self::Freeze => {
+                gc.call_method0("freeze")?;
+            }
+            Self::Resume | Self::ResumeAndCollect if running => {
+                gc.call_method0("enable")?;
+                if self == Self::ResumeAndCollect {
+                    gc.call_method1("collect", (0,))?;
+                }
+            }
+            Self::Resume | Self::ResumeAndCollect => {}
+        }
+        Ok(result)
     }
 }

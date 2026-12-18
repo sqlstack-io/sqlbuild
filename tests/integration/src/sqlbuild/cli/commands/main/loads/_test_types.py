@@ -168,3 +168,22 @@ class RaisedAfterCommitTestCase:
     description: str
     landed: tuple[tuple[str, str], ...]
     expected_rows_loaded: int | None
+
+
+@dataclass(frozen=True)
+class TableReadersTestCase:
+    """A load that raises after its table loaded, the build's flags, and how long its run waits
+    for the table's reader to start: it can only start early when the build runs nodes at once."""
+
+    description: str
+    args: tuple[str, ...]
+    reader_wait_seconds: float
+    expected_started_early: bool
+
+
+@dataclass(frozen=True)
+class InterruptedLoadTestCase:
+    """A Ctrl+C right after a load finished its table, and the readers that start anyway."""
+
+    description: str
+    expected_readers: tuple[str, ...]

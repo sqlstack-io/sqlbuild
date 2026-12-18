@@ -6,6 +6,7 @@ pub struct CursorTagRequest {
     pub relation: String,
     pub cursor_column: String,
     pub cursor_type: Option<String>,
+    pub cursor_format: Option<String>,
     pub min_tag: Option<String>,
     pub max_tag: String,
 }
@@ -16,6 +17,7 @@ pub struct PhysicalCursorQuery {
     pub relation: String,
     pub cursor_column: String,
     pub cursor_type: String,
+    pub cursor_format: Option<String>,
     pub min_tags: Vec<String>,
     pub max_tags: Vec<String>,
 }

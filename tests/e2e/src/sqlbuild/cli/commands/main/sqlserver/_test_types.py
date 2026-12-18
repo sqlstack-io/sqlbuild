@@ -122,6 +122,8 @@ class SqlServerDecimalWideningE2ETestCase:
     expected_column: tuple[object, ...]
     expected_rows: tuple[tuple[object, ...], ...]
     expected_fragment: str = ""
+    # Extra MODEL settings, such as `, sqlserver (index 'heap')`; none keeps columnstore tables.
+    model_settings: str = ""
     # Statements run on the table between the builds; `{table}` names it and `{schema}` its schema.
     table_setup_sql: tuple[str, ...] = ()
     # Statements run before the schema is dropped, each allowed to fail.

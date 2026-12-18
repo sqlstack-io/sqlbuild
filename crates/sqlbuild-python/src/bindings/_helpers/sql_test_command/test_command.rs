@@ -8,11 +8,10 @@ use std::time::Instant;
 
 use crate::bindings::_helpers::scenario_command::presentation::child_records;
 use pyo3::IntoPyObject;
-use pyo3::prelude::{
-    Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyInt, PyString, PyTuple};
-use pyo3::{pyclass, pyfunction, pymethods, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
+use pyo3::{pyclass, pyfunction, pymethods};
 use sqlbuild_analysis::definition_changes::models::{ExecutedItem, SelectedItem};
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::progress::main::statement_summary_delta::statement_summary_delta;
@@ -91,6 +90,7 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_static_pipeline_result::build_static_pipeline_result;
@@ -474,38 +474,27 @@ fn compile_tests<'py>(
             ("external_sql_reference_resolver", resolver),
         ],
     )?;
-    let context: Bound<'py, PyAny> = compile_static_command_context(Some(&keywords(
-        py,
-        &[
-            ("discovered_inputs", discovered),
-            ("adapter", adapter.clone()),
-            ("options", options),
-            (
-                "on_progress",
-                native_field(
-                    &native_field(invocation, "planning_progress")?,
-                    "on_progress",
-                )?,
-            ),
-        ],
-    )?))?;
+    let context: Bound<'py, PyAny> = compile_static_command_context(
+        (discovered, adapter.clone()),
+        options,
+        (None, None),
+        Some(native_field(
+            &native_field(invocation, "planning_progress")?,
+            "on_progress",
+        )?),
+    )?;
     let case_name: Bound<'py, PyAny> = request.getattr("case_name")?;
     let plan_output: Bound<'py, PyAny> = within_phase(
         invocation,
         TEST_PLANNING_PHASE,
         || {
             build_test_command_plan(
-                py,
-                Some(keywords(
-                    py,
-                    &[
-                        ("project", context.getattr("project")?),
-                        ("dialect", Dialect::of(&adapter)?.into_any()),
-                        ("scope", context.getattr("scope")?),
-                        ("relations", context.getattr("relations")?),
-                        ("case_name", case_name.clone()),
-                    ],
-                )?),
+                (
+                    &context.getattr("project")?,
+                    &Dialect::of(&adapter)?.into_any(),
+                ),
+                (&context.getattr("scope")?, &context.getattr("relations")?),
+                &case_name,
             )
         },
         |plan_output| {
@@ -541,13 +530,7 @@ fn compile_tests<'py>(
         ));
     }
     Ok((
-        build_static_pipeline_result(
-            py,
-            Some(keywords(
-                py,
-                &[("context", context), ("plan_output", plan_output)],
-            )?),
-        )?,
+        build_static_pipeline_result(&context, &plan_output)?,
         local_entries,
     ))
 }
@@ -1599,18 +1582,14 @@ fn run_sql_tests<'py>(
             )
         ),),
     )?;
-    let header: Bound<'_, PyDict> = PyDict::new(py);
-    header.set_item("stream", &stream)?;
-    header.set_item("command", EXECUTION_COMMAND)?;
-    header.set_item("target", py.None())?;
-    header.set_item("concurrency", concurrency)?;
-    header.set_item("use_color", invocation.getattr("use_color")?)?;
+    let use_color: bool = invocation.getattr("use_color")?.extract()?;
     let adapter_name: String = native_field(invocation, "adapter_name")?.extract()?;
-    header.set_item(
-        "engines",
-        execution_engines(&decisions, mode, &adapter_name),
+    write_execution_header(
+        &stream,
+        CliStyle { use_color },
+        (EXECUTION_COMMAND, None, concurrency),
+        execution_engines(&decisions, mode, &adapter_name).as_deref(),
     )?;
-    write_execution_header(py, Some(header))?;
     let timeout: RunTimeout = resolve_run_timeout(
         (
             &native_field(&pipeline, "project")?,
@@ -1822,10 +1801,15 @@ fn build_test_expectation_rows<'py>(result: &Bound<'py, PyAny>) -> PyResult<Boun
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_test_command, module)?)?;
-    module.add_function(wrap_pyfunction!(format_parameterized_test_label, module)?)?;
-    module.add_function(wrap_pyfunction!(resolve_test_name_width, module)?)?;
-    module.add_function(wrap_pyfunction!(build_test_expectation_rows, module)?)?;
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(run_test_command, module)?,
+            wrap_pyfunction!(format_parameterized_test_label, module)?,
+            wrap_pyfunction!(resolve_test_name_width, module)?,
+            wrap_pyfunction!(build_test_expectation_rows, module)?,
+        ],
+    )?;
     Ok(())
 }
 

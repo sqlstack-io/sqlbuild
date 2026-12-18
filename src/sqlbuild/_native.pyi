@@ -91,6 +91,7 @@ from sqlbuild.executor.janitor.models import (
     JanitorRelationKey,
 )
 from sqlbuild.executor.load.models import LoadExecutionResult
+from sqlbuild.executor.loads.types import TableHeard
 from sqlbuild.executor.python_nodes.models import (
     PythonCheckExecutionResult,
     PythonNodeExecutionResult,
@@ -4159,7 +4160,10 @@ def run_sqlload_project(
     project: str,
     sessions: dict[str, dict[str, object]],
     plan: tuple[list[str], list[str], bool],
-    on_rows: Callable[[int], None] | None = None,
+    callbacks: tuple[
+        Callable[[int], None] | None,
+        TableHeard | None,
+    ] = (None, None),
 ) -> str: ...
 def loader_projects(
     *,
@@ -12473,6 +12477,7 @@ class DefaultsConfig(NativeRecord):
     incremental_mode: str | None
     microbatch_strategy: str | None
     cursor_watermark_mode: str | None
+    cursor_format: str | None
     merge_exclude_columns: tuple[str, ...]
     full_refresh: bool | None
     append_cursor_inclusive: object | None
@@ -12513,6 +12518,7 @@ class DefaultsConfig(NativeRecord):
         incremental_mode: str | None = ...,
         microbatch_strategy: str | None = ...,
         cursor_watermark_mode: str | None = ...,
+        cursor_format: str | None = ...,
         merge_exclude_columns: tuple[str, ...] = ...,
         full_refresh: bool | None = ...,
         append_cursor_inclusive: object | None = ...,
@@ -14273,6 +14279,7 @@ class ModelPlanEntry(NativeRecord):
     incremental_mode: str | None
     microbatch_strategy: str | None
     cursor_watermark_mode: str | None
+    cursor_format: str | None
     cursor_column: str | None
     cursor_type: str | None
     cursor_grain: str | None
@@ -14377,6 +14384,7 @@ class ModelPlanEntry(NativeRecord):
         incremental_mode: str | None = ...,
         microbatch_strategy: str | None = ...,
         cursor_watermark_mode: str | None = ...,
+        cursor_format: str | None = ...,
         cursor_column: str | None = ...,
         cursor_type: str | None = ...,
         cursor_grain: str | None = ...,

@@ -81,6 +81,7 @@ def resolve_table_cursor(
             raise empty_input_rebuild_error(entry=entry, input_names=exc.input_names) from exc
         return TableCursorResolution(
             resolved_sql=substitute_cursor_sentinels(
+                cursor_format=entry.cursor_format,
                 sql=entry.resolved_sql,
                 bounds=empty_cursor_window(
                     cursor_type=entry.cursor_type, cursor_start=entry.cursor_start
@@ -93,7 +94,9 @@ def resolve_table_cursor(
     if bounds is None:
         raise cursor_window_unavailable_error(entry=entry)
     return TableCursorResolution(
-        resolved_sql=substitute_cursor_sentinels(sql=entry.resolved_sql, bounds=bounds),
+        resolved_sql=substitute_cursor_sentinels(
+            sql=entry.resolved_sql, bounds=bounds, cursor_format=entry.cursor_format
+        ),
         bounds=bounds,
         warning=future_cursor_cap_warning(bounds),
     )

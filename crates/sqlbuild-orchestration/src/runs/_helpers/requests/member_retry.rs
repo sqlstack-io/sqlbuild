@@ -1,25 +1,27 @@
 //! A person's retry of a member job inside its group run, which is still going, published with its audit atomically. Retrying a member that is running stops it first.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use serde_json::json;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_person::authorize_person;
+use crate::authorization::main::decisions::decide_person_scopes::decide_person_scopes;
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
 use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::groups::lifecycle::{group_change, latest_member_nodes};
-use crate::runs::_helpers::groups::selection::{member_dependencies, upstream_outcomes};
-use crate::runs::_helpers::lifecycle::events::append_run_event;
-use crate::runs::_helpers::lifecycle::retries::member_unfinished;
-use crate::runs::_helpers::requests::permissions::authorize_execution;
+use crate::runs::_helpers::groups::selection::{group_upstream_outcomes, member_dependencies};
+use crate::runs::_helpers::lifecycle::events::{append_run_event, append_run_events};
+use crate::runs::_helpers::lifecycle::queued::queue_members;
+use crate::runs::_helpers::lifecycle::retries::{member_unfinished, unfinished_nodes};
+use crate::runs::_helpers::requests::permissions::{authorize_execution, execution_scopes};
 use crate::runs::_helpers::requests::publication::{record_authored, request_retry};
 use crate::runs::_helpers::requests::rerun::rerun_scope;
 use crate::runs::_helpers::requests::run_id::refuse_derived_run_id;
 use crate::runs::constants::{
     BUILT_NODE_STATUSES, MEMBER_RESUME_HELD_EVENT, MEMBER_RETRY_AUDIT_TAG, MEMBER_RETRYING_EVENT,
-    RETRY_ACTOR, SKIPPED_RUN_NODE_STATUS,
+    RETRY_ACTOR, SKIPPED_RUN_NODE_STATUS, SUPERSEDED_CHILD, UNFINISHED_NODE_STATUSES,
 };
 use crate::runs::main::requests::queue_run::queue_run;
 use crate::runs::models::{
@@ -27,38 +29,62 @@ use crate::runs::models::{
     RunRequest, RunStatus,
 };
 use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use crate::store::main::{begin::begin, commit::commit, query::query};
+use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
 /// The member's next attempt, attempt N+1, which its dependents wait for, and the next attempts of the other members its failure blocked; it takes the place of a queued automatic retry and leaves the `[retry]` policy's count alone. Whether it was new.
 pub(crate) async fn member_retry_in(
-    transaction: ControlTransaction,
+    store: &ControlStore,
     (context, credentials): (&AuditContext, Uuid),
     request: &RetryMemberRequest,
 ) -> Result<(ControlTransaction, bool), ControlError> {
     refuse_derived_run_id(request.run_id)?;
-    let (transaction, rows) = query(
-        transaction,
-        "SELECT 1 FROM sqb_runs WHERE run_id=$1 AND kind='group'",
-        vec![Parameter::Id(request.job_group_run_id)],
-    )
-    .await?;
-    if rows.is_empty() {
-        authorize_person(
-            transaction,
-            (context, credentials),
-            &PermissionScope::action(Action::RunRerun, None),
-            DefaultRole::None,
-        )
-        .await?;
-        return Err(ControlError::Invalid("group run was not found".into()));
-    }
-    let (transaction, group) = load_group(transaction, request.job_group_run_id).await?;
+    let mut plans = 0;
+    let (transaction, group, plan) = loop {
+        plans += 1;
+        let read = begin(store, TransactionMode::Read).await?;
+        let (read, before) = group_version(read, request.job_group_run_id).await?;
+        let prepared = if !before.is_empty() {
+            let (read, group) = load_group(read, request.job_group_run_id).await?;
+            let plan = plan_retry(read, &group, request).await;
+            Some((group, plan))
+        } else {
+            commit(read).await?;
+            None
+        };
+        let transaction = begin(store, TransactionMode::Write).await?;
+        if let Some(writer) = transaction.writer() {
+            writer.step.get_or_init(|| crate::store::models::LeaseStep {
+                name: crate::store::constants::MEMBER_RETRY_OPERATION,
+                run_id: Some(request.run_id),
+            });
+            writer.group.get_or_init(|| request.job_group_run_id);
+            writer.principal.get_or_init(|| credentials);
+        }
+        let (transaction, current) = group_version(transaction, request.job_group_run_id).await?;
+        if current != before {
+            if plans >= crate::runs::constants::MEMBER_RETRY_PLANS {
+                return Err(ControlError::GroupChanged);
+            }
+            continue;
+        }
+        let Some((group, plan)) = prepared else {
+            authorize_person(
+                transaction,
+                (context, credentials),
+                &PermissionScope::action(Action::RunRerun, None),
+                DefaultRole::None,
+            )
+            .await?;
+            return Err(ControlError::Invalid("group run was not found".into()));
+        };
+        break (transaction, group, plan);
+    };
     let job = &request.job_key;
     let member = group
         .children
         .iter()
-        .find(|child| child.request_json.job_key.as_ref() == Some(job));
+        .find(|child| child.request_json.job_key.as_deref() == Some(job));
     let (transaction, authorized) = authorize_execution(
         transaction,
         (context, credentials),
@@ -76,28 +102,8 @@ pub(crate) async fn member_retry_in(
     if replayed {
         return Ok((transaction, false));
     }
-    if group.parent.state.status.is_terminal() || group.parent.state.cancel_requested_at.is_some() {
-        return Err(ControlError::Invalid(
-            "group run has ended; start a new run instead".into(),
-        ));
-    }
-    let Some(member) = member else {
-        return Err(group.no_member(job));
-    };
+    let (member, replaced, running) = retry_source(&group, job)?;
     let latest = &member.request_json;
-    let replaced = queued_retry(member);
-    let running = matches!(
-        member.state.status,
-        RunStatus::Launched | RunStatus::Running | RunStatus::Unresponsive
-    );
-    if member.state.cancel_requested_at.is_some() && !member.state.status.is_terminal() {
-        return Err(ControlError::Invalid(format!(
-            "{job} is being cancelled; retry it once it ends"
-        )));
-    }
-    if member.state.status == RunStatus::Queued && !replaced {
-        return Err(ControlError::Invalid(format!("{job} hasn't started yet")));
-    }
     let transaction = if running {
         authorize_execution(
             transaction,
@@ -109,33 +115,18 @@ pub(crate) async fn member_retry_in(
     } else {
         transaction
     };
-    let (transaction, (selection, write_set)) =
-        retried_nodes(transaction, (request, latest, (replaced, running))).await?;
-    let attempt = if replaced {
-        latest.member_attempt.unwrap_or(2)
-    } else {
-        latest.member_attempt.unwrap_or(1).saturating_add(1)
-    };
-    let frozen = RunRequest {
-        run_id: request.run_id,
-        origin: RunOrigin::Rerun,
-        rerun_of_run_id: Some(latest.run_id),
-        chain_run_id: Some(latest.chain_run_id.unwrap_or(latest.run_id)),
-        requested_by: authorized.actor.clone(),
-        selection,
-        write_set,
-        retry: None,
-        member_attempt: Some(attempt),
-        ..latest.clone()
-    };
+    let (mut frozen, mut resumed) = plan?;
+    frozen.requested_by.clone_from(&authorized.actor);
+    for next in &mut resumed {
+        next.requested_by.clone_from(&authorized.actor);
+    }
     let (transaction, context) = authorize_execution(
         transaction,
         (context, credentials),
         (&frozen, Action::RunRerun),
     )
     .await?;
-    let (transaction, resumed) =
-        resumed_attempts(transaction, (&context, credentials), (&group, &frozen)).await?;
+    let transaction = authorize_resumed(transaction, (&context, credentials), &resumed).await?;
     let mut transaction = queue_run(transaction, &frozen).await?;
     if replaced || running {
         let actor = if replaced {
@@ -171,7 +162,7 @@ pub(crate) async fn member_retry_in(
                 "job_key": job,
                 "run_id": latest.run_id,
                 "retry_run_id": request.run_id,
-                "attempt": attempt,
+                "attempt": frozen.member_attempt,
                 "requested_by": context.actor,
                 "scope": request.scope,
             }
@@ -190,24 +181,163 @@ pub(crate) async fn member_retry_in(
         (
             json!({"location_id": frozen.location_id, "target": frozen.target, "job_key": job, "run_id": request.run_id}),
             json!({"group_run_id": request.job_group_run_id, "source_run_id": latest.run_id}),
-            json!({"request": request, "frozen": frozen, "resumed": resumed.iter().map(|(next, _)| next.run_id).collect::<Vec<_>>()}),
+            json!({"request": request, "frozen": frozen, "resumed": resumed.iter().map(|next| next.run_id).collect::<Vec<_>>()}),
         ),
     )
     .await?;
     Ok((transaction, true))
 }
 
-/// The next attempt of each other member, of the nodes it skipped because of a node `retry` or another resumed attempt builds again: in an ended member those whose latest record, across its attempts in the group run, is that skip, and in a running one that was told of such a node those it skipped, read when it ends; and every node of a member its `skip` policy ended because a member that runs again ended without success. Each waits for what it reads as the member's dependents do, and ends skipped again, naming the cause, if that fails; a running member's is held until it ends. A member with unfinished nodes of its own is left for its own retry, which still finds them. Each attempt with the actor it was authorized as, in member order; nothing is written, so a denial, which commits its audit, leaves no attempt behind.
+/// Each attempt's event cursor changes with its lifecycle and node results. A new attempt changes the row set. Heartbeats alone do not invalidate a plan.
+async fn group_version(
+    transaction: ControlTransaction,
+    group: Uuid,
+) -> Result<(ControlTransaction, Vec<crate::store::types::Row>), ControlError> {
+    query(transaction, "SELECT run_id, status, worker_instance, last_event_storage_id, node_set_storage_id, cancel_requested_at \
+        FROM sqb_runs WHERE (run_id=$1 AND kind='group') OR parent_run_id=$1 ORDER BY run_id", vec![Parameter::Id(group)]).await
+}
+
+fn retry_source<'a>(
+    group: &'a JobGroupContext,
+    job: &str,
+) -> Result<(&'a JobGroupRun, bool, bool), ControlError> {
+    let member = group
+        .children
+        .iter()
+        .find(|child| child.request_json.job_key.as_deref() == Some(job));
+    if group.parent.state.status.is_terminal() || group.parent.state.cancel_requested_at.is_some() {
+        return Err(ControlError::Invalid(
+            "group run has ended; start a new run instead".into(),
+        ));
+    }
+    let Some(member) = member else {
+        return Err(group.no_member(job));
+    };
+    let replaced = queued_retry(member);
+    let running = matches!(
+        member.state.status,
+        RunStatus::Launched | RunStatus::Running | RunStatus::Unresponsive
+    );
+    if member.state.cancel_requested_at.is_some() && !member.state.status.is_terminal() {
+        return Err(ControlError::Invalid(format!(
+            "{job} is being cancelled; retry it once it ends"
+        )));
+    }
+    if member.state.status == RunStatus::Queued && !replaced {
+        return Err(ControlError::Invalid(format!("{job} hasn't started yet")));
+    }
+    Ok((member, replaced, running))
+}
+
+/// Prepare the selections and write sets before asking for the writer. Only an authorized, non-replayed request sees a planning error.
+async fn plan_retry(
+    transaction: ControlTransaction,
+    group: &JobGroupContext,
+    request: &RetryMemberRequest,
+) -> Result<(RunRequest, Vec<RunRequest>), ControlError> {
+    let (member, replaced, running) = retry_source(group, &request.job_key)?;
+    let latest = &member.request_json;
+    let (transaction, (selection, write_set)) =
+        retried_nodes(transaction, (request, latest, (replaced, running))).await?;
+    let attempt = if replaced {
+        latest.member_attempt.unwrap_or(2)
+    } else {
+        latest.member_attempt.unwrap_or(1).saturating_add(1)
+    };
+    let frozen = RunRequest {
+        run_id: request.run_id,
+        origin: RunOrigin::Rerun,
+        rerun_of_run_id: Some(latest.run_id),
+        chain_run_id: Some(latest.chain_run_id.unwrap_or(latest.run_id)),
+        selection,
+        write_set,
+        retry: None,
+        member_attempt: Some(attempt),
+        ..latest.clone()
+    };
+    let (transaction, resumed) = resumed_attempts(transaction, (group, &frozen)).await?;
+    commit(transaction).await?;
+    Ok((frozen, resumed))
+}
+
+/// Check the batch together. Only the first refused execution needs to record a denial audit.
+async fn authorize_resumed(
+    mut transaction: ControlTransaction,
+    (context, credentials): (&AuditContext, Uuid),
+    resumed: &[RunRequest],
+) -> Result<ControlTransaction, ControlError> {
+    for batch in resumed.chunk_by(|left, right| left.target == right.target) {
+        let mut scopes: Vec<PermissionScope> = Vec::new();
+        let mut owners: Vec<&RunRequest> = Vec::new();
+        for next in batch {
+            for (scope, _) in execution_scopes(next, std::slice::from_ref(next), Action::RunRerun) {
+                scopes.push(scope);
+                owners.push(next);
+            }
+        }
+        let decisions;
+        (transaction, decisions) =
+            decide_person_scopes(transaction, credentials, (&batch[0].target, &scopes)).await?;
+        let denied = decisions.map_or(Some(0), |results| results.iter().position(Option::is_some));
+        if let Some(index) = denied {
+            transaction = authorize_execution(
+                transaction,
+                (context, credentials),
+                (owners[index], Action::RunRerun),
+            )
+            .await?
+            .0;
+        }
+    }
+    Ok(transaction)
+}
+
+/// The next attempt of each other member, of the nodes it skipped because of a node `retry` or another resumed attempt builds again: in an ended member those whose latest record, across its attempts in the group run, is that skip, and in a running one that was told of such a node those it skipped, read when it ends; and every node of a member its `skip` policy ended because a member that runs again ended without success. Each waits for what it reads as the member's dependents do, and ends skipped again, naming the cause, if that fails; a running member's is held until it ends. A member with unfinished nodes of its own is left for its own retry, which still finds them. The attempts stay in member order for authorization and publication.
 async fn resumed_attempts(
     transaction: ControlTransaction,
-    (context, credentials): (&AuditContext, Uuid),
     (group, retry): (&JobGroupContext, &RunRequest),
-) -> Result<(ControlTransaction, Vec<(RunRequest, String)>), ControlError> {
+) -> Result<(ControlTransaction, Vec<RunRequest>), ControlError> {
     let group_id = group.parent.request_json.run_id;
-    let (mut transaction, latest_nodes) = latest_member_nodes(transaction, group_id).await?;
+    let (transaction, latest_nodes) = latest_member_nodes(transaction, group_id).await?;
+    let running: Vec<_> = group
+        .children
+        .iter()
+        .filter(|member| {
+            !member.state.status.is_terminal()
+                && member.state.worker_instance.is_some()
+                && member.request_json.job_key != retry.job_key
+        })
+        .map(|member| &member.request_json)
+        .collect();
+    let (transaction, outcomes) = group_upstream_outcomes(transaction, group, &running).await?;
+    let (transaction, rows) = query(
+        transaction,
+        &format!("SELECT r.run_id, r.request_json FROM sqb_runs r WHERE r.parent_run_id=$1 AND {SUPERSEDED_CHILD}"),
+        vec![Parameter::Id(group_id)],
+    )
+    .await?;
+    let firsts: BTreeMap<_, _> = rows
+        .into_iter()
+        .map(|mut row| {
+            (
+                row["run_id"].as_str().unwrap_or_default().to_owned(),
+                row.remove("request_json").unwrap_or_default(),
+            )
+        })
+        .collect();
+    let (mut transaction, rows) = query(transaction, &format!(
+        "SELECT n.run_id, n.node_key, n.status, n.skipped_because_of FROM sqb_run_nodes n JOIN sqb_runs r ON r.run_id=n.run_id \
+         WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} AND n.kind='node' AND n.status IN ({UNFINISHED_NODE_STATUSES})"),
+        vec![Parameter::Id(group_id)]).await?;
+    let mut unfinished: BTreeMap<Uuid, Vec<crate::store::types::Row>> = BTreeMap::new();
+    for row in rows {
+        let id = serde_json::from_value(row["run_id"].clone())
+            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        unfinished.entry(id).or_default().push(row);
+    }
     let mut rebuilt: BTreeSet<String> = retry.selection.clone();
     let mut again: BTreeSet<&str> = retry.job_key.as_deref().into_iter().collect();
-    let mut resumed: Vec<(usize, RunRequest, String)> = Vec::new();
+    let mut resumed: Vec<(usize, RunRequest)> = Vec::new();
     let mut grew = true;
     while grew {
         grew = false;
@@ -226,10 +356,10 @@ async fn resumed_attempts(
                     .any(|upstream| again.contains(upstream));
             let selection: BTreeSet<String> = if member.state.status.is_terminal() {
                 latest_nodes
-                    .iter()
-                    .filter(|((attempt, _), node)| {
-                        *attempt == first
-                            && node.status == SKIPPED_RUN_NODE_STATUS
+                    .range((first, String::new())..)
+                    .take_while(|((attempt, _), _)| *attempt == first)
+                    .filter(|(_, node)| {
+                        node.status == SKIPPED_RUN_NODE_STATUS
                             && (skipped_by_policy
                                 || node
                                     .skipped_because_of
@@ -239,10 +369,10 @@ async fn resumed_attempts(
                     .map(|((_, key), _)| key.clone())
                     .collect()
             } else if member.state.worker_instance.is_some() {
-                let upstream;
-                (transaction, upstream) = upstream_outcomes(transaction, latest).await?;
-                let held = upstream
-                    .iter()
+                let held = outcomes
+                    .get(&latest.run_id)
+                    .into_iter()
+                    .flatten()
                     .filter_map(|seed| seed.root.as_ref())
                     .any(|root| rebuilt.contains(&root.node_key));
                 if held {
@@ -256,47 +386,48 @@ async fn resumed_attempts(
             if selection.is_empty() {
                 continue;
             }
-            if member.state.status.is_terminal() && !skipped_by_policy {
-                let own;
-                (transaction, own) = member_unfinished(transaction, latest).await?;
-                if !own.is_empty() {
-                    continue;
-                }
+            if member.state.status.is_terminal()
+                && !skipped_by_policy
+                && unfinished
+                    .get(&latest.run_id)
+                    .is_some_and(|rows| !unfinished_nodes(latest, rows).is_empty())
+            {
+                continue;
             }
             let next;
-            (transaction, next) = resume_request(transaction, (latest, retry), selection).await?;
-            let authorized;
-            (transaction, authorized) = authorize_execution(
-                transaction,
-                (context, credentials),
-                (&next, Action::RunRerun),
-            )
-            .await?;
+            let original = if latest.run_id == first {
+                latest.clone()
+            } else {
+                let original = firsts.get(&first.to_string()).ok_or_else(|| {
+                    ControlError::Invalid(format!(
+                        "{job} has no first attempt in this job group run"
+                    ))
+                })?;
+                serde_json::from_value(original.clone())
+                    .map_err(|error| ControlError::Invalid(error.to_string()))?
+            };
+            (transaction, next) =
+                resume_request(transaction, (latest, retry, original), selection).await?;
             rebuilt.extend(next.selection.iter().cloned());
             again.insert(job);
-            resumed.push((order, next, authorized.actor));
+            resumed.push((order, next));
             grew = true;
         }
     }
-    resumed.sort_by_key(|(order, _, _)| *order);
+    resumed.sort_by_key(|(order, _)| *order);
     Ok((
         transaction,
-        resumed
-            .into_iter()
-            .map(|(_, next, actor)| (next, actor))
-            .collect(),
+        resumed.into_iter().map(|(_, next)| next).collect(),
     ))
 }
 
 /// The member's next attempt after `latest`, building `selection` once `retry` has run, with what its first attempt in the group run writes of it, found on the version `latest` runs.
 async fn resume_request(
     transaction: ControlTransaction,
-    (latest, retry): (&RunRequest, &RunRequest),
+    (latest, retry, first): (&RunRequest, &RunRequest, RunRequest),
     selection: BTreeSet<String>,
 ) -> Result<(ControlTransaction, RunRequest), ControlError> {
     let job = latest.job_key.clone().unwrap_or_default();
-    let group_id = latest.parent_run_id.unwrap_or_default();
-    let (transaction, first) = first_attempt(transaction, (group_id, &job)).await?;
     let on_latest = RunRequest {
         snapshot_id: latest.snapshot_id,
         ..first
@@ -325,47 +456,50 @@ async fn resume_request(
 async fn queue_resumed(
     mut transaction: ControlTransaction,
     (group, retry): (&JobGroupContext, &RunRequest),
-    resumed: &[(RunRequest, String)],
+    resumed: &[RunRequest],
 ) -> Result<ControlTransaction, ControlError> {
-    for (next, actor) in resumed {
+    let mut requests: Vec<&RunRequest> = Vec::new();
+    let mut events: Vec<((Uuid, Uuid), &str, Value)> = Vec::new();
+    for next in resumed {
+        let actor = &next.requested_by;
         let running = group.children.iter().any(|child| {
             Some(child.request_json.run_id) == next.rerun_of_run_id
                 && !child.state.status.is_terminal()
         });
         if running {
             let member = next.rerun_of_run_id.unwrap_or_default();
-            (transaction, _) = append_run_event(
-                transaction,
+            events.push((
                 (
                     member,
                     Uuid::new_v5(&next.run_id, MEMBER_RESUME_HELD_EVENT.as_bytes()),
                 ),
                 MEMBER_RESUME_HELD_EVENT,
                 json!({"resume": next, "actor": actor, "resumes_after": retry.job_key, "causes": retry.selection}),
-            )
-            .await?;
+            ));
             continue;
         }
-        transaction = queue_run(transaction, next).await?;
-        transaction = resume_event(
-            transaction,
+        requests.push(next);
+        events.push(resume_event(
             (next, &next.selection),
             (next.run_id, actor, retry.job_key.as_deref()),
-        )
-        .await?;
+        ));
+    }
+    if !requests.is_empty() {
+        transaction = queue_members(transaction, requests).await?;
+    }
+    if !events.is_empty() {
+        (transaction, _) = append_run_events(transaction, events).await?;
     }
     Ok(transaction)
 }
 
 /// The group run event for resumed attempt `next`, naming the `nodes` that `actor` asked for after the retry of `resumes_after`; one per retry it follows, seeded by that retry's resume ID.
-async fn resume_event(
-    transaction: ControlTransaction,
+fn resume_event(
     (next, nodes): (&RunRequest, &BTreeSet<String>),
     (seed, actor, resumes_after): (Uuid, &str, Option<&str>),
-) -> Result<ControlTransaction, ControlError> {
+) -> ((Uuid, Uuid), &'static str, Value) {
     let job = next.job_key.clone().unwrap_or_default();
-    let (transaction, _) = append_run_event(
-        transaction,
+    (
         (
             next.parent_run_id.unwrap_or_default(),
             Uuid::new_v5(&seed, MEMBER_RETRYING_EVENT.as_bytes()),
@@ -385,8 +519,6 @@ async fn resume_event(
             }
         }),
     )
-    .await?;
-    Ok(transaction)
 }
 
 /// When a member running at a person's retry of another ends, queue one next attempt of the nodes it did skip because of the nodes of each retry held on it, each part authorized at its retry; none if it already has a next attempt, if it has unfinished nodes of its own, was cancelled, or its group run is ending.
@@ -500,12 +632,11 @@ pub(crate) async fn resume_held(
         rerun_scope(transaction, &on_next, &next.selection).await?;
     transaction = queue_run(transaction, &next).await?;
     for (part, actor, resumes_after) in &parts {
-        transaction = resume_event(
-            transaction,
+        let (ids, kind, payload) = resume_event(
             (&next, &part.selection),
             (part.run_id, actor, resumes_after.as_deref()),
-        )
-        .await?;
+        );
+        (transaction, _) = append_run_event(transaction, ids, kind, payload).await?;
     }
     Ok(transaction)
 }

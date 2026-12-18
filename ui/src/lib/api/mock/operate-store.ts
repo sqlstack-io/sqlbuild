@@ -88,7 +88,6 @@ import {
 	DECLARED_WAITS,
 	SNAPSHOT_GENERATION,
 	TRIGGER_DEFS,
-	poolHoldersOf,
 	poolUsesOf,
 	resolvedConcurrencyOf,
 	runConcurrencyOf,
@@ -166,7 +165,6 @@ import {
 	countNodes,
 	deriveTerminalStatus,
 	execution,
-	invocations,
 	isActive,
 	isTerminal,
 	lastHeartbeatAt,
@@ -373,7 +371,7 @@ export class MockOperate {
 				const nodes = new Set([rec, ...this.#children(rec)].flatMap((x) => x.script.nodes.map((n) => n.toLowerCase())));
 				if (!nodeKeys.some((n) => nodes.has(n))) continue;
 			}
-			if (text && !`${r.id} ${r.jobKey ?? ''} ${r.triggerName ?? ''} ${r.requestedBy.name} ${r.requestedBy.displayName} ${r.runKey ?? ''}`.toLowerCase().includes(text)) continue;
+			if (text && !`${r.id} ${r.jobKey ?? ''} ${r.triggerName ?? ''} ${r.requestedBy.name} ${r.requestedBy.displayName}`.toLowerCase().includes(text)) continue;
 			const view = this.#view(rec, scope);
 			if (f.statuses?.length && !f.statuses.includes(view.status)) continue;
 			if (tab === 'active' && !isActive(view.status)) continue;
@@ -416,7 +414,6 @@ export class MockOperate {
 			parent: parentRec ? this.#view(parentRec, scope) : null,
 			children,
 			nodes,
-			invocations: ownRecords.flatMap((r) => invocations(this.#shownRecord(r))),
 			cancel: rec.script.cancel ? structuredClone(rec.script.cancel) : null,
 			provenance: {
 				snapshotId: rec.run.snapshotId,
@@ -732,8 +729,7 @@ export class MockOperate {
 				jobKey: triggerDef(t.triggerName)?.jobKey ?? t.triggerName,
 				scheduledFor: t.scheduledFor,
 				outcome: t.outcome as 'covered' | 'skipped',
-				coveredByRunId: t.coveredByRunId,
-				reason: t.reason
+				coveredByRunId: t.coveredByRunId
 			}));
 		const jobKeys = [...new Set([...JOB_DEFS.map((j) => j.key)])];
 		return this.#ctx.reply({ now: new Date(now).toISOString(), jobKeys, bars: bars.sort((a, b) => a.start.localeCompare(b.start)), markers, unreadable: [] });
@@ -901,10 +897,10 @@ export class MockOperate {
 			const members = job.members.map((m) => ({ key: m, nodes: kept(jobNodes(m)) })).filter((m) => m.nodes.length);
 			if (!members.length) throw new ApiError("invalid control-plane data: the selectors leave none of the group's nodes", 400);
 			const narrowing = narrowed ? { select: options.select ?? [], exclude: options.exclude ?? [] } : null;
-			const parent = this.#create(scope, { id, origin: 'manual', jobKey: key, narrowing, by: user, select: [], exclude: [], flags, nodes: [], priority: job.priority });
+			const parent = this.#create(scope, { id, origin: 'manual', jobKey: key, narrowing, by: user, select: [], exclude: [], flags, nodes: [], priority: 0 });
 			members.forEach(({ key: m, nodes }, i) => {
 				const member = jobDef(m)!;
-				this.#create(scope, { id: `${id}-${i + 1}`, origin: 'manual', jobKey: m, parent: id, by: user, select: selectorTerms(member), exclude: member.exclude, flags: { ...flags, ...Object.fromEntries(Object.entries(member.settings).map(([k, v]) => [k, v === true ? true : String(v)])) }, nodes, priority: job.priority });
+				this.#create(scope, { id: `${id}-${i + 1}`, origin: 'manual', jobKey: m, parent: id, by: user, select: selectorTerms(member), exclude: member.exclude, flags: { ...flags, ...Object.fromEntries(Object.entries(member.settings).map(([k, v]) => [k, v === true ? true : String(v)])) }, nodes, priority: 0 });
 			});
 			parent.run.childRunCount = members.length;
 			this.#ctx.changes.emit('runs');
@@ -914,7 +910,7 @@ export class MockOperate {
 		const nodes = kept(jobNodes(key));
 		if (narrowed && !nodes.length) throw new ApiError("invalid control-plane data: the selectors leave none of the job's nodes", 400);
 		const narrowing = narrowed ? { select: options.select ?? [], exclude: options.exclude ?? [] } : null;
-		const rec = this.#create(scope, { id, origin: 'manual', jobKey: key, narrowing, by: user, select: selectorTerms(job), exclude: job.exclude, flags, nodes, priority: job.priority });
+		const rec = this.#create(scope, { id, origin: 'manual', jobKey: key, narrowing, by: user, select: selectorTerms(job), exclude: job.exclude, flags, nodes, priority: 0 });
 		if (job.work) rec.run.work = job.work;
 		this.#ctx.changes.emit('runs');
 		return this.#ctx.reply(this.#view(rec, scope));
@@ -1203,11 +1199,6 @@ export class MockOperate {
 		run.waitingFor = this.#waitingFor(rec);
 		run.lastHeartbeatAt = lastHeartbeatAt(rec, Date.now());
 		run.cancelRequestedAt = rec.script.cancel && !rec.script.cancel.terminatedAt ? rec.script.cancel.requestedAt : null;
-		run.cost = null;
-		if (run.endedAt && run.startedAt && this.#ctx.adapter(scope) === 'snowflake') {
-			const seconds = nodes.reduce((sum, n) => sum + (n.startedAt && n.endedAt ? (Date.parse(n.endedAt) - Date.parse(n.startedAt)) / 1000 : 0), 0);
-			if (seconds > 0) run.cost = { value: Math.round(seconds * 9) / 10_000, unit: 'credits', source: 'Busy-compute estimate from statement history' };
-		}
 		return run;
 	}
 
@@ -1438,7 +1429,6 @@ export class MockOperate {
 				triggerName: null,
 				tickId: null,
 				tickScheduledFor: null,
-				runKey: null,
 				rerunOfRunId: spec.rerunOf ?? null,
 				memberAttempt: null,
 				narrowing: spec.narrowing ?? null,
@@ -1462,7 +1452,6 @@ export class MockOperate {
 				endedAt: null,
 				lastHeartbeatAt: null,
 				nodeCounts: { success: 0, warn: 0, failed: 0, skipped: 0, notRun: 0, running: 0, pending: 0 },
-				cost: null,
 				ignoredAuditFailures: 0,
 				versionPolicy: null,
 				skippedVersions: [],
@@ -1714,7 +1703,6 @@ export class MockOperate {
 			.filter((r) => r.run.jobKey === key && !r.run.parentRunId)
 			.sort((a, b) => b.run.queuedAt.localeCompare(a.run.queuedAt))[0];
 		const view = latest ? this.#view(latest, scope) : null;
-		const holders = this.#records.filter((r) => HOLDING.has(r.run.status));
 		const resolved = job.kind === 'job_group' ? jobNodes(key) : resolveJobSelection(job).nodes;
 		return structuredClone({
 			...job,
@@ -1729,7 +1717,6 @@ export class MockOperate {
 			ignoreAuditFailures: job.ignoreAuditFailures ?? null,
 			work: job.work ?? { command: 'build', cloneFrom: null },
 			resolvedConcurrency: resolvedConcurrencyOf(job),
-			poolHolders: poolHoldersOf(job).map((g) => ({ ...g, holders: holders.filter((h) => g.pool in h.script.pools).map((h) => h.run.id) })),
 			memberOf: JOB_DEFS.filter((g) => g.members.includes(key)).map((g) => g.key),
 			cursorType: resolved.map((n) => snapshotNode(n)?.cursor).find((c) => c) ?? null,
 			groupMembers: this.#groupMembers(key),
@@ -1812,8 +1799,6 @@ export class MockOperate {
 			.map(({ run }) => ({ id: run.id, status: run.status, startedAt: run.startedAt, endedAt: run.endedAt }));
 		const isSchedule = def.kind === 'cron_schedule' || def.kind === 'calendar_schedule';
 		const next = isSchedule && rt.state === 'running' ? (this.#upcoming(def.name, Date.now() + 40 * 1440 * MIN, 1)[0] ?? null) : null;
-		const calendarLow = def.kind === 'calendar_schedule' && this.#fx.calendar.storedUntil - Date.now() < 7 * 1440 * MIN;
-		const overdueMin = next != null && next < Date.now() ? Math.floor((Date.now() - next) / MIN) : null;
 		return {
 			id,
 			name: def.name,
@@ -1833,14 +1818,7 @@ export class MockOperate {
 			lastRun: own[0] ?? null,
 			recentRuns: own,
 			sourceFile: def.sourceFile,
-			definitionChanged: !!def.definitionChanged,
-			warning: calendarLow
-				? `The calendar only has dates until ${new Date(this.#fx.calendar.storedUntil).toISOString().slice(0, 10)}, less than 7 days ahead`
-				: overdueMin != null
-					? `Should have started a run at ${new Date(next!).toISOString().slice(11, 16)} UTC; ${overdueMin} min late`
-					: def.definitionChanged
-						? 'Its code changed since it last checked'
-						: null
+			definitionChanged: !!def.definitionChanged
 		};
 	}
 
@@ -1870,9 +1848,7 @@ export class MockOperate {
 			calendar:
 				def.kind === 'calendar_schedule'
 					? {
-							horizon: '30d',
 							storedUntil: new Date(this.#fx.calendar.storedUntil).toISOString(),
-							lastRefreshedAt: new Date(this.#fx.calendar.lastRefreshedAt).toISOString(),
 							lowHorizonWarningBelow: '7d',
 							low: this.#fx.calendar.storedUntil - Date.now() < 7 * 1440 * MIN
 						}

@@ -1461,14 +1461,6 @@ paths = ["src/sqlbuild/adapters/bigquery/_helpers/table_layout.py", "src/sqlbuil
 reason = "Each renders its own warehouse's table layout grammar: BigQuery's PARTITION BY expression, bare CLUSTER BY list and OPTIONS(...) against Databricks' PARTITIONED BY (...), CLUSTER BY (...) and quoted TBLPROPERTIES (...). Only the collect-clauses shape is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-compile/src/rules/main/checking/register_dsl_headers.rs", "crates/sqlbuild-python-front/src/contracts/main/register_spec_resolution.rs", "crates/sqlbuild-python-front/src/scopes/main/reports/register_scope_reports.rs", "crates/sqlbuild-python-project/src/graph/main/project/register_views.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-output/src/result_output/main/results/register_documents.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/manifest.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
-
-[[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/runs/main/listings/list_person_run_family.rs", "crates/sqlbuild-orchestration/src/runs/main/listings/list_person_runs.rs", "crates/sqlbuild-orchestration/src/sensors/main/read_person_sensor_events.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/maintenance/read_person_microbatch_coverage.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/checks/read_person_check.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/maintenance/read_person_maintenance.rs", "crates/sqlbuild-orchestration/src/warehouse_history/main/runs/read_person_node_runs.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/person_reads/read_person_catalog.rs", "crates/sqlbuild-orchestration/src/warehouse_metadata/main/person_reads/read_person_statistics.rs"]
 reason = "Each person read hands its own target read to listing_read, which authorizes and reads in one read transaction; only the delegating call shape is alike."
 
@@ -1487,10 +1479,6 @@ reason = "Each person run read hands its own lookup (a check result's kept rows,
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/authorization/main/roles/assign_builtin_role.rs", "crates/sqlbuild-orchestration/src/authorization/main/roles/list_role_definitions.rs", "crates/sqlbuild-orchestration/src/health/main/read_health_details.rs"]
 reason = "Each authorizes its own action through begin_authorized in the transaction mode its work needs, then does different work: assign a role, list role definitions, report health details. Only the authorize call shape is alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-compile/src/analysis/main/register_sql_test_comparisons.rs", "crates/sqlbuild-python-compile/src/rules/main/checking/register_project_tree_queries.rs", "crates/sqlbuild-python-compile/src/rules/main/custom/register_custom_rule_evidence.rs", "crates/sqlbuild-python-front/src/contracts/main/register_effective_config.rs", "crates/sqlbuild-python-front/src/discovery/main/failures/register_guidance.rs", "crates/sqlbuild-python-front/src/model_config/main/config/register_config_values.rs", "crates/sqlbuild-python-front/src/state_rows/main/migrations/register_migration_io.rs", "crates/sqlbuild-python-output/src/cost_telemetry/main/register_snowflake.rs", "crates/sqlbuild-python-planner/src/plan_output/main/register_display.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/references/register_refs.rs", "crates/sqlbuild-python-project/src/fingerprints/main/register_storage_io.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/declarations/main/published_job.rs", "crates/sqlbuild-orchestration/src/scheduler/main/active_job_run.rs"]
@@ -1879,6 +1867,7 @@ tests = []
 tooling = []
 rule_packs = ["rust"]
 rule_modules = [
+    "scripts.fensu_policy.rules.liveness",
     "scripts.fensu_policy.rules.native_boundary",
     "scripts.fensu_policy.rules.observation_boundary",
     "scripts.fensu_policy.rules.planner_reads",
@@ -1891,6 +1880,7 @@ rule_modules = [
 custom_host_timeout_seconds = 60
 select = [
     "FPRS",
+    "FPRSL107",
     "XSB072",
     "XSB073",
     "XSB075",
@@ -1901,6 +1891,7 @@ select = [
     "XSB080",
     "XSB082",
     "XSB083",
+    "XSB084",
 ]
 
 [[targets.rust.threshold_overrides]]
@@ -1964,6 +1955,15 @@ allowed_paths = [
     "crates/sqlbuild-python/src/bindings/_helpers/location_command/snapshot.rs=Publishes Python nodes' deps and the loads that fill them.",
     "crates/sqlbuild-python-project/src/native_host/main/compile_sensors.rs=Picks the checks a sensor's selection reads.",
     "crates/sqlbuild-python-project/src/project_snapshot/main/published_upstream.rs=Reads published deps for core's execution graph and for the functions a worker's build excludes; it decides no node's outcome.",
+]
+
+[targets.rust.rule_options.XSB084]
+liveness_paths = [
+    "crates/sqlbuild-orchestration/src/worker/main/start_worker.rs=The worker must report startup over its bound client, never through the control writer.",
+    "crates/sqlbuild-orchestration/src/scheduler/_helpers/leadership.rs=Renewal must keep running while a scheduler step waits on the writer.",
+    "crates/sqlbuild-orchestration/src/scheduler/main/renew_lease.rs=Only the dedicated renewal operation may extend leadership.",
+    "crates/sqlbuild-orchestration/src/runs/main/execution/heartbeat_run.rs=An ordinary heartbeat must not wait for the control writer.",
+    "crates/sqlbuild-orchestration/src/health/main/probe_control_database.rs=Health checks must not queue behind the control writer.",
 ]
 
 [targets.rust.rule_options.XSB083]
@@ -2501,6 +2501,7 @@ crate_names = [
     "sqlbuild-project",
     "sqlbuild-pysource",
     "sqlbuild-python-base",
+    "sqlbuild-python-entry",
     "sqlbuild-python-front",
     "sqlbuild-python-project",
     "sqlbuild-python-planner",
@@ -2517,10 +2518,6 @@ crate_names = [
     "sqlbuild-sqltext",
     "sqlbuild-state",
 ]
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-base/src/boundary/_helpers/expected_errors.rs", "crates/sqlbuild-python-compile/src/compile_command/main/invocation/register_report.rs", "crates/sqlbuild-python-compile/src/compile_driver/main/setup/register_project.rs", "crates/sqlbuild-python-compile/src/compile_driver/main/setup/register_python_plan_entries.rs", "crates/sqlbuild-python-front/src/discovery/main/headers/register_header_values.rs", "crates/sqlbuild-python-front/src/macro_bridge/main/register_module_digests.rs", "crates/sqlbuild-python-front/src/resource_costs/main/register_resource_costs_state.rs", "crates/sqlbuild-python-load/src/bindings/main/register_loads.rs", "crates/sqlbuild-python-output/src/event_exporting/main/register_policy.rs", "crates/sqlbuild-python-planner/src/microbatches/main/register_projection.rs", "crates/sqlbuild-python-planner/src/planner_changes/main/register_detect.rs", "crates/sqlbuild-python-planner/src/planner_changes/main/register_metadata.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/cursor/register_cursor_ranges.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/references/register_locations.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/references/register_orchestration.rs", "crates/sqlbuild-python-planner/src/planner_strategy/main/audits/register_audits.rs", "crates/sqlbuild-python-project/src/semantic_shapes/main/register_shapes.rs", "crates/sqlbuild-python/src/bindings/_helpers/command_runtime/connection.rs", "crates/sqlbuild-python/src/bindings/_helpers/cost_report/degradation.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/pipeline.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/plan_output.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-front/src/execution_history/main/register_functions.rs", "crates/sqlbuild-python-output/src/result_output/main/results/register_documents.rs", "crates/sqlbuild-python/src/bindings/_helpers/cost_report/functions.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/cli.rs"]
@@ -2692,7 +2689,7 @@ pending_budgets = [
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/analysis.rs=8",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/analysis_cache.rs=20",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/assembly.rs=3",
-    "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/command.rs=20",
+    "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/command.rs=16",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/deferral.rs=1",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/diff.rs=3",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/discovery.rs=3",
@@ -3161,7 +3158,7 @@ pending_budgets = [
     "crates/sqlbuild-python-project/src/resource_views/main/seed_views/paired_seeds.rs=1",
     "crates/sqlbuild-python-project/src/semantic_shapes/_helpers/coverage.rs=1",
     "crates/sqlbuild-python-project/src/semantic_shapes/_helpers/shapes.rs=3",
-    "crates/sqlbuild-python-project/src/semantic_shapes/_helpers/source_bindings.rs=13",
+    "crates/sqlbuild-python-project/src/semantic_shapes/_helpers/source_bindings.rs=12",
     "crates/sqlbuild-python-project/src/sql_test_glue/_helpers/inputs/cursor_window.rs=2",
     "crates/sqlbuild-python-project/src/sql_test_glue/_helpers/inputs/fixture_validation.rs=4",
     "crates/sqlbuild-python-project/src/sql_test_glue/_helpers/plan/plan_driver.rs=1",
@@ -3224,7 +3221,7 @@ pending_budgets = [
     "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/manifest.rs=8",
     "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/orchestration.rs=1",
     "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/pipeline.rs=19",
-    "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/pipeline_phases.rs=12",
+    "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/pipeline_phases.rs=11",
     "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/pipeline_prologue.rs=14",
     "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/plan.rs=1",
     "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/plan_output.rs=4",
@@ -3325,7 +3322,6 @@ pending_budgets = [
     "crates/sqlbuild-python-base/src/event_exporting/models.rs=5",
     "crates/sqlbuild-python-base/src/frontier/_helpers/python_types.rs=15",
     "crates/sqlbuild-python-base/src/frontier/models.rs=1",
-    "crates/sqlbuild-python-base/src/planner_identity/_helpers/json_values.rs=2",
     "crates/sqlbuild-python-base/src/presentation_text/_helpers/functions.rs=1",
     "crates/sqlbuild-python-base/src/records/_helpers/native_classes/error_classes.rs=1",
     "crates/sqlbuild-python-base/src/records/models.rs=3",
@@ -3333,11 +3329,10 @@ pending_budgets = [
     "crates/sqlbuild-python-compile/src/compile_attachment/models.rs=5",
     "crates/sqlbuild-python-compile/src/compile_command/_helpers/artifacts/prepared_artifacts.rs=7",
     "crates/sqlbuild-python-compile/src/compile_command/_helpers/invocation/report.rs=6",
-    "crates/sqlbuild-python-compile/src/compile_command/models.rs=17",
+    "crates/sqlbuild-python-compile/src/compile_command/models.rs=16",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/assembly/assembly_analysis.rs=5",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/assembly/assembly_models.rs=2",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/setup/inputs.rs=15",
-    "crates/sqlbuild-python-compile/src/compile_driver/_helpers/setup/project.rs=8",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/setup/python_plan_entries.rs=1",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/setup/relation_targets.rs=3",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/setup/target_defaults.rs=4",
@@ -3346,7 +3341,6 @@ pending_budgets = [
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/command.rs=2",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/deferral.rs=5",
     "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/diff.rs=1",
-    "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/discovery.rs=2",
     "crates/sqlbuild-python-compile/src/compile_driver/models.rs=11",
     "crates/sqlbuild-python-compile/src/dag_artifact/_helpers/projection.rs=3",
     "crates/sqlbuild-python-compile/src/input_loops/_helpers/model/model_loop.rs=19",
@@ -3717,16 +3711,8 @@ paths = ["crates/sqlbuild-analysis/src/assembly/analysis_session/_helpers/cte_fa
 reason = "Each fills its own ordered key/value list in its own crate; a shared ordered-map helper across these crates is a separate change."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-python/src/bindings/_helpers/analysis_session/registration.rs", "crates/sqlbuild-python/src/bindings/_helpers/build_progress/registration.rs", "crates/sqlbuild-python/src/bindings/_helpers/contracts/registration.rs", "crates/sqlbuild-python/src/bindings/_helpers/freshness/registration.rs", "crates/sqlbuild-python/src/bindings/_helpers/model_config/registration.rs", "crates/sqlbuild-python/src/bindings/_helpers/render/registration.rs", "crates/sqlbuild-python/src/bindings/_helpers/result_output/registration.rs", "crates/sqlbuild-python/src/bindings/_helpers/scopes/registration.rs", "crates/sqlbuild-python/src/bindings/_helpers/sqltext/registration.rs", "crates/sqlbuild-python/src/bindings/_helpers/state_rows/registration.rs"]
-reason = "Each bindings module registers its own functions and classes with the native module."
-
-[[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-base/src/diagnostics/_helpers/getters.rs", "crates/sqlbuild-python-planner/src/planner_entries/_helpers/entries/getters.rs"]
 reason = "Direct `#[getter]` readers of each module's own pyclass; each matches its own class and field names."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python/src/bindings/_helpers/compile_driver/registration.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/registration.rs", "crates/sqlbuild-python/src/bindings/_helpers/discovery/registration.rs"]
-reason = "Each bindings module registers its own functions and classes with the native module."
 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-base/src/event_exporting/models.rs", "crates/sqlbuild-python/src/bindings/_helpers/command_runtime/warehouse_scope.rs", "crates/sqlbuild-python-output/src/output_capture/_helpers/context.rs", "crates/sqlbuild-python-output/src/result_output/_helpers/events/terminal_index.rs"]
@@ -3779,14 +3765,6 @@ reason = "Each reads its own Python mapping into its own native pairs."
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-base/src/build_progress/_helpers/progress.rs", "crates/sqlbuild-python-compile/src/dag_artifact/_helpers/rows.rs"]
 reason = "Each reads its own Python record's fields into its own native record."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-front/src/discovery/_helpers/python_files/imported_python_nodes.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/pipeline_phases.rs", "crates/sqlbuild-python-planner/src/lifecycle_events/_helpers/envelopes.rs", "crates/sqlbuild-python-project/src/planner_identity/_helpers/graph.rs"]
-reason = "Each bindings module registers its own functions and classes with the native module."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python/src/bindings/_helpers/compile_attachment/registration.rs", "crates/sqlbuild-python/src/bindings/_helpers/planner_scenario/registration.rs"]
-reason = "Each bindings module registers its own functions and classes with the native module."
 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-front/src/native_host/models.rs", "crates/sqlbuild-python/src/bindings/_helpers/command_runtime/warehouse_scope.rs", "crates/sqlbuild-python-output/src/result_output/_helpers/events/terminal_index.rs"]
@@ -3889,10 +3867,6 @@ paths = ["crates/sqlbuild-python-base/src/event_exporting/_helpers/scope.rs", "c
 reason = "Each builds a dict keyed by a field of its own records; only the loop that fills the dict is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-front/src/discovery/main/python_files/register_imported_python_nodes.rs", "crates/sqlbuild-python-project/src/planner_identity/main/register_graph.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/pipeline_phases.rs", "crates/sqlbuild-python-planner/src/lifecycle_events/_helpers/envelopes.rs"]
-reason = "Each bindings module registers its own functions and classes with the native module."
-
-[[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-project/src/compiled_views/_helpers/project/project_view.rs", "crates/sqlbuild-python-project/src/graph/main/nodes/native_key.rs", "crates/sqlbuild-python/src/bindings/_helpers/record_behaviours/compiled.rs", "crates/sqlbuild-python-compile/src/rules/_helpers/configuration/catalogue.rs"]
 reason = "Each reads a resource key's type and name into its own native key; consolidating the key readers across the binding crates is a separate change."
 
@@ -3927,14 +3901,6 @@ reason = "Each builds its own index from its own node list; only the index-build
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-project/src/resource_views/main/audit_reads/always_run.rs", "crates/sqlbuild-python-project/src/resource_views/main/audit_reads/attached_target_kind.rs", "crates/sqlbuild-python-project/src/resource_views/main/audit_reads/attached_target_name.rs", "crates/sqlbuild-python-project/src/resource_views/main/audit_reads/definition_name.rs", "crates/sqlbuild-python-project/src/resource_views/main/audit_reads/description.rs", "crates/sqlbuild-python-project/src/resource_views/main/audit_reads/evidence_limit.rs", "crates/sqlbuild-python-project/src/resource_views/main/audit_reads/evidence_sql.rs", "crates/sqlbuild-python-project/src/resource_views/main/audit_reads/key.rs", "crates/sqlbuild-python-project/src/resource_views/main/audit_reads/meta.rs", "crates/sqlbuild-python-project/src/resource_views/main/audit_reads/name.rs", "crates/sqlbuild-python-project/src/resource_views/main/audit_reads/references.rs", "crates/sqlbuild-python-project/src/resource_views/main/audit_reads/scope_deps.rs", "crates/sqlbuild-python-project/src/resource_views/main/audit_reads/severity.rs", "crates/sqlbuild-python-project/src/resource_views/main/audit_reads/sql_body.rs", "crates/sqlbuild-python-project/src/resource_views/main/audit_reads/thresholds.rs", "crates/sqlbuild-python-project/src/resource_views/main/function_reads/arguments.rs", "crates/sqlbuild-python-project/src/resource_views/main/function_reads/body_sql.rs", "crates/sqlbuild-python-project/src/resource_views/main/function_reads/dataframe.rs", "crates/sqlbuild-python-project/src/resource_views/main/function_reads/destination.rs", "crates/sqlbuild-python-project/src/resource_views/main/function_reads/fingerprint_destination.rs", "crates/sqlbuild-python-project/src/resource_views/main/function_reads/key.rs", "crates/sqlbuild-python-project/src/resource_views/main/function_reads/language.rs", "crates/sqlbuild-python-project/src/resource_views/main/function_reads/name.rs", "crates/sqlbuild-python-project/src/resource_views/main/function_reads/packages.rs", "crates/sqlbuild-python-project/src/resource_views/main/function_reads/relative_path.rs", "crates/sqlbuild-python-project/src/resource_views/main/function_reads/return_columns.rs", "crates/sqlbuild-python-project/src/resource_views/main/function_reads/returns.rs", "crates/sqlbuild-python-project/src/resource_views/main/function_reads/runtime_version.rs", "crates/sqlbuild-python-project/src/resource_views/main/function_reads/source_file_path.rs", "crates/sqlbuild-python-project/src/resource_views/main/seed_reads/external.rs", "crates/sqlbuild-python-project/src/resource_views/main/seed_reads/key.rs", "crates/sqlbuild-python-project/src/resource_views/main/seed_reads/name.rs", "crates/sqlbuild-python-project/src/resource_views/main/seed_reads/schema_entry.rs", "crates/sqlbuild-python-project/src/resource_views/main/source_reads/key.rs", "crates/sqlbuild-python-project/src/resource_views/main/source_reads/name.rs", "crates/sqlbuild-python-project/src/resource_views/main/source_reads/source_entry.rs", "crates/sqlbuild-python-project/src/resource_views/main/source_reads/source_file.rs"]
 reason = "Each getter reads its own attribute of a compiled resource, from the native view when the object is one and by attribute otherwise; only the view-or-attribute shape is alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-base/src/boundary/_helpers/oracles.rs", "crates/sqlbuild-python-base/src/cache/_helpers/native_store.rs", "crates/sqlbuild-python-front/src/authored_values/main/register_python_nodes.rs", "crates/sqlbuild-python-front/src/model_config/main/config/register_template_data.rs", "crates/sqlbuild-python-front/src/scopes/main/checks/register_scope_visibility.rs", "crates/sqlbuild-python-front/src/state_rows/main/event_rows/register_freshness.rs", "crates/sqlbuild-python-project/src/analysis/main/register_normalization.rs", "crates/sqlbuild-python-project/src/analysis_session/main/register_stage_functions.rs", "crates/sqlbuild-python-project/src/graph/main/nodes/register_algorithms.rs", "crates/sqlbuild-python-compile/src/analysis/_helpers/sql_test_comparisons.rs", "crates/sqlbuild-python-compile/src/dag_artifact/_helpers/projection.rs", "crates/sqlbuild-python/src/bindings/_helpers/diff_report/tolerances.rs", "crates/sqlbuild-python-planner/src/freshness/_helpers/state_io.rs", "crates/sqlbuild-python-planner/src/lifecycle_events/_helpers/validation.rs", "crates/sqlbuild-python-compile/src/rules/_helpers/rule/rule_api.rs", "crates/sqlbuild-python/src/bindings/_helpers/sql_test_command/test_command.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-front/src/attachments/main/register_cursor_intrinsics.rs", "crates/sqlbuild-python-front/src/refactor/main/register_contract_edits.rs", "crates/sqlbuild-python-front/src/render/main/declarations/register_authored_sql.rs", "crates/sqlbuild-python-front/src/render/main/declarations/register_declaration_values.rs", "crates/sqlbuild-python-front/src/scopes/main/checks/register_scope_validation.rs", "crates/sqlbuild-python-front/src/sqltext/main/register_ddl_effects.rs", "crates/sqlbuild-python-front/src/sqltext/main/register_model_headers.rs", "crates/sqlbuild-python-front/src/state_rows/main/event_rows/register_events.rs", "crates/sqlbuild-python-front/src/state_rows/main/migrations/register_migration_projections.rs", "crates/sqlbuild-python-project/src/fingerprints/main/register_query_hashes.rs", "crates/sqlbuild-python-project/src/references/main/register_explicit_references.rs", "crates/sqlbuild-python-project/src/references/main/register_relations.rs", "crates/sqlbuild-python-project/src/type_system/main/register_nullability.rs", "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/selection_phases.rs", "crates/sqlbuild-python-compile/src/project_assembly/_helpers/syntax_checks.rs", "crates/sqlbuild-python-compile/src/rules/_helpers/configuration/catalogue.rs", "crates/sqlbuild-python-compile/src/rules/_helpers/rule/rule_cache.rs", "crates/sqlbuild-python-compile/src/rules/_helpers/rule/rule_run.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-base/src/records/_helpers/native_classes/fields.rs", "crates/sqlbuild-python-project/src/compiled_views/main/project/replace.rs", "crates/sqlbuild-python-project/src/semantic_shapes/_helpers/source_bindings.rs", "crates/sqlbuild-python-compile/src/analysis_session/_helpers/outcome_objects.rs", "crates/sqlbuild-python/src/bindings/_helpers/diff_report/support.rs", "crates/sqlbuild-python/src/bindings/_helpers/freshness/freshness_command.rs", "crates/sqlbuild-python-compile/src/hand_built/_helpers/compiled_model.rs", "crates/sqlbuild-python-compile/src/input_loops/_helpers/model/model_loop_contracts.rs", "crates/sqlbuild-python/src/bindings/_helpers/janitor/janitor_command.rs", "crates/sqlbuild-python/src/bindings/_helpers/lineage/lineage_command.rs", "crates/sqlbuild-python-planner/src/planner_migrations/_helpers/column/column_objects.rs", "crates/sqlbuild-python-compile/src/semantic_checks/_helpers/session/stage_objects.rs"]
@@ -3989,10 +3955,6 @@ paths = ["crates/sqlbuild-python-front/src/cursor/_helpers/intervals.rs", "crate
 reason = "Each builds its own tuple from its own items; only the collect-into-tuple shape is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-front/src/scopes/main/reports/register_scope_reports.rs", "crates/sqlbuild-python-project/src/graph/main/project/register_views.rs", "crates/sqlbuild-python-compile/src/rules/_helpers/checking/dsl_headers.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
-
-[[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-project/src/compiled_views/main/project/plain_typed_value.rs", "crates/sqlbuild-python-output/src/result_output/_helpers/results/checks.rs"]
 reason = "One converts a typed SQL value to plain Python values, the other to JSON-ready values; only the kind dispatch is alike."
 
@@ -4017,10 +3979,6 @@ paths = ["crates/sqlbuild-python-base/src/boundary/_helpers/python_calls.rs", "c
 reason = "Each passes its own keyword set to its own Python callable; only building the keyword dict is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-base/src/compile_context/_helpers/input_reads.rs", "crates/sqlbuild-python-front/src/discovery/main/project/register_project_files.rs", "crates/sqlbuild-python-front/src/discovery/main/snapshots/register_snapshot.rs", "crates/sqlbuild-python-output/src/dbt_events/main/register_dbt_events.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
-
-[[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-front/src/render/main/declarations/span_rows.rs", "crates/sqlbuild-python-compile/src/input_loops/_helpers/model/model_loop.rs", "crates/sqlbuild-python-compile/src/rules/_helpers/lint/lint_pipeline.rs"]
 reason = "Each converts its own input into its own native or Python value; only the conversion shape is alike."
 
@@ -4031,10 +3989,6 @@ reason = "Each converts its own input into its own native or Python value; only 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-project/src/analysis_session/main/shape_rows.rs", "crates/sqlbuild-python-project/src/analysis_session/main/text_pairs.rs", "crates/sqlbuild-python-compile/src/semantic_checks/_helpers/session/metadata.rs"]
 reason = "Each converts its own input into its own native or Python value; only the conversion shape is alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-base/src/compile_context/_helpers/diagnostic_collector.rs", "crates/sqlbuild-python-project/src/planner_strategy/main/register_fixture_context.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/reference_resolver.rs", "crates/sqlbuild-python-output/src/output_capture/_helpers/context.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-project/src/planner_selection/_helpers/model_selectors.rs", "crates/sqlbuild-python-compile/src/project_assembly/_helpers/native_resources.rs", "crates/sqlbuild-python/src/bindings/_helpers/record_behaviours/macros.rs"]
@@ -4053,10 +4007,6 @@ paths = ["crates/sqlbuild-python-front/src/scopes/main/reports/scope_list.rs", "
 reason = "Each answers its own scope report request from the shared lookup reports; only reading the lookup is alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-front/src/contracts/main/register_spec_resolution.rs", "crates/sqlbuild-python-front/src/cursor/main/intervals/register_intervals.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
-
-[[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-front/src/state_rows/main/migrations/newest_column.rs", "crates/sqlbuild-python-front/src/state_rows/main/migrations/newest_move.rs"]
 reason = "Each finds its own newest migration event in the state events; only the event walk is alike."
 
@@ -4067,10 +4017,6 @@ reason = "Each converts its own input into its own native or Python value; only 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-project/src/compiled_views/main/compiled_models/destination.rs", "crates/sqlbuild-python-project/src/compiled_views/main/compiled_models/model_key.rs", "crates/sqlbuild-python-project/src/compiled_views/main/compiled_models/query_sql.rs"]
 reason = "Each getter reads its own attribute of a compiled resource, from the native view when the object is one and by attribute otherwise; only the view-or-attribute shape is alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-front/src/scopes/main/index/register_scope_index.rs", "crates/sqlbuild-python-front/src/scopes/main/index/register_scope_lookup.rs", "crates/sqlbuild-python-front/src/sqltext/main/register_sql_references.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-front/src/state_rows/_helpers/event_rows/events.rs", "crates/sqlbuild-python-compile/src/rules/_helpers/rule/rule_cache.rs"]
@@ -4153,28 +4099,8 @@ paths = ["crates/sqlbuild-python-front/src/render/models.rs", "crates/sqlbuild-p
 reason = "Each positional record converts its own fields; models.rs holds only records, so these are the conversions positional_record! writes, written out once per record."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-base/src/boundary/_helpers/oracles.rs", "crates/sqlbuild-python-base/src/cache/_helpers/native_store.rs", "crates/sqlbuild-python-front/src/authored_values/main/register_python_nodes.rs", "crates/sqlbuild-python-front/src/model_config/main/config/register_template_data.rs", "crates/sqlbuild-python-front/src/scopes/main/checks/register_scope_visibility.rs", "crates/sqlbuild-python-front/src/state_rows/main/event_rows/register_freshness.rs", "crates/sqlbuild-python-planner/src/freshness/main/register_state_io.rs", "crates/sqlbuild-python-planner/src/lifecycle_events/main/register_validation.rs", "crates/sqlbuild-python-project/src/analysis/main/register_normalization.rs", "crates/sqlbuild-python-project/src/analysis_session/main/register_stage_functions.rs", "crates/sqlbuild-python-project/src/graph/main/nodes/register_algorithms.rs", "crates/sqlbuild-python-compile/src/analysis/_helpers/sql_test_comparisons.rs", "crates/sqlbuild-python-compile/src/dag_artifact/_helpers/projection.rs", "crates/sqlbuild-python/src/bindings/_helpers/diff_report/tolerances.rs", "crates/sqlbuild-python-compile/src/rules/_helpers/rule/rule_api.rs", "crates/sqlbuild-python/src/bindings/_helpers/sql_test_command/test_command.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-base/src/boundary/_helpers/expected_errors.rs", "crates/sqlbuild-python-front/src/discovery/main/headers/register_header_values.rs", "crates/sqlbuild-python-front/src/macro_bridge/main/register_module_digests.rs", "crates/sqlbuild-python-planner/src/microbatches/main/register_projection.rs", "crates/sqlbuild-python-planner/src/planner_changes/main/register_detect.rs", "crates/sqlbuild-python-planner/src/planner_changes/main/register_metadata.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/cursor/register_cursor_ranges.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/references/register_locations.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/references/register_orchestration.rs", "crates/sqlbuild-python-planner/src/planner_strategy/main/audits/register_audits.rs", "crates/sqlbuild-python-project/src/semantic_shapes/main/register_shapes.rs", "crates/sqlbuild-python/src/bindings/_helpers/command_runtime/connection.rs", "crates/sqlbuild-python-compile/src/compile_command/_helpers/invocation/report.rs", "crates/sqlbuild-python-compile/src/compile_driver/_helpers/setup/project.rs", "crates/sqlbuild-python-compile/src/compile_driver/_helpers/setup/python_plan_entries.rs", "crates/sqlbuild-python/src/bindings/_helpers/cost_report/degradation.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/pipeline.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/plan_output.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-front/src/discovery/main/project/register_project_config.rs", "crates/sqlbuild-python-front/src/discovery/main/records/register_sql_test_records.rs", "crates/sqlbuild-python-front/src/discovery/main/records/register_yaml_records.rs", "crates/sqlbuild-python-planner/src/planner_strategy/main/strategy/register_strategy.rs", "crates/sqlbuild-python-project/src/graph/main/python_nodes/register_python_selection.rs", "crates/sqlbuild-python/src/bindings/_helpers/command_runtime/warehouses.rs", "crates/sqlbuild-python-compile/src/compile_driver/_helpers/stages/deferral.rs", "crates/sqlbuild-python-compile/src/compile_driver/_helpers/setup/targets.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/execution.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/pipeline_prologue.rs", "crates/sqlbuild-python-output/src/output_capture/_helpers/records.rs", "crates/sqlbuild-python-compile/src/project_assembly/_helpers/syntax_validation.rs", "crates/sqlbuild-python-compile/src/rules/_helpers/rule/rule_dispatch.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-front/src/contracts/main/register_effective_config.rs", "crates/sqlbuild-python-front/src/discovery/main/failures/register_guidance.rs", "crates/sqlbuild-python-front/src/model_config/main/config/register_config_values.rs", "crates/sqlbuild-python-front/src/state_rows/main/migrations/register_migration_io.rs", "crates/sqlbuild-python-planner/src/plan_output/main/register_display.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/references/register_refs.rs", "crates/sqlbuild-python-project/src/fingerprints/main/register_storage_io.rs", "crates/sqlbuild-python-output/src/cost_telemetry/_helpers/snowflake.rs", "crates/sqlbuild-python-compile/src/rules/_helpers/custom/custom_rule_evidence.rs", "crates/sqlbuild-python-compile/src/rules/_helpers/checking/project_tree_queries.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
-
-[[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-front/src/refactor/_helpers/contract_compare.rs", "crates/sqlbuild-python-planner/src/plan_output/main/dict.rs", "crates/sqlbuild-python-project/src/contracts/_helpers/contract_diagnostics.rs", "crates/sqlbuild-python-compile/src/auditing/_helpers/identity.rs", "crates/sqlbuild-python-compile/src/compile_attachment/_helpers/model_inputs.rs", "crates/sqlbuild-python-compile/src/compile_command/_helpers/invocation/report.rs", "crates/sqlbuild-python-compile/src/input_loops/_helpers/resources/loop_classes.rs", "crates/sqlbuild-python-compile/src/rules/_helpers/configuration/builtin_catalogue.rs", "crates/sqlbuild-python-compile/src/sql_test_glue/_helpers/compiled_tests.rs"]
 reason = "Each passes its own keyword set to its own Python callable; only building the keyword dict is alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-front/src/discovery/main/python_files/register_imported_python_nodes.rs", "crates/sqlbuild-python-planner/src/lifecycle_events/main/register_envelopes.rs", "crates/sqlbuild-python-project/src/planner_identity/main/register_graph.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/pipeline_phases.rs"]
-reason = "Each bindings module registers its own functions and classes with the native module."
 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-planner/src/planner_identity/main/or_empty.rs", "crates/sqlbuild-python-project/src/analysis_session/_helpers/stage_functions.rs"]
@@ -4187,10 +4113,6 @@ reason = "Each matches its own native class's attribute names to its own fields;
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-planner/src/planner_phases/_helpers/inputs/getters.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/getters.rs", "crates/sqlbuild-python-compile/src/project_assembly/_helpers/getters.rs", "crates/sqlbuild-python-output/src/result_output/_helpers/results/getters.rs"]
 reason = "Each matches its own native class's attribute names to its own fields; only the cast-and-dispatch shape is alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-planner/src/microbatches/main/register_statements.rs", "crates/sqlbuild-python-planner/src/planner_entries/main/plans/register_command_plans.rs", "crates/sqlbuild-python-planner/src/planner_identity/main/register_metadata.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/cursor/register_cursor_windows.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-planner/src/planner_phases/_helpers/inputs/getters.rs", "crates/sqlbuild-python-compile/src/project_assembly/_helpers/getters.rs"]
@@ -4253,30 +4175,6 @@ paths = ["crates/sqlbuild-python-compile/src/compile_outputs/models.rs", "crates
 reason = "Each positional record converts its own fields; models.rs holds only records, so these are the conversions positional_record! writes, written out once per record."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-base/src/boundary/_helpers/oracles.rs", "crates/sqlbuild-python-base/src/cache/_helpers/native_store.rs", "crates/sqlbuild-python-compile/src/analysis/main/register_sql_test_comparisons.rs", "crates/sqlbuild-python-compile/src/dag_artifact/main/register_projection.rs", "crates/sqlbuild-python-compile/src/rules/main/rule/register_rule_api.rs", "crates/sqlbuild-python-front/src/authored_values/main/register_python_nodes.rs", "crates/sqlbuild-python-front/src/model_config/main/config/register_template_data.rs", "crates/sqlbuild-python-front/src/scopes/main/checks/register_scope_visibility.rs", "crates/sqlbuild-python-front/src/state_rows/main/event_rows/register_freshness.rs", "crates/sqlbuild-python-planner/src/freshness/main/register_state_io.rs", "crates/sqlbuild-python-planner/src/lifecycle_events/main/register_validation.rs", "crates/sqlbuild-python-project/src/analysis/main/register_normalization.rs", "crates/sqlbuild-python-project/src/analysis_session/main/register_stage_functions.rs", "crates/sqlbuild-python-project/src/graph/main/nodes/register_algorithms.rs", "crates/sqlbuild-python/src/bindings/_helpers/diff_report/tolerances.rs", "crates/sqlbuild-python/src/bindings/_helpers/sql_test_command/test_command.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-compile/src/compile_driver/main/stages/register_selection_phases.rs", "crates/sqlbuild-python-compile/src/project_assembly/main/register_syntax_checks.rs", "crates/sqlbuild-python-compile/src/rules/main/configuration/register_catalogue.rs", "crates/sqlbuild-python-compile/src/rules/main/rule/register_rule_cache.rs", "crates/sqlbuild-python-compile/src/rules/main/rule/register_rule_run.rs", "crates/sqlbuild-python-front/src/attachments/main/register_cursor_intrinsics.rs", "crates/sqlbuild-python-front/src/refactor/main/register_contract_edits.rs", "crates/sqlbuild-python-front/src/render/main/declarations/register_authored_sql.rs", "crates/sqlbuild-python-front/src/render/main/declarations/register_declaration_values.rs", "crates/sqlbuild-python-front/src/scopes/main/checks/register_scope_validation.rs", "crates/sqlbuild-python-front/src/sqltext/main/register_ddl_effects.rs", "crates/sqlbuild-python-front/src/sqltext/main/register_model_headers.rs", "crates/sqlbuild-python-front/src/state_rows/main/event_rows/register_events.rs", "crates/sqlbuild-python-front/src/state_rows/main/migrations/register_migration_projections.rs", "crates/sqlbuild-python-project/src/fingerprints/main/register_query_hashes.rs", "crates/sqlbuild-python-project/src/references/main/register_explicit_references.rs", "crates/sqlbuild-python-project/src/references/main/register_relations.rs", "crates/sqlbuild-python-project/src/type_system/main/register_nullability.rs", "crates/sqlbuild-python-base/src/type_system/_helpers/normalization.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-base/src/boundary/_helpers/expected_errors.rs", "crates/sqlbuild-python-compile/src/compile_command/main/invocation/register_report.rs", "crates/sqlbuild-python-compile/src/compile_driver/main/setup/register_project.rs", "crates/sqlbuild-python-compile/src/compile_driver/main/setup/register_python_plan_entries.rs", "crates/sqlbuild-python-front/src/discovery/main/headers/register_header_values.rs", "crates/sqlbuild-python-front/src/macro_bridge/main/register_module_digests.rs", "crates/sqlbuild-python-planner/src/microbatches/main/register_projection.rs", "crates/sqlbuild-python-planner/src/planner_changes/main/register_detect.rs", "crates/sqlbuild-python-planner/src/planner_changes/main/register_metadata.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/cursor/register_cursor_ranges.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/references/register_locations.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/references/register_orchestration.rs", "crates/sqlbuild-python-planner/src/planner_strategy/main/audits/register_audits.rs", "crates/sqlbuild-python-project/src/semantic_shapes/main/register_shapes.rs", "crates/sqlbuild-python/src/bindings/_helpers/command_runtime/connection.rs", "crates/sqlbuild-python/src/bindings/_helpers/cost_report/degradation.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/pipeline.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/plan_output.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-compile/src/compile_driver/main/setup/register_targets.rs", "crates/sqlbuild-python-compile/src/compile_driver/main/stages/register_deferral.rs", "crates/sqlbuild-python-compile/src/project_assembly/main/register_syntax_validation.rs", "crates/sqlbuild-python-compile/src/rules/main/rule/register_rule_dispatch.rs", "crates/sqlbuild-python-front/src/discovery/main/project/register_project_config.rs", "crates/sqlbuild-python-front/src/discovery/main/records/register_sql_test_records.rs", "crates/sqlbuild-python-front/src/discovery/main/records/register_yaml_records.rs", "crates/sqlbuild-python-planner/src/planner_strategy/main/strategy/register_strategy.rs", "crates/sqlbuild-python-project/src/graph/main/python_nodes/register_python_selection.rs", "crates/sqlbuild-python/src/bindings/_helpers/command_runtime/warehouses.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/execution.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/pipeline_prologue.rs", "crates/sqlbuild-python-output/src/output_capture/_helpers/records.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-compile/src/rules/main/checking/register_project_tree_queries.rs", "crates/sqlbuild-python-compile/src/rules/main/custom/register_custom_rule_evidence.rs", "crates/sqlbuild-python-front/src/contracts/main/register_effective_config.rs", "crates/sqlbuild-python-front/src/discovery/main/failures/register_guidance.rs", "crates/sqlbuild-python-front/src/model_config/main/config/register_config_values.rs", "crates/sqlbuild-python-front/src/state_rows/main/migrations/register_migration_io.rs", "crates/sqlbuild-python-planner/src/plan_output/main/register_display.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/references/register_refs.rs", "crates/sqlbuild-python-project/src/fingerprints/main/register_storage_io.rs", "crates/sqlbuild-python-output/src/cost_telemetry/_helpers/snowflake.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-compile/src/rules/main/checking/register_dsl_headers.rs", "crates/sqlbuild-python-front/src/scopes/main/reports/register_scope_reports.rs", "crates/sqlbuild-python-project/src/graph/main/project/register_views.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
-
-[[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-compile/src/analysis/models.rs", "crates/sqlbuild-python-project/src/analysis_session/models.rs", "crates/sqlbuild-python-project/src/compiled_project/models.rs", "crates/sqlbuild-python-project/src/compiled_views/models.rs"]
 reason = "Each positional record converts its own fields; models.rs holds only records, so these are the conversions positional_record! writes, written out once per record."
 
@@ -4299,10 +4197,6 @@ reason = "Each Python entry reads its own keyword arguments and calls its own im
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-compile/src/compile_command/_helpers/invocation/reuse_recording.rs"]
 reason = "Each records its own artifact event for the compile reuse recorder; only the skip-when-not-recording shape is alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-base/src/diagnostics/_helpers/log_records.rs", "crates/sqlbuild-python-compile/src/compile_driver/main/setup/register_pipeline_entries.rs", "crates/sqlbuild-python-compile/src/rules/main/lint/register_lint_text.rs", "crates/sqlbuild-python/src/bindings/_helpers/workspace_commands/commands.rs", "crates/sqlbuild-python-load/src/bindings/main/register_loads.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-pysource/src/rule_evidence/_helpers/evidence.rs", "crates/sqlbuild-python-compile/src/compile_delta/_helpers/verify.rs", "crates/sqlbuild-rules/src/lint_text/_helpers/fixtures.rs"]
@@ -4357,10 +4251,6 @@ paths = ["crates/sqlbuild-python-front/src/execution_history/models.rs"]
 reason = "PostgreSQL and SQLite execution history each read a page through their own connection, locking and cursor keys; filters and record conversion come from conversion.rs."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-front/src/execution_history/main/register_functions.rs", "crates/sqlbuild-python/src/bindings/_helpers/cost_report/functions.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/cli.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
-
-[[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-front/src/execution_history/models.rs"]
 reason = "Projection and rebuild run different statements under the same lock; only the lock-and-open shape is alike."
 
@@ -4381,20 +4271,8 @@ paths = ["crates/sqlbuild-python-front/src/execution_history/models.rs"]
 reason = "Each backend's constructor initialises its own state fields; only the closed flag and call counter are alike."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-compile/src/compile_driver/main/setup/register_targets.rs", "crates/sqlbuild-python-compile/src/compile_driver/main/stages/register_deferral.rs", "crates/sqlbuild-python-compile/src/project_assembly/main/register_syntax_validation.rs", "crates/sqlbuild-python-compile/src/rules/main/rule/register_rule_dispatch.rs", "crates/sqlbuild-python-front/src/discovery/main/project/register_project_config.rs", "crates/sqlbuild-python-front/src/discovery/main/records/register_sql_test_records.rs", "crates/sqlbuild-python-front/src/discovery/main/records/register_yaml_records.rs", "crates/sqlbuild-python-load/src/bindings/main/register_loads.rs", "crates/sqlbuild-python-output/src/output_capture/main/register_records.rs", "crates/sqlbuild-python-planner/src/planner_changes/main/register_metadata.rs", "crates/sqlbuild-python-planner/src/planner_strategy/main/strategy/register_strategy.rs", "crates/sqlbuild-python-project/src/graph/main/python_nodes/register_python_selection.rs", "crates/sqlbuild-python/src/bindings/_helpers/command_runtime/warehouses.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/execution.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/pipeline_prologue.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-compile/src/rules/main/checking/register_project_tree_queries.rs", "crates/sqlbuild-python-compile/src/rules/main/custom/register_custom_rule_evidence.rs", "crates/sqlbuild-python-front/src/contracts/main/register_effective_config.rs", "crates/sqlbuild-python-front/src/discovery/main/failures/register_guidance.rs", "crates/sqlbuild-python-front/src/model_config/main/config/register_config_values.rs", "crates/sqlbuild-python-front/src/state_rows/main/migrations/register_migration_io.rs", "crates/sqlbuild-python-output/src/cost_telemetry/main/register_snowflake.rs", "crates/sqlbuild-python-planner/src/plan_output/main/register_display.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/references/register_refs.rs", "crates/sqlbuild-python-project/src/fingerprints/main/register_storage_io.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
-
-[[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-base/src/event_exporting/models.rs", "crates/sqlbuild-python-front/src/native_host/models.rs", "crates/sqlbuild-python-output/src/output_capture/_helpers/context.rs", "crates/sqlbuild-python-output/src/result_output/models.rs", "crates/sqlbuild-python/src/bindings/_helpers/command_runtime/warehouse_scope.rs"]
 reason = "Each context object takes its own resource out of its own lock and releases it the way that resource needs; only the take-under-lock shape is shared."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-base/src/compile_context/_helpers/diagnostic_collector.rs", "crates/sqlbuild-python-output/src/output_capture/main/register_context.rs", "crates/sqlbuild-python-project/src/planner_strategy/main/register_fixture_context.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/reference_resolver.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
 
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-python-output/src/build_progress/main/batch_complete_callback.rs", "crates/sqlbuild-python-output/src/build_progress/main/check_callback.rs"]
@@ -4449,14 +4327,6 @@ paths = ["crates/sqlbuild-python-output/src/event_exporting/_helpers/getters.rs"
 reason = "The export summary and the per-exporter counts are separate Python classes that each expose the same delivery counters; each getter reads its own class's fields."
 
 [[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-base/src/boundary/_helpers/expected_errors.rs", "crates/sqlbuild-python-compile/src/compile_command/main/invocation/register_report.rs", "crates/sqlbuild-python-compile/src/compile_driver/main/setup/register_project.rs", "crates/sqlbuild-python-compile/src/compile_driver/main/setup/register_python_plan_entries.rs", "crates/sqlbuild-python-front/src/discovery/main/headers/register_header_values.rs", "crates/sqlbuild-python-front/src/macro_bridge/main/register_module_digests.rs", "crates/sqlbuild-python-front/src/resource_costs/main/register_resource_costs_state.rs", "crates/sqlbuild-python-output/src/event_exporting/main/register_policy.rs", "crates/sqlbuild-python-planner/src/microbatches/main/register_projection.rs", "crates/sqlbuild-python-planner/src/planner_changes/main/register_detect.rs", "crates/sqlbuild-python-planner/src/planner_changes/main/register_metadata.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/cursor/register_cursor_ranges.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/references/register_locations.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/references/register_orchestration.rs", "crates/sqlbuild-python-planner/src/planner_strategy/main/audits/register_audits.rs", "crates/sqlbuild-python-project/src/semantic_shapes/main/register_shapes.rs", "crates/sqlbuild-python/src/bindings/_helpers/command_runtime/connection.rs", "crates/sqlbuild-python/src/bindings/_helpers/cost_report/degradation.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/pipeline.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/plan_output.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-base/src/boundary/_helpers/expected_errors.rs", "crates/sqlbuild-python-compile/src/compile_command/main/invocation/register_report.rs", "crates/sqlbuild-python-compile/src/compile_driver/main/setup/register_project.rs", "crates/sqlbuild-python-compile/src/compile_driver/main/setup/register_python_plan_entries.rs", "crates/sqlbuild-python-front/src/discovery/main/headers/register_header_values.rs", "crates/sqlbuild-python-front/src/macro_bridge/main/register_module_digests.rs", "crates/sqlbuild-python-front/src/resource_costs/main/register_resource_costs_state.rs", "crates/sqlbuild-python-output/src/event_exporting/main/register_policy.rs", "crates/sqlbuild-python-planner/src/microbatches/main/register_projection.rs", "crates/sqlbuild-python-planner/src/planner_changes/main/register_detect.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/cursor/register_cursor_ranges.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/references/register_locations.rs", "crates/sqlbuild-python-planner/src/planner_resolution/main/references/register_orchestration.rs", "crates/sqlbuild-python-planner/src/planner_strategy/main/audits/register_audits.rs", "crates/sqlbuild-python-project/src/semantic_shapes/main/register_shapes.rs", "crates/sqlbuild-python/src/bindings/_helpers/cli/interruption.rs", "crates/sqlbuild-python/src/bindings/_helpers/command_runtime/connection.rs", "crates/sqlbuild-python/src/bindings/_helpers/cost_report/degradation.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/pipeline.rs", "crates/sqlbuild-python/src/bindings/_helpers/dbt_interop/plan_output.rs"]
-reason = "Each registers its own module's Python functions; only the add-function calls are alike."
-
-[[dupes.allowlist]]
 paths = ["crates/sqlbuild-analysis/src/sql_tree/_helpers/source_map.rs"]
 reason = "source_start and source_end apply opposite boundary rules: a start inside a rewrite maps to the start of the replaced text, while an exclusive end inside or closing one maps to its end, and an end at a removal maps to where the removed text began. Only the partition-and-shift shape is alike."
 
@@ -4483,10 +4353,6 @@ reason = "Each reads at most one row of its own table by its own key: a publishe
 [[dupes.allowlist]]
 paths = ["crates/sqlbuild-orchestration/src/run_output/_helpers/store/index.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/checks.rs", "crates/sqlbuild-orchestration/src/warehouse_history/_helpers/node_runs.rs"]
 reason = "Each lists its own rows for one run: the output segments holding a line range, check results, node runs. Only the keyed query_records call is alike."
-
-[[dupes.allowlist]]
-paths = ["crates/sqlbuild-python-base/src/compile_context/_helpers/input_reads.rs", "crates/sqlbuild-python-base/src/event_exporting/_helpers/scope.rs", "crates/sqlbuild-python-output/src/output_capture/main/register_context.rs"]
-reason = "Each registers its own module's Python classes and functions; only the add-class and add-function calls are alike."
 
 [[dupes.allowlist]]
 paths = ["src/sqlbuild/executor/python_nodes/_helpers/ingress_execution.py", "src/sqlbuild/executor/python_nodes/classes/read_side_python_execution_tracker.py"]

@@ -223,6 +223,7 @@ def test_given_a_quiet_token_when_a_location_syncs_then_only_a_changed_pause_tab
         True: TokenPausingDuckDbAdapter,
         False: PausingDuckDbAdapter,
     }[test_case.tokens]()
+    connection.execute("CREATE SCHEMA IF NOT EXISTS staging")
     for statement in setup_statements(adapter=adapter, location=(None, "staging")):
         connection.execute(statement)
     for run_id, name, idle_seconds in test_case.holds:

@@ -30,6 +30,7 @@ from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.main.column_name_key import column_name_key
 from sqlbuild.adapter.contract.models import ColumnInfo, ReplacementKey
+from sqlbuild.adapter.contract.types import CursorKind
 from sqlbuild.adapter.relations.main.cached_relation_exists import cached_relation_exists
 from sqlbuild.adapter.relations.main.invalidate_cached_relations import invalidate_cached_relations
 from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
@@ -75,9 +76,11 @@ from sqlbuild.executor.run._helpers.materializations.declared_keys import (
 from sqlbuild.executor.run._helpers.validation.contracts import validate_runtime_contract
 from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     build_runtime_cursor_spec,
+    cursor_text,
     cursor_window_unavailable_error,
     has_authoritative_cursor_override,
     has_runtime_owned_cursor_watermarks,
+    parse_text_cursor,
     resolve_runtime_cursor_bounds,
     substitute_cursor_sentinels,
 )
@@ -608,7 +611,7 @@ def _resolve_incremental_cursor_bounds(
         raise cursor_window_unavailable_error(entry=entry)
     return _DeltaPreparation(
         resolved_sql=substitute_cursor_sentinels(
-            sql=entry.resolved_sql, bounds=runtime_cursor_bounds
+            cursor_format=entry.cursor_format, sql=entry.resolved_sql, bounds=runtime_cursor_bounds
         ),
         runtime_cursor_bounds=runtime_cursor_bounds,
     )
@@ -1271,6 +1274,21 @@ def _window_tokens(bounds: CursorBounds | None) -> tuple[str | None, str | None]
     return sentinel_to_token(sentinel=bounds.start), sentinel_to_token(sentinel=bounds.end)
 
 
+def _check_text_cursors(*, context: ModelMaterializationContext, relation: str) -> None:
+    """Check each row because warehouse collations can treat malformed text as equal."""
+
+    entry: ModelPlanEntry = context.entry
+    if entry.cursor_format is None or entry.cursor_column is None:
+        return
+    column: str = context.adapter.render_identifier(entry.cursor_column)
+    cursor: Any = context.adapter.execute(
+        connection=context.connection,
+        sql=f"SELECT {column} FROM {relation} WHERE {column} IS NOT NULL",
+    )
+    while (row := cursor.fetchone()) is not None:
+        parse_text_cursor(value=row[0], cursor_format=entry.cursor_format)
+
+
 def refuse_rows_outside_window(
     *,
     context: ModelMaterializationContext,
@@ -1281,6 +1299,7 @@ def refuse_rows_outside_window(
 ) -> int | None:
     """Count staged rows and refuse those a window-replaced load or cursor append excludes."""
 
+    _check_text_cursors(context=context, relation=delta_qualified)
     entry: ModelPlanEntry = context.entry
     cursor_column: str | None = entry.cursor_column
     cursor_start, cursor_end = cursor_window
@@ -1303,12 +1322,14 @@ def refuse_rows_outside_window(
         return None
     adapter: Any = context.adapter
     column: str = adapter.render_identifier(cursor_column)
-    operand: str = adapter.render_cursor_operand(expression=column, cursor_type=entry.cursor_type)
+    operand: str = adapter.render_cursor_operand(
+        expression=column, cursor_type=CursorKind.TEXT if entry.cursor_format else entry.cursor_type
+    )
     inside: str = adapter.render_cursor_window(
         column_sql=column,
-        cursor_start=cursor_start,
-        cursor_end=cursor_end,
-        cursor_type=entry.cursor_type,
+        cursor_start=cursor_text(value=cursor_start, cursor_format=entry.cursor_format),
+        cursor_end=cursor_text(value=cursor_end, cursor_format=entry.cursor_format),
+        cursor_type=CursorKind.TEXT if entry.cursor_format else entry.cursor_type,
     )
     row: Any = adapter.execute(
         connection=context.connection,
@@ -1494,6 +1515,7 @@ def _check_first_build_rows_in_window(
         or not (_is_cursor_append(entry=entry) or window_replaced)
         or not _is_bounded(token=cursor_end, sentinel=BoundSentinel.END)
     ):
+        _check_text_cursors(context=context, relation=staged_qualified)
         return
     window: str = f"{cursor_start}..{cursor_end}"
     if window_replaced and _is_bounded(token=cursor_start, sentinel=BoundSentinel.START):
@@ -1505,6 +1527,7 @@ def _check_first_build_rows_in_window(
             window=window,
         )
         return
+    _check_text_cursors(context=context, relation=staged_qualified)
     _refuse_rows_past_window_end(
         context=context,
         staged_qualified=staged_qualified,
@@ -1544,9 +1567,12 @@ def _refuse_rows_past_window_end(
     cursor_column: str = entry.cursor_column or ""
     adapter: Any = context.adapter
     column: str = adapter.render_identifier(cursor_column)
-    operand: str = adapter.render_cursor_operand(expression=column, cursor_type=entry.cursor_type)
+    operand: str = adapter.render_cursor_operand(
+        expression=column, cursor_type=CursorKind.TEXT if entry.cursor_format else entry.cursor_type
+    )
     end_literal: str = adapter.render_cursor_bound_literal(
-        value=cursor_end, cursor_type=entry.cursor_type
+        value=cursor_text(value=cursor_end, cursor_format=entry.cursor_format),
+        cursor_type=CursorKind.TEXT if entry.cursor_format else entry.cursor_type,
     )
     row: Any = adapter.execute(
         connection=context.connection,
@@ -1661,15 +1687,15 @@ def _execute_dml(
                 destination=target_qualified,
                 sql=dml_sql,
                 cursor_column=cursor_column,
-                cursor_start=cursor_start,
-                cursor_end=cursor_end,
+                cursor_start=cursor_text(value=cursor_start, cursor_format=entry.cursor_format),
+                cursor_end=cursor_text(value=cursor_end, cursor_format=entry.cursor_format),
                 columns=dml_columns,
                 statement_recorder=statement_recorder,
                 key=ReplacementKey(
                     columns=_cursor_replacement_key(entry=entry, unique_key=unique_key),
                     groups=bool(entry.replace_key),
                 ),
-                cursor_type=entry.cursor_type,
+                cursor_type=CursorKind.TEXT if entry.cursor_format else entry.cursor_type,
             )
         return adapter.delete_insert(
             connection=connection,

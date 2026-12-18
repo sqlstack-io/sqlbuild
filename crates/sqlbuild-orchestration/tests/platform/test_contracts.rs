@@ -42,3 +42,5 @@ mod test_unreadable_events;
 mod test_watchdog;
 #[path = "test_webhook.rs"]
 mod test_webhook;
+#[path = "test_work_wakes.rs"]
+mod test_work_wakes;

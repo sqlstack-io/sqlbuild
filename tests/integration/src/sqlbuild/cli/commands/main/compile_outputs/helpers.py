@@ -23,6 +23,7 @@ from sqlbuild.cli.compile_reuse._helpers import provider_settings as provider_se
 STAGING_PREFIX: str = ".sqlbuild-staging-"
 NATIVE_REUSE_DIRECTORY_NAME: str = "project-reuse-v3"
 NATIVE_REUSE_SUFFIX: str = ".store"
+_FULL_COMPILE_REASON: str = "full_compile_reason"
 
 
 class _StagingEveryProject(PreparedCompileArtifacts):
@@ -35,6 +36,7 @@ OUTPUT_MODEL_HEADER: str = (
     "MODEL (description 'Orders {name}.', materialized table, contract enforced, "
     "columns (order_id (type INTEGER)));\n"
 )
+
 OUTPUT_PROJECT_FILES: dict[str, str] = {
     "sqlbuild_project.toml": (
         'name = "orders"\nadapter = "duckdb"\n\n[rules]\nselect = ["SQLCLEAN021"]\n'
@@ -293,11 +295,13 @@ def uncached_reference(
 
 
 def comparable(outcome: CompileOutcome) -> tuple[int, dict[str, Any], dict[str, bytes]]:
-    """The outcome with project paths made relative, so two copies compare equal."""
+    """The outcome with project paths made relative and no full compile reason, as copies differ."""
 
     exit_code, payload, files = outcome
     artifacts: dict[str, Any] = cast(dict[str, Any], payload.get("artifacts", {}))
-    return exit_code, {**payload, "artifacts": sorted(artifacts)}, files
+    kept: dict[str, Any] = {**payload, "artifacts": sorted(artifacts)}
+    _ = kept.pop(_FULL_COMPILE_REASON, None)
+    return exit_code, kept, files
 
 
 def staging_directories(target_dir: Path) -> list[str]:

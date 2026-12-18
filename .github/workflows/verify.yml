@@ -1490,6 +1490,8 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      UV_NO_SYNC: "1"
     services:
       sqlserver:
         image: mcr.microsoft.com/mssql/server:2022-latest
@@ -1637,6 +1639,14 @@ jobs:
         env:
           SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=${{ matrix.project }} ${{ matrix.shard }} --reporter=line
+      - name: Keep the server logs and failure context of a failed spec
+        # A job that runs out of time is cancelled, not failed, and its logs matter most.
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-real-server-logs-${{ strategy.job-index }}-${{ github.run_attempt }}
+          path: ui/test-results/
+          retention-days: 14
 
 
   ui_faults:
@@ -1686,6 +1696,14 @@ jobs:
         env:
           SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=faults --reporter=line
+      - name: Keep the server logs and failure context of a failed spec
+        # A job that runs out of time is cancelled, not failed, and its logs matter most.
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-faults-server-logs-${{ github.run_attempt }}
+          path: ui/test-results/
+          retention-days: 14
   podman:
     name: Packaged Compose lifecycle on Podman
     needs: [changes, lockfile, wheels]

@@ -55,8 +55,6 @@ positional_record! {
 type ProjectionFactsRow = (Vec<(String, String)>, Vec<String>, Vec<String>);
 
 /// Each query's columns, as Python's analysis outside the session inferred them.
-#[pyfunction]
-#[pyo3(signature = (catalog, request, adapter_rules=None))]
 pub(crate) fn infer_query_columns(
     py: Python<'_>,
     catalog: Option<PyRef<'_, ProjectCatalog>>,

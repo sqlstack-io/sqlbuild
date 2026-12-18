@@ -11,7 +11,6 @@ use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult};
 use pyo3::pyfunction;
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyString};
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_front::attachments::main::assert_no_unresolved_sql_markers::assert_no_unresolved_sql_markers;
 use sqlbuild_python_project::auditing::main::render_audit_sql::render_audit_sql;
@@ -59,16 +58,16 @@ fn render_query<'py>(
     let py = sql.py();
     let resolved = object(
         py,
-        render_audit_sql(Some(&keywords(
-            py,
-            &[
-                ("unresolved_sql", sql),
-                ("model_locations", request.model_locations.clone()),
-                ("seed_locations", request.seed_locations.clone()),
-                ("source_map", request.source_map.clone()),
-                ("adapter", request.dialect.clone().into_any()),
-            ],
-        )?))?,
+        render_audit_sql(
+            &sql,
+            (
+                &request.model_locations,
+                &request.seed_locations,
+                &request.source_map,
+            ),
+            Some(request.dialect.clone().into_any()),
+            None,
+        )?,
     )?;
     object(
         py,

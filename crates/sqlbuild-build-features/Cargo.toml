@@ -48,11 +48,13 @@ object_store = { workspace = true, features = ["aws-base", "base64", "cloud-base
 p256 = { workspace = true, features = ["default", "alloc", "arithmetic", "digest", "ecdh", "ecdsa", "ecdsa-core", "getrandom", "pem", "pkcs8", "precomputed-tables", "sha2", "sha256", "std"] }
 p384 = { workspace = true, features = ["default", "alloc", "arithmetic", "digest", "ecdh", "ecdsa", "ecdsa-core", "getrandom", "pem", "pkcs8", "precomputed-tables", "sha2", "sha384", "std"] }
 pkcs8 = { workspace = true, features = ["alloc", "encryption", "pem", "pkcs5", "std"] }
+pkcs8-v010 = { workspace = true, features = ["3des", "alloc", "encryption", "pem", "pkcs5", "rand_core", "sha1-insecure", "std"] }
 rand = { workspace = true, features = ["default", "alloc", "std", "std_rng", "sys_rng", "thread_rng"] }
 reqwest-v012 = { workspace = true, features = ["__rustls", "__rustls-ring", "__tls", "json", "rustls-tls", "rustls-tls-native-roots", "rustls-tls-native-roots-no-provider", "rustls-tls-webpki-roots", "rustls-tls-webpki-roots-no-provider"] }
 reqwest = { workspace = true, features = ["__rustls", "__tls", "form", "gzip", "http2", "json", "query", "rustls-no-provider", "stream"] }
 ring = { workspace = true, features = ["default", "alloc", "dev_urandom_fallback", "std"] }
 rustls = { workspace = true, features = ["log", "logging", "ring", "std", "tls12"] }
+sha1-v010 = { workspace = true, features = ["default", "std"] }
 sha2-v011 = { workspace = true, features = ["default", "alloc", "oid"] }
 simd-adler32 = { workspace = true, features = ["std"] }
 tokio = { workspace = true, features = ["default", "bytes", "fs", "io-std", "io-util", "libc", "macros", "mio", "net", "process", "rt", "rt-multi-thread", "signal", "signal-hook-registry", "socket2", "sync", "time", "tokio-macros"] }
@@ -74,12 +76,12 @@ once_cell.workspace = true
 regex-automata.workspace = true
 thiserror.workspace = true
 
-# signal-hook's registry, in the extension only, enables these on the platforms that use them.
+# signal-hook's registry and the stuck-process guard, in the extension only, enable these on the platforms that use them.
 [target.'cfg(unix)'.dependencies]
 errno.workspace = true
 bitflags = { workspace = true, features = ["std"] }
 byteorder = { workspace = true, features = ["default", "std"] }
-nix = { workspace = true, features = ["default", "fs", "mman", "resource"] }
+nix = { workspace = true, features = ["default", "feature", "fs", "mman", "process", "resource", "signal", "user"] }
 
 [target.'cfg(windows)'.dependencies]
 tokio = { workspace = true, features = ["windows-sys"] }
@@ -98,6 +100,7 @@ zeroize = { workspace = true, features = ["default", "alloc", "derive", "zeroize
 syn-v2-macro-features = { workspace = true, features = ["clone-impls", "derive", "extra-traits", "fold", "full", "parsing", "printing", "proc-macro", "visit", "visit-mut"] }
 syn-v3-macro-features.workspace = true
 memchr = { workspace = true, features = ["alloc", "std"] }
+proc-macro2.workspace = true
 
 [lints]
 workspace = true

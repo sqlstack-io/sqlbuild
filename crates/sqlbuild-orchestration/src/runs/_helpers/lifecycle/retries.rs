@@ -755,6 +755,14 @@ pub(crate) async fn member_unfinished(
         vec![Parameter::Id(source.run_id)],
     )
     .await?;
+    Ok((transaction, unfinished_nodes(source, &rows)))
+}
+
+/// The unfinished nodes that belong to this member rather than a failed upstream member.
+pub(crate) fn unfinished_nodes(
+    source: &RunRequest,
+    rows: &[crate::store::types::Row],
+) -> BTreeSet<String> {
     let self_skipped: BTreeSet<&str> = rows
         .iter()
         .filter(|row| {
@@ -762,8 +770,7 @@ pub(crate) async fn member_unfinished(
         })
         .filter_map(|row| row["node_key"].as_str())
         .collect();
-    let selection: BTreeSet<String> = rows
-        .iter()
+    rows.iter()
         .filter(|row| {
             row["status"] == NODE_FAILED
                 || match row["skipped_because_of"].as_str() {
@@ -774,8 +781,7 @@ pub(crate) async fn member_unfinished(
                 }
         })
         .filter_map(|row| row["node_key"].as_str().map(str::to_owned))
-        .collect();
-    Ok((transaction, selection))
+        .collect()
 }
 
 /// Record on its group run that a retried member succeeded, and on which attempt.

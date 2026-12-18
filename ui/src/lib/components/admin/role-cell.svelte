@@ -21,7 +21,7 @@
 
 {#if top}
 	<span class="cell">
-		<span class:stale={top.stale}>{top.role}</span>
+		<span>{top.role}</span>
 		{#if !locationId}<span class="where">{top.scope.locationId === null ? 'everywhere' : `in ${scopeWords(top.scope.locationId, locations)}`}</span>{/if}
 		{#if rest > 0}
 			<Popover.Root bind:open>
@@ -32,11 +32,10 @@
 					</div>
 					<ul class="list">
 						{#each shown as a (a.id)}
-							<li class:stale={a.stale}>
+							<li>
 								<a href={to(roleHref(a.role))}>{a.role}</a>
 								<span class="where">{scopeWords(a.scope.locationId, locations)}</span>
 								<SourceChip assignment={a} />
-								{#if a.stale}<span class="where">gives nothing</span>{/if}
 							</li>
 						{/each}
 					</ul>
@@ -59,10 +58,6 @@
 		color: var(--muted-foreground);
 		font-size: 12px;
 	}
-	.stale {
-		color: var(--sb-text-faint);
-		text-decoration: line-through;
-	}
 	.none {
 		color: var(--sb-text-faint);
 	}
@@ -81,8 +76,5 @@
 	}
 	.list a {
 		color: var(--primary);
-	}
-	li.stale a {
-		text-decoration: line-through;
 	}
 </style>
