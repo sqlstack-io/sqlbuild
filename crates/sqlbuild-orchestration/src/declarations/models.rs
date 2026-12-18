@@ -770,6 +770,7 @@ pub(crate) struct PreviousTriggerState {
 /// A schedule's stored state as read before a republish, with its definition still undecoded.
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct StoredTriggerState {
+    pub(crate) trigger_id: Uuid,
     pub(crate) definition_json: serde_json::Value,
     pub(crate) started_at: DateTime<Utc>,
     pub(crate) last_tick_for: Option<DateTime<Utc>>,
