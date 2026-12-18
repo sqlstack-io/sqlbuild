@@ -35,8 +35,6 @@ pub(crate) const NAME_LOOKUP_MESSAGES: [&str; 5] = [
     "nodename nor servname",
     "no such host is known",
 ];
-/// The SQLSTATEs of a refused login.
-pub(crate) const LOGIN_REJECTED_CODES: [&str; 2] = ["28P01", "28000"];
 /// The SQLSTATE of a database with no free connections.
 pub(crate) const TOO_MANY_CONNECTIONS_CODE: &str = "53300";
 /// The SQLSTATEs of a database shutting down or not yet accepting connections.

@@ -110,8 +110,11 @@ fn given_a_writer_serving_a_route_when_it_holds_the_lock_then_the_server_names_t
             let store = &fixture.store;
             migrate_store(store).await.expect("migrate");
             let timings: Arc<RequestTimings> = Arc::new(RequestTimings::default());
-            *timings.route.lock().unwrap_or_else(PoisonError::into_inner) =
-                Some(test_case.route.to_owned());
+            *timings
+                .store
+                .route
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = Some(test_case.route.to_owned());
             let holder = within_request(timings, begin(store, TransactionMode::Write))
                 .await
                 .expect("the writer takes the lock");
@@ -323,8 +326,11 @@ fn given_writers_queued_behind_a_long_hold_when_summarized_then_health_details_a
             ];
             let serving = |route: &str| {
                 let timings: Arc<RequestTimings> = Arc::new(RequestTimings::default());
-                *timings.route.lock().unwrap_or_else(PoisonError::into_inner) =
-                    Some(route.to_owned());
+                *timings
+                    .store
+                    .route
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner) = Some(route.to_owned());
                 timings
             };
             let holder = within_request(serving(&routes[0]), begin(store, TransactionMode::Write))

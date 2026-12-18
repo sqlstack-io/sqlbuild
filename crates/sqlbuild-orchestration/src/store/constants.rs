@@ -37,6 +37,8 @@ pub(crate) const IDLE_IN_TRANSACTION_CODE: &str = "25P03";
 pub(crate) const QUERY_CANCELED_CODE: &str = "57014";
 /// Cut-off sessions kept for the health probe to report; older ones are dropped once logged.
 pub(crate) const PENDING_CUT_OFFS: usize = 16;
+/// The SQLSTATEs of a refused login.
+pub(crate) const LOGIN_REJECTED_CODES: [&str; 2] = ["28P01", "28000"];
 
 /// How long a SQLite control-store connection waits for another to let go of the database, and for a new file to become a WAL database.
 pub(crate) const SQLITE_BUSY_WAIT: std::time::Duration = std::time::Duration::from_secs(30);

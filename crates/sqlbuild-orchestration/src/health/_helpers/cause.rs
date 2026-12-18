@@ -3,12 +3,11 @@
 use std::error::Error;
 
 use crate::health::constants::{
-    CONNECTION_CLASS, LOGIN_REJECTED_CODES, NAME_LOOKUP_MESSAGES, RESTARTING_CODES,
-    TOO_MANY_CONNECTIONS_CODE,
+    CONNECTION_CLASS, NAME_LOOKUP_MESSAGES, RESTARTING_CODES, TOO_MANY_CONNECTIONS_CODE,
 };
 use crate::health::models::ControlCauseCase;
 use crate::store::constants::{
-    CLOSED_BEFORE_SSL_ANSWER, IDLE_IN_TRANSACTION_CODE, QUERY_CANCELED_CODE,
+    CLOSED_BEFORE_SSL_ANSWER, IDLE_IN_TRANSACTION_CODE, LOGIN_REJECTED_CODES, QUERY_CANCELED_CODE,
 };
 
 /// A database error's case; a pool that waited with room to spare was trying to connect, as sqlx retries a refused connection until the wait ends.

@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
-use crate::health::main::note_request::note_request;
 use crate::store::constants::STATEMENT_TIMEOUT;
 use crate::store::errors::ControlError;
 use crate::store::models::{ControlStore, WriterActivity, WriterHolder, WriterTurn, WriterWait};
+use crate::store_notes::main::note_store_request::note_store_request;
 
 /// How long a writer waits for its turn; the same bound SQLite's busy handler gives it.
 const WRITER_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
@@ -67,9 +67,9 @@ fn postgres_key(pool: &sqlx_postgres::PgPool) -> GateKey {
 /// `gate`'s turn once the writers before it have had theirs, held for the operation the current task serves; after `wait`, the writer that still held it, if any.
 async fn taken(gate: Gate, wait: Duration) -> Result<WriterTurn, Option<Arc<WriterHolder>>> {
     let mut route: Option<String> = None;
-    note_request(|timings| {
+    note_store_request(|request| {
         route.clone_from(
-            &timings
+            &request
                 .route
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner),

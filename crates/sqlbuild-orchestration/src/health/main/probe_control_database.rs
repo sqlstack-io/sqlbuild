@@ -8,12 +8,12 @@ use crate::health::_helpers::diagnose_pool_wait::diagnose_pool_wait;
 use crate::health::constants::{HEALTH_PROBE_ANSWER_LIMIT, HEALTH_PROBE_INTERVAL};
 use crate::health::main::control_cause::control_cause;
 use crate::health::main::log_cause::log_cause;
-use crate::health::main::note_session_cut_off::note_session_cut_off;
 use crate::health::models::{ControlCause, ServerHealth, StoredLocationReport};
 use crate::store::errors::ControlError;
 use crate::store::main::query_records::query_records;
 use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::{ControlStore, TransactionMode};
+use crate::store_notes::main::note_session_cut_off::note_session_cut_off;
 
 /// Probe `store` until `stopped` turns true, recording each result in `health`; a read the database doesn't answer in time counts as the database being unreachable.
 pub async fn probe_control_database(

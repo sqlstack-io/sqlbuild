@@ -5,7 +5,6 @@ use std::time::{Duration, Instant};
 
 use chrono::Utc;
 
-use crate::health::main::note_request::note_request;
 use crate::store::_helpers::long_transaction::long_transaction;
 use crate::store::_helpers::open_sqlite::sqlite_session;
 use crate::store::_helpers::postgres_pool::{login_rejected, refreshed_url};
@@ -14,6 +13,7 @@ use crate::store::_helpers::writer_hold::{holding, postgres_session};
 use crate::store::errors::ControlError;
 use crate::store::main::refresh_clock::refresh_clock;
 use crate::store::models::{Connection, ControlStore, ControlTransaction, TransactionMode};
+use crate::store_notes::main::note_store_request::note_store_request;
 
 pub(crate) async fn begin(
     store: &ControlStore,
@@ -73,8 +73,8 @@ pub(crate) async fn begin(
 /// Count a writer turn that waited `waited` for its turn, connection and lock toward the API request the current task serves.
 fn note_writer_wait(waited: Duration) {
     let micros: u64 = u64::try_from(waited.as_micros()).unwrap_or(u64::MAX);
-    note_request(|timings| {
-        let (turns, total, longest) = &timings.writer;
+    note_store_request(|request| {
+        let (turns, total, longest) = &request.writer;
         turns.fetch_add(1, Ordering::Relaxed);
         total.fetch_add(micros, Ordering::Relaxed);
         longest.fetch_max(micros, Ordering::Relaxed);

@@ -7,9 +7,8 @@ use std::time::{Duration, Instant};
 
 use sqlx_core::connection::Connection as _;
 
-use crate::health::constants::LOGIN_REJECTED_CODES;
 use crate::store::constants::{
-    ANSWER_MARGIN, AVAILABLE_CONNECTIONS_SQL, IDLE_IN_TRANSACTION_TIMEOUT,
+    ANSWER_MARGIN, AVAILABLE_CONNECTIONS_SQL, IDLE_IN_TRANSACTION_TIMEOUT, LOGIN_REJECTED_CODES,
     LONG_TRANSACTION_TIMEOUT, POOL_WAIT_SECONDS, STATEMENT_TIMEOUT, URL_FILE_REREAD_INTERVAL,
 };
 use crate::store::errors::ControlError;

@@ -4,10 +4,10 @@ use std::sync::PoisonError;
 
 use chrono::Utc;
 
-use crate::health::models::{SessionCutOff, SessionCutOffs};
 use crate::store::constants::{IDLE_IN_TRANSACTION_CODE, PENDING_CUT_OFFS};
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
+use crate::store_notes::models::{SessionCutOff, SessionCutOffs};
 
 /// This process's cut-off sessions, for every store it opens, told apart by database.
 pub(crate) static SESSION_CUT_OFFS: SessionCutOffs = SessionCutOffs::new();

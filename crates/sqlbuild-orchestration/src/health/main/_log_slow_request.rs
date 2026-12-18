@@ -10,7 +10,7 @@ use crate::health::models::RequestTimings;
 pub(crate) fn log_slow_request(request: &ServerRequestFacts, timings: &RequestTimings) {
     let dash = |value: Option<String>| value.unwrap_or_else(|| "-".to_owned());
     let whole = |millis: f64| millis as u64;
-    let (turns, waited, longest) = &timings.writer;
+    let (turns, waited, longest) = &timings.store.writer;
     let millis = |micros: &std::sync::atomic::AtomicU64| micros.load(Ordering::Relaxed) / 1000;
     let line: String = format!(
         "slow_request method={} route={} path={} status={} duration_ms={} bytes={} person={} \

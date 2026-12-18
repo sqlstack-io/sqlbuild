@@ -41,6 +41,7 @@ pub mod snapshots;
 pub mod store;
 
 pub mod store_migrations;
+pub(crate) mod store_notes;
 
 pub mod warehouse_history;
 

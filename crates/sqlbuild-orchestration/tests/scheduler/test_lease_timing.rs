@@ -60,8 +60,11 @@ fn given_a_renewal_kept_waiting_when_it_passes_the_warning_point_then_it_logs_wh
                 .expect("acquire")
                 .expect("the only contender leads");
             let timings: Arc<RequestTimings> = Arc::new(RequestTimings::default());
-            *timings.route.lock().unwrap_or_else(PoisonError::into_inner) =
-                Some(HOLDING_ROUTE.to_owned());
+            *timings
+                .store
+                .route
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = Some(HOLDING_ROUTE.to_owned());
             let writer = within_request(timings, begin(store, TransactionMode::Write))
                 .await
                 .expect("a writer takes the lock");

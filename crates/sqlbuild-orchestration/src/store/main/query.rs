@@ -2,8 +2,6 @@
 
 use std::sync::atomic::Ordering;
 
-use crate::health::main::note_request::note_request;
-use crate::health::main::note_session_cut_off::note_session_cut_off;
 use crate::store::_helpers::database::{postgres_query, sqlite_query};
 use crate::store::_helpers::postgres_pool::{answer_deadline, connection_lost, within};
 use crate::store::errors::ControlError;
@@ -11,6 +9,8 @@ use crate::store::models::{
     Connection, ControlStore, ControlTransaction, Parameter, PostgresSession, TransactionMode,
 };
 use crate::store::types::Row;
+use crate::store_notes::main::note_session_cut_off::note_session_cut_off;
+use crate::store_notes::main::note_store_request::note_store_request;
 
 /// Runs `sql` in `transaction`. A PostgreSQL statement unanswered past its limit and margin fails as an unreachable database, and its session leaves no hold to record, since nothing more can be sent on it. A read PostgreSQL stopped at its statement limit is that read's own failure, `ReadTimedOut`: the database answered, so its health stands. Any other cut-off session is kept for the health probe. The statement counts toward the current request's store time whether or not it fails.
 pub(crate) async fn query(
@@ -61,10 +61,10 @@ pub(crate) async fn query(
     };
     #[cfg(test)]
     crate::store::_helpers::statement_count::count_statement(transaction.mode, steps, &rows);
-    note_request(|timings| {
-        timings.store.0.fetch_add(1, Ordering::Relaxed);
+    note_store_request(|request| {
+        request.statements.0.fetch_add(1, Ordering::Relaxed);
         let micros = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
-        timings.store.1.fetch_add(micros, Ordering::Relaxed);
+        request.statements.1.fetch_add(micros, Ordering::Relaxed);
     });
     Ok((transaction, rows?))
 }
