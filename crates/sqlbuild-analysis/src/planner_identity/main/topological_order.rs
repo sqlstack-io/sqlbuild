@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use dagnet_planner::plan::main::dependency_order::dependency_order;
 
-use crate::planner_identity::_helpers::cycle_message::cycle_message;
+use crate::planner_identity::main::cycle_message::cycle_message;
 use crate::planner_identity::models::GraphKey;
 
 /// Every key in dependency order, or the dependency-cycle message naming the keys left over and the injected edges between them.

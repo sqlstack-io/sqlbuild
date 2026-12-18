@@ -1,4 +1,4 @@
-use crate::plan::models::Cycle;
+use crate::plan::models::{CorePlan, Cycle};
 
 /// Each node's upstream nodes.
 pub(crate) type Upstream = &'static [&'static [usize]];
@@ -28,4 +28,10 @@ pub(crate) struct OrderTestCase {
     pub(crate) description: &'static str,
     pub(crate) upstream: &'static [(&'static str, &'static [&'static str])],
     pub(crate) expected_order: Result<Vec<&'static str>, Vec<&'static str>>,
+}
+
+pub(crate) struct CorePlanTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) upstream: &'static [(&'static str, &'static [&'static str])],
+    pub(crate) expected_plan: Result<CorePlan<&'static str>, Vec<&'static str>>,
 }

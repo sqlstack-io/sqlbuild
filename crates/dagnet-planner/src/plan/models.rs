@@ -1,4 +1,4 @@
-//! The graph a host hands the planner by node index, and the cycle its waves can meet.
+//! The graph a host hands the planner by node index, the cycle its waves can meet, and the core plan Stage 1 returns.
 
 /// A host's graph by dense node index; the host keeps each index's name and kind.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,4 +48,13 @@ impl Graph {
 pub struct Cycle {
     /// Selected nodes no wave could take, ascending.
     pub unscheduled: Vec<usize>,
+}
+
+/// What Stage 1 decides about a host's graph: the order its nodes run in and each node's readers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CorePlan<K> {
+    /// Every node in dependency order, smallest ready node first.
+    pub order: Vec<K>,
+    /// Each node's readers, keyed in upstream-row order and then by dependencies never keyed, each list ascending.
+    pub downstream: Vec<(K, Vec<K>)>,
 }
