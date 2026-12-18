@@ -60,23 +60,29 @@ pub(crate) async fn held_group(
     Ok((transaction, groups))
 }
 
-/// Group run `parent_id`'s own row, without its members.
+/// Only scheduler advancement reserves the parent. Other readers still see a locked row.
 pub(crate) async fn load_parent(
     transaction: ControlTransaction,
     parent_id: Uuid,
-) -> Result<(ControlTransaction, JobGroupRun), ControlError> {
+    advancing: bool,
+) -> Result<(ControlTransaction, Option<JobGroupRun>), ControlError> {
+    let locking = if advancing && transaction.is_postgres() {
+        " FOR NO KEY UPDATE SKIP LOCKED"
+    } else {
+        ""
+    };
     let (transaction, rows) = query(
         transaction,
-        &format!("SELECT {RUN_COLUMNS} FROM sqb_runs r WHERE r.run_id=$1 AND r.kind='group'"),
+        &format!(
+            "SELECT {RUN_COLUMNS} FROM sqb_runs r WHERE r.run_id=$1 AND r.kind='group'{locking}"
+        ),
         vec![Parameter::Id(parent_id)],
     )
     .await?;
-    let parent: JobGroupRun = decode_row(
-        rows.into_iter()
-            .next()
-            .ok_or_else(|| ControlError::Invalid("group run is missing".into()))?,
-    )?;
-    Ok((transaction, parent))
+    Ok((
+        transaction,
+        rows.into_iter().next().map(decode_row).transpose()?,
+    ))
 }
 
 /// Member rows split into those whose stored request decodes and those whose doesn't.
@@ -102,7 +108,8 @@ pub(crate) async fn load_group(
     transaction: ControlTransaction,
     parent_id: Uuid,
 ) -> Result<(ControlTransaction, JobGroupContext), ControlError> {
-    let (transaction, parent) = load_parent(transaction, parent_id).await?;
+    let (transaction, parent) = load_parent(transaction, parent_id, false).await?;
+    let parent = parent.ok_or_else(|| ControlError::Invalid("group run is missing".into()))?;
     let (transaction, mut frozen) =
         frozen_definitions(transaction, [parent.request_json.snapshot_id]).await?;
     let definitions = frozen.take(parent.request_json.snapshot_id)?;

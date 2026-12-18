@@ -343,7 +343,7 @@ test('a writer held beyond the scheduler lease does not lose the retry or its wo
 		await server.until('the retry to enter Python', async () => existsSync(`${server.gate}.entered`));
 		const lease = server.lease();
 		expect(lease).not.toBeNull();
-		await server.withWriterLocked(async () => {
+		await server.withControlLock('writer', async () => {
 			const expiry = server.query('SELECT expires_at FROM sqb_scheduler_lease').trim();
 			await server.until('a writer still waiting past the original lease expiry', async () => server.query(`SELECT now() > '${expiry}' AND EXISTS (
 				SELECT FROM pg_locks WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database())
@@ -357,6 +357,42 @@ test('a writer held beyond the scheduler lease does not lose the retry or its wo
 		expect(readFileSync(`${server.gate}.entered`, 'utf8')).toBe('retry\n');
 		checkOrders(server);
 		checkPayments(server);
+		expect(server.lease()).toEqual(lease);
+	} finally {
+		await server.down();
+	}
+});
+
+test('a group locked past lease expiry finishes once under the same scheduler', async () => {
+	test.setTimeout(300_000);
+	const server = new RealServer({ env: { SQLBUILD_WRITER_CUTOFF: '1' } });
+	try {
+		stageExistingRows(server);
+		for (const source of ['orders', 'payments']) {
+			server.edit(`python/nodes/raw_${source}/loader.py`, '    return [', `    import os
+    with open(os.environ['RERUN_FIXTURE_GATE'] + '.loads', 'a') as loads:
+        loads.write('${source}\\n')
+    return [`);
+		}
+		server.edit('python/nodes/raw_payments/loader.py', 'BROKEN = True', 'BROKEN = False');
+		await server.up();
+		const lease = server.lease();
+		expect(lease).not.toBeNull();
+		const group = server.startGroupRun('nightly_job_group');
+		await server.until('the hold job to start', async () => (await server.members(group)).some(m => m.job_key === 'hold_job' && m.status === 'running'));
+		await server.withControlLock({ group }, async () => {
+			server.release();
+			const deadline = server.query("SELECT now() + interval '32 seconds'").trim();
+			await server.until('a full lease period with the parent locked', async () => server.query(`SELECT now() > '${deadline}'`).trim() === 't', 45_000);
+			expect(server.lease()).toEqual(lease);
+		});
+		await finished(server, group, 'success');
+		expect(server.tail(500).split(`group_parent_locked run_id=${group}`).length).toBeGreaterThan(2);
+		expect((await server.members(group)).map(m => m.job_key).sort()).toEqual(['hold_job', 'load_job', 'stage_job']);
+		expect(readFileSync(`${server.gate}.loads`, 'utf8').trim().split('\n').sort()).toEqual(['orders', 'payments']);
+		checkOrders(server);
+		checkPayments(server);
+		checkJoinedPayments(server);
 		expect(server.lease()).toEqual(lease);
 	} finally {
 		await server.down();

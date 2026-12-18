@@ -300,15 +300,17 @@ export class RealServer {
 		return this.psql(sql, this.control);
 	}
 
-	/** Hold the control writer from an independent session, outside any server operation. */
-	async withWriterLocked(check: () => Promise<void>): Promise<void> {
+	/** Hold the control writer or one group row from an independent session. */
+	async withControlLock(target: 'writer' | { group: string }, check: () => Promise<void>): Promise<void> {
 		const session = spawn('psql', [this.control, '-XAt', '-v', 'ON_ERROR_STOP=1'], { stdio: ['pipe', 'pipe', 'inherit'] });
 		const closed = new Promise<number | null>(resolve => session.once('close', resolve));
 		try {
-			session.stdin.write("BEGIN; SET LOCAL lock_timeout = '10s'; SET LOCAL idle_in_transaction_session_timeout = '90s'; SELECT pg_advisory_xact_lock(1936810572, 1); SELECT 'locked';\n");
+			const lock = target === 'writer' ? "SELECT pg_advisory_xact_lock(1936810572, 1); SELECT 'locked'" :
+				`SELECT 'locked' FROM sqb_runs WHERE run_id = '${target.group}' FOR NO KEY UPDATE`;
+			session.stdin.write(`BEGIN; SET LOCAL lock_timeout = '10s'; SET LOCAL idle_in_transaction_session_timeout = '90s'; ${lock};\n`);
 			let output = '';
 			session.stdout.on('data', chunk => { output += chunk; });
-			await this.until('the external session to hold the writer', async () => output.includes('locked'), 15_000);
+			await this.until('the external session to acquire its lock', async () => output.includes('locked'), 15_000);
 			await check();
 		} finally {
 			session.stdin.end('ROLLBACK;\n');
