@@ -2,18 +2,14 @@
 
 use std::time::Instant;
 
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyString, PyStringMethods, PyTuple};
-use pyo3::wrap_pyfunction;
 use sqlbuild_core::json::main::dumps::dumps;
 use sqlbuild_core::json::models::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions};
 use sqlbuild_python_base::boundary::main::error_text_fields::error_text_fields;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::raised_message::raised_message;
 use sqlbuild_python_base::native_host::main::write_console::write_console;
-use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -350,7 +346,6 @@ fn passed<'py>(
 }
 
 /// Run one model's query read-only with its row limit inside the query.
-#[python_entry("run_preview_command", signature = (**options))]
 pub(crate) fn run_preview_command(
     py: Python<'_>,
     options: Option<Bound<'_, PyDict>>,
@@ -439,8 +434,4 @@ pub(crate) fn run_preview_command(
             Ok(0)
         }
     }
-}
-
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_preview_command_entry, module)?)
 }
