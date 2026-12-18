@@ -1,4 +1,4 @@
-//! A job's and a trigger's published source reads with the job and the trigger list, from the current snapshot; the job's needs view.sql.
+//! A job's and a trigger's published source reads with the job and the trigger list, from the current snapshot; a job's or a sensor's needs view.sql.
 
 use serde_json::json;
 use uuid::Uuid;
@@ -48,11 +48,17 @@ fn given_a_published_declarations_document_when_people_read_the_job_and_triggers
             let location = create_location(store, "orders", "test-admin")
                 .await
                 .expect("location");
+            let sensor = json!({"source_file": "orchestration/sensors.py", "line": 4,
+                "code": "@sensor(job=\"orders\")\ndef new_orders(context):\n    return context.query(\"select max(id) from raw.orders\")"});
             let mut input = snapshot(location);
+            input.documents.get_mut("triggers").expect("triggers")["new_orders"] = json!({
+                "description": "Refresh orders on new rows", "function": "new_orders", "code_hash": "v1",
+                "timeout_seconds": 60, "when": {"kind": "platform_event", "kinds": ["tick_overdue"]},
+                "minimum_interval_seconds": 1});
             input.documents.insert(
                 "declarations".into(),
                 json!({"jobs": {"orders": test_case.expected_job},
-                    "triggers": {"daily_orders": test_case.expected_trigger}}),
+                    "triggers": {"daily_orders": test_case.expected_trigger, "new_orders": sensor}}),
             );
             publish_snapshot(store, &input).await.expect("publication");
             let audit = AuditContext {
@@ -65,21 +71,25 @@ fn given_a_published_declarations_document_when_people_read_the_job_and_triggers
                 .await
                 .expect("administrator");
             let caps = ServerPoolCaps::default();
-            let read = || async {
+            let viewer = create_principal(store, &audit, "orders-viewer")
+                .await
+                .expect("viewer");
+            let (audit, caps) = (&audit, &caps);
+            let read = |principal, role| async move {
                 let job = read_person_job(
                     store,
-                    (&audit, administrator),
+                    (audit, principal),
                     (location, "development", "orders"),
-                    (DefaultRole::None, &caps),
+                    (role, caps),
                 )
                 .await
                 .expect("person job")
                 .expect("published job");
                 let triggers = list_person_triggers(
                     store,
-                    (&audit, administrator),
+                    (audit, principal),
                     (location, "development"),
-                    DefaultRole::None,
+                    role,
                 )
                 .await
                 .expect("person triggers");
@@ -93,31 +103,28 @@ fn given_a_published_declarations_document_when_people_read_the_job_and_triggers
                     ),
                 )
             };
-            let viewer = create_principal(store, &audit, "orders-viewer")
-                .await
-                .expect("viewer");
-            let viewed = read_person_job(
-                store,
-                (&audit, viewer),
-                (location, "development", "orders"),
-                (DefaultRole::Viewer, &caps),
-            )
-            .await
-            .expect("viewer job")
-            .expect("published job");
             assert_eq!(
-                json!(viewed.declaration),
-                json!(null),
-                "{}: without view.sql the job's source, which holds its variable values, stays hidden",
+                read(administrator, DefaultRole::None).await,
+                (
+                    test_case.expected_job.clone(),
+                    json!([
+                        ["daily_orders", test_case.expected_trigger],
+                        ["new_orders", sensor]
+                    ])
+                ),
+                "{}: the job, its schedule and the sensor carry their published source",
                 test_case.description
             );
             assert_eq!(
-                read().await,
+                read(viewer, DefaultRole::Viewer).await,
                 (
-                    test_case.expected_job.clone(),
-                    json!([["daily_orders", test_case.expected_trigger]])
+                    json!(null),
+                    json!([
+                        ["daily_orders", test_case.expected_trigger],
+                        ["new_orders", null]
+                    ])
                 ),
-                "{}: the job and its schedule carry their published source",
+                "{}: without view.sql only the schedule's source shows; the job's and the sensor's can hold values and SQL",
                 test_case.description
             );
             input.generation = 2;
@@ -126,8 +133,11 @@ fn given_a_published_declarations_document_when_people_read_the_job_and_triggers
                 .await
                 .expect("publication without sources");
             assert_eq!(
-                read().await,
-                (json!(null), json!([["daily_orders", null]])),
+                read(administrator, DefaultRole::None).await,
+                (
+                    json!(null),
+                    json!([["daily_orders", null], ["new_orders", null]])
+                ),
                 "{}: a snapshot published without sources shows none",
                 test_case.description
             );

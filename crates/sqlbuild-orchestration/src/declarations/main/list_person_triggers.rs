@@ -1,11 +1,11 @@
-//! A person lists triggers only with view on every current node of the target.
+//! A person lists triggers only with view on every current node of the target; a sensor's source, which can hold warehouse SQL, needs view.sql there too.
 
 use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_listing::authorize_listing;
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::main::decisions::authorize_listed_nodes::authorize_listed_nodes;
+use crate::credentials::models::{Action, AuditContext, DefaultRole};
 use crate::declarations::_helpers::documents::decode_declarations;
 use crate::declarations::_helpers::reads::{latest_ticks_in, triggers_in};
 use crate::declarations::_helpers::trigger_state::upcoming_times;
@@ -16,6 +16,7 @@ use crate::sensors::models::SensorFailing;
 use crate::snapshots::constants::DECLARATIONS_DOCUMENT;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
+use crate::snapshots::main::write_sets::holds_on_nodes::holds_on_nodes;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::{ControlStore, TransactionMode};
@@ -26,11 +27,18 @@ pub async fn list_person_triggers(
     (location_id, target): (Uuid, &str),
     default_role: DefaultRole,
 ) -> Result<Vec<PersonTriggerRecord>, ControlError> {
-    let (transaction, _) = authorize_listing(
+    let (transaction, _, current) = authorize_listed_nodes(
         begin(store, TransactionMode::Read).await?,
         (context, credentials),
         (location_id, target),
         default_role,
+    )
+    .await?;
+    let (transaction, sql) = holds_on_nodes(
+        transaction,
+        credentials,
+        (Action::ViewSql, location_id, target),
+        current,
     )
     .await?;
     let (transaction, triggers) = triggers_in(transaction, (location_id, target)).await?;
@@ -72,7 +80,10 @@ pub async fn list_person_triggers(
                 latest_sensor_tick: newest.remove(&trigger.trigger_id),
                 sensor_failing: failing.remove(&trigger.trigger_id),
                 upcoming: upcoming_times(&trigger.definition_json, trigger.next_due_at)?,
-                declaration: declarations.remove(&trigger.name),
+                declaration: match sql || trigger.job_key.is_some() {
+                    true => declarations.remove(&trigger.name),
+                    false => None,
+                },
                 trigger,
             })
         })
