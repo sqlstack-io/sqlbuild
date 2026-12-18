@@ -104,6 +104,49 @@ test('a group run opens at the split this browser saved', async ({ page }) => {
 	await expect(page.getByRole('separator', { name: 'Resize the timeline and the tabs below' })).toHaveAttribute('aria-valuenow', '55', { timeout: 20_000 });
 });
 
+/** Scrolled to the top, the middle and the end, the timeline's now line covers every row in view. */
+async function nowLineCoversRows(page: Page) {
+	const rows = page.getByTestId('run-tree').locator('.rows');
+	for (const at of [0, 0.5, 1]) {
+		const covered = await rows.evaluate(async (el, at) => {
+			el.scrollTop = at * (el.scrollHeight - el.clientHeight);
+			// The rows in view are drawn on the next frame.
+			await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+			const view = el.getBoundingClientRect();
+			const now = el.querySelector('.now')!.getBoundingClientRect();
+			const lines = [...el.querySelectorAll('[role="treeitem"]')].map((l) => l.getBoundingClientRect()).filter((r) => r.bottom > view.top && r.top < view.bottom);
+			const top = Math.max(view.top, lines[0].top);
+			const bottom = Math.min(view.top + el.clientTop + el.clientHeight, lines.at(-1)!.bottom);
+			return { at, top: now.top <= top + 1, bottom: now.bottom >= bottom - 1 };
+		}, at);
+		expect(covered).toEqual({ at, top: true, bottom: true });
+	}
+}
+
+test("the timeline's now line runs the length of every row, below the fold too, as the view is resized and rows open", async ({ page }) => {
+	const jobs = Array.from({ length: 22 }, (_, i) => `job_${String(i + 1).padStart(2, '0')}`);
+	const { fake, run } = server(jobs, 3);
+	run.members[0].nodes['model:job_01_0'] = 'running';
+	await fake.install(page);
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await page.goto(`/runs/${run.id}`);
+	const tree = page.getByTestId('run-tree');
+	await expect(tree.getByRole('treeitem', { name: /job_01/ }).first()).toBeVisible({ timeout: 20_000 });
+	// More rows than fit: the line has to reach rows that start out of view.
+	expect(await tree.locator('.rows').evaluate((el) => el.scrollHeight > 2 * el.clientHeight)).toBe(true);
+	await nowLineCoversRows(page);
+
+	await page.setViewportSize({ width: 1280, height: 1000 });
+	await nowLineCoversRows(page);
+
+	// A job opened adds its nodes' rows.
+	await tree.locator('.rows').evaluate((el) => (el.scrollTop = 0));
+	const opened = tree.getByRole('treeitem', { name: /job_01/ }).first();
+	await opened.click({ position: { x: 4, y: 10 } });
+	await expect(opened).toHaveAttribute('aria-expanded', 'true');
+	await nowLineCoversRows(page);
+});
+
 test("a job's name opens the job and its detail above the log and narrows the log to it; again closes the detail, and its row opens and closes the job", async ({ page }) => {
 	const { fake, run } = server(['load_orders', 'stage_orders', 'orders_mart']);
 	run.members[1].nodes['model:payments'] = 'failed';
