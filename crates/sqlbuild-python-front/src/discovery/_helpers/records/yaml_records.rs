@@ -1,13 +1,13 @@
 //! Source and schema YAML files discovered natively and built as Python discovery records.
 
 use crate::discovery::main::snapshots::escaped::escaped;
+use dagnet_discovery::models::ConfigValue;
 use dagnet_discovery::tree::models::ProjectTree;
 use dagnet_discovery::tree::models::{ProjectRoot, StageFailure};
 use pyo3::exceptions::PyUnicodeEncodeError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyList, PyStringMethods};
 use pyo3::{IntoPyObjectExt, pyfunction};
-use sqlbuild_config::models::ConfigValue;
 use sqlbuild_discovery::models::{DiscoveryFailure, FailureKind};
 use sqlbuild_discovery::yaml_files::main::load_yaml_files::load_yaml_files as load_yaml;
 use sqlbuild_discovery::yaml_files::main::load_yaml_text::load_yaml_text;

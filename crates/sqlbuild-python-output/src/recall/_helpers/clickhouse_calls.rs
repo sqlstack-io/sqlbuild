@@ -1,9 +1,9 @@
 //! Calls into the ClickHouse adapter's Recall store operations, through the native host.
 
 use crate::recall::models::QueryStatistics;
+use dagnet_discovery::models::ConfigValue;
 use pyo3::prelude::{Bound, FromPyObject, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyBool, PyBytes, PyDict, PyDictMethods, PyInt, PyList, PyString};
-use sqlbuild_config::models::ConfigValue;
 use sqlbuild_host::entries::models::AdapterHost;
 use sqlbuild_recall::clickhouse::main::error_kind::error_kind;
 use sqlbuild_recall::records::models::RecallValue;

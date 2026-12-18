@@ -1,4 +1,4 @@
-use crate::models::ConfigValue;
+use dagnet_discovery::models::ConfigValue;
 
 /// A configuration table holding `entries` in order.
 pub(crate) fn table(entries: &[(&str, ConfigValue)]) -> ConfigValue {

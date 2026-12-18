@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use sqlbuild_config::models::ConfigValue;
+use dagnet_discovery::models::ConfigValue;
 
 use crate::settings::main::resolve_recall_settings::resolve_recall_settings;
 use crate::settings::models::{

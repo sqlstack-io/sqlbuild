@@ -1,5 +1,5 @@
-use crate::models::ConfigValue;
 use crate::recall::models::RecallSection;
+use dagnet_discovery::models::ConfigValue;
 
 pub(crate) struct ValidSectionTestCase {
     pub(crate) description: &'static str,
