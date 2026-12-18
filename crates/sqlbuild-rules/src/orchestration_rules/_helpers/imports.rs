@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use sqlbuild_core::text::main::decode_text::decode_text;
+use dagnet_core::text::main::decode_text::decode_text;
 use sqlbuild_discovery::tree::models::ProjectTree;
 use sqlbuild_pysource::orchestration_modules::main::module_binding_condition::module_binding_condition;
 use sqlbuild_pysource::orchestration_modules::models::{

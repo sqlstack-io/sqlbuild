@@ -2,9 +2,9 @@
 
 use crate::contract_command::_helpers::json_document::{resource, text};
 use crate::contract_command::models::ContractReport;
-use crate::json::errors::JsonEmitError;
-use crate::json::main::dumps::dumps;
-use crate::json::models::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::errors::JsonEmitError;
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions};
 
 /// `json.dumps(payload, indent=2, sort_keys=True)` of the report, and a newline.
 pub fn render_contract_json(report: &ContractReport) -> Result<String, JsonEmitError> {

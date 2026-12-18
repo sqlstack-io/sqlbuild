@@ -1,5 +1,8 @@
 //! Native constants that stay-Python callers read from `sqlbuild._native`, each defined once in Rust.
 
+use dagnet_history::execution_history::constants::{
+    DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, SCHEMA_VERSION,
+};
 use fensu_policy::lifecycle::constants::CUSTOM_HOST_PROTOCOL_VERSION;
 use sqlbuild_analysis::contracts::constants::CONTRACT_ENFORCED;
 use sqlbuild_analysis::fingerprint_storage::constants::{
@@ -42,9 +45,6 @@ use sqlbuild_core::fingerprint_identity::constants::{
 use sqlbuild_host::entries::constants::CUSTOM_HOST_LAUNCH_MODULE;
 use sqlbuild_rules::constants::MIN_CUSTOM_RULE_TEST_CASES_KEY;
 use sqlbuild_rules::custom_host_pool::constants::CUSTOM_RULE_PROJECT_SUBJECT;
-use sqlbuild_state::execution_history::constants::{
-    DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, SCHEMA_VERSION,
-};
 use sqlbuild_state::microbatches::constants::PENDING_GENERATION_PREFIX;
 
 use sqlbuild_python_compile::compile_command::constants::REUSE_DISABLE_ENV_VAR;

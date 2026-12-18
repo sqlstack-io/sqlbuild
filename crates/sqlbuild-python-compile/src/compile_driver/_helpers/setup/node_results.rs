@@ -3,13 +3,13 @@
 use crate::compile_driver::_helpers::setup::expanded_loader_namespace::expanded_loader_namespace;
 use crate::compile_driver::_helpers::setup::model_free_locations::kept_schema;
 use crate::compile_driver::_helpers::setup::targets::planner_error;
+use dagnet_core::text::main::python_strip::python_strip;
 use pyo3::exceptions::PyException;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_analysis::assembly::target_checks::constants::PRESERVED_NODE_RESULTS_CODE;
 use sqlbuild_analysis::assembly::target_checks::errors::TargetError;
 use sqlbuild_analysis::assembly::target_checks::main::target_error_message::target_error_message;
-use sqlbuild_core::text::main::python_strip::python_strip;
 use sqlbuild_python_base::boundary::main::optional_text::optional_text;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 

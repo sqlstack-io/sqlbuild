@@ -4,12 +4,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, TimeDelta, Utc};
 use chrono_tz::Tz;
+use dagnet_cursor::algebra::main::parse_duration::parse_duration;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods};
 use serde_json::{Value, json};
 use sqlbuild_analysis::graph::models::ProjectGraph;
-use sqlbuild_cursor::algebra::main::parse_duration::parse_duration;
 use sqlbuild_orchestration::declarations::models::Schedule;
 use sqlbuild_orchestration::scheduler::constants::MAX_TICKS_PER_BATCH;
 

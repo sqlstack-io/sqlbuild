@@ -2,8 +2,8 @@
 
 use std::collections::HashSet;
 
+use dagnet_core::json::models::JsonValue;
 use sqlbuild_core::cli_text::models::CliStyle;
-use sqlbuild_core::json::models::JsonValue;
 
 use crate::scope_report::models::{DeclarationReport, MovePreview};
 use crate::scope_text::_helpers::layout::{

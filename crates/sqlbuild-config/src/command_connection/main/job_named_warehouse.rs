@@ -1,6 +1,6 @@
 //! The warehouse a job's `warehouse` setting names on the selected target.
 
-use sqlbuild_core::text::main::python_strip::python_strip;
+use dagnet_core::text::main::python_strip::python_strip;
 
 use crate::command_connection::_helpers::named_warehouse::named_warehouse;
 use crate::command_connection::constants::WAREHOUSE_ERROR_CODE;

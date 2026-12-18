@@ -1,6 +1,6 @@
 //! `declares_table_returns`: whether a function header returns a table.
 
-use sqlbuild_core::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_isspace::python_isspace;
 
 use crate::dsl_headers::_helpers::quoted::quoted_value_end;
 use crate::dsl_headers::_helpers::text::is_word;

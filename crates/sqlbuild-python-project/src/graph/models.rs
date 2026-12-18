@@ -12,6 +12,7 @@ use crate::graph::_helpers::python_nodes::python_selection::{project_load_deps, 
 use crate::graph::constants::LOADER_KIND;
 use crate::graph::main::project::project_graph::project_graph;
 use crate::graph::main::python_nodes::python_node_graph::python_node_graph;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 use pyo3::prelude::Bound;
 use pyo3::prelude::Py;
 use pyo3::prelude::PyAny;
@@ -51,7 +52,6 @@ use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::discovery::main::records::stored_node_sets::stored_node_sets;
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::BTreeMap;

@@ -8,7 +8,9 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-sqlbuild-selector-syntax.workspace = true
+dagnet-history.workspace = true
+dagnet-core.workspace = true
+dagnet-selector-syntax.workspace = true
 chrono.workspace = true
 mimalloc.workspace = true
 pyo3.workspace = true

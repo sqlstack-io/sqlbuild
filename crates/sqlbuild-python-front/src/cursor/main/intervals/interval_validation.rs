@@ -1,10 +1,10 @@
 //! Raise `CursorAlgebraError` unless the ends form a valid aligned interval.
 
 use crate::cursor::models::CursorSession;
+use dagnet_cursor::algebra::main::validate_interval::validate_interval;
+use dagnet_cursor::algebra::models::Interval;
 use pyo3::prelude::{Bound, PyAny, PyResult};
 use pyo3::pyfunction;
-use sqlbuild_cursor::algebra::main::validate_interval::validate_interval;
-use sqlbuild_cursor::algebra::models::Interval;
 
 /// Raise `CursorAlgebraError` unless the ends form a valid aligned interval.
 #[pyfunction(name = "validate_cursor_interval")]

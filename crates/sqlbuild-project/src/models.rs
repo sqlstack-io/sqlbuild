@@ -10,7 +10,7 @@ use sqlbuild_analysis::binding_locations::models::LocatedDiagnostic;
 use sqlbuild_analysis::compiled_project::models::CompiledProjectFacts;
 use sqlbuild_analysis::sql_macros::models::{SqlMacroCheck, TypedCall};
 
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 use crate::types::{InferredRow, NamedTypeRow, ObjectKeyRow, ProjectHost, SourceNamespace};
 

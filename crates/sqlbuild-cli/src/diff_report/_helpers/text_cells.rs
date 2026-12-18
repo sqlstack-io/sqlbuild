@@ -1,7 +1,7 @@
 //! Terminal cell widths and Rich's word wrapping of one line of text.
 
-use sqlbuild_core::text::main::cell_len::cell_len;
-use sqlbuild_core::text::main::char_cells::char_cells;
+use dagnet_core::text::main::cell_len::cell_len;
+use dagnet_core::text::main::char_cells::char_cells;
 
 /// The longest prefix of `text` that fits `width` cells, padded with spaces to exactly `width`.
 pub(crate) fn set_cell_size(text: &str, width: usize) -> String {

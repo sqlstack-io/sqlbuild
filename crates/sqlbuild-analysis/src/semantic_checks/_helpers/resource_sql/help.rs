@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
+use dagnet_core::text::main::is_word_char::is_word_char;
 use regex::Regex;
-use sqlbuild_core::text::main::is_word_char::is_word_char;
 
 use crate::semantic_checks::_helpers::explanation::columns::closest_column;
 use crate::semantic_checks::_helpers::explanation::messages::{missing_column, pattern};

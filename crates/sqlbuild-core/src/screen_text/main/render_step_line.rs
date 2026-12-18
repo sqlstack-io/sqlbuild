@@ -6,7 +6,7 @@ use crate::screen_text::_helpers::rows::{
 };
 use crate::screen_text::constants::{STEP_GAP, STEP_LABEL_WIDTH, STEP_TIME_WIDTH};
 use crate::screen_text::models::{ScreenFacts, Segment, StepLine};
-use crate::text::main::cell_len::cell_len;
+use dagnet_core::text::main::cell_len::cell_len;
 
 /// `✓ Compiled project        2.4s   0 errors`: one row cut to the terminal while it is live, or every row of its wrapped detail once it is printed for good.
 #[must_use]

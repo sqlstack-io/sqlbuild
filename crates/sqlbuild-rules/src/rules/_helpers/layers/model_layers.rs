@@ -10,8 +10,8 @@ use crate::constants::{
 use crate::models::{EvaluateRequest, Fault, Model, RuleMetadata, RulesConfig};
 use crate::rules::_helpers::dispatch::evaluation::{parse_name, path_fault};
 use crate::rules::models::{FaultCollector, ProjectEvaluationRequest};
+use dagnet_core::text::main::glob_match::glob_match;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
-use sqlbuild_core::text::main::glob_match::glob_match;
 
 const NO_CANONICAL_LAYER_FOLDER: &str = "no canonical layer folder";
 /// Where an intermediate model that replaces a published one lives.

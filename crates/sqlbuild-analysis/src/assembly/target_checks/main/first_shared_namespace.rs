@@ -1,6 +1,6 @@
 //! The namespace a loader collision reports: the first shared one by its Python `repr`.
 
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 
 /// Python's `repr` of an optional string.
 fn optional_repr(value: Option<&String>) -> String {

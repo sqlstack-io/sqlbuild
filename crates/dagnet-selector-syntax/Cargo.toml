@@ -1,0 +1,13 @@
+[package]
+name = "dagnet-selector-syntax"
+version.workspace = true
+description = "The node selector syntax, with no dependencies, so the web UI can run the same parser as WebAssembly."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

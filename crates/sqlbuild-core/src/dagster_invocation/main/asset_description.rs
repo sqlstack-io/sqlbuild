@@ -1,7 +1,7 @@
 //! The default Dagster description: the node's text followed by its SQL or source file.
 
 use crate::dagster_invocation::_helpers::markdown::markdown_code_span;
-use crate::text::main::python_strip::python_strip;
+use dagnet_core::text::main::python_strip::python_strip;
 
 /// `description` followed by its stripped SQL block, or else by its source file code span.
 #[must_use]

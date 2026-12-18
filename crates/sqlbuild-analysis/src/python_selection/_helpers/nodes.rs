@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::convert::Infallible;
 
+use dagnet_core::text::main::glob_match::glob_match;
 use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
-use sqlbuild_core::text::main::glob_match::glob_match;
 
 use crate::assembly::project::types::ObjectKey;
 use crate::graph::models::{EdgeDirection, ProjectGraph};
@@ -19,11 +19,11 @@ use crate::python_selection::models::{
     NodeIndex, PythonSelectionGraph, PythonSelectionNode, RunSelection, SelectionContext,
     SqlSelectionGraph,
 };
+use dagnet_selector_syntax::selector::constants::JOB_GROUP_KIND;
+use dagnet_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 use sqlbuild_core::constants::PYTHON_NODE_ROOT as PYTHON_NODE_PATH_ROOT;
-use sqlbuild_selector_syntax::selector::constants::JOB_GROUP_KIND;
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
-use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
-use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 
 pub(crate) type Names = BTreeSet<String>;
 type Resolved = Result<Names, SelectorError>;

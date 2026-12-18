@@ -1,6 +1,6 @@
 //! Python values on their way to `json.dumps`, keeping what Python's type checks see.
 
-use sqlbuild_core::json::models::JsonInteger;
+use dagnet_core::json::models::JsonInteger;
 
 /// A Python value as `json.dumps` would encode it.
 #[derive(Clone, Debug, PartialEq)]

@@ -7,7 +7,7 @@ use crate::build_progress::constants::{
 };
 use crate::build_progress::models::SkipText;
 use crate::number_text::main::format_thousands::format_thousands;
-use crate::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_isspace::python_isspace;
 
 /// `f"{text:<width}"`: left-aligned, padded by character count.
 pub(crate) fn pad(text: &str, width: usize) -> String {

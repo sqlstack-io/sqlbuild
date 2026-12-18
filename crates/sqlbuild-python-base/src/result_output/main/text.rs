@@ -1,7 +1,7 @@
 //! A JSON string.
 
 use crate::result_output::_helpers::integration_values;
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 /// A JSON string.
 #[inline]

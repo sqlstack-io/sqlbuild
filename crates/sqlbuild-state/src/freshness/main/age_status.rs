@@ -1,6 +1,6 @@
 //! `age_status`: an observed timestamp's age against its warn and error thresholds.
 
-use sqlbuild_cursor::algebra::models::LocalDateTime;
+use dagnet_cursor::algebra::models::LocalDateTime;
 
 use crate::freshness::_helpers::durations::single_unit_seconds;
 use crate::freshness::_helpers::moments::elapsed_micros;

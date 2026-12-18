@@ -1,6 +1,6 @@
 //! Plain facts of one diff result and the options that render it.
 
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 use crate::diff_report::types::{DiffNamedValue, DiffTypeChange};
 

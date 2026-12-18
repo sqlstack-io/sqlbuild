@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 use serde_json::Value as Json;
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
 
 use sqlbuild_core::dbt_cli::models::DbtParsedFlags;
 

@@ -1,6 +1,6 @@
 //! Python string and integer semantics the type normalization relies on.
 
-use sqlbuild_core::text::main::decimal_digit_value::decimal_digit_value;
+use dagnet_core::text::main::decimal_digit_value::decimal_digit_value;
 
 use crate::type_system::models::PythonInteger;
 

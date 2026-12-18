@@ -3,7 +3,7 @@
 use crate::cli_text::models::CliStyle;
 use crate::run_output::constants::{FIELD_INDENT, FIELD_LABEL_WIDTH, MIN_WRAP_WIDTH};
 use crate::run_output::models::{FailureField, FailureRow, RowTone};
-use crate::text::main::text_wrap::text_wrap;
+use dagnet_core::text::main::text_wrap::text_wrap;
 
 const ERROR_LABEL: &str = "error";
 const HELP_LABEL: &str = "help";

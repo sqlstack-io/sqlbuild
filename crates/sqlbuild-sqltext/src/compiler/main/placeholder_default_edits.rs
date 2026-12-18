@@ -1,6 +1,6 @@
 //! Where Python's `substitute_placeholder_defaults` substitutes.
 
-use sqlbuild_core::text::main::is_word_char::is_word_char;
+use dagnet_core::text::main::is_word_char::is_word_char;
 
 use crate::constants::PLACEHOLDER_PREFIX;
 

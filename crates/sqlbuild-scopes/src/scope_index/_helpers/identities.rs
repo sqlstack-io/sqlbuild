@@ -1,7 +1,7 @@
 //! Qualified identity text (`format_identity`) and the `repr` text Python orders lookup keys by.
 
 use crate::scope_index::models::{DeclarationIdentity, QualifiedIdentity, ResourceIdentity};
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 
 /// Python's `format_identity` for a resource.
 pub(crate) fn resource_text(identity: &ResourceIdentity) -> String {
