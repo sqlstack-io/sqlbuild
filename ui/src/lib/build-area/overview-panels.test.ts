@@ -14,9 +14,7 @@ const deploy = (id: string, hoursAgo: number, changed: boolean): SnapshotChange 
 	gitDirty: false,
 	gitAuthor: null,
 	publishedAt: at(hoursAgo),
-	publishedBy: null,
 	nodes: changed ? [{ key: `model:orders_${id}`, kind: null, op: 'changed', formerKey: null, compiledOnly: false, detail: '', columns: [] }] : [],
-	orchestration: [],
 	roles: [],
 	environment: null,
 	followingRuns: []

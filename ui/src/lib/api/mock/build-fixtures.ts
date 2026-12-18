@@ -13,13 +13,11 @@ import type {
 	EnvironmentChange,
 	EvaluationMode,
 	NodeChange,
-	OrchestrationChange,
-	Principal,
 	RoleChange,
 	RunScopePhase,
 	SourceFreshness
 } from '../types';
-import { ALEX, CI_ACCOUNT, DEMO_USER, JORDAN, RILEY, SAM } from './principals';
+import { ALEX, JORDAN, RILEY, SAM } from './principals';
 
 const MIN = 60_000;
 const DAY = 1440;
@@ -462,9 +460,7 @@ export type DeploySpec = {
 	gitDirty: boolean;
 	gitAuthor: string;
 	minutesAgo: number;
-	publishedBy: Principal;
 	nodes: NodeChange[];
-	orchestration: Omit<OrchestrationChange, 'triggerId'>[];
 	roles: RoleChange[];
 	environment: EnvironmentChange | null;
 };
@@ -487,12 +483,10 @@ export const DEPLOYS: DeploySpec[] = [
 		gitDirty: false,
 		gitAuthor: ALEX.displayName,
 		minutesAgo: 6,
-		publishedBy: CI_ACCOUNT,
 		nodes: [
 			node('fact_orders', 'changed', 'SQL changed: refunded payments now net out of order revenue', { columns: [{ name: 'net_revenue', op: 'changed', detail: 'expression changed' }] }),
 			node('customer_status', 'changed', 'SQL changed: lapsed customers now need 120 days without an order', { columns: [{ name: 'status', op: 'changed', detail: 'expression changed' }] })
 		],
-		orchestration: [],
 		roles: [],
 		environment: null
 	},
@@ -502,16 +496,14 @@ export const DEPLOYS: DeploySpec[] = [
 		gitDirty: false,
 		gitAuthor: ALEX.displayName,
 		minutesAgo: 190,
-		publishedBy: CI_ACCOUNT,
 		nodes: [
 			node('dim_customers', 'changed', 'Column added', { columns: [{ name: 'lifetime_value', op: 'added', detail: 'decimal(18,2)' }] }),
 			node('revenue_report', 'changed', 'SQL changed', { columns: [{ name: 'avg_order_value', op: 'added', detail: 'decimal(18,2)' }] }),
 			node('activity_report', 'changed', 'Compiled SQL changed: macro pct now rounds to one decimal place', { compiledOnly: true })
 		],
-		orchestration: [{ kind: 'trigger', key: 'revenue_refresh', op: 'changed', detail: 'Cron moved from 06:00 to 05:30' }],
 		roles: [
-			{ role: 'finance_operator', op: 'changed', detail: 'Adds run.rewrite_history and widens view.evidence to tag:finance; drops run.adhoc', coverage: { before: 3, after: 3 } },
-			{ role: 'reporting_operator', op: 'changed', detail: 'Adds trigger.toggle on group:reporting', coverage: { before: 2, after: 2 } }
+			{ role: 'finance_operator', op: 'changed', detail: 'Adds run.rewrite_history and widens view.evidence to tag:finance; drops run.adhoc' },
+			{ role: 'reporting_operator', op: 'changed', detail: 'Adds trigger.toggle on group:reporting' }
 		],
 		environment: null
 	},
@@ -521,12 +513,10 @@ export const DEPLOYS: DeploySpec[] = [
 		gitDirty: false,
 		gitAuthor: SAM.displayName,
 		minutesAgo: 2 * DAY + 20,
-		publishedBy: CI_ACCOUNT,
 		nodes: [
 			node('hourly_activity_ctx', 'renamed', 'Renamed from activity_hourly', { formerKey: 'activity_hourly' }),
 			node('fact_orders', 'changed', 'SQL changed: is_first_order now uses the customer’s first order', { columns: [{ name: 'is_first_order', op: 'changed', detail: 'expression changed' }] })
 		],
-		orchestration: [{ kind: 'sensor', key: 'on_fact_orders_rebuilt', op: 'added', detail: 'Node sensor: requests activity_microbatch when fact_orders is rebuilt' }],
 		roles: [],
 		environment: { before: 'env-3f1c9a', after: 'env-8b2d47', detail: 'Dependencies changed: uv.lock updated 2 packages' }
 	},
@@ -536,16 +526,11 @@ export const DEPLOYS: DeploySpec[] = [
 		gitDirty: false,
 		gitAuthor: JORDAN.displayName,
 		minutesAgo: 5 * DAY + 130,
-		publishedBy: DEMO_USER,
 		nodes: [
 			node('daily_activity_rollup', 'added', 'New incremental microbatch model'),
 			node('customer_status', 'changed', 'Config changed: materialization table → incremental · merge')
 		],
-		orchestration: [
-			{ kind: 'job', key: 'activity_microbatch', op: 'changed', detail: 'Settings: --max-microbatches 4 → 8' },
-			{ kind: 'job_group', key: 'nightly_all', op: 'changed', detail: 'Member added: reporting_exports' }
-		],
-		roles: [{ role: 'reporting_operator', op: 'added', detail: 'Operates the reporting group', coverage: { before: 0, after: 2 } }],
+		roles: [{ role: 'reporting_operator', op: 'added', detail: 'Operates the reporting group' }],
 		environment: null
 	},
 	{
@@ -554,7 +539,6 @@ export const DEPLOYS: DeploySpec[] = [
 		gitDirty: false,
 		gitAuthor: RILEY.displayName,
 		minutesAgo: 9 * DAY + 15,
-		publishedBy: CI_ACCOUNT,
 		nodes: [
 			node('daily_revenue', 'renamed', 'Renamed from revenue_by_day', {
 				formerKey: 'revenue_by_day',
@@ -565,7 +549,6 @@ export const DEPLOYS: DeploySpec[] = [
 			}),
 			node('weekly_orders', 'removed', 'Model removed')
 		],
-		orchestration: [],
 		roles: [],
 		environment: { before: 'env-1a7e02', after: 'env-3f1c9a', detail: 'sqb 0.184.2 → 0.185.0' }
 	}

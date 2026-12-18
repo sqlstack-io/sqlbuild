@@ -7,7 +7,7 @@
 // joined to the scheduler's run nodes, so builds made outside the scheduler
 // (CLI, CI) show too.
 
-import type { Iso, PlatformEvent, Principal } from '../types';
+import type { Iso, PlatformEvent } from '../types';
 import type { NodeKind, NodeWait, QueueWait, Run, RunStatus, SensorFailing } from './operate';
 import type { RelationName } from './platform';
 
@@ -350,28 +350,17 @@ export type NodeChange = {
 	columns: { name: string; op: ChangeOp; detail: string }[];
 };
 
-export type OrchestrationChange = {
-	kind: 'job' | 'job_group' | 'trigger' | 'sensor';
-	key: string;
-	/** Triggers and sensors: the trigger ID, while it still exists. */
-	triggerId: string | null;
-	op: ChangeOp;
-	detail: string;
-};
-
 export type RoleChange = {
 	role: string;
 	op: ChangeOp;
 	detail: string;
-	/** Nodes the role's grants cover before and after. */
-	coverage: { before: number; after: number } | null;
 };
 
 /** The environment fingerprint (lock file, Python and `sqb` versions) changed. */
 export type EnvironmentChange = { before: string; after: string; detail: string };
 
-/** When a snapshot was published, and by whom when known. */
-export type Publication = Pick<SnapshotChange, 'generation' | 'publishedAt' | 'publishedBy'>;
+/** When a snapshot was published. */
+export type Publication = Pick<SnapshotChange, 'generation' | 'publishedAt'>;
 
 export type SnapshotChange = {
 	snapshotId: string;
@@ -382,10 +371,7 @@ export type SnapshotChange = {
 	gitDirty: boolean;
 	gitAuthor: string | null;
 	publishedAt: Iso;
-	/** Null when the server does not record who published. */
-	publishedBy: Principal | null;
 	nodes: NodeChange[];
-	orchestration: OrchestrationChange[];
 	roles: RoleChange[];
 	environment: EnvironmentChange | null;
 	/** The first runs after the deploy, oldest first. */

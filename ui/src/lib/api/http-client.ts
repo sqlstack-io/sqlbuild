@@ -863,7 +863,7 @@ export function createHttpClient({ baseUrl = '', onUnauthorized, onUnavailable, 
 			});
 			if (response.status === 401) onUnauthorized();
 			if (!data) throw new ApiError(errorText(error, response), response.status);
-			return data.map((s) => ({ generation: s.generation, publishedAt: s.published_at, publishedBy: null }));
+			return data.map((s) => ({ generation: s.generation, publishedAt: s.published_at }));
 		},
 		/** Newest first, reading at most `AUDIT_PAGES` server pages to find `limit` matching entries. */
 		async listAuditEntries(query: AuditQuery = {}): Promise<AuditEntry[]> {
