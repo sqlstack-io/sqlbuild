@@ -85,8 +85,6 @@ export type Run = {
 	tickId: string | null;
 	/** The scheduled time of the tick that requested this run. */
 	tickScheduledFor: Iso | null;
-	/** Sensor run requests are de-duplicated by run key. */
-	runKey: string | null;
 	rerunOfRunId: string | null;
 	/** A group member's attempt once its group retried it, from 2; null for a first attempt and every other run. */
 	memberAttempt: number | null;
@@ -725,16 +723,6 @@ export type NodeOutputSearch = {
 /** Lines of a node's output that match, counted from a line on for a bounded part: how many, and where to count on (null at the end). */
 export type NodeOutputMatches = { count: number; continueFrom: number | null };
 
-export type RunInvocation = {
-	invocationId: string;
-	runId: string;
-	attempt: number;
-	command: string;
-	startedAt: Iso;
-	endedAt: Iso | null;
-	exitCode: number | null;
-};
-
 /** cancel_requested → SIGTERM (statements cancelled, exit 143) → SIGKILL after the grace period. */
 export type CancelProgress = {
 	requestedAt: Iso;
@@ -768,7 +756,6 @@ export type RunDetail = {
 	parent: Run | null;
 	children: Run[];
 	nodes: RunNode[];
-	invocations: RunInvocation[];
 	cancel: CancelProgress | null;
 	/** Null where the server does not report how the run was built. */
 	provenance: RunProvenance | null;

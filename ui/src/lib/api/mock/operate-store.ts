@@ -165,7 +165,6 @@ import {
 	countNodes,
 	deriveTerminalStatus,
 	execution,
-	invocations,
 	isActive,
 	isTerminal,
 	lastHeartbeatAt,
@@ -372,7 +371,7 @@ export class MockOperate {
 				const nodes = new Set([rec, ...this.#children(rec)].flatMap((x) => x.script.nodes.map((n) => n.toLowerCase())));
 				if (!nodeKeys.some((n) => nodes.has(n))) continue;
 			}
-			if (text && !`${r.id} ${r.jobKey ?? ''} ${r.triggerName ?? ''} ${r.requestedBy.name} ${r.requestedBy.displayName} ${r.runKey ?? ''}`.toLowerCase().includes(text)) continue;
+			if (text && !`${r.id} ${r.jobKey ?? ''} ${r.triggerName ?? ''} ${r.requestedBy.name} ${r.requestedBy.displayName}`.toLowerCase().includes(text)) continue;
 			const view = this.#view(rec, scope);
 			if (f.statuses?.length && !f.statuses.includes(view.status)) continue;
 			if (tab === 'active' && !isActive(view.status)) continue;
@@ -415,7 +414,6 @@ export class MockOperate {
 			parent: parentRec ? this.#view(parentRec, scope) : null,
 			children,
 			nodes,
-			invocations: ownRecords.flatMap((r) => invocations(this.#shownRecord(r))),
 			cancel: rec.script.cancel ? structuredClone(rec.script.cancel) : null,
 			provenance: {
 				snapshotId: rec.run.snapshotId,
@@ -1431,7 +1429,6 @@ export class MockOperate {
 				triggerName: null,
 				tickId: null,
 				tickScheduledFor: null,
-				runKey: null,
 				rerunOfRunId: spec.rerunOf ?? null,
 				memberAttempt: null,
 				narrowing: spec.narrowing ?? null,
