@@ -6024,7 +6024,7 @@ export interface components {
          * @description Why a run ended without succeeding, from a closed set; a failed run always has one, except from a worker of a release before codes.
          * @enum {string}
          */
-        RunReasonCode: "node_failed" | "command_failed" | "run_refused" | "worker_start_failed" | "control_lost" | "reports_refused" | "worker_lost" | "launch_rejected" | "launch_failed" | "launcher_unavailable" | "snapshot_unreadable" | "run_record_unreadable" | "member_failed" | "upstream_not_succeeded" | "cancelled" | "release_mismatch" | "other";
+        RunReasonCode: "node_failed" | "command_failed" | "run_refused" | "worker_start_failed" | "control_lost" | "reports_refused" | "worker_lost" | "supervisor_stopped" | "launch_rejected" | "launch_failed" | "launcher_unavailable" | "snapshot_unreadable" | "run_record_unreadable" | "member_failed" | "upstream_not_succeeded" | "cancelled" | "release_mismatch" | "other";
         RunRecord: {
             /** @description The jobs an ad hoc group run, a build naming jobs, runs, in the order they start; empty for every other run. */
             adhoc_jobs?: string[];
