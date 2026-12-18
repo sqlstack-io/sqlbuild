@@ -16,7 +16,7 @@ rustix.workspace = true
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 command-fds.workspace = true
 
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(any(target_os = "macos", all(target_os = "linux", target_env = "gnu")))'.dependencies]
 libc.workspace = true
 
 [target.'cfg(windows)'.dependencies]
