@@ -274,12 +274,12 @@ fn given_dependency_lists_when_inverting_then_keys_follow_upstream_order_and_lis
         InvertTestCase {
             description: "keys keep upstream order, not sorted order; dependents sort",
             upstream: &[("z", &[]), ("m", &["z"]), ("a", &["z"])],
-            expected: &[("z", &["a", "m"]), ("m", &[]), ("a", &[])],
+            expected_edges: &[("z", &["a", "m"]), ("m", &[]), ("a", &[])],
         },
         InvertTestCase {
             description: "a dependency without its own row is keyed after the upstream keys",
             upstream: &[("b", &["external"]), ("a", &["b", "external"])],
-            expected: &[("b", &["a"]), ("a", &[]), ("external", &["a", "b"])],
+            expected_edges: &[("b", &["a"]), ("a", &[]), ("external", &["a", "b"])],
         },
     ];
     for test_case in test_cases {
@@ -289,7 +289,7 @@ fn given_dependency_lists_when_inverting_then_keys_follow_upstream_order_and_lis
             .map(|(key, deps)| (*key, deps.to_vec()))
             .collect();
         let expected: Vec<(&str, Vec<&str>)> = test_case
-            .expected
+            .expected_edges
             .iter()
             .map(|(key, deps)| (*key, deps.to_vec()))
             .collect();

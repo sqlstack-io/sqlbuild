@@ -49,5 +49,5 @@ pub(super) struct CycleTestCase {
 pub(super) struct InvertTestCase {
     pub(super) description: &'static str,
     pub(super) upstream: Rows,
-    pub(super) expected: Rows,
+    pub(super) expected_edges: Rows,
 }
