@@ -9,14 +9,14 @@ use crate::snapshots::main::publication::verify_execution::verify_execution;
 use crate::snapshots::models::SnapshotInput;
 use crate::worker::_helpers::control_grace::control_grace;
 use crate::worker::_helpers::heartbeat::start_session;
-use crate::worker::_helpers::outage::spoken;
 use crate::worker::constants::{
-    CONTROL_GRACE_VARIABLE, OUTAGE_FIRST_WAIT, OUTAGE_LONGEST_WAIT, REFUSAL_ATTEMPTS,
-    REFUSAL_RETRY_DELAY, STORE_BUSY_STATUS,
+    CONTROL_GRACE_VARIABLE, REFUSAL_ATTEMPTS, REFUSAL_RETRY_DELAY, STORE_BUSY_STATUS,
 };
 use crate::worker::errors::WorkerError;
 use crate::worker::models::{WorkerClient, WorkerSession};
 use dagnet_store::store::errors::ControlError;
+use dagnet_worker::worker::constants::{OUTAGE_FIRST_WAIT, OUTAGE_LONGEST_WAIT};
+use dagnet_worker::worker::main::spoken::spoken;
 
 /// Verify the worker's grace period and the baseline compile before planning, cloning, applying run settings or executing.
 pub async fn start_worker(

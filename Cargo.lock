@@ -1544,6 +1544,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-worker"
+version = "0.0.0"
+dependencies = [
+ "dagnet-api",
+ "reqwest 0.13.5",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
 name = "darling"
 version = "0.20.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6896,6 +6906,7 @@ dependencies = [
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-store",
+ "dagnet-worker",
  "futures-util",
  "getrandom 0.4.3",
  "object_store",
