@@ -333,9 +333,11 @@ fn given_imported_source_versions_when_consuming_then_late_facts_queue_once_and_
                 .expect("resumed sensors");
             assert_eq!(sensors.len(), 16);
             for sensor in sensors {
-                assert_eq!(
-                    drain_sensor(store, &lease, sensor.trigger_id).await,
-                    0,
+                assert!(
+                    begin_sensor_evaluation(store, &lease, (sensor.trigger_id, None))
+                        .await
+                        .expect("check the single selected source")
+                        .is_none(),
                     "every sensor skips the current source version"
                 );
             }
