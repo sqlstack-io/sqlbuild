@@ -1,7 +1,8 @@
 //! Pools a server opens on a disposable PostgreSQL database.
 
-use crate::store::main::open_server_store::open_server_store;
-use crate::store::models::{ControlPool, ControlStore};
+use crate::control_store::main::open_server_store::open_server_store;
+use crate::control_store::models::ControlPool;
+use crate::store::models::ControlStore;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store};
 use crate::store::tests::store_test_types::Backend;
 

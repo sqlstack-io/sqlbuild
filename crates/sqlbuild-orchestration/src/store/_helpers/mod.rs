@@ -3,7 +3,6 @@ pub(crate) mod copy_count;
 pub(crate) mod database;
 pub(crate) mod long_transaction;
 pub(crate) mod open_sqlite;
-pub(crate) mod open_store_with;
 pub(crate) mod postgres_pool;
 #[cfg(test)]
 pub(crate) mod statement_count;

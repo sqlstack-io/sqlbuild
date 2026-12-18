@@ -1,8 +1,8 @@
 //! Open a control database without Python or warehouse connections.
 
 use crate::changes::constants::SQLBUILD_STORE_HOST;
-use crate::store::_helpers::open_store_with::open_store_with;
 use crate::store::errors::ControlError;
+use crate::store::main::open_store_with::open_store_with;
 use crate::store::models::ControlStore;
 
 /// Open PostgreSQL by URL, or SQLite by an explicit filesystem path, resolving changes as SQLBuild does; every pooled PostgreSQL session is held to the server's limits.

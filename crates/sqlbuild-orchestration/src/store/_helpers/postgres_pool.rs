@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 use sqlx_core::connection::Connection as _;
 
 use crate::store::constants::{
-    ANSWER_MARGIN, AVAILABLE_CONNECTIONS_SQL, IDLE_IN_TRANSACTION_TIMEOUT, LOGIN_REJECTED_CODES,
-    LONG_TRANSACTION_TIMEOUT, POOL_WAIT_SECONDS, STATEMENT_TIMEOUT, URL_FILE_REREAD_INTERVAL,
+    ANSWER_MARGIN, IDLE_IN_TRANSACTION_TIMEOUT, LOGIN_REJECTED_CODES, LONG_TRANSACTION_TIMEOUT,
+    POOL_WAIT_SECONDS, STATEMENT_TIMEOUT, URL_FILE_REREAD_INTERVAL,
 };
 use crate::store::errors::ControlError;
 use crate::store::models::{DedicatedSession, TransactionMode};
@@ -25,25 +25,6 @@ pub(crate) async fn postgres_pool(
         .after_connect(|connection, _| Box::pin(set_session_limits(connection)))
         .connect(url)
         .await?)
-}
-
-/// The database's `max_connections`, and how many of them it leaves to clients that aren't superusers, read through a one-connection pool that waits and retries like the server's own and is closed at once.
-pub(crate) async fn available_connections(url: &str) -> Result<(u32, u32), ControlError> {
-    let probe = sqlx_postgres::PgPoolOptions::new()
-        .max_connections(1)
-        .acquire_timeout(Duration::from_secs(POOL_WAIT_SECONDS))
-        .connect(url)
-        .await?;
-    let read: Result<(i32, i32), sqlx_core::Error> =
-        sqlx_core::query_as::query_as(AVAILABLE_CONNECTIONS_SQL)
-            .fetch_one(&probe)
-            .await;
-    probe.close().await;
-    let (most, available) = read?;
-    Ok((
-        u32::try_from(most).unwrap_or_default(),
-        u32::try_from(available).unwrap_or_default(),
-    ))
 }
 
 /// Hold a new session to the statement and idle-in-transaction limits, so a stuck task never keeps a statement running or a transaction open.

@@ -1,6 +1,6 @@
 //! Cases for the size of a server's control database pool.
 
-use crate::store::models::ControlPool;
+use crate::control_store::models::ControlPool;
 
 #[derive(Debug)]
 pub(super) struct ControlPoolTestCase {

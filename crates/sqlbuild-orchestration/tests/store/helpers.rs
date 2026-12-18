@@ -1,6 +1,6 @@
 //! Real-database setup shared by storage, scheduling, and queue contracts.
 
-use crate::store::main::open_store::open_store;
+use crate::control_store::main::open_store::open_store;
 use crate::store::models::ControlStore;
 use uuid::Uuid;
 

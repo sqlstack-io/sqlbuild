@@ -9,6 +9,8 @@ pub mod api;
 
 pub mod authorization;
 
+pub mod control_store;
+
 pub mod credentials;
 
 pub mod declarations;

@@ -2,7 +2,7 @@
 
 use std::num::NonZeroU32;
 
-use crate::store::models::ControlPool;
+use crate::control_store::models::ControlPool;
 use crate::store::tests::pool_size::helpers::opened_pools;
 use crate::store::tests::pool_size::test_types::{ControlPoolTestCase, OpenPoolTestCase};
 use crate::store::tests::store_helpers::run;

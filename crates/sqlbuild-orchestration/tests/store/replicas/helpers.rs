@@ -1,6 +1,6 @@
 //! Independent database handles for multi-replica integration contracts.
 
-use crate::store::main::open_store::open_store;
+use crate::control_store::main::open_store::open_store;
 use crate::store::models::ControlStore;
 use sqlx_core::connection::ConnectOptions;
 

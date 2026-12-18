@@ -2,8 +2,6 @@
 
 /// The PostgreSQL pool's connection limit outside a server, and a server's before it adds its workers'.
 pub(crate) const POOL_CONNECTIONS: u32 = 10;
-/// The connections a server's default pool adds for each worker its launchers may run at once.
-pub(crate) const POOL_CONNECTIONS_PER_WORKER: u32 = 2;
 /// The database's `max_connections`, and how many it leaves to clients that aren't superusers.
 pub(crate) const AVAILABLE_CONNECTIONS_SQL: &str = "SELECT current_setting('max_connections')::int, \
      current_setting('max_connections')::int - current_setting('superuser_reserved_connections')::int \

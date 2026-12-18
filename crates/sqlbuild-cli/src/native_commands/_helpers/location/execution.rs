@@ -104,6 +104,9 @@ use sqlbuild_orchestration::api::main::serve_api::serve_api;
 use sqlbuild_orchestration::api::models::{
     ApiAuthentication, DevelopmentScope, HumanLogin, ServerFacts,
 };
+use sqlbuild_orchestration::control_store::main::open_server_store::open_server_store;
+use sqlbuild_orchestration::control_store::main::open_store::open_store;
+use sqlbuild_orchestration::control_store::models::ControlPool;
 use sqlbuild_orchestration::credentials::main::identities::development_person::development_person;
 use sqlbuild_orchestration::credentials::main::locations::development_location::development_location;
 use sqlbuild_orchestration::credentials::models::AuditContext;
@@ -132,9 +135,7 @@ use sqlbuild_orchestration::scheduler::main::run_scheduler::run_scheduler;
 use sqlbuild_orchestration::scheduler::models::SchedulerState;
 use sqlbuild_orchestration::snapshots::main::publication::next_remote_generation::next_remote_generation;
 use sqlbuild_orchestration::store::errors::ControlError;
-use sqlbuild_orchestration::store::main::open_server_store::open_server_store;
-use sqlbuild_orchestration::store::main::open_store::open_store;
-use sqlbuild_orchestration::store::models::{ControlPool, ControlStore};
+use sqlbuild_orchestration::store::models::ControlStore;
 use sqlbuild_orchestration::store_migrations::main::migrate_store::migrate_store;
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_PAGE_RECORDS;
 use sqlbuild_orchestration::warehouse_metadata::constants::MAX_HISTORY_RECORDS;

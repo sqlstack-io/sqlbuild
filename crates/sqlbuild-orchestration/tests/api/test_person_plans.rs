@@ -16,6 +16,7 @@ use crate::api::tests::test_types::{
 };
 use crate::api::tests::work_helpers::execute;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
+use crate::control_store::main::open_store::open_store;
 use crate::credentials::models::{AuditContext, BuiltinRole};
 use crate::credentials::tests::location_helpers::create_location;
 use crate::health::models::ServerHealth;
@@ -45,7 +46,6 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
-use crate::store::main::open_store::open_store;
 use crate::store::models::TransactionMode;
 use crate::store::tests::clock_helpers::{set_database_clock, with_database_clock};
 use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};

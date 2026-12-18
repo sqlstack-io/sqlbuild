@@ -5,13 +5,13 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use crate::authorization::main::service_accounts::create_service_account::create_service_account;
+use crate::control_store::main::open_store::open_store;
 use crate::credentials::models::{
     AuditContext, BuiltinRole, NewServiceAccount, ServiceAccountAuthority,
 };
 use crate::credentials::tests::location_helpers::create_location;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
-use crate::store::main::open_store::open_store;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::store::tests::replica_helpers::second_store;

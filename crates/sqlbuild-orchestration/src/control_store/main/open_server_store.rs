@@ -1,10 +1,12 @@
 //! Open a server's control database with the pool its installation sized.
 
 use crate::changes::constants::SQLBUILD_STORE_HOST;
-use crate::store::_helpers::postgres_pool::{available_connections, postgres_pool};
+use crate::control_store::main::open_store::open_store;
+use crate::control_store::models::ControlPool;
 use crate::store::errors::ControlError;
-use crate::store::main::open_store::open_store;
-use crate::store::models::{ControlPool, ControlStore, PostgresStore};
+use crate::store::main::available_connections::available_connections;
+use crate::store::main::open_postgres_store::open_postgres_store;
+use crate::store::models::ControlStore;
 
 /// Open the store at `url` with `pool`'s connections; a size the installation set must fit the connections the database leaves to the server, and a derived one is lowered to fit. A SQLite store has no pool.
 pub async fn open_server_store(url: &str, pool: ControlPool) -> Result<ControlStore, ControlError> {
@@ -21,8 +23,5 @@ pub async fn open_server_store(url: &str, pool: ControlPool) -> Result<ControlSt
         )));
     }
     let connections: u32 = pool.connections.min(available).max(1);
-    Ok(ControlStore::Postgres(PostgresStore {
-        pool: postgres_pool(url, connections).await?,
-        host: SQLBUILD_STORE_HOST,
-    }))
+    open_postgres_store(url, (connections, SQLBUILD_STORE_HOST)).await
 }

@@ -4,11 +4,12 @@ use std::net::SocketAddr;
 
 use chrono::Utc;
 use sqlbuild_orchestration::api::main::serve_standby::serve_standby;
+use sqlbuild_orchestration::control_store::models::ControlPool;
 use sqlbuild_orchestration::health::main::control_cause::control_cause;
 use sqlbuild_orchestration::health::main::control_target::control_target;
 use sqlbuild_orchestration::health::models::ServerHealth;
 use sqlbuild_orchestration::store::errors::ControlError;
-use sqlbuild_orchestration::store::models::{ControlPool, ControlStore};
+use sqlbuild_orchestration::store::models::ControlStore;
 
 use crate::argv::models::{Namespace, Stream};
 use crate::native_commands::_helpers::command::decision::{

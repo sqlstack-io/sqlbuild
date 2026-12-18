@@ -1,7 +1,7 @@
 //! A rotated control database password reaches a running server through its URL file, with no restart.
 
+use crate::control_store::main::open_store::open_store;
 use crate::store::main::begin::begin;
-use crate::store::main::open_store::open_store;
 use crate::store::models::{ControlStore, TransactionMode};
 use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;

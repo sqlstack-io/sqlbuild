@@ -1,3 +1,4 @@
+pub(crate) mod available_connections;
 pub(crate) mod begin;
 pub(crate) mod commit;
 pub(crate) mod compress;
@@ -5,8 +6,8 @@ pub(crate) mod decode_row;
 pub(crate) mod decompress;
 pub(crate) mod insert_bodies;
 pub(crate) mod listen_changes;
-pub mod open_server_store;
-pub mod open_store;
+pub(crate) mod open_postgres_store;
+pub(crate) mod open_store_with;
 pub(crate) mod query;
 pub(crate) mod query_records;
 pub(crate) mod read_records;
