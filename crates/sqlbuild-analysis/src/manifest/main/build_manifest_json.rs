@@ -1,7 +1,7 @@
 //! The manifest bytes `json.dumps(manifest, indent=2) + "\n"` wrote, or the error encoding raised.
 
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 
 use crate::graph::models::ProjectGraph;
 use crate::manifest::_helpers::payload::payload;

@@ -1,7 +1,7 @@
 //! Validate a `--warehouse` value.
 
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
-use sqlbuild_core::text::main::python_strip::python_strip;
+use dagnet_core::text::main::python_str_repr::python_str_repr;
+use dagnet_core::text::main::python_strip::python_strip;
 
 use crate::command_connection::_helpers::identifiers::is_warehouse_identifier;
 use crate::command_connection::constants::WAREHOUSE_ERROR_CODE;

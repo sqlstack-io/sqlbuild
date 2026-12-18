@@ -1,8 +1,8 @@
 //! Running execution history SQL through a Python DB-API connection or cursor.
 
+use dagnet_history::execution_history::models::{Query, SqlParam};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyTuple;
-use sqlbuild_state::execution_history::models::{Query, SqlParam};
 
 use crate::execution_history::_helpers::conversion::python_params;
 use sqlbuild_python_base::warehouse_access::main::sqlite_params::sqlite_params;

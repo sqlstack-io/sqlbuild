@@ -1,6 +1,6 @@
 //! Typed SQL literals for state event columns, as `render_state_sql_literal` writes them.
 
-use sqlbuild_cursor::algebra::models::LocalDateTime;
+use dagnet_cursor::algebra::models::LocalDateTime;
 
 use crate::events::constants::{
     ESCAPED_QUOTE, NULL_LITERAL, QUOTE, STRING_VALUE_REQUIRED, TIMESTAMP_VALUE_REQUIRED, UTC_SUFFIX,

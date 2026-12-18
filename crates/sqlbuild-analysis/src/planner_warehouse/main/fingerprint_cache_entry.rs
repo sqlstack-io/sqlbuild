@@ -4,9 +4,9 @@ use crate::planner_warehouse::_helpers::cache_entries::entry_digest;
 use crate::planner_warehouse::constants::{
     FINGERPRINT_CACHE_ENTRY_SEPARATOR, FINGERPRINT_CACHE_VERSION,
 };
-use sqlbuild_core::json::errors::JsonEmitError;
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::errors::JsonEmitError;
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions};
 
 /// `digest` newline `{"f":...,"k":...,"v":1}`, the digest binding the payload to its key.
 pub fn fingerprint_cache_entry(

@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, TimeDelta, TimeZone, Utc};
 use chrono_tz::Tz;
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
 use pyo3::prelude::Python;
 use serde_json::Value;
 use sqlbuild_analysis::job_settings::main::group_setting_mismatch::group_setting_mismatch;
@@ -17,7 +18,6 @@ use sqlbuild_orchestration::declarations::models::{Schedule, StartBy};
 use sqlbuild_orchestration::scheduler::main::next_schedule_time::next_schedule_time;
 use sqlbuild_orchestration::scheduler::main::parse_cron::parse_cron;
 use sqlbuild_orchestration::store::errors::ControlError;
-use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
 
 use sqlbuild_python_base::orchestration_reads::main::run_resources::run_resources;
 

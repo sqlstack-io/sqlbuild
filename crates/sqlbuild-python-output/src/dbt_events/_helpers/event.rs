@@ -1,10 +1,10 @@
 //! The fields of one dbt JSON log line, read with Python `dict.get` semantics.
 
+use dagnet_core::text::main::python_strip::python_strip;
 use pyo3::PyResult;
 use pyo3::exceptions::PyRuntimeError;
 use serde_json::{Map, Value};
 use sqlbuild_core::dbt_events::models::{DbtEvent, DbtEventNode};
-use sqlbuild_core::text::main::python_strip::python_strip;
 
 static EMPTY: std::sync::LazyLock<Map<String, Value>> = std::sync::LazyLock::new(Map::new);
 

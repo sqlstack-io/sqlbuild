@@ -4,7 +4,7 @@ use std::path::Path;
 
 use crate::scenario_command::constants::EXPECTATIONS_DIR;
 use crate::scenario_command::models::{ExpectationSql, RuntimeArtifact};
-use crate::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_isspace::python_isspace;
 
 /// One statement ending in `;`, or unchanged when it is blank.
 pub(crate) fn terminated(statement: &str) -> String {

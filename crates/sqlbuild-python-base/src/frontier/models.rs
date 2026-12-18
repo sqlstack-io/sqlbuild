@@ -16,6 +16,8 @@ use crate::frontier::_helpers::encoder::with_entry;
 use crate::frontier::_helpers::python_types::PythonTypes;
 use crate::records::main::fields::field::field as native_field;
 use crate::records::main::fields::mapping_items::mapping_items;
+use dagnet_core::json::models::JsonInteger;
+use dagnet_core::json::models::JsonValue;
 use pyo3::exceptions::PyRecursionError;
 use pyo3::prelude::Bound;
 use pyo3::prelude::PyAny;
@@ -41,8 +43,6 @@ use sqlbuild_cache::stage_capture::constants::UNORDERED_ATTRIBUTES;
 use sqlbuild_cache::stage_capture::main::compact_capture_json::compact_capture_json;
 use sqlbuild_cache::stage_capture::main::shared_node_digest::shared_node_digest;
 use sqlbuild_cache::stage_capture::models::CaptureDocument;
-use sqlbuild_core::json::models::JsonInteger;
-use sqlbuild_core::json::models::JsonValue;
 use std::collections::HashMap;
 use std::collections::HashSet;
 

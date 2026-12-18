@@ -1,8 +1,8 @@
 //! The wall-clock fields of a `datetime`.
 
 use crate::cursor::_helpers::values::civil_date;
+use dagnet_cursor::algebra::models::LocalDateTime;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
-use sqlbuild_cursor::algebra::models::LocalDateTime;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 /// The wall-clock fields of a `datetime`.

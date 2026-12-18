@@ -1,4 +1,4 @@
-// sqb's own selector parser (crates/sqlbuild-selector-syntax), built to WebAssembly by `make ui-selector-wasm` and
+// sqb's own selector parser (crates/dagnet-selector-syntax), built to WebAssembly by `make ui-selector-wasm` and
 // inlined in the bundle, so the UI splits and reads selections exactly as the CLI does. Compiled once, synchronously:
 // it is a few tens of kilobytes, well under the size browsers allow on the main thread.
 

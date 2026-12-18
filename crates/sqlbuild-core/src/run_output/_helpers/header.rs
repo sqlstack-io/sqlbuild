@@ -7,7 +7,7 @@ use crate::run_output::constants::{
     NOTE_PREFIX, ON_THE_WAREHOUSE, RUN_ON_TITLE,
 };
 use crate::run_output::models::RunHeader;
-use crate::text::main::text_wrap::text_wrap;
+use dagnet_core::text::main::text_wrap::text_wrap;
 
 /// One row of the `Run on` tree: its glyph, label, count and dim detail.
 struct TreeRow<'a> {

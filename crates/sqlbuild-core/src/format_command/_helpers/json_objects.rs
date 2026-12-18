@@ -2,7 +2,7 @@
 
 use crate::format_command::constants::{SEVERITY_FAULT, SEVERITY_WARNING};
 use crate::format_command::models::{LintFinding, RuleFixLine};
-use crate::json::models::{JsonInteger, JsonValue};
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 
 pub(crate) fn text(value: &str) -> JsonValue {
     JsonValue::String(value.to_owned())

@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use crate::lifecycle_events::_helpers::envelope::{correlation_set, definition};
 use crate::lifecycle_events::_helpers::payloads::family_problem;
 use crate::lifecycle_events::models::KnownEventFacts;
-use crate::text::main::python_str_repr::python_str_repr;
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 
 /// The first contract violation of a catalogued event, as its validation message.
 pub fn validate_known_event(event: &KnownEventFacts) -> Result<(), String> {

@@ -96,7 +96,7 @@ async fn run_debug(
         Some((_, client)) => {
             command.stdin(Stdio::from(client.try_clone()?));
             #[cfg(unix)]
-            sqlbuild_process_ownership::terminal::main::controlling_terminal::controlling_terminal(
+            dagnet_process::terminal::main::controlling_terminal::controlling_terminal(
                 command.as_std_mut(),
             );
         }

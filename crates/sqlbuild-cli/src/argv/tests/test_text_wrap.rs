@@ -1,4 +1,4 @@
-use sqlbuild_core::text::main::text_wrap::text_wrap;
+use dagnet_core::text::main::text_wrap::text_wrap;
 
 use crate::argv::_helpers::text_wrap::normalize_whitespace;
 use crate::argv::tests::test_types::WrapTestCase;

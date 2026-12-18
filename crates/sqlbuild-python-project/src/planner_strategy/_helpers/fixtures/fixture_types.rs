@@ -7,7 +7,7 @@ use sqlbuild_analysis::planner_fixtures::models::{
     FixtureTypeModel, FixtureTypeProjection, FixtureTypeRead, FixtureTypeState,
 };
 
-use sqlbuild_core::text::main::python_casefold::python_casefold;
+use dagnet_core::text::main::python_casefold::python_casefold;
 
 use crate::compiled_views::main::compiled_models::lineage_facts::lineage_facts;
 use crate::compiled_views::models::LineageFactRow;

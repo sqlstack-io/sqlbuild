@@ -8,7 +8,7 @@ use crate::declaration_files::_helpers::checks::stops::ParseStop;
 use crate::declaration_files::_helpers::parsing::audit_text::{AuditText, chars, text};
 use crate::declaration_files::models::{AuditBlock, AuditFile, DeclarationFileOptions};
 use crate::models::FailureKind;
-use sqlbuild_core::text::main::python_cleandoc::python_cleandoc;
+use dagnet_core::text::main::python_cleandoc::python_cleandoc;
 use sqlbuild_sqltext::compiler::models::AuthoredValue;
 
 const AUDIT_KEYWORD: &str = "AUDIT";

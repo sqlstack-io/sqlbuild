@@ -19,6 +19,11 @@ use crate::planner_selection::models::Carrier;
 use crate::references::main::native_execution_gate_edges::native_execution_gate_edges;
 use crate::references::types::ExecutionGates;
 use crate::resource_views::main::source_reads::source_entry::source_entry;
+use dagnet_selector_syntax::selector::constants::{
+    AUDIT_KIND, NODE_KIND_KIND, RUN_SELECTOR_KINDS, UNMAPPED_KINDS,
+};
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyFrozenSet, PyString, PyStringMethods, PyTuple};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
@@ -33,11 +38,6 @@ use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
-use sqlbuild_selector_syntax::selector::constants::{
-    AUDIT_KIND, NODE_KIND_KIND, RUN_SELECTOR_KINDS, UNMAPPED_KINDS,
-};
-use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
-use sqlbuild_selector_syntax::selector::models::ParsedSelector;
 use std::collections::{BTreeSet, HashSet};
 use uuid::Uuid;
 

@@ -3,11 +3,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 use sqlbuild_core::cost_report::errors::CostArtifactError;
 use sqlbuild_core::cost_report::main::check_cost_run_id::check_cost_run_id;
 use sqlbuild_core::cost_report::main::read_cost_artifact::read_cost_artifact;
 use sqlbuild_core::cost_report::models::CostRun;
-use sqlbuild_core::json::models::{JsonInteger, JsonValue};
 use sqlbuild_core::process_environment::main::state_project_dir::state_project_dir;
 
 use crate::cost_store::errors::CostStoreError;

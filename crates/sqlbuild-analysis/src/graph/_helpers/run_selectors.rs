@@ -6,13 +6,13 @@ use crate::assembly::project::types::ObjectKey;
 use crate::graph::_helpers::selectors::{Keys, error, matching_names};
 use crate::graph::constants::UNMAPPED_KIND_CODE;
 use crate::graph::models::{ProjectGraph, RunResults};
-use sqlbuild_selector_syntax::selector::constants::{
+use dagnet_selector_syntax::selector::constants::{
     AUDIT_KIND, FAILED_KIND, INTERSECTION_SEPARATOR, KIND_SEPARATOR, RUN_SELECTOR_KINDS,
     SKIPPED_KIND, UNMAPPED_KINDS,
 };
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
-use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector as parse;
-use sqlbuild_selector_syntax::selector::models::ParsedSelector;
+use dagnet_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector as parse;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 
 type Resolved = Result<Keys, SelectorError>;
 

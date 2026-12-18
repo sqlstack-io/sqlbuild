@@ -5,7 +5,7 @@ use crate::integration_results::tests::helpers::{
     audit_check_record, integer, object, orders_asset, record, text,
 };
 use crate::integration_results::tests::test_types::{AttachmentKindTestCase, NormalizeTestCase};
-use crate::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 #[test]
 fn given_integration_records_when_normalizing_then_contract_is_enforced() {

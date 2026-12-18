@@ -14,7 +14,7 @@ use uuid::Uuid;
 #[derive(Debug)]
 pub(super) enum WorkerChild {
     Local(Child),
-    RecoveredLocal(sqlbuild_process_ownership::ownership::models::RecoveredOwnership),
+    RecoveredLocal(dagnet_process::ownership::models::RecoveredOwnership),
     Docker(DockerWorker),
 }
 
@@ -22,7 +22,7 @@ pub(super) enum WorkerChild {
 #[derive(Debug)]
 pub(super) struct LocalSpawn {
     pub(super) command: tokio::process::Command,
-    pub(super) ownership: sqlbuild_process_ownership::ownership::models::PendingOwnership,
+    pub(super) ownership: dagnet_process::ownership::models::PendingOwnership,
 }
 
 #[derive(Clone, Copy, Debug)]
