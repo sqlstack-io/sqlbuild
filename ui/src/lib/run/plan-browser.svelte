@@ -6,7 +6,7 @@
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { to } from '$lib/paths';
-	import { DEMO, mergePlanPage, type PlanDiff, type PlanDocument, type PlanPage, type PlanPageSection, type PlanWarning } from '$lib/api';
+	import { mergePlanPage, type PlanDiff, type PlanDocument, type PlanPage, type PlanPageSection, type PlanWarning } from '$lib/api';
 	import { warningText } from './plan-text';
 	import { plural } from '$lib/format/plural';
 	import { planSectionCounts, planTotals } from './plan-totals';
@@ -262,8 +262,7 @@
 	}
 	/** Groups of models the build runs, whose rows can preview the rows their query returns. */
 	const PREVIEW_GROUPS = new Set<PlanGroupKey>(['changed', 'full_refresh', 'first_run']);
-	// The demo replays recorded reads, and holds no previews.
-	const previewable = (r: PlanRow) => !DEMO && !!previewTarget && !!group && PREVIEW_GROUPS.has(group.key) && r.linked && !/^\d+$/.test(r.name);
+	const previewable = (r: PlanRow) => !!previewTarget && !!group && PREVIEW_GROUPS.has(group.key) && r.linked && !/^\d+$/.test(r.name);
 	let previewing = $state<{ name: string; rows: PlanRow[] } | null>(null);
 	/** What the preview dialog shows beside a row's rows: its query diff, or one line saying why there is none. */
 	function previewItem(r: PlanRow): PreviewItem {

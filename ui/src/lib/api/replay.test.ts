@@ -10,7 +10,9 @@ const recording: Recording = {
 		ok('GET', '/api/runs?before_queued_at=2026-11-13T11:00:00.000Z&limit=50', [{ id: 'older', queued_at: '2026-11-12T09:30:00.000Z' }]),
 		ok('GET', '/api/stats?after_observed_at=2026-11-06T12:00:00.000Z&name=orders', { name: 'orders' }),
 		ok('POST', '/api/l/plans', { accepted: true }, { body: { request_id: 'recorded-plan', command: 'sqb build --select orders' } }),
-		ok('GET', '/api/l/plans/recorded-plan', { request_id: 'recorded-plan', models: 3 })
+		ok('GET', '/api/l/plans/recorded-plan', { request_id: 'recorded-plan', models: 3 }),
+		ok('POST', '/api/l/previews', { applied: true }, { body: { request_id: 'recorded-preview', model: 'orders', limit: 100 } }),
+		ok('GET', '/api/l/previews/recorded-preview', { completed_at: '2026-11-13T11:00:00.000Z', rows: 100 })
 	]
 };
 
@@ -109,5 +111,14 @@ describe('demo replay', () => {
 		expect((await post(fetch, '/api/l/plans', { request_id: 'fresh-id', command: 'sqb build --select customers' })).status).toBe(404);
 		expect((await post(fetch, '/api/l/plans', { request_id: 'fresh-id', command: 'sqb build --select orders' })).status).toBe(200);
 		expect(await (await get(fetch, '/api/l/plans/fresh-id')).json()).toEqual({ request_id: 'recorded-plan', models: 3 });
+	});
+
+	it("previews a recorded model's rows under the id the dialog chose, at the recorded limit only", async () => {
+		const fetch = replay();
+		const missing = await post(fetch, '/api/l/previews', { request_id: 'fresh-preview', model: 'orders', limit: 500 });
+		expect(missing.status).toBe(404);
+		expect(await missing.json()).toEqual({ message: "This model's preview is not in the demo." });
+		expect((await post(fetch, '/api/l/previews', { request_id: 'fresh-preview', model: 'orders', limit: 100 })).status).toBe(200);
+		expect(await (await get(fetch, '/api/l/previews/fresh-preview')).json()).toMatchObject({ rows: 100 });
 	});
 });

@@ -24,6 +24,7 @@ import { gunzipSync } from 'node:zlib';
 import { crawl, hasCatalogPage, pages } from './demo-crawl.mjs';
 import { clippedText } from './demo-phone.mjs';
 import { PLAN_SHOWN, openEveryPlanSection, planPage, samePlanPage } from './demo-plan.mjs';
+import { openPreview } from './demo-preview.mjs';
 
 const directory = process.argv[2];
 if (!directory) {
@@ -126,6 +127,10 @@ const linkedFrom = await crawl({
 		for (const match of text.match(/There['’]s no node[^\n]*/g) ?? []) found.push(`shows: ${match.trim()}${on}`);
 		for (const match of text.match(REMOVED) ?? []) found.push(`shows a removed feature: ${match}${on}`);
 		for (const href of outside) found.push(`links outside the demo: ${href}`);
+		if (tab === 'SQL') {
+			const note = await openPreview(page);
+			if (note) found.push(`previews no rows: ${note.split('\n')[0]}`);
+		}
 		fail(path, found);
 	},
 	failed(path, error) {

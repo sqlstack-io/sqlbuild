@@ -15,8 +15,8 @@ export type RecordedResponse = {
 
 export type Recording = { recordedAt: string; responses: RecordedResponse[] };
 
-/** POSTs that only read, such as a plan preview; every other write is refused. */
-const READ_POSTS = [/\/plans$/, /\/runs\/adhoc\/check$/];
+/** POSTs that only read, such as a plan or a model's preview; every other write is refused. */
+const READ_POSTS = [/\/plans$/, /\/runs\/adhoc\/check$/, /\/previews$/];
 /** A person's own preference, such as Folders: applied as the server would, for the page load, since it changes only how the demo reads. */
 const PREFERENCE = /^\/api\/control\/preferences\/[^/]+$/;
 
@@ -79,7 +79,7 @@ export function replayFetch(load: () => Promise<Recording>, now: () => number = 
 			const found = responses.find((r) => r.method === request.method && r.parsed.pathname === path && withoutIds(r.body) === withoutIds(body));
 			if (!found) {
 				console.warn(`${NO_RECORDING_WARNING} ${request.method} ${path}`);
-				return json(404, { message: 'This plan is not in the demo.' });
+				return json(404, { message: /\/previews$/.test(path) ? "This model's preview is not in the demo." : 'This plan is not in the demo.' });
 			}
 			for (const [key, value] of Object.entries(body ?? {})) {
 				const recorded = (found.body as Record<string, unknown> | undefined)?.[key];

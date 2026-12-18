@@ -7,7 +7,7 @@
 	import XIcon from '@lucide/svelte/icons/x';
 	import { Button } from '$lib/components/ui/button';
 	import SpinnerCard from '$lib/components/spinner-card.svelte';
-	import type { PreviewRows } from '$lib/api';
+	import { DEMO, type PreviewRows } from '$lib/api';
 	import { PREVIEW_LIMITS } from './preview-rows';
 	import { copyText } from '$lib/browser/clipboard';
 
@@ -132,7 +132,8 @@
 	<div class="toolbar">
 		<label class="limit">
 			<span>Limit</span>
-			<select value={limit} onchange={(e) => onlimit(Number(e.currentTarget.value))} data-testid="preview-limit">
+			<!-- The demo holds each model's preview at the default limit only. -->
+			<select value={limit} onchange={(e) => onlimit(Number(e.currentTarget.value))} disabled={DEMO} title={DEMO ? 'The demo previews 100 rows of each model' : undefined} data-testid="preview-limit">
 				{#each PREVIEW_LIMITS as n (n)}<option value={n}>{n.toLocaleString()}</option>{/each}
 			</select>
 		</label>
