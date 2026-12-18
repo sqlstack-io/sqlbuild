@@ -11,16 +11,59 @@ const OWN_PROCESS_CHILD: &str = "SQLBUILD_TEST_OWN_PROCESS_CHILD";
 /// Marks the child's measurement on its standard output.
 const MEASUREMENT_MARKER: &str = "own-process-measurement: ";
 
+/// Hold the actual database lock and writer gate without starting a control operation.
+pub(crate) async fn writer_fault(store: &ControlStore) -> Connection {
+    let ControlStore::Postgres(pool) = store else {
+        let ControlStore::Sqlite(path) = store else {
+            unreachable!()
+        };
+        let turn = crate::store::_helpers::writer_gate::writer_turn(path)
+            .await
+            .expect("writer gate");
+        return crate::store::_helpers::open_sqlite::sqlite_session(
+            path,
+            TransactionMode::Write,
+            Some(turn),
+        )
+        .expect("writer lock")
+        .0;
+    };
+    crate::store::_helpers::writer_hold::postgres_session(pool, TransactionMode::Write)
+        .await
+        .expect("writer lock")
+}
+
+/// Hand a stalled session to the ordinary commit or abandonment path once the injected delay ends.
+pub(crate) async fn stalled_publication(
+    store: &ControlStore,
+    delay: std::time::Duration,
+) -> crate::store::models::ControlTransaction {
+    let connection = writer_fault(store).await;
+    let now = crate::store::tests::clock_helpers::database_clock().expect("fixture clock");
+    let taken = std::time::Instant::now();
+    tokio::time::sleep(delay).await;
+    connection
+        .turn()
+        .expect("writer gate")
+        .holder
+        .locked
+        .set(std::time::Instant::now())
+        .expect("start release");
+    let transaction = crate::store::models::ControlTransaction {
+        connection: Some(connection),
+        store: store.clone(),
+        now,
+        mode: TransactionMode::Publish,
+        changes: Default::default(),
+        notifications: None,
+        seen_hold: Default::default(),
+    };
+    crate::store::_helpers::writer_hold::holding(transaction, taken)
+}
+
 /// Inject contention at the PostgreSQL session layer without opening a control write operation.
 pub(crate) async fn hold_writer(store: &ControlStore) -> PostgresSession {
-    let ControlStore::Postgres(pool) = store else {
-        panic!("the writer fault requires PostgreSQL");
-    };
-    let Connection::Postgres(session) =
-        crate::store::_helpers::writer_hold::postgres_session(pool, TransactionMode::Write)
-            .await
-            .expect("take writer lock")
-    else {
+    let Connection::Postgres(session) = writer_fault(store).await else {
         panic!("expected a PostgreSQL session");
     };
     session
