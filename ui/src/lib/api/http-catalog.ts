@@ -287,6 +287,8 @@ export function nodeDetailOf(
 	const physical = status?.physical.status === 'observed' ? status.physical.observation.record : null;
 	return {
 		...node,
+		// A model's own description comes with its status, kept out of its definition so it changes no hash.
+		description: node.description || status?.description || '',
 		stale: node.stale ?? [],
 		checks: checkCountsOf(own),
 		downstream: nodes.filter((n) => n.upstream.includes(node.key)).map((n) => n.key),

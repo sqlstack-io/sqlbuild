@@ -159,7 +159,8 @@ pub(crate) async fn node_status_reads(
     );
     input.documents.insert(
         "columns".into(),
-        json!({"model:orders": {"ORDER_ID": {"expression_range": [0, 1], "description": "The order's key"}}}),
+        json!({"model:orders": {"ORDER_ID": {"expression_range": [0, 1], "description": "The order's key"}},
+            "descriptions": {"model:orders": "One row per order"}}),
     );
     let published = publish_snapshot(store, &input)
         .await
@@ -169,18 +170,16 @@ pub(crate) async fn node_status_reads(
             node_key: node_key.into(),
         };
         async move {
-            json!(
-                read_person_node_status(
-                    store,
-                    credentials,
-                    (location, "development", &options),
-                    DefaultRole::None
-                )
-                .await
-                .expect("declared columns")
-                .expect("current node")
-                .declared_columns
+            let status = read_person_node_status(
+                store,
+                credentials,
+                (location, "development", &options),
+                DefaultRole::None,
             )
+            .await
+            .expect("declared columns")
+            .expect("current node");
+            json!([status.declared_columns, status.description])
         }
     };
     assert_eq!(
@@ -189,9 +188,9 @@ pub(crate) async fn node_status_reads(
             declared("model:orders").await
         ),
         (
-            json!([{"name": "order_id", "data_type": "INTEGER", "description": "One order"},
-                {"name": "note", "data_type": null, "description": null}]),
-            json!([{"name": "ORDER_ID", "data_type": null, "description": "The order's key"}])
+            json!([[{"name": "order_id", "data_type": "INTEGER", "description": "One order"},
+                {"name": "note", "data_type": null, "description": null}], null]),
+            json!([[{"name": "ORDER_ID", "data_type": null, "description": "The order's key"}], "One row per order"])
         ),
         "a source declares its columns in its definition, a model its descriptions in the columns document"
     );

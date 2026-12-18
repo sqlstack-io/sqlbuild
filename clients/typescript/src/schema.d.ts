@@ -4207,6 +4207,8 @@ export interface components {
             /** @description The columns the current snapshot declares or, for a model, infers, with their declared descriptions. */
             declared_columns?: components["schemas"]["DeclaredColumn"][];
             definition: components["schemas"]["DefinitionEvidence"];
+            /** @description A model's own description, kept out of its definition so it changes no node hash; a source's comes with its catalog entry instead. */
+            description?: string | null;
             node_key: string;
             physical: components["schemas"]["PhysicalEvidence"];
             /** Format: uuid */

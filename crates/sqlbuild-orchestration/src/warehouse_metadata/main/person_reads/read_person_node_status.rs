@@ -1,4 +1,4 @@
-//! One authorized current node, its declared columns, one physical observation and one latest build; never warehouse polling.
+//! One authorized current node, its declared columns and description, one physical observation and one latest build; never warehouse polling.
 
 use uuid::Uuid;
 
@@ -79,8 +79,8 @@ pub async fn read_person_node_status(
     let definition: DefinitionEvidence;
     (transaction, definition) =
         node_definition_evidence(transaction, &node, build.as_ref()).await?;
-    let declared_columns;
-    (transaction, declared_columns) = node_declared_columns(
+    let (declared_columns, description);
+    (transaction, declared_columns, description) = node_declared_columns(
         transaction,
         snapshot.snapshot_id,
         (&options.node_key, &node),
@@ -96,6 +96,7 @@ pub async fn read_person_node_status(
             reason: "consumed-input provenance is not recorded".into(),
         },
         declared_columns,
+        description,
     };
     commit(transaction).await?;
     Ok(Some(status))

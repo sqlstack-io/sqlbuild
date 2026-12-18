@@ -9,7 +9,7 @@ use sqlbuild_core::fingerprint_identity::main::fingerprint_dialect::fingerprint_
 use sqlbuild_core::fingerprint_identity::main::recorded_model_local_hash::recorded_model_local_hash;
 use uuid::Uuid;
 
-use crate::snapshots::constants::{COLUMNS_DOCUMENT, MODEL_NODE_KIND};
+use crate::snapshots::constants::{COLUMNS_DOCUMENT, DESCRIPTIONS_KEY, MODEL_NODE_KIND};
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use crate::snapshots::models::SnapshotNode;
 use crate::store::errors::ControlError;
@@ -158,18 +158,19 @@ pub(crate) async fn physical_evidence(
     Ok((transaction, evidence))
 }
 
-/// The node's declared columns, with the descriptions the snapshot's `columns` document keeps for it.
+/// The node's declared columns and its own description, as the snapshot's `columns` document keeps them.
 pub(crate) async fn node_declared_columns(
     transaction: ControlTransaction,
     snapshot_id: Uuid,
     (node_key, node): (&str, &SnapshotNode),
-) -> Result<(ControlTransaction, Vec<DeclaredColumn>), ControlError> {
+) -> Result<(ControlTransaction, Vec<DeclaredColumn>, Option<String>), ControlError> {
     let (transaction, documents) =
         read_snapshot_documents(transaction, snapshot_id, Some(&[COLUMNS_DOCUMENT])).await?;
-    let document = documents
-        .get(COLUMNS_DOCUMENT)
-        .and_then(|columns| columns.get(node_key));
-    Ok((transaction, declared_columns(node, document)))
+    let document = documents.get(COLUMNS_DOCUMENT);
+    let description =
+        text(document.and_then(|columns| columns.get(DESCRIPTIONS_KEY)?.get(node_key)));
+    let columns = declared_columns(node, document.and_then(|columns| columns.get(node_key)));
+    Ok((transaction, columns, description))
 }
 
 /// A node's columns from its definition, each with the description its definition or its `columns` document entry declares; a described column the definition lacks follows them.

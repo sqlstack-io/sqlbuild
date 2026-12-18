@@ -11,6 +11,7 @@ use sqlbuild_analysis::assembly::analysis_session::models::{LineageFacts, Lineag
 use sqlbuild_analysis::compiled_project::main::model_facts::model_facts;
 use sqlbuild_analysis::compiled_project::models::CompiledModelFacts;
 use sqlbuild_analysis::sql_macros::main::typed_analysis_sql::typed_analysis_sql;
+use sqlbuild_orchestration::snapshots::constants::DESCRIPTIONS_KEY;
 use sqlbuild_orchestration::snapshots::models::SnapshotNode;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
@@ -23,9 +24,7 @@ use crate::project_snapshot::_helpers::snapshot::snapshot_project::destination;
 use crate::project_snapshot::_helpers::snapshot::snapshot_project::insert_node;
 use sqlbuild_python_front::attachments::main::analysis_cursor_splices::analysis_cursor_splices;
 
-/// Each model's snapshot node, and the `columns` document of expression ranges and declared column descriptions kept out of node identity.
-///
-/// A model's own description stays out of its node too, so describing a model, or upgrading to this version, changes no node hash.
+/// Each model's snapshot node, and the `columns` document of expression ranges and declared descriptions, which never enter a node's hash.
 pub(crate) fn model_nodes(
     py: Python<'_>,
     project: &NativeProjectView,
@@ -34,6 +33,7 @@ pub(crate) fn model_nodes(
 ) -> PyResult<(BTreeMap<String, SnapshotNode>, Map<String, Value>)> {
     let dialect: Option<String> = project.sql_analysis_dialect();
     let mut columns_document: Map<String, Value> = Map::new();
+    let mut descriptions: Map<String, Value> = Map::new();
     for model in project.models(py).bind(py).iter() {
         let model = model.cast::<NativeCompiledModel>()?.get();
         let (name, _, _) = model.file_texts(py)?;
@@ -44,7 +44,7 @@ pub(crate) fn model_nodes(
                 "model config cannot be represented in snapshot metadata",
             ));
         }
-        let (mut definition, columns) = model.read(py, |input, py| {
+        let (mut definition, columns, description) = model.read(py, |input, py| {
             let record = input
                 .compiled
                 .as_ref()
@@ -83,10 +83,17 @@ pub(crate) fn model_nodes(
                     }
                 }
             }
-            Ok((definition, columns))
+            let description = input
+                .schema
+                .as_ref()
+                .and_then(|schema| schema.description.clone());
+            Ok((definition, columns, description))
         })?;
         if !columns.is_empty() {
             columns_document.insert(format!("model:{}", facts.name), Value::Object(columns));
+        }
+        if let Some(description) = description {
+            descriptions.insert(format!("model:{}", facts.name), json!(description));
         }
         definition["destination"] = model.read_destination(py, |value| Ok(destination(value)))?;
         nodes = insert_node(
@@ -100,6 +107,9 @@ pub(crate) fn model_nodes(
                 python_source: None,
             },
         )?;
+    }
+    if !descriptions.is_empty() {
+        columns_document.insert(DESCRIPTIONS_KEY.into(), Value::Object(descriptions));
     }
     Ok((nodes, columns_document))
 }
