@@ -1,11 +1,11 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import type { components } from '$control/schema.d.ts';
 
 // A real `sqb server` with a local location on a copy of ./project, and this checkout's built UI in front
@@ -18,6 +18,8 @@ import type { components } from '$control/schema.d.ts';
 const PROJECT = fileURLToPath(new URL('./project', import.meta.url));
 const UI_DIR = fileURLToPath(new URL('../..', import.meta.url));
 const SQB = process.env.SQB || 'sqb';
+/** Where every server's whole log is kept, one file per server named after its spec, for CI to keep when a spec fails. */
+const LOG_DIR = join(UI_DIR, 'test-results', 'real-server-logs');
 const LOCATION = 'shop';
 const TARGET = 'dev';
 const USER = 'tester';
@@ -157,6 +159,8 @@ export class RealServer {
 	private locationId = '';
 	private children: ChildProcess[] = [];
 	private logs: string[] = [];
+	/** The whole log of this server, location and preview; `logs` keeps only the last lines. */
+	private readonly logFile: string;
 	/**
 	 * The control database's name on the PostgreSQL server, and the role that owns it and that the server and
 	 * location log in as. The server reaches it through `gate`; `control` is its URL through the gate.
@@ -189,6 +193,8 @@ export class RealServer {
 		this.postgres = postgres;
 		this.uiUser = uiUser;
 		this.root = mkdtempSync(join(tmpdir(), 'sqb-real-ui-'));
+		mkdirSync(LOG_DIR, { recursive: true });
+		this.logFile = join(LOG_DIR, `${basename(test.info().file, '.spec.ts')}-${basename(this.root)}.log`);
 		this.dir = join(this.root, 'project');
 		this.gate = join(this.root, 'release-hold');
 		cpSync(PROJECT, this.dir, { recursive: true });
@@ -228,7 +234,9 @@ export class RealServer {
 	private start(name: string, command: string, args: string[], cwd: string, env: Record<string, string>): ChildProcess {
 		const child = spawn(command, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
 		const keep = (chunk: Buffer) => {
-			this.logs.push(...chunk.toString().split('\n').filter(Boolean).map((l) => `[${name}] ${l}`));
+			const lines = chunk.toString().split('\n').filter(Boolean).map((l) => `[${name}] ${l}`);
+			appendFileSync(this.logFile, lines.map((l) => `${l}\n`).join(''));
+			this.logs.push(...lines);
 			this.logs.splice(0, Math.max(0, this.logs.length - 400));
 		};
 		child.stdout!.on('data', keep);
