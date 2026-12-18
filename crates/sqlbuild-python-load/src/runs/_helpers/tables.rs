@@ -3,7 +3,7 @@
 use sqlbuild_load::loads::main::load_message::load_message;
 use sqlload::adapters::dispatch::main::dialect::sql_adapter::sql_adapter;
 use sqlload::column_types::models::Warehouse;
-use sqlload::loader::models::{ProjectPlan, TablePlan};
+use sqlload::loader::models::{ProjectPlan, TableOutcome, TablePlan};
 use sqlload::project::models::ProjectConfig;
 
 use crate::runs::constants::{NO_OUTCOME, PLAN_SUMMARY_MARKS, SQLLOAD_COMMAND};
@@ -23,6 +23,29 @@ pub(crate) fn planned_tables(plan: &ProjectPlan) -> Vec<String> {
                 .to_owned()
         }))
         .collect()
+}
+
+/// `outcome` as SQLBuild records it, its error naming the project's `load` as SQLBuild's `load:` does.
+pub(crate) fn loaded_table(load: Option<&str>, outcome: &TableOutcome) -> LoadedTable {
+    let (loaded, changes, warnings) = match &outcome.loaded {
+        Ok(loaded) => (
+            Ok(loaded.rows),
+            loaded.changes.clone(),
+            loaded.warnings.clone(),
+        ),
+        Err(error) => (
+            Err(load.map_or_else(|| error.clone(), |load| load_message(load, error))),
+            Vec::new(),
+            Vec::new(),
+        ),
+    };
+    LoadedTable {
+        table: outcome.table.clone(),
+        loaded,
+        changes,
+        warnings,
+        retryable: outcome.retryable,
+    }
 }
 
 /// A failure for each table `plan` loads that `loaded` holds no outcome for: a blocked table with why SQLLoad blocked it, so a load that never ran is never a success.

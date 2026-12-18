@@ -7,8 +7,10 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class NativeLayers:
-    """Declared crate order, the crates allowed PyO3 and the first crate allowed polyglot."""
+    """Declared crate order, PyO3 crates, polyglot floor, and core and product crate prefixes."""
 
     order: tuple[str, ...]
     python_boundary: tuple[str, ...]
     polyglot_floor: str
+    core_prefix: str = ""
+    product_prefix: str = ""

@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 
-use crate::scheduler::_helpers::drain_due::drain_due;
+use crate::scheduler::main::_drain_due::drain_due;
 use crate::scheduler::models::{DueKind, SchedulerCycle, SchedulerLease};
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;

@@ -52,7 +52,7 @@ pub(crate) fn run_sqlload_loader(
                 (&project, vec![source], Some(host)),
                 connections,
                 (options, Vec::new()),
-                committed,
+                (committed, None),
             )
         })
         .map_err(PyRuntimeError::new_err)?;

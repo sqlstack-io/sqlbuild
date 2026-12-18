@@ -299,6 +299,7 @@ fn model_rows<'py>(
             py,
             &input_analysis_sql(model_input, dialect)?,
             &get("cursor_type")?,
+            !get("cursor_format")?.is_none(),
         )?;
         let mut placeholders: Vec<(String, String)> = Vec::new();
         let raw: Bound<'py, PyAny> = get("placeholders")?;
