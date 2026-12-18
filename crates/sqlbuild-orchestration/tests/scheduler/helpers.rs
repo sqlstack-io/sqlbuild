@@ -606,9 +606,7 @@ pub(crate) async fn renewals_while_writer_held(
         .expect("elect")
         .expect("leader");
     let interval = std::time::Duration::from_secs(RENEW_INTERVAL_SECONDS);
-    let writer = begin(store, TransactionMode::Write)
-        .await
-        .expect("another writer takes the lock");
+    let writer = crate::store::tests::store_helpers::hold_writer(store).await;
     let renewals = async {
         let mut renewed: Vec<bool> = Vec::new();
         for _ in 0..hold.as_secs().div_ceil(RENEW_INTERVAL_SECONDS) {
@@ -622,7 +620,7 @@ pub(crate) async fn renewals_while_writer_held(
     };
     let release = async {
         tokio::time::sleep(hold).await;
-        commit(writer).await.expect("the other writer commits");
+        crate::store::tests::store_helpers::release_writer(writer).await;
     };
     let (renewed, ()) = tokio::join!(Box::pin(renewals), Box::pin(release));
     let leads = check_lease(

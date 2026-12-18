@@ -1110,8 +1110,7 @@ fn given_every_pair_of_node_facts_when_a_worker_finishes_a_retry_of_a_whole_memb
 #[test]
 fn given_a_writer_held_past_startup_when_a_worker_starts_then_it_reports_and_keeps_beating() {
     use crate::runs::main::execution::observe_run::observe_run;
-    use crate::store::main::{begin::begin, commit::commit};
-    use crate::store::models::TransactionMode;
+    use crate::store::tests::store_helpers::{hold_writer, release_writer};
     use std::time::Duration;
 
     let test_cases = [ApiContractTestCase {
@@ -1129,7 +1128,7 @@ fn given_a_writer_held_past_startup_when_a_worker_starts_then_it_reports_and_kee
             let api = start_api(store).await;
             let worker = connect_worker(&api.url, &launched.bearer, launched.identity)
                 .expect("worker client");
-            let writer = begin(store, TransactionMode::Write).await.expect("writer");
+            let mut writer = hold_writer(store).await;
             let (started, writer) = tokio::join!(
                 tokio::time::timeout(
                     Duration::from_secs(10),
@@ -1137,15 +1136,16 @@ fn given_a_writer_held_past_startup_when_a_worker_starts_then_it_reports_and_kee
                 ),
                 async {
                     tokio::time::sleep(Duration::from_secs(61)).await;
-                    let active = crate::store::main::refresh_clock::refresh_clock(writer)
+                    sqlx_core::query::query("SELECT 1")
+                        .execute(&mut **writer.transaction().expect("transaction"))
                         .await
                         .expect("keep the transaction active past the idle limit");
                     tokio::time::sleep(Duration::from_secs(61)).await;
-                    active
+                    writer
                 },
             );
             let state = observe_run(store, launched.identity.0).await.expect("run");
-            commit(writer).await.expect("release writer");
+            release_writer(writer).await;
             assert_eq!(
                 state.status, test_case.expected_status,
                 "{}",

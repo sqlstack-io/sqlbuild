@@ -1,7 +1,7 @@
 //! Real-database setup shared by storage, scheduling, and queue contracts.
 
 use crate::store::main::open_store::open_store;
-use crate::store::models::ControlStore;
+use crate::store::models::{Connection, ControlStore, PostgresSession, TransactionMode};
 use uuid::Uuid;
 
 use crate::store::tests::store_test_types::{Backend, TestStore};
@@ -10,6 +10,40 @@ use crate::store::tests::store_test_types::{Backend, TestStore};
 const OWN_PROCESS_CHILD: &str = "SQLBUILD_TEST_OWN_PROCESS_CHILD";
 /// Marks the child's measurement on its standard output.
 const MEASUREMENT_MARKER: &str = "own-process-measurement: ";
+
+/// Inject contention at the PostgreSQL session layer without opening a control write operation.
+pub(crate) async fn hold_writer(store: &ControlStore) -> PostgresSession {
+    let ControlStore::Postgres(pool) = store else {
+        panic!("the writer fault requires PostgreSQL");
+    };
+    let Connection::Postgres(session) =
+        crate::store::_helpers::writer_hold::postgres_session(pool, TransactionMode::Write)
+            .await
+            .expect("take writer lock")
+    else {
+        panic!("expected a PostgreSQL session");
+    };
+    session
+        .turn
+        .as_ref()
+        .expect("writer gate")
+        .holder
+        .locked
+        .set(std::time::Instant::now())
+        .expect("report the fault to health");
+    session
+}
+
+/// Release the injected locks before returning the gate to waiting writers.
+pub(crate) async fn release_writer(mut session: PostgresSession) {
+    session
+        .transaction
+        .take()
+        .expect("transaction")
+        .commit()
+        .await
+        .expect("release locks");
+}
 
 /// `measure` run in a child process running only `test`, a test's full path, so no other test touches the process-wide state it measures; `None` without PostgreSQL. The child runs `measure` itself and prints its result for the parent. The calling test must have exactly one case, because the parent reads the child's first result.
 pub(crate) fn in_own_process<T: serde::Serialize + serde::de::DeserializeOwned>(
