@@ -26,18 +26,20 @@ from tests.unit.src.sqlbuild.executor.build._helpers.helpers import RecordingPyt
         SettlePythonStepsTestCase(
             description="callbacks ending within the step's own grace, past the default wait",
             step_grace_seconds=1.5,
+            callback_seconds=0.05,
             ends_after_seconds=0.5,
             external_work="its cancel callback failed (ValueError: no such job)",
             expected_abandoned=False,
             expected_cancelled=(("step", "its cancel callback failed (ValueError: no such job)"),),
         ),
         SettlePythonStepsTestCase(
-            description="a step still running past its grace is abandoned",
+            description="a step whose callbacks overrun its grace is abandoned, saying so",
             step_grace_seconds=0.2,
+            callback_seconds=3.0,
             ends_after_seconds=3.0,
             external_work=None,
             expected_abandoned=True,
-            expected_cancelled=(("step", None),),
+            expected_cancelled=(("step", "it was still stopping after its 0.2s cancel grace"),),
         ),
     ],
     ids=lambda case: case.description,
@@ -62,7 +64,10 @@ def test_given_a_cancelled_build_when_its_python_step_runs_cancel_callbacks_then
         ),
     )
 
-    with running_step_scope(scope=scope), scope.on_cancel(lambda: time.sleep(0.05)):
+    with (
+        running_step_scope(scope=scope),
+        scope.on_cancel(lambda: time.sleep(test_case.callback_seconds)),
+    ):
         ended.start()
         abandoned: bool = scheduler.settle_python_steps(
             python_nodes=cast(ScheduledPythonNodes, steps),

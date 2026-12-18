@@ -104,6 +104,11 @@ class CancelScope:
             if runner is None or not runner.is_alive():
                 break
             runner.join(timeout=max(0.0, deadline - monotonic()))
+        return self.stopping_note()
+
+    def stopping_note(self) -> str | None:
+        """Why external work may still run, as things stand now, without waiting."""
+
         with self._lock:
             if self._calling:
                 return CANCEL_CLEANUP_OVERRAN_NOTE.format(seconds=self.grace_seconds)

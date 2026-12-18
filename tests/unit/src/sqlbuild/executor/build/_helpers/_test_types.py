@@ -167,6 +167,7 @@ class DownstreamBlockedKeysTestCase:
 class SettlePythonStepsTestCase:
     description: str
     step_grace_seconds: float
+    callback_seconds: float
     ends_after_seconds: float
     external_work: str | None
     expected_abandoned: bool

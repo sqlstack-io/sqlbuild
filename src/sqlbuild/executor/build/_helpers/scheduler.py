@@ -81,6 +81,7 @@ from sqlbuild.executor.testing.constants import SQL_TEST_ENTRY_MISSING_CODE
 from sqlbuild.executor.testing.main._execute import execute_sql_test
 from sqlbuild.executor.testing.models import SqlTestExecutionResult
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind, NodeStartCallback
+from sqlbuild.runtime.execution_limits.classes.cancel_scope import CancelScope
 from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
     cancel_running_statements,
 )
@@ -439,6 +440,7 @@ def settle_python_steps(
         except (queue.Empty, CommandTerminated):
             continue
         except KeyboardInterrupt:
+            deadline = time.monotonic()
             break
         finish(completion.key)
         if completion.key.resource_type != CompiledResourceType.PYTHON:
@@ -461,7 +463,7 @@ def settle_python_steps(
     _ = sys.stderr.write(
         ABANDONED_STEPS_NOTICE.format(steps=", ".join(running), seconds=round(deadline - started))
     )
-    python_nodes.abandon_scheduled(running)
+    python_nodes.abandon_scheduled(tuple((step, _stopping_note(step)) for step in running))
     return True
 
 
@@ -488,6 +490,13 @@ def _callbacks_deadline(steps: tuple[str, ...]) -> float:
         and (end := scope.deadline()) is not None
     ]
     return max(ends) + STEP_SETTLE_SECONDS if ends else float("-inf")
+
+
+def _stopping_note(step: str) -> str | None:
+    """Why work an abandoned step started may still run, without waiting for its callbacks."""
+
+    scope: CancelScope | None = running_step(node=step)
+    return None if scope is None or not scope.ran_callbacks else scope.stopping_note()
 
 
 def _running_python_steps(in_flight: Set[CompiledObjectKey]) -> tuple[str, ...]:

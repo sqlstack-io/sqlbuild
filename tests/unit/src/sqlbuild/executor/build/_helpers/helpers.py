@@ -249,5 +249,5 @@ class RecordingPythonSteps:
     def cancelled_scheduled(self, name: str, external_work: str | None = None) -> None:
         self.cancelled.append((name, external_work))
 
-    def abandon_scheduled(self, names: tuple[str, ...]) -> None:
-        self.cancelled.extend((name, None) for name in names)
+    def abandon_scheduled(self, steps: tuple[tuple[str, str | None], ...]) -> None:
+        self.cancelled.extend(steps)
