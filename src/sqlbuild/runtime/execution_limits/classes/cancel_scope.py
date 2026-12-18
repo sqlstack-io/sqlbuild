@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from time import monotonic
 
+from sqlbuild.runtime.execution_limits._helpers.context import current_bookkeeping_context
 from sqlbuild.runtime.execution_limits.constants import (
     CANCEL_CALLBACK_FAILED,
     CANCEL_CALLBACK_FAILED_NOTE,
@@ -133,6 +134,8 @@ class CancelScope:
         self._runner.start()
 
     def _run(self) -> None:
+        # A repeated cancel must not cut short the SQL a callback runs to stop external work.
+        _ = current_bookkeeping_context.set(True)
         while True:
             with self._lock:
                 if not self._pending:

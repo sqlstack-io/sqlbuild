@@ -154,3 +154,9 @@ class StoppingReportTestCase:
     steps: Callable[[CancelScope], None]
     expected_nodes: tuple[str, ...]
     expected_left_seconds: tuple[float, ...]
+
+
+@dataclass(frozen=True)
+class CallbackStatementTestCase:
+    description: str
+    expected_interrupted: bool

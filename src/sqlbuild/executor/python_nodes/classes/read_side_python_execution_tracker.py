@@ -35,6 +35,8 @@ from sqlbuild.executor.python_nodes.models import (
 )
 from sqlbuild.executor.python_nodes.types import ExecutablePythonNode, PythonIdentityRecorder
 from sqlbuild.executor.scheduling.classes.session_warehouses import SessionWarehouses
+from sqlbuild.runtime.execution_limits.classes.cancel_scope import CancelScope
+from sqlbuild.runtime.execution_limits.main.running_step import running_step
 from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
     ResourceAttemptLifecycle,
 )
@@ -165,11 +167,15 @@ class ReadSidePythonExecutionTracker:
             )
         self.complete_scheduled(result)
 
-    def cancelled_scheduled(self, name: str) -> None:
-        """Report a node still running when the build was cancelled."""
+    def cancelled_scheduled(self, name: str, external_work: str | None = None) -> None:
+        """Report a node still running when the build was cancelled, and why its work may run on."""
 
-        if self._on_node_cancelled is not None:
+        if self._on_node_cancelled is None:
+            return
+        if external_work is None:
             self._on_node_cancelled(name)
+        else:
+            self._on_node_cancelled(name, external_work)
 
     def abandon_scheduled(self, names: tuple[str, ...]) -> None:
         """Report the nodes a cancelled build stops waiting for, leaving their providers open."""
@@ -178,7 +184,10 @@ class ReadSidePythonExecutionTracker:
             self._runtime.providers.leave_open()
         name: str
         for name in names:
-            self.cancelled_scheduled(name)
+            scope: CancelScope | None = running_step(node=name)
+            self.cancelled_scheduled(
+                name, None if scope is None or not scope.ran_callbacks else scope.settle()
+            )
 
     def finalize_unrun_python_nodes(self) -> tuple[PythonNodeExecutionResult, ...]:
         """Record selected Python nodes that could not run after SQL scheduling finished."""

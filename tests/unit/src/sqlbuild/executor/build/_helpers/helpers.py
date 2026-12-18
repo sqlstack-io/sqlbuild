@@ -238,3 +238,16 @@ def build_model_key_edges(
     for name, children in edges.items():
         key_edges[model_key(name)] = tuple(model_key(child) for child in children)
     return key_edges
+
+
+class RecordingPythonSteps:
+    """The build's Python steps, recording how each cancelled one is reported."""
+
+    def __init__(self) -> None:
+        self.cancelled: list[tuple[str, str | None]] = []
+
+    def cancelled_scheduled(self, name: str, external_work: str | None = None) -> None:
+        self.cancelled.append((name, external_work))
+
+    def abandon_scheduled(self, names: tuple[str, ...]) -> None:
+        self.cancelled.extend((name, None) for name in names)

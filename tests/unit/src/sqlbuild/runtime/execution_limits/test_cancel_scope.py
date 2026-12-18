@@ -14,14 +14,20 @@ from sqlbuild.runtime.execution_limits.classes.cancel_scope import CancelScope
 from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
     cancel_running_statements,
 )
+from sqlbuild.runtime.execution_limits.main.tracked_statement_connection import (
+    tracked_statement_connection,
+)
 from tests.unit.src.sqlbuild.runtime.execution_limits._test_types import (
     BlockedStepCancelTestCase,
+    CallbackStatementTestCase,
     CancelCleanupTestCase,
     CancelGraceCapTestCase,
     ReturnedStepTestCase,
     StoppingReportTestCase,
 )
 from tests.unit.src.sqlbuild.runtime.execution_limits.helpers import (
+    FakeCancellingAdapter,
+    PlaceholderConnection,
     cancel_inside_callback_block,
     cancel_without_callbacks,
     failing_callback,
@@ -209,3 +215,37 @@ def test_given_a_cancelled_step_when_its_callbacks_start_then_it_reports_stoppin
     assert [left for _, left in reports] == pytest.approx(
         list(test_case.expected_left_seconds), abs=0.15
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CallbackStatementTestCase(
+            description="the SQL a callback runs to stop remote work",
+            expected_interrupted=False,
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_cancel_callback_running_sql_when_the_cancel_repeats_then_its_statement_runs_on(
+    test_case: CallbackStatementTestCase,
+) -> None:
+    scope: CancelScope = CancelScope(node="step", grace_seconds=2.0)
+    adapter: FakeCancellingAdapter = FakeCancellingAdapter(result=True, asynchronous=False)
+    in_callback: threading.Event = threading.Event()
+
+    def stop_remote_job() -> None:
+        with tracked_statement_connection(adapter=adapter, connection=PlaceholderConnection()):
+            in_callback.set()
+            time.sleep(0.3)
+
+    def step() -> None:
+        with scope.on_cancel(stop_remote_job):
+            cancel_running_statements()
+            assert in_callback.wait(timeout=2)
+            cancel_running_statements()
+
+    with pytest.raises(StepCancelled):
+        run_cancellable(scope=scope, call=step)
+
+    assert adapter.interrupted.is_set() == test_case.expected_interrupted

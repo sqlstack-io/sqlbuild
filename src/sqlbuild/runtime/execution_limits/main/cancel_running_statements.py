@@ -7,7 +7,7 @@ from sqlbuild.runtime.execution_limits._helpers.running import running_statement
 
 
 def cancel_running_statements(*, first_interrupt: bool = False) -> None:
-    """Start each running Python step's cancel callbacks, then cancel each in-flight statement; a first interrupt spares the cleanup it already started."""
+    """Start step cancel callbacks, then cancel statements; a first interrupt spares its cleanup."""
 
     running_steps.cancel()
     _ = running_statements.cancel_running(

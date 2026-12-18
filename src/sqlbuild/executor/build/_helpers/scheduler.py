@@ -60,7 +60,9 @@ from sqlbuild.executor.python_nodes.constants import (
     ABANDONED_STEPS_NOTICE,
     CANCEL_GRACE_SECONDS,
     CANCEL_REPEAT_SECONDS,
+    STEP_SETTLE_SECONDS,
 )
+from sqlbuild.executor.python_nodes.exceptions import StepCancelled
 from sqlbuild.executor.python_nodes.models import PythonNodeExecutionResult
 from sqlbuild.executor.run.main._execute import (
     execute_custom_entry,
@@ -83,6 +85,7 @@ from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
     cancel_running_statements,
 )
 from sqlbuild.runtime.execution_limits.main.current_build_deadline import current_build_deadline
+from sqlbuild.runtime.execution_limits.main.running_step import running_step
 from sqlbuild.runtime.execution_limits.models import ExecutionDeadline, RunItemTimeouts
 from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from sqlbuild.runtime.observability.constants import MODEL_BUILD_PURPOSE
@@ -420,11 +423,15 @@ def settle_python_steps(
     in_flight: Set[CompiledObjectKey],
     finish: Callable[[CompiledObjectKey], None],
 ) -> bool:
-    """After a cancel, report Python steps that end within the grace; whether any still runs."""
+    """After a cancel, report Python steps ending within their grace; whether any still runs."""
 
-    deadline: float = time.monotonic() + CANCEL_GRACE_SECONDS
-    while _running_python_steps(in_flight) and time.monotonic() < deadline:
+    started: float = time.monotonic()
+    deadline: float = started + CANCEL_GRACE_SECONDS
+    while _running_python_steps(in_flight):
         cancel_running_statements()
+        deadline = max(deadline, _callbacks_deadline(_running_python_steps(in_flight)))
+        if time.monotonic() >= deadline:
+            break
         try:
             completion: NodeCompletion = completions.get(
                 timeout=max(0.0, min(CANCEL_REPEAT_SECONDS, deadline - time.monotonic()))
@@ -443,12 +450,16 @@ def settle_python_steps(
         ):
             python_nodes.complete_scheduled(result)
         else:
-            python_nodes.cancelled_scheduled(completion.key.name)
+            error: BaseException | None = completion.error
+            python_nodes.cancelled_scheduled(
+                completion.key.name,
+                error.external_work if isinstance(error, StepCancelled) else None,
+            )
     running: tuple[str, ...] = _running_python_steps(in_flight)
     if not running:
         return False
     _ = sys.stderr.write(
-        ABANDONED_STEPS_NOTICE.format(steps=", ".join(running), seconds=CANCEL_GRACE_SECONDS)
+        ABANDONED_STEPS_NOTICE.format(steps=", ".join(running), seconds=round(deadline - started))
     )
     python_nodes.abandon_scheduled(running)
     return True
@@ -464,6 +475,19 @@ def completion_wait_seconds(
     if deadline is not None and _running_python_steps(in_flight):
         waits.append(deadline.remaining_seconds)
     return min(waits, default=None)
+
+
+def _callbacks_deadline(steps: tuple[str, ...]) -> float:
+    """When the steps' started cancel callbacks run out of grace; never if none did."""
+
+    ends: list[float] = [
+        end
+        for step in steps
+        if (scope := running_step(node=step)) is not None
+        and scope.ran_callbacks
+        and (end := scope.deadline()) is not None
+    ]
+    return max(ends) + STEP_SETTLE_SECONDS if ends else float("-inf")
 
 
 def _running_python_steps(in_flight: Set[CompiledObjectKey]) -> tuple[str, ...]:
