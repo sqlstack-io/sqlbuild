@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use sqlbuild_config::models::ConfigValue;
+use dagnet_discovery::models::ConfigValue;
 use sqlbuild_config::project::errors::{LoadFailure, MessagePiece};
 use sqlbuild_config::project::main::load_local_config::load_local_config;
 use sqlbuild_config::project::main::load_project_config::load_project_config;

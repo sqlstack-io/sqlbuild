@@ -6,10 +6,10 @@ use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 
 use crate::env_file::constants::DEFAULT_ENV_FILE;
 use crate::env_file::models::{ChoiceSource, EnvFileChoice};
-use crate::models::ConfigValue;
 use crate::project::main::load_project_config::load_project_config;
 use crate::project::main::project_config_paths::project_config_paths;
 use crate::project::models::Built;
+use dagnet_discovery::models::ConfigValue;
 
 fn field<'a>(built: &'a Built, name: &str) -> Option<&'a Built> {
     match built {

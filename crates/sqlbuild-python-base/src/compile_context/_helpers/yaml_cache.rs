@@ -4,10 +4,10 @@ use crate::compile_context::models::DocumentStore;
 use std::path::PathBuf;
 
 use dagnet_core::text::main::decode_text::decode_text;
+use dagnet_discovery::models::{ConfigDate, ConfigDateTime, ConfigTime, ConfigValue};
 use sqlbuild_cache::digest::main::bytes_digest::bytes_digest;
 use sqlbuild_cache::digest::types::ContentDigest;
 use sqlbuild_cache::store::models::NativeStore;
-use sqlbuild_config::models::{ConfigDate, ConfigDateTime, ConfigTime, ConfigValue};
 use sqlbuild_discovery::yaml_files::models::YamlFileOutcome;
 
 use crate::compile_context::_helpers::delta::injection;
@@ -242,7 +242,7 @@ pub(crate) fn save_documents(py: pyo3::Python<'_>, documents: &DocumentStore) {
 pub(crate) fn retain_read_sources(
     mut outcomes: Vec<sqlbuild_discovery::yaml_files::models::YamlFileOutcome>,
 ) -> Vec<sqlbuild_discovery::yaml_files::models::YamlFileOutcome> {
-    use sqlbuild_config::models::ConfigValue;
+    use dagnet_discovery::models::ConfigValue;
     use sqlbuild_discovery::yaml_files::models::YamlFileOutcome;
     let Some(injection) = injection() else {
         return outcomes;

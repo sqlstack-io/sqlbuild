@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 
-use crate::models::ConfigValue;
 use crate::project::_helpers::durations::parse_duration;
 use crate::project::_helpers::fields::{
     bool_or_none, coerce_mapping, get, has, key_name, keyed, member, object, object_mapping,
@@ -44,6 +43,7 @@ use crate::project::models::{
     Built, ChangesConfig, ConfigFile, ControlConfig, DynamicConfig, GitConfig, ReviewConfig,
 };
 use crate::project::types::{Entries, Fields, Loaded};
+use dagnet_discovery::models::ConfigValue;
 use sqlbuild_core::constants::ZERO_DAY_DURATION;
 
 /// A duration setting that is unset: no text and no seconds.
