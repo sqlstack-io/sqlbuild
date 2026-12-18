@@ -476,6 +476,8 @@ test('slow PostgreSQL replies still let the scheduler renew and finish consecuti
 			await finished(server, group, 'success');
 			expect(await server.members(group)).toMatchObject([{ job_key: 'orders_job', status: 'success' }]);
 			checkOrders(server);
+			// A group can succeed even when the writer rolls back its Recall delivery.
+			expect(server.tail(400)).not.toContain('long_writer_hold');
 		}
 		await server.until('lease renewal', async () => server.query(`SELECT expires_at > '${expiry}' FROM sqb_scheduler_lease`).trim() === 't');
 		expect(server.lease()).toEqual(lease);
