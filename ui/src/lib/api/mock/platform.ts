@@ -94,11 +94,9 @@ function mockConnectionDetails(c: MockWarehouse): ConnectionDetails {
 	};
 }
 import {
-	baseGrantsOf,
 	definitionText,
 	missingForGrant,
 	plainAction,
-	recentlyMatchedCount,
 	roleAvailableAt,
 	selectorMatches,
 	type AccessData
@@ -106,7 +104,7 @@ import {
 import { LOCATION_MARKETING, LOCATION_SHOP, LOCATION_SHOP_DEV, LOCATION_SHOP_STAGING, ROLE_CAPABILITIES, SHOP_LOCATIONS } from './fixtures';
 import { poolCapWarnings, triggerId } from './operate';
 import { newServiceKey, serviceAccountAudit, serviceAccountFixtures } from './service-accounts';
-import { ALEX, CI_ACCOUNT, DEMO_USER, JORDAN, OPS_USER, REPORTING, RILEY, SAM, SYSTEM, MORGAN } from './principals';
+import { ALEX, CI_ACCOUNT, DEMO_USER, JORDAN, OPS_USER, REPORTING, RILEY, SAM, MORGAN } from './principals';
 
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
@@ -144,29 +142,26 @@ function createPlatformFixtures(now: number, role: BuiltInRole) {
 
 	// ---- accounts ----
 	const accounts: Account[] = [
-		{ ...DEMO_USER, kind: 'user', email: 'demo@example.com', source: 'oidc', ssoGroups: [], createdAt: ago(days(210)), lastSeenAt: ago(0.1), disabled: false, activeSessions: 2 },
-		{ ...ALEX, kind: 'user', email: 'alex@example.com', source: 'oidc', ssoGroups: ['analytics-eng'], createdAt: ago(days(180)), lastSeenAt: ago(25), disabled: false, activeSessions: 1 },
-		{ ...SAM, kind: 'user', email: 'sam@example.com', source: 'oidc', ssoGroups: ['analytics-eng', 'finance-analysts'], createdAt: ago(days(95)), lastSeenAt: ago(190), disabled: false, activeSessions: 1 },
-		{ ...JORDAN, kind: 'user', email: 'jordan@example.com', source: 'password', ssoGroups: [], createdAt: ago(days(40)), lastSeenAt: ago(days(3)), disabled: false, activeSessions: 0 },
-		{ ...OPS_USER, kind: 'user', email: 'ops-oncall@example.com', source: 'oidc', ssoGroups: ['data-platform'], createdAt: ago(days(150)), lastSeenAt: ago(1.5), disabled: false, activeSessions: 3 },
-		{ ...RILEY, kind: 'user', email: 'riley@example.com', source: 'oidc', ssoGroups: ['support-ops'], createdAt: ago(days(300)), lastSeenAt: ago(days(61)), disabled: true, activeSessions: 0 },
-		{ ...CI_ACCOUNT, kind: 'user', email: 'ci@example.com', source: 'password', ssoGroups: [], createdAt: ago(days(200)), lastSeenAt: ago(42), disabled: false, activeSessions: 0 },
-		{ ...REPORTING, kind: 'user', email: 'reporting@example.com', source: 'password', ssoGroups: [], createdAt: ago(days(120)), lastSeenAt: ago(300), disabled: false, activeSessions: 0 },
-		{ ...MORGAN, kind: 'user', email: 'morgan@example.com', source: 'password', ssoGroups: [], createdAt: ago(days(12)), lastSeenAt: ago(days(2)), disabled: false, activeSessions: 0 }
+		{ ...DEMO_USER, kind: 'user', source: 'oidc', ssoGroups: [], createdAt: ago(days(210)), lastSeenAt: ago(0.1), disabled: false, activeSessions: 2 },
+		{ ...ALEX, kind: 'user', source: 'oidc', ssoGroups: ['analytics-eng'], createdAt: ago(days(180)), lastSeenAt: ago(25), disabled: false, activeSessions: 1 },
+		{ ...SAM, kind: 'user', source: 'oidc', ssoGroups: ['analytics-eng', 'finance-analysts'], createdAt: ago(days(95)), lastSeenAt: ago(190), disabled: false, activeSessions: 1 },
+		{ ...JORDAN, kind: 'user', source: 'password', ssoGroups: [], createdAt: ago(days(40)), lastSeenAt: ago(days(3)), disabled: false, activeSessions: 0 },
+		{ ...OPS_USER, kind: 'user', source: 'oidc', ssoGroups: ['data-platform'], createdAt: ago(days(150)), lastSeenAt: ago(1.5), disabled: false, activeSessions: 3 },
+		{ ...RILEY, kind: 'user', source: 'oidc', ssoGroups: ['support-ops'], createdAt: ago(days(300)), lastSeenAt: ago(days(61)), disabled: true, activeSessions: 0 },
+		{ ...CI_ACCOUNT, kind: 'user', source: 'password', ssoGroups: [], createdAt: ago(days(200)), lastSeenAt: ago(42), disabled: false, activeSessions: 0 },
+		{ ...REPORTING, kind: 'user', source: 'password', ssoGroups: [], createdAt: ago(days(120)), lastSeenAt: ago(300), disabled: false, activeSessions: 0 },
+		{ ...MORGAN, kind: 'user', source: 'password', ssoGroups: [], createdAt: ago(days(12)), lastSeenAt: ago(days(2)), disabled: false, activeSessions: 0 }
 	];
 
 	// ---- roles ----
 	const builtIn = (name: BuiltInRole, description: string): RoleDefinition => ({
 		name,
 		source: 'built_in',
-		definedIn: null,
 		description,
-		extends: null,
 		grants: [{ nodes: ['*'], permissions: ROLE_CAPABILITIES[name] }],
-		holders: 0,
-		recentlyMatched: 0
+		holders: 0
 	});
-	const custom = (role: Pick<RoleDefinition, 'name' | 'source' | 'definedIn' | 'description' | 'extends' | 'grants'>): RoleDefinition => ({ ...role, holders: 0, recentlyMatched: 0 });
+	const custom = (role: Pick<RoleDefinition, 'name' | 'source' | 'description' | 'grants'>): RoleDefinition => ({ ...role, holders: 0 });
 	const roles: RoleDefinition[] = [
 		builtIn('viewer', 'See everything except SQL and sample rows.'),
 		builtIn('operator', 'Run, cancel and rerun jobs; pause triggers.'),
@@ -175,25 +170,19 @@ function createPlatformFixtures(now: number, role: BuiltInRole) {
 		custom({
 			name: 'support_viewer',
 			source: 'server_config',
-			definedIn: 'sqb-server.toml:31',
 			description: 'Support team: see reporting models and their SQL.',
-			extends: 'viewer',
 			grants: [{ nodes: ['group:reporting'], permissions: ['view.sql'] }]
 		}),
 		custom({
 			name: 'platform_on_call',
 			source: 'server_config',
-			definedIn: 'sqb-server.toml:38',
 			description: 'Platform on-call: operate everything and check connections and plans.',
-			extends: 'operator',
 			grants: [{ nodes: ['*'], permissions: ['connection.test', 'plan.preview'] }]
 		}),
 		custom({
 			name: 'finance_operator',
 			source: 'project',
-			definedIn: 'roles.toml:1',
 			description: 'Finance analysts operate finance jobs.',
-			extends: 'viewer',
 			grants: [
 				{ nodes: ['tag:finance'], permissions: ['job.run', 'run.cancel', 'view.sql'] },
 				{ nodes: ['tag:finance,group:marts'], permissions: ['view.evidence'] }
@@ -202,38 +191,32 @@ function createPlatformFixtures(now: number, role: BuiltInRole) {
 		custom({
 			name: 'reporting_operator',
 			source: 'project',
-			definedIn: 'roles.toml:12',
 			description: 'Operates the reporting group.',
-			extends: 'viewer',
 			grants: [{ nodes: ['group:reporting'], permissions: ['job.run', 'run.cancel'] }]
 		})
 	];
 
-	const manual = (id: string, principal: Principal, role: string, locationId: string | null, minutesAgo: number, stale = false): RoleAssignment => ({
-		id, principal, role, scope: { locationId }, source: 'manual', ssoGroup: null, definedIn: null, assignedBy: DEMO_USER, assignedAt: ago(minutesAgo), stale
+	const manual = (id: string, principal: Principal, role: string, locationId: string | null): RoleAssignment => ({
+		id, principal, role, scope: { locationId }, source: 'manual', ssoGroup: null
 	});
-	const sso = (id: string, principal: Principal, role: string, locationId: string | null, group: string, minutesAgo: number): RoleAssignment => ({
-		id, principal, role, scope: { locationId }, source: 'sso', ssoGroup: group, definedIn: null, assignedBy: null, assignedAt: ago(minutesAgo), stale: false
+	const sso = (id: string, principal: Principal, role: string, locationId: string | null, group: string): RoleAssignment => ({
+		id, principal, role, scope: { locationId }, source: 'sso', ssoGroup: group
 	});
 	const people = [DEMO_USER, ALEX, SAM, JORDAN, OPS_USER, RILEY];
 	const assignments: RoleAssignment[] = [
-		{ ...manual('asg-1', DEMO_USER, role, null, days(210)), assignedBy: SYSTEM },
-		...people.map((p, i): RoleAssignment => ({
-			id: `asg-default-${p.name}`, principal: p, role: 'viewer', scope: { locationId: null }, source: 'built_in', ssoGroup: null,
-			definedIn: 'sqb-server.toml:24', assignedBy: null, assignedAt: accounts[i].createdAt, stale: false
-		})),
-		sso('asg-2', ALEX, 'developer', LOCATION_SHOP_STAGING, 'analytics-eng', days(180)),
-		manual('asg-3', ALEX, 'operator', LOCATION_SHOP, days(170)),
-		sso('asg-4', SAM, 'developer', LOCATION_SHOP_STAGING, 'analytics-eng', days(95)),
-		sso('asg-5', SAM, 'finance_operator', LOCATION_SHOP, 'finance-analysts', days(95)),
-		manual('asg-12', JORDAN, 'reporting_operator', LOCATION_SHOP, days(5)),
-		manual('asg-7', JORDAN, 'growth_analyst', LOCATION_SHOP, days(38), true),
-		{ ...manual('asg-8', CI_ACCOUNT, 'operator', LOCATION_SHOP, days(200)), source: 'policy', definedIn: 'sqb-server.toml:61', assignedBy: null },
-		manual('asg-9', REPORTING, 'viewer', LOCATION_MARKETING, days(120)),
-		manual('asg-11', OPS_USER, 'operator', null, days(150)),
-		sso('asg-13', OPS_USER, 'platform_on_call', null, 'data-platform', days(150)),
-		sso('asg-10', RILEY, 'support_viewer', null, 'support-ops', days(300)),
-		{ id: 'asg-default-morgan', principal: MORGAN, role: 'viewer', scope: { locationId: null }, source: 'built_in', ssoGroup: null, definedIn: 'sqb-server.toml:24', assignedBy: null, assignedAt: ago(days(12)), stale: false }
+		manual('asg-1', DEMO_USER, role, null),
+		...people.map((p): RoleAssignment => ({ id: `asg-default-${p.name}`, principal: p, role: 'viewer', scope: { locationId: null }, source: 'built_in', ssoGroup: null })),
+		sso('asg-2', ALEX, 'developer', LOCATION_SHOP_STAGING, 'analytics-eng'),
+		manual('asg-3', ALEX, 'operator', LOCATION_SHOP),
+		sso('asg-4', SAM, 'developer', LOCATION_SHOP_STAGING, 'analytics-eng'),
+		sso('asg-5', SAM, 'finance_operator', LOCATION_SHOP, 'finance-analysts'),
+		manual('asg-12', JORDAN, 'reporting_operator', LOCATION_SHOP),
+		{ ...manual('asg-8', CI_ACCOUNT, 'operator', LOCATION_SHOP), source: 'policy' },
+		manual('asg-9', REPORTING, 'viewer', LOCATION_MARKETING),
+		manual('asg-11', OPS_USER, 'operator', null),
+		sso('asg-13', OPS_USER, 'platform_on_call', null, 'data-platform'),
+		sso('asg-10', RILEY, 'support_viewer', null, 'support-ops'),
+		{ id: 'asg-default-morgan', principal: MORGAN, role: 'viewer', scope: { locationId: null }, source: 'built_in', ssoGroup: null }
 	];
 
 	// ---- audit ----
@@ -843,7 +826,6 @@ export class MockPlatformApi implements PlatformApi {
 			kind: 'user',
 			name,
 			displayName: name,
-			email: null,
 			source: 'password',
 			ssoGroups: [],
 			createdAt: new Date().toISOString(),
@@ -871,7 +853,6 @@ export class MockPlatformApi implements PlatformApi {
 		if (!role) return this.#ctx.reply(null);
 		const detail: RoleDetail = {
 			...this.#withCounts(role),
-			baseGrants: baseGrantsOf(role),
 			selectors: selectorMatches(role),
 			assignments: this.#allAssignments().filter((a) => a.role === role.name),
 			definition: definitionText(role)
@@ -888,7 +869,7 @@ export class MockPlatformApi implements PlatformApi {
 	#allAssignments(): RoleAssignment[] {
 		const services: RoleAssignment[] = this.#serviceAccounts.flatMap((a) =>
 			a.role
-				? [{ id: `sa-role-${a.name}`, principal: { kind: 'service', name: a.name, displayName: a.name }, role: a.role, scope: { locationId: null }, source: 'manual', ssoGroup: null, definedIn: null, assignedBy: null, assignedAt: a.createdAt, stale: false }]
+				? [{ id: `sa-role-${a.name}`, principal: { kind: 'service', name: a.name, displayName: a.name }, role: a.role, scope: { locationId: null }, source: 'manual', ssoGroup: null }]
 				: []
 		);
 		return [...this.#data.assignments, ...services];
@@ -923,11 +904,7 @@ export class MockPlatformApi implements PlatformApi {
 			role: request.role,
 			scope: request.scope,
 			source: 'manual',
-			ssoGroup: null,
-			definedIn: null,
-			assignedBy: this.#ctx.user,
-			assignedAt: new Date().toISOString(),
-			stale: false
+			ssoGroup: null
 		};
 		this.#data.assignments.push(assignment);
 		this.#audit('role.assign', { ...request.scope, subject: principal.name }, `Gave ${request.role} to ${principal.name}`, null, request.role);
@@ -940,15 +917,15 @@ export class MockPlatformApi implements PlatformApi {
 		if (index < 0) throw new ApiError('Assignment not found', 404);
 		const assignment = this.#data.assignments[index];
 		if (assignment.source === 'sso') throw new ApiError(`This comes from the SSO group ${assignment.ssoGroup}; change the group mapping in the server config`, 409);
-		if (assignment.source === 'policy') throw new ApiError(`This is set in ${assignment.definedIn}; change it there`, 409);
+		if (assignment.source === 'policy') throw new ApiError('This is set in the server config; change it there', 409);
 		if (assignment.source === 'built_in') throw new ApiError('Everyone who signs in gets this default role; change default_role in the server config', 409);
 		// As the server does, the last enabled admin can't be demoted.
 		const enabled = new Set(this.#data.accounts.filter((a) => !a.disabled).map((a) => a.name));
-		const admins = new Set(this.#data.assignments.filter((a) => a.role === 'admin' && a.scope.locationId === null && !a.stale && enabled.has(a.principal.name)).map((a) => a.principal.name));
+		const admins = new Set(this.#data.assignments.filter((a) => a.role === 'admin' && a.scope.locationId === null && enabled.has(a.principal.name)).map((a) => a.principal.name));
 		if (assignment.role === 'admin' && assignment.scope.locationId === null && admins.size === 1 && admins.has(assignment.principal.name)) {
 			throw new ApiError("The last admin can't be demoted; make someone else an admin first", 409);
 		}
-		const ownAdmin = this.#data.assignments.filter((a) => a.principal.name === this.#ctx.user.name && a.role === 'admin' && !a.stale);
+		const ownAdmin = this.#data.assignments.filter((a) => a.principal.name === this.#ctx.user.name && a.role === 'admin');
 		if (assignment.principal.name === this.#ctx.user.name && assignment.role === 'admin' && ownAdmin.length <= 1) {
 			const scope = { ...assignment.scope, subject: assignment.principal.name };
 			this.#audit('role.assign', scope, `Refused removing ${assignment.principal.name}'s last admin assignment`, 'admin', 'admin', 'denied');
@@ -1109,8 +1086,8 @@ export class MockPlatformApi implements PlatformApi {
 	}
 
 	#withCounts(role: RoleDefinition): RoleDefinition {
-		const holders = new Set(this.#data.assignments.filter((a) => a.role === role.name && !a.stale).map((a) => a.principal.name)).size;
-		return { ...role, holders, recentlyMatched: recentlyMatchedCount(role) };
+		const holders = new Set(this.#data.assignments.filter((a) => a.role === role.name).map((a) => a.principal.name)).size;
+		return { ...role, holders };
 	}
 
 	#audit(

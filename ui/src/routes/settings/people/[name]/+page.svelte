@@ -75,7 +75,6 @@
 							<KeyValues
 								rows={[
 									{ label: 'Signs in with', value: account.source ? accountSourceLabel[account.source] : '—' },
-									{ label: 'Email', value: account.email ?? '—' },
 									{ label: 'SSO groups', value: account.ssoGroups.join(', ') || '—' },
 									{ label: 'Last active', value: account.lastSeenAt ? formatAgo(account.lastSeenAt, app.now) : 'Never', title: formatStamp(account.lastSeenAt) },
 									{ label: 'Signed in on', value: account.activeSessions === 0 ? 'No devices' : account.activeSessions === 1 ? '1 device' : `${account.activeSessions} devices` },

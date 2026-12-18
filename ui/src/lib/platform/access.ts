@@ -5,27 +5,20 @@ import type { AssignmentSource, BuiltInRole, Capability, Location, RoleAssignmen
 import { locationName } from './labels';
 import { plural } from '$lib/format/plural';
 
-const BUILT_IN_LABEL: Record<BuiltInRole, string> = { viewer: 'Viewer', operator: 'Operator', developer: 'Developer', admin: 'Admin' };
 const RANK: Record<BuiltInRole, number> = { viewer: 0, operator: 1, developer: 2, admin: 3 };
 
-export function builtInLabel(role: BuiltInRole): string {
-	return BUILT_IN_LABEL[role];
-}
-
-/** Count of action-on-selector pairs a role adds. */
+/** Count of action-on-selector pairs a custom role grants. */
 export function additionCount(role: Pick<RoleDefinition, 'grants'>): number {
 	return role.grants.reduce((sum, g) => sum + g.permissions.length * g.nodes.length, 0);
 }
 
-/** e.g. "Operator + 2 additions", or "8 actions on everything" for built-in roles. */
-export function roleSummary(role: Pick<RoleDefinition, 'source' | 'extends' | 'grants'>): string {
+/** e.g. "3 grants on chosen nodes", or "8 actions on everything" for built-in roles. */
+export function roleSummary(role: Pick<RoleDefinition, 'source' | 'grants'>): string {
 	if (role.source === 'built_in') {
 		const n = new Set(role.grants.flatMap((g) => g.permissions)).size;
 		return `${plural(n, 'action')} on everything`;
 	}
-	const n = additionCount(role);
-	const additions = `${plural(n, 'addition')}`;
-	return role.extends ? `${BUILT_IN_LABEL[role.extends]} + ${additions}` : `${additions} on chosen nodes`;
+	return `${plural(additionCount(role), 'grant')} on chosen nodes`;
 }
 
 export const roleSourceLabel: Record<RoleSource, string> = { built_in: 'Built-in', server_config: 'Server config', project: 'Project' };
@@ -33,7 +26,7 @@ export const roleSourceLabel: Record<RoleSource, string> = { built_in: 'Built-in
 export const assignmentSourceLabel: Record<AssignmentSource, string> = { manual: 'Manual', sso: 'SSO group', policy: 'Server config', built_in: 'Default' };
 
 /** Chip text, e.g. `SSO group "analytics-eng"`. */
-export function sourceChip(a: Pick<RoleAssignment, 'source' | 'ssoGroup' | 'definedIn'>): string {
+export function sourceChip(a: Pick<RoleAssignment, 'source' | 'ssoGroup'>): string {
 	if (a.source === 'sso') return `SSO group “${a.ssoGroup}”`;
 	if (a.source === 'policy') return 'Server config';
 	if (a.source === 'built_in') return 'Default';
@@ -41,24 +34,22 @@ export function sourceChip(a: Pick<RoleAssignment, 'source' | 'ssoGroup' | 'defi
 }
 
 /** Why a derived assignment can't be removed here, and where to change it. */
-export function lockedHint(a: Pick<RoleAssignment, 'source' | 'ssoGroup' | 'definedIn'>): string | null {
+export function lockedHint(a: Pick<RoleAssignment, 'source' | 'ssoGroup'>): string | null {
 	if (a.source === 'sso') return `Comes from the SSO group ${a.ssoGroup}. Change the group's members in your identity provider, or the mapping in the server config.`;
-	if (a.source === 'policy') return `Set in ${a.definedIn}. Change it there and redeploy.`;
-	if (a.source === 'built_in') return `Everyone who signs in gets this default role (${a.definedIn ?? 'server config'}).`;
+	if (a.source === 'policy') return 'Set in the server config. Change it there.';
+	if (a.source === 'built_in') return 'Everyone who signs in gets this default role (server config).';
 	return null;
 }
 
-/** For "highest role": built-in rank, with custom roles just above their base. Unknown or stale roles rank lowest. */
+/** For "highest role": built-in rank, with custom roles just above viewer. Unknown roles rank lowest. */
 export function roleRank(roleName: string, roles: readonly RoleDefinition[]): number {
 	if (roleName in RANK) return RANK[roleName as BuiltInRole];
-	const role = roles.find((r) => r.name === roleName);
-	if (!role) return -1;
-	return (role.extends ? RANK[role.extends] : 0) + 0.5;
+	return roles.some((r) => r.name === roleName) ? 0.5 : -1;
 }
 
-/** The highest non-stale assignment, then the rest. */
+/** The highest assignment, then the rest. */
 export function rankAssignments(assignments: readonly RoleAssignment[], roles: readonly RoleDefinition[]): RoleAssignment[] {
-	return [...assignments].sort((a, b) => Number(a.stale) - Number(b.stale) || roleRank(b.role, roles) - roleRank(a.role, roles));
+	return [...assignments].sort((a, b) => roleRank(b.role, roles) - roleRank(a.role, roles));
 }
 
 /** Assignments that apply in a location: scoped to it or to every location. */

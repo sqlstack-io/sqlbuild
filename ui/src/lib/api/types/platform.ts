@@ -411,7 +411,6 @@ export type AccountSource = 'oidc' | 'trusted_proxy' | 'password';
 
 export type Account = Principal & {
 	kind: 'user';
-	email: string | null;
 	/** Null when the server can't tell, such as a person with no password who hasn't used SSO. */
 	source: AccountSource | null;
 	ssoGroups: string[];
@@ -482,30 +481,20 @@ export type RoleSource = 'built_in' | 'server_config' | 'project';
 export type RoleDefinition = {
 	name: string;
 	source: RoleSource;
-	/** Where the role is defined, `path:line`; null for built-in roles. */
-	definedIn: string | null;
 	description: string;
-	/** The built-in role a custom role starts from (flat: no deeper inheritance). Null for built-in roles. */
-	extends: BuiltInRole | null;
-	/** Built-in roles: their actions on every node. Custom roles: the additions on top of the base role. */
+	/** Built-in roles: their actions on every node. Custom roles: their published grants. */
 	grants: RoleGrant[];
 	/** People holding the role somewhere. */
 	holders: number;
-	/** Nodes the role's selectors started matching in the last 7 days; null when unknown. */
-	recentlyMatched: number | null;
 };
 
 /** What one selector of a role matches in the current snapshot. */
 export type SelectorMatch = {
 	selector: string;
 	nodes: string[];
-	/** Nodes matched now that weren't 7 days ago. */
-	newSinceLastWeek: string[];
 };
 
 export type RoleDetail = RoleDefinition & {
-	/** The base role's actions on every node; empty for built-in roles. */
-	baseGrants: RoleGrant[];
 	selectors: SelectorMatch[];
 	assignments: RoleAssignment[];
 	/** The role's definition as published, read-only; null for built-in roles. */
@@ -530,12 +519,6 @@ export type RoleAssignment = {
 	source: AssignmentSource;
 	/** For SSO-derived assignments: the mapped group. */
 	ssoGroup: string | null;
-	/** For policy and built-in assignments: where they are set, `path:line`. */
-	definedIn: string | null;
-	assignedBy: Principal | null;
-	assignedAt: Iso | null;
-	/** The role no longer exists in code; the assignment shows but grants nothing. */
-	stale: boolean;
 };
 
 /** You can only give roles you hold in that scope. */
@@ -587,10 +570,9 @@ export type AccessGrantPath = {
 	assignmentId: string;
 	assignmentSource: AssignmentSource;
 	ssoGroup: string | null;
-	definedIn: string | null;
 	scope: AssignmentScope;
 	role: string;
-	/** `base`: from the built-in role the role extends (or is); `addition`: one of the role's additions. */
+	/** `base`: from a built-in role; `addition`: one of a custom role's grants. */
 	via: 'base' | 'addition';
 	baseRole: BuiltInRole | null;
 	/** The grant's selector; null when it covers every node. */
