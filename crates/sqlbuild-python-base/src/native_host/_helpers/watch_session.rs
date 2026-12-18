@@ -8,7 +8,9 @@ use pyo3::exceptions::{PyKeyboardInterrupt, PyRuntimeError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 
 use crate::boundary::main::imported::imported;
-use crate::native_host::_helpers::forced_exit::{announce, force_exit};
+use crate::native_host::_helpers::forced_exit::{
+    announce, force_exit, guard_stuck, register_stack_dump, unregister_stack_dump,
+};
 use crate::native_host::_helpers::interrupt::{ACTIVE_WATCH, WATCHED_INTERRUPT};
 use crate::native_host::_helpers::signal_watcher::{
     send_stop, send_sync, wakeup_descriptor, wakeup_pair, watch_signals,
@@ -38,6 +40,8 @@ pub(crate) fn start_watching(
         terminated,
         pressed: AtomicBool::new(false),
         announced: AtomicBool::new(false),
+        progressed: std::sync::Mutex::new(None),
+        dumps_stacks: register_stack_dump(py).unwrap_or(false),
     });
     let previous = signal.call_method1("set_wakeup_fd", (wakeup_descriptor(&watch.sender),))?;
     WATCHED_INTERRUPT.store(false, Ordering::SeqCst);
@@ -46,10 +50,12 @@ pub(crate) fn start_watching(
     let watcher = std::thread::Builder::new()
         .name("sqlbuild-interrupt".to_owned())
         .spawn(move || Python::attach(|py| watch_signals(py, &watched)))?;
+    let stuck_guard = guard_stuck(&watch)?;
     Ok(Some(InterruptSession {
         watch,
         watcher,
         previous_wakeup: previous.unbind(),
+        stuck_guard,
     }))
 }
 
@@ -71,6 +77,12 @@ pub(crate) fn settle(
     send_stop(&session.watch.sender)?;
     let watcher = session.watcher;
     let joined = py.detach(|| watcher.join());
+    let (stop_guard, guard) = session.stuck_guard;
+    drop(stop_guard);
+    drop(py.detach(|| guard.join()));
+    if session.watch.dumps_stacks {
+        drop(unregister_stack_dump(py));
+    }
     WATCHED_INTERRUPT.store(false, Ordering::SeqCst);
     match joined {
         Ok(watched) => watched?,

@@ -6885,6 +6885,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "mimalloc",
+ "nix 0.31.3",
  "pyo3",
  "rayon",
  "rusqlite",

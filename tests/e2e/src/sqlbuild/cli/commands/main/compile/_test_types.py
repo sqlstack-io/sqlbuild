@@ -637,12 +637,15 @@ class EarlyLintCompileTestCase:
 
 @dataclass(frozen=True)
 class EarlyLintInterruptTestCase:
-    """A rules-enabled project whose lint-thread macro expansions are slow enough to interrupt."""
+    """A rules-enabled project whose lint-thread macro expansions, from `macro_source`, are slow
+    enough to interrupt or never let go of Python, and the lines the stopped compile prints."""
 
     description: str
     model_count: int
+    macro_source: str
     macro_seconds: float
     expected_max_stop_seconds: float
+    expected_lines: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

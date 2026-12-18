@@ -50,6 +50,14 @@ pub(crate) const INTERRUPTED_LINE: &str = "error: interrupted (Ctrl+C)";
 /// How long an interrupted command may take to unwind before an exit that cuts nothing short.
 pub(crate) const GRACE: Duration = Duration::from_millis(600);
 pub(crate) const POLL: Duration = Duration::from_millis(50);
+/// How long the interrupt watcher may make no progress after Ctrl+C before the process is taken to be stuck, as when a thread holds the interpreter and never lets it go.
+pub(crate) const STUCK_AFTER: Duration = Duration::from_secs(20);
+/// How often the stuck-process guard checks the watcher's progress.
+pub(crate) const STUCK_POLL: Duration = Duration::from_secs(1);
+/// How long a stuck process's exit may take, running C exit handlers, before it is killed.
+pub(crate) const STUCK_EXIT_WAIT: Duration = Duration::from_secs(2);
+/// The line a stuck process ends with before its threads, after `STUCK_AFTER` seconds.
+pub(crate) const STUCK_LINE: &str = "error: sqb did not stop after Ctrl+C; ending it. Its threads and Python stacks follow; please report them.";
 /// How long a forced exit waits for statements to cancel, and for output to flush.
 pub(crate) const FORCED_EXIT_WAIT: Duration = Duration::from_secs(1);
 pub(crate) const ADAPTER_BASE_MODULE: &str = "sqlbuild.adapter.contract.classes.base_adapter";
