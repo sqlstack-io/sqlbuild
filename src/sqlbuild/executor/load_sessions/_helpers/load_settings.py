@@ -20,7 +20,9 @@ def own_settings(config: dict[str, object]) -> dict[str, object]:
     """The `settings` table `config` sets, else none."""
 
     settings: object = config.get(SETTINGS_KEY)
-    return dict(settings) if isinstance(settings, dict) else {}
+    if not isinstance(settings, dict):
+        return {}
+    return {str(name): value for name, value in settings.items()}
 
 
 def setting_text(value: object) -> str:
