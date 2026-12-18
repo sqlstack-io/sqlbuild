@@ -267,6 +267,11 @@ it, so the load reads what it writes. It can't read SQL, itself or upstream, eve
 are skipped. `load:shop` selects the load alone, `+load:shop` adds what it runs after, and
 `asset:export_orders+` reaches the load and what reads it.
 
+**When a table fails.** A model that reads a table can start as soon as the load finishes that
+table, while the load still loads the others, when the build runs nodes at once. A table that fails
+skips only the models that read it: models reading tables that loaded still build, and the load
+ends failed. With `--fail-fast`, the build stops at the first table that fails.
+
 Each run records the load's report, the rows and changes of each table, as the load's node result.
 SQLLoad keeps its own state in its `_sqlload_*` tables beside the loaded ones.
 

@@ -12,7 +12,7 @@ import pytest
 import sqlbuild.executor.build._helpers.load_node as load_node_module
 import sqlbuild.executor.build.classes.build_scheduler as build_scheduler_module
 import sqlbuild.executor.loads.main.plan_loads as plan_loads_module
-from sqlbuild._native import COMPILE_REUSE_DISABLE_ENV_VAR, DELTA_COMPILE_VERIFY_ENV_VAR
+from sqlbuild._native import COMPILE_REUSE_DISABLE_ENV_VAR, DELTA_COMPILE_VERIFY_ENV_VAR, run_cli
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
@@ -847,3 +847,32 @@ def test_given_a_load_failing_after_its_table_loaded_when_building_then_the_tabl
     assert started_early == [test_case.expected_started_early], run.output
     assert rows == [(1, "a")], run.output
     assert results == [("shop", "failed")], run.output
+
+
+def test_given_ctrl_c_after_a_load_finished_its_table_when_building_then_its_reader_never_starts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    project_dir: Path = write_project(
+        root=tmp_path, sources_yml=_SOURCES, models={"order_names": _ORDER_NAMES}
+    )
+    land_file(root=tmp_path, name="a.csv", text="id,name\n1,a\n")
+    readers: list[str] = []
+    loaded: Any = load_node_module.run_load
+    built: Any = build_scheduler_module.BuildScheduler._execute_model_node
+
+    def interrupted_after_load(**arguments: Any) -> Any:
+        _ = loaded(**arguments)
+        raise KeyboardInterrupt
+
+    def reader(self: Any, **arguments: Any) -> Any:
+        readers.append("order_names")
+        return built(self, **arguments)
+
+    monkeypatch.setattr(load_node_module, "run_load", interrupted_after_load)
+    monkeypatch.setattr(build_scheduler_module.BuildScheduler, "_execute_model_node", reader)
+
+    with pytest.raises(KeyboardInterrupt):
+        _ = run_cli(["--project-dir", str(project_dir), "--no-color", "build"])
+
+    assert readers == []
