@@ -22,7 +22,7 @@ use crate::runs::_helpers::groups::member_failures::member_failures;
 use crate::runs::_helpers::groups::reason::group_reason;
 use crate::runs::_helpers::lifecycle::cancellations::cancellations;
 use crate::runs::_helpers::lifecycle::claims::reserve_claims;
-use crate::runs::_helpers::lifecycle::finished_nodes::publish_node_finishes;
+use crate::runs::_helpers::lifecycle::finished_nodes::{publish_group_end, publish_node_finishes};
 use crate::runs::_helpers::lifecycle::publish_change::publish_change;
 use crate::runs::_helpers::lifecycle::unreadable::unreadable_run_id;
 use crate::runs::constants::UNFINISHED_NODE_STATUSES;
@@ -230,7 +230,6 @@ async fn finish_group(
     (transaction, failures) = member_failures(transaction, parent_id).await?;
     let (changes, outcomes, facts) =
         group_node_results(&parent.request_json.selection, &nodes, failures)?;
-    transaction = publish_node_finishes(transaction, parent_id, changes).await?;
     let cancelled = cancelled_members(group);
     let earlier_failure;
     (transaction, earlier_failure) =
@@ -238,20 +237,12 @@ async fn finish_group(
     let verdict = group_verdict(group, (&outcomes, &facts), earlier_failure);
     let reason;
     (transaction, reason) = group_reason(transaction, (group, &verdict), &nodes).await?;
+    let mut tail: Vec<RunChange> = Vec::new();
     if let Some(count) = ignored_audit_failures(group) {
-        transaction = group_change(
-            transaction,
-            (parent_id, RunChange::AuditFailuresIgnored { count }),
-            origin,
-        )
-        .await?;
+        tail.push(RunChange::AuditFailuresIgnored { count });
     }
-    group_change(
-        transaction,
-        (parent_id, group_finished(&verdict, reason)),
-        origin,
-    )
-    .await
+    tail.push(group_finished(&verdict, reason));
+    publish_group_end(transaction, parent, (changes, tail), origin).await
 }
 
 /// Whether a member that ended cancelled was cancelled after a failure it never recovered from: following its earlier attempts back past cancelled ones, such as a failure whose retry was then cancelled, the first that ran to an end failed. That failure still fails the group.

@@ -4,12 +4,15 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::runs::_helpers::lifecycle::events::append_run_progresses;
+use crate::runs::_helpers::lifecycle::projection::project_run_state;
 use crate::runs::_helpers::lifecycle::publish_change::change_payload;
+use crate::runs::_helpers::lifecycle::retries::queue_retry;
+use crate::runs::_helpers::lifecycle::run_failure::publish_run_failure;
 use crate::runs::constants::{NODE_PENDING, NODE_RUNNING};
-use crate::runs::models::{NodeAction, RunChange, RunChangeRequest};
+use crate::runs::models::{JobGroupRun, NodeAction, RunChange, RunChangeRequest, RunOutcome};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use crate::store::models::{Change, ControlTransaction, Parameter};
 
 /// The columns `publish_node_finishes` writes from each finish, with their PostgreSQL types.
 const FINISH_COLUMNS: [(&str, &str); 10] = [
@@ -25,29 +28,59 @@ const FINISH_COLUMNS: [(&str, &str); 10] = [
     ("storage_id", "BIGINT"),
 ];
 
-/// Publish `changes`, each a `NodeFinished` of run `run_id`, as `publish_change` publishes each one to a node that queues no retry, such as a group's node or a skipped member's: one event per node, and the node rows. Both callers finish the run in this transaction, which publishes its counts and final cursor. Each node must be pending or running. On SQLite the finishes are a materialized table, so each one's node is looked up by key; inlined, SQLite would rescan every finish for each node.
+/// A skipped member has not launched, so none of its node facts has a worker claim.
 pub(crate) async fn publish_node_finishes(
     transaction: ControlTransaction,
     run_id: Uuid,
     changes: Vec<RunChange>,
 ) -> Result<ControlTransaction, ControlError> {
-    if changes.is_empty() {
-        return Ok(transaction);
+    let (transaction, _) = publish_finishes(transaction, run_id, (changes, Vec::new())).await?;
+    Ok(transaction)
+}
+
+/// A virtual parent holds pool slots but never a worker or a node write claim. Append its verdict with the node facts and keep the retry and alert in the same fenced transaction.
+pub(crate) async fn publish_group_end(
+    transaction: ControlTransaction,
+    parent: &JobGroupRun,
+    (nodes, tail): (Vec<RunChange>, Vec<RunChange>),
+    origin: Option<&str>,
+) -> Result<ControlTransaction, ControlError> {
+    let run_id = parent.request_json.run_id;
+    let (mut transaction, changes) = publish_finishes(transaction, run_id, (nodes, tail)).await?;
+    transaction.changes.insert(Change::Run(run_id));
+    for (request, cursor) in changes {
+        transaction = project_run_state(transaction, (&request, &parent.state), cursor).await?;
+        if let RunChange::Finished { outcome, .. } = request.change {
+            (transaction, _) = query(
+                transaction,
+                "DELETE FROM sqb_concurrency_slots WHERE run_id=$1",
+                vec![Parameter::Id(run_id)],
+            )
+            .await?;
+            if outcome == RunOutcome::Failed {
+                (transaction, _) = queue_retry(transaction, run_id).await?;
+                transaction = publish_run_failure(transaction, (&request, outcome), origin).await?;
+            }
+            (transaction, _) = query(
+                transaction,
+                "UPDATE sqb_runs SET last_event_storage_id=$1 WHERE run_id=$2",
+                vec![Parameter::Integer(cursor), Parameter::Id(run_id)],
+            )
+            .await?;
+        }
     }
-    let (transaction, rows) = query(
-        transaction,
-        "SELECT worker_instance FROM sqb_runs WHERE run_id=$1",
-        vec![Parameter::Id(run_id)],
-    )
-    .await?;
-    let claim_id: Option<Uuid> = serde_json::from_value(
-        rows.first()
-            .ok_or_else(|| ControlError::Invalid("run is missing".into()))?["worker_instance"]
-            .clone(),
-    )
-    .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    Ok(transaction)
+}
+
+async fn publish_finishes(
+    transaction: ControlTransaction,
+    run_id: Uuid,
+    (changes, tail): (Vec<RunChange>, Vec<RunChange>),
+) -> Result<(ControlTransaction, Vec<(RunChangeRequest, i64)>), ControlError> {
+    let count = changes.len();
     let requests: Vec<RunChangeRequest> = changes
         .into_iter()
+        .chain(tail)
         .map(|change| {
             let event_id = Uuid::new_v5(
                 &run_id,
@@ -57,7 +90,7 @@ pub(crate) async fn publish_node_finishes(
             Ok(RunChangeRequest {
                 event_id,
                 run_id,
-                claim_id,
+                claim_id: None,
                 change,
             })
         })
@@ -76,8 +109,25 @@ pub(crate) async fn publish_node_finishes(
     let finishes: Vec<Value> = requests
         .iter()
         .zip(&cursors)
+        .take(count)
         .map(|(request, cursor)| finish_row(&request.change, *cursor))
         .collect::<Result<_, _>>()?;
+    let transaction = project_finishes(transaction, run_id, finishes).await?;
+    Ok((
+        transaction,
+        requests.into_iter().zip(cursors).skip(count).collect(),
+    ))
+}
+
+async fn project_finishes(
+    transaction: ControlTransaction,
+    run_id: Uuid,
+    finishes: Vec<Value>,
+) -> Result<ControlTransaction, ControlError> {
+    let count = finishes.len();
+    if count == 0 {
+        return Ok(transaction);
+    }
     let (finishes_sql, source) = if transaction.is_postgres() {
         let fields: Vec<String> = FINISH_COLUMNS
             .iter()
@@ -111,7 +161,7 @@ pub(crate) async fn publish_node_finishes(
          WHERE n.run_id=$3 AND n.kind='node' AND n.node_key=j.node_key AND n.status IN ('{NODE_PENDING}', '{NODE_RUNNING}') \
          RETURNING 1 AS updated"),
         vec![Parameter::Json(Value::Array(finishes)), Parameter::Time(now), Parameter::Id(run_id)]).await?;
-    if updated.len() != requests.len() {
+    if updated.len() != count {
         return Err(ControlError::Invalid(
             "node change is inconsistent with its current outcome".into(),
         ));
