@@ -1,8 +1,8 @@
 //! Python-compatible compact sorted JSON for migration proofs.
 
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions};
 use serde_json::Value;
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions};
 
 pub(crate) fn encode(value: &Value) -> Result<String, String> {
     dumps(

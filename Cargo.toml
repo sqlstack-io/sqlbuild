@@ -2,10 +2,12 @@
 members = [
     "crates/sqlbuild-build-features",
     "crates/sqlbuild-build-identity",
+    "crates/dagnet-core",
+    "crates/dagnet-history",
     "crates/sqlbuild-core",
-    "crates/sqlbuild-selector-syntax",
-    "crates/sqlbuild-cursor",
-    "crates/sqlbuild-process-ownership",
+    "crates/dagnet-selector-syntax",
+    "crates/dagnet-cursor",
+    "crates/dagnet-process",
     "crates/sqlbuild-state",
     "crates/sqlbuild-pysource",
     "crates/sqlbuild-cache",
@@ -43,12 +45,14 @@ resolver = "2"
 # of product-prefix (SQLBuild) crates and features. See crates/README.md.
 [workspace.metadata.native-layers]
 order = [
+    "dagnet-core",
+    "dagnet-selector-syntax",
+    "dagnet-process",
+    "dagnet-cursor",
+    "dagnet-history",
     "sqlbuild-build-features",
     "sqlbuild-build-identity",
     "sqlbuild-core",
-    "sqlbuild-selector-syntax",
-    "sqlbuild-cursor",
-    "sqlbuild-process-ownership",
     "sqlbuild-state",
     "sqlbuild-pysource",
     "sqlbuild-cache",
@@ -159,7 +163,7 @@ ruff_text_size = "=0.0.4"
 # Fast deterministic hasher for hot in-memory maps whose iteration order never reaches output.
 rustc-hash = "2"
 # The native SIGTERM handler: sets a flag the CLI watches, without unsafe code. The only crate
-# allowed unsafe code is sqlbuild-process-ownership, for the platform calls that prove which
+# allowed unsafe code is dagnet-process, for the platform calls that prove which
 # process owns a worker claim; every other crate forbids it.
 signal-hook = { version = "0.3", default-features = false }
 # Features signal-hook's registry enables, matched in the sqb build through sqlbuild-build-features.
@@ -177,8 +181,8 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "que
 # The ring provider that `sqlbuild_orchestration::tls` installs before any client is built.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 # The loading engine behind loads, loaders and sinks: its library, without its CLI or its own DuckDB.
-sqlload = { version = "=0.104.0", default-features = false }
-sqlload-python-host = { version = "=0.104.0", default-features = false }
+sqlload = { version = "=0.105.0", default-features = false }
+sqlload-python-host = { version = "=0.105.0", default-features = false }
 arrow-array = { version = "60", default-features = false }
 arrow-schema = { version = "60", default-features = false }
 serde = { version = "1", features = ["derive"] }
@@ -210,9 +214,11 @@ sqlbuild-build-identity = { path = "crates/sqlbuild-build-identity" }
 sqlbuild-cache = { path = "crates/sqlbuild-cache" }
 sqlbuild-cli = { path = "crates/sqlbuild-cli" }
 sqlbuild-config = { path = "crates/sqlbuild-config" }
+dagnet-core = { path = "crates/dagnet-core" }
+dagnet-history = { path = "crates/dagnet-history" }
 sqlbuild-core = { path = "crates/sqlbuild-core" }
-sqlbuild-selector-syntax = { path = "crates/sqlbuild-selector-syntax" }
-sqlbuild-cursor = { path = "crates/sqlbuild-cursor" }
+dagnet-selector-syntax = { path = "crates/dagnet-selector-syntax" }
+dagnet-cursor = { path = "crates/dagnet-cursor" }
 sqlbuild-discovery = { path = "crates/sqlbuild-discovery" }
 sqlbuild-load = { path = "crates/sqlbuild-load" }
 sqlbuild-python-load = { path = "crates/sqlbuild-python-load" }
@@ -222,7 +228,7 @@ sqlbuild-refactor = { path = "crates/sqlbuild-refactor" }
 sqlbuild-rules = { path = "crates/sqlbuild-rules" }
 sqlbuild-model-config = { path = "crates/sqlbuild-model-config" }
 sqlbuild-orchestration = { path = "crates/sqlbuild-orchestration" }
-sqlbuild-process-ownership = { path = "crates/sqlbuild-process-ownership" }
+dagnet-process = { path = "crates/dagnet-process" }
 sqlbuild-project = { path = "crates/sqlbuild-project" }
 sqlbuild-python-base = { path = "crates/sqlbuild-python-base" }
 sqlbuild-python-entry = { path = "crates/sqlbuild-python-entry" }

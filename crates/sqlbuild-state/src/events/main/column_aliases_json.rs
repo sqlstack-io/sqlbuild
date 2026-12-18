@@ -2,9 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use sqlbuild_core::json::errors::JsonEmitError;
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::errors::JsonEmitError;
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 
 use crate::events::constants::{ALIAS_ITEM_SEPARATOR, ALIAS_KEY_SEPARATOR};
 

@@ -8,7 +8,7 @@ use crate::integration_results::constants::{
     RECORD_KIND, SCHEMA_VERSION,
 };
 use crate::integration_results::errors::IntegrationRecordError;
-use crate::json::models::{JsonInteger, JsonValue};
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 
 type Entries = Vec<(String, JsonValue)>;
 

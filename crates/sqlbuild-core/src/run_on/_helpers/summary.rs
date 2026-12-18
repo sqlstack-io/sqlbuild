@@ -15,7 +15,7 @@ use crate::run_on::constants::{
 };
 use crate::run_on::models::{RefusalGroup, RunOnDecision};
 use crate::run_output::constants::UNWRAPPED_COLUMNS;
-use crate::text::main::text_wrap::text_wrap;
+use dagnet_core::text::main::text_wrap::text_wrap;
 
 /// A row's counts sit at the right edge only with at least this many spaces before them.
 const MIN_COUNT_GAP: usize = 2;

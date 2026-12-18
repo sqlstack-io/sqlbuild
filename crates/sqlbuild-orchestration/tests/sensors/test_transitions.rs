@@ -7,7 +7,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
-use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::declarations::models::TriggerChange;
 use crate::runs::main::listings::list_runs::list_runs;
 use crate::runs::models::{NodeOutcome, RunOutcome};

@@ -6,7 +6,7 @@ use std::cmp::Ordering;
 use crate::cost_allocation::constants::SMALLEST_PLAIN_LEFT_DIGITS;
 use crate::cost_allocation::constants::{DECIMAL_PRECISION, HALF_DIGIT, MAX_DIGIT};
 use crate::cost_allocation::models::PyDecimal;
-use crate::json::main::python_float_repr::python_float_repr;
+use dagnet_core::json::main::python_float_repr::python_float_repr;
 
 /// Digits without leading zeros; zero is `[0]`.
 fn normalized(mut digits: Vec<u8>) -> Vec<u8> {

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::declarations::main::group_dependencies::group_dependencies;
+use crate::declarations::main::groups::group_dependencies::group_dependencies;
 use crate::declarations::models::JobDefinition;
 use crate::declarations::tests::test_types::Pairs;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};

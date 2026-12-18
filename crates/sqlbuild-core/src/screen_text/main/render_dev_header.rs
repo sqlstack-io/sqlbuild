@@ -3,7 +3,7 @@
 use crate::screen_text::_helpers::rows::{paint, row_width, span, wrap_words};
 use crate::screen_text::constants::{PRODUCT, SEPARATOR};
 use crate::screen_text::models::{DevHeader, ScreenFacts, Segment, Tone};
-use crate::text::main::cell_len::cell_len;
+use dagnet_core::text::main::cell_len::cell_len;
 
 /// `sqb dev  shop · target dev · sqb 0.256.0`, wrapped when the terminal is narrower.
 #[must_use]

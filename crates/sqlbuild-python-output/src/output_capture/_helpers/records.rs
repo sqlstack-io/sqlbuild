@@ -1,6 +1,8 @@
 //! Command-output record validation, wire JSON and the integration's invocation context.
 
 use crate::output_capture::main::invocation_context::invocation_context;
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python, pyfunction};
 use pyo3::types::{PyBytes, PyDict, PyDictMethods, PyString, PyStringMethods};
@@ -10,8 +12,6 @@ use sqlbuild_core::command_output::constants::{
 };
 use sqlbuild_core::command_output::main::validate_output_record::validate_output_record;
 use sqlbuild_core::command_output::models::RecordShape;
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 use sqlbuild_host::entries::models::ExecutorHost;
 
 use crate::output_capture::_helpers::values::freeze;

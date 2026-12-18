@@ -1,7 +1,7 @@
 //! JSON payload pieces of freshness output.
 
 use crate::freshness_text::models::FreshnessSourceResult;
-use crate::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 fn text(value: Option<&str>) -> JsonValue {
     value.map_or(JsonValue::Null, |value| JsonValue::String(value.to_owned()))

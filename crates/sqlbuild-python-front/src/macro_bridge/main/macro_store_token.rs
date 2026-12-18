@@ -3,10 +3,10 @@
 use crate::macro_bridge::_helpers::store_keys::CanonicalTypes;
 use crate::macro_bridge::_helpers::store_keys::unstable;
 use crate::macro_bridge::main::text::text;
+use dagnet_core::json::models::JsonValue;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyString;
 use sqlbuild_cache::macro_store_keys::main::macro_store_token::macro_store_token as macro_key;
-use sqlbuild_core::json::models::JsonValue;
 use sqlbuild_python_base::frontier::main::emit_error::emit_error;
 use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;

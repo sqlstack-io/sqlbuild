@@ -5,7 +5,7 @@ use crate::screen_text::constants::{
     FAIL_GLYPH, PROBLEM_LABEL_INDENT, PROBLEM_TEXT_COLUMN, WARN_GLYPH,
 };
 use crate::screen_text::models::{Problem, ProblemLevel, ScreenFacts, Segment, Tone};
-use crate::text::main::cell_len::cell_len;
+use dagnet_core::text::main::cell_len::cell_len;
 
 /// `✗ error  title  code`, then `at`, `why` and `fix` with their text under one another.
 #[must_use]

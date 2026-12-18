@@ -1,7 +1,7 @@
 //! `context_store_token`: the digest of the whole context a macro may read.
 
-use sqlbuild_core::json::errors::JsonEmitError;
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::errors::JsonEmitError;
+use dagnet_core::json::models::JsonValue;
 
 use crate::digest::main::content_digest::content_digest;
 use crate::digest::main::hex_digest::hex_digest;

@@ -1,7 +1,7 @@
 //! Drop forward-compatible optional enrichment so an older reader can accept a record.
 
 use crate::integration_results::_helpers::enrichment::stripped_field;
-use crate::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 /// The record without optional asset, microbatch-enum and check enrichment.
 #[must_use]

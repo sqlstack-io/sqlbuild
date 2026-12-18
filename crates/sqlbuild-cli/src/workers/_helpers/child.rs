@@ -2,9 +2,7 @@
 
 use sqlbuild_orchestration::store::errors::ControlError;
 
-use sqlbuild_process_ownership::ownership::main::{
-    stop_worker::stop_worker, worker_exited::worker_exited,
-};
+use dagnet_process::ownership::main::{stop_worker::stop_worker, worker_exited::worker_exited};
 
 use crate::workers::_helpers::supervisor::exit_code;
 use crate::workers::main::terminate_child::terminate_child;

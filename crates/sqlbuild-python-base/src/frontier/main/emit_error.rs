@@ -1,8 +1,8 @@
 //! The Python error a capture serializer failure stands for.
 
 use crate::frontier::_helpers::encoder;
+use dagnet_core::json::errors::JsonEmitError;
 use pyo3::prelude::PyErr;
-use sqlbuild_core::json::errors::JsonEmitError;
 
 /// The Python error a capture serializer failure stands for.
 #[inline]

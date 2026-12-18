@@ -3,7 +3,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
-use crate::declarations::main::change_trigger::change_trigger;
+use crate::declarations::main::triggers::change_trigger::change_trigger;
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
 use crate::platform::models::PlatformEvent;
 use crate::platform::models::{LocationWorkOutcome, LocationWorkResult};
@@ -626,7 +626,7 @@ pub(crate) async fn member_sensor_change(
     trigger_id: Uuid,
     change: TriggerChange,
 ) -> Result<bool, String> {
-    crate::declarations::main::change_person_trigger::change_person_trigger(
+    crate::declarations::main::triggers::change_person_trigger::change_person_trigger(
         store,
         who,
         &TriggerChangeRequest {
@@ -833,10 +833,13 @@ pub(crate) async fn completed_events(store: &ControlStore) -> Vec<String> {
 
 /// Each trigger's status in the location's development target, in name order.
 pub(crate) async fn statuses(store: &ControlStore, location_id: Uuid) -> Vec<&'static str> {
-    let mut triggers =
-        crate::declarations::main::list_triggers::list_triggers(store, location_id, "development")
-            .await
-            .expect("triggers");
+    let mut triggers = crate::declarations::main::triggers::list_triggers::list_triggers(
+        store,
+        location_id,
+        "development",
+    )
+    .await
+    .expect("triggers");
     triggers.sort_by(|left, right| left.name.cmp(&right.name));
     triggers
         .iter()

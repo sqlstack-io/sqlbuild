@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.383.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.382.1...v0.383.0) (2026-12-18)
+
+
+### Features
+
+* name the roles that grant a refused permission ([#2529](https://github.com/sqlstack-io/sqlbuild/issues/2529)) ([d26b8af](https://github.com/sqlstack-io/sqlbuild/commit/d26b8affb2865993be654fd8de6481b7454629df))
+* run loads on SQLLoad 0.105.0 ([#2540](https://github.com/sqlstack-io/sqlbuild/issues/2540)) ([8f07eb7](https://github.com/sqlstack-io/sqlbuild/commit/8f07eb70a82dbb6b82405bd87e285b0ca4ea3d20))
+
+
+### Bug Fixes
+
+* **clickhouse:** read a connection's dsn as SQLLoad does ([#2541](https://github.com/sqlstack-io/sqlbuild/issues/2541)) ([9c16a43](https://github.com/sqlstack-io/sqlbuild/commit/9c16a43b2bca480a6e1c50c2de4f2cf7b587aa7c))
+* decode preview catalog records without a full intermediate JSON tree ([#2547](https://github.com/sqlstack-io/sqlbuild/issues/2547)) ([122d52d](https://github.com/sqlstack-io/sqlbuild/commit/122d52db6b74e59c33224c1f3920690f7c0abcc7))
+
+## [0.382.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.382.0...v0.382.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **python:** run step cancel callbacks within a cancel grace ([#2293](https://github.com/sqlstack-io/sqlbuild/issues/2293)) ([6665625](https://github.com/sqlstack-io/sqlbuild/commit/66656251b4490f8a8a1cfe4d3513cf00f02a7708))
+
 ## [0.382.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.381.0...v0.382.0) (2026-12-18)
 
 

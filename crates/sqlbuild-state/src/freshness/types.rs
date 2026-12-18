@@ -1,6 +1,6 @@
 //! The timestamp parsing a caller supplies for stored data versions.
 
-use sqlbuild_cursor::algebra::models::LocalDateTime;
+use dagnet_cursor::algebra::models::LocalDateTime;
 
 use crate::freshness::errors::FreshnessError;
 

@@ -6,7 +6,7 @@ use crate::planner_selection::_helpers::unit_test_tokens::split_groups;
 use crate::planner_selection::models::{
     SelectorGroups, UnitTestSelectorNames, UnitTestSelectorSplit,
 };
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 
 /// The resource selectors left and the unit tests selected or excluded by name.
 pub fn split_unit_test_selectors(

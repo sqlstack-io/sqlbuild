@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listed_nodes::authorize_listed_nodes;
 use crate::credentials::models::{AuditContext, DefaultRole};
-use crate::declarations::main::frozen_definitions::frozen_definitions;
+use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::runs::_helpers::requests::selection_variables::selection_variables;
 use crate::runs::main::listings::reads_variable_values::reads_variable_values;
 use crate::snapshots::constants::VARIABLES_DOCUMENT;

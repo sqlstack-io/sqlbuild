@@ -63,6 +63,15 @@ pub(crate) struct ProjectRoleTestCase {
     pub(crate) expected_after: Result<&'static str, &'static str>,
 }
 
+pub(crate) struct RefusalRolesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Nodes the member's own role grants view on, beside run.adhoc on `orders`.
+    pub(crate) viewed_nodes: &'static [&'static str],
+    pub(crate) refused_node: &'static str,
+    pub(crate) expected_refusal: &'static str,
+}
+
 pub(crate) struct RolesFileTestCase {
     pub(crate) description: &'static str,
     pub(crate) text: &'static str,

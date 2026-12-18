@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 use crate::scope_cache::_helpers::fingerprint::{
     SourceRecord, config_bytes, source_record, source_records,

@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
+use dagnet_selector_syntax::selector::constants::AUDIT_KIND;
 use sqlbuild_analysis::definition_changes::constants::PYTHON_NODE_KINDS;
 use sqlbuild_analysis::graph::main::attach_jobs::attach_jobs;
 use sqlbuild_analysis::graph::main::build_project_graph::build_project_graph;
@@ -12,7 +13,6 @@ use sqlbuild_analysis::python_selection::main::published_python_graph::published
 use sqlbuild_analysis::python_selection::models::{PublishedPythonNode, PythonSelectionGraph};
 use sqlbuild_orchestration::runs::models::PublishedJobs;
 use sqlbuild_orchestration::runs::models::{PlannerResource, SelectionVocabulary};
-use sqlbuild_selector_syntax::selector::constants::AUDIT_KIND;
 
 use crate::adhoc::constants::{LOAD_KEY_PREFIX, SQL_TEST_KIND};
 

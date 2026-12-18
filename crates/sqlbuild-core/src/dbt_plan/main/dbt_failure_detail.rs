@@ -1,6 +1,6 @@
 //! The detail shown for a failed dbt command.
 
-use crate::text::main::python_strip::python_strip;
+use dagnet_core::text::main::python_strip::python_strip;
 
 /// Stripped stderr, or stdout when stderr is empty; `None` when nothing remains.
 #[must_use]

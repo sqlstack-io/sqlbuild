@@ -3,7 +3,7 @@
 use crate::screen_text::_helpers::rows::{column, fit_row, linked, span};
 use crate::screen_text::constants::{CUT_MARK, TREE_BAR, TREE_BRANCH, TREE_LAST, TREE_SPACE};
 use crate::screen_text::models::{ScreenFacts, Tone, TreeGroup};
-use crate::text::main::cell_len::cell_len;
+use dagnet_core::text::main::cell_len::cell_len;
 
 /// `Title (N)`, then one branch per shown entry with its rows, then `… N more (<flag>)`.
 #[must_use]

@@ -9,7 +9,7 @@ use crate::run_on::constants::{
     SAME_AS_PREFIX, SAME_AS_SUFFIX, USED_BY_LABEL,
 };
 use crate::run_on::models::{LocalRefusal, RefusalGroup, RefusalOrigin};
-use crate::text::main::text_wrap::text_wrap;
+use dagnet_core::text::main::text_wrap::text_wrap;
 
 /// How an origin's models are listed: in full, or as a wrapped list that stops at two lines.
 const COMPACT_LINES: usize = 2;

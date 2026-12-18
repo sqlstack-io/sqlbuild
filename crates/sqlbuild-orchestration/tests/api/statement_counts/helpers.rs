@@ -19,8 +19,8 @@ use crate::acknowledgements::models::{
 use crate::api::tests::warehouse_history_helpers::{batch, cost_observations, fixture};
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{AuditContext, DefaultRole};
-use crate::declarations::main::list_person_jobs::list_person_jobs;
-use crate::declarations::main::list_person_triggers::list_person_triggers;
+use crate::declarations::main::jobs::list_person_jobs::list_person_jobs;
+use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
 use crate::declarations::models::ServerPoolCaps;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::listings::list_person_node_changes::list_person_node_changes;

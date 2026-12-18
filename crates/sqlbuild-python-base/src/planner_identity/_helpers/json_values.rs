@@ -8,9 +8,9 @@ use pyo3::types::{
 };
 
 use crate::records::main::fields::field::field as native_field;
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::main::python_float_repr::python_float_repr;
-use sqlbuild_core::json::models::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::main::python_float_repr::python_float_repr;
+use dagnet_core::json::models::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions};
 
 const BUILTINS_MODULE: &str = "builtins";
 

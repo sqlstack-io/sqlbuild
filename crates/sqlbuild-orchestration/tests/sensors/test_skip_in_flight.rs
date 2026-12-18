@@ -4,8 +4,8 @@ use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
-use crate::declarations::main::change_trigger::change_trigger;
-use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::main::triggers::change_trigger::change_trigger;
+use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::sensors::main::begin_sensor_evaluation::begin_sensor_evaluation;

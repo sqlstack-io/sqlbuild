@@ -1,4 +1,4 @@
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 use crate::module_digests::main::module_digests_metadata::module_digests_metadata;
 use crate::module_digests::tests::helpers::text;

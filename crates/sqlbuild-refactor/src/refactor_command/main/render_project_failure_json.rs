@@ -1,8 +1,8 @@
 //! The JSON error document of `sqb rename` and `sqb mv` when the project does not compile.
 
-use sqlbuild_core::json::errors::JsonEmitError;
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::errors::JsonEmitError;
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 
 use crate::refactor_command::_helpers::json::{diagnostic_array, object, text};
 use crate::refactor_command::constants::{PROJECT_FAILED_CODE, PROJECT_FAILED_STATUS};

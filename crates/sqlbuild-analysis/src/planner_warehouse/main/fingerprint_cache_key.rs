@@ -1,10 +1,10 @@
 //! The persistent key of one migration fingerprint cache entry.
 
 use crate::planner_warehouse::models::FingerprintCacheKey;
+use dagnet_core::json::errors::JsonEmitError;
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 use sha2::{Digest, Sha256};
-use sqlbuild_core::json::errors::JsonEmitError;
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 
 /// SHA-256 of the compact, non-ASCII-escaped JSON array of the key parts.
 pub fn fingerprint_cache_key(key: &FingerprintCacheKey) -> Result<String, JsonEmitError> {
