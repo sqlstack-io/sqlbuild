@@ -27,13 +27,12 @@ function nodeChange(change: Wire['PublishedChange']): NodeChange {
 }
 
 function roleChange(change: Wire['PublishedChange']): RoleChange {
-	return { role: change.subject_key.slice('role:'.length), op: opOf(change.change_kind), detail: '', coverage: null };
+	return { role: change.subject_key.slice('role:'.length), op: opOf(change.change_kind) };
 }
 
 /**
- * Publications newest first, as the change feed shows them. The server records which nodes and
- * roles changed, not job, trigger, column or cost changes, so those stay empty. Each deploy's runs
- * are the listed runs pinned to its snapshot, oldest first.
+ * Publications newest first, as the change feed shows them: the nodes and roles each changed, and
+ * its environment. Each deploy's runs are the listed runs pinned to its snapshot, oldest first.
  */
 export function toSnapshotChanges(wire: Wire['PublishedSnapshot'][], runs: Run[]): SnapshotChange[] {
 	return wire.map((snapshot, index): SnapshotChange => {
@@ -47,9 +46,7 @@ export function toSnapshotChanges(wire: Wire['PublishedSnapshot'][], runs: Run[]
 			gitDirty: snapshot.git_dirty,
 			gitAuthor: snapshot.git_author ?? null,
 			publishedAt: snapshot.published_at,
-			publishedBy: null,
 			nodes: snapshot.changes.filter((c) => !c.subject_key.startsWith('role:')).map(nodeChange),
-			orchestration: [],
 			roles: snapshot.changes.filter((c) => c.subject_key.startsWith('role:')).map(roleChange),
 			environment: environmentChanged
 				? { before: previous.environment_hash.slice(0, 12), after: snapshot.environment_hash.slice(0, 12), detail: 'Dependencies or the sqb version changed' }
@@ -58,8 +55,7 @@ export function toSnapshotChanges(wire: Wire['PublishedSnapshot'][], runs: Run[]
 				.filter((r) => r.snapshotId === snapshot.snapshot_id && !r.parentRunId)
 				.reverse()
 				.slice(0, FOLLOWING_RUNS)
-				.map(({ id, jobKey, kind, status, startedAt, queuedAt }) => ({ id, jobKey, kind, status, startedAt, queuedAt })),
-			costChanges: null
+				.map(({ id, jobKey, kind, status, startedAt, queuedAt }) => ({ id, jobKey, kind, status, startedAt, queuedAt }))
 		};
 	});
 }

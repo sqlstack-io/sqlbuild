@@ -230,7 +230,7 @@ test("source chips stay inside their column with a person's panel open at laptop
     ),
   );
   expect(spills).toEqual([]);
-  await expect(chip).toHaveAttribute("title", /sqb-server\.toml:61/);
+  await expect(chip).toHaveAttribute("title", /Set in the server config/);
 });
 
 test("People, Roles and a location's page have no risky-actions filter or warning, SSO mappings tab or access tokens", async ({

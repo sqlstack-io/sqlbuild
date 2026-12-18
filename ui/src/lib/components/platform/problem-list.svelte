@@ -2,14 +2,14 @@
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
 	import { to } from '$lib/paths';
-	import type { PlatformEventLink, PlatformEventReaction, PlatformEventRecord } from '$lib/api';
-	import { formatAgo, formatDuration, formatStamp } from '$lib/format/time';
+	import type { PlatformEventLink, PlatformEventRecord } from '$lib/api';
+	import { formatAgo, formatStamp } from '$lib/format/time';
 	import ViewError from './view-error.svelte';
-	import { eventKindLabel, eventLinkHref, messageParts, eventLinkLabel, reactionHref, reactionLabel, reactionTone, severityTone } from '$lib/platform/labels';
+	import { eventKindLabel, eventLinkHref, messageParts, eventLinkLabel, severityTone } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';
 	import type { Resource } from '$lib/state/resource.svelte';
 
-	// Problems recorded as platform events, with what they affected and which sensors reacted.
+	// Problems recorded as platform events, with what they affected.
 	let {
 		events,
 		resource,
@@ -32,17 +32,9 @@
 		if (link.kind !== 'location') follow(link);
 	}
 
-	function reactionTitle(r: PlatformEventReaction): string {
-		const attempts = r.attempts > 1 ? ` after ${r.attempts} tries` : '';
-		const at = r.at ? ` · ${formatStamp(r.at)}` : '';
-		const evaluation = r.evaluationId ? `\nevaluation ${r.evaluationId}` : '';
-		return `Sensor ${r.triggerName}: ${reactionLabel[r.outcome]}${attempts}${at}${evaluation}`;
-	}
-
 	const shownLinks = (e: PlatformEventRecord) => e.links.filter((l) => !(l.kind === 'location' && l.id === currentLocationId));
-	// Columns nothing fills are left out, such as reactions where the server doesn't record them.
+	// Columns nothing fills are left out.
 	const showAffected = $derived(events.some((e) => shownLinks(e).length));
-	const showReactions = $derived(events.some((e) => e.reactions.length));
 
 	const payload = (p: Record<string, string>) =>
 		Object.entries(p)
@@ -51,8 +43,7 @@
 	const tableColumns = $derived<TableColumn[]>([
 		{ id: 'problem', label: 'Problem', minWidth: 260, truncate: false },
 		{ id: 'when', label: 'When', width: '150px' },
-		...(showAffected ? [{ id: 'affected', label: 'Affected', width: '22%', truncate: false }] : []),
-		...(showReactions ? [{ id: 'reactions', label: 'Sensors that reacted', width: '22%', truncate: false, title: 'Sensors that react to these problems, e.g. to post a message' }] : [])
+		...(showAffected ? [{ id: 'affected', label: 'Affected', width: '22%', truncate: false }] : [])
 	]);
 </script>
 
@@ -79,7 +70,7 @@
 				<td class="nowrap">
 					<time title={formatStamp(e.occurredAt)}>{formatAgo(e.occurredAt, app.now)}</time>
 					<div class="cell-desc">
-						{#if e.active}still open{:else if e.resolvedAt}fixed after {formatDuration(e.occurredAt, e.resolvedAt, app.now)}{:else}fixed{/if}
+						{#if e.active}still open{:else}fixed{/if}
 					</div>
 				</td>
 				{#if showAffected}
@@ -88,18 +79,6 @@
 						<a class="link stacked" href={to(eventLinkHref(link))} onclick={() => followLink(link)}>{eventLinkLabel(link, app.bootstrap?.locations)}</a>
 					{:else}
 						<span class="muted">—</span>
-					{/each}
-				</td>
-				{/if}
-				{#if showReactions}
-				<td>
-					{#each e.reactions as r (r.triggerId)}
-						<a class="link stacked reaction" href={to(reactionHref(r))} onclick={() => follow(r)} title={reactionTitle(r)}>
-							<span class="dot" style:background={reactionTone[r.outcome]}></span>{r.triggerName}
-							<span class="muted">{reactionLabel[r.outcome]}</span>
-						</a>
-					{:else}
-						<span class="muted" title="No sensor reacts to this kind of problem">—</span>
 					{/each}
 				</td>
 				{/if}
@@ -141,14 +120,6 @@
 	.stacked {
 		display: block;
 		white-space: nowrap;
-	}
-	.reaction {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-	}
-	.reaction .dot {
-		margin-top: 0;
 	}
 	details {
 		margin-top: 2px;

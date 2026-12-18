@@ -2,16 +2,12 @@
 // data only: a fictional waffle shop and its analytics team.
 
 import { ApiError } from '../client';
-import { CAPABILITIES } from '../types';
 import type { PlatformApi } from '../platform-client';
 import type { LocalChangeBus } from '../signals';
 import type {
 	HealthComponent,
 	HealthComponentDetails,
 	ServerHealth,
-	AccessDecision,
-	AccessExplanation,
-	AccessQuery,
 	Account,
 	AuditEntry,
 	AuditQuery,
@@ -20,7 +16,6 @@ import type {
 	Capability,
 	ConnectionDetails,
 	ConnectionTest,
-	EffectiveAccess,
 	IssuedToken,
 	KeyRotation,
 	NewServiceAccount,
@@ -36,7 +31,6 @@ import type {
 	OldNameView,
 	PlatformEvent,
 	PlatformEventLink,
-	PlatformEventReaction,
 	PlatformEventQuery,
 	PlatformEventRecord,
 	PlatformHealth,
@@ -99,13 +93,9 @@ function mockConnectionDetails(c: MockWarehouse): ConnectionDetails {
 	};
 }
 import {
-	baseGrantsOf,
 	definitionText,
-	effective,
-	explain,
 	missingForGrant,
 	plainAction,
-	recentlyMatchedCount,
 	roleAvailableAt,
 	selectorMatches,
 	type AccessData
@@ -113,7 +103,7 @@ import {
 import { LOCATION_MARKETING, LOCATION_SHOP, LOCATION_SHOP_DEV, LOCATION_SHOP_STAGING, ROLE_CAPABILITIES, SHOP_LOCATIONS } from './fixtures';
 import { poolCapWarnings, triggerId } from './operate';
 import { newServiceKey, serviceAccountAudit, serviceAccountFixtures } from './service-accounts';
-import { ALEX, CI_ACCOUNT, DEMO_USER, JORDAN, OPS_USER, REPORTING, RILEY, SAM, SYSTEM, MORGAN } from './principals';
+import { ALEX, CI_ACCOUNT, DEMO_USER, JORDAN, OPS_USER, REPORTING, RILEY, SAM, MORGAN } from './principals';
 
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
@@ -151,29 +141,26 @@ function createPlatformFixtures(now: number, role: BuiltInRole) {
 
 	// ---- accounts ----
 	const accounts: Account[] = [
-		{ ...DEMO_USER, kind: 'user', email: 'demo@example.com', source: 'oidc', ssoGroups: [], createdAt: ago(days(210)), lastSeenAt: ago(0.1), disabled: false, activeSessions: 2 },
-		{ ...ALEX, kind: 'user', email: 'alex@example.com', source: 'oidc', ssoGroups: ['analytics-eng'], createdAt: ago(days(180)), lastSeenAt: ago(25), disabled: false, activeSessions: 1 },
-		{ ...SAM, kind: 'user', email: 'sam@example.com', source: 'oidc', ssoGroups: ['analytics-eng', 'finance-analysts'], createdAt: ago(days(95)), lastSeenAt: ago(190), disabled: false, activeSessions: 1 },
-		{ ...JORDAN, kind: 'user', email: 'jordan@example.com', source: 'password', ssoGroups: [], createdAt: ago(days(40)), lastSeenAt: ago(days(3)), disabled: false, activeSessions: 0 },
-		{ ...OPS_USER, kind: 'user', email: 'ops-oncall@example.com', source: 'oidc', ssoGroups: ['data-platform'], createdAt: ago(days(150)), lastSeenAt: ago(1.5), disabled: false, activeSessions: 3 },
-		{ ...RILEY, kind: 'user', email: 'riley@example.com', source: 'oidc', ssoGroups: ['support-ops'], createdAt: ago(days(300)), lastSeenAt: ago(days(61)), disabled: true, activeSessions: 0 },
-		{ ...CI_ACCOUNT, kind: 'user', email: 'ci@example.com', source: 'password', ssoGroups: [], createdAt: ago(days(200)), lastSeenAt: ago(42), disabled: false, activeSessions: 0 },
-		{ ...REPORTING, kind: 'user', email: 'reporting@example.com', source: 'password', ssoGroups: [], createdAt: ago(days(120)), lastSeenAt: ago(300), disabled: false, activeSessions: 0 },
-		{ ...MORGAN, kind: 'user', email: 'morgan@example.com', source: 'password', ssoGroups: [], createdAt: ago(days(12)), lastSeenAt: ago(days(2)), disabled: false, activeSessions: 0 }
+		{ ...DEMO_USER, kind: 'user', source: 'oidc', ssoGroups: [], createdAt: ago(days(210)), lastSeenAt: ago(0.1), disabled: false, activeSessions: 2 },
+		{ ...ALEX, kind: 'user', source: 'oidc', ssoGroups: ['analytics-eng'], createdAt: ago(days(180)), lastSeenAt: ago(25), disabled: false, activeSessions: 1 },
+		{ ...SAM, kind: 'user', source: 'oidc', ssoGroups: ['analytics-eng', 'finance-analysts'], createdAt: ago(days(95)), lastSeenAt: ago(190), disabled: false, activeSessions: 1 },
+		{ ...JORDAN, kind: 'user', source: 'password', ssoGroups: [], createdAt: ago(days(40)), lastSeenAt: ago(days(3)), disabled: false, activeSessions: 0 },
+		{ ...OPS_USER, kind: 'user', source: 'oidc', ssoGroups: ['data-platform'], createdAt: ago(days(150)), lastSeenAt: ago(1.5), disabled: false, activeSessions: 3 },
+		{ ...RILEY, kind: 'user', source: 'oidc', ssoGroups: ['support-ops'], createdAt: ago(days(300)), lastSeenAt: ago(days(61)), disabled: true, activeSessions: 0 },
+		{ ...CI_ACCOUNT, kind: 'user', source: 'password', ssoGroups: [], createdAt: ago(days(200)), lastSeenAt: ago(42), disabled: false, activeSessions: 0 },
+		{ ...REPORTING, kind: 'user', source: 'password', ssoGroups: [], createdAt: ago(days(120)), lastSeenAt: ago(300), disabled: false, activeSessions: 0 },
+		{ ...MORGAN, kind: 'user', source: 'password', ssoGroups: [], createdAt: ago(days(12)), lastSeenAt: ago(days(2)), disabled: false, activeSessions: 0 }
 	];
 
 	// ---- roles ----
 	const builtIn = (name: BuiltInRole, description: string): RoleDefinition => ({
 		name,
 		source: 'built_in',
-		definedIn: null,
 		description,
-		extends: null,
 		grants: [{ nodes: ['*'], permissions: ROLE_CAPABILITIES[name] }],
-		holders: 0,
-		recentlyMatched: 0
+		holders: 0
 	});
-	const custom = (role: Pick<RoleDefinition, 'name' | 'source' | 'definedIn' | 'description' | 'extends' | 'grants'>): RoleDefinition => ({ ...role, holders: 0, recentlyMatched: 0 });
+	const custom = (role: Pick<RoleDefinition, 'name' | 'source' | 'description' | 'grants'>): RoleDefinition => ({ ...role, holders: 0 });
 	const roles: RoleDefinition[] = [
 		builtIn('viewer', 'See everything except SQL and sample rows.'),
 		builtIn('operator', 'Run, cancel and rerun jobs; pause triggers.'),
@@ -182,25 +169,19 @@ function createPlatformFixtures(now: number, role: BuiltInRole) {
 		custom({
 			name: 'support_viewer',
 			source: 'server_config',
-			definedIn: 'sqb-server.toml:31',
 			description: 'Support team: see reporting models and their SQL.',
-			extends: 'viewer',
 			grants: [{ nodes: ['group:reporting'], permissions: ['view.sql'] }]
 		}),
 		custom({
 			name: 'platform_on_call',
 			source: 'server_config',
-			definedIn: 'sqb-server.toml:38',
 			description: 'Platform on-call: operate everything and check connections and plans.',
-			extends: 'operator',
 			grants: [{ nodes: ['*'], permissions: ['connection.test', 'plan.preview'] }]
 		}),
 		custom({
 			name: 'finance_operator',
 			source: 'project',
-			definedIn: 'roles.toml:1',
 			description: 'Finance analysts operate finance jobs.',
-			extends: 'viewer',
 			grants: [
 				{ nodes: ['tag:finance'], permissions: ['job.run', 'run.cancel', 'view.sql'] },
 				{ nodes: ['tag:finance,group:marts'], permissions: ['view.evidence'] }
@@ -209,38 +190,32 @@ function createPlatformFixtures(now: number, role: BuiltInRole) {
 		custom({
 			name: 'reporting_operator',
 			source: 'project',
-			definedIn: 'roles.toml:12',
 			description: 'Operates the reporting group.',
-			extends: 'viewer',
 			grants: [{ nodes: ['group:reporting'], permissions: ['job.run', 'run.cancel'] }]
 		})
 	];
 
-	const manual = (id: string, principal: Principal, role: string, locationId: string | null, minutesAgo: number, stale = false): RoleAssignment => ({
-		id, principal, role, scope: { locationId }, source: 'manual', ssoGroup: null, definedIn: null, assignedBy: DEMO_USER, assignedAt: ago(minutesAgo), stale
+	const manual = (id: string, principal: Principal, role: string, locationId: string | null): RoleAssignment => ({
+		id, principal, role, scope: { locationId }, source: 'manual', ssoGroup: null
 	});
-	const sso = (id: string, principal: Principal, role: string, locationId: string | null, group: string, minutesAgo: number): RoleAssignment => ({
-		id, principal, role, scope: { locationId }, source: 'sso', ssoGroup: group, definedIn: null, assignedBy: null, assignedAt: ago(minutesAgo), stale: false
+	const sso = (id: string, principal: Principal, role: string, locationId: string | null, group: string): RoleAssignment => ({
+		id, principal, role, scope: { locationId }, source: 'sso', ssoGroup: group
 	});
 	const people = [DEMO_USER, ALEX, SAM, JORDAN, OPS_USER, RILEY];
 	const assignments: RoleAssignment[] = [
-		{ ...manual('asg-1', DEMO_USER, role, null, days(210)), assignedBy: SYSTEM },
-		...people.map((p, i): RoleAssignment => ({
-			id: `asg-default-${p.name}`, principal: p, role: 'viewer', scope: { locationId: null }, source: 'built_in', ssoGroup: null,
-			definedIn: 'sqb-server.toml:24', assignedBy: null, assignedAt: accounts[i].createdAt, stale: false
-		})),
-		sso('asg-2', ALEX, 'developer', LOCATION_SHOP_STAGING, 'analytics-eng', days(180)),
-		manual('asg-3', ALEX, 'operator', LOCATION_SHOP, days(170)),
-		sso('asg-4', SAM, 'developer', LOCATION_SHOP_STAGING, 'analytics-eng', days(95)),
-		sso('asg-5', SAM, 'finance_operator', LOCATION_SHOP, 'finance-analysts', days(95)),
-		manual('asg-12', JORDAN, 'reporting_operator', LOCATION_SHOP, days(5)),
-		manual('asg-7', JORDAN, 'growth_analyst', LOCATION_SHOP, days(38), true),
-		{ ...manual('asg-8', CI_ACCOUNT, 'operator', LOCATION_SHOP, days(200)), source: 'policy', definedIn: 'sqb-server.toml:61', assignedBy: null },
-		manual('asg-9', REPORTING, 'viewer', LOCATION_MARKETING, days(120)),
-		manual('asg-11', OPS_USER, 'operator', null, days(150)),
-		sso('asg-13', OPS_USER, 'platform_on_call', null, 'data-platform', days(150)),
-		sso('asg-10', RILEY, 'support_viewer', null, 'support-ops', days(300)),
-		{ id: 'asg-default-morgan', principal: MORGAN, role: 'viewer', scope: { locationId: null }, source: 'built_in', ssoGroup: null, definedIn: 'sqb-server.toml:24', assignedBy: null, assignedAt: ago(days(12)), stale: false }
+		manual('asg-1', DEMO_USER, role, null),
+		...people.map((p): RoleAssignment => ({ id: `asg-default-${p.name}`, principal: p, role: 'viewer', scope: { locationId: null }, source: 'built_in', ssoGroup: null })),
+		sso('asg-2', ALEX, 'developer', LOCATION_SHOP_STAGING, 'analytics-eng'),
+		manual('asg-3', ALEX, 'operator', LOCATION_SHOP),
+		sso('asg-4', SAM, 'developer', LOCATION_SHOP_STAGING, 'analytics-eng'),
+		sso('asg-5', SAM, 'finance_operator', LOCATION_SHOP, 'finance-analysts'),
+		manual('asg-12', JORDAN, 'reporting_operator', LOCATION_SHOP),
+		{ ...manual('asg-8', CI_ACCOUNT, 'operator', LOCATION_SHOP), source: 'policy' },
+		manual('asg-9', REPORTING, 'viewer', LOCATION_MARKETING),
+		manual('asg-11', OPS_USER, 'operator', null),
+		sso('asg-13', OPS_USER, 'platform_on_call', null, 'data-platform'),
+		sso('asg-10', RILEY, 'support_viewer', null, 'support-ops'),
+		{ id: 'asg-default-morgan', principal: MORGAN, role: 'viewer', scope: { locationId: null }, source: 'built_in', ssoGroup: null }
 	];
 
 	// ---- audit ----
@@ -280,53 +255,47 @@ function createPlatformFixtures(now: number, role: BuiltInRole) {
 	});
 	const loadError =
 		"ImportError: cannot import name 'campaign_touches' from 'models.attribution' (orchestration/jobs.py, line 12)";
-	type LocationExtras = Pick<LocationDetail, 'createdAt' | 'brokenDeployPolicy' | 'failedDeploy' | 'lastLoadError' | 'instances' | 'imageId' | 'warehouseConnection' | 'connectionTest' | 'poolCapWarnings' | 'missingSecrets' | 'verdict'>;
+	type LocationExtras = Pick<LocationDetail, 'health' | 'failedDeploy' | 'lastLoadError' | 'instances' | 'imageId' | 'connectionTest' | 'poolCapWarnings' | 'missingSecrets' | 'verdict'>;
 	const locationExtras: Record<string, LocationExtras> = {
 		[LOCATION_SHOP]: {
 			// What the server's verdict says of this location's mock state.
 			verdict: { fact: 'schedule_overdue', stopsRuns: false },
-			createdAt: ago(days(210)),
-			brokenDeployPolicy: 'fallback',
+			health: 'healthy',
 			failedDeploy: null,
 			lastLoadError: null,
 			imageId: 'sha256:4be1c07d9a52',
-			warehouseConnection: 'prod',
 			// This mock server caps a pool below what a group asks for.
 			poolCapWarnings: poolCapWarnings(),
 			missingSecrets: [],
 			connectionTest: publishTest(190, 820, 'Connected as TRANSFORMER to WAFFLE_SHOP; warehouse TRANSFORMING_WH available'),
 			instances: [
-				{ id: 'location-waffle-shop-7c2d', imageId: 'sha256:4be1c07d9a52', gitRevision: '7d2e41a', startedAt: ago(192), lastSeenAt: ago(0.2), state: 'live' },
-				{ id: 'location-waffle-shop-1b90', imageId: 'sha256:ad37e9015b64', gitRevision: '5c1a9e2', startedAt: ago(days(3)), lastSeenAt: ago(193), state: 'gone' }
+				{ id: 'location-waffle-shop-7c2d', lastSeenAt: ago(0.2), state: 'live' },
+				{ id: 'location-waffle-shop-1b90', lastSeenAt: ago(193), state: 'gone' }
 			]
 		},
 		// A deploy in progress: the new process is loading while the old one keeps running.
 		[LOCATION_SHOP_STAGING]: {
 			// What the server's verdict says of this location's mock state.
 			verdict: { fact: 'cant_connect', stopsRuns: true },
-			createdAt: ago(days(180)),
-			brokenDeployPolicy: 'fallback',
+			health: 'degraded',
 			failedDeploy: null,
 			lastLoadError: null,
 			imageId: 'sha256:9f02b6e4c1a8',
-			warehouseConnection: 'staging',
 			poolCapWarnings: [],
 			missingSecrets: [],
 			connectionTest: publishTest(35, 760, 'Connected as TRANSFORMER to WAFFLE_SHOP_STAGING'),
 			instances: [
-				{ id: 'location-waffle-shop-staging-c7e3', imageId: 'sha256:61d0a4f7b2e9', gitRevision: 'e09a6c3', startedAt: ago(1), lastSeenAt: ago(0.1), state: 'live' },
-				{ id: 'location-waffle-shop-staging-5a1f', imageId: 'sha256:9f02b6e4c1a8', gitRevision: 'b81c09e', startedAt: ago(36), lastSeenAt: ago(0.1), state: 'live' }
+				{ id: 'location-waffle-shop-staging-c7e3', lastSeenAt: ago(0.1), state: 'live' },
+				{ id: 'location-waffle-shop-staging-5a1f', lastSeenAt: ago(0.1), state: 'live' }
 			]
 		},
 		[LOCATION_SHOP_DEV]: {
 			// What the server's verdict says of this location's mock state.
 			verdict: { fact: 'healthy', stopsRuns: false },
-			createdAt: ago(days(14)),
-			brokenDeployPolicy: 'queue',
+			health: 'healthy',
 			failedDeploy: null,
 			lastLoadError: null,
 			imageId: null,
-			warehouseConnection: 'dev',
 			poolCapWarnings: [],
 			// The dev target lists export_bucket in allow_missing_secrets: nobody exports from a laptop.
 			missingSecrets: [
@@ -339,23 +308,21 @@ function createPlatformFixtures(now: number, role: BuiltInRole) {
 				}
 			],
 			connectionTest: publishTest(2, 12, 'Opened warehouse.duckdb'),
-			instances: [{ id: 'location-waffle-shop-dev-local', imageId: 'local', gitRevision: 'b81c09e', startedAt: ago(30), lastSeenAt: ago(0.3), state: 'live' }]
+			instances: [{ id: 'location-waffle-shop-dev-local', lastSeenAt: ago(0.3), state: 'live' }]
 		},
 		[LOCATION_MARKETING]: {
 			// What the server's verdict says of this location's mock state.
 			verdict: { fact: 'not_checking_in', stopsRuns: true },
-			createdAt: ago(days(120)),
-			brokenDeployPolicy: 'fallback',
+			health: 'falling_back',
 			failedDeploy: { gitRevision: '9c4b2d1', imageId: 'sha256:9c4b2d18e07f', attemptedAt: ago(48), error: loadError },
 			lastLoadError: loadError,
 			imageId: 'sha256:3e5f7aa20c19',
-			warehouseConnection: 'prod',
 			poolCapWarnings: [],
 			missingSecrets: [],
 			connectionTest: publishTest(1440, 140, 'Connected to analytics as sqb_builder'),
 			instances: [
-				{ id: 'location-marketing-analytics-03f6', imageId: 'sha256:3e5f7aa20c19', gitRevision: '3e5f7aa', startedAt: ago(days(1) + 30), lastSeenAt: ago(0.5), state: 'live' },
-				{ id: 'location-marketing-analytics-e41a', imageId: 'sha256:9c4b2d18e07f', gitRevision: '9c4b2d1', startedAt: ago(48), lastSeenAt: ago(47), state: 'gone' }
+				{ id: 'location-marketing-analytics-03f6', lastSeenAt: ago(0.5), state: 'live' },
+				{ id: 'location-marketing-analytics-e41a', lastSeenAt: ago(47), state: 'gone' }
 			]
 		}
 	};
@@ -574,33 +541,18 @@ function createPlatformFixtures(now: number, role: BuiltInRole) {
 	return { accounts, roles, assignments, auditEntries, locationExtras, warehouseByLocation, providers, migrations, oldNameViews, janitorEvents };
 }
 
-/** How the platform-event sensor (see `platform_health_webhook` in operate.ts) handled an event. */
-function reaction(outcome: PlatformEventReaction['outcome'], sequence: number | null, attempts: number, at: string | null): PlatformEventReaction {
-	return {
-		triggerId: triggerId('platform_health_webhook'),
-		triggerName: 'platform_health_webhook',
-		locationId: LOCATION_SHOP,
-		outcome,
-		evaluationId: sequence === null ? null : `eval-platform-health-webhook-${sequence}`,
-		attempts,
-		at
-	};
-}
-
 /** Enrichment of the shared platform event fixtures, by event ID. */
-function eventDetails(now: number): Record<string, Pick<PlatformEventRecord, 'resolvedAt' | 'links' | 'reactions' | 'payload'>> {
+function eventDetails(now: number): Record<string, Pick<PlatformEventRecord, 'links' | 'payload'>> {
 	const ago = (minutes: number) => new Date(now - minutes * MIN).toISOString();
 	const shop = { locationId: LOCATION_SHOP };
 	return {
-		'pe-1': { resolvedAt: null, links: [{ kind: 'location', id: LOCATION_MARKETING }], reactions: [reaction('consumed', 75, 1, ago(48))], payload: { failed_revision: '9c4b2d1', running_revision: '3e5f7aa', policy: 'fallback' } },
-		'pe-2': { resolvedAt: null, links: [{ kind: 'trigger', id: triggerId('segments_hourly'), name: 'segments_hourly', ...shop }], reactions: [reaction('consumed', 77, 2, ago(11.5))], payload: { trigger: 'segments_hourly', scheduled_for: ago(12), overdue_by: '12m' } },
-		'pe-3': { resolvedAt: ago(1), links: [], reactions: [], payload: { interval: '60s' } },
-		'pe-4': { resolvedAt: null, links: [], reactions: [reaction('pending', null, 0, null)], payload: { last_holder: 'sqb-server-1', lease_expired_at: ago(2) } },
-		'pe-5': { resolvedAt: null, links: [{ kind: 'job', key: 'revenue_refresh', ...shop }, { kind: 'run', id: 'run-a7c1', ...shop }], reactions: [reaction('pending', null, 0, null)], payload: { job: 'revenue_refresh', attempts: '3', error: 'image pull error' } },
+		'pe-1': { links: [{ kind: 'location', id: LOCATION_MARKETING }], payload: { failed_revision: '9c4b2d1', running_revision: '3e5f7aa', policy: 'fallback' } },
+		'pe-2': { links: [{ kind: 'trigger', id: triggerId('segments_hourly'), name: 'segments_hourly', ...shop }], payload: { trigger: 'segments_hourly', scheduled_for: ago(12), overdue_by: '12m' } },
+		'pe-3': { links: [], payload: { interval: '60s' } },
+		'pe-4': { links: [], payload: { last_holder: 'sqb-server-1', lease_expired_at: ago(2) } },
+		'pe-5': { links: [{ kind: 'job', key: 'revenue_refresh', ...shop }, { kind: 'run', id: 'run-a7c1', ...shop }], payload: { job: 'revenue_refresh', attempts: '3', error: 'image pull error' } },
 		'pe-6': {
-			resolvedAt: null,
 			links: [{ kind: 'location', id: LOCATION_SHOP_STAGING }],
-			reactions: [],
 			payload: { table: '_sqlbuild_janitor_events', error: 'Insufficient privileges to read schema ARCHIVE: the catalog connection role lacks USAGE', last_synced: ago(95) }
 		}
 	};
@@ -610,10 +562,10 @@ function historicalEvents(now: number): PlatformEventRecord[] {
 	const ago = (minutes: number) => new Date(now - minutes * MIN).toISOString();
 	const shop = { locationId: LOCATION_SHOP };
 	return [
-		{ id: 'pe-h3', stopsRuns: false, kind: 'launch_failed', severity: 'critical', occurredAt: ago(1500), active: false, locationId: LOCATION_SHOP, subject: 'activity_microbatch', message: 'A run of activity_microbatch stopped reporting in and was marked failed.', resolvedAt: ago(1490), links: [{ kind: 'job', key: 'activity_microbatch', ...shop }, { kind: 'run', id: 'run-e3f8', ...shop }], reactions: [reaction('consumed', 52, 1, ago(1499))], payload: { job: 'activity_microbatch', attempts: '1', error: 'worker lost' } },
-		{ id: 'pe-h2', stopsRuns: false, kind: 'scheduler_no_leader', severity: 'critical', occurredAt: ago(2 * 1440 + 30), active: false, locationId: null, subject: null, message: 'No server ran the scheduler for 41s while a server restarted.', resolvedAt: ago(2 * 1440 + 29), links: [], reactions: [reaction('consumed', 41, 1, ago(2 * 1440 + 29))], payload: { last_holder: 'sqb-server-2', lease_expired_at: ago(2 * 1440 + 30) } },
-		{ id: 'pe-h4', stopsRuns: false, kind: 'connection_test_failed', severity: 'warning', occurredAt: ago(2 * 1440 + 400), active: false, locationId: LOCATION_MARKETING, subject: 'prod', message: 'The warehouse connection test after publishing failed: password authentication failed for user sqb_builder.', resolvedAt: ago(2 * 1440 + 380), links: [{ kind: 'location', id: LOCATION_MARKETING }], reactions: [], payload: { connection: 'prod', trigger: 'publish', error: 'password authentication failed' } },
-		{ id: 'pe-h1', stopsRuns: false, kind: 'tick_overdue', severity: 'warning', occurredAt: ago(3 * 1440), active: false, locationId: LOCATION_SHOP, subject: 'core_build', message: 'The core_build schedule started 4 minutes late.', resolvedAt: ago(3 * 1440 - 4), links: [{ kind: 'trigger', id: triggerId('core_build'), name: 'core_build', ...shop }], reactions: [reaction('consumed', 33, 1, ago(3 * 1440 - 1))], payload: { trigger: 'core_build', scheduled_for: ago(3 * 1440), overdue_by: '4m' } }
+		{ id: 'pe-h3', stopsRuns: false, kind: 'launch_failed', severity: 'critical', occurredAt: ago(1500), active: false, locationId: LOCATION_SHOP, subject: 'activity_microbatch', message: 'A run of activity_microbatch stopped reporting in and was marked failed.', links: [{ kind: 'job', key: 'activity_microbatch', ...shop }, { kind: 'run', id: 'run-e3f8', ...shop }], payload: { job: 'activity_microbatch', attempts: '1', error: 'worker lost' } },
+		{ id: 'pe-h2', stopsRuns: false, kind: 'scheduler_no_leader', severity: 'critical', occurredAt: ago(2 * 1440 + 30), active: false, locationId: null, subject: null, message: 'No server ran the scheduler for 41s while a server restarted.', links: [], payload: { last_holder: 'sqb-server-2', lease_expired_at: ago(2 * 1440 + 30) } },
+		{ id: 'pe-h4', stopsRuns: false, kind: 'connection_test_failed', severity: 'warning', occurredAt: ago(2 * 1440 + 400), active: false, locationId: LOCATION_MARKETING, subject: 'prod', message: 'The warehouse connection test after publishing failed: password authentication failed for user sqb_builder.', links: [{ kind: 'location', id: LOCATION_MARKETING }], payload: { connection: 'prod', trigger: 'publish', error: 'password authentication failed' } },
+		{ id: 'pe-h1', stopsRuns: false, kind: 'tick_overdue', severity: 'warning', occurredAt: ago(3 * 1440), active: false, locationId: LOCATION_SHOP, subject: 'core_build', message: 'The core_build schedule started 4 minutes late.', links: [{ kind: 'trigger', id: triggerId('core_build'), name: 'core_build', ...shop }], payload: { trigger: 'core_build', scheduled_for: ago(3 * 1440), overdue_by: '4m' } }
 	];
 }
 
@@ -679,10 +631,7 @@ export class MockPlatformApi implements PlatformApi {
 		const { now, events } = this.#ctx;
 		const ago = (minutes: number) => new Date(now - minutes * MIN).toISOString();
 		const ahead = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
-		// The heartbeat fires every minute; the mock reports the latest one.
-		const beat = new Date(Date.now() - ((Date.now() - now + 37_000) % 60_000)).toISOString();
 		const noLeader = events === 'all';
-		const failing = events === 'all';
 		return this.#ctx.reply({
 			scheduler: {
 				lease: noLeader ? null : { holder: '019a3c4e-0000-7000-8000-00000000a1b2', epoch: 3, expiresAt: ahead(26) },
@@ -691,17 +640,6 @@ export class MockPlatformApi implements PlatformApi {
 					{ instanceId: '019a3c4e-0000-7000-8000-00000000c3d4', version: this.#ctx.serverVersion, schedulerEnabled: true, lastSeenAt: ago(0.1) },
 					{ instanceId: '019a3c4e-0000-7000-8000-00000000e5f6', version: this.#ctx.serverVersion, schedulerEnabled: false, lastSeenAt: ago(0.1) }
 				]
-			},
-			heartbeat: { intervalSeconds: 60, lastEmittedAt: beat },
-			sink: {
-				kind: 'webhook',
-				destinationSource: 'env: SQB_EVENT_SINK_URL',
-				eventKinds: [],
-				lastDeliveredAt: failing ? ago(7) : beat,
-				lastAttemptAt: beat,
-				pendingEvents: failing ? 6 : 0,
-				consecutiveFailures: failing ? 4 : 0,
-				lastError: failing ? 'HTTP 503 Service Unavailable from the sink endpoint' : null
 			}
 		});
 	}
@@ -710,7 +648,7 @@ export class MockPlatformApi implements PlatformApi {
 		const details = eventDetails(this.#ctx.now);
 		const current: PlatformEventRecord[] = this.#ctx.platformEvents().map((event) => ({
 			...event,
-			...(details[event.id] ?? { resolvedAt: null, links: [], reactions: [], payload: {} })
+			...(details[event.id] ?? { links: [], payload: {} })
 		}));
 		let events = [...current, ...historicalEvents(this.#ctx.now)];
 		if (query.kinds?.length) events = events.filter((e) => query.kinds!.includes(e.kind));
@@ -731,7 +669,6 @@ export class MockPlatformApi implements PlatformApi {
 				id: d.id,
 				name: d.name,
 				health: d.health,
-				brokenDeployPolicy: d.brokenDeployPolicy,
 				failedDeploy: d.failedDeploy,
 				activeProblems: this.#ctx.platformEvents().filter((e) => e.active && e.locationId === d.id && e.kind !== 'heartbeat').length,
 				liveInstances: d.instances.filter((i) => i.state === 'live').length,
@@ -863,7 +800,6 @@ export class MockPlatformApi implements PlatformApi {
 			kind: 'user',
 			name,
 			displayName: name,
-			email: null,
 			source: 'password',
 			ssoGroups: [],
 			createdAt: new Date().toISOString(),
@@ -891,7 +827,6 @@ export class MockPlatformApi implements PlatformApi {
 		if (!role) return this.#ctx.reply(null);
 		const detail: RoleDetail = {
 			...this.#withCounts(role),
-			baseGrants: baseGrantsOf(role),
 			selectors: selectorMatches(role),
 			assignments: this.#allAssignments().filter((a) => a.role === role.name),
 			definition: definitionText(role)
@@ -908,7 +843,7 @@ export class MockPlatformApi implements PlatformApi {
 	#allAssignments(): RoleAssignment[] {
 		const services: RoleAssignment[] = this.#serviceAccounts.flatMap((a) =>
 			a.role
-				? [{ id: `sa-role-${a.name}`, principal: { kind: 'service', name: a.name, displayName: a.name }, role: a.role, scope: { locationId: null }, source: 'manual', ssoGroup: null, definedIn: null, assignedBy: null, assignedAt: a.createdAt, stale: false }]
+				? [{ id: `sa-role-${a.name}`, principal: { kind: 'service', name: a.name, displayName: a.name }, role: a.role, scope: { locationId: null }, source: 'manual', ssoGroup: null }]
 				: []
 		);
 		return [...this.#data.assignments, ...services];
@@ -943,11 +878,7 @@ export class MockPlatformApi implements PlatformApi {
 			role: request.role,
 			scope: request.scope,
 			source: 'manual',
-			ssoGroup: null,
-			definedIn: null,
-			assignedBy: this.#ctx.user,
-			assignedAt: new Date().toISOString(),
-			stale: false
+			ssoGroup: null
 		};
 		this.#data.assignments.push(assignment);
 		this.#audit('role.assign', { ...request.scope, subject: principal.name }, `Gave ${request.role} to ${principal.name}`, null, request.role);
@@ -960,15 +891,15 @@ export class MockPlatformApi implements PlatformApi {
 		if (index < 0) throw new ApiError('Assignment not found', 404);
 		const assignment = this.#data.assignments[index];
 		if (assignment.source === 'sso') throw new ApiError(`This comes from the SSO group ${assignment.ssoGroup}; change the group mapping in the server config`, 409);
-		if (assignment.source === 'policy') throw new ApiError(`This is set in ${assignment.definedIn}; change it there`, 409);
+		if (assignment.source === 'policy') throw new ApiError('This is set in the server config; change it there', 409);
 		if (assignment.source === 'built_in') throw new ApiError('Everyone who signs in gets this default role; change default_role in the server config', 409);
 		// As the server does, the last enabled admin can't be demoted.
 		const enabled = new Set(this.#data.accounts.filter((a) => !a.disabled).map((a) => a.name));
-		const admins = new Set(this.#data.assignments.filter((a) => a.role === 'admin' && a.scope.locationId === null && !a.stale && enabled.has(a.principal.name)).map((a) => a.principal.name));
+		const admins = new Set(this.#data.assignments.filter((a) => a.role === 'admin' && a.scope.locationId === null && enabled.has(a.principal.name)).map((a) => a.principal.name));
 		if (assignment.role === 'admin' && assignment.scope.locationId === null && admins.size === 1 && admins.has(assignment.principal.name)) {
 			throw new ApiError("The last admin can't be demoted; make someone else an admin first", 409);
 		}
-		const ownAdmin = this.#data.assignments.filter((a) => a.principal.name === this.#ctx.user.name && a.role === 'admin' && !a.stale);
+		const ownAdmin = this.#data.assignments.filter((a) => a.principal.name === this.#ctx.user.name && a.role === 'admin');
 		if (assignment.principal.name === this.#ctx.user.name && assignment.role === 'admin' && ownAdmin.length <= 1) {
 			const scope = { ...assignment.scope, subject: assignment.principal.name };
 			this.#audit('role.assign', scope, `Refused removing ${assignment.principal.name}'s last admin assignment`, 'admin', 'admin', 'denied');
@@ -1074,32 +1005,6 @@ export class MockPlatformApi implements PlatformApi {
 		return this.#ctx.reply(structuredClone(entries));
 	}
 
-	async explainAccess(query: AccessQuery): Promise<AccessExplanation> {
-		this.#requireOther(query.principal);
-		if (!this.#data.accounts.some((a) => a.name === query.principal)) throw new ApiError(`Unknown account ${query.principal}`, 404);
-		return this.#ctx.reply(explain(this.#access(), query));
-	}
-
-	async lookupDecision(decisionId: string): Promise<AccessDecision> {
-		const id = decisionId.trim();
-		const entry = this.#data.auditEntries.find((e) => e.decisionId === id);
-		if (!entry) throw new ApiError(`No denied request has decision ID ${id}. Check it was copied in full, e.g. dec-4k7q2m.`, 404);
-		if (entry.actor.name !== this.#ctx.user.name && !this.#can('audit.view')) throw new ApiError('That decision belongs to someone else; looking it up requires audit.view', 403);
-		const action: Capability = (CAPABILITIES as readonly string[]).includes(entry.action) ? (entry.action as Capability) : 'role.assign';
-		return this.#ctx.reply({
-			decisionId: id,
-			at: entry.at,
-			query: { principal: entry.actor.name, action, locationId: entry.scope.locationId ?? this.#ctx.locations[0].id, subject: entry.scope.subject },
-			summary: entry.summary
-		});
-	}
-
-	async effectiveAccess(principal: string): Promise<EffectiveAccess> {
-		this.#requireOther(principal);
-		if (!this.#data.accounts.some((a) => a.name === principal)) throw new ApiError(`Unknown account ${principal}`, 404);
-		return this.#ctx.reply(effective(this.#access(), principal));
-	}
-
 	// ---- settings ----
 
 	async serverSettings(): Promise<ServerSettings> {
@@ -1128,15 +1033,14 @@ export class MockPlatformApi implements PlatformApi {
 
 	#locationDetail(location: Location): LocationDetail {
 		const extras = this.#data.locationExtras[location.id];
-		const conn = this.#warehouse({ locationId: location.id }).find((c) => c.name === extras.warehouseConnection);
+		const conn = this.#warehouse({ locationId: location.id }).find((c) => c.purpose === 'target' && c.target === location.target.name);
 		return structuredClone({
 			id: location.id,
 			name: location.name,
-			health: location.health ?? 'healthy',
 			...extras,
 			target: location.target,
 			snapshot: location.snapshot ?? null,
-			connectionTest: this.#connectionTests.get(`${location.id}/${extras.warehouseConnection}`) ?? extras.connectionTest,
+			connectionTest: this.#connectionTests.get(`${location.id}/${conn?.name}`) ?? extras.connectionTest,
 			warehouses: conn ? mockConnectionDetails(conn).warehouses : [],
 			warehouseNames: conn ? mockConnectionDetails(conn).names : {}
 		});
@@ -1156,15 +1060,8 @@ export class MockPlatformApi implements PlatformApi {
 	}
 
 	#withCounts(role: RoleDefinition): RoleDefinition {
-		const holders = new Set(this.#data.assignments.filter((a) => a.role === role.name && !a.stale).map((a) => a.principal.name)).size;
-		return { ...role, holders, recentlyMatched: recentlyMatchedCount(role) };
-	}
-
-	/** Explaining another account needs role.assign or audit.view. */
-	#requireOther(principal: string) {
-		if (principal !== this.#ctx.user.name && !this.#can('role.assign') && !this.#can('audit.view')) {
-			throw new ApiError('Checking someone else’s access requires role.assign or audit.view', 403);
-		}
+		const holders = new Set(this.#data.assignments.filter((a) => a.role === role.name).map((a) => a.principal.name)).size;
+		return { ...role, holders };
 	}
 
 	#audit(

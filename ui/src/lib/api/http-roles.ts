@@ -12,17 +12,14 @@ export const BUILT_IN_DESCRIPTION: Record<BuiltInRole, string> = {
 	admin: 'Every action, including people, roles and the audit log.'
 };
 
-/** A role as the Roles list shows it; where it's defined and how it grew aren't known to the server. */
+/** A role as the Roles list shows it. */
 export function toRoleDefinition(wire: Wire['RoleOverview']): RoleDefinition {
 	return {
 		name: wire.key,
 		source: wire.builtin ? 'built_in' : 'project',
-		definedIn: null,
 		description: wire.builtin ? BUILT_IN_DESCRIPTION[wire.key as BuiltInRole] : (wire.description ?? ''),
-		extends: null,
 		grants: wire.grants.map((g) => ({ nodes: g.nodes, permissions: g.permissions as Capability[] })),
-		holders: wire.holders,
-		recentlyMatched: null
+		holders: wire.holders
 	};
 }
 
@@ -37,8 +34,7 @@ export function roleDetailOf(wire: Wire['RoleOverview'], assignments: RoleAssign
 	const role = toRoleDefinition(wire);
 	return {
 		...role,
-		baseGrants: [],
-		selectors: wire.grants.flatMap((g) => g.nodes.map((selector) => ({ selector, nodes: g.matched[selector] ?? [], newSinceLastWeek: [] }))),
+		selectors: wire.grants.flatMap((g) => g.nodes.map((selector) => ({ selector, nodes: g.matched[selector] ?? [] }))),
 		assignments: assignments.filter((a) => a.role === wire.key && covers(a, locationKey)),
 		definition: wire.builtin ? null : JSON.stringify({ description: wire.description, grants: wire.grants.map(({ nodes, permissions }) => ({ nodes, permissions })) }, null, 2)
 	};
