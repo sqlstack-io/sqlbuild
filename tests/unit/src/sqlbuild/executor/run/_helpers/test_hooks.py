@@ -266,6 +266,7 @@ def test_given_python_hook_when_executing_then_invokes_function_with_context_and
     assert ctx.run_id == test_case.expected_run_id
     assert ctx.target == test_case.expected_target
     assert ctx.vars == test_case.expected_vars
+    assert ctx.destination is not None
     assert ctx.destination.name == test_case.expected_destination_name
     assert ctx.destination.schema == test_case.expected_destination_schema
     assert ctx.adapter_name == test_case.expected_adapter_name

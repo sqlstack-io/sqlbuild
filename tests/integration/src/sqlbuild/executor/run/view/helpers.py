@@ -44,6 +44,7 @@ class ViewExtraAuditDefinition:
 
 
 def create_python_view_hook_data(ctx: HookContext, value: int) -> None:
+    assert ctx.destination is not None
     ctx.execute_sql(
         f"CREATE TABLE {ctx.destination.schema}.python_view_data AS SELECT {value} AS val"
     )
@@ -51,6 +52,7 @@ def create_python_view_hook_data(ctx: HookContext, value: int) -> None:
 
 
 def create_python_view_order_step(ctx: HookContext, source: str, target: str) -> None:
+    assert ctx.destination is not None
     ctx.execute_sql(
         f"CREATE TABLE {ctx.destination.schema}.{target} AS "
         f"SELECT val + 1 AS val FROM {ctx.destination.schema}.{source}"
