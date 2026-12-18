@@ -1108,6 +1108,60 @@ fn given_every_pair_of_node_facts_when_a_worker_finishes_a_retry_of_a_whole_memb
 }
 
 #[test]
+fn given_a_deadlock_during_start_when_postgres_aborts_the_write_then_the_worker_starts_once() {
+    use crate::runs::main::execution::record_start::record_start;
+    use crate::store::models::ControlStore;
+    use crate::store::tests::fault_helpers::install_fault;
+    use crate::store::tests::fault_types::TransactionFault;
+
+    let test_cases = [ApiContractTestCase {
+        description: "PostgreSQL aborts the first start after locking the claim",
+        backend: Backend::Postgres,
+        expected_status: RunStatus::Running,
+    }];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            let launched = launched_run(store).await;
+            let ControlStore::Postgres(pool) = store else {
+                unreachable!()
+            };
+            sqlx_core::query::query("CREATE SEQUENCE start_attempt")
+                .execute(pool)
+                .await
+                .expect("counter");
+            install_fault(store, &TransactionFault {
+                description: test_case.description,
+                table: "recall_events", operation: "INSERT", condition: "", sqlite_body: "",
+                postgres_body: "IF nextval('start_attempt')=1 THEN RAISE EXCEPTION 'deadlock' USING ERRCODE='40P01'; END IF",
+            }).await;
+            let event = uuid::Uuid::now_v7();
+            let applied = record_start(store, launched.identity, event)
+                .await
+                .expect("start");
+            let repeated = record_start(store, launched.identity, event)
+                .await
+                .expect("replay");
+            let state =
+                crate::runs::main::execution::observe_run::observe_run(store, launched.identity.0)
+                    .await
+                    .expect("run");
+            assert_eq!(
+                (applied, repeated, state.status),
+                (true, false, test_case.expected_status),
+                "{}",
+                test_case.description
+            );
+            launched.holder.abort();
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
 fn given_a_writer_held_past_startup_when_a_worker_starts_then_it_reports_and_keeps_beating() {
     use crate::runs::main::execution::observe_run::observe_run;
     use crate::store::main::{begin::begin, commit::commit};
