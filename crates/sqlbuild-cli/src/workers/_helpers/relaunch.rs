@@ -93,7 +93,7 @@ impl ClaimedWorker {
                 "Worker launch for run {run_id} failed: the container API didn't answer {failed_attempts} attempts"
             ));
             if unconfirmed {
-                self.stopping = Some(Instant::now());
+                self.stopping = Some((Instant::now(), "the launcher could not confirm startup"));
                 self.hand_over();
                 return Ok(false);
             }

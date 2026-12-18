@@ -135,6 +135,16 @@ class PostgresLoadBuildTestCase:
 
 
 @dataclass(frozen=True)
+class PostgresTableFailureTestCase:
+    """A load whose customers table fails while its orders table loads, the build's flags, and
+    which models the build leaves in the warehouse."""
+
+    description: str
+    args: tuple[str, ...]
+    expected_models: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class PostgresRebuiltRowsTestCase:
     description: str
     setup_sql: tuple[str, ...]

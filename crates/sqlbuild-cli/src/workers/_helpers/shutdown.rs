@@ -5,7 +5,6 @@ use std::time::{Duration, Instant};
 
 use sqlbuild_orchestration::runs::constants::UNREPORTED_END_KEYS;
 use sqlbuild_orchestration::runs::main::execution::observe_run::observe_run;
-use sqlbuild_orchestration::runs::models::{RunChange, RunOutcome, RunReasonCode};
 use sqlbuild_orchestration::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use sqlbuild_orchestration::scheduler::main::renew_lease::renew_lease;
 use sqlbuild_orchestration::scheduler::models::SchedulerLease;
@@ -13,9 +12,12 @@ use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::models::ControlStore;
 use sqlbuild_orchestration::worker::main::kill_due::kill_due;
 
-use crate::workers::_helpers::supervisor::{publish_end, terminal, unreported_exit};
+use crate::workers::_helpers::supervisor::terminal;
 use crate::workers::constants::STOPPING_CHECK_INTERVAL;
 use crate::workers::models::{ClaimedWorker, WorkerChild, WorkerExit, Workers};
+
+/// Why every worker stops when the server shuts down.
+const SHUTDOWN_CAUSE: &str = "the server was shutting down";
 
 impl ClaimedWorker {
     /// Sends a local worker SIGTERM, or kills it when that fails, so every worker's Python steps stop together rather than one worker after another; a container is left running for the next leader. A worker no signal reached keeps no stopping time, so reaping signals it again.
@@ -30,16 +32,22 @@ impl ClaimedWorker {
         {
             return Ok(());
         }
+        drop(writeln!(
+            std::io::stderr().lock(),
+            "Stopping worker for run {}: server shutdown",
+            self.claim.request.run_id
+        ));
         if child.terminate().await.is_err() {
             child.kill().await?;
         }
-        self.stopping = Some(Instant::now());
+        self.stopping = Some((Instant::now(), SHUTDOWN_CAUSE));
         Ok(())
     }
 
-    async fn reap(
+    /// Waits for a stopping worker, killing it once `kill_due` says so. Without a control store it can't read the grace its Python steps report, so it is killed after the stop wait.
+    pub(in crate::workers) async fn reap(
         &mut self,
-        store: &ControlStore,
+        store: Option<&ControlStore>,
         (lease, max_cancel_grace): (Option<&SchedulerLease>, Duration),
     ) -> Result<(), ControlError> {
         let Some(child) = self.child.as_mut() else {
@@ -50,31 +58,43 @@ impl ClaimedWorker {
         }
         let mut killed = false;
         if self.stopping.is_none() {
+            if let Some(exit) = child.try_wait().await? {
+                self.record_exit(Some(exit));
+                return Ok(());
+            }
+            drop(writeln!(
+                std::io::stderr().lock(),
+                "Stopping worker for run {}: server shutdown",
+                self.claim.request.run_id
+            ));
             if child.terminate().await.is_err() {
                 child.kill().await?;
                 killed = true;
             }
-            self.stopping = Some(Instant::now());
+            self.stopping = Some((Instant::now(), SHUTDOWN_CAUSE));
         }
-        let stopping = self.stopping.unwrap_or_else(Instant::now);
+        let stopping = self.stopping.map_or_else(Instant::now, |(at, _)| at);
         let mut renew = tokio::time::interval(Duration::from_secs(RENEW_INTERVAL_SECONDS));
         let mut check = tokio::time::interval(STOPPING_CHECK_INTERVAL);
         let exit = loop {
             tokio::select! {
                 exit = child.wait() => break exit?,
                 _ = check.tick(), if !killed => {
-                    let stopping_left: Duration = observe_run(store, self.claim.request.run_id)
-                        .await
-                        .ok()
-                        .and_then(|state| (state.stopping_until? - state.observed_at).to_std().ok())
-                        .unwrap_or_default();
+                    let stopping_left: Duration = match store {
+                        Some(store) => observe_run(store, self.claim.request.run_id)
+                            .await
+                            .ok()
+                            .and_then(|state| (state.stopping_until? - state.observed_at).to_std().ok())
+                            .unwrap_or_default(),
+                        None => Duration::ZERO,
+                    };
                     if kill_due(stopping.elapsed(), stopping_left, max_cancel_grace) {
                         child.kill().await?;
                         killed = true;
                     }
                 }
-                _ = renew.tick(), if lease.is_some() => {
-                    if let Some(lease) = lease
+                _ = renew.tick(), if store.is_some() && lease.is_some() => {
+                    if let (Some(store), Some(lease)) = (store, lease)
                         && renew_lease(store, lease).await.is_err()
                     {
                         drop(writeln!(std::io::stderr().lock(), "Scheduler lease renewal failed during worker shutdown"));
@@ -91,48 +111,12 @@ impl ClaimedWorker {
         store: &ControlStore,
         (lease, max_cancel_grace): (Option<&SchedulerLease>, Duration),
     ) -> Result<(), ControlError> {
-        self.reap(store, (lease, max_cancel_grace)).await?;
+        self.reap(Some(store), (lease, max_cancel_grace)).await?;
         let state = observe_run(store, self.claim.request.run_id).await?;
         if !terminal(state.status) {
             let lease = lease.ok_or(ControlError::Fenced(None))?;
-            let waiting = self.relaunch.is_some();
-            let reason: String = if waiting {
-                "the server stopped while the run waited for the container API to launch its worker"
-                    .into()
-            } else if self.child.is_none() {
-                "worker launch preparation failed before a child started".into()
-            } else {
-                unreported_exit(self.exit)
-            };
-            let lost = (self.child.is_some() && !waiting && state.cancel_requested_at.is_none())
-                .then_some((&state, self.exit));
-            publish_end(
-                (store, lease, &self.claim),
-                lost,
-                (
-                    UNREPORTED_END_KEYS[1],
-                    RunChange::Finished {
-                        outcome: if state.cancel_requested_at.is_some() {
-                            RunOutcome::Cancelled
-                        } else {
-                            RunOutcome::Failed
-                        },
-                        reason,
-                        reason_code: Some(if state.cancel_requested_at.is_some() {
-                            RunReasonCode::Cancelled
-                        } else if waiting {
-                            RunReasonCode::LauncherUnavailable
-                        } else if self.child.is_none() {
-                            RunReasonCode::LaunchFailed
-                        } else {
-                            RunReasonCode::WorkerLost
-                        }),
-                        exit_code: self.exit.and_then(WorkerExit::code),
-                        help: None,
-                    },
-                ),
-            )
-            .await?;
+            self.finish_unreported((store, lease), &state, UNREPORTED_END_KEYS[1])
+                .await?;
         }
         Ok(())
     }

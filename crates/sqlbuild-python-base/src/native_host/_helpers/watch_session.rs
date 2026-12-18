@@ -8,7 +8,9 @@ use pyo3::exceptions::{PyKeyboardInterrupt, PyRuntimeError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 
 use crate::boundary::main::imported::imported;
-use crate::native_host::_helpers::forced_exit::{announce, force_exit};
+use crate::native_host::_helpers::forced_exit::{
+    announce, force_exit, guard_stuck, register_stack_dump, unregister_stack_dump,
+};
 use crate::native_host::_helpers::interrupt::{ACTIVE_WATCH, WATCHED_INTERRUPT};
 use crate::native_host::_helpers::signal_watcher::{
     send_stop, send_sync, wakeup_descriptor, wakeup_pair, watch_signals,
@@ -38,7 +40,10 @@ pub(crate) fn start_watching(
         terminated,
         pressed: AtomicBool::new(false),
         announced: AtomicBool::new(false),
+        progressed: std::sync::Mutex::new(None),
+        dumps_stacks: register_stack_dump(py).unwrap_or(false),
     });
+    let stuck_guard = guard_stuck(&watch)?;
     let previous = signal.call_method1("set_wakeup_fd", (wakeup_descriptor(&watch.sender),))?;
     WATCHED_INTERRUPT.store(false, Ordering::SeqCst);
     *active_watch() = Some(Arc::clone(&watch));
@@ -50,41 +55,57 @@ pub(crate) fn start_watching(
         watch,
         watcher,
         previous_wakeup: previous.unbind(),
+        stuck_guard,
     }))
 }
 
-/// Stop watching and give the command's exit code, or 130 when Ctrl+C stopped it. A press counts for this command only, so what the process runs afterwards was never interrupted.
+/// Stop watching and give the command's exit code, or 130 when Ctrl+C stopped it. A press counts for this command only, so what the process runs afterwards was never interrupted. The stuck-process guard runs until everything else here has, as each step may wait for the interpreter.
 pub(crate) fn settle(
     py: Python<'_>,
     session: InterruptSession,
     ran: PyResult<i64>,
 ) -> PyResult<i64> {
-    let signal = py.import("signal")?;
-    let sigint: Bound<'_, PyAny> = signal.getattr("SIGINT")?;
-    let ignore = || signal.call_method1("signal", (&sigint, signal.getattr("SIG_IGN")?));
-    let late: bool = ignore().is_err();
-    if late {
-        drop(ignore());
+    let InterruptSession {
+        watch,
+        watcher,
+        previous_wakeup,
+        stuck_guard: (stop_guard, guard),
+    } = session;
+    let settled = (|| -> PyResult<i64> {
+        let signal = py.import("signal")?;
+        let sigint: Bound<'_, PyAny> = signal.getattr("SIGINT")?;
+        let ignore = || signal.call_method1("signal", (&sigint, signal.getattr("SIG_IGN")?));
+        let late: bool = ignore().is_err();
+        if late {
+            drop(ignore());
+        }
+        signal.call_method1("set_wakeup_fd", (previous_wakeup.bind(py),))?;
+        *active_watch() = None;
+        send_stop(&watch.sender)?;
+        let joined = py.detach(|| watcher.join());
+        WATCHED_INTERRUPT.store(false, Ordering::SeqCst);
+        match joined {
+            Ok(watched) => watched?,
+            Err(_panicked) => {
+                return Err(PyRuntimeError::new_err("the interrupt watcher panicked"));
+            }
+        }
+        let terminated: bool = ran.as_ref().is_ok_and(|code| *code == TERMINATED_CODE);
+        let raised: bool = ran
+            .as_ref()
+            .is_err_and(|error| error.is_instance_of::<PyKeyboardInterrupt>(py));
+        if terminated || !(raised || late || watch.pressed.load(Ordering::SeqCst)) {
+            signal.call_method1("signal", (&sigint, signal.getattr("default_int_handler")?))?;
+            return ran;
+        }
+        end_interrupted(py, &watch)
+    })();
+    drop(stop_guard);
+    drop(guard.join());
+    if watch.dumps_stacks {
+        drop(unregister_stack_dump(py));
     }
-    signal.call_method1("set_wakeup_fd", (session.previous_wakeup.bind(py),))?;
-    *active_watch() = None;
-    send_stop(&session.watch.sender)?;
-    let watcher = session.watcher;
-    let joined = py.detach(|| watcher.join());
-    WATCHED_INTERRUPT.store(false, Ordering::SeqCst);
-    match joined {
-        Ok(watched) => watched?,
-        Err(_panicked) => return Err(PyRuntimeError::new_err("the interrupt watcher panicked")),
-    }
-    let terminated: bool = ran.as_ref().is_ok_and(|code| *code == TERMINATED_CODE);
-    let raised: bool = ran
-        .as_ref()
-        .is_err_and(|error| error.is_instance_of::<PyKeyboardInterrupt>(py));
-    if terminated || !(raised || late || session.watch.pressed.load(Ordering::SeqCst)) {
-        signal.call_method1("signal", (&sigint, signal.getattr("default_int_handler")?))?;
-        return ran;
-    }
-    end_interrupted(py, &session.watch)
+    settled
 }
 
 /// Say so, give threads left running the grace period, then give 130 or exit past them.

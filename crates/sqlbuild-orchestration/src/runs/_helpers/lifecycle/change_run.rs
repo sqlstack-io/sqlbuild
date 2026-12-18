@@ -43,9 +43,13 @@ pub(crate) async fn change_run_in(
         validate_retry(previous, request, &body)?;
         return Ok((transaction, false));
     }
+    let lock = match transaction.store {
+        crate::store::models::ControlStore::Postgres(_) => " FOR UPDATE",
+        crate::store::models::ControlStore::Sqlite(_) => "",
+    };
     let (mut transaction, rows) = query(
         transaction,
-        "SELECT r.status, r.cancel_requested_at, r.node_counts_json, r.worker_instance FROM sqb_runs r WHERE r.run_id=$1",
+        &format!("SELECT r.status, r.cancel_requested_at, r.node_counts_json, r.worker_instance FROM sqb_runs r WHERE r.run_id=$1{lock}"),
         vec![Parameter::Id(request.run_id)],
     )
     .await?;

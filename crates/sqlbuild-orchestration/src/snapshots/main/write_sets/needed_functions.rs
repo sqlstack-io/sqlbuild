@@ -6,17 +6,31 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::snapshots::constants::{FUNCTION_NODE_KINDS, GRAPH_KINDS};
+use crate::snapshots::main::reads::decoded_snapshot_nodes::decoded_snapshot_nodes;
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use crate::store::main::{begin::begin, commit::commit};
+use crate::store::models::{ControlTransaction, TransactionMode};
 
-/// `selection` with the functions its nodes call, and the functions those call, in the snapshot's SQL graph, each only where `allowed` holds it: the writers of the run it narrows, or the published selection of the job it refits. A build of the frozen nodes plans exactly the functions its selection holds, so a narrowed or refitted selection selects the ones its job built and leaves out the ones its job excluded, and the build writes only what its run froze. A function a model upstream of the selection calls is that model's, not the selection's. Python nodes, and the loaders and Python inputs published `deps` also name, are not in that graph, so the walk neither starts nor passes through them.
+/// Add the allowed SQL functions called by selected nodes and their functions. On a cold cache release the planning read so the shared decoder can take a connection; retry plans revalidate under the writer.
 pub(crate) async fn needed_functions(
-    store: &ControlStore,
+    transaction: ControlTransaction,
     snapshot_id: Uuid,
     (selection, allowed): (&BTreeSet<String>, &BTreeSet<String>),
-) -> Result<BTreeSet<String>, ControlError> {
-    let nodes = snapshot_nodes(store, snapshot_id).await?;
+) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
+    let (transaction, nodes) = if transaction.mode == TransactionMode::Read {
+        if let Some(nodes) = decoded_snapshot_nodes(snapshot_id) {
+            (transaction, nodes)
+        } else {
+            let store = transaction.store.clone();
+            commit(transaction).await?;
+            let nodes = snapshot_nodes(&store, snapshot_id).await?;
+            (begin(&store, TransactionMode::Read).await?, nodes)
+        }
+    } else {
+        let nodes = snapshot_nodes(&transaction.store, snapshot_id).await?;
+        (transaction, nodes)
+    };
     let in_graph = |key: &&str| GRAPH_KINDS.contains(&kind(key));
     let mut needed: BTreeSet<String> = selection.clone();
     let mut seen: BTreeSet<&str> = BTreeSet::new();
@@ -46,7 +60,7 @@ pub(crate) async fn needed_functions(
             }
         }
     }
-    Ok(needed)
+    Ok((transaction, needed))
 }
 
 /// The kind a node key names, before its colon.

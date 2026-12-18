@@ -22,6 +22,9 @@ use crate::store::models::{
 pub(crate) async fn record_long_hold(
     transaction: ControlTransaction,
 ) -> Result<ControlTransaction, ControlError> {
+    if let Some(writer) = transaction.writer() {
+        writer.check_budget()?;
+    }
     let held = transaction
         .connection
         .as_ref()

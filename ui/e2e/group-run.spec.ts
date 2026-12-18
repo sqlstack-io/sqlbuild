@@ -449,9 +449,39 @@ test("a running node's rows so far show on its timeline row", async ({ page }) =
 	await page.goto(`/runs/${run.id}`);
 	const tree = page.getByTestId('run-tree');
 	await tree.getByRole('button', { name: 'Open load_orders' }).click({ timeout: 20_000 });
-	await expect(tree.locator(`[data-row$="${first}"] .note`)).toHaveText(/ so far · 12,345 rows$/);
+	await expect(tree.locator(`[data-row$="${first}"] .note`)).toHaveText(/^12,345 rows · .+ so far$/);
 	// A node the server reports no rows for shows only its time.
 	await expect(tree.locator(`[data-row$="${second}"] .note`)).toHaveText(/ so far$/);
+});
+
+// A phone's track is narrow, so a running node's words can be cut short beside its bar; its count still shows whole.
+test("on a phone, a running node's rows so far aren't cut off", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	const { fake, run } = server(['load_orders'], 1);
+	const member = run.members[0];
+	const [first] = Object.keys(member.nodes);
+	member.nodes[first] = 'running';
+	member.rowsSoFar = { [first]: 12_345 };
+	await fake.install(page);
+	await page.goto(`/runs/${run.id}`);
+	const tree = page.getByTestId('run-tree');
+	await tree.getByRole('button', { name: 'Open load_orders' }).click({ timeout: 20_000 });
+	const note = tree.locator(`[data-row$="${first}"] .note`);
+	await expect(note).toHaveText(/12,345 rows/);
+	// Measured where the count is drawn: its last character ends inside what the note shows.
+	const cut = await note.evaluate((n) => {
+		const walker = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+		for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+			const at = t.textContent!.indexOf('12,345 rows');
+			if (at < 0) continue;
+			const range = document.createRange();
+			range.setStart(t, at);
+			range.setEnd(t, at + '12,345 rows'.length);
+			return range.getBoundingClientRect().right - n.getBoundingClientRect().right;
+		}
+		return Infinity;
+	});
+	expect(cut).toBeLessThanOrEqual(0);
 });
 
 // A node held back by another run's write claim names that run and its job, whether the run is in this group run

@@ -21,7 +21,7 @@ pub fn seed_outcomes<'a>(
         {
             outcomes.held[start] = Some((root, cause));
         }
-        outcomes = hold_downstream(graph, outcomes, (node, outcome), true).0;
+        outcomes = hold_downstream(graph, outcomes, (node, outcome)).0;
     }
     outcomes
 }
