@@ -32,3 +32,9 @@ STATE_DDL_SQL: str = (
     "END $sqlbuild{n}$"
 )
 STATE_DDL_TAGS: tuple[str, ...] = ("$sqlbuild{n}$", "$sqlbuild_key{n}$", "$sqlbuild_ddl{n}$")
+ROLE_KEY: str = "role"
+SSH_KEY: str = "ssh"
+AUTOCOMMIT_KEY: str = "autocommit"
+SSH_CODE: str = "A402"
+AUTOCOMMIT_CODE: str = "A403"
+LOGIN_ROLE_SQL: str = "SET ROLE NONE"

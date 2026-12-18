@@ -146,18 +146,24 @@ from sqlbuild.adapters.postgres.constants import (
     APPLICATION_NAME_BYTES,
     APPLICATION_NAME_KEY,
     APPLICATION_NAME_VARIABLE,
+    AUTOCOMMIT_CODE,
+    AUTOCOMMIT_KEY,
     CANCEL_BACKEND_SQL,
     CONNECT_TIMEOUT_KEY,
     CONNECT_TIMEOUT_VARIABLE,
     CONNINFO_KEY,
     DEFAULT_CONNECT_TIMEOUT_SECONDS,
     HIDDEN_BACKENDS_MESSAGE,
+    LOGIN_ROLE_SQL,
+    ROLE_KEY,
     ROW_COUNT_RELATION_KINDS,
     RUN_BACKENDS_SQL,
     RUN_SESSION_PREFIX,
     RUNNING_BACKEND_STATE,
     SERVICE_KEY,
     SERVICE_VARIABLE,
+    SSH_CODE,
+    SSH_KEY,
     STATE_DDL_SQL,
     STATE_DDL_TAGS,
     TABLE_FUNCTION_RETURN_TYPE,
@@ -252,9 +258,14 @@ class PostgresAdapter(
         principal: str | None,
         untagged_statements: int,
     ) -> RunStatementsCancellation:
-        """Cancel the run's active backends, named by the application_name its sessions carry."""
+        """Cancel the run's active backends, named by the application_name its sessions carry.
+
+        A connection's `role` is dropped first: Postgres shows and cancels a backend for the user
+        that signed it in, not the role it acts as.
+        """
 
         del principal
+        self._execute(connection=connection, sql=LOGIN_ROLE_SQL)
         tag: str = f"{RUN_SESSION_PREFIX}{run_id}"
         return self._stop_run_statements(
             untagged_statements=untagged_statements,
@@ -2443,6 +2454,19 @@ class PostgresAdapter(
         from psycopg.conninfo import conninfo_to_dict
 
         connect_config: dict[str, Any] = dict(config)
+        if SSH_KEY in connect_config:
+            raise AdapterUserError(
+                message="Postgres connection sets ssh; SQLBuild can't connect through a bastion",
+                code=SSH_CODE,
+                help="Reach the database directly, or through a tunnel you open before the run.",
+            )
+        if AUTOCOMMIT_KEY in connect_config:
+            raise AdapterUserError(
+                message="Postgres connection sets autocommit, which SQLBuild always turns on",
+                code=AUTOCOMMIT_CODE,
+                help="Remove autocommit from the connection.",
+            )
+        role: object | None = connect_config.pop(ROLE_KEY, None)
         self.temporary_test_functions = bool(
             connect_config.pop(TEMPORARY_TEST_FUNCTIONS_KEY, self.temporary_test_functions)
         )
@@ -2468,6 +2492,14 @@ class PostgresAdapter(
         ):
             connect_config.setdefault(CONNECT_TIMEOUT_KEY, DEFAULT_CONNECT_TIMEOUT_SECONDS)
         raw_connection: Any = psycopg.connect(**connect_config, autocommit=True)
+        if role is not None:
+            from psycopg import sql
+
+            try:
+                raw_connection.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(str(role))))
+            except BaseException:
+                raw_connection.close()
+                raise
         return _PostgresConnection(raw_connection)
 
     def _execute(self, *, connection: _PostgresConnection, sql: str) -> Any:

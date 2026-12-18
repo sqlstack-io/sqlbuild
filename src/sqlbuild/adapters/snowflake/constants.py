@@ -9,6 +9,7 @@ VIEW_RELATION_TYPE_TOKEN: str = "view"
 EXTERNAL_BROWSER_AUTHENTICATOR: str = "externalbrowser"
 MFA_AUTHENTICATOR: str = "username_password_mfa"
 SESSION_KEEP_ALIVE_KEY: str = "client_session_keep_alive"
+PRIVATE_KEY_PASSPHRASE_KEY: str = "private_key_passphrase"
 OAUTH_AUTHORIZATION_CODE_AUTHENTICATOR: str = "oauth_authorization_code"
 INTERACTIVE_AUTHENTICATORS: frozenset[str] = frozenset(
     {EXTERNAL_BROWSER_AUTHENTICATOR, MFA_AUTHENTICATOR, OAUTH_AUTHORIZATION_CODE_AUTHENTICATOR}
