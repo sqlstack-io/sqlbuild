@@ -5417,7 +5417,7 @@ def compile_with_binding_error(project_dir: Path) -> dict[str, Any]:
     return payload
 
 
-_SLOW_LINT_MACRO: str = (
+SLOW_LINT_MACRO: str = (
     "import os\n"
     "import time\n\n\n"
     "def slow_total(amount: str) -> str:\n"
@@ -5430,13 +5430,33 @@ _SLOW_LINT_MACRO: str = (
     "        time.sleep(float(os.environ['SLOW_MACRO_SECONDS']))\n"
     "    return amount\n"
 )
+# Holds the interpreter in C on the lint thread, with Ctrl+C blocked there, as a deadlocked
+# extension would: no other thread runs Python again.
+STUCK_LINT_MACRO: str = (
+    "import ctypes\n"
+    "import os\n"
+    "import signal\n"
+    "import time\n\n\n"
+    "def slow_total(amount: str) -> str:\n"
+    '    """Return the amount; the macro tests only SQL lint expands never let go of Python."""\n'
+    "    if amount == 'model_amount':\n"
+    "        time.sleep(2.0)\n"
+    "    if amount == 'slow_amount':\n"
+    "        with open(os.environ['SLOW_MACRO_MARKER'], 'a', encoding='utf-8') as marker:\n"
+    "            marker.write('expanding\\n')\n"
+    "        signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})\n"
+    "        while True:\n"
+    "            ctypes.PyDLL(None).sleep(3600)\n"
+    "    return amount\n"
+)
 
 
-def slow_lint_model_files(*, model_count: int) -> dict[str, str]:
-    """A macro used by a model, a function, and macro tests that pause when linted."""
+def slow_lint_model_files(*, model_count: int, macro_source: str) -> dict[str, str]:
+    """The `slow_total` macro from `macro_source`, used by a model, a function, and macro tests
+    that only SQL lint expands."""
 
     return {
-        "sql/macros/python/slow.py": _SLOW_LINT_MACRO,
+        "sql/macros/python/slow.py": macro_source,
         "sql/functions/sql/slow_amount.sql": (
             'FUNCTION (description "Slow amount", arguments (p_amount INTEGER), returns INTEGER);\n'
             'SELECT @py.slow_total("p_amount")\n'
@@ -5460,6 +5480,44 @@ def slow_lint_model_files(*, model_count: int) -> dict[str, str]:
             for index in range(model_count)
         },
     }
+
+
+def output_or_stacks(*, process: subprocess.Popen[str], timeout: float) -> str:
+    """`process`'s output once it exits within `timeout`; else fail the test with every thread's
+    Python stack, which SIGUSR1 has sqb write, and native stacks when gdb is installed."""
+
+    try:
+        return process.communicate(timeout=timeout)[0]
+    except subprocess.TimeoutExpired:
+        pass
+    try:
+        threads: str = "\n".join(
+            f"{task.name} {(task / 'comm').read_text().strip()} "
+            f"{(task / 'stat').read_text().rsplit(') ', 1)[-1].split()[0]} "
+            f"{(task / 'wchan').read_text()}"
+            for task in sorted(Path(f"/proc/{process.pid}/task").glob("*"))
+        )
+    except OSError as error:
+        threads = f"unreadable: {error}"
+    try:
+        gdb: subprocess.CompletedProcess[str] = subprocess.run(
+            ["gdb", "-p", str(process.pid), "-batch", "-ex", "thread apply all bt 40"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        native: str = gdb.stdout + gdb.stderr
+    except (OSError, subprocess.TimeoutExpired) as error:
+        native = f"gdb did not run: {error}"
+    process.send_signal(signal.SIGUSR1)
+    time.sleep(2.0)
+    process.kill()
+    output: str = process.communicate()[0]
+    pytest.fail(
+        f"sqb did not exit within {timeout} s\n--- output and Python stacks\n{output}\n"
+        f"--- threads\n{threads}\n--- native stacks\n{native}"
+    )
 
 
 def restore_default_interrupt() -> None:

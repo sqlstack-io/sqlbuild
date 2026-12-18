@@ -259,7 +259,6 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		triggerName: wire.trigger_name ?? null,
 		tickId: wire.tick_id ?? null,
 		tickScheduledFor: null,
-		runKey: null,
 		rerunOfRunId: wire.rerun_of_run_id ?? null,
 		memberAttempt: wire.member_attempt ?? null,
 		narrowing: wire.narrowing ?? null,
@@ -283,7 +282,6 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		endedAt: wire.ended_at ?? null,
 		lastHeartbeatAt: wire.last_heartbeat_at ?? null,
 		nodeCounts: countsOf(wire),
-		cost: null,
 		ignoredAuditFailures: wire.ignored_audit_failures ?? 0,
 		versionPolicy: wire.version_policy ?? null,
 		skippedVersions: (wire.skipped_versions ?? []).map((s) => ({ generation: s.generation, job: s.job_key ?? '', reason: s.reason_code, message: s.message })),
@@ -501,9 +499,8 @@ export function runDetailOf(run: Run, wire: Wire['RunRecord'], listed: Run[], no
 		parent: run.parentRunId ? (byId.get(run.parentRunId) ?? null) : null,
 		children: listed.filter((r) => r.parentRunId === run.id).sort((a, b) => a.queuedAt.localeCompare(b.queuedAt)),
 		nodes,
-		invocations: [],
-		// The server reports when a cancel was requested and by whom, not how far it got; a run that has ended says so itself.
-		cancel: isActiveRun(run.status) && wire.cancel_requested_at ? { requestedAt: wire.cancel_requested_at, requestedBy: cancellerOf(wire), sigtermAt: null, graceSeconds: 0, sigkillAt: null, exitCode: null, terminatedAt: null } : null,
+		// The server reports when a cancel was requested, by whom, and how long the run may take to stop, not how far it got; a run that has ended says so itself.
+		cancel: isActiveRun(run.status) && wire.cancel_requested_at ? { requestedAt: wire.cancel_requested_at, requestedBy: cancellerOf(wire), sigtermAt: null, graceSeconds: 0, stoppingUntil: wire.stopping_until ?? null, sigkillAt: null, exitCode: null, terminatedAt: null } : null,
 		provenance:
 			wire.snapshot_generation != null
 				? {

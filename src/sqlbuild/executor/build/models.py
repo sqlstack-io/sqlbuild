@@ -246,11 +246,12 @@ class BuildIndexes:
 
 @dataclass(frozen=True)
 class NodeCompletion:
-    """A node's result, or the error that escaped it, passed back from a worker."""
+    """A node's result or escaped error from a worker, or with `loaded_table` a loaded source."""
 
     key: CompiledObjectKey
     result: ScheduledResult | None = None
     error: BaseException | None = None
+    loaded_table: bool = False
 
 
 @dataclass(frozen=True)

@@ -16,7 +16,7 @@ use crate::runs::models::{LoadedTable, ProjectRun};
 use crate::runs::types::TableHeard;
 use crate::sessions::main::session_connection::session_connection;
 
-/// Load `project` (SQLLoad TOML) through `sessions`, with `callbacks` = `(on_rows, on_table)`: calling `on_rows` with the rows committed so far after each commit and `on_table` once per table with its rows or error as the report records them (`table`, its rows or `None`, its error or `None`), as it finishes or, for a table that never ran, once the load ends; `{tables, planned, missing}` JSON, nothing loaded when `plan`'s required tables miss.
+/// Load `project` (SQLLoad TOML) through `sessions`, with `callbacks` = `(on_rows, on_table)`: calling `on_rows` with the rows committed so far after each commit and `on_table` once per table with the keywords `table`, `rows` (or `None`), `error` (or `None`) as the report records them and `required`, the names in `plan`'s required tables it is, as it finishes or, for a table that never ran, once the load ends; `{tables, planned, missing}` JSON, nothing loaded when `plan`'s required tables miss.
 #[pyfunction]
 #[pyo3(signature = (*, project, sessions, plan, callbacks = (None, None)))]
 pub(crate) fn run_sqlload_project(
@@ -73,15 +73,22 @@ pub(crate) fn committed_rows(on_rows: Py<PyAny>) -> CommittedRows {
     })
 }
 
-/// `on_table` as the run's per-table callback: called with the table, its rows (`None` when it failed or never ran) and its error (`None` when it loaded), as the report records them, with the interpreter attached only for the call; an error it raises is reported as unraisable and the load goes on.
+/// `on_table` as the run's per-table callback: called with the keywords `table`, `rows` (`None` when it failed or never ran) and `error` (`None` when it loaded), as the report records them, and `required`, the plan's required tables it is, with the interpreter attached only for the call; an error it raises is reported as unraisable and the load goes on.
 pub(crate) fn table_heard(on_table: Py<PyAny>) -> TableHeard {
-    std::sync::Arc::new(move |table: &LoadedTable| {
+    std::sync::Arc::new(move |table: &LoadedTable, required: &[String]| {
         let (rows, error): (Option<u64>, Option<&str>) = match &table.loaded {
             Ok(rows) => (Some(*rows), None),
             Err(error) => (None, Some(error.as_str())),
         };
         Python::attach(|py| {
-            if let Err(failure) = on_table.call1(py, (table.table.as_str(), rows, error)) {
+            let heard: Bound<'_, PyDict> = PyDict::new(py);
+            let told = heard
+                .set_item("table", table.table.as_str())
+                .and_then(|()| heard.set_item("rows", rows))
+                .and_then(|()| heard.set_item("error", error))
+                .and_then(|()| heard.set_item("required", required.to_vec()))
+                .and_then(|()| on_table.call(py, (), Some(&heard)));
+            if let Err(failure) = told {
                 failure.write_unraisable(py, None);
             }
         });

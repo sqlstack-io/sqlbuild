@@ -24,9 +24,8 @@ from sqlbuild.executor.python_nodes._helpers.fingerprinting import (
 )
 from sqlbuild.executor.python_nodes._helpers.ingress_execution import _to_executable_python_node
 from sqlbuild.executor.python_nodes.classes.discovered_item_pool import DiscoveredItemPool
-from sqlbuild.executor.python_nodes.constants import (
-    PLAIN_NODES_LIMIT_KEY,
-)
+from sqlbuild.executor.python_nodes.constants import PLAIN_NODES_LIMIT_KEY
+from sqlbuild.executor.python_nodes.exceptions import StepCancelled
 from sqlbuild.executor.python_nodes.main._ready import run_ready_python_node
 from sqlbuild.executor.python_nodes.models import (
     DiscoveredItemCallbacks,
@@ -54,7 +53,7 @@ class ReadSidePythonExecutionTracker:
         identity_recorder: PythonIdentityRecorder | None = None,
         on_node_complete: Callable[[object], None] | None = None,
         on_asset_start: Callable[[str], None] | None = None,
-        on_node_cancelled: Callable[[str], None] | None = None,
+        on_node_cancelled: Callable[..., None] | None = None,
     ) -> None:
         self._python_graph: PythonNodeGraph = python_graph
         self._selected_python_names: frozenset[str] = selected_python_names
@@ -63,7 +62,7 @@ class ReadSidePythonExecutionTracker:
         self._identity_recorder: PythonIdentityRecorder | None = identity_recorder
         self._on_node_complete: Callable[[object], None] | None = on_node_complete
         self._on_asset_start: Callable[[str], None] | None = on_asset_start
-        self._on_node_cancelled: Callable[[str], None] | None = on_node_cancelled
+        self._on_node_cancelled: Callable[..., None] | None = on_node_cancelled
         self._parallel: dict[str, tuple[str, int]] = pool_limits(
             nodes=(python_graph.nodes_by_name[name] for name in selected_python_names),
             runtime=runtime,
@@ -166,20 +165,25 @@ class ReadSidePythonExecutionTracker:
             )
         self.complete_scheduled(result)
 
-    def cancelled_scheduled(self, name: str) -> None:
-        """Report a node still running when the build was cancelled."""
+    def cancelled_scheduled(self, *, name: str, external_work: str | None = None) -> None:
+        """Report a node still running when the build was cancelled, and why its work may run on."""
 
-        if self._on_node_cancelled is not None:
+        if self._on_node_cancelled is None:
+            return
+        if external_work is None:
             self._on_node_cancelled(name)
+        else:
+            self._on_node_cancelled(name, external_work)
 
-    def abandon_scheduled(self, names: tuple[str, ...]) -> None:
-        """Report the nodes a cancelled build stops waiting for, leaving their providers open."""
+    def abandon_scheduled(self, steps: tuple[tuple[str, str | None], ...]) -> None:
+        """Report each node a cancelled build stops waiting for, with its note."""
 
         if self._runtime.providers is not None:
             self._runtime.providers.leave_open()
         name: str
-        for name in names:
-            self.cancelled_scheduled(name)
+        external_work: str | None
+        for name, external_work in steps:
+            self.cancelled_scheduled(name=name, external_work=external_work)
 
     def finalize_unrun_python_nodes(self) -> tuple[PythonNodeExecutionResult, ...]:
         """Record selected Python nodes that could not run after SQL scheduling finished."""
@@ -295,15 +299,20 @@ class ReadSidePythonExecutionTracker:
         runtime: PythonNodeRuntime = replace(
             self._runtime, result_store=self._result_store, on_start=self._on_asset_start
         )
-        result: PythonNodeExecutionResult = run_ready_python_node(
-            node=_to_executable_python_node(node),
-            upstream_results=self._upstream_results(node.name),
-            verdicts=self._verdicts,
-            runtime=runtime,
-            statement_recorder=StatementRecorder(),
-            run_state=self._run_state,
-            on_result=self._finalize_owned_result,
-        )
+        try:
+            result: PythonNodeExecutionResult = run_ready_python_node(
+                node=_to_executable_python_node(node),
+                upstream_results=self._upstream_results(node.name),
+                verdicts=self._verdicts,
+                runtime=runtime,
+                statement_recorder=StatementRecorder(),
+                run_state=self._run_state,
+                on_result=self._finalize_owned_result,
+            )
+        except StepCancelled as cancelled:
+            if self._on_node_cancelled is not None and cancelled.external_work is not None:
+                self._on_node_cancelled(node.name, cancelled.external_work)
+            raise
         if self._on_node_complete is not None:
             self._on_node_complete(result)
 

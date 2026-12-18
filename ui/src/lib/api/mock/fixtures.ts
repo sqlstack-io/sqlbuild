@@ -47,8 +47,6 @@ export function createFixtures(now: number) {
 		{
 			id: LOCATION_SHOP,
 			name: 'waffle-shop',
-			health: 'healthy',
-			lastSeenAt: ago(0.2),
 			target: { name: 'prod', adapter: 'snowflake', connectionSummary: 'WAFFLE_SHOP on example-account' },
 			snapshot: snapshot(43, 'c41e9b2', 6, 'Alex Rivera'),
 			warehouseSync: idleSync(4)
@@ -56,8 +54,6 @@ export function createFixtures(now: number) {
 		{
 			id: LOCATION_SHOP_STAGING,
 			name: 'waffle-shop-staging',
-			health: 'degraded',
-			lastSeenAt: ago(0.1),
 			target: { name: 'staging', adapter: 'snowflake', connectionSummary: 'WAFFLE_SHOP_STAGING on example-account' },
 			snapshot: snapshot(57, 'b81c09e', 35, 'Sam Okafor'),
 			warehouseSync: idleSync(11)
@@ -65,8 +61,6 @@ export function createFixtures(now: number) {
 		{
 			id: LOCATION_SHOP_DEV,
 			name: 'waffle-shop-dev',
-			health: 'healthy',
-			lastSeenAt: ago(0.3),
 			target: { name: 'dev', adapter: 'duckdb', connectionSummary: 'warehouse.duckdb' },
 			snapshot: snapshot(311, 'b81c09e', 2, 'Demo User', true),
 			warehouseSync: idleSync(1)
@@ -74,8 +68,6 @@ export function createFixtures(now: number) {
 		{
 			id: LOCATION_MARKETING,
 			name: 'marketing-analytics',
-			health: 'falling_back',
-			lastSeenAt: ago(0.5),
 			target: { name: 'prod', adapter: 'postgres', connectionSummary: 'analytics on db.example.com' },
 			snapshot: snapshot(18, '3e5f7aa', 1440, 'Jordan Lee'),
 			warehouseSync: idleSync(26)

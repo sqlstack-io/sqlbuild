@@ -1267,3 +1267,66 @@ def postgres_table_access(
         config=config,
     )
     return str(owner[0][0]), grants
+
+
+def role_schema(*, login: str, role: str, config: dict[str, object]) -> str:
+    """A fresh schema owned by `role`, a NOLOGIN role granted to the login role `login`."""
+
+    schema: str = build_unique_schema_name(prefix="role")
+    create_login_role(role=login, config=config)
+    execute_postgres_sql(
+        sql=(
+            f'DO $$ BEGIN CREATE ROLE "{role}" NOLOGIN; '
+            "EXCEPTION WHEN duplicate_object THEN NULL; END $$; "
+            f'GRANT "{role}" TO {login}; '
+            f'CREATE SCHEMA {schema} AUTHORIZATION "{role}"'
+        ),
+        config=config,
+    )
+    return schema
+
+
+def cancel_role_run(
+    *, login: dict[str, object], config: dict[str, object], role: str, run_id: str
+) -> tuple[bool, int, tuple[str, ...]]:
+    """Whether cancelling run `run_id` through `config` stopped a sleep it ran as `role`.
+
+    The sleep signs in as `login` and acts as `role`; the result is whether the cancel was
+    confirmed, how many statements it cancelled, and how the sleep ended.
+    """
+
+    import threading
+    import time
+
+    import psycopg
+    from psycopg import sql
+    from psycopg.conninfo import make_conninfo
+
+    from sqlbuild.adapter.contract.models import RunStatementsCancellation
+
+    outcome: list[str] = []
+    keys: dict[str, Any] = dict(login)
+
+    def sleep() -> None:
+        conninfo: str = make_conninfo(**keys, application_name=f"sqlbuild-{run_id}")
+        with psycopg.connect(conninfo, autocommit=True) as connection:
+            connection.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(role)))
+            try:
+                connection.execute("SELECT pg_sleep(60)")
+                outcome.append("finished")
+            except psycopg.errors.QueryCanceled:
+                outcome.append("cancelled")
+
+    sleeper: threading.Thread = threading.Thread(target=sleep)
+    sleeper.start()
+    time.sleep(2)
+    adapter: PostgresAdapter = PostgresAdapter()
+    connection: Any = adapter.connect(dict(config))
+    try:
+        result: RunStatementsCancellation = adapter.cancel_run_statements(
+            connection=connection, run_id=run_id, principal=None, untagged_statements=0
+        )
+    finally:
+        adapter.close(connection)
+    sleeper.join(timeout=30)
+    return result.confirmed, result.cancelled, tuple(outcome)

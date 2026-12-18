@@ -57,8 +57,10 @@ from sqlbuild.executor.build._helpers.end_audits import run_end_audits
 from sqlbuild.executor.build._helpers.indexes import build_execution_indexes, canonical_resource_id
 from sqlbuild.executor.build._helpers.load_node import (
     execute_build_load_node,
+    finished_tables,
     own_failure_or_recorded,
     record_build_load_result,
+    table_reporter,
     verdict_load_skip,
 )
 from sqlbuild.executor.build._helpers.model_timeouts import (
@@ -518,6 +520,8 @@ class BuildScheduler:
                     result: ScheduledResult = self._execute_node(key=key, connection=connection)
                 connection = self._connection_recovery.usable(connection)
                 with self._scheduler_step(step=f"recording {_node_label(key)}'s result"):
+                    for source in finished_tables(self._completion_queue):
+                        self._finish_table(source)
                     self._handle_completion(key=key, result=result)
         finally:
             self._connection_pool.put(connection)
@@ -580,6 +584,10 @@ class BuildScheduler:
                     )
                 )
             except queue.Empty:
+                continue
+            if completion.loaded_table:
+                with self._scheduler_step(step=f"recording {_node_label(completion.key)}'s table"):
+                    self._finish_table(completion.key)
                 continue
             self._finish_in_flight(completion.key)
             if completion.error is not None:
@@ -1296,6 +1304,11 @@ class BuildScheduler:
                 connection=connection,
                 runtime=self._runtime,
                 callbacks=self._callbacks,
+                on_table=table_reporter(
+                    load=key.name,
+                    source_map=self._plan.source_map,
+                    completions=self._completion_queue,
+                ),
             )
         if key.resource_type in {CompiledResourceType.UDF, CompiledResourceType.TABLE_FN}:
             return self._execute_function_node(key=key, connection=connection)
@@ -1841,6 +1854,14 @@ class BuildScheduler:
         )
         self._seed_audit_results[key] = results
         return results
+
+    def _finish_table(self, key: CompiledObjectKey) -> None:
+        """End source `key` as loaded, so its readers start and its load's failure can't hold it."""
+
+        if key not in self._selected_execution_keys or key in self._completed_keys:
+            return
+        _ = self._verdicts.record(key, NodeOutcome.SUCCEEDED)
+        self._mark_complete(key)
 
     def _mark_complete(self, key: CompiledObjectKey) -> None:
         """Mark a key complete and enqueue any downstream that become ready."""

@@ -61,12 +61,6 @@ pub(crate) async fn publish_group_end(
                 (transaction, _) = queue_retry(transaction, run_id).await?;
                 transaction = publish_run_failure(transaction, (&request, outcome), origin).await?;
             }
-            (transaction, _) = query(
-                transaction,
-                "UPDATE sqb_runs SET last_event_storage_id=$1 WHERE run_id=$2",
-                vec![Parameter::Integer(cursor), Parameter::Id(run_id)],
-            )
-            .await?;
         }
     }
     Ok(transaction)
