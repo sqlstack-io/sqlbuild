@@ -1,4 +1,4 @@
-//! TOML values as SQLBuild writes them into configuration text.
+//! TOML values as the host writes them into configuration text.
 
 /// A boolean, integer, string or array literal.
 #[derive(Clone, Debug, PartialEq, Eq)]

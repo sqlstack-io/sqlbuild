@@ -1,4 +1,4 @@
-//! A TOML literal as SQLBuild writes it into configuration text and help.
+//! A TOML literal as the host writes it into configuration text and help.
 
 use crate::toml::models::TomlLiteral;
 

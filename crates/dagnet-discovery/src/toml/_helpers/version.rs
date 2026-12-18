@@ -1,4 +1,4 @@
-//! Reject TOML 1.1 syntax, which the parser accepts but the Python commands' TOML 1.0 reader rejects.
+//! Reject TOML 1.1 syntax, which the parser accepts but a Python host's TOML 1.0 reader rejects.
 
 use crate::errors::ConfigError;
 use crate::toml::_helpers::conversion::syntax_error;
@@ -178,7 +178,7 @@ pub(crate) fn reject_toml_1_1_syntax(text: &str) -> Result<(), ConfigError> {
         Some((offset, construct)) => Err(syntax_error(
             text,
             offset,
-            format!("{construct} is TOML 1.1 syntax; sqlbuild config files use TOML 1.0"),
+            format!("{construct} is TOML 1.1 syntax; config files use TOML 1.0"),
         )),
     }
 }
