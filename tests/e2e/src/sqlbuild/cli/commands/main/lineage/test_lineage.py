@@ -10,6 +10,7 @@ import pytest
 from tests.e2e.src.sqlbuild.cli.commands.main.lineage._test_types import (
     ColumnLineageCacheCliTestCase,
     DiamondLineageTreeCliTestCase,
+    GroupLineageCliTestCase,
     LineageCacheCliTestCase,
     LineageCliTestCase,
     LineageErrorCliTestCase,
@@ -498,6 +499,64 @@ def test_given_job_group_selector_when_expanding_by_depth_then_refuses_like_a_jo
     assert result.returncode == 1, result.stdout + result.stderr
     for fragment in test_case.expected_fragments:
         assert fragment in result.stderr, result.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        GroupLineageCliTestCase(
+            description="SQL errors stop group lineage by default",
+            command=("--no-color", "lineage", "job_group:nightly_job_group"),
+            expected_exit_code=1,
+            expected_fragments=("B002", "no_such_column"),
+        ),
+        GroupLineageCliTestCase(
+            description="--no-sql-validation lists the group despite SQL errors",
+            command=(
+                "--no-color",
+                "lineage",
+                "job_group:nightly_job_group",
+                "--no-sql-validation",
+            ),
+            expected_exit_code=0,
+            expected_fragments=("orders_job  in nightly_job_group", "staging_job   via stg_orders"),
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_sql_errors_when_listing_job_group_lineage_then_no_sql_validation_skips_them(
+    test_case: GroupLineageCliTestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = prepare_lineage_cache_project(tmp_path=tmp_path)
+    (project_dir / "sql" / "models" / "fact_orders.sql").write_text(
+        'MODEL (description "Test model fact_orders.", materialized view);\n\n'
+        'SELECT o.no_such_column FROM __ref("stg_orders") AS o\n',
+        encoding="utf-8",
+    )
+    orchestration_dir: Path = project_dir / "orchestration"
+    (orchestration_dir / "jobs").mkdir(parents=True)
+    (orchestration_dir / "job_groups").mkdir()
+    for job, select in (("staging_job", "stg_orders"), ("orders_job", "fact_orders")):
+        (orchestration_dir / "jobs" / f"{job}.toml").write_text(
+            f'name = "{job}"\ndescription = "{job}."\nselect = "{select}"\n',
+            encoding="utf-8",
+        )
+    (orchestration_dir / "job_groups" / "nightly_job_group.toml").write_text(
+        'name = "nightly_job_group"\ndescription = "Nightly."\n'
+        'jobs = ["staging_job", "orders_job"]\n',
+        encoding="utf-8",
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=test_case.command,
+        project_dir=project_dir,
+    )
+
+    output: str = result.stdout + result.stderr
+    assert result.returncode == test_case.expected_exit_code, output
+    for fragment in test_case.expected_fragments:
+        assert fragment in output, output
 
 
 @pytest.mark.parametrize(

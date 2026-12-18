@@ -9,8 +9,10 @@ use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_discovery::orchestration_files::models::OrchestrationInventory;
 use sqlbuild_orchestration::declarations::main::groups::group_lineage::group_lineage;
 use sqlbuild_orchestration::declarations::main::groups::render_group_lineage::render_group_lineage;
+use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field;
-use sqlbuild_python_compile::compile_driver::main::setup::target_compiled_phase::target_compiled_phase;
+use sqlbuild_python_base::records::types::RecordId;
+use sqlbuild_python_compile::compile_driver::main::setup::compiled_phase::compiled_phase;
 use sqlbuild_python_front::discovery::main::sources::orchestration_declarations::orchestration_declarations;
 use sqlbuild_python_project::compiled_views::models::NativeProjectView;
 
@@ -50,10 +52,17 @@ pub(super) fn group_lineage_output(
         ProjectInputs::DiscoveredDeferringSecrets,
     )?;
     let vars: Bound<'_, PyAny> = field(request, "cli_vars")?;
-    let compiled = target_compiled_phase(
+    let mut options: Vec<(&str, Bound<'_, PyAny>)> =
+        vec![("no_sql_validation", field(request, "no_sql_validation")?)];
+    if !vars.is_none() {
+        options.push(("cli_vars", vars));
+    }
+    let options = new_record_with(py, RecordId::CompilePipelineOptions, &options)?;
+    let compiled = compiled_phase(
         (&project.discovered, &project.adapter),
+        &options,
         &py.None().into_bound(py),
-        (!vars.is_none()).then_some(&vars),
+        None,
     )?;
     let compiled_project = field(&compiled, "project")?;
     let view = compiled_project.cast::<NativeProjectView>()?.borrow();

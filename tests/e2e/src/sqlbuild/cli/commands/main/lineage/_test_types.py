@@ -34,6 +34,14 @@ class LineageErrorCliTestCase:
 
 
 @dataclass(frozen=True)
+class GroupLineageCliTestCase:
+    description: str
+    command: tuple[str, ...]
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class DiamondLineageTreeCliTestCase:
     description: str
     command: tuple[str, ...]
