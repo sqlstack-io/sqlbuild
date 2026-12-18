@@ -1,4 +1,4 @@
-use crate::json::models::{JsonInteger, JsonValue};
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 
 pub(super) fn text(value: &str) -> JsonValue {
     JsonValue::String(value.to_owned())

@@ -2,9 +2,9 @@
 
 use crate::check_command::_helpers::json_payload::{check, integer, object, text};
 use crate::check_command::models::{CheckResultText, CheckStatus};
-use crate::json::errors::JsonEmitError;
-use crate::json::main::dumps::dumps;
-use crate::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::errors::JsonEmitError;
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 
 /// Status, counts and checks as `json.dumps(..., indent=2)` with a trailing newline.
 pub fn check_json(results: &[CheckResultText]) -> Result<String, JsonEmitError> {

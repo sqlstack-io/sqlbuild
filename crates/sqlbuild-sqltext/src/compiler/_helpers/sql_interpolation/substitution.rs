@@ -7,7 +7,7 @@ use crate::sql_scan::main::bounded_expansions::bounded_expansions;
 use crate::sql_scan::main::dialect_non_code_end::dialect_non_code_end;
 use crate::sql_scan::main::non_code_end::non_code_end;
 use crate::sql_scan::models::{QuotePolicy, Unclosed};
-use sqlbuild_core::text::main::is_letter::is_letter;
+use dagnet_core::text::main::is_letter::is_letter;
 
 const CONTEXT: &str = "SQL interpolation";
 const TOKEN: &str = "@@";

@@ -1,7 +1,7 @@
 //! Dagster-safe check name segments.
 
 use crate::dagster_invocation::constants::{CHECK_NAME_SEPARATOR, DEFAULT_CHECK_NAME};
-use crate::text::main::python_isalnum::python_isalnum;
+use dagnet_core::text::main::python_isalnum::python_isalnum;
 
 /// `value` with every character Python's `str.isalnum` rejects replaced and outer separators trimmed.
 #[must_use]

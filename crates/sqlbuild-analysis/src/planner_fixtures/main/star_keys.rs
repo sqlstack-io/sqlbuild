@@ -3,10 +3,10 @@
 use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 
+use dagnet_core::text::main::python_casefold::python_casefold;
 use polyglot_sql::{
     AnalyzeQueryOptions, DialectType, SchemaColumn, SchemaTable, ValidationSchema, analyze_query,
 };
-use sqlbuild_core::text::main::python_casefold::python_casefold;
 
 use crate::parse_guard::main::polyglot_complexity_guard::polyglot_complexity_guard;
 use crate::planner_fixtures::_helpers::stub_markers::stub_markers;

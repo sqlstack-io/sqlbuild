@@ -2,6 +2,7 @@
 
 use crate::native_host::main::host_error::host_error;
 use crate::result_output::types::Checked;
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{
     PyBool, PyBoolMethods, PyDict, PyDictMethods, PyFloat, PyInt, PyList, PyString,
@@ -9,7 +10,6 @@ use pyo3::types::{
 };
 use sqlbuild_core::integration_results::errors::IntegrationRecordError;
 use sqlbuild_core::integration_results::main::encode_integration_value::encode_integration_value;
-use sqlbuild_core::json::models::{JsonInteger, JsonValue};
 use sqlbuild_host::entries::models::ExecutorHost;
 
 /// The `ObservabilityValidationError` Python raised for the same contract failure.

@@ -4,7 +4,7 @@ use crate::dbt_graph::constants::PATH_SELECTOR_SEPARATOR;
 use crate::dbt_graph::errors::DbtSelectionError;
 use crate::dbt_graph::models::DbtGraphKey;
 use crate::dbt_graph::types::DbtSelectorResolver;
-use crate::text::main::python_strip::python_strip;
+use dagnet_core::text::main::python_strip::python_strip;
 
 /// The stripped endpoint names around the first separator of a path core.
 pub(crate) fn endpoint_names<'a, E>(

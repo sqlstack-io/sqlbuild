@@ -1,6 +1,6 @@
 //! Token-exact MODEL and SCHEMA header edits, as `header_edits.py` and `schema_edits.py` make.
 
-use sqlbuild_core::text::main::is_word_char::is_word_char;
+use dagnet_core::text::main::is_word_char::is_word_char;
 use sqlbuild_model_config::header_metadata::constants::AUDIT_OPTION_KEYS;
 use sqlbuild_model_config::model_validation::constants::LAYOUT_BLOCK_KEYS;
 use sqlbuild_sqltext::compiler::main::model_header_matching::match_batch;

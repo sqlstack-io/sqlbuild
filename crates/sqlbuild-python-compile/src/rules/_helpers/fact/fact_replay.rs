@@ -3,9 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
+use dagnet_core::json::models::JsonValue;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, PyTypeMethods, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyStringMethods, PyType};
-use sqlbuild_core::json::models::JsonValue;
 use sqlbuild_rules::custom_host_pool::types::FactKey;
 use sqlbuild_rules::project_tree::main::pure_path_posix::pure_path_posix;
 use sqlbuild_rules::project_tree::main::pure_path_text::pure_path_text;

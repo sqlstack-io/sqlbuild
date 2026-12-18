@@ -1,5 +1,5 @@
 use crate::check_command::models::{CheckGrouping, CheckResultText, CheckStatus};
-use crate::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 /// A check result with no message, metadata or warnings.
 pub(super) fn result(name: &str, status: CheckStatus) -> CheckResultText {

@@ -1,10 +1,10 @@
 //! A JSON value as Python builds it; arrays become tuples or lists.
 
 use crate::scopes::_helpers::reports::scope_report_objects::PyObject;
+use dagnet_core::json::models::JsonValue;
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::{Bound, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyTuple};
-use sqlbuild_core::json::models::JsonValue;
 
 /// A JSON value as Python builds it; arrays become tuples or lists.
 pub fn json_to_python(py: Python<'_>, value: JsonValue, tuples: bool) -> PyResult<PyObject> {

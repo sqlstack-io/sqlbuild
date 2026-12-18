@@ -2,9 +2,9 @@
 
 use std::collections::HashSet;
 
+use dagnet_core::text::main::python_casefold::python_casefold;
 use sqlbabel_syntax::expressions::queries::models::{Join, JoinKind, Select, With};
 use sqlbabel_syntax::{Expression, ExpressionWalk};
-use sqlbuild_core::text::main::python_casefold::python_casefold;
 
 use crate::source_drift::constants::{COUNT_FUNCTION, OPAQUE_KINDS, SHARED_SCOPE_RELATIONS};
 use crate::sql_tree::main::dotted_column::dotted_column;

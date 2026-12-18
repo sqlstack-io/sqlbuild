@@ -1,7 +1,7 @@
 //! Quoted header values: their extent, escapes, and lines split outside them.
 
-use sqlbuild_core::text::main::python_isalnum::python_isalnum;
-use sqlbuild_core::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_isalnum::python_isalnum;
+use dagnet_core::text::main::python_isspace::python_isspace;
 
 use sqlbuild_sqltext::header_strings::main::header_quoted_end::header_quoted_end;
 

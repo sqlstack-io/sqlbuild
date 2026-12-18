@@ -5,7 +5,7 @@ use crate::screen_text::constants::{
     BOX_LABEL_WIDTH, BOX_MARGIN, BOX_MIN_WIDTH, RULE_CHAR, SEPARATOR,
 };
 use crate::screen_text::models::{BoxRow, ScreenFacts, Segment, Tone};
-use crate::text::main::cell_len::cell_len;
+use dagnet_core::text::main::cell_len::cell_len;
 
 /// `╭─ ready ─╮`, one labelled row each, wrapped between parts, then `╰─╯`.
 #[must_use]

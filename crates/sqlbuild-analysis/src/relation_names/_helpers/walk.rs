@@ -1,8 +1,8 @@
 //! Python's dict walk over each parsed statement: tables, CTE names and temporary tables.
 
+use dagnet_core::text::main::python_casefold::python_casefold;
 use polyglot_sql::{Dialect, Expression};
 use serde_json::{Map, Value};
-use sqlbuild_core::text::main::python_casefold::python_casefold;
 
 use crate::parse_guard::main::polyglot_parse_options::polyglot_parse_options;
 use crate::relation_names::constants::{

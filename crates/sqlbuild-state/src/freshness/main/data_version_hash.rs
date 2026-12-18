@@ -1,9 +1,9 @@
 //! `data_version_hash`: the stable source freshness identity used as a graph input.
 
+use dagnet_core::json::errors::JsonEmitError;
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 use sha2::{Digest, Sha256};
-use sqlbuild_core::json::errors::JsonEmitError;
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 
 use crate::freshness::constants::{
     COMPACT_ITEM_SEPARATOR, COMPACT_KEY_SEPARATOR, DATA_VERSION_KEY, SOURCE_NAME_KEY, STRATEGY_KEY,

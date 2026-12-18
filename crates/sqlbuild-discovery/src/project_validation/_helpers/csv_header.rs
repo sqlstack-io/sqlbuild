@@ -3,7 +3,7 @@
 use crate::_helpers::reading::decode_failure;
 use crate::project_validation::errors::HeaderError;
 use crate::project_validation::models::CsvSettings;
-use sqlbuild_core::text::main::decode_text::decode_text;
+use dagnet_core::text::main::decode_text::decode_text;
 
 /// The quote character seed loaders use when a seed declares none.
 const DEFAULT_QUOTECHAR: char = '"';

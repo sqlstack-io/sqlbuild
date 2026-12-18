@@ -1,6 +1,6 @@
 //! The table layout blocks of a MODEL header, one per warehouse, each checked by its own rules.
 
-use sqlbuild_core::text::main::is_word_char::is_word_char;
+use dagnet_core::text::main::is_word_char::is_word_char;
 
 use crate::model_validation::_helpers::config::{
     ConfigView, model_header_help, non_blank_string_check, one_of, sorted_values, text_if_string,

@@ -1,7 +1,7 @@
 //! `_infer_sql_test_mode`: the mode named by a top-level direct-logic actual CTE.
 
 use crate::sql_tests::constants::{ACTUAL_CTE_MARKER, ACTUAL_CTE_MODES, MODEL_MODE};
-use sqlbuild_core::text::main::is_word_char::is_word_char;
+use dagnet_core::text::main::is_word_char::is_word_char;
 
 fn is_word(character: Option<&char>) -> bool {
     character.is_some_and(|character| *character == '$' || is_word_char(*character))

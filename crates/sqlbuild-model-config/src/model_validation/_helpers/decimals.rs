@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 
-use sqlbuild_core::text::main::is_decimal_digit::is_decimal_digit;
+use dagnet_core::text::main::is_decimal_digit::is_decimal_digit;
 
 /// A finite decimal: its sign, its digits without leading zeros, and its exponent.
 #[derive(Clone, Debug, PartialEq, Eq)]

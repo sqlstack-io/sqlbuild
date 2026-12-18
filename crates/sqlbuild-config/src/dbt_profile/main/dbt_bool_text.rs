@@ -1,6 +1,6 @@
 //! `dbt_bool_text`: the boolean dbt's `as_bool` reads from text.
 
-use sqlbuild_core::text::main::python_strip::python_strip;
+use dagnet_core::text::main::python_strip::python_strip;
 
 use crate::dbt_profile::constants::{DBT_FALSE_VALUES, DBT_TRUE_VALUES};
 

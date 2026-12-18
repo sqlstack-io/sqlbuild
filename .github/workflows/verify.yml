@@ -221,7 +221,7 @@ jobs:
                 ;;
             esac
             case "${path}" in
-              ui/*|crates/sqlbuild-selector-syntax/*|clients/typescript/*|.github/workflows/verify.yml|.github/actions/setup-playwright/*|website/src/assets/logo-light.png|website/src/assets/logo-dark.png|website/public/favicon.png|crates/sqlbuild-cli/src/argv/command_table.json|crates/sqlbuild-cli/src/adhoc/constants.rs|crates/sqlbuild-orchestration/src/runs/_helpers/requests/permissions.rs)
+              ui/*|crates/dagnet-selector-syntax/*|clients/typescript/*|.github/workflows/verify.yml|.github/actions/setup-playwright/*|website/src/assets/logo-light.png|website/src/assets/logo-dark.png|website/public/favicon.png|crates/sqlbuild-cli/src/argv/command_table.json|crates/sqlbuild-cli/src/adhoc/constants.rs|crates/sqlbuild-orchestration/src/runs/_helpers/requests/permissions.rs)
                 # The web UI's own checks and unit tests; the wheels embed its build. It compiles
                 # against the generated control client, so client changes run them too, and it
                 # imports the website's logos and favicon, so moving them fails its build. Its
@@ -232,7 +232,7 @@ jobs:
                 ;;
             esac
             case "${path}" in
-              crates/sqlbuild-orchestration/*|crates/sqlbuild-process-ownership/*|crates/sqlbuild-cli/*|Cargo.toml|Cargo.lock|.github/workflows/verify.yml)
+              crates/sqlbuild-orchestration/*|crates/dagnet-process/*|crates/sqlbuild-cli/*|Cargo.toml|Cargo.lock|.github/workflows/verify.yml)
                 recovery=true
                 ;;
             esac
@@ -974,7 +974,7 @@ jobs:
           "${bin}/pg_ctl" -D "${data}" -o "-p 5433 -c listen_addresses=127.0.0.1" \
             -l "${RUNNER_TEMP}/postgres.log" -w start
       - name: Worker claim ownership, recovery and stop
-        run: cargo test --locked -p sqlbuild-process-ownership
+        run: cargo test --locked -p dagnet-process
       - name: sqlbuild forwarder arguments, exit codes, streams, signals and missing sqb
         run: cargo test --locked -p sqlbuild-cli --test launcher
       - name: Control store, scheduler and recovery contracts on SQLite and PostgreSQL

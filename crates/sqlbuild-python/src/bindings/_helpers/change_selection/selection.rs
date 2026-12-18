@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
+use dagnet_core::json::main::with_section::with_section;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyDict, PyDictMethods};
@@ -19,7 +20,6 @@ use sqlbuild_analysis::definition_changes::main::selection_report::selection_rep
 use sqlbuild_analysis::definition_changes::models::{
     DefinitionChanges, DefinitionSnapshot, ExecutedItem, SelectedItem,
 };
-use sqlbuild_core::json::main::with_section::with_section;
 
 use crate::bindings::_helpers::change_selection::base_snapshot::BaseComparison;
 use crate::bindings::_helpers::change_selection::definition_snapshot::{

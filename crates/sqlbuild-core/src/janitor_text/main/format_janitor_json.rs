@@ -2,8 +2,8 @@
 
 use crate::janitor_text::_helpers::plan_json::{plan_payload, run_payload, usage_check_payload};
 use crate::janitor_text::models::{JanitorOutcome, JanitorPlanText, JanitorRunText};
-use crate::json::main::dumps::dumps;
-use crate::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 
 /// `json.dumps(payload, indent=2)` of the outcome, the plan (none when disabled), run and error.
 #[must_use]

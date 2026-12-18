@@ -2,8 +2,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use dagnet_core::text::main::python_strip::python_strip;
 use ruff_python_ast::{Expr, ExprCall, Number, Stmt};
-use sqlbuild_core::text::main::python_strip::python_strip;
 
 use crate::rule_evidence::constants::{
     FLOAT_ZERO, PARAMETRIZE_ATTRIBUTE, PYTEST_MARK_ATTRIBUTE, PYTEST_MODULE_NAME,

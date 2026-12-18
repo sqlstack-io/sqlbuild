@@ -6,7 +6,7 @@ use crate::cli_text::main::format_coded_error::format_coded_error;
 use crate::cli_text::main::format_inline_error_lines::format_inline_error_lines;
 use crate::cli_text::main::format_tree_connector::format_tree_connector;
 use crate::cli_text::models::CliStyle;
-use crate::text::main::python_splitlines::python_splitlines;
+use dagnet_core::text::main::python_splitlines::python_splitlines;
 
 /// The `error` label and wrapped message under a row, optionally drawn as a tree child.
 pub(crate) fn error_detail(

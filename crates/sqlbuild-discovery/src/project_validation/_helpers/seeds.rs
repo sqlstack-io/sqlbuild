@@ -2,8 +2,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 use sqlbuild_config::project::main::snippet_help_text::snippet_help_text;
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
 
 use crate::_helpers::reading::read_failure;
 use crate::models::{DiscoveryFailure, FailureKind};

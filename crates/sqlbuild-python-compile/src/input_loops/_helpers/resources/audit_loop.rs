@@ -4,6 +4,7 @@ use crate::input_loops::models::AttachmentOwner;
 use sqlbuild_python_base::boundary::main::text_item::text_item;
 use std::collections::{BTreeMap, HashMap};
 
+use dagnet_core::json::models::JsonValue;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyString, PyTuple, PyTupleMethods};
 use sqlbuild_analysis::compiled_project::main::merge_call_site_references::merge_call_site_references;
@@ -20,7 +21,6 @@ use sqlbuild_attachments::audits::models::{
 use sqlbuild_attachments::cursor_intrinsics::main::intrinsic_free::intrinsic_free;
 use sqlbuild_attachments::cursor_intrinsics::models::IntrinsicCheck;
 use sqlbuild_attachments::functions::models::KnownResources;
-use sqlbuild_core::json::models::JsonValue;
 use sqlbuild_model_config::errors::ConfigError;
 use sqlbuild_model_config::header_metadata::main::parse_measurement_policy::parse_measurement_policy;
 use sqlbuild_sqltext::sql_references::models::SqlReference;

@@ -8,6 +8,7 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+dagnet-core.workspace = true
 memchr.workspace = true
 polyglot-sql.workspace = true
 rayon.workspace = true
@@ -19,7 +20,7 @@ sha2.workspace = true
 sqlbuild-attachments.workspace = true
 sqlbuild-cache.workspace = true
 sqlbuild-core.workspace = true
-sqlbuild-selector-syntax.workspace = true
+dagnet-selector-syntax.workspace = true
 sqlbuild-discovery.workspace = true
 sqlbuild-host.workspace = true
 sqlbuild-model-config.workspace = true

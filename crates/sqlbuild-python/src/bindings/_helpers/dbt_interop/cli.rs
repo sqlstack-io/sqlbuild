@@ -1,5 +1,7 @@
 //! dbt argv building, executable choice, `dbt ls` output, `sqb dbt` argument routing and config.
 
+use dagnet_core::text::main::python_splitlines::python_splitlines;
+use dagnet_core::text::main::python_strip::python_strip;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyString, PyTuple};
@@ -13,8 +15,6 @@ use sqlbuild_core::dbt_cli::models::{
     DbtArgvCommand, DbtCliOptionValues, DbtConfigChoice, DbtConfigSources, DbtInteropCommandKind,
     DbtParsedFlags, DbtRoutedArgs,
 };
-use sqlbuild_core::text::main::python_splitlines::python_splitlines;
-use sqlbuild_core::text::main::python_strip::python_strip;
 use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 

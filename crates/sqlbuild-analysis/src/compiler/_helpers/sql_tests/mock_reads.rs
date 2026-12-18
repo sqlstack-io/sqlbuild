@@ -3,13 +3,13 @@
 use std::collections::HashSet;
 use std::convert::Infallible;
 
+use dagnet_core::text::main::ignorecase_key::ignorecase_key;
+use dagnet_core::text::main::is_word_char::is_word_char;
 use sqlbabel_syntax::expressions::queries::models::With;
 use sqlbabel_syntax::{Expression, ExpressionWalk, Parsed};
 use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
 use sqlbuild_core::graph_walk::models::VisitOrder;
 use sqlbuild_core::graph_walk::types::NodeSet;
-use sqlbuild_core::text::main::ignorecase_key::ignorecase_key;
-use sqlbuild_core::text::main::is_word_char::is_word_char;
 use sqlbuild_sqltext::sql_references::main::extract_sql_references::extract_sql_references;
 use sqlbuild_sqltext::sql_references::models::{ReferenceExtraction, SqlReference};
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;

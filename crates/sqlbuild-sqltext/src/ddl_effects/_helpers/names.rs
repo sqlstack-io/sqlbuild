@@ -1,6 +1,6 @@
 //! Quoted and unquoted relation name parts and their invalidation keys.
 
-use sqlbuild_core::text::main::python_casefold::python_casefold;
+use dagnet_core::text::main::python_casefold::python_casefold;
 
 use crate::ddl_effects::_helpers::matching::skip_whitespace;
 use crate::ddl_effects::constants::QUOTED_IDENTIFIER_MIN_LENGTH;

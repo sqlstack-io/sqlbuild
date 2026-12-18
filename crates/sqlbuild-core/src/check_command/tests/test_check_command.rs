@@ -10,7 +10,7 @@ use crate::check_command::tests::test_types::{
     GroupTestCase, RowTestCase, SelectionTestCase, SummaryTestCase,
 };
 use crate::cli_text::models::CliStyle;
-use crate::json::models::{JsonInteger, JsonValue};
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 
 #[test]
 fn given_dependencies_when_grouping_then_labels_by_single_dependency_or_group() {

@@ -6,7 +6,7 @@ use crate::dbt_events::constants::{
     START_STATUS, UNKNOWN_STATUS,
 };
 use crate::dbt_events::models::{DbtEvent, DbtNodeMessage, DbtNodeResult};
-use crate::text::main::python_strip::python_strip;
+use dagnet_core::text::main::python_strip::python_strip;
 
 /// Non-empty text, as dbt fields are read.
 pub(crate) fn present(value: Option<&String>) -> Option<String> {
