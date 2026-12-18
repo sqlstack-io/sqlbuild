@@ -56,7 +56,10 @@ pub(crate) async fn execution(
         (status = 401, description = "Invalid credential"), (status = 403, description = "Run not authorized")),
     security(("bearer" = [])))]
 pub(crate) async fn report(
-    State(store): State<ControlStore>,
+    (State(store), Extension(liveness)): (
+        State<ControlStore>,
+        Extension<crate::liveness::models::Liveness>,
+    ),
     (Extension(identity), Extension(facts)): (Extension<TokenIdentity>, Extension<ServerFacts>),
     Path(run_id): Path<Uuid>,
     JsonBody(request): JsonBody<RunChangeRequest>,
@@ -72,12 +75,18 @@ pub(crate) async fn report(
             cause: None,
         });
     }
-    let applied = change_run_linked(
-        &store,
-        (RunAuthority::Worker { run_id, claim_id }, &request),
-        facts.origin.as_deref(),
-    )
-    .await?;
+    let applied = if matches!(request.change, crate::runs::models::RunChange::Started) {
+        liveness
+            .started((run_id, claim_id), request.event_id)
+            .await?
+    } else {
+        change_run_linked(
+            &store,
+            (RunAuthority::Worker { run_id, claim_id }, &request),
+            facts.origin.as_deref(),
+        )
+        .await?
+    };
     Ok(Json(MutationResponse { applied }))
 }
 

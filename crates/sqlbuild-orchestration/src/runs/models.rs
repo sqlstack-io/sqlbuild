@@ -1066,6 +1066,8 @@ pub enum RunReasonCode {
     ReportsRefused,
     /// The worker stopped or vanished without reporting an outcome.
     WorkerLost,
+    /// The supervisor deliberately stopped the worker without a result.
+    SupervisorStopped,
     /// The launcher refused the run's worker configuration, such as an image it can't run.
     LaunchRejected,
     /// The launcher couldn't start the worker.

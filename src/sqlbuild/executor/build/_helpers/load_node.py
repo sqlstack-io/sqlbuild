@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import queue
 import time
+from collections.abc import Iterator, Mapping
 from dataclasses import replace
 from itertools import chain
 from typing import Any
@@ -10,6 +12,7 @@ from typing import Any
 from sqlbuild._native import (
     BuildVerdicts,
     CompiledObjectKey,
+    CompiledResourceType,
     CostContext,
     LoadPlanEntry,
     PlanOutput,
@@ -18,7 +21,11 @@ from sqlbuild._native import (
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.compiler.python_nodes.types import SkipMode
 from sqlbuild.executor.build.constants import BUILD_WORKER_FAILED_CODE
-from sqlbuild.executor.build.models import BuildCallbacks, BuildRuntimeParams
+from sqlbuild.executor.build.models import (
+    BuildCallbacks,
+    BuildRuntimeParams,
+    NodeCompletion,
+)
 from sqlbuild.executor.load.main._loader_bookkeeping import loader_bookkeeping
 from sqlbuild.executor.load.main._skipped_result import skipped_load_result
 from sqlbuild.executor.load.models import LoadExecutionResult
@@ -27,6 +34,7 @@ from sqlbuild.executor.load_sessions.main._load_config import load_config
 from sqlbuild.executor.loads.main._persist_load_result import persist_load_result
 from sqlbuild.executor.loads.main._run_load import run_load
 from sqlbuild.executor.loads.models import LoadedTable, LoadProject
+from sqlbuild.executor.loads.types import TableHeard
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.main._rows_reporter import rows_reporter
 from sqlbuild.executor.scheduling.types import ExecutionStatus
@@ -42,6 +50,7 @@ def execute_build_load_node(
     connection: Any,
     runtime: BuildRuntimeParams,
     callbacks: BuildCallbacks,
+    on_table: TableHeard | None = None,
 ) -> LoadExecutionResult:
     """Run `entry`'s load as one load result; the node boundary fails it when it raises."""
 
@@ -73,6 +82,7 @@ def execute_build_load_node(
         on_rows=rows_reporter(
             on_rows_written=callbacks.on_rows_written, label=f"load:{entry.name}"
         ),
+        on_table=on_table,
     )
     failures: list[str] = [f"{table.table}: {table.error}" for table in tables if table.error]
     fields: dict[str, Any] = {
@@ -94,6 +104,51 @@ def execute_build_load_node(
             **fields,
         )
     return LoadExecutionResult(status=ExecutionStatus.SUCCESS, **fields)
+
+
+def table_sources(
+    *, load: str, source_map: Mapping[str, SourceEntry]
+) -> dict[str, tuple[CompiledObjectKey, ...]]:
+    """The sources `load` fills, by the table each reads as the load requires it."""
+
+    sources: dict[str, list[CompiledObjectKey]] = {}
+    for name, source in source_map.items():
+        if source.load == load:
+            sources.setdefault(source.table or name, []).append(
+                CompiledObjectKey(resource_type=CompiledResourceType.SOURCE, name=name)
+            )
+    return {table: tuple(keys) for table, keys in sources.items()}
+
+
+def table_reporter(
+    *, load: str, source_map: Mapping[str, SourceEntry], completions: queue.Queue[NodeCompletion]
+) -> TableHeard:
+    """Queue the sources of each table `load` loads, from SQLLoad's thread; failed ones wait."""
+
+    sources: dict[str, tuple[CompiledObjectKey, ...]] = table_sources(
+        load=load, source_map=source_map
+    )
+
+    def finished(*, table: str, rows: int | None, error: str | None, required: list[str]) -> None:
+        del table, rows
+        if error is not None:
+            return
+        for source in chain.from_iterable(sources.get(name, ()) for name in required):
+            completions.put(NodeCompletion(key=source, loaded_table=True))
+
+    return finished
+
+
+def finished_tables(completions: queue.Queue[NodeCompletion]) -> Iterator[CompiledObjectKey]:
+    """Each source whose table a load loaded in a serial build."""
+
+    while True:
+        try:
+            completion: NodeCompletion = completions.get_nowait()
+        except queue.Empty:
+            return
+        if completion.loaded_table:
+            yield completion.key
 
 
 def record_build_load_result(

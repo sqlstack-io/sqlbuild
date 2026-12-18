@@ -701,6 +701,7 @@ export type HealthComponent = {
 
 /** `GET /api/health`, which answers without signing in and while the control database is unreachable. */
 export type ServerHealth = {
+	leaseAgeMs?: number;
 	status: HealthStatus;
 	checkedAt: string;
 	/** How often to ask again while the server isn't healthy. */
@@ -710,4 +711,12 @@ export type ServerHealth = {
 };
 
 /** What administrators see beside the health report. */
-export type HealthComponentDetails = { component: HealthComponentKind; locationId: string | null; host: string | null; errorChain: string[]; requestIds: string[]; writerHold: string | null };
+export type HealthComponentDetails = {
+	component: HealthComponentKind;
+	locationId: string | null;
+	host: string | null;
+	errorChain: string[];
+	requestIds: string[];
+	writerHold: string | null;
+	writerBudget?: { overToday: number; longestMs?: number | null; operation?: string | null; endedAt?: string | null };
+};

@@ -17,8 +17,11 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
     EarlyLintInterruptTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
+    SLOW_LINT_MACRO,
+    STUCK_LINT_MACRO,
     compile_json_payload,
     diagnostic_location_keys,
+    output_or_stacks,
     restore_default_interrupt,
     slow_lint_model_files,
 )
@@ -103,8 +106,22 @@ def test_given_rules_enabled_project_when_compiling_cold_and_warm_then_lint_wait
         EarlyLintInterruptTestCase(
             description="ctrl-c stops after the file being expanded",
             model_count=8,
+            macro_source=SLOW_LINT_MACRO,
             macro_seconds=3.0,
             expected_max_stop_seconds=8.0,
+        ),
+        EarlyLintInterruptTestCase(
+            description="ctrl-c ends a compile whose lint thread never lets go of Python",
+            model_count=8,
+            macro_source=STUCK_LINT_MACRO,
+            macro_seconds=3.0,
+            expected_max_stop_seconds=90.0,
+            expected_lines=(
+                "error: sqb made no progress for 60 s after Ctrl+C and is ending without cleanup.",
+                "external work such as warehouse statements may still be running.",
+                "line 16 in slow_total",
+                "error: interrupted (Ctrl+C)",
+            ),
         ),
     ),
     ids=lambda case: case.description,
@@ -119,7 +136,9 @@ def test_given_slow_background_lint_when_interrupted_then_compile_stops_promptly
         repo_files={
             "sqlbuild_project.toml": _PROJECT_TOML,
             "sql/models/orders.sql": _ORDERS_SQL,
-            **slow_lint_model_files(model_count=test_case.model_count),
+            **slow_lint_model_files(
+                model_count=test_case.model_count, macro_source=test_case.macro_source
+            ),
         },
     )
     marker: Path = tmp_path / "slow_macro_marker.txt"
@@ -140,9 +159,11 @@ def test_given_slow_background_lint_when_interrupted_then_compile_stops_promptly
         time.sleep(0.05)
     interrupted_at: float = time.monotonic()
     process.send_signal(signal.SIGINT)
-    output: str = process.communicate(timeout=120)[0]
+    output: str = output_or_stacks(process=process, timeout=120)
     stop_seconds: float = time.monotonic() - interrupted_at
 
     assert process.returncode in (-signal.SIGINT, 130), output
     assert stop_seconds < test_case.expected_max_stop_seconds, output
+    for line in test_case.expected_lines:
+        assert line in output, output
     assert marker.read_text(encoding="utf-8").count("expanding") < test_case.model_count

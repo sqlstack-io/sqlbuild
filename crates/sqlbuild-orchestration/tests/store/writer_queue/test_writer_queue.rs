@@ -16,9 +16,80 @@ use crate::store::models::{ControlStore, TransactionMode};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 use crate::store::tests::writer_queue::test_types::{
-    WriterHolderTestCase, WriterQueueTestCase, WriterSummaryTestCase, WriterWaitTestCase,
-    WriterWaitingForLockTestCase,
+    WriterBudgetTestCase, WriterHolderTestCase, WriterQueueTestCase, WriterSummaryTestCase,
+    WriterWaitTestCase, WriterWaitingForLockTestCase,
 };
+
+#[test]
+fn given_writes_around_midnight_when_the_hour_passes_then_the_next_longest_remains_and_only_today_counts()
+ {
+    use crate::store::models::{WriterBudget, WriterHolder};
+    use chrono::{TimeDelta, Utc};
+
+    let test_cases = [
+        WriterBudgetTestCase {
+            description: "both limits inclusive",
+            held_ms: 2000,
+            statements: 50,
+            expected_over: false,
+        },
+        WriterBudgetTestCase {
+            description: "one more statement",
+            held_ms: 1,
+            statements: 51,
+            expected_over: true,
+        },
+        WriterBudgetTestCase {
+            description: "one more millisecond",
+            held_ms: 2001,
+            statements: 1,
+            expected_over: true,
+        },
+        WriterBudgetTestCase {
+            description: "both exceeded count once",
+            held_ms: 2001,
+            statements: 51,
+            expected_over: true,
+        },
+    ];
+    for test_case in test_cases {
+        let mut budget = WriterBudget::default();
+        let midnight = "2026-01-02T00:00:00Z"
+            .parse::<chrono::DateTime<Utc>>()
+            .expect("UTC");
+        let yesterday = midnight - TimeDelta::minutes(1);
+        budget.record(yesterday, Duration::from_secs(3), "earlier", true);
+        let held = Duration::from_millis(test_case.held_ms);
+        budget.record(
+            midnight,
+            held,
+            "later",
+            WriterHolder::over_budget(held, test_case.statements),
+        );
+        let count = u64::from(test_case.expected_over);
+        assert_eq!(
+            budget.summary(midnight),
+            (
+                count,
+                Some((yesterday, Duration::from_secs(3), "earlier".into()))
+            ),
+            "{}",
+            test_case.description
+        );
+        assert_eq!(
+            budget.summary(midnight + TimeDelta::minutes(59)),
+            (count, Some((midnight, held, "later".into()))),
+            "{}",
+            test_case.description
+        );
+        assert_eq!(
+            budget.summary(midnight + TimeDelta::hours(1)),
+            (u64::from(test_case.expected_over), None),
+            "{}",
+            test_case.description
+        );
+    }
+}
 
 #[test]
 fn given_a_writer_holding_the_lock_when_more_writers_than_connections_wait_then_a_read_still_gets_a_connection()
