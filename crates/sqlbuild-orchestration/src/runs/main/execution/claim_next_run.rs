@@ -74,8 +74,6 @@ async fn claim_once(
                 child_ready(transaction, &candidate.request_json, groups)
                     .await
                     .map_err(|error| error.for_run(run_id))?;
-            // An admitted group holds its snapshot's local file for one member at a time.
-            // Don't open and roll back a savepoint for every sibling behind that worker.
             let request = &candidate.request_json;
             let file_busy = file.is_some()
                 && request.parent_run_id.is_some_and(|parent| {

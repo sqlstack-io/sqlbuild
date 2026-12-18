@@ -221,7 +221,9 @@ def ${feed}_summary(ctx):
 		const group = server.startGroupRun('restore_job_group');
 		await server.until('all feeds to fail while the group stays open', async () => {
 			const members = await server.members(group);
-			return members.filter(m => m.status === 'failed').length === feeds.length && members.some(m => m.job_key === 'hold_job' && m.status === 'running');
+			return members.filter(m => m.status === 'failed').length === feeds.length &&
+				members.filter(m => m.status === 'skipped').length === feeds.length &&
+				members.some(m => m.job_key === 'hold_job' && m.status === 'running');
 		});
 		writeFileSync(`${server.gate}.restored`, 'ready');
 		const retries = feeds.map(feed => ({ job_key: `${feed}_job`, run_id: randomUUID() }));
@@ -242,7 +244,7 @@ def ${feed}_summary(ctx):
 		const completed = readFileSync(`${server.gate}.completed`, 'utf8').trim().split('\n');
 		for (const [i, retry] of retries.entries()) {
 			expect(members.filter(m => m.job_key === retry.job_key)).toMatchObject([{ status: 'failed' }, { ...retry, status: 'success' }]);
-			expect(members.filter(m => m.job_key === `${feeds[i]}_summary_job`).map(m => m.status)).toEqual(['blocked', 'success']);
+			expect(members.filter(m => m.job_key === `${feeds[i]}_summary_job`).map(m => m.status)).toEqual(['skipped', 'success']);
 			expect(completed.indexOf(feeds[i])).toBeLessThan(completed.indexOf(`${feeds[i]}_summary`));
 		}
 		expect(completed.sort()).toEqual(jobs.map(job => job.slice(0, -4)).sort());
