@@ -167,7 +167,9 @@ codes; see [Python Rules](rules/python-rules.md). `SQBRORCHESTRATION101` keeps j
 sensor selections from listing nodes one by one; see
 [Orchestration Rules](rules/orchestration-rules.md). The `SQBRPERFORMANCE` Rules find
 Snowflake JSON payloads that repeat on every row; they run only when `select` names their codes. See
-[Performance Rules](rules/performance-rules.md).
+[Performance Rules](rules/performance-rules.md). `SQBRDECLARATION101` to
+`SQBRDECLARATION104` require enums and constants instead of bare strings, numbers and dates in
+comparisons; see [Named-decision Rules](rules/named-decision-rules.md).
 
 Projects can define custom Python Rules under `rules/**/*.py`. Their codes begin with `XSQBR`, for
 example `XSQBRARCH001`. Custom Rules use the same selection, findings, exceptions, execution order,
@@ -257,5 +259,6 @@ Rules add about 14% to a cold compile and nothing to a warm one. See
     Annotations, imports, and `python/nodes/` layout.
     Keep published layers free of consumer variants.
     Catch expensive JSON fan-out on Snowflake.
+    Name the values comparisons decide on.
     Evaluation order and dependency-aware caching.
     List, inspect, and run configured Rules.

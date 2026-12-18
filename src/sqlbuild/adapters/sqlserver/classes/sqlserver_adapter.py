@@ -22,12 +22,14 @@ from sqlbuild._native import (
 )
 from sqlbuild.adapter.contract.classes.audit_results import AuditResultsMixin
 from sqlbuild.adapter.contract.classes.base_adapter import (
+    _DATETIME_SQL_VALUE_KINDS,
     BaseAdapter,
     _build_names_filter,
     _build_schemas_filter,
     _encode_typed_json,
     _quote_sql_string,
     _render_ansi_typed_scalar,
+    _render_typed_datetime,
     _render_typed_value_list,
     _typed_scalar_payload,
 )
@@ -167,6 +169,7 @@ from sqlbuild.adapters.sqlserver.constants import (
     SCHEMA_AND_NAME_PARTS,
     SEES_ALL_SESSIONS_SQL,
     SEES_ALL_SESSIONS_VALUE,
+    SQLSERVER_DATETIME_FORMS,
     TABLE_FUNCTION_RETURN_TYPE,
     USER_TABLE_OBJECT_TYPE,
 )
@@ -1131,6 +1134,8 @@ class SqlServerAdapter(
                 return "NVARCHAR(MAX)"
 
     def render_typed_scalar(self, *, value: SqlValue) -> str:
+        if value.kind in _DATETIME_SQL_VALUE_KINDS:
+            return _render_typed_datetime(value=value, forms=SQLSERVER_DATETIME_FORMS)
         if value.kind == SqlValueKind.STRING:
             rendered: str = _render_ansi_typed_scalar(value=value)
             return f"N{rendered}"

@@ -1,5 +1,7 @@
 pub const SQL_WILDCARD: &str = "*";
 pub const TIMESTAMP_TYPE: &str = "TIMESTAMP";
+/// The date, time and UTC offset groups of a date, timestamp or timestamptz constant's ISO text.
+pub const DATETIME_SHAPE: &str = r"^([0-9]{4}-[0-9]{2}-[0-9]{2})(?:[T ]([0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,6})?)?)(?: ?(Z|[+-][0-9]{2}(?::?[0-9]{2})?))?)?$";
 pub const OPEN_PAREN: &str = "(";
 pub const CLOSE_PAREN: &str = ")";
 /// The error text every caught native panic carries across the boundary.
