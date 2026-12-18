@@ -317,9 +317,9 @@ fn downstream_models(source_name: String, graph: &ScopeGraph) -> HashSet<String>
     };
     propagate_invalidation(&graph.graph, &[start])
         .into_iter()
-        .zip(&graph.keys)
-        .filter(|(invalidated, key)| *invalidated && key.0 == MODEL_RESOURCE)
-        .map(|(_, key)| key.1.clone())
+        .map(|node| &graph.keys[node])
+        .filter(|key| key.0 == MODEL_RESOURCE)
+        .map(|key| key.1.clone())
         .collect()
 }
 

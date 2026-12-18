@@ -1,11 +1,14 @@
+use std::time::{Duration, Instant};
+
 use crate::plan::main::core_plan::core_plan;
 use crate::plan::main::dependency_order::dependency_order;
 use crate::plan::main::finalize_waves::finalize_waves;
 use crate::plan::main::propagate_invalidation::propagate_invalidation;
-use crate::plan::models::{CorePlan, Cycle};
+use crate::plan::models::{CorePlan, Cycle, Graph};
 use crate::plan::tests::helpers::{PROJECT, graph};
 use crate::plan::tests::test_types::{
-    CorePlanTestCase, GraphTestCase, InvalidationTestCase, OrderTestCase, WavesTestCase,
+    CorePlanTestCase, GraphTestCase, InvalidationScalingTestCase, InvalidationTestCase,
+    OrderTestCase, WavesTestCase,
 };
 
 #[test]
@@ -80,13 +83,13 @@ fn given_changed_nodes_when_propagating_then_invalidates_them_and_everything_dow
             description: "a root invalidates its chain and a node reading two branches",
             upstream: PROJECT,
             changed: &[3, 9],
-            expected_invalidated: vec![false, true, false, true, true, false],
+            expected_invalidated: vec![1, 3, 4],
         },
         InvalidationTestCase {
             description: "a diamond is invalidated once on both branches",
             upstream: &[&[], &[0], &[0], &[1, 2]],
             changed: &[0],
-            expected_invalidated: vec![true; 4],
+            expected_invalidated: vec![0, 1, 2, 3],
         },
     ];
     for test_case in test_cases {
@@ -169,6 +172,33 @@ fn given_upstream_rows_when_planning_then_returns_the_order_and_each_nodes_reade
             test_case.expected_plan,
             "{}",
             test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_many_sources_each_read_once_when_invalidating_each_then_work_stays_linear() {
+    let test_cases = [InvalidationScalingTestCase {
+        description: "each source's walk visits only the source and its one reader",
+        sources: 100_000,
+        expected_max_duration: Duration::from_secs(2),
+    }];
+    for test_case in test_cases {
+        let upstream: Vec<Vec<usize>> = (0..test_case.sources)
+            .flat_map(|source| [Vec::new(), vec![source * 2]])
+            .collect();
+        let graph = Graph::from_upstream(upstream);
+        let started = Instant::now();
+        let reached: usize = (0..test_case.sources)
+            .map(|source| propagate_invalidation(&graph, &[source * 2]).len())
+            .sum();
+
+        assert_eq!(reached, test_case.sources * 2, "{}", test_case.description);
+        assert!(
+            started.elapsed() < test_case.expected_max_duration,
+            "{}: took {:?}",
+            test_case.description,
+            started.elapsed()
         );
     }
 }
