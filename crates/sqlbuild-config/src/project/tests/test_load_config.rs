@@ -27,6 +27,46 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             expected_failure: None,
         },
         ProjectFailureTestCase {
+            description: "cancel_grace takes a fixed duration in settings and a target's limits",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[settings]\ncancel_grace = '2m'\n\
+                      [targets.dev.execution_limits]\ncancel_grace = '30s'\n",
+            local: "",
+            expected_failure: None,
+        },
+        ProjectFailureTestCase {
+            description: "a zero cancel_grace is refused",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[settings]\ncancel_grace = '0s'\n",
+            local: "",
+            expected_failure: failure_at(
+                ConfigFile::Project,
+                "settings.cancel_grace must be a positive fixed duration such as '60s' or '5m'",
+                None,
+            ),
+        },
+        ProjectFailureTestCase {
+            description: "a target's calendar cancel_grace is refused in the local file",
+            project: PROJECT,
+            local: "[targets.dev.execution_limits]\ncancel_grace = '1 month'\n",
+            expected_failure: failure_at(
+                ConfigFile::Local,
+                "targets.dev.execution_limits.cancel_grace must be a positive fixed duration \
+                 such as '60s' or '5m'",
+                None,
+            ),
+        },
+        ProjectFailureTestCase {
+            description: "a test timeout that is neither a duration nor disabled is refused",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[targets.dev.execution_limits]\n\
+                      test_timeout = 'soon'\n",
+            local: "",
+            expected_failure: failure_at(
+                ConfigFile::Project,
+                "targets.dev.execution_limits.test_timeout must be a positive fixed duration such \
+                 as '30s' or '10m', or 'disabled'",
+                None,
+            ),
+        },
+        ProjectFailureTestCase {
             description: "a blank catalog connection is rejected",
             project: "name = 'orders'\nadapter = 'duckdb'\n[targets.dev]\ncatalog_connection = ' '\n",
             local: "",

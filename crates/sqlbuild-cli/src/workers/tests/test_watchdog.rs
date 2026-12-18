@@ -1,7 +1,8 @@
 //! Startup may be slow even while the worker is answering.
 
 use chrono::{TimeDelta, Utc};
-use sqlbuild_orchestration::runs::models::{RunObservation, RunStatus};
+use sqlbuild_orchestration::runs::models::RunStatus;
+use sqlbuild_orchestration::worker::models::RunObservation;
 
 use crate::workers::_helpers::watchdog::stop_reason;
 use crate::workers::models::WorkerChild;
@@ -50,7 +51,10 @@ fn given_an_exit_without_a_report_when_the_supervisor_stopped_the_worker_then_it
                     .expect("local child");
                 child.wait().await.expect("exit before shutdown");
                 worker.child = Some(WorkerChild::Local(child));
-                worker.reap(None).await.expect("reap on shutdown");
+                worker
+                    .reap(None, (None, std::time::Duration::ZERO))
+                    .await
+                    .expect("reap on shutdown");
             });
         let (code, reason) = worker.exit_reason(test_case.cancelled);
         assert_eq!(
@@ -123,6 +127,7 @@ fn given_a_claim_past_startup_when_supervising_then_only_silence_or_cancellation
             cancel_requested_at: test_case.cancelled.then_some(now),
             launch_interrupted_at: None,
             force_cancel_requested: false,
+            stopping_until: None,
         };
         assert_eq!(
             stop_reason(&state, None),
