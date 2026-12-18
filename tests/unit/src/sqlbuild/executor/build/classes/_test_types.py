@@ -111,6 +111,8 @@ class ClaimReleaseBuildTestCase:
     # Loads Python ingress ran, and ones it skipped, before the build starts.
     ingress_loaded: frozenset[str] = frozenset()
     ingress_skipped: frozenset[str] = frozenset()
+    # Nodes the build leaves out, which pass reads on between the nodes it runs.
+    left_out: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)

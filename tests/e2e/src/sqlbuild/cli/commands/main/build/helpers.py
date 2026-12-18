@@ -3395,11 +3395,12 @@ ORDER_THROUGH_UNSELECTED_FIXTURE: Path = (
 
 
 def order_through_unselected_project(tmp_path: Path, middle_materialized: str) -> Path:
-    """DuckShop's orders, a middle model of `middle_materialized`, and totals read through it."""
+    """DuckShop's orders, a middle model of `middle_materialized`, and what reads through it."""
 
     models: dict[str, str] = {
-        f"sql/models/{path.name}": path.read_text(encoding="utf-8")
-        for path in sorted((ORDER_THROUGH_UNSELECTED_FIXTURE / "sql/models").glob("*.sql"))
+        str(path.relative_to(ORDER_THROUGH_UNSELECTED_FIXTURE)): path.read_text(encoding="utf-8")
+        for path in sorted(ORDER_THROUGH_UNSELECTED_FIXTURE.rglob("*.*"))
+        if path.suffix in (".sql", ".py")
     }
     models["sql/models/order_view.sql"] = models["sql/models/order_view.sql"].replace(
         "materialized view", f"materialized {middle_materialized}"

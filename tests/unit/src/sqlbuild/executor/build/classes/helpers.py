@@ -7,7 +7,6 @@ import time
 from collections import deque
 from collections.abc import Callable
 from functools import partial
-from operator import attrgetter
 from queue import Queue
 from types import SimpleNamespace
 from typing import Any, cast
@@ -225,23 +224,26 @@ def run_claim_release_build(test_case: ClaimReleaseBuildTestCase) -> dict[str, b
         existing_model_names=test_case.existing_models,
     )
     settled: frozenset[str] = test_case.ingress_loaded | test_case.ingress_skipped
-    scheduler._selected_execution_keys = frozenset(upstream)
+    selected: frozenset[CompiledObjectKey] = frozenset(upstream) - {
+        *map(model_key, test_case.left_out)
+    }
+    scheduler._selected_execution_keys = selected
     scheduler._completed_keys = set(map(model_key, settled))
     scheduler._verdicts = verdicts_for(upstream)
     for name in test_case.ingress_skipped:
         scheduler._verdicts.record(model_key(name), NodeOutcome.NOT_RUN)
     scheduler._unbuilt_keys = set(scheduler._verdicts.unbuilt())
-    scheduler._in_degree = {
-        key: len(frozenset(map(attrgetter("name"), reads)) - settled)
-        for key, reads in upstream.items()
-    }
     scheduler._model_results = []
     scheduler._on_node_complete = None
     scheduler._fail_fast = False
     scheduler._write_claims = claims
     scheduler._end_audit_reads = frozenset(map(model_key, test_case.end_audit_reads))
+    scheduler._in_degree = {}
+    scheduler._compute_in_degrees()
     scheduler._ready.extend(
-        filter(lambda key: key.name not in settled and not scheduler._in_degree[key], upstream)
+        key
+        for key in upstream
+        if key in selected and key.name not in settled and not scheduler._in_degree[key]
     )
 
     def finish_slow() -> None:

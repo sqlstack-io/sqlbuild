@@ -1,4 +1,4 @@
-"""A worker build gives up a failed node's write claims, and those of what it blocks, as it fails."""
+"""A worker build gives up a node's write claim once nothing in the build still reads it."""
 
 from __future__ import annotations
 
@@ -63,6 +63,49 @@ from tests.unit.src.sqlbuild.executor.build.classes.helpers import run_claim_rel
     ids=lambda case: case.description,
 )
 def test_given_a_failure_mid_build_when_dependents_are_blocked_then_their_claims_are_released_at_once(
+    test_case: ClaimReleaseBuildTestCase,
+) -> None:
+    assert run_claim_release_build(test_case) == test_case.expected_released, test_case.description
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ClaimReleaseBuildTestCase(
+            description="orders stay claimed while totals read them through a left-out view",
+            upstream={
+                "orders": (),
+                "order_view": ("orders",),
+                "order_totals": ("order_view",),
+                "customers": (),
+            },
+            failing="",
+            slow="order_totals",
+            end_audit_reads=frozenset(),
+            existing_models=frozenset(),
+            expected_released={"customers": True, "orders": False, "order_totals": False},
+            left_out=frozenset({"order_view"}),
+        ),
+        ClaimReleaseBuildTestCase(
+            description="orders stay claimed through two left-out views",
+            upstream={
+                "orders": (),
+                "order_view": ("orders",),
+                "order_lines": ("order_view",),
+                "order_totals": ("order_lines",),
+                "customers": (),
+            },
+            failing="",
+            slow="order_totals",
+            end_audit_reads=frozenset(),
+            existing_models=frozenset(),
+            expected_released={"customers": True, "orders": False, "order_totals": False},
+            left_out=frozenset({"order_view", "order_lines"}),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_reader_behind_left_out_views_when_it_runs_then_what_it_reads_stays_claimed(
     test_case: ClaimReleaseBuildTestCase,
 ) -> None:
     assert run_claim_release_build(test_case) == test_case.expected_released, test_case.description

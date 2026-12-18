@@ -454,6 +454,16 @@ class OrderThroughUnselectedE2ETestCase:
 
 
 @dataclass(frozen=True)
+class ReadThroughUnselectedE2ETestCase:
+    """A selected reader other than a model, reading a selected ancestor through a left-out view."""
+
+    description: str
+    # The build's selection, and the line that starts the reader.
+    select: tuple[str, ...]
+    reader_start: str
+
+
+@dataclass(frozen=True)
 class AppendCursorBuildE2ETestCase:
     """Test case for append cursor lower-bound behavior across reruns."""
 
