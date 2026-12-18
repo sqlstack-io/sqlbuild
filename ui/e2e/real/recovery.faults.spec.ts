@@ -418,6 +418,21 @@ test('losing the connection while finishing a group records one verdict without 
 	});
 });
 
+test('losing the COMMIT reply preserves the group verdict without rerunning its members', async () => {
+	await finishAfterFault(async (server, group) => {
+		server.query(`CREATE FUNCTION pause_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+			BEGIN PERFORM pg_sleep(1); RETURN NEW; END $$;
+			CREATE CONSTRAINT TRIGGER pause_commit AFTER UPDATE ON sqb_runs DEFERRABLE INITIALLY DEFERRED
+			FOR EACH ROW WHEN (NEW.run_id = '${group}' AND OLD.ended_at IS NULL AND NEW.ended_at IS NOT NULL)
+			EXECUTE FUNCTION pause_commit()`);
+		server.release();
+		await server.loseCommitReply(group);
+		const expiry = server.query('SELECT expires_at FROM sqb_scheduler_lease').trim();
+		await server.until('lease renewal after reconnect', async () => server.query(`SELECT expires_at > '${expiry}' FROM sqb_scheduler_lease`).trim() === 't');
+		await finished(server, group, 'success');
+	});
+});
+
 test('slow PostgreSQL replies still let the scheduler renew and finish consecutive groups', async () => {
 	test.setTimeout(300_000);
 	const server = new RealServer({ postgresDelayMs: 15, env: { SQLBUILD_WRITER_CUTOFF: '1' } });
