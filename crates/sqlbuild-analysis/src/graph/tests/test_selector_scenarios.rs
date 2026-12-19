@@ -1,5 +1,5 @@
 use crate::graph::tests::helpers::{
-    CALLED_FUNCTIONS_PROJECT, DIAMOND_PROJECT, FOLDER_PROJECT, FUNCTIONS_PROJECT,
+    CALLED_FUNCTIONS_PROJECT, DIAMOND_PROJECT, FOLDER_PROJECT, FUNCTIONS_PROJECT, SINKS_PROJECT,
     TABLE_FUNCTION_PROJECT, failure, kind, names, path, resolved_names,
 };
 use crate::graph::tests::test_types::{
@@ -181,6 +181,83 @@ fn given_invalid_selector_when_parsing_then_fails_with_code() {
 #[test]
 fn given_selectors_when_resolving_then_selects_expected_names() {
     let test_cases = [
+        SelectedNamesTestCase {
+            description: "a model's sinks come with it",
+            project: SINKS_PROJECT,
+            select: &["orders"],
+            exclude: &[],
+            expected_names: &["orders", "orders.archive", "orders.serving"],
+        },
+        SelectedNamesTestCase {
+            description: "downstream expansion takes the sinks of every model it builds",
+            project: SINKS_PROJECT,
+            select: &["orders+"],
+            exclude: &[],
+            expected_names: &["orders", "orders.archive", "orders.serving", "report"],
+        },
+        SelectedNamesTestCase {
+            description: "a sink alone delivers without its model",
+            project: SINKS_PROJECT,
+            select: &["sink:orders.serving"],
+            exclude: &[],
+            expected_names: &["orders.serving"],
+        },
+        SelectedNamesTestCase {
+            description: "upstream of a sink builds its model and upstream models, with their sinks",
+            project: SINKS_PROJECT,
+            select: &["+sink:orders.serving"],
+            exclude: &[],
+            expected_names: &[
+                "orders",
+                "orders.archive",
+                "orders.serving",
+                "raw_orders",
+                "staged",
+                "staged.serving",
+            ],
+        },
+        SelectedNamesTestCase {
+            description: "a sink glob over one model's sinks",
+            project: SINKS_PROJECT,
+            select: &["sink:orders.*"],
+            exclude: &[],
+            expected_names: &["orders.archive", "orders.serving"],
+        },
+        SelectedNamesTestCase {
+            description: "a sink glob over every model's sink of one name",
+            project: SINKS_PROJECT,
+            select: &["sink:*.serving"],
+            exclude: &[],
+            expected_names: &["orders.serving", "staged.serving"],
+        },
+        SelectedNamesTestCase {
+            description: "kind:sink selects every sink",
+            project: SINKS_PROJECT,
+            select: &["kind:sink"],
+            exclude: &[],
+            expected_names: &["orders.archive", "orders.serving", "staged.serving"],
+        },
+        SelectedNamesTestCase {
+            description: "excluding a sink keeps the model and its other sinks",
+            project: SINKS_PROJECT,
+            select: &["orders"],
+            exclude: &["sink:orders.serving"],
+            expected_names: &["orders", "orders.archive"],
+        },
+        SelectedNamesTestCase {
+            description: "excluding a model excludes its sinks",
+            project: SINKS_PROJECT,
+            select: &[],
+            exclude: &["orders"],
+            expected_names: &["raw_orders", "report", "staged", "staged.serving"],
+        },
+        SelectedNamesTestCase {
+            description: "a bare glob names models, not sinks, and the models bring their sinks",
+            project: SINKS_PROJECT,
+            select: &["*orders"],
+            exclude: &[],
+            expected_names: &["orders", "orders.archive", "orders.serving", "raw_orders"],
+        },
         SelectedNamesTestCase {
             description: "single model by name",
             project: DIAMOND_PROJECT,
@@ -564,6 +641,26 @@ fn given_selectors_when_resolving_then_selects_expected_names() {
 #[test]
 fn given_unresolvable_selectors_when_resolving_then_fails_with_message() {
     let test_cases = [
+        ProjectSelectorErrorTestCase {
+            description: "a sink selector without a model and sink",
+            project: SINKS_PROJECT,
+            select: &["sink:orders"],
+            expected_error: (
+                "S007",
+                "selector 'sink:orders' names no sink; a sink selector names its model and sink, such as 'sink:orders.<sink>'",
+                None,
+            ),
+        },
+        ProjectSelectorErrorTestCase {
+            description: "a bare name never names a sink",
+            project: SINKS_PROJECT,
+            select: &["orders.serving"],
+            expected_error: (
+                "S007",
+                "unknown selector name 'orders.serving'",
+                Some("did you mean 'sink:orders.serving'?"),
+            ),
+        },
         ProjectSelectorErrorTestCase {
             description: "unknown name",
             project: DIAMOND_PROJECT,

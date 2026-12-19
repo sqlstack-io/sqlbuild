@@ -4,6 +4,8 @@ pub const SOURCE_RESOURCE: &str = "source";
 /// A load's key `("load", name)`; `load:<name>` selects it.
 pub const LOAD_RESOURCE: &str = "load";
 pub const SEED_RESOURCE: &str = "seed";
+/// A model sink's key `("sink", "<model>.<sink>")`; `sink:<model>.<sink>` selects it.
+pub const SINK_RESOURCE: &str = "sink";
 pub const EXPANSION_MARKER: char = '+';
 pub const PATH_SEPARATOR: char = '~';
 pub const KIND_SEPARATOR: char = ':';
@@ -31,10 +33,11 @@ pub const NODE_KIND_KIND: &str = "kind";
 /// Selector kinds Python parses but a compile cannot map to a compiled resource.
 pub const UNMAPPED_KINDS: [&str; 3] = ["asset", "loader", "check"];
 /// Every kind a token may name before `:`.
-pub const SELECTOR_KINDS: [&str; 17] = [
+pub const SELECTOR_KINDS: [&str; 18] = [
     SEED_RESOURCE,
     SOURCE_RESOURCE,
     LOAD_RESOURCE,
+    SINK_RESOURCE,
     TAG_KIND,
     PATH_KIND,
     TEST_KIND,

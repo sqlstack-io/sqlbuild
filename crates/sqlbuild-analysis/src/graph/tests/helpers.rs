@@ -155,6 +155,17 @@ pub(super) const FUNCTIONS_PROJECT: &[ResourceSpec] = &[
     ),
 ];
 
+/// A model chain whose models have sinks: `staged` one, `orders` two, `report` none.
+pub(super) const SINKS_PROJECT: &[ResourceSpec] = &[
+    ("source", "raw_orders", &[], &[], None),
+    ("model", "staged", &[("source", "raw_orders")], &[], None),
+    ("model", "orders", &[("model", "staged")], &[], None),
+    ("model", "report", &[("model", "orders")], &[], None),
+    ("sink", "staged.serving", &[("model", "staged")], &[], None),
+    ("sink", "orders.serving", &[("model", "orders")], &[], None),
+    ("sink", "orders.archive", &[("model", "orders")], &[], None),
+];
+
 /// Functions called at two depths of a model chain, and a function a function calls.
 pub(super) const CALLED_FUNCTIONS_PROJECT: &[ResourceSpec] = &[
     ("udf", "fmt", &[], &[], None),
