@@ -1,5 +1,6 @@
 """Run the build feature alignment check with Cargo over real workspaces."""
 
+import os
 import shutil
 import time
 from pathlib import Path
@@ -14,11 +15,12 @@ from tests.integration.scripts.build_features._test_types import (
 )
 from tests.integration.scripts.build_features.helpers import write_workspace
 
-pytestmark: pytest.MarkDecorator = pytest.mark.skipif(
+needs_cargo: pytest.MarkDecorator = pytest.mark.skipif(
     shutil.which("cargo") is None, reason="Cargo is not installed"
 )
 
 
+@needs_cargo
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -67,6 +69,7 @@ def test_given_workspace_when_checking_build_features_then_reports_crates_compil
         assert f"- {drift}" in errors
 
 
+@needs_cargo
 @pytest.mark.parametrize(
     "test_case",
     [
@@ -91,12 +94,12 @@ def test_given_repository_when_checking_build_features_then_builds_share_crates(
         StalledCargoTestCase(
             description="a cargo stuck on the package cache lock fails within the bound",
             cargo_stderr="Blocking waiting for file lock on package cache",
-            cargo_timeout_seconds=1.0,
-            max_wall_seconds=20.0,
+            cargo_timeout_seconds=5.0,
+            max_wall_seconds=30.0,
             expected_exit_code=1,
             expected_errors=(
-                "did not finish within 1s and was stopped",
-                "Blocking waiting for file lock on package cache",
+                "did not finish within 5s and was stopped",
+                "Cargo's stderr:\nBlocking waiting for file lock on package cache\n",
             ),
         )
     ],
@@ -112,7 +115,8 @@ def test_given_stalled_cargo_when_checking_build_features_then_fails_with_its_st
     bin_dir.mkdir()
     cargo: Path = bin_dir / "cargo"
     cargo.write_text(
-        f"#!/bin/sh\necho '{test_case.cargo_stderr}' >&2\nexec sleep 600\n", encoding="utf-8"
+        f"#!/bin/sh\necho $$ > \"$0.pid\"\necho '{test_case.cargo_stderr}' >&2\nexec sleep 600\n",
+        encoding="utf-8",
     )
     cargo.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
@@ -127,3 +131,5 @@ def test_given_stalled_cargo_when_checking_build_features_then_fails_with_its_st
     assert exit_code == test_case.expected_exit_code
     for expected in test_case.expected_errors:
         assert expected in errors
+    with pytest.raises(ProcessLookupError):
+        os.kill(int((bin_dir / "cargo.pid").read_text()), 0)
