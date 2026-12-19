@@ -97,11 +97,13 @@ rule = 1
 note = "Type normalisation and the public nullability rule callables adapters import and register (profile_inputs.rs recognises them by path); normalisation and the first_arg, conditional_result and safe_cast rules are native."
 
 [[stays]]
+package = "dagnet"
 path = "provider"
 rule = 2
 note = "Provider base class users subclass, and injection into user functions."
 
 [[stays]]
+package = "dagnet"
 path = "python_nodes"
 rule = 3
 note = "Public decorators and authoring shapes re-exported by assets.py, loaders.py, hooks.py and retries.py, run when user modules are imported; RetryPolicy and AuditCase validation, retry delays and hook-read normalization are native (validate_retry_policy, retry_delay_seconds, validate_audit_case, normalize_hook_reads)."

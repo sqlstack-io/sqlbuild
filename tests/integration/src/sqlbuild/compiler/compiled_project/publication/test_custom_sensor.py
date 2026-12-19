@@ -48,7 +48,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person
                 "python/providers/fulfillment.py": (
                     "import json, os, time\nfrom pathlib import Path\n"
                     "from sqlbuild.orchestration import RunRequest, SkipReason\n"
-                    "from sqlbuild.provider.classes.provider import Provider\n"
+                    "from sqlbuild.providers import Provider\n"
                     "class Fulfillment(Provider):\n"
                     '    """Synthetic fulfillment readiness."""\n'
                     "    def record(self, value):\n"

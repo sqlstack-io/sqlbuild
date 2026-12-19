@@ -10,6 +10,7 @@ import pytest
 
 from sqlbuild._native import PythonNodeIdentity
 from sqlbuild.compiler.python_nodes.main.identity import build_python_node_identity
+from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
 from tests.unit.src.sqlbuild.compiler.python_nodes._helpers._test_types import (
     PythonNodeIdentityChangeTestCase,
     PythonNodeIdentityTestCase,
@@ -18,7 +19,6 @@ from tests.unit.src.sqlbuild.compiler.python_nodes._helpers.helpers import (
     load_python_identity_module,
     write_python_identity_repo,
 )
-from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 
 @pytest.mark.parametrize(

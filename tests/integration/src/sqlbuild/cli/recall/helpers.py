@@ -20,7 +20,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
+from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
 
 PYTHON_CLI: Path = Path(sys.executable).with_name("sqlbuild-python")
 NATIVE_SQB: Path = Path(sys.executable).with_name("sqb")

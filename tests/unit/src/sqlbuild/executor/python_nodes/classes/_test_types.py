@@ -2,8 +2,8 @@
 
 from dataclasses import dataclass, field
 
+from dagnet.python_nodes.models import SqlResourceRef
 from sqlbuild._native import HardCodedRelationOwnerKind
-from sqlbuild.python_nodes.models import SqlResourceRef
 
 
 @dataclass(frozen=True)

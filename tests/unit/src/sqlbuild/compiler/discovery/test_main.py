@@ -20,6 +20,7 @@ from sqlbuild._native import (
     resolve_target_config,
 )
 from sqlbuild.observability import EventDispatcher, LifecycleEvent, dispatcher_scope
+from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
 from tests.unit.src.sqlbuild.compiler.discovery._test_helpers import (
     base_repo_files,
     named_source_entry,
@@ -38,7 +39,6 @@ from tests.unit.src.sqlbuild.compiler.discovery._test_types import (
     ProjectPythonPathAcceptanceTestCase,
     SourceConnectionErrorTestCase,
 )
-from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 _SHOP_PROJECT: str = (
     'name = "demo"\nadapter = "duckdb"\n\n'
