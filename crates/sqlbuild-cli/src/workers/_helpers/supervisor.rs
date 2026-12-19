@@ -578,6 +578,7 @@ impl ClaimedWorker {
     }
 }
 
+/// Publish `change` for `claim` under `lease`. The run change is boxed so each of the launch path's many publish calls holds a pointer, not a run change's whole state, on a debug build's stack.
 pub(in crate::workers) async fn publish(
     store: &ControlStore,
     lease: &SchedulerLease,
@@ -590,7 +591,7 @@ pub(in crate::workers) async fn publish(
         claim_id: Some(claim.claim_id),
         change,
     };
-    change_run(store, RunAuthority::Scheduler(lease), &request).await?;
+    Box::pin(change_run(store, RunAuthority::Scheduler(lease), &request)).await?;
     log_end(&request);
     Ok(())
 }
