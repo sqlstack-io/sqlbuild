@@ -1,22 +1,34 @@
 //! The bounds a location's reported rule findings must stay within.
 
 use crate::platform::constants::{
-    MAX_PUBLISH_ERROR_CHARS, MAX_REPORTED_RULE_FINDINGS, MAX_RULE_FINDING_CHARS,
+    MAX_PUBLISH_ERROR_CHARS, MAX_REPORTED_DEPLOY_CHARS, MAX_REPORTED_RULE_FINDINGS,
+    MAX_RULE_FINDING_CHARS,
 };
 use crate::platform::models::{LocationHealth, LocationHealthReport};
 use crate::store::errors::ControlError;
 
-/// Refuse a compile failure whose error or rule findings exceed the reported bounds.
+/// Refuse a compile failure whose error, commit, image or rule findings exceed the reported bounds.
 pub(crate) fn check_rule_findings(report: &LocationHealthReport) -> Result<(), ControlError> {
-    let LocationHealth::CompileFailed { rules, error, .. } = &report.health else {
+    let LocationHealth::CompileFailed {
+        rules,
+        error,
+        git_revision,
+        image_id,
+        ..
+    } = &report.health
+    else {
         return Ok(());
     };
-    if error
-        .as_deref()
-        .is_some_and(|error| error.chars().count() > MAX_PUBLISH_ERROR_CHARS)
+    let longer = |text: &Option<String>, limit: usize| {
+        text.as_deref()
+            .is_some_and(|text| text.chars().count() > limit)
+    };
+    if longer(error, MAX_PUBLISH_ERROR_CHARS)
+        || longer(git_revision, MAX_REPORTED_DEPLOY_CHARS)
+        || longer(image_id, MAX_REPORTED_DEPLOY_CHARS)
     {
         return Err(ControlError::Invalid(
-            "location load error exceeds the reported bounds".into(),
+            "location load error, commit or image exceeds the reported bounds".into(),
         ));
     }
     let Some(rules) = rules else {

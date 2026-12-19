@@ -58,6 +58,36 @@ SLOW_START_RECORD: str = (
     "DuckDbBackedAdapter._execute = _slow_start_record\n"
 )
 
+LONG_MODEL: str = (
+    'MODEL (\n  description "One row per order",\n  materialized table,\n);\n\n'
+    "SELECT sum(range % 7) AS order_id FROM range(80000000000)\n"
+)
+LONG_CREATE: str = (
+    "SELECT s.statement_id FROM statements s JOIN artifacts a "
+    "ON a.invocation_id = s.invocation_id AND a.digest = 'sha256:' || s.sql_digest "
+    "WHERE s.ended_at IS NULL AND s.statement_kind = 'CREATE' AND a.text LIKE '%80000000000%'"
+)
+
+# DuckDB clears a previous interrupt when it starts a query. Hold the registered
+# statement at the driver boundary until the first cancellation has returned.
+INTERRUPT_BEFORE_EXECUTE: str = (
+    "from threading import Event\n"
+    "from sqlbuild.adapter.contract.classes.duckdb_backed_adapter import DuckDbBackedAdapter\n\n"
+    "_interrupted = Event()\n"
+    "_execute = DuckDbBackedAdapter._execute\n"
+    "_interrupt = DuckDbBackedAdapter.interrupt_connection\n\n\n"
+    "def _delayed_execute(self, *, connection, sql):\n"
+    "    if '80000000000' in sql and sql.startswith('CREATE'):\n"
+    "        assert _interrupted.wait(30)\n"
+    "    return _execute(self, connection=connection, sql=sql)\n\n\n"
+    "def _signal_interrupt(self, connection):\n"
+    "    result = _interrupt(self, connection)\n"
+    "    _interrupted.set()\n"
+    "    return result\n\n\n"
+    "DuckDbBackedAdapter._execute = _delayed_execute\n"
+    "DuckDbBackedAdapter.interrupt_connection = _signal_interrupt\n"
+)
+
 
 @pytest.mark.parametrize(
     "test_case",
@@ -161,17 +191,47 @@ def test_given_selectors_when_building_then_the_effective_selection_is_recorded(
         ),
         TerminatedCommandTestCase(
             description="while a long warehouse statement runs",
-            orders_model=(
-                'MODEL (\n  description "One row per order",\n  materialized table,\n);\n\n'
-                "SELECT sum(range % 7) AS order_id FROM range(80000000000)\n"
-            ),
+            orders_model=LONG_MODEL,
             environment={},
-            wait_sql=(
-                "SELECT statement_id FROM statements "
-                "WHERE statement_kind = 'CREATE' AND ended_at IS NULL"
-            ),
+            wait_sql=LONG_CREATE,
             expected_output=b"",
             unfinished_output=b"Completed",
+        ),
+        TerminatedCommandTestCase(
+            description="after registration but before DuckDB starts the query",
+            orders_model=LONG_MODEL,
+            environment={},
+            wait_sql=LONG_CREATE,
+            expected_output=b"",
+            unfinished_output=b"Completed",
+            site_customize=INTERRUPT_BEFORE_EXECUTE,
+        ),
+        TerminatedCommandTestCase(
+            description="while the warehouse ignores every interrupt",
+            orders_model=LONG_MODEL,
+            environment={},
+            wait_sql=LONG_CREATE,
+            expected_output=b"",
+            unfinished_output=b"Completed",
+            site_customize=(
+                "from sqlbuild.adapter.contract.classes.duckdb_backed_adapter import DuckDbBackedAdapter\n"
+                "DuckDbBackedAdapter.interrupt_connection = lambda self, connection: False\n"
+            ),
+            abandoned=True,
+        ),
+        TerminatedCommandTestCase(
+            description="while the warehouse blocks inside cancellation",
+            orders_model=LONG_MODEL,
+            environment={},
+            wait_sql=LONG_CREATE,
+            expected_output=b"",
+            unfinished_output=b"Completed",
+            site_customize=(
+                "from threading import Event\n"
+                "from sqlbuild.adapter.contract.classes.duckdb_backed_adapter import DuckDbBackedAdapter\n"
+                "DuckDbBackedAdapter.interrupt_connection = lambda self, connection: Event().wait()\n"
+            ),
+            abandoned=True,
         ),
     ],
     ids=lambda case: case.description,
@@ -209,13 +269,17 @@ def test_given_sigterm_when_a_build_is_stopped_then_it_is_recorded_cancelled_wit
         project_dir, "SELECT COUNT(*) FROM recall_events WHERE event_type = 'invocation_started'"
     )
     running_statements: list[list[object]] = recall_rows(
-        project_dir, "SELECT COUNT(*) FROM statements WHERE ended_at IS NULL"
+        project_dir, "SELECT statement_kind FROM statements WHERE ended_at IS NULL"
     )
     output: subprocess.CompletedProcess[bytes] = run(project_dir, "recall", "output", "last")
 
     assert terminated.returncode == 143
     assert test_case.unfinished_output not in terminated.stdout + output.stdout
-    assert running_statements == [[0]]
+    # Do not invent an end for a warehouse statement whose driver never returned.
+    assert running_statements == [["CREATE"]] * int(test_case.abandoned)
+    assert (
+        b"Stopped waiting for a cancelled build worker" in terminated.stderr
+    ) == test_case.abandoned
     assert terminated.stderr.endswith(b"error: terminated by SIGTERM\n")
     assert b"Traceback" not in terminated.stderr
     assert recorded == [["cancelled", 15, 143, 0, 1, 1]]

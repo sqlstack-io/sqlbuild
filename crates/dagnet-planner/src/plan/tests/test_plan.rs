@@ -8,7 +8,7 @@ use crate::plan::models::{CorePlan, Cycle, Graph};
 use crate::plan::tests::helpers::{PROJECT, graph};
 use crate::plan::tests::test_types::{
     CorePlanTestCase, GraphTestCase, InvalidationScalingTestCase, InvalidationTestCase,
-    OrderTestCase, WavesTestCase,
+    OrderTestCase, WavesScalingTestCase, WavesTestCase,
 };
 
 #[test]
@@ -55,8 +55,20 @@ fn given_selected_nodes_when_finalizing_waves_then_returns_sorted_dependency_wav
             expected_waves: Ok(vec![vec![1], vec![2], vec![0], vec![3]]),
         },
         WavesTestCase {
-            description: "as SQLBuild's build scheduler does, C reading A through unselected B does not wait for A",
+            description: "C reading A through unselected B waits for A",
             upstream: &[&[], &[0], &[1]],
+            selected: &[true, false, true],
+            expected_waves: Ok(vec![vec![0], vec![2]]),
+        },
+        WavesTestCase {
+            description: "a chain of unselected nodes passes the order through, and an unselected root orders nothing",
+            upstream: &[&[], &[0], &[1], &[2, 4], &[]],
+            selected: &[true, false, false, true, false],
+            expected_waves: Ok(vec![vec![0], vec![3]]),
+        },
+        WavesTestCase {
+            description: "an unselected node below every selected one orders nothing",
+            upstream: &[&[], &[0], &[]],
             selected: &[true, false, true],
             expected_waves: Ok(vec![vec![0, 2]]),
         },
@@ -194,6 +206,42 @@ fn given_many_sources_each_read_once_when_invalidating_each_then_work_stays_line
             .sum();
 
         assert_eq!(reached, test_case.sources * 2, "{}", test_case.description);
+        assert!(
+            started.elapsed() < test_case.expected_max_duration,
+            "{}: took {:?}",
+            test_case.description,
+            started.elapsed()
+        );
+    }
+}
+
+#[test]
+fn given_a_wide_unselected_layer_between_selected_nodes_when_finalizing_waves_then_work_stays_linear_in_edges()
+ {
+    let test_cases = [WavesScalingTestCase {
+        description: "readers behind a fully connected unselected layer wait for every root once",
+        width: 600,
+        expected_max_duration: Duration::from_secs(2),
+    }];
+    for test_case in test_cases {
+        let width = test_case.width;
+        let roots: Vec<usize> = (0..width).collect();
+        let layer: Vec<usize> = (width..2 * width).collect();
+        let upstream: Vec<Vec<usize>> = std::iter::repeat_n(Vec::new(), width)
+            .chain(std::iter::repeat_n(roots.clone(), width))
+            .chain(std::iter::repeat_n(layer.clone(), width))
+            .collect();
+        let selected: Vec<bool> = (0..3 * width).map(|node| node / width != 1).collect();
+        let graph = Graph::from_upstream(upstream);
+        let started = Instant::now();
+        let waves = finalize_waves(&graph, &selected);
+
+        assert_eq!(
+            waves,
+            Ok(vec![roots.clone(), (2 * width..3 * width).collect()]),
+            "{}",
+            test_case.description
+        );
         assert!(
             started.elapsed() < test_case.expected_max_duration,
             "{}: took {:?}",

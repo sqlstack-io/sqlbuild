@@ -146,3 +146,16 @@ class RecordingDatabricksAdapter(DatabricksAdapter):
         del connection, kwargs
         self.executed.append(sql)
         return None
+
+
+def described_table(owner: str) -> list[tuple[object, ...]]:
+    """DESCRIBE TABLE EXTENDED rows for a managed table that `owner` owns."""
+
+    return [
+        ("order_id", "int", None),
+        ("", "", ""),
+        ("# Detailed Table Information", "", ""),
+        ("Catalog", "main", ""),
+        ("Type", "MANAGED", ""),
+        ("Owner", owner, ""),
+    ]

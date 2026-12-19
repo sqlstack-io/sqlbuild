@@ -12,6 +12,7 @@ class ActiveConnections:
 
     def __init__(self) -> None:
         self._connections: dict[int, tuple[Any, Any, int]] = {}
+        self._cancelling: dict[int, threading.Thread] = {}
         self._interrupt_cleanup: set[int] = set()
         self._lock: threading.Lock = threading.Lock()
         self._used: bool = False
@@ -36,6 +37,9 @@ class ActiveConnections:
             self._connections[id(connection)] = (adapter, connection, count + 1)
 
     def remove(self, *, connection: Any) -> None:
+        """Wait for this connection's interrupt before rollback, outside the registry lock."""
+
+        pending: threading.Thread | None = None
         with self._lock:
             entry: tuple[Any, Any, int] | None = self._connections.get(id(connection))
             if entry is None:
@@ -44,8 +48,27 @@ class ActiveConnections:
             if count <= 1:
                 del self._connections[id(connection)]
                 self._interrupt_cleanup.discard(id(connection))
+                pending = self._cancelling.pop(id(connection), None)
             else:
                 self._connections[id(connection)] = (adapter, connection, count - 1)
+        if pending is not None:
+            pending.join()
+
+    def terminate(self, *, cancel: Callable[..., object]) -> None:
+        """Send at most one outstanding SIGTERM cancel per connection, outside the registry lock."""
+
+        with self._lock:
+            for key, (adapter, connection, _) in self._connections.items():
+                previous: threading.Thread | None = self._cancelling.get(key)
+                if previous is not None and previous.is_alive():
+                    continue
+                thread: threading.Thread = threading.Thread(
+                    target=cancel,
+                    kwargs={"adapter": adapter, "connection": connection},
+                    daemon=True,
+                )
+                self._cancelling[key] = thread
+                thread.start()
 
     def cancel_running[ResultT](
         self, *, cancel: Callable[[Any, Any], ResultT], spare_interrupt_cleanup: bool = False

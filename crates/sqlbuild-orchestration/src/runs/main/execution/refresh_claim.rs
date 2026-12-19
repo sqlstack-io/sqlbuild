@@ -7,12 +7,13 @@ use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::_helpers::lifecycle::claims::waiting_nodes;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::takeovers::granted_takeovers;
-use crate::runs::models::{HeartbeatResponse, RunChange, RunChangeRequest};
+use crate::runs::models::{RunChange, RunChangeRequest};
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::worker::models::HeartbeatResponse;
 
 /// The worker identity is taken from its authenticated run token. Return whether cancellation is pending and the nodes the run still waits for.
 pub(crate) async fn refresh_claim(

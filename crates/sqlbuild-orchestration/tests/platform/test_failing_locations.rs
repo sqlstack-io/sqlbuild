@@ -77,6 +77,8 @@ fn given_a_location_whose_latest_load_failed_when_problems_are_read_then_it_is_a
                     generation: 2,
                     rules: None,
                     error: Some(test_case.expected_error.to_owned()),
+                    git_revision: None,
+                    image_id: None,
                 },
             ]
             .into_iter()
