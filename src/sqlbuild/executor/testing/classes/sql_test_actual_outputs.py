@@ -7,17 +7,17 @@ from types import TracebackType
 from typing import Any
 from uuid import uuid4
 
-from sqlbuild._native import SqlTestPlanEntry, render_sql_test_comparison_sql
-from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
-from sqlbuild.diagnostics.classes.diagnostic_record_redactor import DiagnosticRecordRedactor
-from sqlbuild.diagnostics.main.log_debug_event import log_debug_event
-from sqlbuild.runtime.execution_limits.exceptions import (
+from dagnet.diagnostics.classes.diagnostic_record_redactor import DiagnosticRecordRedactor
+from dagnet.diagnostics.main.log_debug_event import log_debug_event
+from dagnet.runtime.execution_limits.exceptions import (
     ExecutionDurationLimitError,
     ItemTimeoutError,
 )
-from sqlbuild.runtime.execution_limits.main.execution_deadlines_suspended import (
+from dagnet.runtime.execution_limits.main.execution_deadlines_suspended import (
     execution_deadlines_suspended,
 )
+from sqlbuild._native import SqlTestPlanEntry, render_sql_test_comparison_sql
+from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.execution")
 _OUTPUT_PREFIX: str = "__sqb_test_output"

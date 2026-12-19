@@ -5,14 +5,14 @@ import time
 import pytest
 
 from sqlbuild._native import chunk_command_output_text as chunk_text
-from tests.unit.src.sqlbuild.runtime.output_capture._helpers._test_types import (
+from tests.unit.src.dagnet.runtime.output_capture._helpers._test_types import (
     ChunkTextErrorTestCase,
     ChunkTextFunction,
     ChunkTextOracleTestCase,
     ChunkTextPerformanceTestCase,
     ChunkTextTestCase,
 )
-from tests.unit.src.sqlbuild.runtime.output_capture._helpers.helpers import (
+from tests.unit.src.dagnet.runtime.output_capture._helpers.helpers import (
     random_mixed_width_texts,
 )
 

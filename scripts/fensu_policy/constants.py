@@ -217,8 +217,8 @@ RAW_STATEMENT_METHOD_NAMES: frozenset[str] = frozenset({"execute", "executemany"
 
 LIFECYCLE_CONSTRUCTION_OWNER_PATHS: frozenset[str] = frozenset(
     {
-        "src/sqlbuild/runtime/observability/_helpers/factory.py",
-        "src/sqlbuild/runtime/observability/_helpers/observability.py",
+        "src/dagnet/runtime/observability/_helpers/factory.py",
+        "src/dagnet/runtime/observability/_helpers/observability.py",
     }
 )
 LIFECYCLE_FACTORY_OWNER_PATHS: frozenset[str] = frozenset(
@@ -226,19 +226,19 @@ LIFECYCLE_FACTORY_OWNER_PATHS: frozenset[str] = frozenset(
         "src/sqlbuild/cli/commands/main/entrypoint/_dispatch_with_observability.py",
         "src/sqlbuild/executor/pipeline/main/run.py",
         "src/sqlbuild/observability.py",
-        "src/sqlbuild/runtime/observability/classes/microbatch_lifecycle.py",
-        "src/sqlbuild/runtime/observability/classes/operation_lifecycle.py",
-        "src/sqlbuild/runtime/observability/classes/resource_attempt_lifecycle.py",
-        "src/sqlbuild/runtime/observability/classes/run_lifecycle.py",
-        "src/sqlbuild/runtime/observability/classes/statement_lifecycle.py",
-        "src/sqlbuild/runtime/observability/main/create_lifecycle_event.py",
+        "src/dagnet/runtime/observability/classes/microbatch_lifecycle.py",
+        "src/dagnet/runtime/observability/classes/operation_lifecycle.py",
+        "src/dagnet/runtime/observability/classes/resource_attempt_lifecycle.py",
+        "src/dagnet/runtime/observability/classes/run_lifecycle.py",
+        "src/dagnet/runtime/observability/classes/statement_lifecycle.py",
+        "src/dagnet/runtime/observability/main/create_lifecycle_event.py",
     }
 )
-LIFECYCLE_CATALOG_OWNER_PATH: str = "src/sqlbuild/runtime/observability/constants.py"
+LIFECYCLE_CATALOG_OWNER_PATH: str = "src/dagnet/runtime/observability/constants.py"
 DIAGNOSTIC_CONSTRUCTION_OWNER_PATHS: frozenset[str] = frozenset(
     {
-        "src/sqlbuild/runtime/compute_logs/classes/diagnostic_log_handler.py",
-        "src/sqlbuild/runtime/observability/_helpers/observability.py",
+        "src/dagnet/runtime/compute_logs/classes/diagnostic_log_handler.py",
+        "src/dagnet/runtime/observability/_helpers/observability.py",
     }
 )
 

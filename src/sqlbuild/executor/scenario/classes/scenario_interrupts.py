@@ -8,10 +8,10 @@ import threading
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 
-from sqlbuild._native import shared_transient_line_coordinator
-from sqlbuild.runtime.execution_limits.main.interrupt_cleanup_statements import (
+from dagnet.runtime.execution_limits.main.interrupt_cleanup_statements import (
     interrupt_cleanup_statements,
 )
+from sqlbuild._native import shared_transient_line_coordinator
 
 _STOP_NOTICE: str = "Interrupted; cleaning up running scenarios...\n"
 _ABANDON_NOTICE: str = (

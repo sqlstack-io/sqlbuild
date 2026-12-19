@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from sqlbuild._native import termination_requested
-from sqlbuild.runtime.execution_limits._helpers.cancellation import cancel_connection
-from sqlbuild.runtime.execution_limits._helpers.running import running_statements, running_steps
+from dagnet._native import termination_requested
+from dagnet.runtime.execution_limits._helpers.cancellation import cancel_connection
+from dagnet.runtime.execution_limits._helpers.running import running_statements, running_steps
 
 
 def cancel_running_statements(*, first_interrupt: bool = False) -> None:

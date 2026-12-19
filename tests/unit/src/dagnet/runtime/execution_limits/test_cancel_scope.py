@@ -9,20 +9,16 @@ import time
 
 import pytest
 
-from sqlbuild.executor.python_nodes._helpers.step_cancel import run_cancellable
-from sqlbuild.executor.python_nodes.exceptions import StepCancelled
-from sqlbuild.runtime.execution_limits.classes.cancel_scope import CancelScope
-from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
+from dagnet.runtime.execution_limits.classes.cancel_scope import CancelScope
+from dagnet.runtime.execution_limits.main.cancel_running_statements import (
     cancel_running_statements,
 )
-from sqlbuild.runtime.execution_limits.main.tracked_statement_connection import (
+from dagnet.runtime.execution_limits.main.tracked_statement_connection import (
     tracked_statement_connection,
 )
-from tests.unit.src.sqlbuild.adapter.contract.classes.base_adapter.helpers import (
-    RecordingBaseAdapter,
-    RecordingConnection,
-)
-from tests.unit.src.sqlbuild.runtime.execution_limits._test_types import (
+from sqlbuild.executor.python_nodes._helpers.step_cancel import run_cancellable
+from sqlbuild.executor.python_nodes.exceptions import StepCancelled
+from tests.unit.src.dagnet.runtime.execution_limits._test_types import (
     BlockedStepCancelTestCase,
     CallbackStatementTestCase,
     CancelCleanupTestCase,
@@ -31,7 +27,7 @@ from tests.unit.src.sqlbuild.runtime.execution_limits._test_types import (
     StoppingReportTestCase,
     TerminatedTransactionTestCase,
 )
-from tests.unit.src.sqlbuild.runtime.execution_limits.helpers import (
+from tests.unit.src.dagnet.runtime.execution_limits.helpers import (
     FakeCancellingAdapter,
     PlaceholderConnection,
     cancel_inside_callback_block,
@@ -39,6 +35,10 @@ from tests.unit.src.sqlbuild.runtime.execution_limits.helpers import (
     failing_callback,
     overrunning_callback,
     register_after_cancel,
+)
+from tests.unit.src.sqlbuild.adapter.contract.classes.base_adapter.helpers import (
+    RecordingBaseAdapter,
+    RecordingConnection,
 )
 
 
@@ -277,7 +277,7 @@ def test_given_termination_before_execute_when_a_step_unwinds_then_it_cancels_an
     terminated: threading.Event = threading.Event()
     monkeypatch.setattr(
         importlib.import_module(
-            "sqlbuild.runtime.execution_limits.main.tracked_statement_connection"
+            "dagnet.runtime.execution_limits.main.tracked_statement_connection"
         ),
         "termination_requested",
         terminated.is_set,

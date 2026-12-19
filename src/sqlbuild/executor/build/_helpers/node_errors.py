@@ -6,6 +6,7 @@ import builtins
 from types import TracebackType
 from typing import Any
 
+from dagnet.runtime.execution_limits.exceptions import ExecutionDurationLimitError
 from sqlbuild._native import CompiledObjectKey, CompiledResourceType, PlanOutput, SourceEntry
 from sqlbuild.compiler.python_nodes.types import PythonNodeKind
 from sqlbuild.executor.build.models import FunctionExecutionResult, SeedExecutionResult
@@ -18,9 +19,8 @@ from sqlbuild.executor.run.types import ExecutionPhase
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.testing.models import SqlTestExecutionResult
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind
-from sqlbuild.runtime.execution_limits.exceptions import ExecutionDurationLimitError
 
-_OWN_PACKAGE: str = "sqlbuild"
+_OWN_PACKAGES: frozenset[str] = frozenset({"sqlbuild", "dagnet"})
 
 
 def stops_build(error: BaseException) -> bool:
@@ -104,6 +104,6 @@ def _own_code_place(error: BaseException) -> str | None:
     while traceback.tb_next is not None:
         traceback = traceback.tb_next
     module: str = str(traceback.tb_frame.f_globals.get("__name__", ""))
-    if module != _OWN_PACKAGE and not module.startswith(f"{_OWN_PACKAGE}."):
+    if module.partition(".")[0] not in _OWN_PACKAGES:
         return None
     return f"{module}:{traceback.tb_lineno}"

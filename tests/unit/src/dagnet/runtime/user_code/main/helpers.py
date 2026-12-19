@@ -17,7 +17,7 @@ _LOAD_SCRIPT: str = (
     "import sys\n"
     "from importlib.util import module_from_spec\n"
     "from pathlib import Path\n"
-    "from sqlbuild.runtime.user_code.main.user_code_spec import user_code_spec\n"
+    "from dagnet.runtime.user_code.main.user_code_spec import user_code_spec\n"
     "root = Path(sys.argv[1])\n"
     "sys.path.insert(0, str(root))\n"
     "spec = user_code_spec(name='rule_naming', file_path=root / 'rules' / 'naming.py', root=root)\n"

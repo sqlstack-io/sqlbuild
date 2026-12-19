@@ -229,7 +229,7 @@ impl ResultEnum for SqlTestOutcome {
     }
 }
 
-/// The kind of item a timeout stopped. Mirrors `sqlbuild.runtime.execution_limits.types.ItemKind`.
+/// The kind of item a timeout stopped. Mirrors `dagnet.runtime.execution_limits.types.ItemKind`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemKind {
     Test,
@@ -249,7 +249,7 @@ impl ResultEnum for ItemKind {
     }
 }
 
-/// Whether a timed-out query was cancelled. Mirrors `sqlbuild.runtime.execution_limits.types.CancellationOutcome`.
+/// Whether a timed-out query was cancelled. Mirrors `dagnet.runtime.execution_limits.types.CancellationOutcome`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CancellationOutcome {
     Confirmed,
@@ -692,7 +692,7 @@ pub struct StepResult {
     pub error_message: Option<String>,
 }
 
-/// The timeout that stopped one item. Mirrors `sqlbuild.runtime.execution_limits.models.ItemTimeoutReport`.
+/// The timeout that stopped one item. Mirrors `dagnet.runtime.execution_limits.models.ItemTimeoutReport`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ItemTimeoutReport {
     pub kind: ItemKind,

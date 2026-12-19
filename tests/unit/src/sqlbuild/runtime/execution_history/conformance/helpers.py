@@ -3,9 +3,9 @@
 import json
 from datetime import UTC, datetime
 
-from sqlbuild.runtime.observability.main.lifecycle_event_to_json import lifecycle_event_to_json
-from sqlbuild.runtime.observability.models import LifecycleEvent, OpaqueLifecycleEvent
-from sqlbuild.runtime.observability.types import JSONValue
+from dagnet.runtime.observability.main.lifecycle_event_to_json import lifecycle_event_to_json
+from dagnet.runtime.observability.models import LifecycleEvent, OpaqueLifecycleEvent
+from dagnet.runtime.observability.types import JSONValue
 
 BASE_TIME: datetime = datetime(2026, 1, 1, tzinfo=UTC)
 

@@ -2,7 +2,7 @@
 
 import logging
 
-from sqlbuild.diagnostics._helpers.logging import log_debug_event as _log_debug_event
+from dagnet.diagnostics._helpers.logging import log_debug_event as _log_debug_event
 
 
 def log_debug_event(*, logger: logging.Logger, message: str, **context: object) -> None:

@@ -1,6 +1,6 @@
 """SQL test executor diagnostic codes."""
 
-from sqlbuild.runtime.execution_limits.constants import ITEM_TIMEOUT_CODE
+from dagnet.runtime.execution_limits.constants import ITEM_TIMEOUT_CODE
 
 SQL_TEST_TOO_LARGE_CODE: str = "T001"
 SQL_TEST_EXECUTION_ERROR_CODE: str = "T002"

@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from snowflake.connector.errors import ProgrammingError as SnowflakeProgrammingError
 
+from dagnet.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from sqlbuild._native import (
     CostCommandRequest,
     CostRunRecord,
@@ -29,7 +30,6 @@ from sqlbuild.observability import (
     dispatcher_scope,
     invocation_scope,
 )
-from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from tests.unit.src.sqlbuild.cli.commands._helpers.cost.helpers import write_snowflake_project
 from tests.unit.src.sqlbuild.cost._test_types import (
     SnowflakeCostBudgetTestCase,

@@ -7,9 +7,9 @@ from collections.abc import Mapping
 
 import pytest
 
+from dagnet.runtime.output_capture.exceptions import OutputCaptureInputError
 from sqlbuild._native import INVOCATION_CONTEXT_ENV, invocation_context_from_environment
-from sqlbuild.runtime.output_capture.exceptions import OutputCaptureInputError
-from tests.unit.src.sqlbuild.runtime.output_capture.main._test_types import (
+from tests.unit.src.dagnet.runtime.output_capture.main._test_types import (
     InvocationContextTestCase,
 )
 

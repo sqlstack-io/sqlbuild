@@ -2,7 +2,7 @@
 
 import pytest
 
-from tests.unit.src.sqlbuild.runtime.output_capture._helpers._test_types import ChunkTextFunction
+from tests.unit.src.dagnet.runtime.output_capture._helpers._test_types import ChunkTextFunction
 
 
 def _reference_chunk_text(*, text: str, max_bytes: int) -> tuple[str, ...]:

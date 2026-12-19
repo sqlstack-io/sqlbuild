@@ -8,14 +8,14 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import Token
 
-from sqlbuild.runtime.execution_limits._helpers.cancellation import cancel_connection
-from sqlbuild.runtime.execution_limits._helpers.context import (
+from dagnet.runtime.execution_limits._helpers.cancellation import cancel_connection
+from dagnet.runtime.execution_limits._helpers.context import (
     current_deadline_context,
     current_invocation_connections_context,
 )
-from sqlbuild.runtime.execution_limits.classes.active_connections import ActiveConnections
-from sqlbuild.runtime.execution_limits.exceptions import ExecutionDurationLimitError
-from sqlbuild.runtime.execution_limits.models import ExecutionDeadline
+from dagnet.runtime.execution_limits.classes.active_connections import ActiveConnections
+from dagnet.runtime.execution_limits.exceptions import ExecutionDurationLimitError
+from dagnet.runtime.execution_limits.models import ExecutionDeadline
 
 
 @contextmanager

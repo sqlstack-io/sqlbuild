@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar, Token
 
-from sqlbuild.runtime.observability.types import StatementListener
+from dagnet.runtime.observability.types import StatementListener
 
 _STATEMENT_LISTENERS: ContextVar[tuple[StatementListener, ...]] = ContextVar(
     "sqlbuild_statement_listeners", default=()
