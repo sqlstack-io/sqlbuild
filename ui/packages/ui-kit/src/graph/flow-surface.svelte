@@ -23,8 +23,9 @@
 		viewFor = $bindable(),
 		gridArea,
 		children,
-		...flow
-	}: FlowProps & {
+		flow
+	}: {
+		flow: FlowProps;
 		viewFor?: (nodes: readonly Node[]) => Viewport | null;
 		gridArea: { x: number; y: number; width: number; height: number };
 		nodes?: Node[];

@@ -15,7 +15,8 @@
 	// the same hiding of a graph until its first fit, so cards never jump into place. Pages bring their
 	// own cards, edges and handlers; a check (no-raw-graph.test.ts) keeps them from drawing the
 	// library themselves.
-	type FlowProps = Omit<ComponentProps<typeof FlowSurface>, 'gridArea' | 'viewFor'>;
+	type Surface = ComponentProps<typeof FlowSurface>;
+	type FlowProps = Omit<Surface, 'gridArea' | 'viewFor' | 'flow'> & Surface['flow'];
 	let {
 		nodes = $bindable([]),
 		edges = $bindable([]),
@@ -27,6 +28,7 @@
 		element = $bindable(),
 		edgeTypes = {},
 		graph,
+		fitOnInit, readable, fitFloor, minFitZoom, fitLabel, controls, showLock, children,
 		...flow
 	}: FlowProps & {
 		/** The graph's `GraphFlow`, which the canvas lays out, so a layout error is caught around the canvas. */
@@ -137,7 +139,7 @@
 </script>
 
 <div class="graph-canvas sb-flow" class:framed class:compact class:moving class:unfitted={!fitted && nodes.length > 0} class:laying={graph?.laying} data-compact={level || undefined} data-stage={stage} style:--sb-inv={1 / settledZoom} style:--sb-title-unzoom={titleUnzoom} style:--sb-unzoom={controlScale} bind:this={element} onpointerdowncapture={onpointerdown} onpointermovecapture={onpointermove} onclickcapture={onclick}>
-	<FlowSurface bind:nodes bind:edges bind:fit bind:viewFor bind:fitted bind:viewport bind:setViewport {gridArea} edgeTypes={allEdgeTypes} {...flow} />
+	<FlowSurface bind:nodes bind:edges bind:fit bind:viewFor bind:fitted bind:viewport bind:setViewport {gridArea} flow={{ ...flow, edgeTypes: allEdgeTypes }} {fitOnInit} {readable} {fitFloor} {minFitZoom} {fitLabel} {controls} {showLock} {children} />
 	{#if graph?.laying}<div class="laying-note" role="status">Laying out…</div>{/if}
 </div>
 
