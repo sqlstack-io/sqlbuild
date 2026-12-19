@@ -31,29 +31,33 @@ for (const failure of ['server crash', 'lost connection']) {
 			await server.down();
 		}
 	});
-}
 
-test('the original plan remains readable after a crash while storing its result', async () => {
-	test.setTimeout(240_000);
-	const server = new RealServer({ env: { SQLBUILD_WRITER_CUTOFF: '1' } });
-	try {
-		await server.up();
-		const id = randomUUID();
-		interrupt(server, `UPDATE ON sqb_location_work FOR EACH ROW WHEN (NEW.request_id = '${id}' AND NEW.completed_at IS NOT NULL)`);
-		const request = await server.send('tester', 'POST', server.targetPath('/plans'), { request_id: id, command: ['build', '--select', 'stg_orders'], fresh: true });
-		expect(request.status).toBe(200);
-		await paused(server);
-		await server.killServer();
-		await server.restartServer();
-		const plan = () => server.send('tester', 'GET', server.targetPath(`/plans/${id}`));
-		await server.until('the original plan result', async () => Boolean((await plan()).body && server.query(`SELECT completed_at FROM sqb_location_work WHERE request_id = '${id}'`).trim()));
-		expect((await plan()).body).toMatchObject({ result_json: { outcome: { document: { models: [{ name: 'stg_orders' }] } } } });
-	} finally {
-		await server.down();
-	}
-});
+	test(`the original plan remains readable after a ${failure} while storing its result`, async () => {
+		test.setTimeout(240_000);
+		const server = new RealServer({ env: { SQLBUILD_WRITER_CUTOFF: '1' } });
+		try {
+			await server.up();
+			const id = randomUUID();
+			interrupt(server, `UPDATE ON sqb_location_work FOR EACH ROW WHEN (NEW.request_id = '${id}' AND NEW.completed_at IS NOT NULL)`);
+			const request = await server.send('tester', 'POST', server.targetPath('/plans'), { request_id: id, command: ['build', '--select', 'stg_orders'], fresh: true });
+			expect(request.status).toBe(200);
+			const pid = await paused(server);
+			if (failure === 'server crash') {
+				await server.killServer();
+				await server.restartServer();
+			} else {
+				expect(server.query(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+					WHERE pid = ${pid} AND wait_event = 'PgSleep'`).trim()).toBe('t');
+			}
+			const plan = () => server.send('tester', 'GET', server.targetPath(`/plans/${id}`));
+			await server.until('the original plan result', async () => Boolean((await plan()).body && server.query(`SELECT completed_at FROM sqb_location_work WHERE request_id = '${id}'`).trim()));
+			expect((await plan()).body).toMatchObject({ result_json: { outcome: { document: { models: [{ name: 'stg_orders' }] } } } });
+			expect(Number(server.query('SELECT last_value FROM interruption'))).toBeGreaterThan(1);
+		} finally {
+			await server.down();
+		}
+	});
 
-for (const failure of ['server crash', 'lost connection']) {
 	test(`a committed group cancellation reaches its running member after a ${failure}`, async () => {
 		test.setTimeout(300_000);
 		const server = new RealServer({ env: { SQLBUILD_WRITER_CUTOFF: '1' } });
