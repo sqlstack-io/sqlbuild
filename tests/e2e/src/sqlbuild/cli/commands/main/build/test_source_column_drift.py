@@ -1,0 +1,107 @@
+"""E2E coverage for a source table whose warehouse columns drift from its declaration."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
+    SourceColumnDriftE2ETestCase,
+)
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    REPO_ROOT,
+    execute_duckdb,
+    prepare_inline_project,
+    run_sqb,
+)
+
+_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/source_column_drift"
+_FIXTURE_FILES: tuple[str, ...] = (
+    "sql/sources/raw.yml",
+    "sql/models/order_labels.sql",
+    "sql/models/order_notes.sql",
+)
+_DATABASE: str = "warehouse.duckdb"
+_RAW_TABLES: str = (
+    "CREATE SCHEMA raw; "
+    "CREATE TABLE raw.edge_orders (order_id BIGINT, label VARCHAR); "
+    "INSERT INTO raw.edge_orders VALUES (1, 'gift'); "
+    "CREATE TABLE raw.edge_order_notes (order_id BIGINT, note VARCHAR); "
+    "INSERT INTO raw.edge_order_notes VALUES (1, 'leave at door')"
+)
+_HELP: str = (
+    "= help: restore the columns in the warehouse, or remove them from the source's declared columns"
+)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        SourceColumnDriftE2ETestCase(
+            description="an enforced source that lost a declared column fails once with S401",
+            alter_sql="ALTER TABLE raw.edge_orders DROP COLUMN label",
+            expected_exit_code=1,
+            expected_error_count=1,
+            expected_fragments=(
+                "error[S401]: source raw.edge_orders declares columns not found in "
+                "warehouse: label",
+                _HELP,
+            ),
+        ),
+        SourceColumnDriftE2ETestCase(
+            description="a source without a contract that lost a declared column fails with S401",
+            alter_sql="ALTER TABLE raw.edge_order_notes DROP COLUMN note",
+            expected_exit_code=1,
+            expected_error_count=1,
+            expected_fragments=(
+                "error[S401]: source raw.edge_order_notes declares columns not found in "
+                "warehouse: note",
+                _HELP,
+            ),
+        ),
+        SourceColumnDriftE2ETestCase(
+            description="a column the source does not declare is ignored",
+            alter_sql="ALTER TABLE raw.edge_orders ADD COLUMN channel VARCHAR",
+            expected_exit_code=0,
+            expected_error_count=0,
+            expected_fragments=("✓ Completed successfully",),
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_built_source_when_warehouse_columns_change_then_next_build_reports_the_drift(
+    test_case: SourceColumnDriftE2ETestCase, tmp_path: Path
+) -> None:
+    files: dict[str, str] = {
+        relative: (_FIXTURE / relative).read_text(encoding="utf-8") for relative in _FIXTURE_FILES
+    }
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="source_column_drift",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "source_column_drift"\nadapter = "duckdb"\n\n'
+                f'[connection]\ndatabase = "{_DATABASE}"\n'
+            ),
+            **files,
+        },
+    )
+    execute_duckdb(db_path=project_dir / _DATABASE, sql=_RAW_TABLES)
+    first: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    assert first.returncode == 0, first.stdout + first.stderr
+
+    execute_duckdb(db_path=project_dir / _DATABASE, sql=test_case.alter_sql)
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+
+    output: str = " ".join((result.stdout + result.stderr).split())
+    assert result.returncode == test_case.expected_exit_code, output
+    assert "B002" not in output
+    assert output.count("error[") == test_case.expected_error_count, output
+    for fragment in test_case.expected_fragments:
+        assert fragment in output, output

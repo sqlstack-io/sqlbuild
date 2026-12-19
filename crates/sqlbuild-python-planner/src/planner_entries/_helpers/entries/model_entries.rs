@@ -14,6 +14,7 @@ use crate::planner_entries::models::{
     ModelPlanContext, PlanEntriesRequest, PlanEntryBuildInputs, PlannerRelationsContext,
 };
 use crate::planner_phases::constants::PLAN_MODEL_ENTRIES;
+use crate::planner_resolution::main::references::check_source_contracts::check_source_contracts;
 use crate::planner_phases::main::inputs::class_field::class_field;
 use crate::planner_phases::main::rebuilds::check_full_rebuild_allowed::check_full_rebuild_allowed;
 use crate::planner_phases::main::rebuilds::describe_full_rebuild_cause::describe_full_rebuild_cause;
@@ -266,13 +267,14 @@ fn check_binding_diagnostics<'py>(
             errors.push(diagnostic);
         }
     }
+    let warehouse_columns = class_field(relations, |context: &PlannerRelationsContext| {
+        &context.source_warehouse_columns
+    })?;
     let bound = object(
         py,
         source_binding_diagnostics(
             project,
-            &class_field(relations, |context: &PlannerRelationsContext| {
-                &context.source_warehouse_columns
-            })?,
+            &warehouse_columns,
             &dialect.syntax("expression_inference_profile")?.call0()?,
             selected_keys,
         )?,
@@ -286,8 +288,17 @@ fn check_binding_diagnostics<'py>(
     let Some(first) = errors.first() else {
         return Ok(());
     };
+    let source_map = class_field(relations, |context: &PlannerRelationsContext| {
+        &context.source_map
+    })?;
+    check_source_contracts(
+        project,
+        (&source_map, &warehouse_columns),
+        dialect,
+        selected_keys,
+    )?;
     let mut lines: Vec<String> = Vec::new();
-    for diagnostic in &errors {
+    for (index, diagnostic) in errors.iter().enumerate() {
         let position = |field: &str| -> PyResult<String> {
             let value = native_field(diagnostic, field)?;
             Ok(if value.is_truthy()? {
@@ -296,9 +307,13 @@ fn check_binding_diagnostics<'py>(
                 "1".to_owned()
             })
         };
+        let label = if index == 0 {
+            String::new()
+        } else {
+            format!("error[{}]: ", native_field(diagnostic, "code")?.str()?)
+        };
         lines.push(format!(
-            "error[{}]: {}\n  --> {}:{}:{}",
-            native_field(diagnostic, "code")?.str()?,
+            "{label}{}\n  --> {}:{}:{}",
             native_field(diagnostic, "message")?.str()?,
             native_field(diagnostic, "path")?.str()?,
             position("line")?,

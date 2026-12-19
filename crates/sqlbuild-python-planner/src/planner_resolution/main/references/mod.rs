@@ -2,6 +2,7 @@ pub mod apply_deferred_locations;
 pub mod build_function_locations;
 pub mod build_model_locations;
 pub mod build_seed_locations;
+pub mod check_source_contracts;
 pub mod model_hook_entries;
 pub mod register_locations;
 pub mod register_orchestration;

@@ -2612,3 +2612,14 @@ class TypedDateConstantE2ETestCase:
     constant_type: str
     value: str
     expected_type: str
+
+
+@dataclass(frozen=True)
+class SourceColumnDriftE2ETestCase:
+    """A warehouse change to a built source table, and how the next build reports it."""
+
+    description: str
+    alter_sql: str
+    expected_exit_code: int
+    expected_error_count: int
+    expected_fragments: tuple[str, ...]
