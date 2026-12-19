@@ -71,3 +71,8 @@ pub(crate) const WRITER_ACTIVITY_SAMPLES: usize = 20_000;
 pub(crate) const WRITER_STATEMENT_BUDGET: u64 = 50;
 pub(crate) const WRITER_HOLD_BUDGET: std::time::Duration = std::time::Duration::from_secs(2);
 pub(crate) const MEMBER_RETRY_OPERATION: &str = "retry-member";
+pub(crate) const PROGRESS_NOTIFICATIONS: &str = "SELECT COUNT(pg_notify('sqb_changes_' || md5(current_schema()), \
+    jsonb_build_object('Changed', jsonb_build_object('location_id', location_id, \
+    'target_hash', encode(sha256(convert_to(target,'UTF8')),'hex'), 'topic', topic))::text)) AS notified \
+    FROM sqb_runs CROSS JOIN (VALUES (jsonb_build_object('Run', $1::uuid)), (to_jsonb('NodeStatus'::text))) AS topics(topic) \
+    WHERE run_id=$1";
