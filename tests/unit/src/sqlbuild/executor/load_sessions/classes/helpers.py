@@ -1,8 +1,23 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
+import pyarrow
+import pyarrow.ipc
 from google.api_core.exceptions import BadRequest, Conflict
+
+
+def arrow_batch(*, ids: list[int], schema: Any) -> Any:
+    """A record batch of `schema` holding rows `ids`, each labelled `row-<id>`."""
+    return pyarrow.record_batch([ids, [f"row-{i}" for i in ids]], schema=schema)
+
+
+def written_arrow(folder: Path) -> tuple[list[str], Any]:
+    """The names of the files in `folder`, and the Arrow IPC file the first one holds."""
+    names: list[str] = sorted(path.name for path in folder.iterdir())
+    return names, pyarrow.ipc.open_file(str(folder / names[0])).read_all()
 
 
 class FakeDoneJob:
@@ -60,10 +75,85 @@ class FakeRetriedInsertClient(FakeBigQueryClient):
 
 
 class FakeBigQueryConnection:
-    def __init__(self, *, client: FakeBigQueryClient) -> None:
-        self.client: FakeBigQueryClient = client
+    def __init__(self, *, client: FakeBigQueryClient | FakeArrowBigQueryClient) -> None:
+        self.client: FakeBigQueryClient | FakeArrowBigQueryClient = client
         self.location: str = "EU"
 
     @staticmethod
     def bounded_by_build_deadline(job_config: Any) -> Any:
         return job_config
+
+    @staticmethod
+    def job_outcome(job: Any) -> Any:
+        return job.result()
+
+
+class FakeArrowCursor:
+    """A Databricks cursor whose `fetchmany_arrow` hands out `tables` in turn, then empty ones."""
+
+    def __init__(self, *, tables: list[Any], schema: Any) -> None:
+        self._tables: Iterator[Any] = iter(tables)
+        self._schema: Any = schema
+        self.fetch_sizes: list[int] = []
+        self.closed: bool = False
+
+    def close(self) -> None:
+        self.closed = True
+
+    def fetchmany_arrow(self, size: int) -> Any:
+        self.fetch_sizes.append(size)
+        return next(self._tables, self._schema.empty_table())
+
+
+class FakeDatabricksConnection:
+    """Runs each statement on a `FakeArrowCursor` and records it."""
+
+    def __init__(self, *, cursor: FakeArrowCursor) -> None:
+        self._cursor: FakeArrowCursor = cursor
+        self.executed: list[str] = []
+
+    def execute(self, sql: str) -> FakeArrowCursor:
+        self.executed.append(sql)
+        return self._cursor
+
+
+class FakeArrowRows:
+    """A query job's result: `to_arrow_iterable` yields `batches` and records its Storage client."""
+
+    def __init__(self, *, batches: list[Any]) -> None:
+        self._batches: list[Any] = batches
+        self.storage_clients: list[Any] = []
+
+    def result(self) -> FakeArrowRows:
+        return self
+
+    def to_arrow_iterable(self, *, bqstorage_client: Any) -> Any:
+        self.storage_clients.append(bqstorage_client)
+        return iter(self._batches)
+
+
+class FakeArrowBigQueryClient:
+    """Answers every query with `rows` and records it."""
+
+    def __init__(self, *, rows: FakeArrowRows) -> None:
+        self.rows: FakeArrowRows = rows
+        self.queries: list[str] = []
+        self._credentials: object = object()
+
+    def query(self, query: str, *, job_config: Any, location: str | None) -> FakeArrowRows:
+        self.queries.append(query)
+        return self.rows
+
+
+class FakeStorageClient:
+    """A BigQuery Storage Read client that records whether it was closed."""
+
+    def __init__(self, *, credentials: object) -> None:
+        self.credentials: object = credentials
+        self.closed: bool = False
+
+    def __enter__(self) -> FakeStorageClient:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.closed = True

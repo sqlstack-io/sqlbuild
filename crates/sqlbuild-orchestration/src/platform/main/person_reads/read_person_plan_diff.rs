@@ -3,10 +3,11 @@
 use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
+use crate::plan_reads::models::PlanDiffRead;
 use crate::platform::_helpers::plans::plan_access::read_person_plan_with_sql;
 use crate::platform::_helpers::plans::plan_diffs::read_plan_diff;
 use crate::platform::_helpers::plans::plan_members::{member_diff_key, member_plan};
-use crate::platform::models::{LocationWorkOutcome, PlanDiffRead};
+use crate::platform::models::LocationWorkOutcome;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::{ControlStore, TransactionMode};

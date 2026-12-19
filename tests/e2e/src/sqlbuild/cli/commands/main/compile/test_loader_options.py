@@ -1,4 +1,4 @@
-"""E2E coverage for `@loader` options that SQLLoad checks while `sqb compile` reads the project."""
+"""E2E coverage for `@loader` options and source connections that SQLLoad checks while `sqb compile` reads the project."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import pytest
 from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
     DeclaredTypeCompileTestCase,
     LoaderOptionsCompileTestCase,
+    TemplatedConnectionCompileTestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import loaded_source_files
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
@@ -168,6 +169,58 @@ def test_given_a_loaded_sources_declared_type_when_compiling_then_it_must_be_wha
     result: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "compile"),
         project_dir=project_dir,
+    )
+
+    assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
+    assert test_case.expected_stderr_fragment in result.stderr, result.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        TemplatedConnectionCompileTestCase(
+            description="a setting whose variable is unset compiles",
+            environment={},
+            expected_exit_code=0,
+            expected_stderr_fragment="",
+        ),
+        TemplatedConnectionCompileTestCase(
+            description="an invalid value read from a set variable fails naming its template",
+            environment={
+                "LAKE_HTTP_PATH": "/sql/1.0/warehouses/abc123",
+                "LAKE_VOLUME": "landing",
+            },
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                '[connections.lake] volume "landing" must be CATALOG.SCHEMA.VOLUME, an existing '
+                "Unity Catalog volume (read from ${ENV:LAKE_VOLUME})"
+            ),
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_env_templated_source_connection_when_compiling_then_sqlload_checks_what_it_reads(
+    test_case: TemplatedConnectionCompileTestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="templated_connection",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "templated_connection"\nadapter = "duckdb"\n\n'
+                '[connections.lake]\nkind = "databricks"\n'
+                'server_hostname = "dbc-1.cloud.databricks.com"\nclient_id = "reader"\n'
+                'client_secret = "secret"\ncatalog = "main"\n'
+                'http_path = "${ENV:LAKE_HTTP_PATH}"\nvolume = "${ENV:LAKE_VOLUME}"\n'
+            ),
+        },
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "compile"),
+        project_dir=project_dir,
+        env=test_case.environment,
     )
 
     assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr

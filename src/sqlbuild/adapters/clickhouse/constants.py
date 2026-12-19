@@ -113,6 +113,7 @@ DSN_QUERY_KEY_IS_WHOLE_NUMBER: dict[str, bool] = {
 DSN_TRUE_WORDS: frozenset[str] = frozenset({"true", "1"})
 DSN_FALSE_WORDS: frozenset[str] = frozenset({"false", "0"})
 TLS_PORTS: frozenset[int] = frozenset({443, 8443})
+LOCKED_SETTING_CODE: str = "A724"
 DEFAULT_COLUMN_DEFAULT_KIND: str = "DEFAULT"
 EXCHANGE_UNSUPPORTED_CODES: frozenset[int] = frozenset({1, 48})
 STATE_TABLE_ENGINE_KEYWORD: str = "ENGINE"

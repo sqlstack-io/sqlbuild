@@ -136,7 +136,7 @@ fn query_sql<'py>(
 }
 
 /// Connect, run the SQL and close; warehouse failures become `QueryExecutionError`.
-fn run_sql<'py>(
+pub(crate) fn run_sql<'py>(
     project: &ProjectAdapter<'py>,
     selected_target: Option<Bound<'py, PyAny>>,
     sql: Bound<'py, PyAny>,
@@ -285,7 +285,7 @@ fn column_types(result: &Bound<'_, PyAny>, width: usize) -> PyResult<Vec<Option<
 }
 
 /// The result in the requested format; a statement without columns prints `OK`.
-fn render(
+pub(crate) fn render(
     result: &Bound<'_, PyAny>,
     output_format: Option<&str>,
     limit: Option<i64>,

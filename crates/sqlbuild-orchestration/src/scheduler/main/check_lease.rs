@@ -7,8 +7,7 @@ use crate::scheduler::models::SchedulerLease;
 use crate::scheduler::types::StoredLease;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
-use crate::store::main::refresh_clock::refresh_clock;
-use crate::store::models::{ControlTransaction, LeaseStep, Parameter};
+use crate::store::models::{ControlTransaction, LeaseStep};
 use crate::store::types::Row;
 
 /// Fail with a fence naming `step` unless `lease` still holds, logging how late its renewal came; log a step that runs close to the stored lease's end, which a renewal since `lease` was read may have moved.
@@ -21,23 +20,28 @@ pub(crate) async fn check_lease(
     if let Some(writer) = transaction.writer() {
         writer.step.get_or_init(|| step);
     }
-    let transaction = refresh_clock(transaction).await?;
-    let now = transaction.now;
-    let (transaction, rows) = query(transaction,
-        "SELECT epoch, expires_at FROM sqb_scheduler_lease WHERE name='scheduler' AND holder=$1 AND epoch=$2 AND expires_at>$3",
-        vec![Parameter::Id(lease.holder), Parameter::Integer(lease.epoch), Parameter::Time(now)]).await?;
-    let Some(row) = rows.first() else {
-        let stored = query(
-            transaction,
-            "SELECT holder, epoch, expires_at FROM sqb_scheduler_lease WHERE name='scheduler'",
-            vec![],
-        )
-        .await
-        .and_then(|(_, rows)| stored_lease(&rows));
+    let clock = if transaction.is_postgres() {
+        "clock_timestamp()"
+    } else {
+        "strftime('%Y-%m-%dT%H:%M:%f000Z','now')"
+    };
+    let (mut transaction, rows) = query(transaction,
+        &format!("SELECT {clock} AS now, holder, epoch, expires_at FROM (SELECT 1) AS anchor LEFT JOIN sqb_scheduler_lease ON name='scheduler'"), vec![]).await?;
+    let row = rows
+        .first()
+        .ok_or_else(|| ControlError::Invalid("database clock did not return a timestamp".into()))?;
+    let now: DateTime<Utc> = serde_json::from_value(row["now"].clone())
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    #[cfg(test)]
+    let now = crate::store::tests::clock_helpers::database_clock().unwrap_or(now);
+    transaction.now = now;
+    let stored = stored_lease(row);
+    let Ok(Some((holder, epoch, expires_at))) = stored else {
         return Err(lease.fenced(step, (stored, now)));
     };
-    let expires_at: DateTime<Utc> = serde_json::from_value(row["expires_at"].clone())
-        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    if holder != lease.holder || epoch != lease.epoch || expires_at <= now {
+        return Err(lease.fenced(step, (stored, now)));
+    }
     let remaining: TimeDelta = expires_at - now;
     if remaining < TimeDelta::seconds(NEAR_LEASE_END_SECONDS) {
         eprintln!(
@@ -51,11 +55,11 @@ pub(crate) async fn check_lease(
     Ok(transaction)
 }
 
-/// The holder, epoch and end of the stored lease in `rows`, read by `SELECT holder, epoch, expires_at`.
-fn stored_lease(rows: &[Row]) -> Result<Option<StoredLease>, ControlError> {
-    let Some(row) = rows.first() else {
+/// A missing lease still returns the database time for fencing diagnostics.
+fn stored_lease(row: &Row) -> Result<Option<StoredLease>, ControlError> {
+    if row["holder"].is_null() {
         return Ok(None);
-    };
+    }
     let field = |name: &str| row.get(name).cloned().unwrap_or_default();
     let decoded = (
         serde_json::from_value(field("holder")),

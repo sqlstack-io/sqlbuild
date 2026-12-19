@@ -188,6 +188,12 @@ pub(crate) struct InterruptedUnreadableGroupTestCase {
     pub(crate) expected_claimed: bool,
 }
 
+pub(crate) struct LockedParentTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) expected_locked: [(&'static str, usize); 2],
+    pub(crate) expected_resumed: [(&'static str, usize); 2],
+}
+
 pub(crate) struct AdmissionParent {
     pub(crate) holds: &'static [&'static str],
     pub(crate) children: &'static [&'static [&'static str]],
@@ -1175,9 +1181,21 @@ pub(crate) struct MemberRetryGroup {
     pub(crate) location_id: uuid::Uuid,
     /// The location's administrator, and the support person, who may only view.
     pub(crate) people: (uuid::Uuid, uuid::Uuid),
+    /// The administrator's session credential, for requests to the server's API.
+    pub(crate) bearer: String,
     pub(crate) group: uuid::Uuid,
     pub(crate) lease: crate::scheduler::models::SchedulerLease,
     pub(crate) staging: crate::runs::models::RunClaim,
+}
+
+/// A person's retry of a failed member, sent to the server's API while another member reports progress without pause.
+pub(crate) struct BusyGroupMemberRetryTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The answer's HTTP status, and whether the retry was new.
+    pub(crate) expected_answer: (u16, bool),
+    /// The retried member's attempts in the group run, oldest first, as `attempt status`.
+    pub(crate) expected_attempts: &'static [&'static str],
 }
 
 /// A person's retry of a failed member whose automatic retry waits out its delay.

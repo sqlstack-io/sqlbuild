@@ -12,6 +12,8 @@ use crate::graph::_helpers::python_nodes::python_selection::{project_load_deps, 
 use crate::graph::constants::LOADER_KIND;
 use crate::graph::main::project::project_graph::project_graph;
 use crate::graph::main::python_nodes::python_node_graph::python_node_graph;
+use crate::group_plan::constants::OBJECT_KEY_BUILDS;
+use crate::group_plan::main::group_shared::group_shared;
 use dagnet_discovery::graph::models::DependencyNode;
 use dagnet_discovery::graph::types::NodeSet;
 use dagnet_selector_syntax::selector::errors::SelectorError;
@@ -49,6 +51,7 @@ use sqlbuild_analysis::python_selection::models::PythonSelectionGraph;
 use sqlbuild_analysis::python_selection::models::RunSelection;
 use sqlbuild_analysis::python_selection::models::SqlSelectionGraph;
 use sqlbuild_python_base::boundary::main::compiler_guard::compiler_guard;
+use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
@@ -58,14 +61,19 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::collections::HashMap;
+use std::rc::Rc;
 use uuid::Uuid;
 
-/// One `CompiledObjectKey` per native pair, so shared keys convert once.
+/// The `CompiledObjectKey`s converted so far, shared by a group plan's members.
+#[derive(Debug, Default)]
+pub(crate) struct HeldKeys(RefCell<HashMap<(String, String), Py<PyAny>>>);
+
+/// One `CompiledObjectKey` per native pair, so shared keys convert once, and once per group plan.
 #[derive(Debug)]
 pub struct KeyCache<'py> {
     pub(crate) key_type: Bound<'py, PyAny>,
     pub(crate) resource_type: Bound<'py, PyAny>,
-    pub(crate) keys: RefCell<HashMap<(String, String), Py<PyAny>>>,
+    pub(crate) keys: Rc<HeldKeys>,
 }
 
 impl<'py> KeyCache<'py> {
@@ -73,7 +81,7 @@ impl<'py> KeyCache<'py> {
         Ok(Self {
             key_type: record_class(py, RecordId::CompiledObjectKey)?,
             resource_type: record_class(py, RecordId::CompiledResourceType)?,
-            keys: RefCell::new(HashMap::new()),
+            keys: group_shared(|_: &HeldKeys| true, || Ok(HeldKeys::default()))?,
         })
     }
 
@@ -84,13 +92,15 @@ impl<'py> KeyCache<'py> {
     /// The `CompiledObjectKey` for one `(resource type, name)` pair.
     pub fn key(&self, (resource_type, name): &(String, String)) -> PyResult<Bound<'py, PyAny>> {
         let pair = (resource_type.clone(), name.clone());
-        if let Some(existing) = self.keys.borrow().get(&pair) {
+        if let Some(existing) = self.keys.0.borrow().get(&pair) {
             return Ok(existing.bind(self.py()).clone());
         }
+        count_stage(self.py(), OBJECT_KEY_BUILDS, 1)?;
         let created: Bound<'py, PyAny> = self
             .key_type
             .call1((self.resource_type.call1((resource_type,))?, name))?;
         self.keys
+            .0
             .borrow_mut()
             .insert(pair, created.clone().unbind());
         Ok(created)

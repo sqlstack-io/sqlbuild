@@ -5,10 +5,14 @@ use crate::loads::models::LoadTarget;
 use crate::loads::tests::test_types::TargetOptionsTestCase;
 
 /// The SQLLoad target keys a load's project leaves out, each with why: a key SQLLoad adds fails this test until SQLBuild sets it or declares it here, and the docs list each reason.
-const UNSET_TARGET_OPTIONS: [(&str, &str); 12] = [
+const UNSET_TARGET_OPTIONS: [(&str, &str); 13] = [
     (
         "database",
         "the session names the database each load writes into",
+    ),
+    (
+        "keep_existing_tables",
+        "unsupported: a load writes into an existing table as SQLLoad does by default",
     ),
     ("compat", "a load sets it on its source or tables"),
     ("naming", "a load sets it on its source or tables"),

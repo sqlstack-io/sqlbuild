@@ -1,5 +1,79 @@
 # Changelog
 
+## [0.388.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.388.0...v0.388.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* alternate the compile ratio guard's run order and refuse sqb preview without a model ([#2592](https://github.com/sqlstack-io/sqlbuild/issues/2592)) ([b6b233e](https://github.com/sqlstack-io/sqlbuild/commit/b6b233e08c0756a3c54fd83bc026461f241bde7d))
+* check templated source connection settings where compile can read them ([#2600](https://github.com/sqlstack-io/sqlbuild/issues/2600)) ([b4a5f07](https://github.com/sqlstack-io/sqlbuild/commit/b4a5f07cf5f7b265027c2be7f9185e1888502c83))
+* recover stalled control work and preserve group outcomes across interruptions ([#2581](https://github.com/sqlstack-io/sqlbuild/issues/2581)) ([1573cf5](https://github.com/sqlstack-io/sqlbuild/commit/1573cf5863147ffdd282fed6dc13d98af84be412))
+* **ui:** keep a search hit in view when an earlier output page answers late ([#2593](https://github.com/sqlstack-io/sqlbuild/issues/2593)) ([ad3b1ee](https://github.com/sqlstack-io/sqlbuild/commit/ad3b1ee0a81724c16af4ebf7078b62269f427c04))
+
+## [0.388.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.387.1...v0.388.0) (2026-12-19)
+
+
+### Features
+
+* read model tables through SQLBuild's session on SQLLoad 0.108.0 ([#2582](https://github.com/sqlstack-io/sqlbuild/issues/2582)) ([28f5b31](https://github.com/sqlstack-io/sqlbuild/commit/28f5b31d9d71847406d9cc3258f30f05387556a0))
+
+
+### Bug Fixes
+
+* accept a member retry while the group's other members report progress ([#2583](https://github.com/sqlstack-io/sqlbuild/issues/2583)) ([8ac2bec](https://github.com/sqlstack-io/sqlbuild/commit/8ac2becc8f6001bcb14797e3ef71bd29f578713a))
+
+
+### Performance Improvements
+
+* share plan keys across a group plan's members ([#2577](https://github.com/sqlstack-io/sqlbuild/issues/2577)) ([53be2d1](https://github.com/sqlstack-io/sqlbuild/commit/53be2d195d72bc496e8df8549bd2c72721295718))
+
+## [0.387.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.387.0...v0.387.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* bound each cargo tree call in the build features check ([#2574](https://github.com/sqlstack-io/sqlbuild/issues/2574)) ([2ed4b01](https://github.com/sqlstack-io/sqlbuild/commit/2ed4b01149d057e50273c20f60e4e933b0845dd6))
+
+
+### Performance Improvements
+
+* share snapshot sources. Stop old servers before upgrading. PostgreSQL refuses delegated source grants or a source owner without SELECT on snapshot nodes ([#2579](https://github.com/sqlstack-io/sqlbuild/issues/2579)) ([8509d0b](https://github.com/sqlstack-io/sqlbuild/commit/8509d0bbaff3656ba0deb68d82bf2fb0c95cd1f4))
+
+## [0.387.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.386.0...v0.387.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* BigQuery, Databricks, DuckDB and MotherDuck connections used to ignore unknown keys, and Snowflake warned about them. A target connection with an unknown key now fails when the project is read.
+
+### Features
+
+* preview a model's rows read-only from the CLI and a shared server ([#2533](https://github.com/sqlstack-io/sqlbuild/issues/2533)) ([f1c77a7](https://github.com/sqlstack-io/sqlbuild/commit/f1c77a7f3bcc0ff8af0ee9c67e90d52c418d84d9))
+
+
+### Tests
+
+* check every documented sign-in against the pinned SQLLoad ([#2561](https://github.com/sqlstack-io/sqlbuild/issues/2561)) ([9fdbca9](https://github.com/sqlstack-io/sqlbuild/commit/9fdbca90a5df1561c1fd7ee475ebc58d585aa510))
+
+## [0.386.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.385.0...v0.386.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* BigQuery, Databricks, DuckDB and MotherDuck connections used to ignore unknown keys, and Snowflake warned about them. A target connection with an unknown key now fails when the project is read.
+
+### Features
+
+* run loads on SQLLoad 0.107.0 and refuse connection keys SQLBuild can't read ([#2549](https://github.com/sqlstack-io/sqlbuild/issues/2549)) ([ae3a480](https://github.com/sqlstack-io/sqlbuild/commit/ae3a4803642a52fc1ec83ef667669caf7c2c5bc3))
+
+
+### Bug Fixes
+
+* **bigquery:** keep a replaced table's IAM bindings ([#2569](https://github.com/sqlstack-io/sqlbuild/issues/2569)) ([f7c4a77](https://github.com/sqlstack-io/sqlbuild/commit/f7c4a77bc4d1b79d67375485c1531a4eeae18389))
+* bound control writer work across groups, workers, sensors and snapshot publication ([#2536](https://github.com/sqlstack-io/sqlbuild/issues/2536)) ([0b3d96c](https://github.com/sqlstack-io/sqlbuild/commit/0b3d96cf93e118986884509ce4899bef5125d9f1))
+* **clickhouse:** name the setting a server locks instead of failing on connect ([#2550](https://github.com/sqlstack-io/sqlbuild/issues/2550)) ([837d289](https://github.com/sqlstack-io/sqlbuild/commit/837d289ccf116e11a578ac22bfe96ee74f75036f))
+* let builds sharing a project clean compiled output at the same time ([#2571](https://github.com/sqlstack-io/sqlbuild/issues/2571)) ([d58300e](https://github.com/sqlstack-io/sqlbuild/commit/d58300e25257358d1a29cc32a6b4a479bf56c6e8))
+
 ## [0.385.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.384.0...v0.385.0) (2026-12-19)
 
 

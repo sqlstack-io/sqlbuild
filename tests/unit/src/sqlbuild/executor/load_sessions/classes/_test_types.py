@@ -20,3 +20,38 @@ class BigQueryJobTestCase:
     job_type: type[FakeDoneJob]
     expected_result_waited: bool
     client_type: type[FakeBigQueryClient] = FakeBigQueryClient
+
+
+@dataclass(frozen=True)
+class DatabricksArrowTestCase:
+    description: str
+    # The ids of each table the cursor's `fetchmany_arrow` hands out before an empty one.
+    tables: list[list[int]]
+    expected_ids: list[int]
+    expected_fetch_count: int
+
+
+@dataclass(frozen=True)
+class BigQueryArrowTestCase:
+    description: str
+    # The ids of each record batch the query's `to_arrow_iterable` yields.
+    batches: list[list[int]]
+    expected_schema: Any
+    expected_rows: list[dict[str, Any]]
+
+
+@dataclass(frozen=True)
+class SnowflakeStageTestCase:
+    description: str
+    folder_name: str
+    # The folder's name as the GET statement quotes it.
+    expected_location: str
+
+
+@dataclass(frozen=True)
+class RefusedCallTestCase:
+    description: str
+    call: str
+    # The call's arguments other than `folder`.
+    arguments: dict[str, str]
+    expected_message: str

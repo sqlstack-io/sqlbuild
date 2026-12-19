@@ -26,31 +26,56 @@ _CLASH_FRAGMENTS: tuple[str, ...] = (
     "[connections.loader] settings set async_insert = 1, but SQLLoad loads with async_insert = 0",
     "use a separate connection for loads",
 )
+_LOCKED_FRAGMENTS: tuple[str, ...] = (
+    "A724",
+    "change async_insert (locked at 1; needs 0)",
+    "connect as a user who may",
+)
+_CLASH: tuple[str, str] = ("max_threads = 4", "settings = { async_insert = 1 }")
+_LOCKED: tuple[str, str] = ("async_insert = 1 CONST", "")
 
 
 @pytest.mark.parametrize(
     "test_case",
     [
         ClickHouseLoadSettingClashE2ETestCase(
-            description="sqb build refuses the run before anything builds or loads",
+            description="sqb build refuses a clashing setting before anything builds or loads",
             command=("--no-color", "build"),
+            loader_profile=_CLASH[0],
+            loader_settings=_CLASH[1],
             expected_fragments=_CLASH_FRAGMENTS,
         ),
         ClickHouseLoadSettingClashE2ETestCase(
-            description="sqb plan refuses it too",
+            description="sqb plan refuses a clashing setting too",
             command=("--no-color", "plan"),
+            loader_profile=_CLASH[0],
+            loader_settings=_CLASH[1],
             expected_fragments=_CLASH_FRAGMENTS,
+        ),
+        ClickHouseLoadSettingClashE2ETestCase(
+            description="sqb build refuses a server that locks a setting loads need",
+            command=("--no-color", "build"),
+            loader_profile=_LOCKED[0],
+            loader_settings=_LOCKED[1],
+            expected_fragments=_LOCKED_FRAGMENTS,
+        ),
+        ClickHouseLoadSettingClashE2ETestCase(
+            description="sqb plan refuses it with the same error, not a traceback",
+            command=("--no-color", "plan"),
+            loader_profile=_LOCKED[0],
+            loader_settings=_LOCKED[1],
+            expected_fragments=(*_LOCKED_FRAGMENTS, "error[A724]"),
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_load_connection_setting_async_insert_when_running_then_the_run_is_refused(
+def test_given_a_load_connection_that_cant_run_sqlloads_settings_when_running_then_it_is_refused(
     tmp_path: Path,
     test_case: ClickHouseLoadSettingClashE2ETestCase,
     clickhouse_e2e_config: dict[str, object],
 ) -> None:
     schema: str = build_unique_schema_name(prefix="sqb_load_settings")
-    with profiled_user(config=clickhouse_e2e_config, profile="max_threads = 4") as loader:
+    with profiled_user(config=clickhouse_e2e_config, profile=test_case.loader_profile) as loader:
         project_dir: Path = prepare_inline_project(
             tmp_path=tmp_path,
             project_name="load_settings",
@@ -58,7 +83,7 @@ def test_given_a_load_connection_setting_async_insert_when_running_then_the_run_
                 schema_name=schema,
                 config=clickhouse_e2e_config,
                 loader=loader,
-                settings=("", "settings = { async_insert = 1 }"),
+                settings=("", test_case.loader_settings),
                 landing=tmp_path / "load_settings" / "landing",
             ),
         )
@@ -74,6 +99,7 @@ def test_given_a_load_connection_setting_async_insert_when_running_then_the_run_
 
             assert result.returncode != 0, output
             assert all(fragment in output for fragment in test_case.expected_fragments), output
+            assert "Traceback" not in output, output
             assert databases == (), output
         finally:
             cleanup_clickhouse_schema(config=clickhouse_e2e_config, schema_name=schema)

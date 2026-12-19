@@ -79,3 +79,19 @@ BIGQUERY_DATETIME_FORMS: dict[str, str] = {
     "timestamp": "DATETIME {}",
     "timestamptz": "TIMESTAMP {}",
 }
+
+GRANTABLE_MEMBER_PREFIXES: tuple[str, ...] = (
+    "user:",
+    "group:",
+    "serviceAccount:",
+    "domain:",
+    "specialGroup:",
+)
+SPECIAL_GROUP_MEMBERS: dict[str, str] = {
+    "allUsers": "specialGroup:allUsers",
+    "allAuthenticatedUsers": "specialGroup:allAuthenticatedUsers",
+}
+DELETED_MEMBER_PREFIX: str = "deleted:"
+CONDITIONAL_ROLE_MARKER: str = "_withcond_"
+CONDITIONAL_GRANTEE_KIND: str = "conditional"
+SET_IAM_POLICY_PERMISSION: str = "bigquery.tables.setIamPolicy"

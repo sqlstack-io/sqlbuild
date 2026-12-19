@@ -44,6 +44,7 @@ from scripts.compile_performance_ratio.constants import (
     REPORTED_PHASES,
     TARGET_DIRECTORY,
     UNCACHED_MODE,
+    WARM_MIN_RUNS,
     WARM_MODE,
 )
 from scripts.compile_performance_ratio.exceptions import CompileComparisonError
@@ -129,7 +130,7 @@ def compare_builds(
     modes: tuple[str, ...],
     compile_args: tuple[str, ...] = (),
 ) -> tuple[CompileComparison, ...]:
-    """Alternate base and head compiles per mode; warm and edit reuse the cold project."""
+    """Alternate base and head compiles per mode, swapping which side runs first each round."""
 
     builds: tuple[tuple[str, Path, Path], ...] = (
         (BASE_LABEL, base_python, base_project_dir),
@@ -138,7 +139,9 @@ def compare_builds(
     comparisons: list[CompileComparison] = []
     cache_primed: bool = False
     for mode in modes:
-        print(f"Comparing {MODE_TITLES[mode]} over {runs} alternating runs", file=sys.stderr)
+        rounds: int = max(runs, WARM_MIN_RUNS) if mode == WARM_MODE else runs
+        rounds += rounds % 2
+        print(f"Comparing {MODE_TITLES[mode]} over {rounds} alternating runs", file=sys.stderr)
         if mode == COLD_MODE:
             for label, python, project_dir in builds:
                 _ = _compile_once(
@@ -160,8 +163,8 @@ def compare_builds(
                 )
             cache_primed = True
         results: dict[str, list[CompileRun]] = {BASE_LABEL: [], HEAD_LABEL: []}
-        for revision in range(runs):
-            for label, python, project_dir in builds:
+        for revision in range(rounds):
+            for label, python, project_dir in builds[:: -1 if revision % 2 == 0 else 1]:
                 if mode == EDIT_MODE:
                     _ = apply_one_model_edit(project_dir=project_dir, revision=revision)
                 run: CompileRun = _compile_once(
@@ -215,6 +218,7 @@ def _comparison(
         head_cpu_seconds=statistics.median(run.cpu_seconds for run in head),
         base_timings_ms=median_phases(runs=base),
         head_timings_ms=median_phases(runs=head),
+        runs=len(base),
     )
 
 

@@ -350,13 +350,16 @@ pub(crate) struct StoredSegment {
 pub(crate) struct StoredStream {
     pub(crate) node_key: String,
     pub(crate) stream: String,
+    #[serde(rename = "stream_lines")]
     pub(crate) line_count: i64,
     pub(crate) mark_count: i64,
 }
 
 /// A run's next chunk number and the bytes kept in its first and last parts.
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Debug, Deserialize)]
 pub(crate) struct StoredTotals {
+    #[serde(skip)]
+    pub(crate) streams: Vec<StoredStream>,
     pub(crate) next_chunk: i64,
     pub(crate) line_count: i64,
     pub(crate) head_bytes: i64,

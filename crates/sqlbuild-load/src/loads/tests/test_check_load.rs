@@ -1,5 +1,8 @@
-use crate::loads::tests::helpers::checked;
-use crate::loads::tests::test_types::CheckLoadTestCase;
+use crate::loads::main::check_load::check_load;
+use crate::loads::models::{LoadCheck, LoadDeclaration};
+use crate::loads::tests::helpers::{checked, project_check};
+use crate::loads::tests::test_types::{CheckLoadTestCase, TemplatedLoadCheckTestCase};
+use crate::source_connections::models::TemplatedSetting;
 
 #[test]
 fn given_load_settings_when_checking_them_then_sqlload_reads_them_with_the_listed_sources_columns()
@@ -190,7 +193,7 @@ fn given_load_settings_when_checking_them_then_sqlload_reads_them_with_the_liste
             expected_result: Err((
                 "unknown variant `postgress`, expected one of `postgres`, `postgres_cdc`, \
                  `files`, `snowflake`, `odbc`, `bigquery`, `databricks`, `duckdb`, `motherduck`, \
-                 `python`, `google_sheets`\nin `load.kind`",
+                 `session`, `python`, `google_sheets`\nin `load.kind`",
                 &["kind"],
             )),
         },
@@ -223,6 +226,68 @@ fn given_load_settings_when_checking_them_then_sqlload_reads_them_with_the_liste
                 message,
                 path.iter().map(|segment| (*segment).to_owned()).collect()
             )),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_source_connection_setting_written_as_a_template_when_checking_a_load_then_only_a_known_value_is_checked()
+ {
+    let test_cases = [
+        TemplatedLoadCheckTestCase {
+            description: "a value compile didn't know waits for the load to connect",
+            volume: "${ENV:LAKE_VOLUME}",
+            resolved: false,
+            expected_result: Ok(()),
+        },
+        TemplatedLoadCheckTestCase {
+            description: "a known value SQLLoad refuses names the template it was read from",
+            volume: "landing",
+            resolved: true,
+            expected_result: Err(
+                "[connections.lake] volume \"landing\" must be CATALOG.SCHEMA.VOLUME, an existing \
+                 Unity Catalog volume (read from ${ENV:LAKE_VOLUME})",
+            ),
+        },
+    ];
+    let load = LoadDeclaration {
+        name: "shop".to_owned(),
+        depends_on: Vec::new(),
+        settings: toml::from_str(
+            "kind = \"postgres\"\nconnection = \"shop_db\"\ninclude = [\"public.*\"]\n",
+        )
+        .expect("settings"),
+        sources: Vec::new(),
+    };
+    for test_case in test_cases {
+        let mut connections: toml::Table = project_check().connections;
+        connections.extend(
+            toml::from_str::<toml::Table>(&format!(
+                "[lake]\nkind = \"databricks\"\nserver_hostname = \"dbc-1.cloud.databricks.com\"\n\
+                 client_id = \"reader\"\nclient_secret = \"secret\"\ncatalog = \"main\"\n\
+                 http_path = \"/sql/1.0/warehouses/abc123\"\nvolume = \"{}\"\n",
+                test_case.volume
+            ))
+            .expect("connection"),
+        );
+        let check = LoadCheck {
+            connections,
+            templated: vec![TemplatedSetting {
+                connection: "lake".to_owned(),
+                key: "volume".to_owned(),
+                template: "${ENV:LAKE_VOLUME}".to_owned(),
+                resolved: test_case.resolved,
+            }],
+            ..project_check()
+        };
+        let checked: Result<(), String> = check_load(&check, &load)
+            .map(|_| ())
+            .map_err(|problem| problem.message);
+        assert_eq!(
+            checked.as_ref().copied().map_err(String::as_str),
+            test_case.expected_result,
             "{}",
             test_case.description
         );
