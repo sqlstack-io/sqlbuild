@@ -1210,7 +1210,12 @@ fn given_a_plan_whose_location_stops_reporting_when_read_then_it_fails_at_its_li
             )
             .await
             .expect("returning heartbeat");
-            let returns = test_case.claimed && test_case.progress_until.is_none();
+            let after_hold = at + 7;
+            set_database_clock(start + chrono::TimeDelta::seconds(after_hold));
+            let ended = (start + chrono::TimeDelta::seconds(after_hold - 1))
+                .to_rfc3339_opts(chrono::SecondsFormat::Micros, true);
+            execute(store, &format!("INSERT INTO sqb_writer_holds (singleton, ended_at) VALUES (1, '{ended}') ON CONFLICT (singleton) DO UPDATE SET ended_at=excluded.ended_at")).await;
+            let returns = test_case.claimed;
             let fenced = futures_util::future::OptionFuture::from(returns.then_some(async {
                 let rejected = late_reports_fenced(
                     store,
@@ -1230,7 +1235,7 @@ fn given_a_plan_whose_location_stops_reporting_when_read_then_it_fails_at_its_li
                 returns.then_some(Some(true)),
                 "a still-leased claim stays fenced before anyone reads it"
             );
-            let failed = read(at).await.expect("read").expect("plan");
+            let failed = read(after_hold).await.expect("read").expect("plan");
             let Some(LocationWorkOutcome::Plan { document, .. }) = failed.outcome else {
                 panic!("{}: the plan failed at {at}s", test_case.description);
             };
