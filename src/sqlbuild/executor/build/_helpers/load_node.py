@@ -158,6 +158,7 @@ def execute_build_sink_node(
                 base_connection=connection,
                 database=runtime.default_database,
                 loads=SOURCE_LOADS,
+                stages=False,
             ),
             reload=entry.reload,
             on_rows=rows_reporter(

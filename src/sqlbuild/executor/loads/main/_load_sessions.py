@@ -26,11 +26,14 @@ def load_sessions(
     database: str | None,
     loads: str,
     table: str | None = None,
+    stages: bool = True,
 ) -> dict[str, dict[str, object]]:
-    """`session` for `run_sqlload_project`, with the keys SQLLoad's session takes for `loads`."""
+    """`session` for `run_sqlload_project` with `loads`' keys; Databricks staging needs a volume."""
 
-    if adapter.adapter_name == DATABRICKS_ADAPTER and not connection_config.get(
-        DATABRICKS_VOLUME_KEY
+    if (
+        stages
+        and adapter.adapter_name == DATABRICKS_ADAPTER
+        and not connection_config.get(DATABRICKS_VOLUME_KEY)
     ):
         raise LoadSessionError(
             "Databricks loads stage their files in a Unity Catalog volume, and this connection "

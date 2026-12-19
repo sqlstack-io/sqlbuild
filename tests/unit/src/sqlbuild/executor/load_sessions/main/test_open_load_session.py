@@ -23,6 +23,7 @@ from sqlbuild.runtime.query_tags.main.invocation_tags_scope import (
 from sqlbuild.runtime.query_tags.main.statement_tags import statement_tags
 from tests.unit.src.sqlbuild.executor.load_sessions.main._test_types import (
     CommittedRowsTestCase,
+    DatabricksSinkSessionTestCase,
     DatabricksVolumeTestCase,
     InPlaceLoadTestCase,
     LoadSessionTagsTestCase,
@@ -49,6 +50,25 @@ root = "{root}"
 [targets.dev]
 connection = "warehouse"
 loader_schema = "raw"
+"""
+_SESSION_SINK_PROJECT: str = """
+default_target = "serving"
+
+[connections.files]
+kind = "filesystem"
+root = "{root}"
+
+[targets.serving]
+connection = "files"
+
+[sources.orders]
+kind = "session"
+connection = "warehouse"
+
+[sources.orders.tables.orders]
+name = "orders"
+sql = "SELECT 1 AS id"
+write_strategy = "replace"
 """
 _APPEND_SOURCE: str = """
 [sources.{name}]
@@ -434,6 +454,43 @@ def test_given_a_snowflake_connection_with_a_load_method_when_loading_files_then
         True,
         bool(test_case.expected_error),
     ), error
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DatabricksSinkSessionTestCase(
+            description="no volume: a sink only reads its model through the session",
+            connection_config={},
+            expected_plan="orders",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_databricks_connection_when_planning_a_sink_then_its_session_needs_no_volume(
+    test_case: DatabricksSinkSessionTestCase, tmp_path: Path
+) -> None:
+    adapter: RecordingDatabricks = RecordingDatabricks()
+
+    plan: str = "\n".join(
+        json.loads(
+            plan_sqlload_project(
+                project=_SESSION_SINK_PROJECT.format(root=tmp_path.as_posix()),
+                sessions=load_sessions(
+                    session="warehouse",
+                    adapter=cast(BaseAdapter, adapter),
+                    connection_config=test_case.connection_config,
+                    base_connection=None,
+                    database="CAT",
+                    loads=SOURCE_LOADS,
+                    stages=False,
+                ),
+                plan=([], [], False),
+            )
+        )["lines"]
+    )
+
+    assert test_case.expected_plan in plan, plan
 
 
 @pytest.mark.parametrize(
