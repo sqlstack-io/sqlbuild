@@ -10,7 +10,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 use crate::compile_driver::_helpers::model_sinks::{MODEL_SINKS_KEY, overlay_sink};
 use crate::compile_driver::_helpers::source_connections::toml_value;
-use crate::compile_driver::models::{ProjectConfiguration, TargetSinks};
+use crate::compile_driver::models::{ProjectConfiguration, TargetSink, TargetSinks};
 
 /// Every target either file configures, with its sinks: the local file's keys overlay the project file's, and its `enabled`, or its keys alone, decide whether the sink is on.
 pub fn configured_target_sinks(
@@ -33,7 +33,9 @@ pub fn configured_target_sinks(
                 let Some(toml::Value::Table(settings)) = toml_value(&entry)? else {
                     continue;
                 };
-                overlay_sink(&mut merged.sinks, sink.extract()?, settings, file);
+                let sink: String = sink.extract()?;
+                let overlaid: TargetSink = overlay_sink(merged.sinks.remove(&sink), settings, file);
+                merged.sinks.insert(sink, overlaid);
             }
         }
     }

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use sqlload::adapters::session::models::SessionConnection;
 
 use crate::literal_settings::main::literal_settings::literal_settings;
-use crate::loads::_helpers::project::UnopenedWarehouse;
+use crate::loads::models::UnopenedWarehouse;
 use crate::model_sinks::constants::{
     CONNECTION, KIND, MODEL_SESSION, SESSION_KIND, SQL, TABLE_NAME, TABLES,
 };
