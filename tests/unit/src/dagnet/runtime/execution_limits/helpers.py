@@ -6,10 +6,10 @@ import threading
 import time
 from typing import Any, ClassVar
 
-from sqlbuild.runtime.execution_limits.classes.cancel_scope import CancelScope
-from sqlbuild.runtime.execution_limits.classes.item_deadline import ItemDeadline
-from sqlbuild.runtime.execution_limits.main.current_item_deadline import current_item_deadline
-from sqlbuild.runtime.execution_limits.main.tracked_statement_connection import (
+from dagnet.runtime.execution_limits.classes.cancel_scope import CancelScope
+from dagnet.runtime.execution_limits.classes.item_deadline import ItemDeadline
+from dagnet.runtime.execution_limits.main.current_item_deadline import current_item_deadline
+from dagnet.runtime.execution_limits.main.tracked_statement_connection import (
     tracked_statement_connection,
 )
 

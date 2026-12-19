@@ -3,10 +3,10 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from sqlbuild.runtime.observability._helpers.identity import (
+from dagnet.runtime.observability._helpers.identity import (
     resource_attempt_scope as _resource_attempt_scope,
 )
-from sqlbuild.runtime.observability.models import ExecutionIdentity
+from dagnet.runtime.observability.models import ExecutionIdentity
 
 
 @contextmanager

@@ -5,7 +5,7 @@ from __future__ import annotations
 import queue
 from typing import Any
 
-from sqlbuild.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
+from dagnet.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
 
 
 class RecoveringConnectionPool(queue.Queue[Any]):

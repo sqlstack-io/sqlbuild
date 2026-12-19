@@ -5,6 +5,7 @@ from typing import Any, ClassVar, cast
 
 import pytest
 
+from dagnet.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from sqlbuild.adapter.contract.classes.connection import ConnectionMixin
 from sqlbuild.adapter.contract.classes.observed_cursor import ObservedCursor
 from sqlbuild.adapter.contract.models import QueryResult
@@ -19,14 +20,13 @@ from sqlbuild.observability import (
     invocation_scope,
     operation_scope,
 )
-from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
-from tests.unit.src.sqlbuild.runtime.observability._test_types import (
+from tests.unit.src.dagnet.runtime.observability._test_types import (
     ErrorCodePrivacyCase,
     HandledFailureCase,
     StatementKindPrivacyCase,
     StatementLifecycleCase,
 )
-from tests.unit.src.sqlbuild.runtime.observability.helpers import (
+from tests.unit.src.dagnet.runtime.observability.helpers import (
     run_copied_context_thread_statement,
     run_delayed_task_lifecycles,
     run_overlapping_task_lifecycles,

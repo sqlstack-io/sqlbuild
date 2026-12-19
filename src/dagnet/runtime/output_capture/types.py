@@ -6,7 +6,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from sqlbuild.runtime.output_capture.models import CommandOutputRecord
+    from dagnet.runtime.output_capture.models import CommandOutputRecord
 
 
 class CommandOutputStream(StrEnum):

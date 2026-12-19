@@ -9,26 +9,26 @@ from types import TracebackType
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from sqlbuild._native import RESOURCE_SKIP_CODES, RESOURCE_SKIP_MODES
-from sqlbuild.runtime.observability._helpers.dispatcher import (
+from dagnet._native import RESOURCE_SKIP_CODES, RESOURCE_SKIP_MODES
+from dagnet.runtime.observability._helpers.dispatcher import (
     current_event_dispatcher,
     dispatcher_scope,
 )
-from sqlbuild.runtime.observability._helpers.factory import create_lifecycle_event
-from sqlbuild.runtime.observability._helpers.identity import (
+from dagnet.runtime.observability._helpers.factory import create_lifecycle_event
+from dagnet.runtime.observability._helpers.identity import (
     current_execution_identity,
     invocation_scope,
     resource_attempt_scope,
     run_scope,
 )
-from sqlbuild.runtime.observability.classes.event_dispatcher import EventDispatcher
-from sqlbuild.runtime.observability.constants import RESOURCE_ATTEMPT_SKIPPED_EVENT
-from sqlbuild.runtime.observability.exceptions import ObservabilityValidationError
-from sqlbuild.runtime.observability.models import ExecutionIdentity
-from sqlbuild.runtime.observability.types import JSONValue
+from dagnet.runtime.observability.classes.event_dispatcher import EventDispatcher
+from dagnet.runtime.observability.constants import RESOURCE_ATTEMPT_SKIPPED_EVENT
+from dagnet.runtime.observability.exceptions import ObservabilityValidationError
+from dagnet.runtime.observability.models import ExecutionIdentity
+from dagnet.runtime.observability.types import JSONValue
 
 if TYPE_CHECKING:
-    from sqlbuild._native import SkipOrigin
+    from dagnet._native import SkipOrigin
 
 _ERROR_TOKEN_PATTERN: re.Pattern[str] = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 

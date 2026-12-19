@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
-from sqlbuild._native import (
+from dagnet._native import (
     freeze_lifecycle_json,
     validate_diagnostic_log,
     validate_lifecycle_event,
@@ -16,8 +16,8 @@ from sqlbuild._native import (
     validate_lifecycle_optional_text,
     validate_lifecycle_required_text,
 )
-from sqlbuild.runtime.observability.exceptions import ObservabilityValidationError
-from sqlbuild.runtime.observability.types import JSONValue
+from dagnet.runtime.observability.exceptions import ObservabilityValidationError
+from dagnet.runtime.observability.types import JSONValue
 
 
 @dataclass(frozen=True)

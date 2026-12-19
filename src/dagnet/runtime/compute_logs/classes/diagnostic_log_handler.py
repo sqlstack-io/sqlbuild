@@ -9,9 +9,9 @@ from functools import cache
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any, cast
 
-from sqlbuild._native import CURRENT_DIAGNOSTIC_LOG_SCHEMA_VERSION, compute_diagnostic_log_fields
-from sqlbuild.runtime.compute_logs.types import ComputeLogStorage
-from sqlbuild.runtime.observability.models import DiagnosticLog
+from dagnet._native import CURRENT_DIAGNOSTIC_LOG_SCHEMA_VERSION, compute_diagnostic_log_fields
+from dagnet.runtime.compute_logs.types import ComputeLogStorage
+from dagnet.runtime.observability.models import DiagnosticLog
 
 
 class ComputeDiagnosticLogHandler(logging.Handler):

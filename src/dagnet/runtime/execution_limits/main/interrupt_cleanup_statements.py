@@ -6,7 +6,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import Token
 
-from sqlbuild.runtime.execution_limits._helpers.context import current_interrupt_cleanup_context
+from dagnet.runtime.execution_limits._helpers.context import current_interrupt_cleanup_context
 
 
 @contextmanager

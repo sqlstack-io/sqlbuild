@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from sqlbuild.runtime.execution_limits.classes.interrupted_connections import (
+from dagnet.runtime.execution_limits.classes.interrupted_connections import (
     InterruptedConnections,
 )
-from tests.unit.src.sqlbuild.runtime.execution_limits._test_types import (
+from tests.unit.src.dagnet.runtime.execution_limits._test_types import (
     InterruptedConnectionReportsTestCase,
     InterruptedIdentityReuseTestCase,
 )
-from tests.unit.src.sqlbuild.runtime.execution_limits.helpers import PlaceholderConnection
+from tests.unit.src.dagnet.runtime.execution_limits.helpers import PlaceholderConnection
 
 
 @pytest.mark.parametrize(

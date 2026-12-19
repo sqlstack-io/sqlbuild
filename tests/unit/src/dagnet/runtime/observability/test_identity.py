@@ -9,9 +9,9 @@ from typing import cast
 
 import pytest
 
-from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
-from sqlbuild.diagnostics.main.log_debug_event import log_debug_event
-from sqlbuild.diagnostics.main.log_sql import log_sql
+from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
+from dagnet.diagnostics.main.log_debug_event import log_debug_event
+from dagnet.diagnostics.main.log_sql import log_sql
 from sqlbuild.observability import (
     ExecutionIdentity,
     ObservabilityValidationError,
@@ -25,7 +25,7 @@ from sqlbuild.observability import (
     run_scope,
     statement_scope,
 )
-from tests.unit.src.sqlbuild.runtime.observability._test_types import (
+from tests.unit.src.dagnet.runtime.observability._test_types import (
     IdentityBehaviorCase,
     IdentityFieldErrorCase,
 )

@@ -2,14 +2,14 @@
 
 import pytest
 
-from tests.unit.src.sqlbuild.runtime.observability._test_types import (
+from tests.unit.src.dagnet.runtime.observability._test_types import (
     DeferredMonitorCase,
     DeferredStartCancellationCase,
     FailedMonitorStartCase,
     FastStatementMonitorCase,
     FinishedStatementRetentionCase,
 )
-from tests.unit.src.sqlbuild.runtime.observability.helpers import (
+from tests.unit.src.dagnet.runtime.observability.helpers import (
     count_monitor_thread_starts,
     heartbeats_after_early_stop,
     heartbeats_past_threshold,

@@ -404,7 +404,7 @@ def test_given_execution_call_when_checking_raw_boundary_then_matches_evidence(
         ),
         CustomRuleTestCase(
             description="unauthorized observability sibling factory faults",
-            path="src/sqlbuild/runtime/observability/_helpers/rogue.py",
+            path="src/dagnet/runtime/observability/_helpers/rogue.py",
             source=(
                 "from sqlbuild.observability import create_lifecycle_event\n"
                 "create_lifecycle_event(event_type='run_started')\n"
@@ -433,9 +433,9 @@ def test_given_execution_call_when_checking_raw_boundary_then_matches_evidence(
         ),
         CustomRuleTestCase(
             description="lifecycle owner constructor passes",
-            path="src/sqlbuild/runtime/observability/_helpers/factory.py",
+            path="src/dagnet/runtime/observability/_helpers/factory.py",
             source=(
-                "from sqlbuild.runtime.observability.models import LifecycleEvent\n"
+                "from dagnet.runtime.observability.models import LifecycleEvent\n"
                 "event = LifecycleEvent(event_type='run_started')\n"
             ),
             expected_fault_count=0,
@@ -454,7 +454,7 @@ def test_given_execution_call_when_checking_raw_boundary_then_matches_evidence(
             path="src/sqlbuild/example/main/catalog.py",
             source=dedent(
                 """
-                from sqlbuild.runtime.observability.models import LifecycleEventDefinition
+                from dagnet.runtime.observability.models import LifecycleEventDefinition
 
                 LIFECYCLE_EVENT_CATALOG_V2 = {
                     "custom": LifecycleEventDefinition.create(allowed=frozenset())
@@ -467,7 +467,7 @@ def test_given_execution_call_when_checking_raw_boundary_then_matches_evidence(
             description="qualified catalog definition outside owner faults",
             path="src/sqlbuild/example/main/catalog.py",
             source=(
-                "import sqlbuild.runtime.observability.models as models\n"
+                "import dagnet.runtime.observability.models as models\n"
                 "definition = models.LifecycleEventDefinition.create()\n"
             ),
             expected_fault_count=1,
@@ -476,8 +476,8 @@ def test_given_execution_call_when_checking_raw_boundary_then_matches_evidence(
             description="fully qualified catalog definition outside owner faults",
             path="src/sqlbuild/example/main/catalog.py",
             source=(
-                "import sqlbuild.runtime.observability.models\n"
-                "definition = sqlbuild.runtime.observability.models."
+                "import dagnet.runtime.observability.models\n"
+                "definition = dagnet.runtime.observability.models."
                 "LifecycleEventDefinition.create()\n"
             ),
             expected_fault_count=1,

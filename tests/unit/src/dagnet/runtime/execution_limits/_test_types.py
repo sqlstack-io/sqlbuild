@@ -2,10 +2,10 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 
-from sqlbuild.runtime.execution_limits.classes.cancel_scope import CancelScope
-from sqlbuild.runtime.execution_limits.models import ItemTimeoutPolicy
-from sqlbuild.runtime.execution_limits.types import CancellationOutcome, ItemKind
-from tests.unit.src.sqlbuild.runtime.execution_limits.helpers import FakeCancellingAdapter
+from dagnet.runtime.execution_limits.classes.cancel_scope import CancelScope
+from dagnet.runtime.execution_limits.models import ItemTimeoutPolicy
+from dagnet.runtime.execution_limits.types import CancellationOutcome, ItemKind
+from tests.unit.src.dagnet.runtime.execution_limits.helpers import FakeCancellingAdapter
 
 
 @dataclass(frozen=True)

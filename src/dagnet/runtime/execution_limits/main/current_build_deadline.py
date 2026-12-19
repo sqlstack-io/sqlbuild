@@ -1,7 +1,7 @@
 """Current whole-build deadline lookup."""
 
-from sqlbuild.runtime.execution_limits._helpers.context import current_deadline_context
-from sqlbuild.runtime.execution_limits.models import ExecutionDeadline
+from dagnet.runtime.execution_limits._helpers.context import current_deadline_context
+from dagnet.runtime.execution_limits.models import ExecutionDeadline
 
 
 def current_build_deadline() -> ExecutionDeadline | None:

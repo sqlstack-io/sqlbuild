@@ -2,7 +2,7 @@
 
 import logging
 
-from sqlbuild.diagnostics.main.log_debug_event import log_debug_event
+from dagnet.diagnostics.main.log_debug_event import log_debug_event
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.cli.compute_logs")
 

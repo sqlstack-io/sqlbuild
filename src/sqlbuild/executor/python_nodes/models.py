@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from dagnet.runtime.execution_limits.classes.cancel_scope import CancelScope
 from sqlbuild._native import FailureRecord, PlanWarning, TargetSettings
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.node_logger import NodeLogger
@@ -44,7 +45,6 @@ from sqlbuild.provider.main.runtime import ProviderContainer, _empty_provider_co
 from sqlbuild.python_nodes.models import SqlResourceRef
 from sqlbuild.python_nodes.types import PythonCheckSeverity
 from sqlbuild.runtime.contracts.types import NodeStartCallback
-from sqlbuild.runtime.execution_limits.classes.cancel_scope import CancelScope
 
 
 @dataclass(frozen=True)

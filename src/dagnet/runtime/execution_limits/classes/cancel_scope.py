@@ -7,8 +7,8 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from time import monotonic
 
-from sqlbuild.runtime.execution_limits._helpers.context import current_bookkeeping_context
-from sqlbuild.runtime.execution_limits.constants import (
+from dagnet.runtime.execution_limits._helpers.context import current_bookkeeping_context
+from dagnet.runtime.execution_limits.constants import (
     CANCEL_CALLBACK_FAILED,
     CANCEL_CALLBACK_FAILED_NOTE,
     CANCEL_CALLBACK_RAN,

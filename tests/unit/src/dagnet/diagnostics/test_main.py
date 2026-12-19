@@ -9,19 +9,19 @@ from pathlib import Path
 
 import pytest
 
+from dagnet.diagnostics.main.configure import configure_diagnostics
+from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
+from dagnet.diagnostics.main.log_sql import log_sql
 from sqlbuild._native import TransientStatusReporter
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
-from sqlbuild.diagnostics.main.configure import configure_diagnostics
-from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
-from sqlbuild.diagnostics.main.log_sql import log_sql
-from tests.unit.src.sqlbuild.diagnostics._test_types import (
+from tests.unit.src.dagnet.diagnostics._test_types import (
     ConsoleProgressLineTestCase,
     DiagnosticsContextualSqlTestCase,
     DiagnosticsLogTestCase,
     SpinnerReuseTestCase,
     ThirdPartyConsoleTestCase,
 )
-from tests.unit.src.sqlbuild.diagnostics.helpers import (
+from tests.unit.src.dagnet.diagnostics.helpers import (
     HostRecordingLogHandler,
     log_vendor_records,
     spinner_threads,

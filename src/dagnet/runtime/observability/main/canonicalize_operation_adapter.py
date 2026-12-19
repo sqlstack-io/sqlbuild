@@ -1,7 +1,7 @@
 """Canonical operation adapter identity."""
 
-from sqlbuild._native import OPERATION_ADAPTERS
-from sqlbuild.runtime.observability.exceptions import ObservabilityValidationError
+from dagnet._native import OPERATION_ADAPTERS
+from dagnet.runtime.observability.exceptions import ObservabilityValidationError
 
 
 def canonicalize_operation_adapter(adapter_name: object) -> str:

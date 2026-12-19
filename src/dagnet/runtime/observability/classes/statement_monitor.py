@@ -7,8 +7,8 @@ import time
 from collections.abc import Callable
 from contextvars import Context, copy_context
 
-from sqlbuild.runtime.observability.classes.deferred_thread_starts import DeferredThreadStarts
-from sqlbuild.runtime.observability.constants import STATEMENT_HEARTBEAT_THRESHOLD_SECONDS
+from dagnet.runtime.observability.classes.deferred_thread_starts import DeferredThreadStarts
+from dagnet.runtime.observability.constants import STATEMENT_HEARTBEAT_THRESHOLD_SECONDS
 
 _STATEMENT_QUERY_ID_POLL_SECONDS: float = 0.1
 _DEFERRED_MONITOR_STARTS: DeferredThreadStarts = DeferredThreadStarts(

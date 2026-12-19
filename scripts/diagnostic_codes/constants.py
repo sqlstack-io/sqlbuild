@@ -16,7 +16,7 @@ DOCS_ROW_PATTERN: re.Pattern[str] = re.compile(r"^\|\s*`(?P<code>[A-Z]\d{3})`\s*
 FENCE: str = "```"
 NEWLINE: str = "\n"
 
-PYTHON_ROOT: str = "src/sqlbuild"
+PYTHON_ROOTS: tuple[str, ...] = ("src/sqlbuild", "src/dagnet")
 RUST_ROOT: str = "crates"
 DOCS_ROOT: str = "website/src/content/docs"
 DOCS_SUFFIXES: tuple[str, ...] = (".md", ".mdx")

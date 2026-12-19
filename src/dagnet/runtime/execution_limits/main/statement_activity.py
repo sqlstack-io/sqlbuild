@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlbuild.runtime.execution_limits._helpers.running import running_statements
+from dagnet.runtime.execution_limits._helpers.running import running_statements
 
 
 def statement_activity() -> tuple[bool, bool]:
