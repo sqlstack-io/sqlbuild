@@ -154,7 +154,7 @@ test.describe('a write claim', () => {
 	const schema = `claims_${randomUUID().replaceAll('-', '')}`;
 	test.beforeAll(async () => {
 		test.setTimeout(300_000);
-		server = new RealServer({ maxWorkers: 2, projectToml: '[pools]\nclaims = 2\n' });
+		server = new RealServer({ maxWorkers: 2, projectToml: '[pools]\nclaims = 2\n', env: { SQLBUILD_WRITER_CUTOFF: '1' } });
 		server.edit('sqlbuild_project.toml', 'adapter = "duckdb"', 'adapter = "postgres"');
 		server.edit('sqlbuild_project.toml', 'database = "warehouse.duckdb"', `host = "${pg.hostname}"\nport = ${pg.port || 5432}\nuser = "${decodeURIComponent(pg.username)}"\npassword = "${decodeURIComponent(pg.password)}"\ndbname = "${database}"`);
 		server.edit('sqlbuild_project.toml', 'schema = "shop"', `database = "${database}"\nschema = "${schema}"`);
@@ -208,7 +208,7 @@ test.describe('a write claim', () => {
 
 		// It builds the node once its gate opens, and gives the claim up when it ends.
 		writeFileSync(`${server.gate}.claim`, '');
-		await server.until('claim_second_job to end', async () => !['queued', 'running'].includes((await server.status(second)) ?? 'queued'));
+		await server.until('claim_second_job to end', async () => !['queued', 'launched', 'running', 'unresponsive'].includes((await server.status(second)) ?? 'queued'));
 		expect(await server.status(second), server.tail()).toBe('success');
 		expect((await server.nodes(second)).find((n) => n.node_key.endsWith('claim_hold'))?.status).toBe('success');
 		expect(claims()).toBe('');

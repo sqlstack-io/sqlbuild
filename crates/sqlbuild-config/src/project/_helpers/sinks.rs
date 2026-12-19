@@ -1,6 +1,5 @@
 //! Loader for `[event_sinks]` and its lifecycle event sinks.
 
-use crate::models::ConfigValue;
 use crate::project::_helpers::fields::{get, key_name, object};
 use crate::project::_helpers::keys::{Place, validate_allowed_keys};
 use crate::project::_helpers::sections::fixed_duration_seconds;
@@ -13,6 +12,7 @@ use crate::project::constants::{
 use crate::project::errors::ConfigFailure;
 use crate::project::models::{Built, ConfigFile};
 use crate::project::types::{Entries, Loaded};
+use dagnet_discovery::models::ConfigValue;
 
 fn event_kinds(mapping: &Entries, place: Place<'_>) -> Loaded<Built> {
     let Some(value) = get(mapping, "event_kinds") else {

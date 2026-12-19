@@ -1,6 +1,6 @@
 MACRO (
   description "One row per calendar day from a start date for a fixed number of days",
-  arguments (start_date VARCHAR CONST, day_count INT CONST),
+  arguments (start_date DATE CONST, day_count INT CONST),
 );
 
 WITH spine_offsets AS (
@@ -12,7 +12,7 @@ date_spine AS (
     DATEADD(
       'day',
       d.value::INT,
-      @start_date::DATE
+      @start_date
     )::DATE AS calendar_date
   FROM spine_offsets AS o, LATERAL FLATTEN(input => o.day_offsets) AS d
 )

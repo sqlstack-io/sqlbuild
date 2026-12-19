@@ -132,6 +132,13 @@ pub(super) struct PublicationTurnsTestCase {
     pub(super) expected_turns: [PublicationTurns; 2],
 }
 
+#[derive(Debug)]
+pub(super) struct LargePublicationTestCase {
+    pub(super) description: &'static str,
+    pub(super) backend: Backend,
+    pub(super) expected_statements: usize,
+}
+
 /// The writer turns one publication took.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct PublicationTurns {
@@ -145,4 +152,12 @@ pub(super) struct CollectedBodyTestCase {
     pub(super) description: &'static str,
     pub(super) backend: Backend,
     pub(super) expected_whole: bool,
+}
+
+#[derive(Debug)]
+pub(super) struct ChangeDetailTestCase {
+    pub(super) description: &'static str,
+    pub(super) backend: Backend,
+    /// The newest publication's changes as people list them.
+    pub(super) expected_changes: serde_json::Value,
 }

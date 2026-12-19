@@ -31,6 +31,8 @@ from tests.integration.src.sqlbuild.compiler.compiled_project._test_types import
     SnapshotCatalogTestCase,
     SnapshotConcurrencyTestCase,
     SnapshotDeclarationRejectionTestCase,
+    SnapshotDeclarationSourceTestCase,
+    SnapshotDescriptionTestCase,
     SnapshotDiscoveryRejectionTestCase,
     SnapshotDiscoveryTestCase,
     SnapshotEnvironmentTestCase,
@@ -459,6 +461,64 @@ def test_given_a_compiled_project_when_publishing_then_its_column_lineage_is_a_s
     sources: set[str] = {edge[0] for edge in edges}
     targets: set[str] = {edge[2] for edge in edges}
     assert sources | targets <= set(publication["nodes"])
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SnapshotDescriptionTestCase(
+            description="a model's descriptions stay out of its node, so describing it changes no node hash; they join the columns document",
+            files={
+                "sqlbuild_project.toml": 'name = "orders"\nadapter = "duckdb"\n',
+                "sql/models/orders.sql": (
+                    "MODEL (\n"
+                    '  description "One row per order.",\n'
+                    '  columns (\n    order_id (description "The order."),\n  ),\n'
+                    ");\n\n"
+                    "SELECT 1 AS order_id, 2 AS amount\n"
+                ),
+            },
+            expected_model_descriptions={"model:orders": None},
+            expected_column_descriptions={"order_id": "The order."},
+            expected_document_descriptions={"model:orders": "One row per order."},
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_described_models_when_publishing_then_descriptions_reach_the_snapshot(
+    test_case: SnapshotDescriptionTestCase,
+    tmp_path: Path,
+) -> None:
+    write_files(project_dir=tmp_path, files=test_case.files)
+    discovered: DiscoveredProjectInputs = discover_project_inputs(project_dir=tmp_path)
+    project: CompiledProjectView = build_compiled_project(
+        discovered_inputs=discovered,
+        adapter=DuckDbAdapter(),
+        resolved_connection={"database": "warehouse", "schema": "main"},
+    )
+    publication: dict[str, Any] = json.loads(
+        build_orchestration_snapshot(
+            project, json.dumps(METADATA), tmp_path, discovered_inputs=discovered
+        ).to_json()
+    )
+    nodes: dict[str, Any] = publication["nodes"]
+    described: dict[str, str | None] = {
+        key: nodes[key]["definition"].get("description")
+        for key in test_case.expected_model_descriptions
+    }
+    document: dict[str, Any] = publication["documents"]["columns"]
+    columns: dict[str, Any] = document["model:orders"]
+    assert (
+        described,
+        {name: columns[name].get("description") for name in test_case.expected_column_descriptions},
+        document.get("descriptions"),
+        "The order." in json.dumps(nodes["model:orders"]["definition"]),
+    ) == (
+        test_case.expected_model_descriptions,
+        test_case.expected_column_descriptions,
+        test_case.expected_document_descriptions,
+        False,
+    ), test_case.description
 
 
 @pytest.mark.parametrize(
@@ -1158,6 +1218,92 @@ def test_given_authored_jobs_when_compiling_then_native_snapshots_resolve_select
         "30 3 * * *"
     )
     assert second["nodes"] == first["nodes"]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SnapshotDeclarationSourceTestCase(
+            description="a schedule table, from its header to its last key",
+            job=(
+                'name = "nightly_orders_job"\n'
+                'description = "Refresh order reporting."\n'
+                'select = "+orders"\n'
+                "\n[schedule]\n"
+                'cron = "15 2 * * *"\n'
+                'timezone = "UTC"\n'
+                "\n[settings]\nconcurrency = 4\n"
+            ),
+            expected_schedule={
+                "line": 5,
+                "code": '[schedule]\ncron = "15 2 * * *"\ntimezone = "UTC"',
+            },
+        ),
+        SnapshotDeclarationSourceTestCase(
+            description="an inline schedule, its one line",
+            job=(
+                'name = "nightly_orders_job"\n'
+                'description = "Refresh order reporting."\n'
+                'select = "+orders"\n'
+                'schedule = { cron = "15 2 * * *", timezone = "UTC" }\n'
+            ),
+            expected_schedule={
+                "line": 4,
+                "code": 'schedule = { cron = "15 2 * * *", timezone = "UTC" }',
+            },
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_scheduled_job_and_a_sensor_when_compiling_then_each_declaration_publishes_its_own_source(
+    tmp_path: Path, test_case: SnapshotDeclarationSourceTestCase
+) -> None:
+    write_files(project_dir=tmp_path, files=TYPE_PROOF_FILES)
+    project: CompiledProjectView = build_compiled_project(
+        discovered_inputs=discover_project_inputs(project_dir=tmp_path),
+        adapter=DuckDbAdapter(),
+        resolved_connection={"database": "warehouse", "schema": "main"},
+    )
+    job_path: str = "orchestration/jobs/nightly_orders_job.toml"
+    write_files(
+        project_dir=tmp_path,
+        files={
+            job_path: test_case.job,
+            "orchestration/sensors/stock_sensor.py": (
+                "from sqlbuild.orchestration import sensor\n\n\n"
+                "def unrelated():\n"
+                "    return None\n\n\n"
+                "@sensor(description='Poll stock.')\n"
+                "def stock_sensor(ctx):\n"
+                "    return None\n"
+            ),
+        },
+    )
+    published: dict[str, Any] = json.loads(
+        compile_snapshot(
+            project=project,
+            metadata_json=json.dumps(METADATA),
+            project_dir=tmp_path,
+            discovered_inputs=discover_project_inputs(project_dir=tmp_path),
+        ).to_json()
+    )
+    assert published["documents"]["declarations"] == {
+        "jobs": {
+            "nightly_orders_job": {
+                "source_file": job_path,
+                "line": 1,
+                "code": test_case.job.rstrip(),
+            }
+        },
+        "triggers": {
+            "nightly_orders_job": {"source_file": job_path} | test_case.expected_schedule,
+            "stock_sensor": {
+                "source_file": "orchestration/sensors/stock_sensor.py",
+                "line": 8,
+                "code": "@sensor(description='Poll stock.')\ndef stock_sensor(ctx):\n    return None",
+            },
+        },
+    }
 
 
 @pytest.mark.parametrize(

@@ -6,7 +6,11 @@ from typing import Any
 
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
-from sqlbuild.executor.run._helpers.execution.promotion import carry_table_grants
+from sqlbuild.adapter.contract.models import RelationGrant
+from sqlbuild.executor.run._helpers.execution.promotion import (
+    carry_table_grants,
+    carry_table_owner,
+)
 from sqlbuild.executor.run._helpers.materializations.full_refresh import (
     promote_staged_relation as _promote_staged_relation,
 )
@@ -25,14 +29,17 @@ def promote_staged_relation(
 ) -> None:
     """Promote a staged relation, with a live target's grants and owner, into its `target`."""
 
-    if target_exists:
-        _ = carry_table_grants(
+    grants: tuple[RelationGrant, ...] = (
+        carry_table_grants(
             adapter=adapter,
             connection=connection,
             live=target,
             replacement=staged_qualified,
             statement_recorder=statement_recorder,
         )
+        if target_exists
+        else ()
+    )
     _ = _promote_staged_relation(
         adapter=adapter,
         connection=connection,
@@ -40,5 +47,13 @@ def promote_staged_relation(
         staged_qualified=staged_qualified,
         displaced_qualified=displaced_qualified,
         target_exists=target_exists,
+        statement_recorder=statement_recorder,
+    )
+    _ = carry_table_owner(
+        adapter=adapter,
+        connection=connection,
+        grants=grants,
+        target=target_qualified,
+        name=target[2],
         statement_recorder=statement_recorder,
     )

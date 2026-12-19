@@ -23,19 +23,23 @@ use crate::native_commands::models::LocationWorkTurn;
 use crate::native_commands::models::PlanReuse;
 use crate::native_commands::models::{PlanKey, PlanToKeep};
 use crate::native_commands::tests::helpers::{
+    concurrent_copy_reads, copies_read_by_slots, pinned_when_unchanged,
+};
+use crate::native_commands::tests::helpers::{
     contended_group, lent_slots, planned_across, runtimes_after_the_hold,
 };
-use crate::native_commands::tests::helpers::{copies_read_by_slots, pinned_when_unchanged};
 use crate::native_commands::tests::helpers::{
     finished_plan, finished_plan_bytes, kept_plans, plan_output, plan_to_keep, reuse_clock,
     reuse_key, through_scripted_runtime,
 };
 use crate::native_commands::tests::helpers::{idle_slot_polls, slot_outcome_after_waiting};
 use crate::native_commands::tests::test_types::{
+    ConcurrentCopyTestCase, CopiesReadTestCase, UnchangedCopyTestCase,
+};
+use crate::native_commands::tests::test_types::{
     ContendedGroupTestCase, HeldRuntimesTestCase, LendOrderTestCase, MemberStepsTestCase,
     SplitGroupPlanTestCase,
 };
-use crate::native_commands::tests::test_types::{CopiesReadTestCase, UnchangedCopyTestCase};
 use crate::native_commands::tests::test_types::{
     GroupReplyTestCase, IdleSlotPollsTestCase, SlotWaitTestCase,
 };
@@ -845,6 +849,37 @@ fn given_plan_slots_when_one_holds_a_newer_copy_while_another_plans_then_each_pl
             (read.as_slice(), left),
             (test_case.expected_read, 0),
             "{}: each plan's runtime reads the copy its slot reports, and each plan's file goes when it ends",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_two_cold_slots_when_planning_then_the_second_validates_the_first_compatible_copy() {
+    let test_cases = [
+        ConcurrentCopyTestCase {
+            description: "both slots need only catalog data",
+            consumption: [false, false],
+            expected_versions: [None, Some("current")],
+        },
+        ConcurrentCopyTestCase {
+            description: "the first copy already includes history",
+            consumption: [true, false],
+            expected_versions: [None, Some("current")],
+        },
+        ConcurrentCopyTestCase {
+            description: "the second slot needs missing history",
+            consumption: [false, true],
+            expected_versions: [None, None],
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            concurrent_copy_reads(test_case.consumption),
+            test_case
+                .expected_versions
+                .map(|version| version.map(str::to_owned)),
+            "{}",
             test_case.description
         );
     }

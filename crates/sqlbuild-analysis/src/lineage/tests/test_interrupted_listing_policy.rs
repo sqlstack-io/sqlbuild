@@ -5,7 +5,7 @@ use crate::lineage::tests::helpers::fingerprint_status;
 use crate::lineage::tests::test_types::{
     InterruptedListingPolicyTestCase, UnavailableWalkTestCase,
 };
-use sqlbuild_discovery::models::{ReadFailure, StageFailure};
+use dagnet_discovery::tree::models::{ReadFailure, StageFailure};
 
 /// A listing interrupted after its directory opened is uncacheable on 3.12 and skipped later.
 #[test]

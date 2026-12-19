@@ -96,6 +96,13 @@ pub(crate) struct RunFamilyTestCase {
     pub(crate) expected_carried_under_way: usize,
 }
 
+pub(crate) struct WorkerStopTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The cancelled run's `worker_stop` as JSON.
+    pub(crate) expected_stop: serde_json::Value,
+}
+
 pub(crate) struct RunLifecycleTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -206,6 +213,7 @@ pub(crate) struct GroupQueueTestCase {
     pub(crate) group_count: usize,
     pub(crate) node_count: usize,
     pub(crate) expected_max_claim_millis: u128,
+    pub(crate) expected_max_claim_statements: usize,
 }
 
 pub(crate) struct MixedAdmissionTestCase {

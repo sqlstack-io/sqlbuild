@@ -1,9 +1,10 @@
-//! One job's declaration needs the same view as the job list: every current node of the target; its variables' values need view.sql there too.
+//! One job's declaration needs the same view as the job list: every current node of the target; its variables' values, and its source that shows them, need view.sql there too.
 
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listed_nodes::authorize_listed_nodes;
 use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::declarations::_helpers::documents::decode_declarations;
 use crate::declarations::_helpers::job_detail::{
     cursor_type, declared_job, declared_settings, snapshot_relations,
 };
@@ -11,6 +12,8 @@ use crate::declarations::main::definitions::frozen_definitions::frozen_definitio
 use crate::declarations::main::jobs::published_job::published_job;
 use crate::declarations::models::{JobDetailRecord, ServerPoolCaps};
 use crate::runs::main::listings::reads_variable_values::reads_variable_values;
+use crate::snapshots::constants::DECLARATIONS_DOCUMENT;
+use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit};
@@ -46,7 +49,13 @@ pub async fn read_person_job(
     let (settings, variables, ignore_audit_failures) = declared_settings(&job, values);
     let (transaction, nodes) =
         read_snapshot_nodes(transaction, snapshot_id, &job.selection).await?;
+    let (transaction, documents) =
+        read_snapshot_documents(transaction, snapshot_id, Some(&[DECLARATIONS_DOCUMENT])).await?;
     commit(transaction).await?;
+    let declaration = match values {
+        true => decode_declarations(&documents)?.jobs.remove(job_key),
+        false => None,
+    };
     Ok(Some(JobDetailRecord {
         job_key: job_key.into(),
         kind,
@@ -66,6 +75,7 @@ pub async fn read_person_job(
         exclude: job.exclude,
         targets: job.targets,
         declared_at: job.declared_at,
+        declaration,
         owner: job.owner,
         overlap: job.overlap,
         work: job.work.run_work(),

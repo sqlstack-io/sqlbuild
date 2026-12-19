@@ -1,11 +1,11 @@
 //! Typed reads of configuration fields with the Python loader's defaults and type checks.
 
-use crate::models::ConfigValue;
 use crate::project::_helpers::keys::{Place, validate_allowed_keys};
 use crate::project::_helpers::values::{int_below, is_int};
 use crate::project::errors::ConfigFailure;
 use crate::project::models::{Built, ConfigFile};
 use crate::project::types::{Entries, Loaded};
+use dagnet_discovery::models::ConfigValue;
 
 /// The keys a `[vars.<name>]` declaration may hold.
 const DECLARATION_KEYS: [&str; 3] = ["default", "description", "allowed"];

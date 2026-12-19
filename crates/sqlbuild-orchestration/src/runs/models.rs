@@ -426,6 +426,7 @@ pub struct RunRecord {
     /// The latest heartbeat the server has from the run's worker, while a worker holds the run; null before one claims it and once the run ends.
     #[serde(default)]
     pub last_heartbeat_at: Option<DateTime<Utc>>,
+    pub worker_stop: Option<crate::worker::models::WorkerStop>,
     pub node_counts_json: BTreeMap<String, i64>,
     /// Error-severity audit failures the run let through; a group sums its members'.
     #[serde(default)]
@@ -1093,18 +1094,6 @@ pub enum RunReasonCode {
     Other,
 }
 
-/// What a worker's heartbeat learns: whether to stop, and which nodes other runs still hold.
-#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct HeartbeatResponse {
-    pub cancel_requested: bool,
-    /// The run writes each of these once a later heartbeat no longer lists it.
-    #[serde(default)]
-    pub waiting_nodes: BTreeSet<String>,
-    /// Ended runs whose statements may still write nodes another run handed this one, which it hasn't started; it stops each before writing them.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub takeovers: Vec<Takeover>,
-}
-
 /// This is a server-owned instruction, not an arbitrary status supplied by a worker.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -1228,6 +1217,12 @@ pub enum RunChange {
         last_heartbeat_at: Option<DateTime<Utc>>,
         exit_code: Option<i64>,
     },
+    /// The server signalled the run's worker to stop, giving it `grace_seconds` after `terminate` before it kills it.
+    WorkerSignalled {
+        signal: crate::worker::models::WorkerSignal,
+        at: DateTime<Utc>,
+        grace_seconds: u32,
+    },
     Finished {
         outcome: RunOutcome,
         reason: String,
@@ -1341,6 +1336,7 @@ impl RunChange {
             Self::CancelRequested { .. } => CANCEL_REQUESTED_EVENT,
             Self::ForceCancelRequested { .. } => FORCE_CANCEL_REQUESTED_EVENT,
             Self::WorkerLost { .. } => "run_worker_lost",
+            Self::WorkerSignalled { .. } => crate::runs::constants::WORKER_SIGNALLED_EVENT,
             Self::Finished { .. } => RUN_TERMINATED_EVENT,
             Self::ClaimsReleased { .. } => "run_claims_released",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",

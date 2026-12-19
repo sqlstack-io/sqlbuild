@@ -12,6 +12,7 @@ from tests.unit.scripts.release_pr_current._helpers._test_types import (
     FreezeSequenceTestCase,
     GroupQueueTimeTestCase,
     HeldGroupTestCase,
+    HiddenWheelChangeTestCase,
     PendingAttemptTestCase,
     QueuedBeforeReleaseTestCase,
     QueueWaitTestCase,
@@ -28,6 +29,7 @@ from tests.unit.scripts.release_pr_current._helpers._test_types import (
 from tests.unit.scripts.release_pr_current._helpers.helpers import (
     FreezeHarness,
     ReleaseReplay,
+    commit_change,
     commit_on,
     freeze_harness,
     freeze_state,
@@ -178,6 +180,44 @@ def test_given_a_releasable_group_when_the_release_is_a_draft_then_main_keeps_me
     assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
     # Letting the group through because GitHub could not tell is not the draft rule.
     assert "Could not tell" not in result.stdout + result.stderr
+    assert tuple(logged(harness, _LABELLED)) == test_case.expected_labelled
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        HiddenWheelChangeTestCase(
+            description="a test commit that changes the package is held",
+            message="test: cover loads in the package (#1770)",
+            path="src/loads_fixture.py",
+            expected_exit_code=1,
+            expected_labelled=("1770",),
+        ),
+        HiddenWheelChangeTestCase(
+            description="a test commit that changes only unit tests keeps merging",
+            message="test: cover loads (#1770)",
+            path="tests/unit/test_loads.py",
+            expected_exit_code=0,
+            expected_labelled=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_change_left_out_of_the_changelog_when_holding_then_it_waits_only_if_a_wheel_reads_it(
+    tmp_path: Path, test_case: HiddenWheelChangeTestCase
+) -> None:
+    harness: FreezeHarness = freeze_harness(tmp_path)
+    base: str = history_sha(harness, "HEAD")
+    head: str = commit_change(harness, test_case.message, test_case.path)
+    result: subprocess.CompletedProcess[str] = run_freeze(
+        harness,
+        state=freeze_state(
+            verify="pending", release_please_runs=((_RELEASE_PLEASE_RUN, "in_progress"),)
+        ),
+        run_id=_REQUEUEING_RUN,
+        arguments=("hold", base, head),
+    )
+    assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
     assert tuple(logged(harness, _LABELLED)) == test_case.expected_labelled
 
 

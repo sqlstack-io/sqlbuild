@@ -1,5 +1,6 @@
 //! Declaration file collections discovered natively and built as Python discovery records.
 
+use dagnet_discovery::tree::models::ProjectTree;
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
@@ -12,7 +13,6 @@ use sqlbuild_discovery::declaration_files::models::{
 };
 use sqlbuild_discovery::declaration_files::types::Collection;
 use sqlbuild_discovery::models::{FileOutcome, LineColumnSpan};
-use sqlbuild_discovery::tree::models::ProjectTree;
 use sqlbuild_host::entries::models::FacadeHost;
 use sqlbuild_sqltext::compiler::models::AuthoredValue;
 use std::sync::Arc;

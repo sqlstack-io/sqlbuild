@@ -1689,7 +1689,13 @@ def wait_for_run(
     while current["status"] in pending:
         assert process.poll() is None, log.read_text()
         assert time.monotonic() < deadline, log.read_text()
-        with urlopen(request, timeout=2) as response:
+        try:
+            response: Any = urlopen(request, timeout=2)
+        except TimeoutError as error:
+            raise AssertionError(
+                f"listing runs took over 2 s; the server logged:\n{log.read_text()}"
+            ) from error
+        with response:
             runs: list[dict[str, Any]] = json.load(response)["runs"]
             by_job: dict[str | None, dict[str, Any]] = {run["job_key"]: run for run in runs}
             by_job[None] = next(iter(runs), current)
@@ -3595,6 +3601,21 @@ def marked_output(control_store: Path, run_id: str, node_key: str) -> list[str]:
 
 
 # Orders, and whether totals was built, in a warehouse `blocked_group_files` built.
+ORDER_THROUGH_VIEW_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": (
+        'name = "orders"\nadapter = "duckdb"\n'
+        '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+        '[targets.development]\nschema = "main"\nconcurrency = 2\n'
+    ),
+    **{
+        f"sql/models/{name}.sql": (
+            Path(__file__).resolve().parents[7]
+            / f"benchmarks/duckshop/edge_cases/order_through_unselected/sql/models/{name}.sql"
+        ).read_text()
+        for name in ("order_view", "order_totals")
+    },
+}
+
 BLOCKED_GROUP_WAREHOUSE: str = (
     "SELECT (SELECT amount FROM orders), "
     "(SELECT count(*) FROM duckdb_tables() WHERE table_name='totals')"
