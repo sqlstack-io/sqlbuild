@@ -190,7 +190,7 @@ fn given_load_settings_when_checking_them_then_sqlload_reads_them_with_the_liste
             expected_result: Err((
                 "unknown variant `postgress`, expected one of `postgres`, `postgres_cdc`, \
                  `files`, `snowflake`, `odbc`, `bigquery`, `databricks`, `duckdb`, `motherduck`, \
-                 `python`, `google_sheets`\nin `load.kind`",
+                 `session`, `python`, `google_sheets`\nin `load.kind`",
                 &["kind"],
             )),
         },
