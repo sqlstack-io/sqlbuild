@@ -126,6 +126,60 @@ jobs:
         if: steps.lookup.outputs.cache-hit != 'true'
         run: uv sync --locked --no-dev --python 3.12
 
+  # Each uv cache Verify restores, pruned to the packages uv built from source. The key comes from
+  # setup-uv with the same dependency files as the Verify jobs that restore it.
+  uv:
+    name: uv packages (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux, keyed with Cargo.lock
+            runner: ubuntu-24.04
+            files: |
+              uv.lock
+              Cargo.lock
+            sync: --all-groups --all-extras
+          - name: Linux
+            runner: ubuntu-24.04
+            files: uv.lock
+            sync: --all-groups --all-extras
+          - name: Windows
+            runner: windows-2025
+            files: |
+              uv.lock
+              Cargo.lock
+            sync: --no-dev
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: uv
+        uses: ./.github/actions/setup-uv
+        with:
+          version: "0.12.3"
+          enable-cache: true
+          cache-dependency-glob: ${{ matrix.files }}
+      - name: Fill and prune the cache
+        if: steps.uv.outputs.cache-hit != 'true'
+        env:
+          SYNC: ${{ matrix.sync }}
+        run: |
+          uv python install 3.12
+          # The project's own packages are left out: their builds are keyed on the Rust sources.
+          uv sync --locked --python 3.12 ${SYNC} --no-install-package sqlbuild --no-install-package sqlbuild-cli
+          uv cache prune --ci
+      - if: steps.uv.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/setup-uv-cache
+          key: ${{ steps.uv.outputs.cache-key }}
+
+  # Only Windows: macOS builds the recovery tests cold well inside Verify's timeout, and its cache
+  # would not fit the repository's cache budget.
   recovery:
     name: Scheduler recovery (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
@@ -134,8 +188,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: macOS
-            runner: macos-15
           - name: Windows
             runner: windows-2025
     defaults:

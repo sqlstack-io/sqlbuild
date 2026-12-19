@@ -962,7 +962,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: stable
-      - uses: Swatinem/rust-cache@v2
+      # Rust Build Cache saves this cache for Windows only; macOS builds cold inside the timeout.
+      - if: runner.os == 'Windows'
+        uses: Swatinem/rust-cache@v2
         with:
           shared-key: verify-recovery-v2-${{ matrix.name }}
           save-if: false
