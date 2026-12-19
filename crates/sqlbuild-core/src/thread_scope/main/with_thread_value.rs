@@ -3,14 +3,17 @@
 use std::cell::RefCell;
 use std::thread::LocalKey;
 
-/// Run `run` with `slot` holding `value`, then put back what it held before.
+use crate::thread_scope::models::SlotRestore;
+
+/// Run `run` with `slot` holding `value`, then put back what it held before, also when `run` panics. The value `run` leaves is dropped after the slot is released, so its drop may use the slot.
 pub fn with_thread_value<S: 'static, T>(
     slot: &'static LocalKey<RefCell<S>>,
     value: S,
     run: impl FnOnce() -> T,
 ) -> T {
-    let previous: S = slot.with(|current| current.replace(value));
-    let result: T = run();
-    slot.with(|current| *current.borrow_mut() = previous);
-    result
+    let _restore: SlotRestore<S> = SlotRestore {
+        slot,
+        previous: Some(slot.with(|current| current.replace(value))),
+    };
+    run()
 }
