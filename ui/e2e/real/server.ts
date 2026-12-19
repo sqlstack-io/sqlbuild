@@ -306,6 +306,14 @@ export class RealServer {
 		return this.psql(sql, this.control);
 	}
 
+	/** Put warehouse tables in a separate schema of this test's disposable database. */
+	usePostgresWarehouse(): void {
+		const pg = new URL(this.postgres);
+		this.edit('sqlbuild_project.toml', 'adapter = "duckdb"', 'adapter = "postgres"');
+		this.edit('sqlbuild_project.toml', 'database = "warehouse.duckdb"', `host = "${pg.hostname}"\nport = ${pg.port || 5432}\nuser = "${this.role}"\npassword = "${this.password}"\ndbname = "${this.database}"`);
+		this.edit('sqlbuild_project.toml', 'schema = "shop"', `database = "${this.database}"\nschema = "shop"`);
+	}
+
 	/** Observe durable state independently of the server's network connection. */
 	directQuery(sql: string): string {
 		const direct = new URL(this.postgres);

@@ -66,6 +66,52 @@ function retryLoad(server: RealServer, group: string, id: string) {
 	});
 }
 
+test('killing a worker during warehouse COMMIT leaves a complete snapshot and a retry writes once', async () => {
+	test.setTimeout(240_000);
+	const server = new RealServer({ env: { SQLBUILD_WRITER_CUTOFF: '1' } });
+	try {
+		server.usePostgresWarehouse();
+		server.write('orchestration/jobs/replace_job.toml', 'name = "replace_job"\ndescription = "Replace orders"\nselect = "raw_orders"\n');
+		await server.up();
+		const orders = () => server.directQuery('SELECT order_id, customer_id, amount_minor FROM shop.raw_orders ORDER BY order_id');
+		const expected = Array.from({ length: 20 }, (_, i) => `${i + 1}|${(i + 1) % 7}|${1001 + i}`).join('\n');
+		await finished(server, server.startGroupRun('replace_job'), 'success');
+		expect(orders()).toBe(expected);
+		const lease = server.lease();
+		expect(lease).not.toBeNull();
+		server.query(`DELETE FROM shop.raw_orders WHERE order_id > 3;
+			CREATE FUNCTION shop.pause_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+			BEGIN PERFORM pg_sleep(5); RETURN NULL; END $$;
+			CREATE CONSTRAINT TRIGGER pause_commit AFTER INSERT ON shop.raw_orders
+			DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.order_id = 1) EXECUTE FUNCTION shop.pause_commit()`);
+		const old = orders();
+		const id = server.startGroupRun('replace_job');
+		const committing = `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()
+			AND wait_event = 'PgSleep' AND query ILIKE 'COMMIT%'`;
+		await server.until('the replacement inside COMMIT', async () => server.directQuery(committing) === '1');
+		expect(orders()).toBe(old);
+		server.stopWorker(id);
+		expect(server.directQuery(committing)).toBe('1');
+		await finished(server, id, 'failed');
+		expect(await server.nodes(id)).toMatchObject([{ node_key: 'source:raw_orders', status: 'failed', error_code: 'R013' }]);
+		// DDL waits for the transaction to settle. PostgreSQL can still commit after losing the client.
+		server.query('DROP TRIGGER pause_commit ON shop.raw_orders');
+		expect([old, expected]).toContain(orders());
+		// The final rows alone cannot distinguish one replacement from a skipped or repeated write.
+		server.query(`CREATE TABLE shop.writes (order_id int);
+			CREATE FUNCTION shop.count_write() RETURNS trigger LANGUAGE plpgsql AS $$
+			BEGIN INSERT INTO shop.writes VALUES (NEW.order_id); RETURN NULL; END $$;
+			CREATE TRIGGER count_write AFTER INSERT ON shop.raw_orders FOR EACH ROW EXECUTE FUNCTION shop.count_write()`);
+		await finished(server, server.startGroupRun('replace_job'), 'success');
+		expect(server.directQuery('SELECT count(*), count(DISTINCT order_id) FROM shop.writes')).toBe('20|20');
+		expect(orders()).toBe(expected);
+		expect(await server.status(id)).toBe('failed');
+		expect(server.lease()).toEqual(lease);
+	} finally {
+		await server.down();
+	}
+});
+
 test('killing a standalone worker inside a Python asset preserves prior output and the next run writes once', async () => {
 	test.setTimeout(240_000);
 	const server = new RealServer({ env: { SQLBUILD_WRITER_CUTOFF: '1' } });
