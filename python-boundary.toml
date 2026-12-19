@@ -1,7 +1,8 @@
-# Python that stays once Rust hosts SQLBuild. Every other Python file under src/sqlbuild is
-# migration work that moves to Rust. `remaining_lines` must equal the current count of that work:
-# a PR that moves code lowers it, and adding movable Python fails the check.
-# Each `[[stays]]` entry names the one rule that keeps it Python and a note with the evidence:
+# Python that stays once Rust hosts SQLBuild. Every other Python file under src/sqlbuild and
+# src/dagnet is migration work that moves to Rust. `remaining_lines` must equal the current count
+# of that work: a PR that moves code lowers it, and adding movable Python fails the check.
+# Each `[[stays]]` entry names the one rule that keeps it Python and a note with the evidence;
+# `package = "dagnet"` places its path under src/dagnet instead of src/sqlbuild:
 # 1 = executor or adapter runtime and the shapes it consumes; 2 = thin shim that invokes user
 # Python; 3 = public facade (facade only); 4 = glue around a Python-only third-party library.
 # Native failures must surface as errors; `handled_native_errors` lists the reviewed exceptions.
@@ -46,6 +47,12 @@ note = "Public PlatformEventKind, RunEventKind, NodeEventKind and CheckEventKind
 path = "orchestration_declarations/main/compile_snapshot.py"
 rule = 3
 note = "Public declaration compiler: one-line delegation to build_orchestration_snapshot; no Python discovery, validation or snapshot logic."
+
+[[stays]]
+package = "dagnet"
+path = "__init__.py"
+rule = 3
+note = "The dagnet package docstring only."
 
 [[stays]]
 path = "executor"
