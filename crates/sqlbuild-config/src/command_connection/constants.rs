@@ -19,7 +19,7 @@ pub const LOCAL_CONFIG_FILENAME: &str = "sqlbuild_local.toml";
 pub const DBT_PROFILE_ROUTING_KEYS: [&str; 5] =
     ["source", "profile", "target", "project_dir", "profiles_dir"];
 /// Keys that suggest a Snowflake connection was given to the DuckDB adapter.
-pub(crate) const SNOWFLAKE_LIKE_KEYS: [&str; 5] =
+pub const SNOWFLAKE_LIKE_KEYS: [&str; 5] =
     ["account", "authenticator", "role", "token", "warehouse"];
 pub(crate) const WAREHOUSE_ERROR_CODE: &str = "C261";
 pub(crate) const UNSUPPORTED_WAREHOUSE_CODE: &str = "C260";
@@ -27,7 +27,7 @@ pub(crate) const SETTING_SNIPPET_INDENT: &str = "            ";
 /// Two quotes around at least one character.
 pub(crate) const MIN_QUOTED_IDENTIFIER_LENGTH: usize = 3;
 /// The warehouse group each CLI command uses; a location's metadata syncs use the cheap `sync` group.
-pub const COMMAND_WAREHOUSE_GROUPS: [(&str, Option<&str>); 32] = [
+pub const COMMAND_WAREHOUSE_GROUPS: [(&str, Option<&str>); 33] = [
     ("audit", Some("build")),
     ("build", Some("build")),
     ("check", Some("build")),
@@ -41,6 +41,7 @@ pub const COMMAND_WAREHOUSE_GROUPS: [(&str, Option<&str>); 32] = [
     ("cost", Some("query")),
     ("debug", Some("query")),
     ("diff", Some("query")),
+    ("preview", Some("query")),
     ("freshness", Some("query")),
     ("query", Some("query")),
     ("recall", Some("query")),

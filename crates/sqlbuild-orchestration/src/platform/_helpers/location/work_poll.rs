@@ -83,7 +83,7 @@ pub(crate) async fn candidates(
          AND (w.claimed_until IS NULL OR w.claimed_until<=$3 OR w.session_id=$4) \
          AND (w.claim_id IS NULL OR w.session_id=$4 OR w.request_json->'work'->>'kind' NOT IN ('plan','republish')) \
          AND (($5 IN ('all','work') AND w.request_json->'work'->>'kind' IN ('check_connection','sync_warehouse')) \
-         OR ($5 IN ('all','plans') AND w.request_json->'work'->>'kind'='plan') \
+         OR ($5 IN ('all','plans') AND w.request_json->'work'->>'kind' IN ('plan','preview')) \
          OR ($5<>'plans' AND w.request_json->'work'->>'kind'='republish') OR ($5 IN ('all','work') AND EXISTS ( \
          SELECT 1 FROM sqb_sensor_evaluation_events e JOIN sqb_triggers t ON t.trigger_id=e.trigger_id \
          JOIN sqb_trigger_state s ON s.trigger_id=t.trigger_id JOIN sqb_scheduler_lease l ON l.name='scheduler' \
@@ -92,7 +92,7 @@ pub(crate) async fn candidates(
          AND l.epoch=CAST(e.fact_json->'request'->>'epoch' AS BIGINT) \
          AND NOT EXISTS (SELECT 1 FROM sqb_sensor_evaluation_events f \
          WHERE f.evaluation_id=e.evaluation_id AND f.phase<>'requested')))) \
-         ORDER BY CASE WHEN w.request_json->'work'->>'kind'='plan' THEN 1 ELSE 0 END, w.requested_at, w.request_id LIMIT 1"),
+         ORDER BY CASE WHEN w.request_json->'work'->>'kind' IN ('plan','preview') THEN 1 ELSE 0 END, w.requested_at, w.request_id LIMIT 1"),
         parameters).await
 }
 

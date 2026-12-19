@@ -326,6 +326,7 @@ class PostgresSeedFileMockE2ETestCase:
 class PostgresLoaderConnectionE2ETestCase:
     description: str
     loader_connection: str
+    loader_keys: str = ""
     loader_setup: str = ""
     admin_setup: str = ""
     expected_owner_roles: dict[tuple[int, str], int] = field(default_factory=dict)

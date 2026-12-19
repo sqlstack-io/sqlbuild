@@ -5,10 +5,11 @@ use sqlbuild_core::plan_display::models::{PlanPage, PlanPageSection};
 use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
+use crate::plan_reads::models::{PlanRowSection, PlanRows, PlanRowsQuery};
 use crate::platform::_helpers::plans::plan_members::member_plan;
 use crate::platform::constants::PLAN_ROWS_LIMIT;
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
-use crate::platform::models::{LocationWorkOutcome, PlanRowSection, PlanRows, PlanRowsQuery};
+use crate::platform::models::LocationWorkOutcome;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 

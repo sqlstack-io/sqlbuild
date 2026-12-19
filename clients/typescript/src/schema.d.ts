@@ -953,6 +953,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["requestPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/previews/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/providers": {
         parameters: {
             query?: never;
@@ -2383,7 +2415,7 @@ export interface components {
          * @description Closed permission vocabulary; unknown actions fail deserialization.
          * @enum {string}
          */
-        Action: "view" | "view.sql" | "view.evidence" | "job.run" | "run.cancel" | "run.rerun" | "run.rewrite_history" | "run.prioritise" | "run.warehouse" | "run.vars" | "run.load" | "run.clone" | "run.janitor" | "trigger.toggle" | "sensor.reset_cursor" | "run.adhoc" | "connection.test" | "location.republish" | "user.manage" | "role.assign" | "audit.view";
+        Action: "view" | "view.sql" | "view.evidence" | "job.run" | "run.cancel" | "run.rerun" | "run.rewrite_history" | "run.prioritise" | "run.warehouse" | "run.vars" | "run.load" | "run.clone" | "run.janitor" | "trigger.toggle" | "sensor.reset_cursor" | "run.adhoc" | "connection.test" | "location.republish" | "data.preview" | "user.manage" | "role.assign" | "audit.view";
         /** @description What launching the command would run and whether this person may launch it. */
         AdhocCheck: {
             /** @description Why the command cannot run regardless of permissions, such as a refused flag or an unknown selector. */
@@ -3820,6 +3852,13 @@ export interface components {
             selection: string[];
             settings: Record<string, never>;
         } | {
+            defer_to?: string | null;
+            /** @enum {string} */
+            kind: "preview";
+            /** Format: int32 */
+            limit: number;
+            model: string;
+        } | {
             /** @enum {string} */
             kind: "republish";
             /** @description The name of whoever asked, which the location prints with the request's reason. */
@@ -3852,6 +3891,10 @@ export interface components {
             document: Record<string, never>;
             /** @enum {string} */
             kind: "plan";
+        } | {
+            document: Record<string, never>;
+            /** @enum {string} */
+            kind: "preview";
         } | {
             /** @enum {string} */
             kind: "sync_started";
@@ -4536,6 +4579,19 @@ export interface components {
         PersonPreferences: {
             /** @description Whether job graphs draw their jobs by folder; off by default. */
             job_graph_folders: boolean;
+        };
+        /** @description A person asks a location to preview one model's rows. */
+        PersonPreviewRequest: {
+            /** @description Read unbuilt upstreams from this target instead of the target's `defer_preview_to`. */
+            defer_to?: string | null;
+            /**
+             * Format: int32
+             * @description Rows to read, from 1 to 1,000, placed in the query.
+             */
+            limit: number;
+            model: string;
+            /** Format: uuid */
+            request_id: string;
         };
         /** @description A role assigned to one person, everywhere or on one location and target. */
         PersonRole: {
@@ -10386,6 +10442,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": null | components["schemas"]["PlanSummaryRead"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    requestPreview: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-sqb-csrf": string;
+            };
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonPreviewRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MutationResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description The location isn't checking in */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    readPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["LocationWorkRecord"];
                 };
             };
             /** @description Session rejected */

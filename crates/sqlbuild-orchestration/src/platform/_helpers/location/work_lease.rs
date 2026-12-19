@@ -18,7 +18,7 @@ pub(crate) fn claim_lease(
     now: DateTime<Utc>,
 ) -> Result<(Uuid, DateTime<Utc>), ControlError> {
     let lease = match &stored.record.request_json.work {
-        LocationWork::Plan { .. } => PLAN_LEASE_SECONDS,
+        LocationWork::Plan { .. } | LocationWork::Preview { .. } => PLAN_LEASE_SECONDS,
         LocationWork::Republish { .. } => REPUBLISH_LEASE_SECONDS,
         LocationWork::EvaluateSensor { evaluation } => {
             (2 * i64::from(evaluation.definition.timeout_seconds.get())).max(WORK_LEASE_SECONDS)

@@ -3,7 +3,9 @@
 pub(crate) mod connection_tests;
 pub(crate) mod health_events;
 pub(crate) mod liveness;
+pub(crate) mod location_actions;
 pub(crate) mod location_heartbeat;
+pub(crate) mod preview_access;
 pub(crate) mod reported_generation;
 pub(crate) mod republish_joins;
 pub(crate) mod republish_status;

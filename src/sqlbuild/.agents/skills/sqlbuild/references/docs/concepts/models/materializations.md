@@ -140,6 +140,7 @@ granted keep working without a post-hook.
 | SQL Server | Object and column permissions, including `DENY` and `WITH GRANT OPTION`, and an explicit owner |
 | Databricks | Unity Catalog privileges granted on the table itself, and an owner other than the build's principal |
 | ClickHouse | Grants stay on the table name |
+| BigQuery | Roles bound in the table's own IAM policy |
 
 Details:
 
@@ -150,6 +151,9 @@ Details:
   table is already rebuilt and may lack some of its grants.
 - On Snowflake, a grant to a share can't be given back to a rebuilt table, so the build fails with
   `R007` before it replaces the table.
+- On BigQuery, `GRANT` can't give back a conditional binding, or a binding to a member it can't
+  name (such as a `principalSet://` identity). A staged rebuild or a migration that would drop one
+  fails before it replaces the table.
 
 ## When a build fails
 

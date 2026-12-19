@@ -1,4 +1,4 @@
-//! Serialized leases fence results from replaced location instances and uncertain poll retries; plans go last, a poll takes only the work its scope names and never a plan it names as held, and a plan or republish never moves to another instance.
+//! Serialized leases fence results from replaced location instances and uncertain poll retries; plans and previews go last, a poll takes only the work its scope names and never a plan it names as held, and a plan or republish never moves to another instance.
 
 use uuid::Uuid;
 
