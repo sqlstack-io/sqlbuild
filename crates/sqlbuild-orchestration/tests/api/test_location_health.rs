@@ -1,4 +1,3 @@
-use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::authorization::models::DefaultRole;
 use crate::platform::main::health::read_person_location_health::read_person_location_health;
 use crate::platform::main::health::report_remote_location_health::report_remote_location_health;
@@ -10,6 +9,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::read_recall_events;
 use chrono::{TimeDelta, Utc};
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_store::store::main::begin::begin;

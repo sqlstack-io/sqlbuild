@@ -4,10 +4,6 @@ use crate::authorization::models::Action;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::main::{
-    people::bootstrap_user::bootstrap_user, roles::assign_builtin_role::assign_builtin_role,
-    roles::change_administrator::change_administrator,
-};
 use crate::authorization::models::DefaultRole;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
@@ -28,6 +24,9 @@ use crate::runs::types::RunsListing;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
+use dagnet_auth::access::main::administrators::change_administrator::change_administrator;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::models::{AdministratorChange, RoleAssignmentRequest};
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;

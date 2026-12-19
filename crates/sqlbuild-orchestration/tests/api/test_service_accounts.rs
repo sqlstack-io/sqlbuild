@@ -24,19 +24,17 @@ use crate::api::tests::test_types::{
     LoginModeTestCase, PersonImportTestCase, ProxyBindingTestCase, ProxyKeyTestCase,
     ServiceAccountLifecycleTestCase, ServiceAccountPermissionTestCase, ServiceAccountRoleTestCase,
 };
-use crate::authorization::main::roles::grant_admin::grant_admin;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
-use dagnet_auth::access::main::administrators::assign_role_in::assign_role_in;
+use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
+use dagnet_auth::access::main::administrators::grant_admin::grant_admin;
 use dagnet_auth::access::main::service_accounts::create_service_account::create_service_account;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::models::{NewServiceAccount, ServiceAccountAuthority};
 use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
-use dagnet_store::store::main::begin::begin;
-use dagnet_store::store::models::TransactionMode;
 
 #[test]
 fn given_a_service_account_when_its_key_is_used_rotated_and_disabled_then_only_working_keys_authenticate()
@@ -341,7 +339,10 @@ fn given_people_with_built_in_roles_when_they_manage_service_accounts_then_only_
             };
             let store = &fixture.store;
             migrate_store(store).await.expect("migrate");
-            password_administrator(store, "ada").await;
+            let ada = password_person(store, "ada").await;
+            grant_admin(store, &owner(), ada)
+                .await
+                .expect("administrator");
             let person = password_person(store, "sam").await;
             let role = RoleAssignmentRequest {
                 principal_id: person,
@@ -350,13 +351,9 @@ fn given_people_with_built_in_roles_when_they_manage_service_accounts_then_only_
                 target: None,
                 revoke: false,
             };
-            assign_role_in(
-                begin(store, TransactionMode::Write).await.expect("write"),
-                &owner(),
-                &role,
-            )
-            .await
-            .expect("role");
+            assign_builtin_role::<Action>(store, (&owner(), ada), &role)
+                .await
+                .expect("role");
             let api = start_api_with_authentication(
                 store,
                 ApiAuthentication {

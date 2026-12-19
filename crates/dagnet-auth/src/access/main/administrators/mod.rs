@@ -1,4 +1,6 @@
-pub mod apply_change;
-pub mod assign_role_in;
-pub mod grant_installation_admin;
+pub mod assign_builtin_role;
+pub mod change_administrator;
+pub mod grant_admin;
+pub mod list_role_holdings;
+pub mod person_assigns_roles;
 pub mod principal_names;

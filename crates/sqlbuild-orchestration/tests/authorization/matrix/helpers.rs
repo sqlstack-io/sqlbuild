@@ -5,12 +5,12 @@ use std::fmt::Write as _;
 
 use uuid::Uuid;
 
-use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
 use crate::authorization::models::{Action, DefaultRole};
 use crate::authorization::tests::location_helpers::create_location;
 use crate::authorization::tests::role_helpers::{credentials, denial, role_fixture};
 use crate::authorization::tests::test_types::MatrixSubject;
 use crate::authorization::types::PermissionScope;
+use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};

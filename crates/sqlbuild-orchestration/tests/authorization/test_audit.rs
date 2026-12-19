@@ -15,10 +15,7 @@ use std::sync::{
 };
 use uuid::Uuid;
 
-use crate::authorization::main::{
-    decisions::read_security_audit::read_security_audit, people::bootstrap_user::bootstrap_user,
-    roles::assign_builtin_role::assign_builtin_role,
-};
+use crate::authorization::main::decisions::read_security_audit::read_security_audit;
 use crate::authorization::tests::test_types::{AuditTestCase, AuditWebhookReceiver};
 use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::control_store::tests::fault_types::TransactionFault;
@@ -31,6 +28,8 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::webhooks::_helpers::delivery::deliver_webhook;
 use crate::webhooks::main::connect_webhook::connect_webhook;
 use crate::webhooks::models::WebhookSource;
+use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;

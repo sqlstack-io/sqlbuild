@@ -3,11 +3,11 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use dagnet_auth::access::main::administrators::grant_installation_admin::grant_installation_admin;
-use dagnet_auth::credentials::main::audit::append_audit::append_audit;
-use dagnet_auth::credentials::main::sessions::revoke_session::revoke_session;
-use dagnet_auth::credentials::models::AuditContext;
-use dagnet_auth::credentials::models::CredentialChange;
+use crate::access::_helpers::administrators::grant_installation_admin;
+use crate::credentials::main::audit::append_audit::append_audit;
+use crate::credentials::main::sessions::revoke_session::revoke_session;
+use crate::credentials::models::AuditContext;
+use crate::credentials::models::CredentialChange;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -21,7 +21,7 @@ pub async fn grant_admin(
 ) -> Result<(), ControlError> {
     let (transaction, people) = query(
         begin(store, TransactionMode::Write).await?,
-        "SELECT disabled_at FROM sqb_principals WHERE principal_id=$1",
+        "SELECT disabled_at FROM {prefix}principals WHERE principal_id=$1",
         vec![Parameter::Id(principal_id)],
     )
     .await?;
@@ -33,7 +33,7 @@ pub async fn grant_admin(
     let enabled = person["disabled_at"].is_null();
     let (transaction, _) = query(
         transaction,
-        "UPDATE sqb_principals SET disabled_at=NULL WHERE principal_id=$1",
+        "UPDATE {prefix}principals SET disabled_at=NULL WHERE principal_id=$1",
         vec![Parameter::Id(principal_id)],
     )
     .await?;

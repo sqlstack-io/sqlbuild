@@ -1,17 +1,17 @@
 //! Administrators who manage people list every person with sign-in facts, never secrets; service accounts list apart.
 
-use dagnet_auth::access::models::NoAmbientGrant;
-use dagnet_auth::access::models::PermissionScope;
-use dagnet_auth::access::types::AccessAction;
+use crate::access::models::NoAmbientGrant;
+use crate::access::models::PermissionScope;
+use crate::access::types::AccessAction;
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::models::PersonSummary;
-use dagnet_auth::access::main::decisions::begin_authorized::begin_authorized;
-use dagnet_auth::credentials::models::AuditContext;
+use crate::access::main::decisions::begin_authorized::begin_authorized;
+use crate::access::models::PersonSummary;
+use crate::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::decode_row::decode_row;
@@ -36,15 +36,15 @@ pub async fn list_people<A: AccessAction>(
     let (transaction, people) = query(transaction,
         "SELECT p.principal_id, p.name, p.created_at, p.disabled_at, \
            CASE WHEN c.principal_id IS NULL THEN 0 ELSE 1 END AS has_password, \
-           (SELECT COUNT(*) FROM sqb_sessions s WHERE s.principal_id=p.principal_id \
+           (SELECT COUNT(*) FROM {prefix}sessions s WHERE s.principal_id=p.principal_id \
               AND s.revoked_at IS NULL AND s.expires_at>$1 AND p.disabled_at IS NULL) AS active_sessions, \
-           (SELECT MAX(s.created_at) FROM sqb_sessions s WHERE s.principal_id=p.principal_id) AS last_signed_in_at \
-         FROM sqb_principals p LEFT JOIN sqb_password_credentials c ON c.principal_id=p.principal_id \
-         WHERE NOT EXISTS (SELECT 1 FROM sqb_service_accounts s WHERE s.principal_id=p.principal_id) ORDER BY p.name",
+           (SELECT MAX(s.created_at) FROM {prefix}sessions s WHERE s.principal_id=p.principal_id) AS last_signed_in_at \
+         FROM {prefix}principals p LEFT JOIN {prefix}password_credentials c ON c.principal_id=p.principal_id \
+         WHERE NOT EXISTS (SELECT 1 FROM {prefix}service_accounts s WHERE s.principal_id=p.principal_id) ORDER BY p.name",
         vec![Parameter::Time(now)]).await?;
     let (transaction, memberships) = query(
         transaction,
-        "SELECT principal_id, group_name FROM sqb_person_groups ORDER BY group_name",
+        "SELECT principal_id, group_name FROM {prefix}person_groups ORDER BY group_name",
         Vec::new(),
     )
     .await?;

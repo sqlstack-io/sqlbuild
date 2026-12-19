@@ -5,9 +5,6 @@ use crate::authorization::models::Action;
 use uuid::Uuid;
 
 use crate::api::tests::test_types::LocationWorkTestCase;
-use crate::authorization::main::{
-    people::bootstrap_user::bootstrap_user, roles::assign_builtin_role::assign_builtin_role,
-};
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
@@ -20,6 +17,8 @@ use crate::platform::models::{LocationWork, LocationWorkRequest};
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;

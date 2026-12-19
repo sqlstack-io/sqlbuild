@@ -2,11 +2,11 @@
 
 use uuid::Uuid;
 
+use crate::access::_helpers::administrators::grant_installation_admin;
+use crate::access::_helpers::role_assignments::write_scoped_role;
 use crate::access::_helpers::service_accounts::{
     begin_change, finish_change, require_service_account, revoke_other_roles,
 };
-use crate::access::_helpers::write_scoped_role::write_scoped_role;
-use crate::access::main::administrators::grant_installation_admin::grant_installation_admin;
 use crate::access::models::BuiltinRole;
 use crate::access::models::PermissionScope;
 use crate::access::models::{RoleAssignmentRequest, RoleKey};

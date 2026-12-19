@@ -2,11 +2,11 @@
 
 use serde_json::json;
 
+use crate::access::_helpers::adder_scopes::required_scopes;
+use crate::access::_helpers::role_assignments::assign_role_in;
 use crate::access::_helpers::service_accounts::{
     add_service_principal, audit_change, begin_change, check_name, read_service_account,
 };
-use crate::access::main::administrators::assign_role_in::assign_role_in;
-use crate::access::main::decisions::required_scopes::required_scopes;
 use crate::access::models::{IssuedServiceKey, NewServiceAccount, ServiceAccountAuthority};
 use crate::access::models::{RoleAssignmentRequest, RoleKey};
 use crate::access::types::AccessAction;

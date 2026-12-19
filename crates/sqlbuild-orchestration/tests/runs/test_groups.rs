@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::authorization::models::DefaultRole;
 use crate::lost_runs::models::StaleClaimTimeout;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
@@ -22,6 +21,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::read_recall_events;
 use crate::warehouse_history::main::checks::read_person_run_ignored_audits::read_person_run_ignored_audits;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

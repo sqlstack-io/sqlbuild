@@ -16,8 +16,8 @@ use crate::api::models::{
     AuthenticationDenial, BrowserLoginMethod, BrowserOrigin, PasswordChangeRequest,
     PasswordLoginRequest, PasswordPersonRequest, PasswordSessionResponse, PersonCreated,
 };
-use crate::authorization::main::people::create_password_person::create_password_person;
 use dagnet_api::api::errors::ApiError;
+use dagnet_auth::access::main::people::create_password_person::create_password_person;
 use dagnet_auth::credentials::constants::LOGIN_WINDOW_SECONDS;
 use dagnet_auth::credentials::main::audit::reserve_authentication_attempt::reserve_authentication_attempt;
 use dagnet_auth::credentials::main::sessions::login_password::login_password;

@@ -1,14 +1,14 @@
 //! Only live installation administrators may assign or revoke additive built-in roles.
 
-use dagnet_auth::access::models::NoAmbientGrant;
-use dagnet_auth::access::models::PermissionScope;
-use dagnet_auth::access::types::AccessAction;
+use crate::access::models::NoAmbientGrant;
+use crate::access::models::PermissionScope;
+use crate::access::types::AccessAction;
 use uuid::Uuid;
 
-use dagnet_auth::access::main::administrators::assign_role_in::assign_role_in;
-use dagnet_auth::access::main::decisions::begin_authorized::begin_authorized;
-use dagnet_auth::access::models::RoleAssignmentRequest;
-use dagnet_auth::credentials::models::AuditContext;
+use crate::access::_helpers::role_assignments::assign_role_in;
+use crate::access::main::decisions::begin_authorized::begin_authorized;
+use crate::access::models::RoleAssignmentRequest;
+use crate::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use dagnet_store::store::models::TransactionMode;

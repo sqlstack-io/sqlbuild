@@ -2,11 +2,11 @@
 
 use uuid::Uuid;
 
-use dagnet_auth::access::main::administrators::assign_role_in::assign_role_in;
-use dagnet_auth::access::models::BuiltinRole;
-use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
-use dagnet_auth::credentials::main::identities::insert_principal::insert_principal;
-use dagnet_auth::credentials::models::AuditContext;
+use crate::access::_helpers::role_assignments::assign_role_in;
+use crate::access::models::BuiltinRole;
+use crate::access::models::{RoleAssignmentRequest, RoleKey};
+use crate::credentials::main::identities::insert_principal::insert_principal;
+use crate::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -31,8 +31,8 @@ pub(crate) async fn principal_enabled(
 ) -> Result<Option<bool>, ControlError> {
     let (transaction, people) = query(
         begin(store, TransactionMode::Read).await?,
-        "SELECT p.disabled_at, s.principal_id AS service FROM sqb_principals p \
-         LEFT JOIN sqb_service_accounts s ON s.principal_id=p.principal_id WHERE p.principal_id=$1",
+        "SELECT p.disabled_at, s.principal_id AS service FROM {prefix}principals p \
+         LEFT JOIN {prefix}service_accounts s ON s.principal_id=p.principal_id WHERE p.principal_id=$1",
         vec![Parameter::Id(principal_id)],
     )
     .await?;
@@ -50,7 +50,7 @@ pub(crate) async fn provision_viewer(
 ) -> Result<bool, ControlError> {
     let (transaction, taken) = query(
         begin(store, TransactionMode::Write).await?,
-        "SELECT principal_id FROM sqb_principals WHERE lower(name)=$1",
+        "SELECT principal_id FROM {prefix}principals WHERE lower(name)=$1",
         vec![Parameter::Text(username.into())],
     )
     .await?;

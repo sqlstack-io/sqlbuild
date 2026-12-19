@@ -7,9 +7,9 @@ use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::access::_helpers::adder_scopes::authorized;
+use crate::access::_helpers::adder_scopes::holds_all;
 use crate::access::main::administrators::principal_names::principal_names;
-use crate::access::main::decisions::authorized::authorized;
-use crate::access::main::decisions::holds_all::holds_all;
 use crate::access::models::{BuiltinRole, PermissionScope};
 use crate::access::models::{ServiceAccountAuthority, ServiceAccountSummary, ServiceKeySummary};
 use crate::access::types::AccessAction;

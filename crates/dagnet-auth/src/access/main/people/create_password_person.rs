@@ -1,19 +1,19 @@
 //! An administrator adds a person who signs in with a password, optionally with a built-in role.
 
-use dagnet_auth::access::models::PermissionScope;
-use dagnet_auth::access::types::AccessAction;
+use crate::access::models::PermissionScope;
+use crate::access::types::AccessAction;
 use uuid::Uuid;
 
-use dagnet_auth::access::main::administrators::assign_role_in::assign_role_in;
-use dagnet_auth::access::main::decisions::authorized::authorized;
-use dagnet_auth::access::main::decisions::holds_all::holds_all;
-use dagnet_auth::access::main::decisions::required_scopes::required_scopes;
-use dagnet_auth::access::models::BuiltinRole;
-use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
-use dagnet_auth::credentials::main::identities::insert_principal::insert_principal;
-use dagnet_auth::credentials::main::sessions::hash_new_password::hash_new_password;
-use dagnet_auth::credentials::main::sessions::store_password::store_password;
-use dagnet_auth::credentials::models::AuditContext;
+use crate::access::_helpers::adder_scopes::authorized;
+use crate::access::_helpers::adder_scopes::holds_all;
+use crate::access::_helpers::adder_scopes::required_scopes;
+use crate::access::_helpers::role_assignments::assign_role_in;
+use crate::access::models::BuiltinRole;
+use crate::access::models::{RoleAssignmentRequest, RoleKey};
+use crate::credentials::main::identities::insert_principal::insert_principal;
+use crate::credentials::main::sessions::hash_new_password::hash_new_password;
+use crate::credentials::main::sessions::store_password::store_password;
+use crate::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -34,7 +34,7 @@ pub async fn create_password_person<A: AccessAction>(
     let (transaction, authorized) = authorized(store, (context, actor), &scopes).await?;
     let (transaction, taken) = query(
         transaction,
-        "SELECT principal_id FROM sqb_principals WHERE name=$1",
+        "SELECT principal_id FROM {prefix}principals WHERE name=$1",
         vec![Parameter::Text(name.into())],
     )
     .await?;

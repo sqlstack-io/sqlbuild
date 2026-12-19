@@ -3,9 +3,6 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::authorization::main::{
-    people::bootstrap_user::bootstrap_user, roles::assign_builtin_role::assign_builtin_role,
-};
 use crate::authorization::models::{Action, DefaultRole};
 use crate::authorization::tests::location_helpers::create_location;
 use crate::authorization::tests::test_types::RoleFixture;
@@ -22,7 +19,9 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::warehouse_metadata::main::person_reads::read_person_catalog::read_person_catalog;
 use crate::warehouse_metadata::main::person_reads::read_person_statistics::read_person_statistics;
 use crate::warehouse_metadata::models::{CatalogQuery, StatisticsQuery, StatisticsRetention};
+use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::main::sessions::login_password::login_password;

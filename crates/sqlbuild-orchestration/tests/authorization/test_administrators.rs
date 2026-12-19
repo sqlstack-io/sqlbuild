@@ -5,9 +5,6 @@ use futures_util::future::join_all;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::authorization::main::{
-    people::bootstrap_user::bootstrap_user, roles::change_administrator::change_administrator,
-};
 use crate::authorization::tests::helpers::security_event_count;
 use crate::authorization::tests::test_types::AdministratorTestCase;
 use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
@@ -18,6 +15,8 @@ use crate::control_store::tests::store_helpers::{
 };
 use crate::control_store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::access::main::administrators::change_administrator::change_administrator;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::access::models::AdministratorChange;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::main::sessions::login_password::login_password;

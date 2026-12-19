@@ -1,13 +1,13 @@
 //! Administrators who assign roles see every assignment and SSO group mapping.
 
-use dagnet_auth::access::models::NoAmbientGrant;
-use dagnet_auth::access::models::PermissionScope;
-use dagnet_auth::access::types::AccessAction;
+use crate::access::models::NoAmbientGrant;
+use crate::access::models::PermissionScope;
+use crate::access::types::AccessAction;
 use uuid::Uuid;
 
-use crate::authorization::models::RoleHoldings;
-use dagnet_auth::access::main::decisions::begin_authorized::begin_authorized;
-use dagnet_auth::credentials::models::AuditContext;
+use crate::access::main::decisions::begin_authorized::begin_authorized;
+use crate::access::models::RoleHoldings;
+use crate::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::decode_row::decode_row;
@@ -30,14 +30,14 @@ pub async fn list_role_holdings<A: AccessAction>(
     let (transaction, assignments) = query(
         transaction,
         "SELECT a.assignment_id, a.principal_id, p.name, a.role_key, a.location_id, a.target \
-         FROM sqb_role_assignments a JOIN sqb_principals p ON p.principal_id=a.principal_id \
+         FROM {prefix}role_assignments a JOIN {prefix}principals p ON p.principal_id=a.principal_id \
          ORDER BY p.name, a.role_key, a.location_id, a.target",
         Vec::new(),
     )
     .await?;
     let (transaction, group_roles) = query(
         transaction,
-        "SELECT group_name, role_key, location_id, target FROM sqb_group_roles \
+        "SELECT group_name, role_key, location_id, target FROM {prefix}group_roles \
          ORDER BY group_name, role_key, location_id, target",
         Vec::new(),
     )
