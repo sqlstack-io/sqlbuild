@@ -8,17 +8,20 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::platform::_helpers::plans::plan_errors::plan_error_result;
+use crate::platform::constants::STALLED_WORK_PAGE;
 use crate::platform::constants::{
     LOCATION_SILENCE_SECONDS, LOCATION_SILENT_CODE, PLAN_PROGRESS_SILENCE_SECONDS,
     REPUBLISH_PROGRESS_SILENCE_SECONDS, WORK_PROGRESS_INTERVAL,
 };
+use crate::platform::main::work::_read_target_work::read_target_work;
 use crate::platform::models::{
     LocationWork, LocationWorkOutcome, LocationWorkResult, StoredLocationWork,
 };
 use crate::store::constants::WRITER_LOCK_KEYS;
 use crate::store::errors::ControlError;
 use crate::store::main::query_records::query_records;
-use crate::store::models::{ControlTransaction, Parameter};
+use crate::store::main::{begin::begin, commit::commit, query::query};
+use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
 /// Selects the columns `StoredLocationWork` reads from `sqb_location_work w`, without `stalled`.
 pub(crate) const STORED_WORK_SELECT: &str = "SELECT w.request_json, w.requested_by, w.requested_at, \
@@ -129,8 +132,12 @@ pub(crate) fn stalled_work_sql(first: usize, window: &StallWindow) -> String {
          (w.last_progress_at IS NOT NULL AND ( \
          ({plans} AND w.request_json->'work'->>'kind'='plan' AND w.last_progress_at<{plan}) \
          OR ({republishes} AND w.request_json->'work'->>'kind'='republish' AND w.last_progress_at<{republish}))) \
+         OR (w.claim_id IS NOT NULL AND w.last_progress_at IS NULL AND EXISTS ( \
+         SELECT 1 FROM sqb_location_instances i WHERE i.instance_id=w.session_id AND i.last_silence_at>COALESCE(w.claimed_at,w.requested_at))) \
          OR ({silent} AND w.claim_id IS NOT NULL AND w.last_progress_at IS NULL AND NOT EXISTS ( \
          SELECT 1 FROM sqb_location_instances i WHERE i.instance_id=w.session_id AND i.last_seen_at>={silence})) \
+         OR (w.claim_id IS NULL AND EXISTS (SELECT 1 FROM sqb_location_instances i \
+         WHERE i.location_id=w.location_id AND i.target=w.target AND i.target_silent_before>w.requested_at)) \
          OR ({silent} AND w.claim_id IS NULL AND w.requested_at<{silence} AND NOT EXISTS ( \
          SELECT 1 FROM sqb_location_instances i WHERE i.location_id=w.location_id AND i.target=w.target \
          AND i.last_seen_at>={silence}))))"
@@ -199,4 +206,45 @@ pub(crate) fn stalled_result(work: &StoredLocationWork) -> LocationWorkResult {
             error: message,
         },
     }
+}
+pub(crate) async fn stalled_rows(
+    transaction: ControlTransaction,
+    scope: Option<(Uuid, &str)>,
+) -> Result<(ControlTransaction, Vec<StalledRow>), ControlError> {
+    let (transaction, window) = stall_window(transaction).await?;
+    let mut parameters: Vec<Parameter> = stall_parameters(&window);
+    let scoped: &str = if let Some((location_id, target)) = scope {
+        parameters.push(Parameter::Id(location_id));
+        parameters.push(Parameter::Text(target.to_owned()));
+        " AND w.location_id=$5 AND w.target=$6"
+    } else {
+        ""
+    };
+    parameters.push(Parameter::Integer(STALLED_WORK_PAGE));
+    let limit: usize = parameters.len();
+    query_records::<StalledRow>(
+        transaction,
+        &format!(
+            "{STORED_WORK_SELECT}, w.request_id, 1 AS stalled FROM sqb_location_work w \
+             WHERE {}{scoped} ORDER BY w.expires_at, w.request_id LIMIT ${limit}",
+            stalled_work_sql(1, &window)
+        ),
+        parameters,
+    )
+    .await
+}
+/// Recheck a newly observed stall under the writer before showing a terminal result.
+pub(in crate::platform) async fn fence_stall(
+    store: &ControlStore,
+    scope: (Uuid, &str, Uuid),
+) -> Result<(), ControlError> {
+    let transaction = begin(store, TransactionMode::Write).await?;
+    let now = transaction.now;
+    let (mut transaction, record, stalled) = read_target_work(transaction, scope).await?;
+    if stalled && let Some(record) = &record {
+        (transaction, _) = query(transaction,
+            "UPDATE sqb_location_work SET result_json=$2, completed_at=$3 WHERE request_id=$1 AND completed_at IS NULL",
+            vec![Parameter::Id(scope.2), Parameter::Json(serde_json::json!(record.result_json)), Parameter::Time(now)]).await?;
+    }
+    commit(transaction).await
 }

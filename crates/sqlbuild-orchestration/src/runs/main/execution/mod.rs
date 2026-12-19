@@ -11,6 +11,5 @@ pub mod publish_run_output;
 pub mod publish_run_recall;
 pub(crate) mod record_start;
 pub(crate) mod refresh_claim;
-pub mod require_active_claim;
 pub mod run_execution;
 pub mod run_verdict;

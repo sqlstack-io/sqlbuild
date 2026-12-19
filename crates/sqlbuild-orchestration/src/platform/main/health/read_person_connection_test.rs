@@ -21,7 +21,7 @@ pub async fn read_person_connection_test(
         (location_id, target),
     )
     .await?;
-    let (transaction, record) =
+    let (transaction, record, _) =
         read_target_work(transaction, (location_id, target, request_id)).await?;
     let result = record
         .filter(|record| matches!(record.request_json.work, LocationWork::CheckConnection {}));

@@ -71,7 +71,7 @@ async fn claim_once(
             let run_id = candidate.request_json.run_id;
             let ready;
             (transaction, (groups, ready)) =
-                child_ready(transaction, &candidate.request_json, groups)
+                child_ready(transaction, &candidate.request_json, groups, file)
                     .await
                     .map_err(|error| error.for_run(run_id))?;
             if !ready {

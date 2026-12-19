@@ -5,7 +5,7 @@ use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use uuid::Uuid;
 
 use crate::platform::_helpers::location::republish_status::published_here;
-use crate::platform::_helpers::location::work_lease::holds_claim;
+use crate::platform::_helpers::location::work_lease::require_claim;
 use crate::platform::_helpers::plans::plan_diffs::{
     split_plan_diffs, store_plan_diffs, valid_plan_diffs,
 };
@@ -60,9 +60,8 @@ pub async fn complete_location_work(
         commit(transaction).await?;
         return Ok(false);
     }
-    if !holds_claim(&stored, result, transaction.now) {
-        return Err(ControlError::Fenced(None));
-    }
+    let transaction =
+        require_claim(transaction, &stored, (result.claim_id, result.session_id)).await?;
     let (transaction, published) =
         published_here(transaction, &stored.record.request_json, &result.outcome).await?;
     let valid = published && valid_outcome(&stored.record.request_json.work, &result.outcome);
