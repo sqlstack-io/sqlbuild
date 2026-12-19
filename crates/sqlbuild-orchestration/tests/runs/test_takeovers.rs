@@ -421,7 +421,7 @@ fn given_a_lost_run_when_a_confirmation_is_not_allowed_then_it_is_refused_with_t
             rebuilt: &[],
             confirmer: viewer,
             reason: "The warehouse console shows no queries for ETL",
-            expected_refusal: "control-plane operation denied: missing run.cancel permission for this target",
+            expected_refusal: "control-plane operation denied: missing run.cancel permission for this target; granted by roles: operator, developer, admin",
         },
         RefusedConfirmationTestCase {
             description: "Sqlite: a confirmation without a reason is refused",
@@ -457,7 +457,7 @@ fn given_a_lost_run_when_a_confirmation_is_not_allowed_then_it_is_refused_with_t
             rebuilt: &[],
             confirmer: viewer,
             reason: "The warehouse console shows no queries for ETL",
-            expected_refusal: "control-plane operation denied: missing run.cancel permission for this target",
+            expected_refusal: "control-plane operation denied: missing run.cancel permission for this target; granted by roles: operator, developer, admin",
         },
         RefusedConfirmationTestCase {
             description: "Postgres: a confirmation without a reason is refused",

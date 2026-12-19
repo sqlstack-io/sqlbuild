@@ -15,6 +15,12 @@ project roles.
 file, and an unknown section or key stops the server at start-up. Keep secrets in environment
 variables rather than in `server.toml`.
 
+On Linux with glibc, `sqb server` and the server in `sqb dev` use at most two allocation arenas
+by default to reduce memory retained after large requests. To choose another limit, set
+`MALLOC_ARENA_MAX` before starting the process, for example
+`MALLOC_ARENA_MAX=4 sqb server --config server.toml`. Set it to `0` for glibc's automatic limit.
+An explicit `glibc.malloc.arena_max` in `GLIBC_TUNABLES` also overrides the server default.
+
 ```toml
 [server]
 host = "0.0.0.0"

@@ -1,4 +1,4 @@
-use sqlbuild_config::models::ConfigValue;
+use dagnet_discovery::models::ConfigValue;
 
 /// A YAML string value.
 pub(crate) fn text(value: &str) -> ConfigValue {

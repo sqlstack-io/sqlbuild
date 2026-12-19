@@ -1,7 +1,8 @@
 //! The facts cross-file discovery validation reads, in each collection's discovery order.
 
-use crate::models::{DiscoveryFailure, ReadFailure};
+use crate::models::DiscoveryFailure;
 use crate::project_validation::errors::CsvDialectError;
+use dagnet_discovery::tree::models::ReadFailure;
 
 /// A resource name and the project-relative path that declares it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

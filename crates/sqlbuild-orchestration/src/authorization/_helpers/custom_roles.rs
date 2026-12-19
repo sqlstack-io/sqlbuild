@@ -14,6 +14,9 @@ use dagnet_store::store::types::Row;
 
 const ADMINISTRATIVE: [Action; 3] = [Action::UserManage, Action::RoleAssign, Action::AuditView];
 
+/// How a refusal names the roles that would grant what it refused.
+pub(crate) const GRANTED_BY: &str = "; granted by roles: ";
+
 const BUILTIN: [&str; 4] = ["viewer", "operator", "developer", "admin"];
 
 fn action_name(action: Action) -> Result<String, ControlError> {
@@ -137,16 +140,18 @@ pub(crate) fn custom_coverage(
     (granting, missing)
 }
 
-/// The audited reason naming up to twenty missing nodes, and node-free text for the caller.
+/// The audited reason naming up to twenty missing nodes and node-free text for the caller, each ending with the granting roles.
 pub(crate) fn denial_reason(
     action: Action,
     missing: &[String],
+    roles: &[String],
 ) -> Result<(String, String), ControlError> {
     let action = action_name(action)?;
-    let shown = format!("missing {action} permission for this target");
+    let granted = format!("{GRANTED_BY}{}", roles.join(", "));
+    let shown = format!("missing {action} permission for this target{granted}");
     if missing.is_empty() {
         return Ok((
-            "missing permission in this scope; all requested nodes denied".into(),
+            format!("missing permission in this scope; all requested nodes denied{granted}"),
             shown,
         ));
     }
@@ -159,7 +164,7 @@ pub(crate) fn denial_reason(
     };
     Ok((
         format!(
-            "missing {action} on nodes {}{suffix}; all requested nodes denied",
+            "missing {action} on nodes {}{suffix}; all requested nodes denied{granted}",
             listed.join(", ")
         ),
         shown,

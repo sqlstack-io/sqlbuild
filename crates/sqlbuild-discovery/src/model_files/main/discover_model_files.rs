@@ -1,14 +1,16 @@
 //! Discover, read and parse the SQL model files under `models/`.
 
 use crate::_helpers::pool::discovery_pool;
-use crate::_helpers::reading::{read_authored_text, undecodable_path_failure};
+use crate::_helpers::reading::undecodable_path_failure;
 use crate::_helpers::scoped_paths::is_in_scoped_declaration_tree;
 use crate::constants::{MODELS_DIRECTORY, SQL_FILE_SUFFIX};
 use crate::model_files::_helpers::parsing::parse_model_file;
 use crate::model_files::models::{DiscoveredModelFile, ModelFileOptions};
-use crate::models::{DiscoveredFile, FileOutcome, ProjectRoot, StageFailure};
-use crate::tree::main::rglob::rglob;
-use crate::tree::models::ProjectTree;
+use crate::models::{DiscoveredFile, FileOutcome};
+use dagnet_discovery::tree::main::read_authored_text::read_authored_text;
+use dagnet_discovery::tree::main::rglob::rglob;
+use dagnet_discovery::tree::models::ProjectTree;
+use dagnet_discovery::tree::models::{ProjectRoot, StageFailure};
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 
 /// Every model file in Python's discovery order, each parsed or carrying its first failure.

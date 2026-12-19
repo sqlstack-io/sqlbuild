@@ -9,6 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 dagnet-core.workspace = true
+dagnet-discovery.workspace = true
 blake3.workspace = true
 chrono.workspace = true
 rusqlite.workspace = true

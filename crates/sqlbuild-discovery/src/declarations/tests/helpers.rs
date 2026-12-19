@@ -2,7 +2,7 @@ use crate::declarations::main::declaration_layout::declaration_layout;
 use crate::declarations::models::{DeclarationFileFact, DeclarationGroup, DeclarationLayout};
 use crate::declarations::tests::test_types::{FactRow, LayoutTestCase};
 use crate::models::DiscoveryFailure;
-use crate::tree::models::ProjectTree;
+use dagnet_discovery::tree::models::ProjectTree;
 use std::fs;
 
 type Outcome<T> = Result<Vec<T>, String>;

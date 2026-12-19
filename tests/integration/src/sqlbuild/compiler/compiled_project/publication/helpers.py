@@ -3595,6 +3595,21 @@ def marked_output(control_store: Path, run_id: str, node_key: str) -> list[str]:
 
 
 # Orders, and whether totals was built, in a warehouse `blocked_group_files` built.
+ORDER_THROUGH_VIEW_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": (
+        'name = "orders"\nadapter = "duckdb"\n'
+        '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+        '[targets.development]\nschema = "main"\nconcurrency = 2\n'
+    ),
+    **{
+        f"sql/models/{name}.sql": (
+            Path(__file__).resolve().parents[7]
+            / f"benchmarks/duckshop/edge_cases/order_through_unselected/sql/models/{name}.sql"
+        ).read_text()
+        for name in ("order_view", "order_totals")
+    },
+}
+
 BLOCKED_GROUP_WAREHOUSE: str = (
     "SELECT (SELECT amount FROM orders), "
     "(SELECT count(*) FROM duckdb_tables() WHERE table_name='totals')"

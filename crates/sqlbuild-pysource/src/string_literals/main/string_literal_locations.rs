@@ -3,12 +3,12 @@
 use ruff_python_ast::Expr;
 use ruff_text_size::{Ranged, TextSize};
 
-use crate::cpython_tree::main::parse_cpython_module::parse_cpython_module;
-use crate::cpython_tree::main::source_position::source_position;
-use crate::cpython_tree::main::walk_breadth_first::walk_breadth_first;
-use crate::cpython_tree::models::{CpythonNode, ParsedSource};
 use crate::string_literals::_helpers::flags::flags;
 use crate::string_literals::models::StringQuery;
+use dagnet_discovery::cpython_tree::main::parse_cpython_module::parse_cpython_module;
+use dagnet_discovery::cpython_tree::main::source_position::source_position;
+use dagnet_discovery::cpython_tree::main::walk_breadth_first::walk_breadth_first;
+use dagnet_discovery::cpython_tree::models::{CpythonNode, ParsedSource};
 
 /// The 1-based line and column of each flagged `str` constant in `ast.walk` order; none when unparsable.
 #[must_use]

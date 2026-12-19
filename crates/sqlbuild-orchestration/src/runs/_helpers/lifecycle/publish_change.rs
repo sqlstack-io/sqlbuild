@@ -42,7 +42,7 @@ pub(crate) async fn publish_change(
 ) -> Result<ControlTransaction, ControlError> {
     let ids = (request.run_id, request.event_id);
     let (kind, payload) = (request.change.event_type(), change_payload(request));
-    let (mut transaction, mut cursor) = if request.change.is_progress() {
+    let (mut transaction, cursor) = if request.change.is_progress() {
         append_run_progress(transaction, ids, kind, payload).await?
     } else {
         append_run_event(transaction, ids, kind, payload).await?
@@ -194,14 +194,20 @@ pub(crate) async fn publish_change(
                 help: None,
             },
         };
-        (transaction, cursor) = append_run_event(
+        let (transaction, cursor) = append_run_event(
             transaction,
             (terminal.run_id, terminal.event_id),
             terminal.change.event_type(),
             json!({"change": terminal}),
         )
         .await?;
-        transaction = project_change(transaction, (&terminal, state), cursor).await?;
+        return project_change(transaction, (&terminal, state), cursor).await;
+    }
+    if matches!(
+        request.change,
+        RunChange::WorkerLost { .. } | RunChange::Finished { .. }
+    ) {
+        return Ok(transaction);
     }
     let (transaction, _) = query(
         transaction,

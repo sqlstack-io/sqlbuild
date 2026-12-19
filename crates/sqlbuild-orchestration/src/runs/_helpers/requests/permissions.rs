@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_person::authorize_person;
+use crate::authorization::main::decisions::denial_detail::with_denial_detail;
 use crate::authorization::models::{Action, DefaultRole, PermissionScope};
 use crate::runs::_helpers::lifecycle::pinned_jobs::{
     applied_settings, applying_jobs, gives_build_settings,
@@ -76,12 +77,18 @@ pub(crate) async fn authorize_execution(
 
 /// Why a person may not launch an ad-hoc build that names runs but goes beyond rerunning them: `reason`, then how.
 pub(in crate::runs) fn beyond_rerun_denial(reason: &str, beyond: &str) -> String {
-    format!("{reason}: run.rerun covers only a build of the runs it names, and {beyond}")
+    with_denial_detail(
+        reason,
+        &format!("run.rerun covers only a build of the runs it names, and {beyond}"),
+    )
 }
 
 /// Why a person may not apply a pinned job's settings: `reason`, naming the job and the permission.
 pub(in crate::runs) fn job_denial(job: &str, reason: &str) -> String {
-    format!("{reason}: applying job {job}'s settings needs job.run, as running the job does")
+    with_denial_detail(
+        reason,
+        &format!("applying job {job}'s settings needs job.run, as running the job does"),
+    )
 }
 
 /// Every scope `action` on `request` needs, in check order, each with the pinned job it applies for; pure, so a dry run decides the same scopes without auditing. A person's build, an ad-hoc run or a run of named jobs it froze, needs an ad-hoc launch's scopes for each of `executions` whenever it is launched again, and rerunning one through the rerun API also needs run.adhoc, and a person rerunning a job run under run.adhoc alone also needs job.run, as applying the job's settings does.

@@ -20,25 +20,36 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::tls::main::client_builder::client_builder;
 
+/// An action a refused request needs, and the built-in roles that grant it, as the refusal names them.
+type Refused = (&'static str, &'static str);
+const VIEW: Refused = ("view", "viewer, operator, developer, admin");
+const VIEW_SQL: Refused = ("view.sql", "developer, admin");
+const VIEW_EVIDENCE: Refused = ("view.evidence", "admin");
+const JOB_RUN: Refused = ("job.run", "operator, developer, admin");
+const TRIGGER_TOGGLE: Refused = ("trigger.toggle", "operator, developer, admin");
+const SENSOR_RESET_CURSOR: Refused = ("sensor.reset_cursor", "admin");
+const RUN_CANCEL: Refused = ("run.cancel", "operator, developer, admin");
+const RUN_RERUN: Refused = ("run.rerun", "operator, developer, admin");
+
 /// Location-scoped reads and the action each needs.
-const READS: [(&str, &str); 15] = [
-    ("runs", "view"),
-    ("ticks?since=2026-01-01T00:00:00Z", "view"),
-    ("acknowledgements", "view"),
-    ("nodes", "view"),
-    ("nodes/orders/runs", "view"),
-    ("jobs", "view"),
-    ("triggers", "view"),
-    ("changes", "view"),
-    ("catalog?schema=orders", "view"),
-    ("statistics?schema=orders&name=orders", "view"),
-    ("checks", "view"),
-    ("checks/orders_not_null", "view"),
-    ("maintenance", "view"),
-    ("checks/orders_not_null/sql", "view.sql"),
+const READS: [(&str, Refused); 15] = [
+    ("runs", VIEW),
+    ("ticks?since=2026-01-01T00:00:00Z", VIEW),
+    ("acknowledgements", VIEW),
+    ("nodes", VIEW),
+    ("nodes/orders/runs", VIEW),
+    ("jobs", VIEW),
+    ("triggers", VIEW),
+    ("changes", VIEW),
+    ("catalog?schema=orders", VIEW),
+    ("statistics?schema=orders&name=orders", VIEW),
+    ("checks", VIEW),
+    ("checks/orders_not_null", VIEW),
+    ("maintenance", VIEW),
+    ("checks/orders_not_null/sql", VIEW_SQL),
     (
         "checks/orders_not_null/results/01a1b000-0000-7000-8000-000000000000/evidence",
-        "view.evidence",
+        VIEW_EVIDENCE,
     ),
 ];
 
@@ -125,7 +136,7 @@ fn given_refused_requests_when_people_send_them_then_no_node_is_named_and_unknow
             let rerun = format!("{}/api/control/runs/rerun", api.url);
             let unknown_run = Uuid::now_v7();
             let unknown_trigger = Uuid::now_v7();
-            let mut cases: Vec<(String, &str, Vec<DenialRequest>)> = READS
+            let mut cases: Vec<(String, Refused, Vec<DenialRequest>)> = READS
                 .iter()
                 .map(|(path, action)| {
                     (
@@ -147,7 +158,7 @@ fn given_refused_requests_when_people_send_them_then_no_node_is_named_and_unknow
             ] {
                 cases.push((
                     format!("run {part}"),
-                    "view",
+                    VIEW,
                     vec![
                         (
                             read(inventory, &format!("runs/{}/{part}", queued.run_id)),
@@ -164,7 +175,7 @@ fn given_refused_requests_when_people_send_them_then_no_node_is_named_and_unknow
             cases.extend([
                 (
                     "run nodes".to_owned(),
-                    "view",
+                    VIEW,
                     vec![
                         (
                             read(inventory, &format!("runs/{}/nodes", queued.run_id)),
@@ -179,7 +190,7 @@ fn given_refused_requests_when_people_send_them_then_no_node_is_named_and_unknow
                 ),
                 (
                     "run node changes".to_owned(),
-                    "view",
+                    VIEW,
                     vec![
                         (
                             read(inventory, &format!("runs/{}/node-changes", queued.run_id)),
@@ -200,7 +211,7 @@ fn given_refused_requests_when_people_send_them_then_no_node_is_named_and_unknow
                 ),
                 (
                     "run node error".to_owned(),
-                    "view.evidence",
+                    VIEW_EVIDENCE,
                     vec![
                         (
                             read(
@@ -224,7 +235,7 @@ fn given_refused_requests_when_people_send_them_then_no_node_is_named_and_unknow
                 ),
                 (
                     "trigger ticks".to_owned(),
-                    "view",
+                    VIEW,
                     vec![
                         (
                             read(inventory, &format!("triggers/{trigger_id}/ticks")),
@@ -245,7 +256,7 @@ fn given_refused_requests_when_people_send_them_then_no_node_is_named_and_unknow
                 ),
                 (
                     "job run".to_owned(),
-                    "job.run",
+                    JOB_RUN,
                     vec![
                         (runs.clone(), Some(job(inventory, "orders"))),
                         (runs.clone(), Some(job(inventory, "returns"))),
@@ -254,7 +265,7 @@ fn given_refused_requests_when_people_send_them_then_no_node_is_named_and_unknow
                 ),
                 (
                     "trigger pause".to_owned(),
-                    "trigger.toggle",
+                    TRIGGER_TOGGLE,
                     vec![
                         (triggers.clone(), Some(trigger(trigger_id, "pause"))),
                         (triggers.clone(), Some(trigger(unknown_trigger, "pause"))),
@@ -262,7 +273,7 @@ fn given_refused_requests_when_people_send_them_then_no_node_is_named_and_unknow
                 ),
                 (
                     "sensor cursor reset".to_owned(),
-                    "sensor.reset_cursor",
+                    SENSOR_RESET_CURSOR,
                     vec![
                         (triggers.clone(), Some(trigger(trigger_id, "reset_cursor"))),
                         (
@@ -273,7 +284,7 @@ fn given_refused_requests_when_people_send_them_then_no_node_is_named_and_unknow
                 ),
                 (
                     "run cancel".to_owned(),
-                    "run.cancel",
+                    RUN_CANCEL,
                     vec![
                         (
                             cancel.clone(),
@@ -289,7 +300,7 @@ fn given_refused_requests_when_people_send_them_then_no_node_is_named_and_unknow
                 ),
                 (
                     "acknowledge".to_owned(),
-                    "view",
+                    VIEW,
                     vec![
                         (
                             read(inventory, "acknowledgements"),
@@ -310,7 +321,7 @@ fn given_refused_requests_when_people_send_them_then_no_node_is_named_and_unknow
                 ),
                 (
                     "rerun".to_owned(),
-                    "run.rerun",
+                    RUN_RERUN,
                     vec![
                         (
                             rerun.clone(),
@@ -329,7 +340,7 @@ fn given_refused_requests_when_people_send_them_then_no_node_is_named_and_unknow
                     ],
                 ),
             ]);
-            for (route, action, requests) in cases {
+            for (route, (action, roles), requests) in cases {
                 let mut responses: Vec<(Value, Uuid)> = Vec::new();
                 for (url, body) in requests {
                     responses.push(
@@ -350,7 +361,7 @@ fn given_refused_requests_when_people_send_them_then_no_node_is_named_and_unknow
                     (
                         json!(test_case.expected_status),
                         json!(format!(
-                            "missing {action} permission for this target; decision <decision>"
+                            "missing {action} permission for this target; granted by roles: {roles}; decision <decision>"
                         )),
                         true
                     ),
@@ -391,7 +402,7 @@ fn given_refused_requests_when_people_send_them_then_no_node_is_named_and_unknow
                 .await,
                 json!([
                     NODES,
-                    "missing view on nodes customers, inventory, orders, products; all requested nodes denied"
+                    "missing view on nodes customers, inventory, orders, products; all requested nodes denied; granted by roles: viewer, operator, developer, admin"
                 ]),
                 "{}: the audit keeps the missing nodes",
                 test_case.description

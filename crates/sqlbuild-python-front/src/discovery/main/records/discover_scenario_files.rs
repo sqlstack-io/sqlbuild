@@ -6,13 +6,13 @@ use crate::discovery::_helpers::records::sql_test_records::discovered_files;
 use crate::discovery::_helpers::records::sql_test_records::path_class;
 use crate::discovery::_helpers::records::sql_test_records::records;
 use crate::discovery::_helpers::records::sql_test_records::scenario_file;
+use dagnet_discovery::tree::models::ProjectTree;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyTuple;
 use sqlbuild_discovery::models::FileOutcome;
 use sqlbuild_discovery::sql_tests::main::discover_scenario_files::discover_scenario_files as discover_scenarios;
 use sqlbuild_discovery::sql_tests::models::DiscoveredScenarioFile;
-use sqlbuild_discovery::tree::models::ProjectTree;
 
 /// Discover scenario files natively, reporting failing files to `on_fault`.
 #[pyfunction]

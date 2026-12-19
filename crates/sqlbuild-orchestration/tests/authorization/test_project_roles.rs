@@ -16,7 +16,7 @@ use crate::authorization::tests::role_helpers::{
     publish_customers_trigger, publish_support_role, role_changes, role_fixture,
 };
 use crate::authorization::tests::test_types::{
-    ProjectRoleTestCase, RolesFileTestCase, UnreadableJobToggleTestCase,
+    ProjectRoleTestCase, RefusalRolesTestCase, RolesFileTestCase, UnreadableJobToggleTestCase,
 };
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
@@ -34,8 +34,9 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{Parameter, TransactionMode};
 
 const ALL_NODES: &[&str] = &["customers", "inventory", "orders", "products"];
-const TOGGLE_DENIED: &str = "missing trigger.toggle permission for this target";
-const ADHOC_DENIED: &str = "missing run.adhoc permission for this target";
+const TOGGLE_DENIED: &str = "missing trigger.toggle permission for this target; granted by roles: operator, developer, admin";
+const ADHOC_DENIED: &str =
+    "missing run.adhoc permission for this target; granted by roles: developer, admin";
 
 #[test]
 fn given_published_selector_when_it_matches_more_nodes_then_coverage_grows_on_publish() {
@@ -201,13 +202,17 @@ fn given_selector_resolving_to_no_nodes_when_published_then_it_grants_nothing() 
             description: "SQLite grants nothing for an empty resolution",
             backend: Backend::Sqlite,
             expected_before: Ok(SUPPORT_ROLE),
-            expected_after: Err("missing view permission for this target"),
+            expected_after: Err(
+                "missing view permission for this target; granted by roles: viewer, operator, developer, admin",
+            ),
         },
         ProjectRoleTestCase {
             description: "PostgreSQL grants nothing for an empty resolution",
             backend: Backend::Postgres,
             expected_before: Ok(SUPPORT_ROLE),
-            expected_after: Err("missing view permission for this target"),
+            expected_after: Err(
+                "missing view permission for this target; granted by roles: viewer, operator, developer, admin",
+            ),
         },
     ];
     for test_case in test_cases {
@@ -247,7 +252,9 @@ fn given_selector_resolving_to_no_nodes_when_published_then_it_grants_nothing() 
                     .await
                     .as_deref()
                     .map_err(String::as_str),
-                Err("missing run.adhoc permission for this target"),
+                Err(
+                    "missing run.adhoc permission for this target; granted by roles: developer, admin"
+                ),
                 "{}: the denial names no node",
                 test_case.description
             );
@@ -263,14 +270,22 @@ fn given_grant_outside_a_triggers_job_when_the_member_overrides_it_then_both_tri
         ProjectRoleTestCase {
             description: "SQLite authorizes trigger overrides on the job's write set",
             backend: Backend::Sqlite,
-            expected_before: Err("missing trigger.toggle permission for this target"),
-            expected_after: Err("missing sensor.reset_cursor permission for this target"),
+            expected_before: Err(
+                "missing trigger.toggle permission for this target; granted by roles: operator, developer, admin",
+            ),
+            expected_after: Err(
+                "missing sensor.reset_cursor permission for this target; granted by roles: admin",
+            ),
         },
         ProjectRoleTestCase {
             description: "PostgreSQL authorizes trigger overrides on the job's write set",
             backend: Backend::Postgres,
-            expected_before: Err("missing trigger.toggle permission for this target"),
-            expected_after: Err("missing sensor.reset_cursor permission for this target"),
+            expected_before: Err(
+                "missing trigger.toggle permission for this target; granted by roles: operator, developer, admin",
+            ),
+            expected_after: Err(
+                "missing sensor.reset_cursor permission for this target; granted by roles: admin",
+            ),
         },
     ];
     for test_case in test_cases {
@@ -458,13 +473,17 @@ fn given_trigger_overrides_when_a_member_reads_their_history_then_only_full_view
         ProjectRoleTestCase {
             description: "SQLite trigger history needs view on every node",
             backend: Backend::Sqlite,
-            expected_before: Err("missing view permission for this target"),
+            expected_before: Err(
+                "missing view permission for this target; granted by roles: viewer, operator, developer, admin",
+            ),
             expected_after: Ok("orders-admin"),
         },
         ProjectRoleTestCase {
             description: "PostgreSQL trigger history needs view on every node",
             backend: Backend::Postgres,
-            expected_before: Err("missing view permission for this target"),
+            expected_before: Err(
+                "missing view permission for this target; granted by roles: viewer, operator, developer, admin",
+            ),
             expected_after: Ok("orders-admin"),
         },
     ];
@@ -568,13 +587,17 @@ fn given_view_grant_on_part_of_the_location_when_listing_then_each_listing_is_de
         ProjectRoleTestCase {
             description: "SQLite location listings need view on every node",
             backend: Backend::Sqlite,
-            expected_before: Err("missing view permission for this target"),
+            expected_before: Err(
+                "missing view permission for this target; granted by roles: viewer, operator, developer, admin",
+            ),
             expected_after: Ok(SUPPORT_ROLE),
         },
         ProjectRoleTestCase {
             description: "PostgreSQL location listings need view on every node",
             backend: Backend::Postgres,
-            expected_before: Err("missing view permission for this target"),
+            expected_before: Err(
+                "missing view permission for this target; granted by roles: viewer, operator, developer, admin",
+            ),
             expected_after: Ok(SUPPORT_ROLE),
         },
     ];
@@ -622,13 +645,17 @@ fn given_role_removed_from_code_when_its_assignment_remains_then_it_grants_nothi
             description: "SQLite stale assignment grants nothing",
             backend: Backend::Sqlite,
             expected_before: Ok(SUPPORT_ROLE),
-            expected_after: Err("missing run.adhoc permission for this target"),
+            expected_after: Err(
+                "missing run.adhoc permission for this target; granted by roles: developer, admin",
+            ),
         },
         ProjectRoleTestCase {
             description: "PostgreSQL stale assignment grants nothing",
             backend: Backend::Postgres,
             expected_before: Ok(SUPPORT_ROLE),
-            expected_after: Err("missing run.adhoc permission for this target"),
+            expected_after: Err(
+                "missing run.adhoc permission for this target; granted by roles: developer, admin",
+            ),
         },
     ];
     for test_case in test_cases {
@@ -675,7 +702,9 @@ fn given_role_removed_from_code_when_its_assignment_remains_then_it_grants_nothi
                     .await
                     .as_deref()
                     .map_err(String::as_str),
-                Err("missing view permission for this target"),
+                Err(
+                    "missing view permission for this target; granted by roles: viewer, operator, developer, admin"
+                ),
                 "{}: nor location-wide",
                 test_case.description
             );
@@ -754,6 +783,82 @@ fn given_two_custom_roles_when_each_covers_part_of_a_run_then_their_union_author
                     .as_deref()
                     .map_err(String::as_str),
                 test_case.expected_after,
+                "{}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_custom_roles_on_different_nodes_when_a_member_is_refused_one_then_only_the_roles_covering_it_are_named()
+ {
+    let test_cases = [
+        RefusalRolesTestCase {
+            description: "SQLite names the one custom role covering the refused node",
+            backend: Backend::Sqlite,
+            viewed_nodes: &["customers", "inventory", "orders", "products"],
+            refused_node: "customers",
+            expected_refusal: "missing run.adhoc permission for this target; granted by roles: developer, admin, orders_returns",
+        },
+        RefusalRolesTestCase {
+            description: "PostgreSQL names the one custom role covering the refused node",
+            backend: Backend::Postgres,
+            viewed_nodes: &["customers", "inventory", "orders", "products"],
+            refused_node: "customers",
+            expected_refusal: "missing run.adhoc permission for this target; granted by roles: developer, admin, orders_returns",
+        },
+        RefusalRolesTestCase {
+            description: "SQLite names only built-in roles for a node no custom role covers",
+            backend: Backend::Sqlite,
+            viewed_nodes: &["customers", "inventory", "orders", "products"],
+            refused_node: "inventory",
+            expected_refusal: "missing run.adhoc permission for this target; granted by roles: developer, admin",
+        },
+        RefusalRolesTestCase {
+            description: "SQLite names no custom role to a member who can view only part of the location",
+            backend: Backend::Sqlite,
+            viewed_nodes: &["orders"],
+            refused_node: "customers",
+            expected_refusal: "missing run.adhoc permission for this target; granted by roles: developer, admin",
+        },
+        RefusalRolesTestCase {
+            description: "SQLite names no custom role to a member who can't view the location",
+            backend: Backend::Sqlite,
+            viewed_nodes: &[],
+            refused_node: "customers",
+            expected_refusal: "missing run.adhoc permission for this target; granted by roles: developer, admin",
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let roles = role_fixture(store).await;
+            let mut input = snapshot(roles.location_id);
+            input.generation = 2;
+            input.documents.insert(
+                "roles".into(),
+                json!({
+                    SUPPORT_ROLE: {"description": "Answer order questions", "grants": [orders_grant(json!(["run.adhoc"]), &["orders"]), orders_grant(json!(["view"]), test_case.viewed_nodes)]},
+                    "orders_returns": {"description": "Handle returns", "grants": developer_grants("tag:returns", &["customers"])},
+                }),
+            );
+            publish_snapshot(store, &input)
+                .await
+                .expect("publish roles");
+            assert_eq!(
+                authorize_member(
+                    store,
+                    &roles,
+                    (Action::RunAdhoc, [test_case.refused_node].as_slice())
+                )
+                .await,
+                Err(test_case.expected_refusal.to_string()),
                 "{}",
                 test_case.description
             );

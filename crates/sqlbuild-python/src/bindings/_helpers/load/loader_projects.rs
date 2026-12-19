@@ -15,7 +15,11 @@ fn loader_projects<'py>(
     target: Option<&str>,
     schema: Option<&str>,
 ) -> PyResult<Bound<'py, PyDict>> {
-    planned_loader_projects(discovered_inputs, project, (target, schema))
+    let none: Bound<'py, PyAny> = discovered_inputs
+        .py()
+        .None()
+        .into_bound(discovered_inputs.py());
+    planned_loader_projects(discovered_inputs, project, (target, schema), (&none, &none))
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {

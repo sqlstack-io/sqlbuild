@@ -554,6 +554,10 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
                 .extract::<Option<String>>()?
                 .as_deref(),
         ),
+        (
+            &connection_config,
+            &context.get("loader_connection_config")?,
+        ),
     )?;
     let refusals: Bound<'py, PyDict> = load_refusals(&plan_output)?;
     let parts: RuntimeParts<'_, 'py> = RuntimeParts {

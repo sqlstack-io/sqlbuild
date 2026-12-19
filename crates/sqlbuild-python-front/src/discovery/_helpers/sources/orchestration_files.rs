@@ -1,8 +1,8 @@
 //! Orchestration declarations read natively, raised as the Python exceptions discovery raises.
 
+use dagnet_discovery::tree::models::ProjectTree;
 use pyo3::prelude::{Bound, PyAny, PyErr};
 use sqlbuild_discovery::orchestration_files::models::OrchestrationFailure;
-use sqlbuild_discovery::tree::models::ProjectTree;
 
 use crate::discovery::_helpers::failures::raised::{
     failure_error, relative_read_error, stage_error,

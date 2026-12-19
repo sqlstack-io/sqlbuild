@@ -5,9 +5,6 @@ use std::path::{Path, PathBuf};
 
 use ruff_python_ast::{Expr, ExprCall, Stmt};
 
-use crate::cpython_tree::main::parse_cpython_module::parse_cpython_module;
-use crate::cpython_tree::main::source_position::source_position;
-use crate::cpython_tree::models::{CpythonNode, ParsedSource, SourceLines};
 use crate::rule_evidence::_helpers::cases::{CaseScope, case_declarations};
 use crate::rule_evidence::_helpers::imports::{
     assignments, constructors, imports, is_imported_symbol, keyword, read_source,
@@ -22,6 +19,9 @@ use crate::rule_evidence::constants::{
 };
 use crate::rule_evidence::models::{RuleTarget, RuleTestEvidence};
 use crate::rule_evidence::types::Imports;
+use dagnet_discovery::cpython_tree::main::parse_cpython_module::parse_cpython_module;
+use dagnet_discovery::cpython_tree::main::source_position::source_position;
+use dagnet_discovery::cpython_tree::models::{CpythonNode, ParsedSource, SourceLines};
 
 /// Every `*.py` path below `directory`, without following directory links.
 pub(crate) fn python_files(directory: &Path) -> Vec<PathBuf> {

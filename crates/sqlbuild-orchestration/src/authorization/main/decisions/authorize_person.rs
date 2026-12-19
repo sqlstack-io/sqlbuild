@@ -3,9 +3,8 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::_helpers::custom_roles::denial_reason;
 use crate::authorization::_helpers::person_grants::{
-    GrantDecision, decide_grant, person_role_rows,
+    GrantDecision, decide_grant, person_role_rows, refusal,
 };
 use crate::authorization::main::decisions::deny_authorization::deny;
 use crate::authorization::models::{DefaultRole, PermissionScope};
@@ -49,7 +48,8 @@ pub(crate) async fn authorize_person(
             Ok((transaction, context))
         }
         GrantDecision::Denied(missing) => {
-            let (audited, shown) = denial_reason(scope.action, &missing)?;
+            let (transaction, (audited, shown)) =
+                refusal(transaction, (&rows, default_role), scope, &missing).await?;
             deny(transaction, &context, json!(scope), &audited)
                 .await
                 .map_err(|error| match error {

@@ -1,10 +1,10 @@
 {
 	"job": {
 		"status": 403,
-		"error": "missing job.run permission for this target; decision <id>"
+		"error": "missing job.run permission for this target; granted by roles: operator, developer, admin; decision <id>"
 	},
 	"adhoc": {
 		"status": 403,
-		"error": "missing run.adhoc permission for this target; decision <id>"
+		"error": "missing run.adhoc permission for this target; granted by roles: developer, admin; decision <id>"
 	}
 }

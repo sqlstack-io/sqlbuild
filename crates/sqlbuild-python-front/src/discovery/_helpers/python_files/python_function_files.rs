@@ -1,12 +1,12 @@
 //! Python function files discovered natively, with CPython as the authority on syntax and values.
 
+use dagnet_discovery::tree::models::ProjectTree;
 use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::{PySyntaxError, PyTypeError, PyValueError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods, PyString, PyStringMethods};
 use sqlbuild_discovery::key_checks::main::unsupported_keys_help::unsupported_keys_help;
 use sqlbuild_discovery::models::{DiscoveredFile, FileOutcome};
-use sqlbuild_discovery::tree::models::ProjectTree;
 use sqlbuild_pysource::udf_functions::constants::UDF_KEYS;
 use sqlbuild_pysource::udf_functions::main::udf_function::udf_function;
 use sqlbuild_pysource::udf_functions::models::{

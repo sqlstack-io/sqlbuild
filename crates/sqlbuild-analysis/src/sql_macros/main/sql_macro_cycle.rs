@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use sqlbuild_core::graph_walk::main::find_cycle::find_cycle;
+use dagnet_discovery::graph::main::find_cycle::find_cycle;
 
 /// The first cycle among SQL macros calling each other, as names from the first to itself again.
 pub fn sql_macro_cycle(calls: &[(String, Vec<String>)]) -> Option<Vec<String>> {

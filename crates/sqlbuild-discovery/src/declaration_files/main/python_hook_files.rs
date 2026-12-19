@@ -5,7 +5,7 @@ use crate::declaration_files::_helpers::listing::collections::{
     ListedFile, NamedKind, named_declaration_files,
 };
 use crate::declaration_files::models::{CollectionFailure, DiscoverySession, FileScope};
-use crate::tree::models::ProjectTree;
+use dagnet_discovery::tree::models::ProjectTree;
 
 /// Every Python hook file not named with a leading underscore, root by root in path order.
 pub fn python_hook_files(

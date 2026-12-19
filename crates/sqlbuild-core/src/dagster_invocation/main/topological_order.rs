@@ -5,7 +5,7 @@ use std::collections::{HashMap, VecDeque};
 use crate::dagster_invocation::_helpers::graph::{
     EdgeSets, edge_sets, id_positions, unique_positions,
 };
-use crate::graph_walk::main::kahn_order::kahn_order;
+use dagnet_discovery::graph::main::kahn_order::kahn_order;
 
 /// Node positions in Kahn order over known edges, or `None` when a cycle leaves nodes out.
 #[must_use]
