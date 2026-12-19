@@ -1611,3 +1611,11 @@ class ReservedAuditNameJsonTestCase:
     description: str
     audit_path: str
     expected_path: str
+
+
+@dataclass(frozen=True)
+class ModelSinkCompileTestCase:
+    description: str
+    repo_files: dict[str, str]
+    expected_exit_code: int
+    expected_stderr_fragment: str

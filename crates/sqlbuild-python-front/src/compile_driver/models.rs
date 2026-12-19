@@ -1,5 +1,7 @@
 //! Public records of compile driver.
 
+use std::collections::BTreeMap;
+
 use pyo3::prelude::Bound;
 use pyo3::prelude::PyAny;
 
@@ -26,4 +28,22 @@ pub struct SourceConnection {
     pub name: String,
     pub file: &'static str,
     pub settings: toml::Table,
+}
+
+/// One configured target's model sinks, and the file that defines the target.
+#[derive(Debug, Default)]
+pub struct TargetSinks {
+    pub file: &'static str,
+    pub sinks: BTreeMap<String, TargetSink>,
+}
+
+/// One sink on a target: its SQLLoad target keys, whether it is on, and the files deciding each.
+#[derive(Debug)]
+pub struct TargetSink {
+    pub settings: toml::Table,
+    pub enabled: bool,
+    /// The file that last set `enabled`, else the first to set the sink.
+    pub decided: &'static str,
+    /// The last file to set one of its SQLLoad keys.
+    pub file: &'static str,
 }

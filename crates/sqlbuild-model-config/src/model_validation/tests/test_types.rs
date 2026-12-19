@@ -35,3 +35,20 @@ pub(super) struct ColumnMigrationTestCase {
     pub(super) columns: &'static [(&'static str, Option<&'static str>)],
     pub(super) expected_message: Option<&'static str>,
 }
+
+/// One configured target: its name, the file defining it, and `(sink, enabled, file deciding it)` per sink.
+pub(super) type ConfiguredSinkTarget = (
+    &'static str,
+    &'static str,
+    &'static [(&'static str, bool, &'static str)],
+);
+
+/// One model's effective config, the sinks each target configures, and the outcome.
+pub(super) struct SinkValidateTestCase {
+    pub(super) description: &'static str,
+    pub(super) config: Vec<(&'static str, Value)>,
+    /// `(target, file defining it, [(sink, enabled, file deciding it)])` per configured target.
+    pub(super) targets: &'static [ConfiguredSinkTarget],
+    /// `accepted`, or the exact error message.
+    pub(super) expected_outcome: &'static str,
+}

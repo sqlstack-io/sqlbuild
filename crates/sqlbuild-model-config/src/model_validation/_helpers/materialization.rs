@@ -7,6 +7,8 @@ use std::collections::{BTreeSet, HashMap};
 use dagnet_core::text::main::is_word_char::is_word_char;
 
 use crate::errors::ConfigError;
+use crate::model_sinks::constants::{MODEL_SINKS_KEY, REFRESH_ON_BUILD_KEY};
+use crate::model_sinks::main::model_sinks_problem::model_sinks_problem;
 use crate::model_validation::_helpers::config::parse_duration;
 use crate::model_validation::_helpers::config::python_lower;
 use crate::model_validation::_helpers::config::{
@@ -45,7 +47,6 @@ const REFRESH_KEY: &str = "refresh";
 const LAG_FORM: &str = "lag";
 const REFRESH_MODE_KEY: &str = "refresh_mode";
 const REFRESH_WAREHOUSE_KEY: &str = "refresh_warehouse";
-const REFRESH_ON_BUILD_KEY: &str = "refresh_on_build";
 
 /// Check `validate_microbatch_project_capability`.
 pub(crate) fn check_project_capability<N: AuthoredNode>(
@@ -71,6 +72,23 @@ pub(crate) fn check_project_capability<N: AuthoredNode>(
         ));
     }
     Ok(())
+}
+
+/// Check the model's `sinks`, each configured or switched off on every target it delivers on; a dynamic model needs `refresh_on_build`.
+pub(crate) fn check_model_sinks<N: AuthoredNode>(
+    config: &ConfigView<'_, N>,
+    project: &ProjectValidationFacts,
+) -> Check {
+    let Some(sinks) = config.get(MODEL_SINKS_KEY) else {
+        return Ok(());
+    };
+    let unrefreshed: bool = config.equals("materialized", DYNAMIC_MATERIALIZATION)
+        && !matches!(
+            config.get(REFRESH_ON_BUILD_KEY).map(AuthoredNode::kind),
+            Some(NodeKind::Bool(true))
+        );
+    model_sinks_problem(config.model_name, sinks, unrefreshed, &project.sink_targets)
+        .map_err(ValidationStop::Error)
 }
 
 /// Check `validate_contract_config`.

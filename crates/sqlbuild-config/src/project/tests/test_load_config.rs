@@ -1027,3 +1027,93 @@ fn given_invalid_testing_section_when_loading_then_it_is_rejected() {
         );
     }
 }
+
+#[test]
+fn given_target_sinks_when_loading_then_only_valid_sink_tables_load() {
+    let test_cases = [
+        ProjectFailureTestCase {
+            description: "a sink with SQLLoad target keys and one switched off load",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[targets.prod.sinks.serving]\n\
+                      connection = 'clickhouse_prod'\nloader_schema = 'default'\n\
+                      [targets.ci.sinks.serving]\nenabled = false\n",
+            local: "",
+            expected_failure: None,
+        },
+        ProjectFailureTestCase {
+            description: "the local file switches off a sink the project file configures",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[targets.dev.sinks.serving]\n\
+                      connection = 'clickhouse_dev'\n",
+            local: "[targets.dev.sinks.serving]\nenabled = false\n",
+            expected_failure: None,
+        },
+        ProjectFailureTestCase {
+            description: "enabled = false with another key is refused",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[targets.ci.sinks.serving]\n\
+                      enabled = false\nconnection = 'clickhouse_ci'\n",
+            local: "",
+            expected_failure: failure_at(
+                ConfigFile::Project,
+                "targets.ci.sinks.serving sets enabled = false and connection; a sink switched \
+                 off on a target takes no other key, so drop connection or enabled = false",
+                None,
+            ),
+        },
+        ProjectFailureTestCase {
+            description: "enabled = false with another key is refused in the local file",
+            project: PROJECT,
+            local: "[targets.dev.sinks.serving]\nloader_schema = 'default'\nenabled = false\n",
+            expected_failure: failure_at(
+                ConfigFile::Local,
+                "targets.dev.sinks.serving sets enabled = false and loader_schema; a sink \
+                 switched off on a target takes no other key, so drop loader_schema or \
+                 enabled = false",
+                None,
+            ),
+        },
+        ProjectFailureTestCase {
+            description: "enabled that is not a boolean is refused",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[targets.ci.sinks.serving]\n\
+                      enabled = 'no'\n",
+            local: "",
+            expected_failure: failure_at(
+                ConfigFile::Project,
+                "targets.ci.sinks.serving.enabled must be true or false",
+                None,
+            ),
+        },
+        ProjectFailureTestCase {
+            description: "a sink that is not a table is refused",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[targets.ci.sinks]\nserving = 1\n",
+            local: "",
+            expected_failure: failure_at(
+                ConfigFile::Project,
+                "targets.ci.sinks.serving must be a mapping",
+                None,
+            ),
+        },
+        ProjectFailureTestCase {
+            description: "a sink name with a dot is refused",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[targets.ci.sinks.\"a.b\"]\n\
+                      enabled = false\n",
+            local: "",
+            expected_failure: failure_at(
+                ConfigFile::Project,
+                "targets.ci.sinks names \"a.b\"; a sink name is a letter or underscore \
+                 followed by letters, digits or underscores",
+                None,
+            ),
+        },
+    ];
+
+    for test_case in test_cases {
+        let (_directory, paths) = project_directory(test_case.project, test_case.local);
+
+        let failure = first_failure(&paths);
+
+        assert_eq!(
+            failure, test_case.expected_failure,
+            "{}",
+            test_case.description
+        );
+    }
+}

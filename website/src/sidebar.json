@@ -48,6 +48,7 @@
 			"docs/concepts/incremental",
 			"docs/concepts/snapshots",
 			"docs/concepts/models/dynamic",
+			"docs/concepts/models/sinks",
 			"docs/concepts/functions",
 			{
 				"label": "Macros",

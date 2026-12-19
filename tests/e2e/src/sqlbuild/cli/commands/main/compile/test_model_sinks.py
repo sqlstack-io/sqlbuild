@@ -1,0 +1,178 @@
+"""E2E coverage for model sinks, which `sqb compile` checks on every target that delivers them."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import ModelSinkCompileTestCase
+from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import model_sink_files
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
+
+_PROJECT: str = (
+    'name = "model_sinks"\nadapter = "duckdb"\ndefault_target = "prod"\n\n'
+    '[connections.clickhouse_prod]\nkind = "clickhouse"\nhost = "serving.example.com"\n'
+    'user = "loader"\n\n'
+    '[targets.prod]\nschema = "prod"\n\n[targets.ci]\nschema = "ci"\n'
+)
+_SERVING_PROD: str = (
+    '\n[targets.prod.sinks.serving]\nconnection = "clickhouse_prod"\nloader_schema = "default"\n'
+)
+_SERVING_OFF_ON_CI: str = "\n[targets.ci.sinks.serving]\nenabled = false\n"
+_SUMMARY: str = (
+    'MODEL (\n  description "One row per customer",\n  materialized table,\n'
+    "  sinks ((to serving, table orders_summary, write_strategy replace)),\n);\n\n"
+    "SELECT 1 AS customer_id, 2 AS orders\n"
+)
+_SUMMARY_FILE: str = "sql/models/orders_summary.sql"
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        ModelSinkCompileTestCase(
+            description="a project with no sinks compiles",
+            repo_files=model_sink_files(
+                _PROJECT,
+                {
+                    _SUMMARY_FILE: 'MODEL (description "One row per customer");\n\nSELECT 1 AS customer_id\n'
+                },
+            ),
+            expected_exit_code=0,
+            expected_stderr_fragment="",
+        ),
+        ModelSinkCompileTestCase(
+            description="a sink every target configures or switches off compiles",
+            repo_files=model_sink_files(
+                _PROJECT + _SERVING_PROD + _SERVING_OFF_ON_CI, {_SUMMARY_FILE: _SUMMARY}
+            ),
+            expected_exit_code=0,
+            expected_stderr_fragment="",
+        ),
+        ModelSinkCompileTestCase(
+            description="the local file switches off a sink a target doesn't configure",
+            repo_files=model_sink_files(
+                _PROJECT + _SERVING_PROD, {_SUMMARY_FILE: _SUMMARY}, local=_SERVING_OFF_ON_CI
+            ),
+            expected_exit_code=0,
+            expected_stderr_fragment="",
+        ),
+        ModelSinkCompileTestCase(
+            description="a target that says nothing about the sink fails",
+            repo_files=model_sink_files(_PROJECT + _SERVING_PROD, {_SUMMARY_FILE: _SUMMARY}),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "model 'orders_summary' uses sink 'serving', which target ci doesn't configure; "
+                "add [targets.ci.sinks.serving] to sqlbuild_project.toml, or set enabled = false "
+                "there"
+            ),
+        ),
+        ModelSinkCompileTestCase(
+            description="a target only the local file defines must cover the sink",
+            repo_files=model_sink_files(
+                _PROJECT + _SERVING_PROD + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY},
+                local='[targets.mine]\nschema = "mine"\n',
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "which target mine doesn't configure; add [targets.mine.sinks.serving] to "
+                "sqlbuild_local.toml"
+            ),
+        ),
+        ModelSinkCompileTestCase(
+            description="a sink narrowed to prod needs nothing on ci",
+            repo_files=model_sink_files(
+                _PROJECT + _SERVING_PROD,
+                {_SUMMARY_FILE: _SUMMARY.replace("replace))", "replace, targets (prod)))")},
+            ),
+            expected_exit_code=0,
+            expected_stderr_fragment="",
+        ),
+        ModelSinkCompileTestCase(
+            description="a write strategy SQLLoad doesn't know gets SQLLoad's message",
+            repo_files=model_sink_files(
+                _PROJECT + _SERVING_PROD + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY.replace("replace", "upsert")},
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "sql/models/orders_summary.sql: model orders_summary sink 'serving' on target prod "
+                "(sqlbuild_project.toml): unknown variant `upsert`, expected one of `append`, "
+                "`merge`, `delete_insert`, `replace`"
+            ),
+        ),
+        ModelSinkCompileTestCase(
+            description="a ClickHouse sink naming a database gets SQLLoad's message",
+            repo_files=model_sink_files(
+                _PROJECT + _SERVING_PROD + 'database = "serving"\n' + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY},
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "[targets.prod.sinks.serving] loads into ClickHouse, which has no level above its "
+                "databases: drop database and name the ClickHouse database in loader_schema"
+            ),
+        ),
+        ModelSinkCompileTestCase(
+            description="a sink through a target's own connection fails",
+            repo_files=model_sink_files(
+                _PROJECT.replace(
+                    "[targets.prod]\n",
+                    '[connections.local]\nkind = "duckdb"\n\n[targets.prod]\nconnection = "local"\n',
+                )
+                + _SERVING_PROD.replace("clickhouse_prod", "local")
+                + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY},
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "connection 'local' is one of SQLBuild's own connections (a target's, catalog's, "
+                "loader's or Recall's)"
+            ),
+        ),
+        ModelSinkCompileTestCase(
+            description="a sink through an undefined connection fails",
+            repo_files=model_sink_files(
+                _PROJECT
+                + _SERVING_PROD.replace("clickhouse_prod", "clickhouse_dev")
+                + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY},
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment="connection 'clickhouse_dev' is not defined",
+        ),
+        ModelSinkCompileTestCase(
+            description="two models using the same sink are each checked",
+            repo_files=model_sink_files(
+                _PROJECT + _SERVING_PROD + _SERVING_OFF_ON_CI,
+                {
+                    _SUMMARY_FILE: _SUMMARY,
+                    "sql/models/orders_daily.sql": _SUMMARY.replace("replace", "upsert"),
+                },
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment="model orders_daily sink 'serving' on target prod",
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_model_sinks_when_compiling_then_every_delivering_target_is_checked(
+    test_case: ModelSinkCompileTestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="model_sinks",
+        repo_files=test_case.repo_files,
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "compile"),
+        project_dir=project_dir,
+    )
+
+    assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
+    assert test_case.expected_stderr_fragment in result.stderr, result.stderr

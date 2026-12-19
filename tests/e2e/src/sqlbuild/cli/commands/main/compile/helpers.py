@@ -5744,3 +5744,9 @@ def loaded_source_files(
             "    return [{'id': 1}]\n"
         ),
     }
+
+
+def model_sink_files(project: str, models: dict[str, str], local: str = "") -> dict[str, str]:
+    """The files of a project with `project`, `models` and `local` as its local file."""
+
+    return {"sqlbuild_project.toml": project, "sqlbuild_local.toml": local, **models}
