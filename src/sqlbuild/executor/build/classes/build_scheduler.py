@@ -81,10 +81,12 @@ from sqlbuild.executor.build._helpers.scheduler import (
     _build_worker_success_completion,
     _dispatch_model,
     _model_execution_resource_kind,
+    build_workers,
     completion_wait_seconds,
     execute_build_function_node,
     execute_build_test_node,
     settle_python_steps,
+    shutdown_workers,
     with_python_jobs,
 )
 from sqlbuild.executor.build._helpers.skipped_node import record_skip, skipped_node_result
@@ -130,7 +132,6 @@ from sqlbuild.executor.migrations.main._bound_old_name_view_guard import (
     bound_old_name_view_guard,
 )
 from sqlbuild.executor.migrations.main._complete_old_name_views import complete_old_name_views
-from sqlbuild.executor.python_nodes.constants import ABANDONABLE_THREAD_PREFIX
 from sqlbuild.executor.python_nodes.main._abandoned_steps_running import abandoned_steps_running
 from sqlbuild.executor.python_nodes.models import PythonNodeExecutionResult
 from sqlbuild.executor.python_nodes.types import PythonIdentityRecorder
@@ -527,9 +528,8 @@ class BuildScheduler:
     def _run_concurrent(self) -> None:
         escaped: BaseException | None = None
         abandoned: bool = False
-        pool: ThreadPoolExecutor = ThreadPoolExecutor(
-            max_workers=self._max_concurrency,
-            thread_name_prefix="" if self._python_nodes is None else ABANDONABLE_THREAD_PREFIX,
+        pool, prefix = build_workers(
+            concurrency=self._max_concurrency, python_nodes=self._python_nodes, owner=id(self)
         )
         try:
             self._report_scheduler_state()
@@ -549,7 +549,7 @@ class BuildScheduler:
                 raise
             self._report_scheduler_state()
         finally:
-            pool.shutdown(wait=not abandoned, cancel_futures=abandoned)
+            shutdown_workers(pool=pool, prefix=prefix, abandoned=abandoned)
         if escaped is not None:
             raise escaped
 
