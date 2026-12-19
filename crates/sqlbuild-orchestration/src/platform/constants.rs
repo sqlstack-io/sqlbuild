@@ -28,6 +28,8 @@ pub(crate) const HEARTBEAT_PAGE: usize = 1000;
 
 /// A plan document larger than this is refused by the server and replaced by an error on the location.
 pub const PLAN_DOCUMENT_BYTES: usize = 8 * 1024 * 1024;
+/// The most rows one preview a person requests reads.
+pub(crate) const MAX_PREVIEW_ROWS: u32 = 1_000;
 /// The most diff text a plan may store apart from its document, as JSON.
 pub const PLAN_DIFF_BYTES: usize = 56 * 1024 * 1024;
 /// Plan diffs stored per insert statement.

@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::api::_helpers::authentication::password_sessions;
 use crate::api::_helpers::authentication::{cli_login, oidc};
@@ -107,6 +108,8 @@ use crate::api::_helpers::resources::{
     person_location_work::request,
     person_location_work::request_sync,
     person_location_work::result,
+    person_location_work::request_model_preview,
+    person_location_work::preview_result,
     person_republish::request,
     person_republish::read,
     person_republish::discovered,
@@ -193,6 +196,19 @@ pub(crate) struct RunsQuery {
 pub(crate) struct PlatformEventsQuery {
     pub(crate) before: Option<i64>,
     pub(crate) limit: Option<u32>,
+}
+
+/// A person asks a location to preview one model's rows.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PersonPreviewRequest {
+    pub request_id: Uuid,
+    pub model: String,
+    /// Rows to read, from 1 to 1,000, placed in the query.
+    pub limit: u32,
+    /// Read unbuilt upstreams from this target instead of the target's `defer_preview_to`.
+    #[serde(default)]
+    pub defer_to: Option<String>,
 }
 
 /// How long a republish request or read waits for its result, in seconds.

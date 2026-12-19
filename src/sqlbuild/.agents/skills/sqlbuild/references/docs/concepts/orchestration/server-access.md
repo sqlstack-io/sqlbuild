@@ -122,4 +122,7 @@ permissions = ["view.evidence"]
   returns the run's variable values to anyone with `view`, so a local rerun can repeat them.
 - `trigger.toggle` and `sensor.reset_cursor` require permission on every node the schedule's job
   writes (or every node of the target for sensors). `location.republish` covers republishing.
+- `data.preview` covers [previewing a model's rows](../../cli/preview.md#previewing-through-a-server)
+  on a location and target. Developer and admin roles have it, because each preview uses warehouse
+  time.
 - Assign a project role via `POST /api/admin/roles` using the role key. Grants add up across roles.
