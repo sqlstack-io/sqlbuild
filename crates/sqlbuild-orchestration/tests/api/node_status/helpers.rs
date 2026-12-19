@@ -31,8 +31,8 @@ use crate::warehouse_metadata::models::{
 const AUDIT_ON_COLON_COLUMN: &str = "audit:not_null:model:orders:a:b";
 /// A cold listing's authorization statements: its clock read, the authorized node keys, the principal, its roles and the current snapshot.
 const LISTING_AUTHORIZATION_STATEMENTS: usize = 5;
-/// A cold listing's view statements: its clock read, the current snapshot again, node definitions, latest attempts, check counts and the changed build.
-const LISTING_VIEW_STATEMENTS: usize = 6;
+/// A cold listing's view statements: its clock read, the current snapshot again, node definitions, latest attempts, check counts, newest source observations and the changed build.
+const LISTING_VIEW_STATEMENTS: usize = 7;
 /// Statements a cold node-list cache issues besides one build read per 100 nodes; the last is the second namespace shape's build read.
 const WIDE_LISTING_FIXED_STATEMENTS: usize =
     LISTING_AUTHORIZATION_STATEMENTS + LISTING_VIEW_STATEMENTS + 1;
@@ -83,6 +83,29 @@ async fn list_person_catalog_nodes(
         .collect())
 }
 
+/// Every node's state as a new server reads it for a person.
+async fn node_states(
+    store: &ControlStore,
+    credentials: (&AuditContext, Uuid),
+    location: Uuid,
+) -> std::collections::BTreeMap<String, NodeState> {
+    let (cache, _) = crate::node_states::main::start_node_states::start_node_states(
+        store,
+        &tokio::sync::broadcast::channel(1).0,
+    );
+    let states = crate::node_states::main::read_person_node_states::read_person_node_states(
+        &cache,
+        credentials,
+        (location, "development"),
+        DefaultRole::None,
+    )
+    .await
+    .expect("node states");
+    serde_json::from_slice::<NodeStatesRecord>(&states.body)
+        .expect("node states JSON")
+        .states
+}
+
 pub(crate) async fn node_status_reads(
     store: &ControlStore,
     credentials: (&AuditContext, Uuid),
@@ -102,6 +125,18 @@ pub(crate) async fn node_status_reads(
             "planner_identity":{"local_hash":data["model_local_hash"]},"deps":["source:raw_orders"]}),
         raw_sql: None, compiled_sql: None, python_source: None,
     });
+    input.nodes.insert(
+        "source:raw_orders".into(),
+        SnapshotNode {
+            kind: "source".into(),
+            definition: json!({"name":"raw_orders","database":null,"schema":"main","table":"raw_orders",
+                "columns":[{"name":"order_id","type":"INTEGER","description":"One order"},{"name":"note","type":null,"description":null}],
+                "entry":{"freshness":{"strategy":"max_column","age_policy":{"warn_after":"1h","error_after":null}}}}),
+            raw_sql: None,
+            compiled_sql: None,
+            python_source: None,
+        },
+    );
     input.nodes.insert(
         AUDIT_ON_COLON_COLUMN.into(),
         SnapshotNode {
@@ -123,9 +158,43 @@ pub(crate) async fn node_status_reads(
             python_source: None,
         },
     );
+    input.documents.insert(
+        "columns".into(),
+        json!({"model:orders": {"ORDER_ID": {"expression_range": [0, 1], "description": "The order's key"}},
+            "descriptions": {"model:orders": "One row per order"}}),
+    );
     let published = publish_snapshot(store, &input)
         .await
         .expect("identity snapshot");
+    let declared = |node_key: &str| {
+        let options = NodeStatusQuery {
+            node_key: node_key.into(),
+        };
+        async move {
+            let status = read_person_node_status(
+                store,
+                credentials,
+                (location, "development", &options),
+                DefaultRole::None,
+            )
+            .await
+            .expect("declared columns")
+            .expect("current node");
+            json!([status.declared_columns, status.description])
+        }
+    };
+    assert_eq!(
+        (
+            declared("source:raw_orders").await,
+            declared("model:orders").await
+        ),
+        (
+            json!([[{"name": "order_id", "data_type": "INTEGER", "description": "One order"},
+                {"name": "note", "data_type": null, "description": null}], null]),
+            json!([[{"name": "ORDER_ID", "data_type": null, "description": "The order's key"}], "One row per order"])
+        ),
+        "a source declares its columns in its definition, a model its descriptions in the columns document"
+    );
     let options = NodeStatusQuery {
         node_key: "model:orders".into(),
     };
@@ -197,6 +266,14 @@ pub(crate) async fn node_status_reads(
     ingest_source_freshness(store, (location, "development"), &freshness)
         .await
         .expect("source observation");
+    assert_eq!(
+        json!(
+            node_states(store, credentials, location).await["source:raw_orders"].source_freshness
+        ),
+        json!({"status": null, "loaded_at": null, "checked_at": data["freshness"]["observed_at"],
+            "warn_after_seconds": 3600, "error_after_seconds": null}),
+        "a source's state carries its newest observation; an integer version has no load time to judge"
+    );
     let after = json!(
         read_person_node_status(
             store,
@@ -328,7 +405,7 @@ pub(crate) async fn node_status_reads(
     );
     assert_eq!(
         orders["last_outcome"],
-        json!({"status": "success", "at": changed.records[0]["ts"], "run_id": null}),
+        json!({"status": "success", "at": changed.records[0]["ts"], "run_id": null, "job_key": null}),
         "a build outside the scheduler is a success"
     );
     assert_eq!(
@@ -622,7 +699,7 @@ async fn assert_seeks_latest_build(
     transaction
 }
 
-/// A failed scheduler attempt replaces the outcome only when it ended after the newest build, and stays after quicker runs.
+/// A failed scheduler attempt replaces the outcome, with its run's job, only when it ended after the newest build, and stays after quicker runs.
 async fn listing_reports_scheduler_attempts(
     store: &ControlStore,
     credentials: (&AuditContext, Uuid),
@@ -648,13 +725,13 @@ async fn listing_reports_scheduler_attempts(
         (
             0x0f01,
             built_at - chrono::Duration::hours(1),
-            json!({"status": "success", "at": built_at, "run_id": null}),
+            json!({"status": "success", "at": built_at, "run_id": null, "job_key": null}),
         ),
         (
             0x0f02,
             built_at + chrono::Duration::hours(1),
             json!({"status": "failed", "at": built_at + chrono::Duration::hours(1),
-                "run_id": Uuid::from_u128(0x0f02)}),
+                "run_id": Uuid::from_u128(0x0f02), "job_key": "nightly_orders"}),
         ),
     ] {
         let run = request((location, snapshot_id), id, 0, &["model:orders"]);
@@ -674,7 +751,7 @@ async fn listing_reports_scheduler_attempts(
         .expect("finish attempt");
         let (transaction, _) = query(
             transaction,
-            "UPDATE sqb_runs SET status='failed' WHERE run_id=$1",
+            "UPDATE sqb_runs SET status='failed',job_key='nightly_orders' WHERE run_id=$1",
             vec![Parameter::Id(run.run_id)],
         )
         .await
@@ -693,7 +770,7 @@ async fn listing_reports_scheduler_attempts(
     assert_eq!(
         outcome().await,
         json!({"status": "failed", "at": built_at + chrono::Duration::hours(1),
-            "run_id": Uuid::from_u128(0x0f02)}),
+            "run_id": Uuid::from_u128(0x0f02), "job_key": "nightly_orders"}),
         "a failure stays reported after more than 25 newer runs"
     );
 }

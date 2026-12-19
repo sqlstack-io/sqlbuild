@@ -222,9 +222,16 @@ pub(crate) const MIGRATIONS: &[StoreMigration] = &[
         rebuilds_recall_views: false,
     },
     StoreMigration {
+        name: "declarations_document",
+        sqlite: include_str!("../sql/0031_declarations_document.sqlite.sql"),
+        postgres: include_str!("../sql/0031_declarations_document.postgres.sql"),
+        step: None,
+        rebuilds_recall_views: false,
+    },
+    StoreMigration {
         name: "shared_sources",
-        sqlite: include_str!("../sql/0031_shared_sources.sqlite.sql"),
-        postgres: include_str!("../sql/0031_shared_sources.postgres.sql"),
+        sqlite: include_str!("../sql/0032_shared_sources.sqlite.sql"),
+        postgres: include_str!("../sql/0032_shared_sources.postgres.sql"),
         step: Some(|transaction| Box::pin(allow_legacy_writes(transaction))),
         rebuilds_recall_views: false,
     },

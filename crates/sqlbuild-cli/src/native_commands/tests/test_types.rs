@@ -825,3 +825,9 @@ pub(super) struct IdleSlotPollsTestCase {
     pub(super) changed_tenths: Option<u32>,
     pub(super) expected_polls: usize,
 }
+
+/// A task run on the scheduler runtime and the bytes of stack it should write.
+pub(super) struct SchedulerStackTestCase {
+    pub(super) description: &'static str,
+    pub(super) expected_written: usize,
+}

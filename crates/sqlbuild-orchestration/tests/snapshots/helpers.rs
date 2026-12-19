@@ -770,3 +770,17 @@ pub(crate) async fn collection_turn_steps(snapshots: i64) -> (u64, usize) {
     close_test_store(fixture).await;
     (steps, left.len())
 }
+
+/// A model node with `definition` and its raw and compiled SQL.
+pub(crate) fn model(
+    definition: serde_json::Value,
+    (raw_sql, compiled_sql): (&str, &str),
+) -> SnapshotNode {
+    SnapshotNode {
+        kind: "model".into(),
+        definition,
+        raw_sql: Some(raw_sql.into()),
+        compiled_sql: Some(compiled_sql.into()),
+        python_source: None,
+    }
+}

@@ -1698,6 +1698,8 @@ class ForceCancelTestCase:
     expected_force_response: tuple[int, Any]
     # The run's status and reason once its worker stops, or the claims it still holds when refused.
     expected_end: list[tuple[Any, ...]]
+    # The grace the run listing says the server gave its worker, and whether it then killed it.
+    expected_stop: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

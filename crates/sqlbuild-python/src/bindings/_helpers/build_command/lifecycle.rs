@@ -700,7 +700,7 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
     Ok(prepared)
 }
 
-/// `plan` with each read-side Python asset as a node of it, after the planned SQL it reads and its read-side upstream, and before the source loads it gates.
+/// `plan` with each read-side Python asset as a node of it, after the SQL it reads, planned or left out so it waits through it, and its read-side upstream, and before the source loads it gates.
 fn scheduler_plan<'py>(
     plan: &Bound<'py, PyAny>,
     lifecycle: &LifecyclePlan<'py>,
@@ -730,6 +730,13 @@ fn scheduler_plan<'py>(
         planned.insert(object_key(&key, "resource_type")?, key.clone());
         order.push(key);
     }
+    let mut graph: HashMap<ObjectKey, Bound<'py, PyAny>> = planned.clone();
+    for key in native_field(plan, "upstream_deps")?
+        .cast_into::<PyDict>()?
+        .keys()
+    {
+        graph.insert(object_key(&key, "resource_type")?, key);
+    }
     let mut edges: Vec<(Bound<'py, PyAny>, Bound<'py, PyAny>)> = Vec::new();
     let nodes: Bound<'py, PyDict> = native_field(&lifecycle.graph, "nodes_by_name")?.cast_into()?;
     let upstream_nodes: Bound<'py, PyDict> =
@@ -738,7 +745,7 @@ fn scheduler_plan<'py>(
         let key: &Bound<'py, PyAny> = &python_keys[name.as_str()];
         if let Some(node) = nodes.get_item(name)? {
             for reference in native_field(&node, "sql_deps")?.try_iter()? {
-                if let Some(read) = planned.get(&object_key(&reference?, "kind")?) {
+                if let Some(read) = graph.get(&object_key(&reference?, "kind")?) {
                     edges.push((read.clone(), key.clone()));
                 }
             }

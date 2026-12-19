@@ -401,6 +401,7 @@ class TerminatedCommandTestCase:
     interrupts: signal.Handlers = signal.SIG_DFL
     program: Path = PYTHON_CLI
     site_customize: str = ""
+    abandoned: bool = False
 
 
 @dataclass(frozen=True)

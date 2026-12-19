@@ -1351,3 +1351,88 @@ def rewind_orders_to_marker_release(*, config: dict[str, object], schema_name: s
         ),
     )
     return uuid_text
+
+
+_SQLLOAD_EVENTS_LOADER: str = """from sqlbuild.loaders import loader
+
+
+@loader(write_strategy="append")
+def raw_events(ctx):
+    '''Events SQLLoad writes.'''
+    return [{"event_id": 1}, {"event_id": 2}]
+"""
+
+
+def build_load_settings_project_files(
+    *,
+    schema_name: str,
+    config: dict[str, object],
+    loader: dict[str, object],
+    settings: tuple[str, str],
+    landing: Path,
+) -> dict[str, str]:
+    """A project whose models build as `config`'s user with `settings[0]` and whose files load
+    and Python loader write through a `loader_connection` signed in as `loader` with
+    `settings[1]`."""
+
+    def connection(user: dict[str, object], settings: str) -> str:
+        return (
+            f'host = "{user["host"]}"\nport = {user["port"]}\n'
+            f'user = "{user["user"]}"\npassword = "{user["password"]}"\n{settings}\n'
+        )
+
+    return {
+        "sqlbuild_project.toml": (
+            'name = "load_settings"\nadapter = "clickhouse"\ndefault_target = "dev"\n'
+            'extra_paths = ["landing"]\n\n'
+            f"[connections.builder]\n{connection(config, settings[0])}\n"
+            f"[connections.loader]\n{connection(loader, settings[1])}\n"
+            '[connections.landing]\nkind = "filesystem"\n'
+            f'root = "{landing.as_posix()}"\n\n'
+            '[targets.dev]\nconnection = "builder"\nloader_connection = "loader"\n'
+            f'schema = "{schema_name}"\nloader_schema = "{schema_name}_raw"\n\n'
+            '[defaults]\nmaterialized = "table"\n'
+        ),
+        "sql/sources/shop.yml": (
+            "load:\n  name: shop\n  kind: files\n  connection: landing\n"
+            "  path: orders/\n  format: csv\n  table_name: shop__orders\n"
+            "  write_strategy: replace\n"
+            "sources:\n  - name: shop__orders\n    description: Orders.\n"
+        ),
+        "landing/orders/orders.csv": "id,amount\n1,10\n2,20\n",
+        "sql/sources/raw.yml": (
+            "sources:\n  - name: raw_events\n    description: Events.\n    managed: true\n"
+        ),
+        "python/nodes/loaders/__init__.py": "from .raw_events.loader import raw_events\n",
+        "python/nodes/loaders/raw_events/loader.py": _SQLLOAD_EVENTS_LOADER,
+        "sql/models/order_count.sql": (
+            "MODEL (description 'Orders loaded.', materialized table);\n\n"
+            'SELECT count() AS orders FROM __source("shop__orders")\n'
+        ),
+    }
+
+
+@contextmanager
+def profiled_user(*, config: dict[str, object], profile: str) -> Iterator[dict[str, object]]:
+    """A user who may create and write any database, signed in with settings profile `profile`."""
+
+    name: str = build_unique_schema_name(prefix="sqb_loader")
+    password: str = uuid.uuid4().hex
+    execute_clickhouse_sql(
+        config=config,
+        statements=(
+            f"CREATE SETTINGS PROFILE {name}_profile SETTINGS {profile}",
+            f"CREATE USER {name} IDENTIFIED BY '{password}' SETTINGS PROFILE '{name}_profile'",
+            f"GRANT CURRENT GRANTS ON *.* TO {name}",
+        ),
+    )
+    try:
+        yield {**config, "user": name, "password": password}
+    finally:
+        execute_clickhouse_sql(
+            config=config,
+            statements=(
+                f"DROP USER IF EXISTS {name}",
+                f"DROP SETTINGS PROFILE IF EXISTS {name}_profile",
+            ),
+        )

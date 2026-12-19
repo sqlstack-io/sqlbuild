@@ -12,6 +12,7 @@ use crate::dev_stop::constants::{RUNTIME_SHUTDOWN, START_FAILURE_STATUS};
 use crate::dev_stop::main::watch_signals::watch_signals;
 use crate::dev_stop::models::{DevEnd, StopReason};
 use crate::native_commands::_helpers::command::decision::{flag, text};
+use crate::native_commands::_helpers::command::runtime::scheduler_runtime;
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::_helpers::location::dev_start::{
     finish_session, load_config, start_roles,
@@ -88,10 +89,7 @@ async fn run_dev(namespace: &Namespace) -> i32 {
 
 /// `sqb dev`: its own result line and exit status; leftover tasks get a moment, never a hang.
 pub(super) fn run_development(namespace: &Namespace) -> i32 {
-    let runtime = match tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-    {
+    let runtime = match scheduler_runtime() {
         Ok(runtime) => runtime,
         Err(error) => {
             drop(write_output(&[(

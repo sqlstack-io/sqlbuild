@@ -45,11 +45,15 @@ from sqlbuild.observability import (
     dispatcher_scope,
     invocation_scope,
 )
+from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
+    cancel_running_statements,
+)
 from sqlbuild.runtime.query_tags.main.invocation_tags_scope import (
     invocation_tags_scope,
 )
 from sqlbuild.runtime.query_tags.main.user_query_tag_scope import user_query_tag_scope
 from tests.unit.src.sqlbuild.adapters.bigquery._test_types import (
+    BigQueryCancelTestCase,
     BigQueryConnectErrorTestCase,
     BigQueryCredentialsTestCase,
     BigQueryDmlLifecycleTestCase,
@@ -349,6 +353,47 @@ def test_given_bigquery_rows_when_querying_then_returns_normalized_result(
     assert connection.client.queries == [(test_case.sql, "europe-west2")]
     assert events[-1].event_type == "statement_completed"
     assert events[-1].payload["row_count"] == test_case.expected_row_count
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BigQueryCancelTestCase(
+            description="read",
+            sql="SELECT 1",
+            statement_type="SELECT",
+            expected_cancellations=1,
+        ),
+        BigQueryCancelTestCase(
+            description="write",
+            sql="INSERT INTO orders SELECT 1",
+            statement_type="INSERT",
+            expected_cancellations=1,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_hook_query_when_cancelled_then_only_the_running_job_is_cancelled(
+    test_case: BigQueryCancelTestCase,
+) -> None:
+    client: Mock = Mock()
+    job: Mock = client.query.return_value
+    job.statement_type = test_case.statement_type
+    job.job_id = "job-current"
+    job.num_dml_affected_rows = None
+
+    def result() -> FakeBigQueryRows:
+        cancel_running_statements()
+        return FakeBigQueryRows(columns=(), rows=())
+
+    job.result.side_effect = result
+    connection: _BigQueryConnection = _BigQueryConnection(client=client, location="US")
+
+    _ = BigQueryAdapter().query(connection=connection, sql=test_case.sql, limit=None)
+    assert job.cancel.call_count == test_case.expected_cancellations
+    cancel_running_statements()
+
+    assert job.cancel.call_count == test_case.expected_cancellations
 
 
 @pytest.mark.parametrize(

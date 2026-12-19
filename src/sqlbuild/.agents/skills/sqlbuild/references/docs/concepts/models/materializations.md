@@ -138,6 +138,7 @@ granted keep working without a post-hook.
 | Snowflake | Every privilege `SHOW GRANTS` lists, with `WITH GRANT OPTION`, and the owning role |
 | PostgreSQL | Table and column privileges, including `PUBLIC` and `WITH GRANT OPTION`, and the owner |
 | SQL Server | Object and column permissions, including `DENY` and `WITH GRANT OPTION`, and an explicit owner |
+| Databricks | Unity Catalog privileges granted on the table itself, and an owner other than the build's principal |
 | ClickHouse | Grants stay on the table name |
 
 Details:
