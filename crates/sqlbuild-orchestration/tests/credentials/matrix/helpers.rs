@@ -19,7 +19,7 @@ use crate::store::main::begin::begin;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, TransactionMode};
 
-const ACTIONS: [Action; 21] = [
+pub(crate) const ACTIONS: [Action; 21] = [
     Action::View,
     Action::ViewSql,
     Action::ViewEvidence,
@@ -244,13 +244,13 @@ pub(crate) async fn decision_matrix(store: &ControlStore) -> String {
     out
 }
 
-fn named(text: &str, names: &[(Uuid, String)]) -> String {
+pub(crate) fn named(text: &str, names: &[(Uuid, String)]) -> String {
     names.iter().fold(text.to_owned(), |text, (id, name)| {
         text.replace(&id.to_string(), name)
     })
 }
 
-fn action_name(action: Action) -> String {
+pub(crate) fn action_name(action: Action) -> String {
     serde_json::to_value(action)
         .expect("action name")
         .as_str()
