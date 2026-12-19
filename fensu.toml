@@ -2490,6 +2490,7 @@ crate_names = [
     "dagnet-core",
     "dagnet-discovery",
     "dagnet-cursor",
+    "dagnet-engine",
     "dagnet-history",
     "dagnet-planner",
     "dagnet-process",
