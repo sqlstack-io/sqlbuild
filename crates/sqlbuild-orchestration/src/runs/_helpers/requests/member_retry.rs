@@ -63,6 +63,20 @@ pub(crate) async fn member_retry_in(
         }
         let (transaction, current) = group_version(transaction, request.job_group_run_id).await?;
         if current != before {
+            // A retry can progress between every read and write. With the same attempts,
+            // their frozen requests still authorize a replay, but never apply a stale plan.
+            if let Some((group, _)) = prepared
+                && group.children.iter().any(|child| {
+                    child.request_json.run_id == request.run_id
+                        && child.request_json.job_key.as_ref() == Some(&request.job_key)
+                })
+                && before
+                    .iter()
+                    .map(|row| &row["run_id"])
+                    .eq(current.iter().map(|row| &row["run_id"]))
+            {
+                break (transaction, group, Err(ControlError::GroupChanged));
+            }
             if plans >= crate::runs::constants::MEMBER_RETRY_PLANS {
                 return Err(ControlError::GroupChanged);
             }
