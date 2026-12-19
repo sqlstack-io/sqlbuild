@@ -1,11 +1,10 @@
 //! Refresh a worker's claim and report pending cancellation and node ownership.
 
 use crate::liveness::models::Liveness;
-use uuid::Uuid;
-
 use crate::lost_runs::models::StaleClaimTimeout;
-use crate::runs::models::HeartbeatResponse;
+use crate::worker::models::HeartbeatResponse;
 use dagnet_store::store::errors::ControlError;
+use uuid::Uuid;
 
 /// The worker identity is taken from its authenticated run token. Return whether cancellation is pending and the nodes the run still waits for.
 pub async fn heartbeat_run(

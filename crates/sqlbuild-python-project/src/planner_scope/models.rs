@@ -5,6 +5,7 @@ use crate::graph::models::KeyCache;
 use crate::group_plan::constants::SCOPE_EDGE_PROJECTIONS;
 use crate::native_host::models::ModelHandle;
 use crate::planner_scope::_helpers::retained::project_scope;
+use dagnet_planner::plan::models::Graph;
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::Bound;
 use pyo3::prelude::Py;
@@ -42,6 +43,14 @@ pub struct ScopeData {
     pub end_audit_sources: HashSet<ObjectKey>,
     /// Audits selected by name, with `audit:` or as a past run's failed audits, whatever their targets.
     pub audits: HashSet<String>,
+}
+
+/// A scope's graph by node index, with each index's key and each key's index.
+#[derive(Debug)]
+pub struct ScopeGraph {
+    pub graph: Graph,
+    pub keys: Vec<ObjectKey>,
+    pub index: HashMap<ObjectKey, usize>,
 }
 
 /// Internal carrier, never returned in place of a supported public PlannerScope record.

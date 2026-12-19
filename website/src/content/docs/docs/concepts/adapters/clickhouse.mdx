@@ -44,7 +44,7 @@ schema = "analytics_dev"
 | `secure`, `verify` | Enable HTTPS (default `false`) and TLS certificate verification (default `true`) |
 | `settings` | Extra ClickHouse query settings table |
 | `connect_timeout`, `send_receive_timeout` | Client timeouts in seconds (`connect_timeout` defaults to `15`) |
-| `dsn` | A URL such as `clickhouse://user:password@host:8443/database` that gives the host, port, user, password and database the connection doesn't set. Its password goes only with its own user (`A721` otherwise). The scheme isn't read: HTTPS needs `secure = true` or port 443 or 8443. Its query parameters are passed to the driver and win over connection keys. |
+| `dsn` | A URL such as `clickhouse://user:password@host:8443/database` that gives the host, port, user, password and database the connection doesn't set. Its password goes only with its own user (`A721` otherwise). `clickhouses://`, or port 443 or 8443, means HTTPS. Its query may set only `secure`, `verify`, `connect_timeout` and `send_receive_timeout`; others fail with `A722`, as SQLLoad reads a dsn the same way. Keys the connection sets win over the dsn. |
 
 Unknown keys fail with `A702`.
 
@@ -157,6 +157,23 @@ SQLBuild sets these per-query settings for standard SQL semantics; overriding th
 
 Wrap `lag`/`lead` arguments in `toNullable(...)` in custom models when you expect `NULL` at window
 edges.
+
+Loads also run with the settings SQLLoad sets, over any the server's settings profile gives the
+connection the loads write through (the target's `loader_connection`, else its `connection`):
+
+| Setting | Value | Purpose |
+| --- | --- | --- |
+| `async_insert` | `0` | Rows are written when the insert returns |
+| `session_timezone` | `UTC` | Timestamps without a time zone read as UTC |
+| `wait_end_of_query` | `1` | Errors come back with the response |
+| `input_format_null_as_default` | `0` | `NULL` never becomes a column default |
+| `max_partitions_per_insert_block` | `0` | One insert may fill any number of partitions |
+
+If that connection's `settings` sets one of them to another value, `sqb build` and `sqb plan` stop
+with `A723` before anything builds or loads. Remove it from the connection's `settings`, or give
+loads a separate connection with `loader_connection`. A connection only models use keeps its
+settings. A server that locks one of these settings at another value for the load connection's
+user stops the run with `A724`, naming the setting, before anything builds or loads.
 
 ## SQL differences and limits
 

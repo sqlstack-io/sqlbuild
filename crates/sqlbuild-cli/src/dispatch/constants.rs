@@ -444,6 +444,23 @@ const QUERY_ARGUMENTS: [Field; 6] = [
     attr("output_format", "query_format"),
     field("limit", Source::QueryLimit),
 ];
+const PREVIEW_ARGUMENTS: [Field; 6] = [
+    PROJECT_DIR,
+    attr("model", "preview_model"),
+    SELECTED_TARGET,
+    attr("limit", "preview_limit"),
+    attr("defer_to", "defer_to"),
+    JSON_OUTPUT,
+];
+pub(crate) const PREVIEW_ROUTE: Route = routed(
+    "run_preview",
+    "run_preview_command",
+    &PREVIEW_ARGUMENTS,
+    CallShape {
+        slot_positional: 0,
+        implementation_keywords: true,
+    },
+);
 pub(crate) const QUERY_ROUTE: Route = routed(
     "run_query",
     "run_query_command",

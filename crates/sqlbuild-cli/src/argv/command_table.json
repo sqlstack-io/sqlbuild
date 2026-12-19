@@ -6831,6 +6831,125 @@
      }
     },
     {
+     "name": "preview",
+     "parser": {
+      "prog": "sqb preview",
+      "groups": [
+       {
+        "title": "positional arguments"
+       },
+       {
+        "title": "options"
+       }
+      ],
+      "mutex_groups": [],
+      "actions": [
+       {
+        "kind": "help",
+        "options": [
+         "-h",
+         "--help"
+        ],
+        "dest": "help",
+        "nargs": 0,
+        "default": {
+         "suppress": true
+        },
+        "help": "show this help message and exit",
+        "group": 1
+       },
+       {
+        "kind": "store",
+        "dest": "preview_model",
+        "metavar": "model",
+        "help": "the model whose query to preview",
+        "group": 0
+       },
+       {
+        "kind": "store",
+        "options": [
+         "--target"
+        ],
+        "dest": "target",
+        "group": 1
+       },
+       {
+        "kind": "store",
+        "options": [
+         "--limit"
+        ],
+        "dest": "preview_limit",
+        "default": 100,
+        "type": "int",
+        "help": "rows to read, placed in the query (default: 100)",
+        "group": 1
+       },
+       {
+        "kind": "store",
+        "options": [
+         "--defer-to"
+        ],
+        "dest": "defer_to",
+        "help": "read upstream models this target hasn't built from another target; overrides the target's defer_preview_to",
+        "group": 1
+       },
+       {
+        "kind": "store_true",
+        "options": [
+         "--json"
+        ],
+        "dest": "json",
+        "nargs": 0,
+        "const": true,
+        "default": false,
+        "help": "print the rows as JSON",
+        "group": 1
+       },
+       {
+        "kind": "store",
+        "options": [
+         "--project-dir",
+         "--sqb-project-dir"
+        ],
+        "dest": "project_dir",
+        "default": {
+         "suppress": true
+        },
+        "help": "SQLBuild project directory (default: the current directory)",
+        "group": 1
+       },
+       {
+        "kind": "store_true",
+        "options": [
+         "--no-color"
+        ],
+        "dest": "no_color",
+        "nargs": 0,
+        "const": true,
+        "default": {
+         "suppress": true
+        },
+        "help": "disable colored output",
+        "group": 1
+       },
+       {
+        "kind": "store_true",
+        "options": [
+         "--debug"
+        ],
+        "dest": "debug",
+        "nargs": 0,
+        "const": true,
+        "default": {
+         "suppress": true
+        },
+        "help": "enable verbose output and mirror internal diagnostics to stderr",
+        "group": 1
+       }
+      ]
+     }
+    },
+    {
      "name": "lineage",
      "parser": {
       "prog": "sqb lineage",

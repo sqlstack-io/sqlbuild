@@ -1500,6 +1500,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-discovery"
+version = "0.0.0"
+dependencies = [
+ "dagnet-core",
+ "junction",
+ "rayon",
+ "ruff_python_ast",
+ "ruff_python_parser",
+ "ruff_text_size",
+ "saphyr-parser",
+ "tempfile",
+ "toml_edit",
+ "toml_parser",
+]
+
+[[package]]
 name = "dagnet-history"
 version = "0.0.0"
 dependencies = [
@@ -1507,6 +1523,13 @@ dependencies = [
  "dagnet-cursor",
  "serde_json",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "dagnet-planner"
+version = "0.0.0"
+dependencies = [
+ "dagnet-discovery",
 ]
 
 [[package]]
@@ -2128,7 +2151,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3325,7 +3348,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cde48f36530cbd91b65f050101e6c056d6eb743cea2a8f0f19beef69c6742ff8"
 dependencies = [
  "scopeguard",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4814,7 +4837,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6e4d69d0fa3e7f6f9cf6b53a0e83e4fc99ba3586f65ce166cff30bd13bb4ad2"
 dependencies = [
  "heck",
- "itertools 0.15.0",
+ "itertools 0.14.0",
  "log",
  "multimap",
  "petgraph",
@@ -4835,7 +4858,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
 dependencies = [
  "anyhow",
- "itertools 0.15.0",
+ "itertools 0.14.0",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -5090,7 +5113,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -5742,7 +5765,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -5800,7 +5823,7 @@ dependencies = [
  "security-framework 3.7.0",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6418,7 +6441,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -6636,6 +6659,8 @@ name = "sqlbuild-analysis"
 version = "0.0.0"
 dependencies = [
  "dagnet-core",
+ "dagnet-discovery",
+ "dagnet-planner",
  "dagnet-selector-syntax",
  "memchr",
  "polyglot-sql",
@@ -6779,7 +6804,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-cli"
-version = "0.382.1"
+version = "0.386.0"
 dependencies = [
  "axum",
  "blake3",
@@ -6790,6 +6815,7 @@ dependencies = [
  "dagnet-control",
  "dagnet-core",
  "dagnet-cursor",
+ "dagnet-discovery",
  "dagnet-process",
  "dagnet-selector-syntax",
  "dagnet-store",
@@ -6825,12 +6851,10 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "dagnet-core",
+ "dagnet-discovery",
  "dotenvy",
- "saphyr-parser",
  "sqlbuild-core",
  "tempfile",
- "toml_edit",
- "toml_parser",
 ]
 
 [[package]]
@@ -6838,6 +6862,7 @@ name = "sqlbuild-core"
 version = "0.0.0"
 dependencies = [
  "dagnet-core",
+ "dagnet-discovery",
  "regex",
  "serde_json",
  "sha2 0.10.9",
@@ -6848,8 +6873,8 @@ name = "sqlbuild-discovery"
 version = "0.0.0"
 dependencies = [
  "dagnet-core",
+ "dagnet-discovery",
  "ignore",
- "junction",
  "rayon",
  "serde",
  "serde_json",
@@ -6857,7 +6882,6 @@ dependencies = [
  "sqlbuild-config",
  "sqlbuild-core",
  "sqlbuild-model-config",
- "sqlbuild-pysource",
  "sqlbuild-sqltext",
  "tempfile",
  "toml",
@@ -6876,6 +6900,7 @@ name = "sqlbuild-load"
 version = "0.0.0"
 dependencies = [
  "blake3",
+ "dagnet-discovery",
  "serde_json",
  "sqlbuild-analysis",
  "sqlbuild-config",
@@ -6887,6 +6912,7 @@ dependencies = [
 name = "sqlbuild-model-config"
 version = "0.0.0"
 dependencies = [
+ "chrono",
  "dagnet-core",
  "regex",
  "sqlbuild-core",
@@ -6955,6 +6981,7 @@ name = "sqlbuild-pysource"
 version = "0.0.0"
 dependencies = [
  "dagnet-core",
+ "dagnet-discovery",
  "ruff_python_ast",
  "ruff_python_parser",
  "ruff_text_size",
@@ -6964,12 +6991,13 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-python"
-version = "0.382.1"
+version = "0.386.0"
 dependencies = [
  "chrono",
  "dagnet-api",
  "dagnet-control",
  "dagnet-core",
+ "dagnet-discovery",
  "dagnet-history",
  "dagnet-selector-syntax",
  "fensu-policy",
@@ -7010,6 +7038,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "dagnet-core",
+ "dagnet-discovery",
  "dagnet-history",
  "dagnet-selector-syntax",
  "mimalloc",
@@ -7039,6 +7068,7 @@ name = "sqlbuild-python-compile"
 version = "0.0.0"
 dependencies = [
  "dagnet-core",
+ "dagnet-discovery",
  "dagnet-selector-syntax",
  "fensu-policy",
  "pyo3",
@@ -7087,6 +7117,7 @@ dependencies = [
  "dagnet-control",
  "dagnet-core",
  "dagnet-cursor",
+ "dagnet-discovery",
  "dagnet-history",
  "dagnet-selector-syntax",
  "dagnet-store",
@@ -7138,6 +7169,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "dagnet-core",
+ "dagnet-discovery",
  "pyo3",
  "serde_json",
  "sqlbuild-analysis",
@@ -7162,6 +7194,8 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "dagnet-cursor",
+ "dagnet-discovery",
+ "dagnet-planner",
  "pyo3",
  "serde_json",
  "sqlbuild-analysis",
@@ -7190,7 +7224,10 @@ dependencies = [
  "dagnet-control",
  "dagnet-core",
  "dagnet-cursor",
+ "dagnet-discovery",
+ "dagnet-planner",
  "dagnet-selector-syntax",
+ "dagnet-store",
  "getrandom 0.4.3",
  "pyo3",
  "serde",
@@ -7225,6 +7262,7 @@ dependencies = [
  "blake3",
  "chrono",
  "dagnet-core",
+ "dagnet-discovery",
  "rusqlite",
  "rustix",
  "serde",
@@ -7241,6 +7279,7 @@ name = "sqlbuild-refactor"
 version = "0.0.0"
 dependencies = [
  "dagnet-core",
+ "dagnet-discovery",
  "serde",
  "serde_json",
  "sqlbuild-analysis",
@@ -7271,6 +7310,7 @@ version = "0.0.0"
 dependencies = [
  "blake3",
  "dagnet-core",
+ "dagnet-discovery",
  "fensu-facts",
  "fensu-native",
  "fensu-policy",
@@ -7289,7 +7329,6 @@ dependencies = [
  "sqlbuild-cache",
  "sqlbuild-core",
  "sqlbuild-discovery",
- "sqlbuild-pysource",
  "sqlbuild-scopes",
  "sqlbuild-sqltext",
  "sqlclean",
@@ -7304,6 +7343,7 @@ name = "sqlbuild-scopes"
 version = "0.0.0"
 dependencies = [
  "dagnet-core",
+ "dagnet-discovery",
  "serde_json",
  "sha2 0.10.9",
  "sqlbuild-config",
@@ -7380,9 +7420,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload"
-version = "0.104.0"
+version = "0.107.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0bef9df8ef855d32870b8410cb8699e9a3f78ad3ef40203105ff43a039e0a59"
+checksum = "fd608f239e19eeeddf2de0c0694bd9e9f6d3358e5c2a6f6f38c3ca52d2aa5985"
 dependencies = [
  "aes 0.8.4",
  "arrow-array",
@@ -7454,9 +7494,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-auth"
-version = "0.104.0"
+version = "0.107.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "741ea3eaf4470035dce9a9a6f12a48cadeb91b8d90c622845bf7bc25eb3bb8ca"
+checksum = "947c5a6dd3665547eb9a8173958c6f3a28d3b81567f3957d045a68244435c50f"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -7468,6 +7508,7 @@ dependencies = [
  "reqwest 0.13.5",
  "rsa 0.9.10",
  "rustls",
+ "rustls-native-certs",
  "schemars 1.2.3",
  "serde",
  "serde_json",
@@ -7483,9 +7524,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-python-host"
-version = "0.104.0"
+version = "0.107.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7cc453e122728448efb4f35d561c7d889ccf6c8d9f756ed1d87e48fdb84555cd"
+checksum = "af064368df91f787a8938d2464108569b9e0a8a8142ac53c57a3e727ef654d90"
 dependencies = [
  "arrow-array",
  "arrow-data",
@@ -7649,7 +7690,7 @@ dependencies = [
  "cfg-if",
  "libc",
  "psm",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -7777,7 +7818,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -8232,7 +8273,7 @@ checksum = "f2f6fb2847f6742cd76af783a2a2c49e9375d0a111c7bef6f71cd9e738c72d6e"
 dependencies = [
  "memoffset",
  "tempfile",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -8628,7 +8669,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]
@@ -9243,7 +9284,7 @@ dependencies = [
  "memchr",
  "nix 0.31.3",
  "typed-path",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
  "zeroize",
  "zopfli",
 ]

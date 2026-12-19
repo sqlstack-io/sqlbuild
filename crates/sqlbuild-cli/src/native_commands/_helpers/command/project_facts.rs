@@ -2,8 +2,8 @@
 
 use std::path::Path;
 
+use dagnet_discovery::models::ConfigValue;
 use dagnet_store::store::errors::ControlError;
-use sqlbuild_config::models::ConfigValue;
 use sqlbuild_config::project::errors::{LoadFailure, MessagePiece};
 use sqlbuild_config::project::main::load_local_config::load_local_config;
 use sqlbuild_config::project::main::load_project_config::load_project_config;

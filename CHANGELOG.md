@@ -1,5 +1,76 @@
 # Changelog
 
+## [0.386.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.385.0...v0.386.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* BigQuery, Databricks, DuckDB and MotherDuck connections used to ignore unknown keys, and Snowflake warned about them. A target connection with an unknown key now fails when the project is read.
+
+### Features
+
+* run loads on SQLLoad 0.107.0 and refuse connection keys SQLBuild can't read ([#2549](https://github.com/sqlstack-io/sqlbuild/issues/2549)) ([ae3a480](https://github.com/sqlstack-io/sqlbuild/commit/ae3a4803642a52fc1ec83ef667669caf7c2c5bc3))
+
+
+### Bug Fixes
+
+* **bigquery:** keep a replaced table's IAM bindings ([#2569](https://github.com/sqlstack-io/sqlbuild/issues/2569)) ([f7c4a77](https://github.com/sqlstack-io/sqlbuild/commit/f7c4a77bc4d1b79d67375485c1531a4eeae18389))
+* bound control writer work across groups, workers, sensors and snapshot publication ([#2536](https://github.com/sqlstack-io/sqlbuild/issues/2536)) ([0b3d96c](https://github.com/sqlstack-io/sqlbuild/commit/0b3d96cf93e118986884509ce4899bef5125d9f1))
+* **clickhouse:** name the setting a server locks instead of failing on connect ([#2550](https://github.com/sqlstack-io/sqlbuild/issues/2550)) ([837d289](https://github.com/sqlstack-io/sqlbuild/commit/837d289ccf116e11a578ac22bfe96ee74f75036f))
+* let builds sharing a project clean compiled output at the same time ([#2571](https://github.com/sqlstack-io/sqlbuild/issues/2571)) ([d58300e](https://github.com/sqlstack-io/sqlbuild/commit/d58300e25257358d1a29cc32a6b4a479bf56c6e8))
+
+## [0.385.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.384.0...v0.385.0) (2026-12-19)
+
+
+### Features
+
+* serve the detail the UI's pages read from the mock ([#2514](https://github.com/sqlstack-io/sqlbuild/issues/2514)) ([76fcaa9](https://github.com/sqlstack-io/sqlbuild/commit/76fcaa9a27375981fc2297ae462a5e589c4f53c2))
+
+
+### Bug Fixes
+
+* **clickhouse:** run loads with SQLLoad's settings and refuse clashing load connections ([#2548](https://github.com/sqlstack-io/sqlbuild/issues/2548)) ([8958098](https://github.com/sqlstack-io/sqlbuild/commit/895809887d2b770496568e54213a9c4f1e634dd0))
+* **databricks:** keep a rebuilt table's grants and owner ([#2567](https://github.com/sqlstack-io/sqlbuild/issues/2567)) ([cf54c05](https://github.com/sqlstack-io/sqlbuild/commit/cf54c054c7c0d730810f8b3388b46c4620eb005b))
+* give the scheduler's worker threads room for its launch path ([#2568](https://github.com/sqlstack-io/sqlbuild/issues/2568)) ([901b267](https://github.com/sqlstack-io/sqlbuild/commit/901b267e02e31d576485bcfaff220f8ddd4c7437))
+* order planner waves through unselected nodes ([#2570](https://github.com/sqlstack-io/sqlbuild/issues/2570)) ([413b350](https://github.com/sqlstack-io/sqlbuild/commit/413b35005f1661999f4f97299357cfe7eccab523))
+* retry missed warehouse interrupts and bound build shutdown after SIGTERM ([#2566](https://github.com/sqlstack-io/sqlbuild/issues/2566)) ([e60671a](https://github.com/sqlstack-io/sqlbuild/commit/e60671a5ee85658f80a4d5e90f79136461fa042f))
+* **ui:** keep the Plan command on one line that scrolls sideways ([#2562](https://github.com/sqlstack-io/sqlbuild/issues/2562)) ([9f9ad82](https://github.com/sqlstack-io/sqlbuild/commit/9f9ad82180ae222db915ad4db1a8139501064fd1))
+* wait through unselected models for gating audits, Python assets and write claims ([#2565](https://github.com/sqlstack-io/sqlbuild/issues/2565)) ([0118da3](https://github.com/sqlstack-io/sqlbuild/commit/0118da38b5cbde4bf5aabd80d343e4c062666022))
+
+## [0.384.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.383.0...v0.384.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* typed date constants and rules for unnamed strings and fixed dates ([#2542](https://github.com/sqlstack-io/sqlbuild/issues/2542))
+
+### Features
+
+* typed date constants and rules for unnamed strings and fixed dates ([#2542](https://github.com/sqlstack-io/sqlbuild/issues/2542)) ([7490c01](https://github.com/sqlstack-io/sqlbuild/commit/7490c01805f34be08940dc4e03ec24f02a3ec44f))
+
+
+### Bug Fixes
+
+* limit glibc arenas in SQLBuild servers ([#2557](https://github.com/sqlstack-io/sqlbuild/issues/2557)) ([71e7c26](https://github.com/sqlstack-io/sqlbuild/commit/71e7c2665b9d00253b742b8f233fd3c893a2feb4))
+* refuse at compile the wait_for exclusions a group cannot publish ([#2551](https://github.com/sqlstack-io/sqlbuild/issues/2551)) ([fb117d1](https://github.com/sqlstack-io/sqlbuild/commit/fb117d1f0f5b34665e277825ff454c84ee7fc46b))
+* share warehouse copy refreshes across plan slots ([#2554](https://github.com/sqlstack-io/sqlbuild/issues/2554)) ([0dfb2dc](https://github.com/sqlstack-io/sqlbuild/commit/0dfb2dcecf1aafc7bffa56e5c33a72737c8b1288))
+* **snowflake:** give SQLLoad the s3 connection a load_method names for its stage ([#2556](https://github.com/sqlstack-io/sqlbuild/issues/2556)) ([cc2b067](https://github.com/sqlstack-io/sqlbuild/commit/cc2b067ef23d6c04c4bb746c23f4baebac7949e3))
+* wait for selected models upstream through unselected models ([#2553](https://github.com/sqlstack-io/sqlbuild/issues/2553)) ([66bbcda](https://github.com/sqlstack-io/sqlbuild/commit/66bbcda2a4f19a02874ffc7db8d3cde603223ffb))
+
+## [0.383.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.382.1...v0.383.0) (2026-12-18)
+
+
+### Features
+
+* name the roles that grant a refused permission ([#2529](https://github.com/sqlstack-io/sqlbuild/issues/2529)) ([d26b8af](https://github.com/sqlstack-io/sqlbuild/commit/d26b8affb2865993be654fd8de6481b7454629df))
+* run loads on SQLLoad 0.105.0 ([#2540](https://github.com/sqlstack-io/sqlbuild/issues/2540)) ([8f07eb7](https://github.com/sqlstack-io/sqlbuild/commit/8f07eb70a82dbb6b82405bd87e285b0ca4ea3d20))
+
+
+### Bug Fixes
+
+* **clickhouse:** read a connection's dsn as SQLLoad does ([#2541](https://github.com/sqlstack-io/sqlbuild/issues/2541)) ([9c16a43](https://github.com/sqlstack-io/sqlbuild/commit/9c16a43b2bca480a6e1c50c2de4f2cf7b587aa7c))
+* decode preview catalog records without a full intermediate JSON tree ([#2547](https://github.com/sqlstack-io/sqlbuild/issues/2547)) ([122d52d](https://github.com/sqlstack-io/sqlbuild/commit/122d52db6b74e59c33224c1f3920690f7c0abcc7))
+
 ## [0.382.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.382.0...v0.382.1) (2026-12-18)
 
 

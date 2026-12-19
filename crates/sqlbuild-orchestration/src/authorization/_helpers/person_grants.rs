@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::_helpers::custom_roles::custom_coverage;
+use crate::authorization::_helpers::custom_roles::{custom_coverage, denial_reason, granted_nodes};
 use crate::authorization::models::{Action, BuiltinRole, DefaultRole, PermissionScope};
 use dagnet_auth::credentials::constants::ANONYMOUS_PRINCIPAL;
 use dagnet_store::store::errors::ControlError;
@@ -13,7 +13,7 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 use dagnet_store::store::types::Row;
 
-const ACTIONS: [Action; 21] = [
+const ACTIONS: [Action; 22] = [
     Action::View,
     Action::ViewSql,
     Action::ViewEvidence,
@@ -32,6 +32,7 @@ const ACTIONS: [Action; 21] = [
     Action::RunAdhoc,
     Action::ConnectionTest,
     Action::LocationRepublish,
+    Action::DataPreview,
     Action::UserManage,
     Action::RoleAssign,
     Action::AuditView,
@@ -45,8 +46,8 @@ pub(crate) enum GrantDecision {
 
 fn role_allows(role: BuiltinRole, action: Action) -> bool {
     use Action::{
-        ConnectionTest, JobRun, LocationRepublish, RunAdhoc, RunCancel, RunRerun, TriggerToggle,
-        View, ViewSql,
+        ConnectionTest, DataPreview, JobRun, LocationRepublish, RunAdhoc, RunCancel, RunRerun,
+        TriggerToggle, View, ViewSql,
     };
     match role {
         BuiltinRole::Admin => true,
@@ -67,6 +68,7 @@ fn role_allows(role: BuiltinRole, action: Action) -> bool {
                 | RunAdhoc
                 | ConnectionTest
                 | LocationRepublish
+                | DataPreview
         ),
     }
 }
@@ -145,6 +147,70 @@ pub(crate) fn decide_grant(
         return GrantDecision::Granted("anonymous-run-reads".into());
     }
     GrantDecision::Denied(missing)
+}
+
+/// Why `scope` was refused, naming its granting built-in roles and, to people who may list the location, covering custom roles.
+pub(crate) async fn refusal(
+    transaction: ControlTransaction,
+    (rows, default_role): (&[Row], DefaultRole),
+    scope: &PermissionScope,
+    missing: &[String],
+) -> Result<(ControlTransaction, (String, String)), ControlError> {
+    let mut roles: Vec<String> = [
+        (BuiltinRole::Viewer, "viewer"),
+        (BuiltinRole::Operator, "operator"),
+        (BuiltinRole::Developer, "developer"),
+        (BuiltinRole::Admin, "admin"),
+    ]
+    .into_iter()
+    .filter(|(role, _)| role_allows(*role, scope.action))
+    .map(|(_, name)| name.to_string())
+    .collect();
+    let mut transaction = transaction;
+    if let (Some(location_id), Some(target)) = (scope.location_id, scope.target.clone()) {
+        let nodes;
+        (transaction, nodes) = query(
+            transaction,
+            "SELECT n.node_key FROM sqb_snapshot_nodes n JOIN sqb_current_snapshots c \
+             ON c.snapshot_id=n.snapshot_id WHERE c.location_id=$1 AND c.target=$2",
+            vec![Parameter::Id(location_id), Parameter::Text(target.clone())],
+        )
+        .await?;
+        let location = PermissionScope {
+            action: Action::View,
+            location_id: Some(location_id),
+            target: Some(target.clone()),
+            nodes: nodes
+                .iter()
+                .map(|row| row["node_key"].as_str().unwrap_or_default().to_string())
+                .collect(),
+        };
+        if matches!(
+            decide_grant(rows, &location, default_role),
+            GrantDecision::Granted(_)
+        ) {
+            let custom;
+            (transaction, custom) = query(
+                transaction,
+                "SELECT role_key,resolved_grants_json FROM sqb_effective_roles \
+                 WHERE location_id=$1 AND target=$2 ORDER BY role_key",
+                vec![Parameter::Id(location_id), Parameter::Text(target)],
+            )
+            .await?;
+            for row in &custom {
+                let nodes = granted_nodes(&row["resolved_grants_json"], scope.action);
+                let covers = if missing.is_empty() {
+                    !nodes.is_empty()
+                } else {
+                    missing.iter().any(|node| nodes.contains(node))
+                };
+                if covers {
+                    roles.push(row["role_key"].as_str().unwrap_or_default().to_string());
+                }
+            }
+        }
+    }
+    Ok((transaction, denial_reason(scope.action, missing, &roles)?))
 }
 
 /// Actions granted on every node, or on at least one node of a non-empty set.

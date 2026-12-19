@@ -1,8 +1,7 @@
 //! The phases of the orchestration inventory: the folder layout, then each kind's files.
 
-use sqlbuild_pysource::orchestration_modules::models::PythonDeclarationKind;
+use dagnet_discovery::orchestration_modules::models::PythonDeclarationKind;
 
-use crate::_helpers::reading::read_authored_text;
 use crate::constants::{ORCHESTRATION_DIRECTORY, PYTHON_FILE_SUFFIX};
 use crate::models::{DiscoveryFailure, FailureKind};
 use crate::orchestration_files::_helpers::python_modules::module_declaration;
@@ -14,9 +13,10 @@ use crate::orchestration_files::errors::FileError;
 use crate::orchestration_files::models::{
     FilePosition, NamedModule, OrchestrationFailure, PythonModules,
 };
-use crate::tree::main::children::children;
-use crate::tree::main::rglob::rglob;
-use crate::tree::models::{ProjectTree, TreeEntry};
+use dagnet_discovery::tree::main::children::children;
+use dagnet_discovery::tree::main::read_authored_text::read_authored_text;
+use dagnet_discovery::tree::main::rglob::rglob;
+use dagnet_discovery::tree::models::{ProjectTree, TreeEntry};
 
 /// `D017` at a file and position, with optional help.
 pub(crate) fn failure(path: &str, error: FileError) -> OrchestrationFailure {

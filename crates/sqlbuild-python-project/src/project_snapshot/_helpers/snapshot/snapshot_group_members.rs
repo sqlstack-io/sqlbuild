@@ -1,14 +1,17 @@
-//! Find job group members that wait on each other, from the same waits publication derives, or that build the same node.
+//! Find job group members that wait on each other or exclude waits the lineage doesn't allow, from the same waits publication derives, or that build the same node.
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use dagnet_store::store::errors::ControlError;
 use sqlbuild_analysis::graph::models::ProjectGraph;
 use sqlbuild_analysis::python_selection::main::group_member_overlaps::group_member_overlaps;
 use sqlbuild_discovery::orchestration_files::models::{FilePosition, OrchestrationInventory};
-use sqlbuild_orchestration::declarations::main::groups::group_wait_graph::group_wait_graph;
+use sqlbuild_orchestration::declarations::main::groups::group_waits::group_waits;
 
 use crate::graph::models::ProjectSelection;
-use crate::project_snapshot::_helpers::snapshot::snapshot_declarations::declared_for;
+use crate::project_snapshot::_helpers::snapshot::snapshot_declarations::{
+    declared_for, job_builds_functions, member_exclusions, without_unbuilt_functions,
+};
 
 /// Whether any group declared for `target` lists two or more jobs, so its members could wait on each other.
 pub(crate) fn has_groups(inventory: &OrchestrationInventory, target: &str) -> bool {
@@ -43,10 +46,10 @@ fn node_deps(
     deps
 }
 
-/// One `path:line:column: message` per group declared for `target` whose members build the same node or wait on each other; jobs whose selector fails are left out.
+/// One `path:line:column: message` per group declared for `target` whose members build the same node, wait on each other or exclude a wait the lineage doesn't allow; jobs whose selector fails are left out, and a job that doesn't build functions waits on the member that does, as publication derives it from `builds_functions`.
 pub(crate) fn group_member_failures(
     inventory: &OrchestrationInventory,
-    target: &str,
+    (target, builds_functions): (&str, bool),
     (graph, selected): (&ProjectGraph, &ProjectSelection),
     inherited: &BTreeMap<(String, String), String>,
 ) -> Vec<String> {
@@ -57,6 +60,7 @@ pub(crate) fn group_member_failures(
             .collect::<Vec<_>>()
     };
     let mut terms: BTreeMap<&str, (Vec<String>, Vec<String>)> = BTreeMap::new();
+    let mut builds: BTreeMap<&str, bool> = BTreeMap::new();
     for (_, job) in &inventory.jobs {
         if !declared_for(&job.run.targets, target) {
             continue;
@@ -69,11 +73,15 @@ pub(crate) fn group_member_failures(
             &job.run.name.value,
             (tokens(&select.value), tokens(exclude)),
         );
+        builds.insert(
+            &job.run.name.value,
+            job_builds_functions(&job.settings, builds_functions),
+        );
     }
     let mut jobs: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
     for (name, (select, exclude)) in &terms {
         if let Ok(selection) = selected.run_keys(graph, select, exclude) {
-            jobs.insert(name, selection);
+            jobs.insert(name, without_unbuilt_functions(selection, builds[name]));
         }
     }
     let deps: BTreeMap<String, BTreeSet<String>> = node_deps(graph, selected);
@@ -98,6 +106,8 @@ pub(crate) fn group_member_failures(
             })
             .collect();
         let name: &str = &group.run.name.value;
+        let member_names: BTreeSet<String> = selections.keys().cloned().collect();
+        let exclusions = member_exclusions(&group.dependencies, &member_names);
         let messages = [
             group_member_overlaps(
                 (selected.sql(graph), &selected.nodes),
@@ -105,7 +115,11 @@ pub(crate) fn group_member_failures(
                 &members,
                 inherited,
             ),
-            group_wait_graph(&selections, &deps).cycle_message(name),
+            match group_waits(&selections, &deps, (name, &exclusions)) {
+                Ok(_) => None,
+                Err(ControlError::Invalid(message)) => Some(message),
+                Err(error) => Some(error.to_string()),
+            },
         ];
         let FilePosition { line, column } = group.run.name.position;
         for message in messages.into_iter().flatten() {

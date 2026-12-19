@@ -410,7 +410,7 @@ fn given_a_group_run_when_a_person_retries_a_member_it_cannot_then_each_request_
     let expected_refusals = [
         "invalid control-plane data: marts_job hasn't started yet",
         "invalid control-plane data: inventory_job is not a member of this job group run",
-        "control-plane operation denied: missing run.rerun permission for this target",
+        "control-plane operation denied: missing run.rerun permission for this target; granted by roles: operator, developer, admin",
         "invalid control-plane data: staging_job has no unfinished nodes; retry the whole job instead",
         "invalid control-plane data: group run has ended; start a new run instead",
     ];
@@ -570,7 +570,7 @@ fn given_a_running_member_when_a_person_retries_it_then_it_is_stopped_and_the_gr
             let denied = member_retry(&started, ("staging_job", test_case.scope));
             assert_eq!(
                 refusal(request_member_retry(store, support, &denied).await),
-                "control-plane operation denied: missing run.cancel permission for this target",
+                "control-plane operation denied: missing run.cancel permission for this target; granted by roles: operator, developer, admin",
                 "{}: stopping the running attempt needs run.cancel as well",
                 test_case.description
             );
@@ -757,7 +757,7 @@ fn given_an_automatic_member_retry_that_ends_before_it_starts_when_it_fails_then
 fn given_a_person_who_may_rerun_only_a_narrowed_retry_when_they_retry_the_whole_job_then_it_is_denied()
  {
     let expected_refusals = [
-        "control-plane operation denied: missing run.rerun permission for this target",
+        "control-plane operation denied: missing run.rerun permission for this target; granted by roles: operator, developer, admin",
         "",
     ];
     let test_cases = [
@@ -1275,8 +1275,7 @@ fn given_a_blocked_member_with_a_failure_of_its_own_when_a_person_retries_the_up
 #[test]
 fn given_a_person_who_may_not_rerun_a_blocked_member_when_they_retry_the_upstream_then_the_whole_retry_is_denied()
  {
-    const DENIED: &str =
-        "control-plane operation denied: missing run.rerun permission for this target";
+    const DENIED: &str = "control-plane operation denied: missing run.rerun permission for this target; granted by roles: operator, developer, admin";
     let test_cases = [
         ResumeDenialTestCase {
             description: "SQLite",
@@ -1656,8 +1655,7 @@ fn given_a_blocked_member_still_running_when_a_person_retries_the_upstream_then_
 #[test]
 fn given_a_person_who_may_not_rerun_a_running_blocked_member_when_they_retry_the_upstream_then_the_whole_retry_is_denied()
  {
-    const DENIED: &str =
-        "control-plane operation denied: missing run.rerun permission for this target";
+    const DENIED: &str = "control-plane operation denied: missing run.rerun permission for this target; granted by roles: operator, developer, admin";
     let test_cases = [
         ResumeDenialTestCase {
             description: "SQLite",

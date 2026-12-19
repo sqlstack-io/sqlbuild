@@ -7,6 +7,7 @@ use uuid::Uuid;
 use sqlbuild_core::fingerprint_identity::main::recorded_model_local_hash::recorded_model_local_hash;
 
 use crate::authorization::models::DefaultRole;
+use crate::control_store::tests::store_helpers::analyze_fixture;
 use crate::node_states::models::{NodeState, NodeStatesRecord};
 use crate::runs::tests::helpers::{request, request_run, snapshot};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
@@ -33,8 +34,8 @@ use dagnet_store::store::testing::STATEMENTS;
 const AUDIT_ON_COLON_COLUMN: &str = "audit:not_null:model:orders:a:b";
 /// A cold listing's authorization statements: its clock read, the authorized node keys, the principal, its roles and the current snapshot.
 const LISTING_AUTHORIZATION_STATEMENTS: usize = 5;
-/// A cold listing's view statements: its clock read, the current snapshot again, node definitions, latest attempts, check counts and the changed build.
-const LISTING_VIEW_STATEMENTS: usize = 6;
+/// A cold listing's view statements: its clock read, the current snapshot again, node definitions, latest attempts, check counts, newest source observations and the changed build.
+const LISTING_VIEW_STATEMENTS: usize = 7;
 /// Statements a cold node-list cache issues besides one build read per 100 nodes; the last is the second namespace shape's build read.
 const WIDE_LISTING_FIXED_STATEMENTS: usize =
     LISTING_AUTHORIZATION_STATEMENTS + LISTING_VIEW_STATEMENTS + 1;
@@ -85,6 +86,29 @@ async fn list_person_catalog_nodes(
         .collect())
 }
 
+/// Every node's state as a new server reads it for a person.
+async fn node_states(
+    store: &ControlStore,
+    credentials: (&AuditContext, Uuid),
+    location: Uuid,
+) -> std::collections::BTreeMap<String, NodeState> {
+    let (cache, _) = crate::node_states::main::start_node_states::start_node_states(
+        store,
+        &tokio::sync::broadcast::channel(1).0,
+    );
+    let states = crate::node_states::main::read_person_node_states::read_person_node_states(
+        &cache,
+        credentials,
+        (location, "development"),
+        DefaultRole::None,
+    )
+    .await
+    .expect("node states");
+    serde_json::from_slice::<NodeStatesRecord>(&states.body)
+        .expect("node states JSON")
+        .states
+}
+
 pub(crate) async fn node_status_reads(
     store: &ControlStore,
     credentials: (&AuditContext, Uuid),
@@ -104,6 +128,18 @@ pub(crate) async fn node_status_reads(
             "planner_identity":{"local_hash":data["model_local_hash"]},"deps":["source:raw_orders"]}),
         raw_sql: None, compiled_sql: None, python_source: None,
     });
+    input.nodes.insert(
+        "source:raw_orders".into(),
+        SnapshotNode {
+            kind: "source".into(),
+            definition: json!({"name":"raw_orders","database":null,"schema":"main","table":"raw_orders",
+                "columns":[{"name":"order_id","type":"INTEGER","description":"One order"},{"name":"note","type":null,"description":null}],
+                "entry":{"freshness":{"strategy":"max_column","age_policy":{"warn_after":"1h","error_after":null}}}}),
+            raw_sql: None,
+            compiled_sql: None,
+            python_source: None,
+        },
+    );
     input.nodes.insert(
         AUDIT_ON_COLON_COLUMN.into(),
         SnapshotNode {
@@ -125,9 +161,43 @@ pub(crate) async fn node_status_reads(
             python_source: None,
         },
     );
+    input.documents.insert(
+        "columns".into(),
+        json!({"model:orders": {"ORDER_ID": {"expression_range": [0, 1], "description": "The order's key"}},
+            "descriptions": {"model:orders": "One row per order"}}),
+    );
     let published = publish_snapshot(store, &input)
         .await
         .expect("identity snapshot");
+    let declared = |node_key: &str| {
+        let options = NodeStatusQuery {
+            node_key: node_key.into(),
+        };
+        async move {
+            let status = read_person_node_status(
+                store,
+                credentials,
+                (location, "development", &options),
+                DefaultRole::None,
+            )
+            .await
+            .expect("declared columns")
+            .expect("current node");
+            json!([status.declared_columns, status.description])
+        }
+    };
+    assert_eq!(
+        (
+            declared("source:raw_orders").await,
+            declared("model:orders").await
+        ),
+        (
+            json!([[{"name": "order_id", "data_type": "INTEGER", "description": "One order"},
+                {"name": "note", "data_type": null, "description": null}], null]),
+            json!([[{"name": "ORDER_ID", "data_type": null, "description": "The order's key"}], "One row per order"])
+        ),
+        "a source declares its columns in its definition, a model its descriptions in the columns document"
+    );
     let options = NodeStatusQuery {
         node_key: "model:orders".into(),
     };
@@ -199,6 +269,14 @@ pub(crate) async fn node_status_reads(
     ingest_source_freshness(store, (location, "development"), &freshness)
         .await
         .expect("source observation");
+    assert_eq!(
+        json!(
+            node_states(store, credentials, location).await["source:raw_orders"].source_freshness
+        ),
+        json!({"status": null, "loaded_at": null, "checked_at": data["freshness"]["observed_at"],
+            "warn_after_seconds": 3600, "error_after_seconds": null}),
+        "a source's state carries its newest observation; an integer version has no load time to judge"
+    );
     let after = json!(
         read_person_node_status(
             store,
@@ -330,7 +408,7 @@ pub(crate) async fn node_status_reads(
     );
     assert_eq!(
         orders["last_outcome"],
-        json!({"status": "success", "at": changed.records[0]["ts"], "run_id": null}),
+        json!({"status": "success", "at": changed.records[0]["ts"], "run_id": null, "job_key": null}),
         "a build outside the scheduler is a success"
     );
     assert_eq!(
@@ -426,10 +504,12 @@ async fn listing_ignores_build_history(
         .map(|row| serde_json::from_value(row["event_id"].clone()).expect("event id"))
         .collect();
     commit(transaction).await.expect("read templates");
-    let copies = 200_000 / templates.len();
-    for template in &templates {
-        seed_older_builds(store, *template, ("development", None), copies).await;
-    }
+    seed_older_builds(
+        store,
+        "development",
+        templates.iter().map(|id| (*id, None)).collect(),
+    )
+    .await;
     let relisted: Vec<Value> = list_person_catalog_nodes(
         store,
         credentials,
@@ -466,19 +546,17 @@ async fn listing_ignores_build_history(
         })
         .collect();
     commit(transaction).await.expect("read current build");
-    for chunk_node in &chunk {
-        seed_older_builds(
-            store,
-            templates[0],
-            (CHUNK_TARGET, Some(&chunk_node.node_name)),
-            200_000 / CHUNK_NODES,
-        )
-        .await;
-    }
-    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
-    let (transaction, _) = query(transaction, "ANALYZE", vec![])
-        .await
-        .expect("statistics");
+    seed_older_builds(
+        store,
+        CHUNK_TARGET,
+        chunk
+            .iter()
+            .map(|node| (templates[0], Some(node.node_name.clone())))
+            .collect(),
+    )
+    .await;
+    analyze_fixture(store, "sqb_warehouse_fingerprints").await;
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
     let shape = [
         node.database.is_some(),
         node.schema.is_some(),
@@ -500,58 +578,98 @@ async fn listing_ignores_build_history(
     commit(transaction).await.expect("commit");
 }
 
-/// Copies the build `template` `copies` times as older builds a second apart from 2025, at `target` and under `node_name`, or the template's own node name.
+/// Load each history in one fixture transaction. Committing every batch forces hundreds of durable writes before the read under test.
 async fn seed_older_builds(
     store: &ControlStore,
+    target: &'static str,
+    templates: Vec<(Uuid, Option<String>)>,
+) {
+    use dagnet_store::store::testing::{postgres_query, sqlite_query};
+
+    let copies = 200_000 / templates.len();
+    let batches = templates
+        .into_iter()
+        .flat_map(move |(template, node_name)| {
+            (0..copies).step_by(1_000).map(move |first| {
+                history_batch(
+                    template,
+                    (target, node_name.as_deref()),
+                    first..copies.min(first + 1_000),
+                )
+            })
+        });
+    let ControlStore::Postgres(postgres) = store else {
+        let ControlStore::Sqlite(sqlite) = store else {
+            unreachable!()
+        };
+        let path = sqlite.path.clone();
+        tokio::task::spawn_blocking(move || {
+            let mut db = rusqlite::Connection::open(path).expect("fixture database");
+            db.execute_batch("PRAGMA foreign_keys=ON")
+                .expect("foreign keys");
+            let transaction = db.transaction().expect("begin history");
+            for (sql, parameters) in batches {
+                sqlite_query(&transaction, &sql, &parameters).expect("older build history");
+            }
+            transaction.commit().expect("commit history");
+        })
+        .await
+        .expect("join history setup");
+        return;
+    };
+    let mut transaction = postgres.pool.begin().await.expect("begin history");
+    for (sql, parameters) in batches {
+        postgres_query(&mut transaction, &sql, parameters)
+            .await
+            .expect("older build history");
+    }
+    transaction.commit().await.expect("commit history");
+}
+
+/// Copy the template as older builds a second apart from 2025.
+fn history_batch(
     template: Uuid,
     (target, node_name): (&str, Option<&str>),
-    copies: usize,
-) {
+    copies: std::ops::Range<usize>,
+) -> (String, Vec<Parameter>) {
     let oldest = chrono::DateTime::parse_from_rfc3339("2025-01-01T00:00:00Z")
         .expect("history start")
         .to_utc();
-    for first in (0..copies).step_by(1_000) {
-        let transaction = begin(store, TransactionMode::Write).await.expect("begin");
-        let mut parameters = vec![
-            Parameter::Id(template),
-            Parameter::Text(target.into()),
-            Parameter::OptionalText(node_name.map(str::to_owned)),
-        ];
-        let mut values: Vec<String> = Vec::new();
-        for copy in first..copies.min(first + 1_000) {
-            values.push(format!(
-                "(${},${},${})",
-                parameters.len() + 1,
-                parameters.len() + 2,
-                parameters.len() + 3
-            ));
-            parameters.push(Parameter::Id(Uuid::now_v7()));
-            parameters.push(Parameter::Text(format!(
-                "history-{template}-{target}-{}-{copy}",
-                node_name.unwrap_or_default()
-            )));
-            parameters.push(Parameter::Time(
-                oldest + chrono::Duration::seconds(i64::try_from(copy).expect("seconds")),
-            ));
-        }
-        let (transaction, _) = query(
-            transaction,
-            &format!(
-                "INSERT INTO sqb_warehouse_fingerprints (event_id,source_event_id,observed_at,location_id,target, \
+    let mut parameters = vec![
+        Parameter::Id(template),
+        Parameter::Text(target.into()),
+        Parameter::OptionalText(node_name.map(str::to_owned)),
+    ];
+    let mut values: Vec<String> = Vec::new();
+    for copy in copies {
+        values.push(format!(
+            "(${},${},${})",
+            parameters.len() + 1,
+            parameters.len() + 2,
+            parameters.len() + 3
+        ));
+        parameters.push(Parameter::Id(Uuid::now_v7()));
+        parameters.push(Parameter::Text(format!(
+            "history-{template}-{target}-{}-{copy}",
+            node_name.unwrap_or_default()
+        )));
+        parameters.push(Parameter::Time(
+            oldest + chrono::Duration::seconds(i64::try_from(copy).expect("seconds")),
+        ));
+    }
+    (
+        format!(
+            "INSERT INTO sqb_warehouse_fingerprints (event_id,source_event_id,observed_at,location_id,target, \
                    definition_text_hash,record_json,received_at,state_database,state_schema,node_type,node_name, \
                    target_database,target_schema,target_name) \
                  SELECT history.column1,history.column2,history.column3,location_id,$2,definition_text_hash, \
                    record_json,received_at,state_database,state_schema,node_type,COALESCE($3,node_name), \
                    target_database,target_schema,target_name \
                  FROM (VALUES {}) AS history, sqb_warehouse_fingerprints WHERE event_id=$1",
-                values.join(",")
-            ),
-            parameters,
-        )
-        .await
-        .expect("older build history");
-        commit(transaction).await.expect("commit older builds");
-    }
+            values.join(",")
+        ),
+        parameters,
+    )
 }
 
 /// Plans a newest-build `statement` and asserts it seeks the latest-build index in build order, never scanning or sorting the build history.
@@ -584,7 +702,7 @@ async fn assert_seeks_latest_build(
     transaction
 }
 
-/// A failed scheduler attempt replaces the outcome only when it ended after the newest build, and stays after quicker runs.
+/// A failed scheduler attempt replaces the outcome, with its run's job, only when it ended after the newest build, and stays after quicker runs.
 async fn listing_reports_scheduler_attempts(
     store: &ControlStore,
     credentials: (&AuditContext, Uuid),
@@ -610,13 +728,13 @@ async fn listing_reports_scheduler_attempts(
         (
             0x0f01,
             built_at - chrono::Duration::hours(1),
-            json!({"status": "success", "at": built_at, "run_id": null}),
+            json!({"status": "success", "at": built_at, "run_id": null, "job_key": null}),
         ),
         (
             0x0f02,
             built_at + chrono::Duration::hours(1),
             json!({"status": "failed", "at": built_at + chrono::Duration::hours(1),
-                "run_id": Uuid::from_u128(0x0f02)}),
+                "run_id": Uuid::from_u128(0x0f02), "job_key": "nightly_orders"}),
         ),
     ] {
         let run = request((location, snapshot_id), id, 0, &["model:orders"]);
@@ -636,7 +754,7 @@ async fn listing_reports_scheduler_attempts(
         .expect("finish attempt");
         let (transaction, _) = query(
             transaction,
-            "UPDATE sqb_runs SET status='failed' WHERE run_id=$1",
+            "UPDATE sqb_runs SET status='failed',job_key='nightly_orders' WHERE run_id=$1",
             vec![Parameter::Id(run.run_id)],
         )
         .await
@@ -655,7 +773,7 @@ async fn listing_reports_scheduler_attempts(
     assert_eq!(
         outcome().await,
         json!({"status": "failed", "at": built_at + chrono::Duration::hours(1),
-            "run_id": Uuid::from_u128(0x0f02)}),
+            "run_id": Uuid::from_u128(0x0f02), "job_key": "nightly_orders"}),
         "a failure stays reported after more than 25 newer runs"
     );
 }

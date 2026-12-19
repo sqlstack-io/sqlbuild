@@ -77,6 +77,7 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 - [Python Rules](concepts/rules/python-rules.md) (`concepts/rules/python-rules`) - Check the project's Python for annotations, imports, function shape and the layout of python/nodes/.
 - [Orchestration Rules](concepts/rules/orchestration-rules.md) (`concepts/rules/orchestration-rules`) - Keep job and sensor selections from listing nodes one by one.
 - [Performance Rules](concepts/rules/performance-rules.md) (`concepts/rules/performance-rules`) - Catch semi-structured payloads that repeat on every row and multiply storage and scan cost.
+- [Named-decision Rules](concepts/rules/named-decision-rules.md) (`concepts/rules/named-decision-rules`) - Require enums and constants instead of bare strings, numbers and dates in comparisons.
 - [Execution and caching](concepts/rules/execution-and-caching.md) (`concepts/rules/execution-and-caching`) - Understand Rule enforcement order, focused runs, and dependency-aware reuse.
 - [Custom Rules](concepts/rules/custom-rules/overview.md) (`concepts/rules/custom-rules/overview`) - Define repository-owned checks with one typed Python API.
 - [RuleContext and compiler facts](concepts/rules/custom-rules/rule-context.md) (`concepts/rules/custom-rules/rule-context`) - Inspect stable compiler-owned facts and opt into lazy SQL AST access.
@@ -184,6 +185,7 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 - [sqb janitor](cli/janitor.md) (`cli/janitor`) - Archive and then delete stale warehouse relations.
 - [sqb recall](cli/recall.md) (`cli/recall`) - Query the recorded history of past invocations.
 - [sqb query](cli/query.md) (`cli/query`) - Run ad hoc SQL queries against the project database.
+- [sqb preview](cli/preview.md) (`cli/preview`) - Run one model's query read-only and show its first rows.
 - [sqb clean](cli/clean.md) (`cli/clean`) - Remove compiled artifacts from the target directory.
 - [sqb dag](cli/dag.md) (`cli/dag`) - Generate the static DAG artifact for Dagster and other integrations.
 - [sqb dbt](cli/dbt.md) (`cli/dbt`) - Coordinate dbt and SQLBuild projects.

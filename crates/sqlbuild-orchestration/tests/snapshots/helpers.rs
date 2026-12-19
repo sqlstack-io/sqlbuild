@@ -135,10 +135,15 @@ async fn exercise_snapshot_contract(store: &ControlStore) -> i64 {
         "columns".into(),
         json!({"orders": {"customer_id": {"expression_range": [7, 18]}}}),
     );
-    assert_eq!(
-        prepare_snapshot(&input).expect("prepare ranged").hashes,
-        prepare_snapshot(&before).expect("prepare unranged").hashes
-    );
+    let hashes = |snapshot: &SnapshotInput| {
+        prepare_snapshot(snapshot)
+            .expect("prepare snapshot")
+            .nodes
+            .into_iter()
+            .map(|(key, node)| (key, node.hash))
+            .collect::<BTreeMap<_, _>>()
+    };
+    assert_eq!(hashes(&input), hashes(&before));
     let ranged = publish_snapshot(store, &input)
         .await
         .expect("publish expression ranges only");
@@ -193,6 +198,31 @@ async fn exercise_snapshot_contract(store: &ControlStore) -> i64 {
             .record
             .generation,
         1
+    );
+
+    let mut mixed = input.clone();
+    mixed.generation = 2;
+    let orders = mixed.nodes.remove("orders").expect("orders node");
+    mixed.nodes.insert("Z_orders".into(), orders.clone());
+    mixed.nodes.insert("customers".into(), orders);
+    publish_snapshot(store, &mixed)
+        .await
+        .expect("publish mixed changes");
+    let changed = current_snapshot(store, location, "testing")
+        .await
+        .expect("read mixed changes")
+        .expect("testing snapshot exists");
+    assert_eq!(
+        changed
+            .changes
+            .iter()
+            .map(|change| (change.subject_key.as_str(), change.change_kind.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("Z_orders", "added"),
+            ("customers", "changed"),
+            ("orders", "removed")
+        ]
     );
 
     input.target = "development".into();
@@ -742,4 +772,18 @@ pub(crate) async fn collection_turn_steps(snapshots: i64) -> (u64, usize) {
     commit(transaction).await.expect("commit");
     close_test_store(fixture).await;
     (steps, left.len())
+}
+
+/// A model node with `definition` and its raw and compiled SQL.
+pub(crate) fn model(
+    definition: serde_json::Value,
+    (raw_sql, compiled_sql): (&str, &str),
+) -> SnapshotNode {
+    SnapshotNode {
+        kind: "model".into(),
+        definition,
+        raw_sql: Some(raw_sql.into()),
+        compiled_sql: Some(compiled_sql.into()),
+        python_source: None,
+    }
 }

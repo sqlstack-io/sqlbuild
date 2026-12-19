@@ -1290,6 +1290,60 @@ pub(super) fn pinned_when_unchanged(replaced_by: &[&str]) -> Option<(String, Str
     pinned
 }
 
+/// Two concurrent plan slots and the versions each sent to the server before pinning its copy.
+pub(super) fn concurrent_copy_reads(consumption: [bool; 2]) -> Vec<Option<String>> {
+    use crate::native_commands::_helpers::location::group_plan::read_copy;
+    use crate::native_commands::_helpers::location::held_copy::HELD_COPY;
+    use sqlbuild_orchestration::warehouse_metadata::models::PreviewCopyRead;
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(async {
+            let mut options = location_options(Path::new("."));
+            options.location_id = Uuid::now_v7();
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("port");
+            let url = format!("http://{}", listener.local_addr().expect("address"));
+            let client =
+                connect_location_work((&url, "token"), options.location_id).expect("client");
+            let session = Uuid::now_v7();
+            let (sent, mut received) = tokio::sync::mpsc::unbounded_channel();
+            let app = axum::Router::new().route(
+                "/api/locations/{location}/targets/{target}/metadata/preview-copy",
+                axum::routing::post(move |axum::Json(read): axum::Json<PreviewCopyRead>| {
+                    let mut copy = preview_copy("current");
+                    assert_eq!((read.session_id, read.generation), (session, 1));
+                    copy.unchanged = read.known_version.as_deref() == Some("current");
+                    sent.send(read.known_version).expect("record version");
+                    async move { axum::Json(copy) }
+                }),
+            );
+            let server = tokio::spawn(async move { axum::serve(listener, app).await });
+            let source = ((&client, session, 1), None);
+            let read =
+                |needs_history| read_copy(&options, source, needs_history, std::future::pending());
+            let (first, second) = tokio::join!(biased; read(consumption[0]), read(consumption[1]));
+            let first = first
+                .expect("first read")
+                .expect("active")
+                .expect("first pin");
+            let second = second
+                .expect("second read")
+                .expect("active")
+                .expect("second pin");
+            assert_ne!(first.path, second.path);
+            assert_eq!(copy_version(&first.path), "current");
+            assert_eq!(copy_version(&second.path), "current");
+            let cancelled = read_copy(&options, source, false, std::future::ready(Ok(()))).await;
+            assert!(cancelled.expect("shutdown").is_none());
+            server.abort();
+            forget_held_copy(Mutex::new(HELD_COPY.lock().expect("held").take()));
+            std::iter::from_fn(|| received.try_recv().ok()).collect()
+        })
+}
+
 /// A synced copy at `version` with no records.
 fn preview_copy(version: &str) -> sqlbuild_orchestration::warehouse_metadata::models::PreviewCopy {
     sqlbuild_orchestration::warehouse_metadata::models::PreviewCopy {

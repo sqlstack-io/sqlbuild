@@ -382,6 +382,7 @@ const R_COMPILE_PIPELINE_OPTIONS: RecordSpec = RecordSpec {
         FieldSpec::new("selected_target", FieldDefault::None),
         FieldSpec::new("no_sql_validation", FieldDefault::False),
         FieldSpec::new("defer_to", FieldDefault::None),
+        FieldSpec::new("defer_only", FieldDefault::None),
         FieldSpec::new("defer_sources_to", FieldDefault::None),
         FieldSpec::new("source_deferral_enabled", FieldDefault::True),
         FieldSpec::new("select", FieldDefault::EmptyTuple),

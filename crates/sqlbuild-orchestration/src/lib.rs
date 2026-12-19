@@ -24,6 +24,8 @@ pub mod dev_events;
 
 pub mod discovered_sets;
 
+pub mod plan_reads;
+
 pub mod platform;
 
 pub mod preferences;

@@ -992,7 +992,7 @@ export class MockPlatformApi implements PlatformApi {
 		return account;
 	}
 
-	// ---- audit and access ----
+	// ---- audit ----
 
 	async listAuditEntries(query: AuditQuery = {}): Promise<AuditEntry[]> {
 		this.#require('audit.view');

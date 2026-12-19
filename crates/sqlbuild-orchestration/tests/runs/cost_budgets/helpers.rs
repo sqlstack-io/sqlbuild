@@ -34,7 +34,7 @@ use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::snapshot;
 use crate::runs::tests::test_types::{BatchTurnCost, MemberTurnCost, Started, StepCost};
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, store_old_documents};
-use crate::snapshots::_helpers::copy_count::DECODED;
+use crate::snapshots::_helpers::whole_snapshot::DECODED;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::main::reads::current_snapshot::current_snapshot;
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;

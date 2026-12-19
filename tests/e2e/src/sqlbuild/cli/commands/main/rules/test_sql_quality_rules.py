@@ -404,6 +404,10 @@ def test_given_default_ranking_limit_when_compiling_then_five_sort_keys_are_allo
                 ("SQLCLEAN043", "(the current value is 2)"),
                 ("SQLCLEAN043", "[rules.thresholds]\n            max_ranking_order_by = 3"),
                 ("SQLCLEAN044", '@const("_status_pattern")'),
+                (
+                    "SQLCLEAN044",
+                    "(3) Use `sql/constants/` only when the value is needed project-wide",
+                ),
                 ("SQLCLEAN044", "[rules.thresholds]\n            max_literal_length = 39"),
             ),
         ),

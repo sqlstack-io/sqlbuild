@@ -95,7 +95,7 @@ export interface PlatformApi {
 	/** Manual assignments only; SSO, policy and built-in ones follow their source. `role.assign` */
 	deleteRoleAssignment(assignmentId: string): Promise<void>;
 
-	// ---- audit and access ----
+	// ---- audit ----
 	/** `audit.view` */
 	listAuditEntries(query?: AuditQuery): Promise<AuditEntry[]>;
 

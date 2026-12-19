@@ -2,8 +2,8 @@
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_person::authorize_person;
-use crate::authorization::models::{Action, DefaultRole, PermissionScope};
+use crate::authorization::models::Action;
+use crate::platform::_helpers::location::location_actions::authorize_location_action;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
@@ -14,14 +14,10 @@ pub(crate) async fn authorize_connection_test(
     (context, credentials): (&AuditContext, Option<Uuid>),
     (location_id, target): (Uuid, &str),
 ) -> Result<(ControlTransaction, AuditContext), ControlError> {
-    let Some(credentials) = credentials else {
-        return Ok((transaction, context.clone()));
-    };
-    authorize_person(
+    authorize_location_action(
         transaction,
         (context, credentials),
-        &PermissionScope::action(Action::ConnectionTest, Some((location_id, target))),
-        DefaultRole::None,
+        (Action::ConnectionTest, location_id, target),
     )
     .await
 }

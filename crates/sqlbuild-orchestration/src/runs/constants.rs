@@ -104,6 +104,8 @@ pub(crate) const NODE_STOPPING_EVENT: &str = "run_node_stopping";
 pub(crate) const RUN_LAUNCHED_EVENT: &str = "run_launched";
 /// The event a run's end is recorded as, holding its outcome, reason and reason code.
 pub(crate) const RUN_TERMINATED_EVENT: &str = "run_terminated";
+/// The server signalled a run's worker to stop.
+pub(crate) const WORKER_SIGNALLED_EVENT: &str = "run_worker_signalled";
 /// The scheduler's event for a claimed run; a group member's also lists what it read without waiting for.
 pub(crate) const RUN_CLAIMED_EVENT: &str = "run_claimed";
 /// A run's report of what its lifecycle event sinks delivered.

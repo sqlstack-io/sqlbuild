@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod connection_keys;
 pub mod literal_settings;
 pub mod loads;
 pub mod session_options;

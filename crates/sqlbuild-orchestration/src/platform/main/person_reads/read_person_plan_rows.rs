@@ -4,10 +4,11 @@ use sqlbuild_core::plan_display::main::plan_section_page::plan_section_page;
 use sqlbuild_core::plan_display::models::{PlanPage, PlanPageSection};
 use uuid::Uuid;
 
+use crate::plan_reads::models::{PlanRowSection, PlanRows, PlanRowsQuery};
 use crate::platform::_helpers::plans::plan_members::member_plan;
 use crate::platform::constants::PLAN_ROWS_LIMIT;
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
-use crate::platform::models::{LocationWorkOutcome, PlanRowSection, PlanRows, PlanRowsQuery};
+use crate::platform::models::LocationWorkOutcome;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;

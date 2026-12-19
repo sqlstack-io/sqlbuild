@@ -16,6 +16,7 @@ use crate::argv::models::Stream;
 use crate::native_commands::_helpers::command::terminal::write_output;
 use crate::native_commands::_helpers::location::execution::check_location_connection;
 use crate::native_commands::_helpers::location::plan_reuse::keep_plan;
+use crate::native_commands::_helpers::location::preview::run_location_preview;
 use crate::native_commands::_helpers::location::republish::republish_turn;
 use crate::native_commands::_helpers::location::sensor_function::run_sensor_function;
 use crate::native_commands::_helpers::location::work::{
@@ -151,6 +152,7 @@ async fn perform_work(
         LocationWork::SyncWarehouse {} => "Synchronizing warehouse history on request...\n",
         LocationWork::EvaluateSensor { .. } => "Running a sensor's function...\n",
         LocationWork::Plan { .. } => "Planning requested command...\n",
+        LocationWork::Preview { .. } => "Previewing a model's rows on request...\n",
         LocationWork::Republish { .. } => "Republishing on request...\n",
     };
     drop(write_output(&[(Stream::Stderr, message)]));
@@ -166,6 +168,17 @@ async fn perform_work(
                     (LocationWorkOutcome::Connection { healthy }, files, None)
                 })
         }
+        LocationWork::Preview {
+            model,
+            limit,
+            defer_to,
+        } => run_location_preview(
+            (options, script),
+            (&model, limit, defer_to.as_deref()),
+            expires,
+        )
+        .await?
+        .map(|document| (LocationWorkOutcome::Preview { document }, Vec::new(), None)),
         LocationWork::EvaluateSensor { evaluation } => run_sensor_function(
             (options, script),
             (&*evaluation, evaluation.definition.timeout_seconds.get()),

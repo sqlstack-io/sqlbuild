@@ -4,10 +4,11 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use sqlbuild_pysource::orchestration_modules::models::ConditionSource;
+use dagnet_discovery::orchestration_modules::models::ConditionSource;
 
-use crate::models::{DiscoveryFailure, ReadFailure, StageFailure};
+use crate::models::DiscoveryFailure;
 use crate::project_validation::models::OrchestrationNameFact;
+use dagnet_discovery::tree::models::{ReadFailure, StageFailure};
 
 /// Whether a run that starts while one is active waits (`queue`) or is dropped (`skip`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -113,6 +114,8 @@ pub struct ScheduleFile {
     /// RFC 3339 as written; compile checks it and publication parses it.
     pub starts_at: Option<Positioned<String>>,
     pub default_status: InitialStatus,
+    /// The 1-based first and last lines it is written on: its `schedule = { ... }` entry or `[schedule]` table.
+    pub lines: (usize, usize),
 }
 
 /// The fields jobs and groups share.

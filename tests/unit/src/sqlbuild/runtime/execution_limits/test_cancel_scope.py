@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import subprocess
 import threading
 import time
@@ -17,6 +18,10 @@ from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
 from sqlbuild.runtime.execution_limits.main.tracked_statement_connection import (
     tracked_statement_connection,
 )
+from tests.unit.src.sqlbuild.adapter.contract.classes.base_adapter.helpers import (
+    RecordingBaseAdapter,
+    RecordingConnection,
+)
 from tests.unit.src.sqlbuild.runtime.execution_limits._test_types import (
     BlockedStepCancelTestCase,
     CallbackStatementTestCase,
@@ -24,6 +29,7 @@ from tests.unit.src.sqlbuild.runtime.execution_limits._test_types import (
     CancelGraceCapTestCase,
     ReturnedStepTestCase,
     StoppingReportTestCase,
+    TerminatedTransactionTestCase,
 )
 from tests.unit.src.sqlbuild.runtime.execution_limits.helpers import (
     FakeCancellingAdapter,
@@ -249,3 +255,41 @@ def test_given_a_cancel_callback_running_sql_when_the_cancel_repeats_then_its_st
         run_cancellable(scope=scope, call=step)
 
     assert adapter.interrupted.is_set() == test_case.expected_interrupted
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        TerminatedTransactionTestCase(
+            description="SIGTERM reaches a step before the watcher polls",
+            expected_sql=("BEGIN", "ROLLBACK"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_termination_before_execute_when_a_step_unwinds_then_it_cancels_and_rolls_back(
+    test_case: TerminatedTransactionTestCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter: RecordingBaseAdapter = RecordingBaseAdapter()
+    connection: RecordingConnection = RecordingConnection()
+    scope: CancelScope = CancelScope(node="step", grace_seconds=2.0)
+    stopped: threading.Event = threading.Event()
+    terminated: threading.Event = threading.Event()
+    monkeypatch.setattr(
+        importlib.import_module(
+            "sqlbuild.runtime.execution_limits.main.tracked_statement_connection"
+        ),
+        "termination_requested",
+        terminated.is_set,
+    )
+
+    def step() -> None:
+        with adapter.transaction(connection), scope.on_cancel(stopped.set):
+            terminated.set()
+            _ = adapter.execute(connection=connection, sql="SELECT 1")
+
+    with pytest.raises(StepCancelled):
+        run_cancellable(scope=scope, call=step)
+
+    assert stopped.is_set()
+    assert tuple(connection.executed_sql) == test_case.expected_sql

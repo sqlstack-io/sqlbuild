@@ -13,6 +13,7 @@ use dagnet_auth::credentials::models::AuditContext;
 /// Each read's store statements over this target; one query per run, acknowledgement, tick or cost row would add hundreds.
 // The runs listing and the timeline each read started group runs' live node counts in one statement.
 // Reads that show run variables check view on the target's current nodes first: two statements each, four on the timeline.
+// The timeline's trigger list reads the current snapshot's declarations document for each trigger's source: two more.
 const BUDGETS: [(&str, usize); 13] = [
     ("run acknowledgement write", 10),
     ("condition acknowledgement write", 8),
@@ -20,7 +21,7 @@ const BUDGETS: [(&str, usize); 13] = [
     ("condition acknowledgement list", 5),
     ("runs listing", 11),
     ("queue listing", 32),
-    ("timeline", 35),
+    ("timeline", 37),
     ("cost summary", 5),
     ("group run nodes", 8),
     ("group run node changes", 8),

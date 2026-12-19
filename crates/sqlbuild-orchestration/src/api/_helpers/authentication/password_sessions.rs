@@ -180,6 +180,14 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::resources::person_location_work::result),
         )
         .route(
+            "/api/control/locations/{location_id}/targets/{target}/previews",
+            post(crate::api::_helpers::resources::person_location_work::request_model_preview),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/previews/{request_id}",
+            get(crate::api::_helpers::resources::person_location_work::preview_result),
+        )
+        .route(
             "/api/control/locations/{location_id}/targets/{target}/plans",
             post(crate::api::_helpers::resources::person_plans::request),
         )

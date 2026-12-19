@@ -3,6 +3,7 @@
 use crate::declarations::models::TriggerDefinition;
 use crate::discovered_sets::models::DiscoveredSetStatus;
 use crate::group_outcomes::models::JobGroupRootFailure;
+use crate::plan_reads::models::PlanModelDiff;
 use crate::platform::_helpers::health::current_instance::{CurrentInstance, current_instance};
 use crate::runs::models::{
     PlanJob, RunAuditFailure, RunFailureCause, RunKind, RunLogRetention, RunNodeFailure,
@@ -10,9 +11,8 @@ use crate::runs::models::{
 };
 use crate::sensors::models::{SensorEvaluationRequest, SensorFunctionOutcome};
 use crate::snapshots::models::{SnapshotRecord, SnapshotRetention};
-use crate::warehouse_metadata::models::StateHistoryRetention;
 use crate::warehouse_metadata::models::{
-    StatisticsRetention, WarehouseHistoryKind, WarehouseStateLocation,
+    StateHistoryRetention, StatisticsRetention, WarehouseHistoryKind, WarehouseStateLocation,
 };
 use chrono::{DateTime, Utc};
 use dagnet_api::api::models::ControlClient;
@@ -89,6 +89,12 @@ pub enum LocationHealth {
         /// Why the load failed, redacted and bounded; absent from older locations.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error: Option<String>,
+        /// The commit the location's project was at; absent outside Git and from older locations.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        git_revision: Option<String>,
+        /// The image the location runs in; absent without one, as under `sqb dev`, and from older locations.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        image_id: Option<String>,
     },
     Connection {
         generation: i64,
@@ -283,7 +289,17 @@ pub struct PersonLocationHealth {
     /// Newest first, with this server's pool-cap warning on the current snapshot.
     pub observations: Vec<LocationHealthObservation>,
     /// Why the server refused the location since its last check-in: it runs another SQLBuild release; absent once it checks in again.
-    pub release_refusal: Option<ReleaseRefusal>,
+    pub release_refusal: Option<crate::releases::models::ReleaseRefusal>,
+    pub failed_deploy: Option<FailedDeploy>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct FailedDeploy {
+    pub git_revision: Option<String>,
+    pub image_id: Option<String>,
+    pub attempted_at: DateTime<Utc>,
+    pub error: Option<String>,
+    pub rules: Option<LocationRuleFailure>,
 }
 
 /// How serious a location's open problem is: whether its runs can happen at all.
@@ -621,6 +637,13 @@ pub enum LocationWork {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         job: Option<PlanJob>,
     },
+    /// `sqb preview --json` on one model; `defer_to` overrides the target's `defer_preview_to`.
+    Preview {
+        model: String,
+        limit: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        defer_to: Option<String>,
+    },
     /// Compile and publish again, calling every discover function, as `r` does in `sqb dev`.
     Republish {
         /// The name of whoever asked, which the location prints with the request's reason.
@@ -694,9 +717,9 @@ pub struct LocationWorkPoll {
 pub enum LocationWorkScope {
     /// Every kind of work, while the location serves a publication of its current files.
     All,
-    /// Every kind of work but plans, which the location's plan slots take.
+    /// Every kind of work but plans and previews, which the location's plan slots take.
     Work,
-    /// Only plans, taken by one of the location's plan slots.
+    /// Only plans and previews, taken by one of the location's plan slots.
     Plans,
     /// Only republishes, while the location has no publication of its current files.
     RepublishOnly,
@@ -728,6 +751,11 @@ pub enum LocationWorkOutcome {
         /// Model diff text, which the document never carries; stored apart, never read back here.
         #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
         diffs: std::collections::BTreeMap<String, PlanModelDiff>,
+    },
+    /// The document `sqb preview --json` printed: rows, unbuilt upstreams or a coded error.
+    Preview {
+        #[schema(value_type = Object)]
+        document: serde_json::Value,
     },
     /// The location took the request; its next metadata sync reads the warehouse.
     SyncStarted {},
@@ -1799,154 +1827,6 @@ pub struct LocationRuleFinding {
     pub line: Option<u64>,
 }
 
-/// A plan section, read a page at a time beside its summary, in the order the plan reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum PlanRowSection {
-    /// Models that couldn't be planned, with their errors.
-    PlanningError,
-    /// Models an explicit cursor window skips, as it ends before their `cursor_start`.
-    WindowBeforeCursorStart,
-    /// Built models the plan rebuilds in full.
-    FullRefresh,
-    QueryChanged,
-    FunctionChanged,
-    ConfigChanged,
-    SchemaChanged,
-    /// Built models with no recorded build.
-    FirstRun,
-    Renamed,
-    /// Built models with no change of their own.
-    RoutineModels,
-    Migrations,
-    ColumnMigrations,
-    TableTypeConversions,
-    Retention,
-    LoaderReloads,
-    LoaderLoads,
-    SourceReloads,
-    SourceLoads,
-    /// Functions whose definition changed.
-    ChangedFunctions,
-    /// Functions without a change.
-    Functions,
-    /// Seeds the run loads for the first time.
-    FirstRunSeeds,
-    /// Seeds whose definition or settings changed.
-    ChangedSeeds,
-    /// Seeds the run loads or reports on without a change of their own.
-    UnchangedSeeds,
-    PythonNodes,
-    /// `--changed` nodes held back for a job's own run.
-    HeldBack,
-    /// `--changed` nodes that run only when something they read changed.
-    Unchanged,
-    /// Plan warnings of `warning` or `error` severity.
-    Warnings,
-    /// Plan warnings of `info` severity, which inform rather than warn.
-    Notes,
-}
-
-/// One page of a section's rows whose name contains `name`, ignoring case; `offset` defaults to 0 and `limit` to the cap.
-#[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PlanRowsQuery {
-    pub section: PlanRowSection,
-    pub offset: Option<usize>,
-    pub limit: Option<usize>,
-    pub name: Option<String>,
-    /// The member of a group plan to page; required for a group plan, refused for any other.
-    pub member: Option<String>,
-}
-
-/// A page of a plan section with the `--changed` runs, warnings and cursor window starts of its models.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PlanRows {
-    /// Rows matching the name filter; the section's size without one.
-    pub total: usize,
-    /// Rows in the section, filter or not.
-    pub section_total: usize,
-    /// Model rows carry `diff_stats` in place of their diff text, which `plans/{request_id}/diff` serves.
-    #[schema(value_type = Vec<Object>)]
-    pub rows: Vec<serde_json::Value>,
-    #[schema(value_type = Vec<Object>)]
-    pub runs: Vec<serde_json::Value>,
-    #[schema(value_type = Vec<Object>)]
-    pub warnings: Vec<serde_json::Value>,
-    pub cursor_window_starts: std::collections::BTreeMap<String, String>,
-}
-
-/// One planned model's diff text, as `sqb plan` prints it.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PlanModelDiff {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub query_diff: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub config_diff: Option<Vec<String>>,
-}
-
-/// The model whose diff to read.
-#[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PlanDiffQuery {
-    pub model: String,
-    /// The member of a group plan the model was planned in; required for a group plan, refused for any other.
-    pub member: Option<String>,
-}
-
-/// A planned model's diff text, stored beside its plan document.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PlanDiffRead {
-    pub model: String,
-    #[serde(flatten)]
-    pub diff: PlanModelDiff,
-}
-
-/// A plan request's state with its summary: changed models in full, large sections as counts to page.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PlanSummaryRead {
-    pub expires_at: DateTime<Utc>,
-    /// `None` until the location answers; a plan's document is its summary.
-    pub outcome: Option<LocationWorkOutcome>,
-    /// How long the location took to plan, step by step; `None` until it planned, or when planning failed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub timings: Option<PlanTimings>,
-    /// While the plan waits: the step its location last reported and how long ago it was asked for.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub progress: Option<WorkProgress>,
-    /// Seconds from asking for the plan to its answer, the whole of a job group's plan included; `None` until answered.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub answered_seconds: Option<f64>,
-}
-
-/// How long one plan took: its steps in pipeline order with `Other` last, and what it read.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PlanTimings {
-    pub total_seconds: f64,
-    pub steps: Vec<PlanTimingStep>,
-    /// `synced_state` for a preview over the synced warehouse state; `live` when it read the warehouse.
-    pub planned_from: String,
-    /// When the plan the location kept, and answered with again, was made; `None` for a new plan.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reused_from: Option<DateTime<Utc>>,
-    /// How often each compile and planning stage ran for this plan, by stage; empty when none ran.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub work: BTreeMap<String, u64>,
-}
-
-/// One planning step and its wall time.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PlanTimingStep {
-    pub name: String,
-    pub seconds: f64,
-}
-
 /// Where a republish request stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -1988,12 +1868,4 @@ pub struct RepublishStatus {
 pub enum RepublishCall<'a> {
     Request(&'a PersonWorkRequest),
     Read { request_id: Uuid, wait: u64 },
-}
-
-/// The server's newest refusal of a location that runs another SQLBuild release than the server.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct ReleaseRefusal {
-    pub refused_at: DateTime<Utc>,
-    /// The refusal the location received, naming both releases.
-    pub reason: String,
 }

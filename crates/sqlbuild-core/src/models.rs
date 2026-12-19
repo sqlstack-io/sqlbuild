@@ -275,6 +275,9 @@ pub enum SqlValueKind {
     List,
     Set,
     Object,
+    Date,
+    Timestamp,
+    TimestampTz,
 }
 
 impl SqlValueKind {
@@ -290,6 +293,9 @@ impl SqlValueKind {
             Self::List => "list",
             Self::Set => "set",
             Self::Object => "object",
+            Self::Date => "date",
+            Self::Timestamp => "timestamp",
+            Self::TimestampTz => "timestamptz",
         }
     }
 }
@@ -320,6 +326,12 @@ pub enum SqlValue {
     Float(f64),
     Decimal(String),
     String(String),
+    /// A calendar date as `YYYY-MM-DD`.
+    Date(String),
+    /// A date and time without a time zone, as `YYYY-MM-DD HH:MM:SS[.ffffff]`.
+    Timestamp(String),
+    /// An instant with its UTC offset, as `YYYY-MM-DD HH:MM:SS[.ffffff]+HH:MM`.
+    TimestampTz(String),
     List {
         element_type: SqlLogicalType,
         values: Vec<SqlValue>,
@@ -341,6 +353,9 @@ impl SqlValue {
             Self::Float(_) => (SqlValueKind::Float, None),
             Self::Decimal(_) => (SqlValueKind::Decimal, None),
             Self::String(_) => (SqlValueKind::String, None),
+            Self::Date(_) => (SqlValueKind::Date, None),
+            Self::Timestamp(_) => (SqlValueKind::Timestamp, None),
+            Self::TimestampTz(_) => (SqlValueKind::TimestampTz, None),
             Self::List { element_type, .. } => (SqlValueKind::List, Some(element_type)),
             Self::Set { element_type, .. } => (SqlValueKind::Set, Some(element_type)),
             Self::Object(_) => (SqlValueKind::Object, None),

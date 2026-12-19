@@ -23,9 +23,11 @@ from sqlbuild._native import (
 )
 from sqlbuild.adapter.contract.classes.audit_results import AuditResultsMixin
 from sqlbuild.adapter.contract.classes.base_adapter import (
+    _DATETIME_SQL_VALUE_KINDS,
     BaseAdapter,
     _encode_typed_json,
     _render_ansi_typed_scalar,
+    _render_typed_datetime,
     _render_typed_value_list,
     _typed_scalar_payload,
 )
@@ -49,6 +51,7 @@ from sqlbuild.adapter.contract.constants import (
     CANCELLABLE_DURATION_LIMIT_SECONDS,
     DIFF_LEFT_SIDE,
     DIFF_RIGHT_SIDE,
+    OWNER_PRIVILEGE,
 )
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.contract.main.complete_table_freshness_results import (
@@ -127,6 +130,9 @@ from sqlbuild.adapter.type_system.main.normalize_numeric_family import normalize
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.adapters.databricks._helpers.grants import (
     databricks_relation_grants,
+    databricks_table_grants,
+    databricks_table_owner,
+    render_databricks_table_grants,
     render_databricks_view_grants,
     render_databricks_view_revokes,
     show_grants_object_kind,
@@ -140,6 +146,7 @@ from sqlbuild.adapters.databricks.classes.databricks_connection import _Databric
 from sqlbuild.adapters.databricks.constants import (
     CREATE_RACE_CONFLICTS,
     CURRENT_CATALOG_INFORMATION_SCHEMA,
+    DATABRICKS_DATETIME_FORMS,
     DELTA_COLUMN_MAPPING_NAME_MODE,
     DELTA_COLUMN_MAPPING_PROPERTY,
     DELTA_DEFAULT_DELETED_FILE_RETENTION_DAYS,
@@ -901,6 +908,8 @@ class DatabricksAdapter(
                 return "STRING"
 
     def render_typed_scalar(self, *, value: SqlValue) -> str:
+        if value.kind in _DATETIME_SQL_VALUE_KINDS:
+            return _render_typed_datetime(value=value, forms=DATABRICKS_DATETIME_FORMS)
         if value.kind == SqlValueKind.STRING:
             return self._quote_sql_string(cast(str, _typed_scalar_payload(value)))
         return _render_ansi_typed_scalar(value=value)
@@ -2121,6 +2130,90 @@ class DatabricksAdapter(
     ) -> tuple[str, ...]:
         del columns
         return render_databricks_view_grants(grants=grants, destination=destination)
+
+    def read_kept_table_grants(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> tuple[RelationGrant, ...]:
+        """The live table's own grants, then its owner when that is not the build's principal."""
+
+        relation: str | None = self.render_qualified_name(
+            database=database, schema=schema, name=name
+        )
+        access: tuple[tuple[RelationGrant, ...], str] | None = self._table_access(
+            connection=connection, relation=str(relation)
+        )
+        if access is None:
+            return ()
+        grants, owner = access
+        if not owner:
+            return grants
+        user: str = str(
+            self.execute(connection=connection, sql="SELECT current_user()").fetchone()[0]
+        )
+        if owner == user:
+            return grants
+        return (*grants, RelationGrant(privilege=OWNER_PRIVILEGE, grantee=owner))
+
+    def render_kept_table_grants(
+        self, *, connection: Any, grants: tuple[RelationGrant, ...], destination: str
+    ) -> tuple[str, ...]:
+        """Grants ``destination`` lacks; the owner waits for `render_kept_table_owner`."""
+
+        privileges: tuple[RelationGrant, ...] = tuple(
+            grant for grant in grants if grant.privilege != OWNER_PRIVILEGE
+        )
+        if not privileges:
+            return ()
+        access: tuple[tuple[RelationGrant, ...], str] | None = self._table_access(
+            connection=connection, relation=destination
+        )
+        held: tuple[RelationGrant, ...] = access[0] if access else ()
+        return render_databricks_table_grants(
+            grants=tuple(grant for grant in privileges if grant not in held),
+            destination=destination,
+        )
+
+    def render_kept_table_owner(
+        self, *, connection: Any, grants: tuple[RelationGrant, ...], destination: str
+    ) -> tuple[str, ...]:
+        """Hand the now-live ``destination`` to the replaced table's owner, if it had another."""
+
+        owners: tuple[RelationGrant, ...] = tuple(
+            grant for grant in grants if grant.privilege == OWNER_PRIVILEGE
+        )
+        if not owners:
+            return ()
+        owner: str | None = self._table_owner(connection=connection, relation=destination)
+        return render_databricks_table_grants(
+            grants=tuple(grant for grant in owners if grant.grantee != owner),
+            destination=destination,
+        )
+
+    def _table_access(
+        self, *, connection: Any, relation: str
+    ) -> tuple[tuple[RelationGrant, ...], str] | None:
+        """The table's own grants and its owner, or None when `relation` is no table."""
+
+        owner: str | None = self._table_owner(connection=connection, relation=relation)
+        if owner is None:
+            return None
+        rows: list[tuple[Any, ...]] = self.execute(
+            connection=connection, sql=f"SHOW GRANTS ON TABLE {relation}"
+        ).fetchall()
+        return databricks_table_grants(rows), owner
+
+    def _table_owner(self, *, connection: Any, relation: str) -> str | None:
+        """The owner of table `relation`, "" when it names none, or None when it is no table."""
+
+        try:
+            described: list[tuple[Any, ...]] = self.execute(
+                connection=connection, sql=f"DESCRIBE TABLE EXTENDED {relation}"
+            ).fetchall()
+        except Exception as error:
+            if self._classify_relation_not_found(error) is not None:
+                return None
+            raise
+        return databricks_table_owner(described)
 
     def render_replace_view_keeping_grants(
         self, *, destination: str, sql: str

@@ -43,7 +43,6 @@ pub(crate) fn prepare_snapshot(input: &SnapshotInput) -> Result<PreparedSnapshot
     }))?);
     Ok(PreparedSnapshot {
         nodes,
-        hashes,
         documents,
         manifest_digest,
     })

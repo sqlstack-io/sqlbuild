@@ -3,12 +3,12 @@
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
 
+use dagnet_discovery::node_units::main::deferred_spans::deferred_spans;
+use dagnet_discovery::node_units::main::node_unit_module::node_unit_module;
+use dagnet_discovery::node_units::models::{DeferredSpan, UnitStatementKind};
 use fensu_facts::ProgramHandle;
 use fensu_facts::facts::models::{ImportRow, RuleNamedCallRow};
 use rayon::iter::{IntoParallelIterator, IntoParallelRefIterator, ParallelIterator};
-use sqlbuild_pysource::node_units::main::deferred_spans::deferred_spans;
-use sqlbuild_pysource::node_units::main::node_unit_module::node_unit_module;
-use sqlbuild_pysource::node_units::models::{DeferredSpan, UnitStatementKind};
 
 use crate::models::{EvaluateRequest, Fault, PythonSource};
 use crate::python_rules::_helpers::engine::faults::{catalogue_fault, character_column};

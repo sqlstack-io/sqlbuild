@@ -96,11 +96,19 @@ async fn plan_one(
             .await?
             .map(|plan| (plan, None)));
     }
-    let planned: PinnedCopy =
-        match read_copy(options, (client, session_id, generation), consumption).await? {
-            Ok(planned) => planned,
-            Err(message) => return Ok(Some((without_diffs(plan_failure(&message)), None))),
-        };
+    tokio::pin!(stopped);
+    let planned: PinnedCopy = match read_copy(
+        options,
+        ((client, session_id, generation), pings),
+        consumption,
+        stopped.as_mut(),
+    )
+    .await?
+    {
+        Some(Ok(planned)) => planned,
+        Some(Err(message)) => return Ok(Some((without_diffs(plan_failure(&message)), None))),
+        None => return Ok(None),
+    };
     let key: PlanKey = PlanKey {
         argv: argv.clone(),
         select: select.clone(),

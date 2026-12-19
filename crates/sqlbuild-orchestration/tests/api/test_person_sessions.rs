@@ -133,7 +133,7 @@ fn given_browser_session_roles_when_work_is_requested_then_scope_revocation_and_
                 "udf:orders".into(),
                 SnapshotNode {
                     kind: "udf".into(),
-                    definition: json!({"name":"orders", "arguments":[], "returns":"INTEGER"}),
+                    definition: json!({"name":"orders", "path":"functions/orders.sql", "arguments":[], "returns":"INTEGER"}),
                     raw_sql: None,
                     compiled_sql: Some(
                         sql_input["function_sql"]
@@ -547,6 +547,7 @@ fn given_browser_session_roles_when_work_is_requested_then_scope_revocation_and_
                         ("node_key", json!("orders")),
                         ("raw_sql", sql_input["raw_sql"].clone()),
                         ("compiled_sql", sql_input["compiled_sql"].clone()),
+                        ("python_source", sql_input["python_source"].clone()),
                     ] {
                         assert_eq!(
                             sql.get(key),
@@ -557,7 +558,6 @@ fn given_browser_session_roles_when_work_is_requested_then_scope_revocation_and_
                         sql.get("decision_id").is_some(),
                         role_case.expected_sql != 200
                     );
-                    assert!(sql.get("python_source").is_none());
                     let unpublished = request(
                         &provider.client,
                         session,

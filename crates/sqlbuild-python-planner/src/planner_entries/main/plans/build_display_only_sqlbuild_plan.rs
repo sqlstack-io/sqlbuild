@@ -2,10 +2,10 @@
 
 use crate::planner_entries::_helpers::entries::values::planner_model;
 use crate::planner_entries::_helpers::plans::display_plan::display_entry;
+use dagnet_discovery::graph::main::downstream_edges::downstream_edges;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyFrozenSet, PyTuple};
-use sqlbuild_analysis::graph::main::downstream_edges::downstream_edges;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_project::compiled_views::main::compiled_models::name_object::name_object;

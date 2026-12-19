@@ -1,7 +1,7 @@
 //! Check reads over the audit-result mirror, keyed by binding key on its own index.
 
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use serde::Deserialize;
 use serde_json::json;
@@ -39,6 +39,30 @@ pub(crate) async fn latest_results(
            AND (b.observed_at,b.event_id)>(a.observed_at,a.event_id)) \
          ORDER BY a.audit_name,a.binding_key",
         vec![Parameter::Id(location_id), Parameter::Text(target.into())]).await
+}
+
+/// The outcomes of each check's newest `limit` results, oldest first, by binding key.
+pub(crate) async fn recent_outcomes(
+    transaction: ControlTransaction,
+    (location_id, target): (Uuid, &str),
+    limit: i64,
+) -> Result<(ControlTransaction, HashMap<String, Vec<String>>), ControlError> {
+    let (transaction, rows) = query(transaction,
+        "SELECT binding_key,outcome FROM (SELECT binding_key,outcome,observed_at,event_id,ROW_NUMBER() OVER \
+           (PARTITION BY binding_key ORDER BY observed_at DESC,event_id DESC) AS newest \
+           FROM sqb_warehouse_audit_results WHERE location_id=$1 AND target=$2 AND binding_key IS NOT NULL) recent \
+         WHERE newest<=$3 ORDER BY binding_key,observed_at,event_id",
+        vec![Parameter::Id(location_id), Parameter::Text(target.into()), Parameter::Integer(limit)]).await?;
+    let mut outcomes: HashMap<String, Vec<String>> = HashMap::new();
+    for row in rows {
+        if let (Some(key), Some(outcome)) = (row["binding_key"].as_str(), row["outcome"].as_str()) {
+            outcomes
+                .entry(key.to_owned())
+                .or_default()
+                .push(outcome.to_owned());
+        }
+    }
+    Ok((transaction, outcomes))
 }
 
 /// One result of one check.

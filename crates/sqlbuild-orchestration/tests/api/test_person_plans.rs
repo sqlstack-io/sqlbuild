@@ -24,6 +24,9 @@ use crate::control_store::tests::store_helpers::{
 };
 use crate::control_store::tests::store_test_types::Backend;
 use crate::health::models::ServerHealth;
+use crate::plan_reads::models::{
+    PlanModelDiff, PlanRowSection, PlanRowsQuery, PlanTimingStep, PlanTimings,
+};
 use crate::platform::_helpers::maintenance::retention::retain;
 use crate::platform::_helpers::maintenance::watchdog::scan_health;
 use crate::platform::constants::PLAN_QUEUE_LIMIT;
@@ -39,8 +42,7 @@ use crate::platform::main::work::report_work_progress::report_work_progress;
 use crate::platform::main::work::request_location_work::request_location_work;
 use crate::platform::models::{
     LocationHealth, LocationHealthReport, LocationWork, LocationWorkOutcome, LocationWorkProgress,
-    LocationWorkRequest, LocationWorkResult, PlanModelDiff, PlanRowSection, PlanRowsQuery,
-    PlanTimingStep, PlanTimings, WorkProgress,
+    LocationWorkRequest, LocationWorkResult, WorkProgress,
 };
 use crate::runs::main::requests::request_person_plan::request_person_plan;
 use crate::runs::models::{PlanAccepted, PlanRequest, RunCommand};
@@ -937,6 +939,8 @@ fn given_a_location_whose_load_fails_when_planning_then_waiting_and_new_plans_fa
                     generation: 2,
                     rules: None,
                     error: test_case.load_error.map(str::to_owned),
+                    git_revision: None,
+                    image_id: None,
                 }),
             )
             .await

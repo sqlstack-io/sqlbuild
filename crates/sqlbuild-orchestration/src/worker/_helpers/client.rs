@@ -5,9 +5,9 @@ use uuid::Uuid;
 
 use crate::api::models::MutationResponse;
 use crate::run_output::models::OutputPublication;
-use crate::runs::models::HeartbeatResponse;
 use crate::runs::models::{RunChange, RunChangeBatchReceipt, RunChangeRequest, RunExecution};
 use crate::worker::errors::WorkerError;
+use crate::worker::models::HeartbeatResponse;
 use crate::worker::models::WorkerClient;
 use dagnet_api::api::errors::ClientError;
 use dagnet_api::api::main::client_refusal::client_refusal;

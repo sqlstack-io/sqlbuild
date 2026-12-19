@@ -75,8 +75,8 @@ adapter = "duckdb"
 default_target = "dev"
 
 [connection]
-path = "base.db"
-warehouse = "default_wh"
+read_only = false
+database = "default.db"
 
 [vars]
 shared = "project"
@@ -102,7 +102,7 @@ schema = "nested"
 [targets.dev]
 
 [targets.dev.connection]
-warehouse = "dev_wh"
+database = "dev.db"
 
 [targets.dev.vars]
 shared = "environment"
@@ -113,7 +113,7 @@ env_only = "present"
 target = "dev"
 
 [connection]
-path = "local.db"
+read_only = true
 
 [settings]
 sql_analysis = false
@@ -204,7 +204,7 @@ sources:
             expected_seed_names=("country_codes",),
             expected_source_names=("raw_orders",),
             expected_effective_target_name="dev",
-            expected_effective_connection={"path": "local.db", "warehouse": "dev_wh"},
+            expected_effective_connection={"read_only": True, "database": "dev.db"},
             expected_effective_vars={
                 "shared": "cli",
                 "project_only": "present",
@@ -362,8 +362,8 @@ adapter = "duckdb"
 default_target = "dev"
 
 [connection]
-path = "base.db"
-warehouse = "default_wh"
+read_only = false
+database = "default.db"
 
 [vars]
 shared = "project"
@@ -373,7 +373,7 @@ shared = "project"
 [targets.dev]
 
 [targets.dev.connection]
-warehouse = "dev_wh"
+database = "dev.db"
 
 [targets.dev.vars]
 shared = "dev"
@@ -381,8 +381,7 @@ shared = "dev"
 [targets.prod]
 
 [targets.prod.connection]
-warehouse = "prod_wh"
-role = "transformer"
+database = "prod.db"
 
 [targets.prod.vars]
 shared = "prod"
@@ -409,9 +408,8 @@ shared = "local"
             expected_source_names=(),
             expected_effective_target_name="prod",
             expected_effective_connection={
-                "path": "base.db",
-                "warehouse": "prod_wh",
-                "role": "transformer",
+                "read_only": False,
+                "database": "prod.db",
             },
             expected_effective_vars={"shared": "local", "prod_only": "present"},
             expected_model_references=((),),
@@ -427,14 +425,14 @@ adapter = "duckdb"
 default_target = "prod"
 
 [connection]
-path = "base.db"
+read_only = false
 
 [targets]
 
 [targets.dev]
 
 [targets.dev.connection]
-warehouse = "dev_wh"
+database = "dev.db"
 
 [targets.dev.vars]
 active = "dev"
@@ -442,7 +440,7 @@ active = "dev"
 [targets.prod]
 
 [targets.prod.connection]
-warehouse = "prod_wh"
+database = "prod.db"
 
 [targets.prod.vars]
 active = "prod"
@@ -464,7 +462,7 @@ target = "dev"
             expected_seed_names=(),
             expected_source_names=(),
             expected_effective_target_name="dev",
-            expected_effective_connection={"path": "base.db", "warehouse": "dev_wh"},
+            expected_effective_connection={"read_only": False, "database": "dev.db"},
             expected_effective_vars={"active": "dev"},
             expected_model_references=((),),
             expected_audit_references=(),
@@ -478,7 +476,7 @@ name = "demo"
 adapter = "duckdb"
 
 [connection]
-path = "base.db"
+read_only = false
 
 [vars]
 project_only = "present"
@@ -501,7 +499,7 @@ local_only = "present"
             expected_seed_names=(),
             expected_source_names=(),
             expected_effective_target_name=None,
-            expected_effective_connection={"path": "base.db"},
+            expected_effective_connection={"read_only": False},
             expected_effective_vars={
                 "project_only": "present",
                 "local_only": "present",
@@ -520,8 +518,8 @@ adapter = "duckdb"
 default_target = "dev"
 
 [connection]
-path = "base.db"
-warehouse = "default_wh"
+read_only = false
+database = "default.db"
 
 [targets]
 
@@ -543,7 +541,7 @@ active = "dev"
             expected_seed_names=(),
             expected_source_names=(),
             expected_effective_target_name="dev",
-            expected_effective_connection={"path": "base.db", "warehouse": "default_wh"},
+            expected_effective_connection={"read_only": False, "database": "default.db"},
             expected_effective_vars={"active": "dev"},
             expected_model_references=((),),
             expected_audit_references=(),
@@ -565,7 +563,7 @@ project_only = "present"
 [targets.dev]
 
 [targets.dev.connection]
-warehouse = "dev_wh"
+database = "dev.db"
 """.strip()
                 + "\n",
                 "sqlbuild_local.toml": """
@@ -585,7 +583,7 @@ local_only = "present"
             expected_seed_names=(),
             expected_source_names=(),
             expected_effective_target_name="dev",
-            expected_effective_connection={"warehouse": "dev_wh"},
+            expected_effective_connection={"database": "dev.db"},
             expected_effective_vars={
                 "project_only": "present",
                 "local_only": "present",
@@ -608,8 +606,8 @@ default_target = "dev"
 [targets.dev]
 
 [targets.dev.connection]
-path = "env.db"
-warehouse = "dev_wh"
+read_only = true
+database = "dev.db"
 """.strip()
                 + "\n",
                 "sql/models/staging/orders.sql": "MODEL (description 'Test model orders.');\n\nselect 1\n",
@@ -624,7 +622,7 @@ warehouse = "dev_wh"
             expected_seed_names=(),
             expected_source_names=(),
             expected_effective_target_name="dev",
-            expected_effective_connection={"path": "env.db", "warehouse": "dev_wh"},
+            expected_effective_connection={"read_only": True, "database": "dev.db"},
             expected_effective_vars={},
             expected_model_references=((),),
             expected_audit_references=(),
@@ -993,8 +991,7 @@ adapter = "duckdb"
 default_target = "dev"
 
 [connection]
-path = "/tmp/${user}.db"
-warehouse = "${schema_prefix}_wh"
+database = "/tmp/${user}_${schema_prefix}.db"
 
 [vars]
 user = "${ENV:USER}"
@@ -1063,8 +1060,7 @@ select 1
             expected_source_names=(),
             expected_effective_target_name="dev",
             expected_effective_connection={
-                "path": "/tmp/kevin.db",
-                "warehouse": "analytics_kevin_wh",
+                "database": "/tmp/kevin_analytics_kevin.db",
             },
             expected_effective_vars={
                 "user": "kevin",
@@ -4101,7 +4097,7 @@ name = "demo"
 adapter = "duckdb"
 
 [connection]
-path = "${ENV:SQLBUILD_DB_PATH}"
+database = "${ENV:SQLBUILD_DB_PATH}"
 """.strip()
                 + "\n",
                 "sql/models/staging/orders.sql": "MODEL (description 'Test model orders.');\n\nselect 1\n",
@@ -4234,7 +4230,7 @@ name = "demo"
 adapter = "duckdb"
 
 [connection]
-path = "${CTX:schema}"
+database = "${CTX:schema}"
 """.strip()
                 + "\n",
                 "sql/models/staging/orders.sql": "MODEL (description 'Test model orders.');\n\nselect 1\n",

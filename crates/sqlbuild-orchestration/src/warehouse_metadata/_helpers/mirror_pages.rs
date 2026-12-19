@@ -26,7 +26,8 @@ use dagnet_store::store::models::{ControlTransaction, Parameter};
 use dagnet_store::store::types::Row;
 use sqlbuild_state::warehouse_state::models::{StateColumn, StateLocation, StateRelation};
 
-const RELATIONS_SQL: &str = "SELECT record_json FROM sqb_warehouse_catalog \
+/// Keep catalog rows as text until typed decoding so a full copy never holds a JSON tree for every column.
+const RELATIONS_SQL: &str = "SELECT CAST(record_json AS TEXT) AS catalog_record FROM sqb_warehouse_catalog \
     WHERE location_id=$1 AND target=$2 ORDER BY state_database, state_schema, event_id";
 /// `{body}` is the definition body as hexadecimal text in the transaction's dialect.
 const FINGERPRINTS_SQL: &str = "SELECT f.record_json, {body} AS body FROM (SELECT record_json, definition_text_hash, \
@@ -151,7 +152,19 @@ pub(crate) async fn preview_relations(
     transaction: ControlTransaction,
     scope: (Uuid, &str),
 ) -> Result<(ControlTransaction, Vec<WarehouseCatalogRecord>), ControlError> {
-    mirrored(transaction, RELATIONS_SQL, scope).await
+    let (transaction, rows) = query(transaction, RELATIONS_SQL, scope_parameters(scope)).await?;
+    let mut relations = Vec::with_capacity(rows.len());
+    for row in rows {
+        let text = row["catalog_record"].as_str().ok_or_else(|| {
+            ControlError::Invalid("expected a catalog record encoded as text".into())
+        })?;
+        relations.push(
+            serde_json::from_str(text).map_err(|error| {
+                ControlError::Invalid(format!("invalid mirrored record: {error}"))
+            })?,
+        );
+    }
+    Ok((transaction, relations))
 }
 
 /// Each node's newest fingerprint, with its definition restored from the shared text store.

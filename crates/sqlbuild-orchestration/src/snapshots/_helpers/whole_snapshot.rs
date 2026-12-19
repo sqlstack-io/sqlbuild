@@ -3,8 +3,6 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError};
 
-use std::sync::atomic::Ordering;
-
 use tokio::sync::OnceCell;
 use uuid::Uuid;
 
@@ -20,6 +18,30 @@ use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
+#[cfg(test)]
+use std::cell::Cell;
+#[cfg(test)]
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
+
+#[cfg(test)]
+tokio::task_local! {
+    /// The node definitions decoded so far for a task that counts them, outside the shared whole-snapshot decode.
+    pub(crate) static DECODED: Cell<usize>;
+}
+
+/// Whole snapshots decoded, catalogs built from one, and node-state bodies serialized, in that order.
+#[cfg(test)]
+pub(crate) static COPIES: [AtomicUsize; 3] = [const { AtomicUsize::new(0) }; 3];
+/// The index in [`COPIES`] of a whole-snapshot decode.
+#[cfg(test)]
+pub(crate) const DECODED_SNAPSHOT: usize = 0;
+/// The index in [`COPIES`] of a catalog built from a decoded snapshot.
+#[cfg(test)]
+pub(crate) const BUILT_CATALOG: usize = 1;
+/// The index in [`COPIES`] of a serialized node-state body.
+#[cfg(test)]
+pub(crate) const STATES_BODY: usize = 2;
 
 /// Every store's decoded snapshots; snapshot IDs are unique, so stores never share an entry.
 pub(crate) static SNAPSHOT_NODES: SnapshotNodeCache = SnapshotNodeCache::new();
@@ -153,8 +175,8 @@ pub(crate) async fn read_budgeted(
     snapshot_id: Uuid,
 ) -> Result<(BTreeMap<String, SnapshotNode>, u64), ControlError> {
     #[cfg(test)]
-    crate::snapshots::_helpers::copy_count::count_copy(
-        crate::snapshots::_helpers::copy_count::DECODED_SNAPSHOT,
+    crate::snapshots::_helpers::whole_snapshot::count_copy(
+        crate::snapshots::_helpers::whole_snapshot::DECODED_SNAPSHOT,
     );
     let (count, compressed) = stored_size(store, snapshot_id).await?;
     let estimate = compressed
@@ -259,4 +281,24 @@ async fn node_page(
     let (transaction, rows) = query(transaction, &select, parameters).await?;
     commit(transaction).await?;
     Ok(rows)
+}
+
+/// Count one copy of `kind`.
+#[cfg(test)]
+pub(crate) fn count_copy(kind: usize) {
+    COPIES[kind].fetch_add(1, Ordering::SeqCst);
+}
+
+/// The copies made since the last call, which starts the next count.
+#[cfg(test)]
+pub(crate) fn take_copies() -> [usize; 3] {
+    COPIES
+        .each_ref()
+        .map(|count| count.swap(0, Ordering::SeqCst))
+}
+
+/// Count `nodes` decoded definitions when the current task counts them.
+#[cfg(test)]
+pub(crate) fn count_decoded(nodes: usize) {
+    let _ = DECODED.try_with(|count| count.set(count.get() + nodes));
 }

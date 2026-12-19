@@ -176,6 +176,24 @@ pub fn connection_lost(error: &ControlError) -> bool {
     crate::store::_helpers::postgres_pool::connection_lost(error)
 }
 
+/// Run one statement on a fixture's own SQLite connection, as the store runs it.
+pub fn sqlite_query(
+    connection: &rusqlite::Connection,
+    sql: &str,
+    parameters: &[crate::store::models::Parameter],
+) -> Result<Vec<crate::store::types::Row>, ControlError> {
+    crate::store::_helpers::database::sqlite_query(connection, sql, parameters)
+}
+
+/// Run one statement in a fixture's own PostgreSQL transaction, as the store runs it.
+pub async fn postgres_query(
+    transaction: &mut sqlx_core::transaction::Transaction<'static, sqlx_postgres::Postgres>,
+    sql: &str,
+    parameters: Vec<crate::store::models::Parameter>,
+) -> Result<Vec<crate::store::types::Row>, ControlError> {
+    crate::store::_helpers::database::postgres_query(transaction, sql, parameters).await
+}
+
 /// Hold the database's writer lock and this process's writer gate without starting a store operation, so a test can inject contention.
 pub async fn writer_fault(
     store: &crate::store::models::ControlStore,

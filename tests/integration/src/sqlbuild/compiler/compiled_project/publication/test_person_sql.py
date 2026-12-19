@@ -153,7 +153,11 @@ def test_given_published_orders_when_cli_reads_sql_then_only_live_scoped_authori
         assert (
             denied.returncode != 0
             and not denied.stdout
-            and "refused: missing view.sql permission for this target; decision " in denied.stderr
+            and (
+                "refused: missing view.sql permission for this target; "
+                "granted by roles: developer, admin; decision "
+            )
+            in denied.stderr
         )
         refused: subprocess.CompletedProcess[str] = invoke(sync)
         assert (
@@ -193,9 +197,21 @@ def test_given_published_orders_when_cli_reads_sql_then_only_live_scoped_authori
                 column: sql["compiled_sql"].encode()[start:end].decode()
                 for column, (start, end) in sql["expression_ranges"].items()
             },
+            sql["python_source"],
+            sql["path"],
         ) == (
-            {"snapshot_id", "node_key", "raw_sql", "compiled_sql", "expression_ranges"},
+            {
+                "snapshot_id",
+                "node_key",
+                "raw_sql",
+                "compiled_sql",
+                "python_source",
+                "path",
+                "expression_ranges",
+            },
             {"amount": "23 AS amount", "description": "'" + "orders " * 400 + "' AS description"},
+            None,
+            "sql/models/orders.sql",
         )
         assert (
             sql["snapshot_id"]

@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::api::models::{ChangeNotice, MutationResponse};
 use crate::node_states::models::ChangedBuildReport;
-use crate::platform::constants::{WORK_WAKE_STREAM, WORK_WAKE_TOPICS};
+use crate::platform::constants::{PREVIEW_COPY_TIMEOUT, WORK_WAKE_STREAM, WORK_WAKE_TOPICS};
 use crate::platform::models::{
     LocationHealthObservation, LocationHealthReport, LocationWorkClaim, LocationWorkClient,
     LocationWorkPoll, LocationWorkProgress, LocationWorkResult,
@@ -157,8 +157,15 @@ impl LocationWorkClient {
         target: &str,
         request: &PreviewCopyRead,
     ) -> Result<PreviewCopy, ClientError> {
-        self.post_metadata((target, Some("preview-copy")), request)
-            .await
+        let endpoint = self.target_endpoint(target, &["metadata", "preview-copy"])?;
+        client_response(
+            self.connection
+                .client
+                .post(endpoint)
+                .json(request)
+                .timeout(PREVIEW_COPY_TIMEOUT),
+        )
+        .await
     }
 
     /// Report what the default `sqb build --changed` runs, planned from the synced copy for `report.generation`.

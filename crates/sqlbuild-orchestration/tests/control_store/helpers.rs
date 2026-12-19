@@ -14,6 +14,26 @@ const OWN_PROCESS_CHILD: &str = "SQLBUILD_TEST_OWN_PROCESS_CHILD";
 /// Marks the child's measurement on its standard output.
 const MEASUREMENT_MARKER: &str = "own-process-measurement: ";
 
+/// Refresh planner statistics on a seeded fixture table before opening the read under test.
+pub(crate) async fn analyze_fixture(store: &ControlStore, table: &str) {
+    let sql = format!("ANALYZE {table}");
+    let ControlStore::Postgres(postgres) = store else {
+        let ControlStore::Sqlite(sqlite) = store else {
+            unreachable!()
+        };
+        let path = sqlite.path.clone();
+        tokio::task::spawn_blocking(move || rusqlite::Connection::open(path)?.execute_batch(&sql))
+            .await
+            .expect("join statistics setup")
+            .expect("SQLite statistics");
+        return;
+    };
+    sqlx_core::query::query(&sql)
+        .execute(&postgres.pool)
+        .await
+        .expect("PostgreSQL statistics");
+}
+
 /// Hand a stalled session to the ordinary commit or abandonment path once the injected delay ends.
 pub(crate) async fn stalled_publication(
     store: &ControlStore,
