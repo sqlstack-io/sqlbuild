@@ -5165,7 +5165,8 @@ MACRO_COLUMNS_PROJECT_FILES: dict[str, str] = {
         '    """Select every declared column of a model, cast to its declared type."""\n'
         '    _log("model_column_list")\n'
         '    return ", ".join(\n'
-        '        f"CAST({column} AS {kind}) AS {column}" for column, kind in ctx.columns(ref=name)\n'
+        '        f"CAST({column} AS {kind}) AS {column}"\n'
+        "        for column, kind in ctx.columns(ref=name)\n"
         "    )\n\n\n"
         "def label(ctx, value: str) -> str:\n"
         '    """Quote a label for the target, reading the context but no declarations."""\n'
@@ -5227,7 +5228,8 @@ def write_macro_columns_probe(*, project_dir: Path, call: str) -> None:
     write_project_file(
         project_dir,
         MACRO_COLUMNS_PROBE_PATH,
-        f'def probe(ctx) -> str:\n    """Return one ctx.columns call."""\n    return repr({call})\n',
+        f'def probe(ctx) -> str:\n    """Return one ctx.columns call."""\n'
+        f"    return repr({call})\n",
     )
     write_project_file(
         project_dir,

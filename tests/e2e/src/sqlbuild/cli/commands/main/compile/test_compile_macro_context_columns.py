@@ -30,6 +30,9 @@ _STAGED_TYPE_EDIT: tuple[tuple[str, str], ...] = (
 _READER_BODY_EDIT: tuple[tuple[str, str], ...] = (
     ("SELECT @py.model_column_list", "-- Cast to the staged types.\nSELECT @py.model_column_list"),
 )
+_REGIONS_READ_EDIT: tuple[tuple[str, str], ...] = (
+    ("source_column_list('raw_orders')", "source_column_list('raw_regions')"),
+)
 _UNREAD_COLUMNS_EDIT: tuple[tuple[str, str], ...] = (
     ("(n (type INTEGER))", '(n (type INTEGER, description "A number"))'),
 )
@@ -177,10 +180,26 @@ def test_given_declared_columns_when_macros_read_them_then_they_get_name_type_pa
             expected_logged_calls=2,
         ),
         MacroColumnsEditTestCase(
+            description="source_reader_body_edit_after_it_reads_an_unselected_source",
+            earlier_edits=(("sql/models/order_columns.sql", _REGIONS_READ_EDIT),),
+            relative_path="sql/models/order_columns.sql",
+            replacements=(
+                (
+                    "SELECT @py.source_column_list",
+                    "-- Every region column.\nSELECT @py.source_column_list",
+                ),
+            ),
+            env=(),
+            expected_model="order_columns.sql",
+            expected_sql="SELECT region\n",
+            expected_stderr_line="Compiled 1 changed file(s) against the previous compile",
+            expected_logged_calls=1,
+        ),
+        MacroColumnsEditTestCase(
             description="reader_starts_reading_an_unread_source_in_a_delta_compile",
             earlier_edits=(),
             relative_path="sql/models/order_columns.sql",
-            replacements=(("source_column_list('raw_orders')", "source_column_list('raw_regions')"),),
+            replacements=_REGIONS_READ_EDIT,
             env=(),
             expected_model="order_columns.sql",
             expected_sql="SELECT region\n",

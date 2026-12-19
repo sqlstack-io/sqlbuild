@@ -2,8 +2,8 @@
 
 use std::collections::HashMap;
 
-use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use once_cell::sync::OnceCell;
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDictMethods, PyTuple};
 use sqlbuild_analysis::sql_macros::constants::MACRO_COLUMNS_CODE;
 use sqlbuild_core::full_compile::constants::COLUMNS_OUTSIDE_DELTA;
@@ -160,11 +160,10 @@ fn model_columns(
         };
         columns.extend(schema_columns.iter().cloned());
     }
-    let mut positions: HashMap<String, usize> = columns
-        .iter()
-        .enumerate()
-        .map(|(position, (named, _))| (named.to_lowercase(), position))
-        .collect();
+    let mut positions: HashMap<String, usize> = HashMap::new();
+    for (position, (named, _)) in columns.iter().enumerate() {
+        positions.entry(named.to_lowercase()).or_insert(position);
+    }
     for (column, column_type) in header.columns {
         match positions.get(&column.to_lowercase()) {
             Some(&position) => {

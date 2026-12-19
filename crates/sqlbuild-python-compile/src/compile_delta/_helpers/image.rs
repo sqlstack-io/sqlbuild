@@ -355,13 +355,14 @@ impl StoredFacts {
         let column_reads: ColumnReads = decoder
             .list(|decoder| {
                 let target: (String, String) = (decoder.string()?, decoder.string()?);
-                let columns = if decoder.flag()? {
-                    Some(decoder.list(|decoder| {
-                        Some((decoder.string()?, decoder.optional_string()?))
-                    })?)
-                } else {
-                    None
-                };
+                let columns =
+                    if decoder.flag()? {
+                        Some(decoder.list(|decoder| {
+                            Some((decoder.string()?, decoder.optional_string()?))
+                        })?)
+                    } else {
+                        None
+                    };
                 Some((target, columns))
             })?
             .into_iter()
