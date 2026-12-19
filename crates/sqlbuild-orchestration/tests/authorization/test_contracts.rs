@@ -4,6 +4,8 @@
 pub(crate) mod helpers;
 #[path = "locations/helpers.rs"]
 pub(crate) mod location_helpers;
+#[path = "matrix/extended/helpers.rs"]
+pub(crate) mod matrix_extended;
 #[path = "matrix/helpers.rs"]
 pub(crate) mod matrix_helpers;
 #[path = "roles/helpers.rs"]
