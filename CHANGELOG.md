@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.384.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.383.0...v0.384.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* typed date constants and rules for unnamed strings and fixed dates ([#2542](https://github.com/sqlstack-io/sqlbuild/issues/2542))
+
+### Features
+
+* typed date constants and rules for unnamed strings and fixed dates ([#2542](https://github.com/sqlstack-io/sqlbuild/issues/2542)) ([7490c01](https://github.com/sqlstack-io/sqlbuild/commit/7490c01805f34be08940dc4e03ec24f02a3ec44f))
+
+
+### Bug Fixes
+
+* limit glibc arenas in SQLBuild servers ([#2557](https://github.com/sqlstack-io/sqlbuild/issues/2557)) ([71e7c26](https://github.com/sqlstack-io/sqlbuild/commit/71e7c2665b9d00253b742b8f233fd3c893a2feb4))
+* refuse at compile the wait_for exclusions a group cannot publish ([#2551](https://github.com/sqlstack-io/sqlbuild/issues/2551)) ([fb117d1](https://github.com/sqlstack-io/sqlbuild/commit/fb117d1f0f5b34665e277825ff454c84ee7fc46b))
+* share warehouse copy refreshes across plan slots ([#2554](https://github.com/sqlstack-io/sqlbuild/issues/2554)) ([0dfb2dc](https://github.com/sqlstack-io/sqlbuild/commit/0dfb2dcecf1aafc7bffa56e5c33a72737c8b1288))
+* **snowflake:** give SQLLoad the s3 connection a load_method names for its stage ([#2556](https://github.com/sqlstack-io/sqlbuild/issues/2556)) ([cc2b067](https://github.com/sqlstack-io/sqlbuild/commit/cc2b067ef23d6c04c4bb746c23f4baebac7949e3))
+* wait for selected models upstream through unselected models ([#2553](https://github.com/sqlstack-io/sqlbuild/issues/2553)) ([66bbcda](https://github.com/sqlstack-io/sqlbuild/commit/66bbcda2a4f19a02874ffc7db8d3cde603223ffb))
+
 ## [0.383.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.382.1...v0.383.0) (2026-12-18)
 
 
