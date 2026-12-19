@@ -409,8 +409,8 @@ class BigQueryKeptGrantsRenderTestCase:
     description: str
     live_bindings: tuple[dict[str, object], ...]
     held_bindings: tuple[dict[str, object], ...]
-    expected_statements: tuple[str, ...] = ()
-    expected_refused_member: str | None = None
+    expected_rendered: list[tuple[str, ...]]
+    expected_outcome: AbstractContextManager[object]
 
 
 @dataclass(frozen=True)
@@ -420,4 +420,4 @@ class BigQueryLayoutKeptGrantsTestCase:
     permissions: tuple[str, ...]
     expected_deleted: list[str]
     expected_grants: list[str]
-    expected_refusal: str | None = None
+    expected_outcome: AbstractContextManager[object]

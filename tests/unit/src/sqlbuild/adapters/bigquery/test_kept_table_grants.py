@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import nullcontext
 from types import SimpleNamespace
 
 import pytest
@@ -74,10 +75,13 @@ def test_given_table_iam_bindings_when_reading_kept_grants_then_each_member_is_a
                 {"role": _EDITOR, "members": {"allUsers"}},
             ),
             held_bindings=(),
-            expected_statements=(
-                f'GRANT `{_VIEWER}` ON TABLE `shop.sales.orders` TO "user:b@example.com"',
-                f'GRANT `{_EDITOR}` ON TABLE `shop.sales.orders` TO "specialGroup:allUsers"',
-            ),
+            expected_rendered=[
+                (
+                    f'GRANT `{_VIEWER}` ON TABLE `shop.sales.orders` TO "user:b@example.com"',
+                    f'GRANT `{_EDITOR}` ON TABLE `shop.sales.orders` TO "specialGroup:allUsers"',
+                )
+            ],
+            expected_outcome=nullcontext(),
         ),
         BigQueryKeptGrantsRenderTestCase(
             description="a table that kept its policy is granted nothing",
@@ -91,20 +95,24 @@ def test_given_table_iam_bindings_when_reading_kept_grants_then_each_member_is_a
                 {"role": _EDITOR, "members": {"allUsers"}},
                 _CONDITIONAL,
             ),
+            expected_rendered=[()],
+            expected_outcome=nullcontext(),
         ),
         BigQueryKeptGrantsRenderTestCase(
             description="the same member under another role is still granted",
             live_bindings=({"role": _EDITOR, "members": {"user:b@example.com"}},),
             held_bindings=({"role": _VIEWER, "members": {"user:b@example.com"}},),
-            expected_statements=(
-                f'GRANT `{_EDITOR}` ON TABLE `shop.sales.orders` TO "user:b@example.com"',
-            ),
+            expected_rendered=[
+                (f'GRANT `{_EDITOR}` ON TABLE `shop.sales.orders` TO "user:b@example.com"',)
+            ],
+            expected_outcome=nullcontext(),
         ),
         BigQueryKeptGrantsRenderTestCase(
             description="a missing conditional binding is refused, not granted without it",
             live_bindings=(_CONDITIONAL,),
             held_bindings=({"role": _VIEWER, "members": {"user:b@example.com"}},),
-            expected_refused_member="user:b@example.com",
+            expected_rendered=[],
+            expected_outcome=pytest.raises(AdapterUserError, match="user:b@example.com"),
         ),
         BigQueryKeptGrantsRenderTestCase(
             description="a conditional binding read as a version 1 policy is refused",
@@ -112,13 +120,15 @@ def test_given_table_iam_bindings_when_reading_kept_grants_then_each_member_is_a
                 {"role": f"{_VIEWER}_withcond_1a2b", "members": {"user:b@example.com"}},
             ),
             held_bindings=(),
-            expected_refused_member="user:b@example.com",
+            expected_rendered=[],
+            expected_outcome=pytest.raises(AdapterUserError, match="user:b@example.com"),
         ),
         BigQueryKeptGrantsRenderTestCase(
             description="a missing member GRANT cannot name is refused, not dropped",
             live_bindings=({"role": _VIEWER, "members": {_WORKLOAD}},),
             held_bindings=(),
-            expected_refused_member=_WORKLOAD.replace("*", r"\*"),
+            expected_rendered=[],
+            expected_outcome=pytest.raises(AdapterUserError, match=_WORKLOAD.replace("*", r"\*")),
         ),
     ],
     ids=lambda case: case.description,
@@ -138,17 +148,15 @@ def test_given_kept_grants_when_rendering_for_a_table_then_only_missing_bindings
     adapter: BigQueryAdapter = BigQueryAdapter()
     grants: tuple[RelationGrant, ...] = bigquery_policy_grants(test_case.live_bindings)
 
-    if test_case.expected_refused_member is not None:
-        with pytest.raises(AdapterUserError, match=test_case.expected_refused_member):
-            _ = adapter.render_kept_table_grants(
+    rendered: list[tuple[str, ...]] = []
+    with test_case.expected_outcome:
+        rendered.append(
+            adapter.render_kept_table_grants(
                 connection=connection, grants=grants, destination="`shop`.`sales`.`orders`"
             )
-        return
-    statements: tuple[str, ...] = adapter.render_kept_table_grants(
-        connection=connection, grants=grants, destination="`shop`.`sales`.`orders`"
-    )
+        )
 
-    assert (statements, requested) == (test_case.expected_statements, ["shop.sales.orders"])
+    assert (rendered, requested) == (test_case.expected_rendered, ["shop.sales.orders"])
 
 
 @pytest.mark.parametrize(
@@ -160,6 +168,7 @@ def test_given_kept_grants_when_rendering_for_a_table_then_only_missing_bindings
             permissions=(_SET_POLICY,),
             expected_deleted=["p.raw.orders"],
             expected_grants=[f'GRANT `{_VIEWER}` ON TABLE `p.raw.orders` TO "user:b@example.com"'],
+            expected_outcome=nullcontext(),
         ),
         BigQueryLayoutKeptGrantsTestCase(
             description="a table without bindings is recreated without the IAM check",
@@ -167,6 +176,7 @@ def test_given_kept_grants_when_rendering_for_a_table_then_only_missing_bindings
             permissions=(),
             expected_deleted=["p.raw.orders"],
             expected_grants=[],
+            expected_outcome=nullcontext(),
         ),
         BigQueryLayoutKeptGrantsTestCase(
             description="without the right to set IAM, the live table is kept",
@@ -174,7 +184,7 @@ def test_given_kept_grants_when_rendering_for_a_table_then_only_missing_bindings
             permissions=(),
             expected_deleted=[],
             expected_grants=[],
-            expected_refusal=_SET_POLICY,
+            expected_outcome=pytest.raises(AdapterUserError, match=_SET_POLICY),
         ),
         BigQueryLayoutKeptGrantsTestCase(
             description="a conditional binding keeps the live table",
@@ -182,7 +192,7 @@ def test_given_kept_grants_when_rendering_for_a_table_then_only_missing_bindings
             permissions=(_SET_POLICY,),
             expected_deleted=[],
             expected_grants=[],
-            expected_refusal="user:b@example.com",
+            expected_outcome=pytest.raises(AdapterUserError, match="user:b@example.com"),
         ),
     ],
     ids=lambda case: case.description,
@@ -202,10 +212,7 @@ def test_given_a_changed_layout_when_replacing_a_bound_table_then_its_bindings_a
             statement_recorder=StatementRecorder(),
         )
 
-    if test_case.expected_refusal is not None:
-        with pytest.raises(AdapterUserError, match=test_case.expected_refusal):
-            replace()
-    else:
+    with test_case.expected_outcome:
         replace()
 
     assert (client.deleted, [sql for sql, _ in client.queries]) == (

@@ -50,11 +50,11 @@ _CHANGED_LAYOUT: tuple[str, str] = ("DATE(ordered_at)", "product_id")
                 ),
             },
             changed_models={
-                "orders": None,
                 "orders_v2": _INCREMENTAL.format(
                     migration=", migrate_from orders, migrate_force true", rows=_ROWS
                 ),
             },
+            removed_models=("orders",),
             table="orders_v2",
             expected_min_order_id=1,
         ),
@@ -63,6 +63,7 @@ _CHANGED_LAYOUT: tuple[str, str] = ("DATE(ordered_at)", "product_id")
             promotion_mode="staged",
             first_models={"orders": layout_table_model(_FIRST_LAYOUT)},
             changed_models={"orders": layout_table_model(_CHANGED_LAYOUT, order_id=2)},
+            removed_models=(),
             table="orders",
             expected_min_order_id=2,
         ),
@@ -71,6 +72,7 @@ _CHANGED_LAYOUT: tuple[str, str] = ("DATE(ordered_at)", "product_id")
             promotion_mode="immediate",
             first_models={"orders": layout_table_model(_FIRST_LAYOUT)},
             changed_models={"orders": layout_table_model(_CHANGED_LAYOUT, order_id=2)},
+            removed_models=(),
             table="orders",
             expected_min_order_id=2,
         ),
@@ -104,11 +106,9 @@ def test_given_table_role_binding_when_a_build_replaces_the_table_then_the_bindi
             dataset_name=dataset_name, name=test_case.table, role=_ROLE
         )
         for name, model in test_case.changed_models.items():
-            path: Path = project_dir / _MODELS / f"{name}.sql"
-            if model is None:
-                path.unlink()
-            else:
-                _ = path.write_text(model, encoding="utf-8")
+            _ = (project_dir / _MODELS / f"{name}.sql").write_text(model, encoding="utf-8")
+        for name in test_case.removed_models:
+            (project_dir / _MODELS / f"{name}.sql").unlink()
 
         replaced: subprocess.CompletedProcess[str] = run_sqb(
             command=("--no-color", "build"), project_dir=project_dir

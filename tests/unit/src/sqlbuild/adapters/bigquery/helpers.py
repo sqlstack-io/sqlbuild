@@ -304,11 +304,13 @@ class FakeBigQueryJobClient(FakeBigQueryClient):
         )
 
     def get_iam_policy(self, name: str) -> SimpleNamespace:
-        return SimpleNamespace(bindings=[] if name in self.deleted else list(self.bindings))
+        return SimpleNamespace(
+            bindings={False: list(self.bindings), True: []}[name in self.deleted]
+        )
 
     def test_iam_permissions(self, name: str, permissions: list[str]) -> dict[str, list[str]]:
         del name
-        return {"permissions": [held for held in permissions if held in self.permissions]}
+        return {"permissions": list(filter(set(self.permissions).__contains__, permissions))}
 
     def update_table(self, table: SimpleNamespace, fields: list[str]) -> None:
         self.updated.append((table.description, fields))

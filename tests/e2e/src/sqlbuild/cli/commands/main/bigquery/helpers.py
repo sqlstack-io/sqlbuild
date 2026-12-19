@@ -629,7 +629,7 @@ def grant_bigquery_table_role(*, dataset_name: str, name: str, role: str) -> str
         email: str = str(
             fetch_rows(adapter=adapter, connection=connection, sql="SELECT SESSION_USER()")[0][0]
         )
-        kind: str = "serviceAccount" if email.endswith(".gserviceaccount.com") else "user"
+        kind: str = {True: "serviceAccount", False: "user"}[email.endswith(".gserviceaccount.com")]
         member: str = f"{kind}:{email}"
         table_id: str = f"{config['project']}.{dataset_name}.{name}"
         policy: Any = connection.client.get_iam_policy(table_id)
@@ -648,11 +648,9 @@ def bigquery_table_role_members(*, dataset_name: str, name: str, role: str) -> f
     connection: Any = adapter.connect(config)
     try:
         policy: Any = connection.client.get_iam_policy(f"{config['project']}.{dataset_name}.{name}")
-        return frozenset(
-            str(member)
-            for binding in policy.bindings
-            if binding["role"] == role
-            for member in binding["members"]
-        )
+        bound: dict[str, set[str]] = {
+            str(binding["role"]): set(map(str, binding["members"])) for binding in policy.bindings
+        }
+        return frozenset(bound.get(role, set()))
     finally:
         adapter.close(connection)

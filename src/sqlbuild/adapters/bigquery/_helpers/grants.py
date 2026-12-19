@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from itertools import chain
 from typing import Any
 
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
@@ -31,14 +32,21 @@ def bigquery_relation_grants(rows: list[tuple[Any, ...]]) -> tuple[RelationGrant
 def bigquery_policy_grants(bindings: Iterable[Mapping[str, Any]]) -> tuple[RelationGrant, ...]:
     """IAM policy bindings as grants, without deleted members and with GRANT's member names."""
 
+    return tuple(chain.from_iterable(_binding_grants(binding) for binding in bindings))
+
+
+def _binding_grants(binding: Mapping[str, Any]) -> tuple[RelationGrant, ...]:
+    """One binding's live members as grants of its role, in member order."""
+
+    kind: str = CONDITIONAL_GRANTEE_KIND if binding.get("condition") else ""
+    members: list[str] = sorted(map(str, binding.get("members", ())))
     return tuple(
         RelationGrant(
             privilege=str(binding["role"]),
             grantee=SPECIAL_GROUP_MEMBERS.get(member, member),
-            grantee_kind=CONDITIONAL_GRANTEE_KIND if binding.get("condition") else "",
+            grantee_kind=kind,
         )
-        for binding in bindings
-        for member in sorted(str(member) for member in binding.get("members", ()))
+        for member in members
         if not member.startswith(DELETED_MEMBER_PREFIX)
     )
 

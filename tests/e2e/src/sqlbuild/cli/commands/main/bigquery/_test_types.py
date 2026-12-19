@@ -247,6 +247,7 @@ class BigQueryKeptTableGrantsE2ETestCase:
     description: str
     promotion_mode: str
     first_models: dict[str, str]
-    changed_models: dict[str, str | None]
+    changed_models: dict[str, str]
+    removed_models: tuple[str, ...]
     table: str
     expected_min_order_id: int
