@@ -45,7 +45,7 @@ test("the panel's edge takes its worst open item's tone: error, then warning, th
   const edgeAndWorst = () =>
     panel.evaluate((el, tones) => {
       const classes = [...el.querySelectorAll(".issues .issue-icon")].map((icon) => icon.className.split(/\s+/));
-      const worst = tones.find(([tone]) => classes.some((names) => names.some((name) => name.includes(tone))));
+      const worst = tones.find(([tone]) => classes.some((names) => names.includes(tone)));
       if (!worst) return { tone: null, edge: `no open row has a known tone: ${JSON.stringify(classes)}` };
       const probe = document.createElement("i");
       probe.style.color = `var(${worst[1]})`;
@@ -58,21 +58,25 @@ test("the panel's edge takes its worst open item's tone: error, then warning, th
     }, TONES);
   const seen: string[] = [];
   for (;;) {
-    let worst: string | null = null;
+    let tone = "";
     await expect
       .poll(async () => {
         const read = await edgeAndWorst();
-        worst = read.tone;
+        tone = read.tone ?? "";
         return read.edge;
       }, "the edge takes the worst open row's tone")
       .toBe("shows it");
-    const tone = worst as unknown as string;
     seen.push(tone);
     // Acknowledge the worst tone's rows, so the next tone down takes the edge.
     const ack = panel
       .locator(".issues .issue", { has: page.locator(`.issue-icon.${tone}`) })
       .getByRole("button", { name: "Acknowledge" });
-    if (!(await ack.count())) break;
+    // A row can clear itself after the read, such as a queued run that starts; read again unless it was the last tone.
+    if (!(await ack.count())) {
+      if (tone === TONES[TONES.length - 1][0]) break;
+      await expect(panel.locator(`.issues .issue-icon.${tone}`), `${tone} rows clear themselves`).toHaveCount(0);
+      continue;
+    }
     while ((await ack.count()) > 0) {
       await ack.first().click();
       await page.waitForTimeout(150);
