@@ -140,11 +140,11 @@ pub(super) struct LargePublicationTestCase {
     pub(super) expected_final_turn_statements: [usize; 2],
 }
 
-/// One first publication of a large project: how long its writer held the lock, `None` when it was stopped at the time limit, the CPU time the process used meanwhile, and its final turn's statements.
+/// One first publication of a large project: how long its writer held the lock, `None` when it was stopped at the time limit, the CPU time the process used meanwhile, `None` where the platform reports none, and its final turn's statements.
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct HoldSample {
     pub(super) held: Option<std::time::Duration>,
-    pub(super) cpu: std::time::Duration,
+    pub(super) cpu: Option<std::time::Duration>,
     pub(super) final_turn_statements: usize,
 }
 

@@ -205,7 +205,7 @@ fn given_ten_thousand_nodes_when_first_published_then_the_writer_stays_within_bu
                 .map(|sample| sample.held.unwrap_or(Duration::MAX))
                 .collect();
             held.sort();
-            let cpu: Vec<Duration> = samples.iter().map(|sample| sample.cpu).collect();
+            let cpu: Vec<Option<Duration>> = samples.iter().map(|sample| sample.cpu).collect();
             let completed: Vec<usize> = samples
                 .iter()
                 .filter(|sample| sample.held.is_some())
@@ -227,7 +227,8 @@ fn given_ten_thousand_nodes_when_first_published_then_the_writer_stays_within_bu
                 test_case.description
             );
             assert!(
-                cpu.iter().all(|used| *used <= WRITER_HOLD_BUDGET),
+                cpu.iter()
+                    .all(|used| used.map_or(!cfg!(unix), |used| used <= WRITER_HOLD_BUDGET)),
                 "{}: {backend:?} CPU time while holding the writer: {cpu:?}",
                 test_case.description
             );

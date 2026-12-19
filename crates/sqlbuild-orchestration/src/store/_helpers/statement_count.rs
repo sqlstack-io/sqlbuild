@@ -12,8 +12,8 @@ tokio::task_local! {
     pub(crate) static TRANSACTIONS: RefCell<Vec<TransactionMode>>;
     /// The longest a writer of a task that records them held the writer lock before it committed.
     pub(crate) static LONGEST_HOLD: Cell<Duration>;
-    /// For a task that records them, this process's CPU time when its writer took the lock, and the most CPU time any of its writers used holding it, until it committed or was stopped at the writer budget.
-    pub(crate) static HOLD_CPU: Cell<(Option<Duration>, Duration)>;
+    /// For a task that records them, this process's CPU time when its writer took the lock, and the most CPU time any of its writers used holding it, until it committed or was stopped at the writer budget; `None` where the platform reports no process CPU time.
+    pub(crate) static HOLD_CPU: Cell<(Option<Duration>, Option<Duration>)>;
     /// The node definitions decoded so far for a task that counts them, outside the shared whole-snapshot decode.
     pub(crate) static DECODED: Cell<usize>;
     /// For a task that records them, the statements and SQLite VM steps of the writer turn it runs now, and the most of each any of its writer turns took.
@@ -153,7 +153,7 @@ pub(crate) fn note_hold_cpu() {
     let _ = HOLD_CPU.try_with(|cpu| {
         let (taken, most) = cpu.get();
         let used: Option<Duration> = taken.zip(process_cpu()).map(|(taken, now)| now - taken);
-        cpu.set((None, used.map_or(most, |used| most.max(used))));
+        cpu.set((None, most.max(used)));
     });
 }
 

@@ -717,7 +717,7 @@ pub(super) async fn first_large_publication(backend: Backend) -> Option<HoldSamp
     let ((published, turns), held, cpu) = LONGEST_HOLD
         .scope(
             Cell::new(Duration::ZERO),
-            HOLD_CPU.scope(Cell::new((None, Duration::ZERO)), async {
+            HOLD_CPU.scope(Cell::new((None, None)), async {
                 let counted = counted_publication(store, &input).await;
                 (
                     counted,
