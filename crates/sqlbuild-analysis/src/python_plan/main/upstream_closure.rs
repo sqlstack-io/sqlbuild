@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 
-use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
+use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
 
 /// `sorted(transitive_closure(start=start, edges=upstream))`: `start` only when on a cycle.
 pub fn upstream_closure(start: &str, upstream: &HashMap<String, Vec<String>>) -> Vec<String> {

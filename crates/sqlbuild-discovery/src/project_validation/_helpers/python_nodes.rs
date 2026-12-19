@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
-use sqlbuild_core::graph_walk::main::find_cycle::find_cycle as find_dependency_cycle;
+use dagnet_discovery::graph::main::find_cycle::find_cycle as find_dependency_cycle;
 
 use crate::project_validation::_helpers::conflicts::conflict;
 use crate::project_validation::models::{DependencyFact, NodeFact, NodeKind, ValidationFailure};

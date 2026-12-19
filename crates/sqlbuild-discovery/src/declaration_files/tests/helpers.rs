@@ -5,8 +5,8 @@ use crate::declaration_files::models::{
     CollectionKind, CollectionRequest, DeclarationCollection, DeclarationFileOptions,
     DiscoverySession,
 };
-use crate::models::ProjectRoot;
-use crate::tree::models::ProjectTree;
+use dagnet_discovery::tree::models::ProjectRoot;
+use dagnet_discovery::tree::models::ProjectTree;
 use std::fs;
 use std::sync::Arc;
 

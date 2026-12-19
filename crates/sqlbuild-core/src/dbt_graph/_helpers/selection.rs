@@ -11,8 +11,8 @@ use crate::dbt_graph::models::{
     DbtSelectionState, DbtSelectorExpansion,
 };
 use crate::dbt_graph::types::DbtSelectorResolver;
-use crate::graph_walk::main::breadth_first_reach::breadth_first_reach;
-use crate::graph_walk::main::directed_path_nodes::directed_path_nodes;
+use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
+use dagnet_discovery::graph::main::directed_path_nodes::directed_path_nodes;
 
 fn added(
     mut state: DbtSelectionState,

@@ -69,3 +69,9 @@ CREATE_RACE_ATTEMPTS: int = 4
 CREATE_RACE_PAUSE_SECONDS: float = 0.1
 DUCKDB_CREATE_RACE_CONFLICTS: tuple[str, ...] = ("write-write conflict",)
 STATEMENT_SEPARATOR: str = ";"
+
+ANSI_DATETIME_FORMS: dict[str, str] = {
+    "date": "DATE {}",
+    "timestamp": "TIMESTAMP {}",
+    "timestamptz": "TIMESTAMP WITH TIME ZONE {}",
+}

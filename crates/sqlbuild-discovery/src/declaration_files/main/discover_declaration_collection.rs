@@ -7,8 +7,8 @@ use crate::declaration_files::_helpers::listing::collection_reads::{
 use crate::declaration_files::models::{
     CollectionRequest, DeclarationCollection, DiscoverySession,
 };
-use crate::models::StageFailure;
-use crate::tree::models::ProjectTree;
+use dagnet_discovery::tree::models::ProjectTree;
+use dagnet_discovery::tree::models::StageFailure;
 
 /// The collection `request` names, every file read and parsed on the discovery pool.
 pub fn discover_declaration_collection(

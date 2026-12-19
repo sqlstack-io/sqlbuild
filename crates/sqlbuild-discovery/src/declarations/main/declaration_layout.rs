@@ -5,8 +5,8 @@ use crate::declarations::_helpers::declaration_tree::declaration_file_facts;
 use crate::declarations::_helpers::named_layout::named_declaration_groups;
 use crate::declarations::_helpers::scan::authored_outcome;
 use crate::declarations::models::{DeclarationKind, DeclarationLayout};
-use crate::models::StageFailure;
-use crate::tree::models::ProjectTree;
+use dagnet_discovery::tree::models::ProjectTree;
+use dagnet_discovery::tree::models::StageFailure;
 
 /// The file facts (of `kind` only, if given) and named declaration groups, valid or failing.
 pub fn declaration_layout(

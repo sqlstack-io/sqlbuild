@@ -2,8 +2,8 @@
 
 use crate::models::{DiscoveryFailure, FailureKind};
 use crate::yaml_files::_helpers::failures::yaml_failure;
-use sqlbuild_config::models::ConfigValue;
-use sqlbuild_config::yaml::main::safe_load::safe_load;
+use dagnet_discovery::models::ConfigValue;
+use dagnet_discovery::yaml::main::safe_load::safe_load;
 
 /// The document's value, or the failure raised as `kind` naming `file_path`.
 pub fn load_yaml_text(

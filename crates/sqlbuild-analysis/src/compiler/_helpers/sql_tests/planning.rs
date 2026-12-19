@@ -6,13 +6,13 @@ use std::convert::Infallible;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Instant;
 
+use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
+use dagnet_discovery::graph::main::depth_first_postorder::depth_first_postorder;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use regex::Regex;
 #[cfg(test)]
 use serde::Serialize;
 use sqlbabel_syntax::{Expression, Parsed};
-use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
-use sqlbuild_core::graph_walk::main::depth_first_postorder::depth_first_postorder;
 
 use crate::analysis_route::types::NativeDialect;
 use crate::compiler::_helpers::sql_tests::cte_rename::defined_cte_keys;

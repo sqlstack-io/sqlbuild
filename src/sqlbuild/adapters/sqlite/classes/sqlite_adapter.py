@@ -30,11 +30,13 @@ from sqlbuild._native import (
 )
 from sqlbuild.adapter.contract.classes.audit_results import AuditResultsMixin
 from sqlbuild.adapter.contract.classes.base_adapter import (
+    _DATETIME_SQL_VALUE_KINDS,
     BaseAdapter,
     _encode_typed_json,
     _quote_sql_string,
     _render_ansi_typed_scalar,
     _render_explicit_source_relation_cast_subquery,
+    _render_typed_datetime,
     _render_typed_value_list,
 )
 from sqlbuild.adapter.contract.classes.consumption import ConsumptionMixin
@@ -155,6 +157,7 @@ from sqlbuild.adapters.sqlite.constants import (
     MINIMUM_SQLITE_VERSION,
     MISSING_RELATION_ERROR_FRAGMENT,
     SCHEMA_REGISTRY_TABLE,
+    SQLITE_DATETIME_FORMS,
     SQLITE_TABLE_TYPE,
     TEMPORAL_TYPE_PATTERN,
     UNSUPPORTED_FEATURE_CODE,
@@ -2370,6 +2373,8 @@ class SqliteAdapter(
                 return "TEXT"
 
     def render_typed_scalar(self, *, value: SqlValue) -> str:
+        if value.kind in _DATETIME_SQL_VALUE_KINDS:
+            return _render_typed_datetime(value=value, forms=SQLITE_DATETIME_FORMS)
         return _render_ansi_typed_scalar(value=value)
 
     def render_typed_value_list(self, *, value: SqlValue) -> str:

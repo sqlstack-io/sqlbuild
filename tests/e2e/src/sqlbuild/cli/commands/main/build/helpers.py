@@ -3387,3 +3387,37 @@ def prepare_cross_table_audit_project(
             **files,
         },
     )
+
+
+ORDER_THROUGH_UNSELECTED_FIXTURE: Path = (
+    REPO_ROOT / "benchmarks/duckshop/edge_cases/order_through_unselected"
+)
+
+
+def order_through_unselected_project(tmp_path: Path, middle_materialized: str) -> Path:
+    """DuckShop's orders, a middle model of `middle_materialized`, and totals read through it."""
+
+    models: dict[str, str] = {
+        f"sql/models/{path.name}": path.read_text(encoding="utf-8")
+        for path in sorted((ORDER_THROUGH_UNSELECTED_FIXTURE / "sql/models").glob("*.sql"))
+    }
+    models["sql/models/order_view.sql"] = models["sql/models/order_view.sql"].replace(
+        "materialized view", f"materialized {middle_materialized}"
+    )
+    return prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="order_project",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "order_project"\nadapter = "duckdb"\n\n'
+                '[connection]\ndatabase = "orders.duckdb"\n'
+            ),
+            **models,
+        },
+    )
+
+
+def output_line(output: str, pattern: str) -> int:
+    """The index of the first line of `output` matching `pattern`."""
+
+    return [bool(re.search(pattern, line)) for line in output.splitlines()].index(True)
