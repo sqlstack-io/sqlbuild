@@ -2488,8 +2488,10 @@ remediation = "consume SQLBuild-owned SQL fact rows instead of raw parser types"
 [targets.rust.rule_options.FPRSL304]
 crate_names = [
     "dagnet-core",
+    "dagnet-discovery",
     "dagnet-cursor",
     "dagnet-history",
+    "dagnet-planner",
     "dagnet-process",
     "dagnet-selector-syntax",
     "sqlbuild-analysis",

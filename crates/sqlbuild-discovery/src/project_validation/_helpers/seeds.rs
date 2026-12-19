@@ -5,13 +5,13 @@ use std::collections::{HashMap, HashSet};
 use dagnet_core::text::main::python_str_repr::python_str_repr;
 use sqlbuild_config::project::main::snippet_help_text::snippet_help_text;
 
-use crate::_helpers::reading::read_failure;
 use crate::models::{DiscoveryFailure, FailureKind};
 use crate::project_validation::_helpers::csv_header::csv_header;
 use crate::project_validation::errors::HeaderError;
 use crate::project_validation::models::{
     ProjectFacts, SeedEntryFact, SeedFileFact, ValidationFailure,
 };
+use dagnet_discovery::tree::main::read_failure::read_failure;
 
 /// `csv.field_size_limit()` before any project changes it.
 const DEFAULT_FIELD_LIMIT: usize = 131_072;

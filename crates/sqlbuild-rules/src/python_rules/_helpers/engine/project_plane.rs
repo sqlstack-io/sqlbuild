@@ -5,9 +5,9 @@ use std::path::Path;
 
 use fensu_facts::ProgramHandle;
 
+use dagnet_discovery::definition_locations::main::decorated_functions::decorated_functions;
 use fensu_native::rules::constants::{DEAD_DEFINITION_CODE, PUBLIC_MAIN_ENTRY_EXTERNAL_USE_CODE};
 use fensu_native::{NativeProjectModule, NativeProjectPlane};
-use sqlbuild_pysource::definition_locations::main::decorated_functions::decorated_functions;
 
 use crate::models::EvaluateRequest;
 use crate::python_rules::_helpers::engine::programs::Programs;

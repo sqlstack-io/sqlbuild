@@ -10,9 +10,9 @@ use crate::declarations::_helpers::paths::{join, name};
 use crate::declarations::_helpers::scan::{declaration_failure, shown, shown_list};
 use crate::declarations::errors::ScanError;
 use crate::declarations::models::DeclarationGroup;
-use crate::tree::main::children::children;
-use crate::tree::main::directories::directories;
-use crate::tree::models::ProjectTree;
+use dagnet_discovery::tree::main::children::children;
+use dagnet_discovery::tree::main::directories::directories;
+use dagnet_discovery::tree::models::ProjectTree;
 
 const AUDIT_ROLES: &[&str] = &["generic", SINGULAR_AUDIT_DIRECTORY];
 const LOCAL_AUDIT_ROLES: &[&str] = &["generic"];

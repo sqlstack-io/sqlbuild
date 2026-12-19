@@ -1,4 +1,4 @@
-//! Project configuration reading: TOML and YAML 1.2.
+//! Project configuration: SQLBuild settings read from the TOML and YAML documents dagnet-discovery loads.
 
 #![forbid(unsafe_code)]
 
@@ -8,10 +8,7 @@ pub mod dbt_manifest;
 pub mod dbt_profile;
 pub mod effective;
 pub mod env_file;
-pub mod errors;
-pub mod models;
+pub(crate) mod models;
 pub mod project;
 pub mod recall;
-pub mod toml;
 pub mod workspace;
-pub mod yaml;
