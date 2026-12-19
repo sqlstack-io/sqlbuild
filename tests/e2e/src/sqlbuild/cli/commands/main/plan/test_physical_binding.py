@@ -43,7 +43,7 @@ def test_given_physical_source_shape_when_rebinding_then_rejects_downstream_befo
         command=test_case.command, project_dir=tmp_path
     )
     assert result.returncode == test_case.expected_exit_code
-    assert test_case.expected_error in result.stdout + result.stderr
+    assert (result.stdout + result.stderr).count(f"error[{test_case.expected_error}]:") == 1
     with duckdb.connect(str(database)) as connection:
         assert (
             connection.execute(

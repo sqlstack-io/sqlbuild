@@ -16,6 +16,7 @@ from sqlbuild._native import (
 )
 from sqlbuild._native import run_cli as main
 from sqlbuild.adapter.contract.models import ColumnInfo, ExpressionInferenceProfile
+from sqlbuild.adapters.databricks.classes.databricks_adapter import DatabricksAdapter
 from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
 from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter
 from sqlbuild.compiler.compile.types import CompiledProjectView
@@ -198,6 +199,58 @@ def test_given_case_sensitive_snowflake_when_rebinding_listed_columns_then_unquo
         project=project,
         columns={"orders": (ColumnInfo("bundle_sku", "VARCHAR"),)},
         profile=ExpressionInferenceProfile(sql_analysis_dialect="snowflake"),
+        selected_keys=frozenset(model.key for model in project.models),
+    )
+    assert tuple(item.code for item in diagnostics) == test_case.expected_codes
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        NativeCatalogCase(
+            "qualified YEAR", 'SELECT YEAR(op.placed_at) FROM __source("orders") AS op'
+        ),
+        NativeCatalogCase(
+            "qualified LAST_DAY", 'SELECT LAST_DAY(op.placed_at) FROM __source("orders") AS op'
+        ),
+        NativeCatalogCase(
+            "unqualified MONTH", 'SELECT MONTH(placed_at) FROM __source("orders") AS op'
+        ),
+        NativeCatalogCase(
+            "join USING column",
+            'SELECT placed_at FROM __source("orders") AS op'
+            ' JOIN __source("orders") AS other USING (placed_at)',
+        ),
+        NativeCatalogCase(
+            "absent column", 'SELECT YEAR(op.unknown_date) FROM __source("orders") AS op', ("B002",)
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_databricks_source_columns_when_rebinding_date_parts_then_columns_bind(
+    test_case: NativeCatalogCase, tmp_path: Path
+) -> None:
+    (tmp_path / "sqlbuild_project.toml").write_text(
+        'name = "orders"\nadapter = "databricks"\n[rules]\nselect = []\n'
+    )
+    (tmp_path / "sql" / "models").mkdir(parents=True)
+    (tmp_path / "sql" / "sources").mkdir(parents=True)
+    (tmp_path / "sql/sources/orders.yml").write_text(
+        "sources:\n  - name: orders\n    description: Test source orders.\n    table: orders\n"
+        "    schema: raw\n"
+    )
+    (tmp_path / "sql/models/report.sql").write_text(
+        "MODEL (description 'Test model report.', materialized table, database warehouse,"
+        " schema analytics);\n" + test_case.sql
+    )
+    adapter: DatabricksAdapter = DatabricksAdapter()
+    project: CompiledProjectView = build_compiled_project(
+        discovered_inputs=discover_project_inputs(project_dir=tmp_path), adapter=adapter
+    )
+    diagnostics: tuple[CompilerDiagnostic, ...] = source_binding_diagnostics(
+        project=project,
+        columns={"orders": (ColumnInfo("placed_at", "DATE"),)},
+        profile=adapter.expression_inference_profile(),
         selected_keys=frozenset(model.key for model in project.models),
     )
     assert tuple(item.code for item in diagnostics) == test_case.expected_codes
