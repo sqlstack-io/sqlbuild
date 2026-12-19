@@ -1475,6 +1475,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-engine"
+version = "0.0.0"
+
+[[package]]
 name = "dagnet-history"
 version = "0.0.0"
 dependencies = [
@@ -6856,6 +6860,7 @@ dependencies = [
  "chrono-tz",
  "croner",
  "dagnet-cursor",
+ "dagnet-engine",
  "flate2",
  "futures-util",
  "getrandom 0.4.3",
@@ -6921,6 +6926,7 @@ dependencies = [
  "dagnet-cli",
  "dagnet-core",
  "dagnet-discovery",
+ "dagnet-engine",
  "dagnet-history",
  "dagnet-selector-syntax",
  "fensu-policy",
@@ -6962,6 +6968,7 @@ dependencies = [
  "chrono",
  "dagnet-core",
  "dagnet-discovery",
+ "dagnet-engine",
  "dagnet-history",
  "dagnet-selector-syntax",
  "mimalloc",
@@ -7145,6 +7152,7 @@ dependencies = [
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-discovery",
+ "dagnet-engine",
  "dagnet-planner",
  "dagnet-selector-syntax",
  "getrandom 0.4.3",

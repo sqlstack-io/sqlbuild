@@ -6,6 +6,7 @@ members = [
     "crates/dagnet-core",
     "crates/dagnet-discovery",
     "crates/dagnet-planner",
+    "crates/dagnet-engine",
     "crates/dagnet-history",
     "crates/sqlbuild-core",
     "crates/dagnet-selector-syntax",
@@ -54,6 +55,7 @@ order = [
     "dagnet-cursor",
     "dagnet-history",
     "dagnet-discovery",
+    "dagnet-engine",
     "dagnet-planner",
     "dagnet-cli",
     "sqlbuild-build-features",
@@ -224,6 +226,7 @@ dagnet-cli = { path = "crates/dagnet-cli" }
 dagnet-core = { path = "crates/dagnet-core" }
 dagnet-discovery = { path = "crates/dagnet-discovery" }
 dagnet-planner = { path = "crates/dagnet-planner" }
+dagnet-engine = { path = "crates/dagnet-engine" }
 dagnet-history = { path = "crates/dagnet-history" }
 sqlbuild-core = { path = "crates/sqlbuild-core" }
 dagnet-selector-syntax = { path = "crates/dagnet-selector-syntax" }
