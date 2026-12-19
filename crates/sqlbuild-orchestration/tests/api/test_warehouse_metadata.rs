@@ -192,7 +192,7 @@ fn given_warehouse_observations_when_pages_retry_then_scope_history_and_atomicit
                     .post(&url)
                     .bearer_auth(&token.bearer)
                     .header(
-                        crate::api::constants::VERSION_HEADER,
+                        crate::releases::constants::VERSION_HEADER,
                         crate::releases::constants::TEST_RELEASE
                     )
                     .json(&equivalent)
@@ -230,7 +230,7 @@ fn given_warehouse_observations_when_pages_retry_then_scope_history_and_atomicit
                         .post(endpoint)
                         .bearer_auth(&token.bearer)
                         .header(
-                            crate::api::constants::VERSION_HEADER,
+                            crate::releases::constants::VERSION_HEADER,
                             crate::releases::constants::TEST_RELEASE
                         )
                         .json(&body)
@@ -272,7 +272,7 @@ fn given_warehouse_observations_when_pages_retry_then_scope_history_and_atomicit
                     .post(&url)
                     .bearer_auth(&token.bearer)
                     .header(
-                        crate::api::constants::VERSION_HEADER,
+                        crate::releases::constants::VERSION_HEADER,
                         crate::releases::constants::TEST_RELEASE
                     )
                     .json(&additional)
@@ -306,7 +306,7 @@ fn given_warehouse_observations_when_pages_retry_then_scope_history_and_atomicit
                     .post(&url)
                     .bearer_auth(&token.bearer)
                     .header(
-                        crate::api::constants::VERSION_HEADER,
+                        crate::releases::constants::VERSION_HEADER,
                         crate::releases::constants::TEST_RELEASE
                     )
                     .json(&additional)
@@ -367,7 +367,7 @@ fn given_warehouse_observations_when_pages_retry_then_scope_history_and_atomicit
                     .post(&preview_url)
                     .bearer_auth(&token.bearer)
                     .header(
-                        crate::api::constants::VERSION_HEADER,
+                        crate::releases::constants::VERSION_HEADER,
                         crate::releases::constants::TEST_RELEASE
                     )
                     .json(&preview_batch)

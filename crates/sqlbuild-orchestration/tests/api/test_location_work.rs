@@ -288,7 +288,7 @@ fn given_outbound_work_when_claimed_retried_or_replaced_then_scope_and_immutable
                 .get(format!("{url}/{}", request.request_id))
                 .bearer_auth(&token.bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .send()

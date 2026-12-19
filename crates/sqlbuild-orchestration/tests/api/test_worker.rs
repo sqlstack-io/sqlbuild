@@ -227,7 +227,7 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                 ))
                 .bearer_auth(&token.bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .json(&serde_json::json!({"changes": [{
@@ -278,7 +278,7 @@ fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_
                 ))
                 .bearer_auth(&token.bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .header(reqwest::header::CONTENT_TYPE, "application/json")

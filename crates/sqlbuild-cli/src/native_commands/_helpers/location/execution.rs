@@ -91,6 +91,7 @@ use crate::workers::models::{Launchers, Workers};
 use chrono::Utc;
 use dagnet_api::api::constants::BODY_BYTES;
 use dagnet_api::api::errors::ClientError;
+use dagnet_api::releases::main::set_release_version::set_release_version;
 use dagnet_auth::credentials::main::locations::development_location::development_location;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
@@ -129,7 +130,6 @@ use sqlbuild_orchestration::platform::models::{
     LocationHealth, LocationHealthReport, LocationWorkClient, LocationWorkPoll,
     WarehouseSyncFailure,
 };
-use sqlbuild_orchestration::releases::main::set_release_version::set_release_version;
 use sqlbuild_orchestration::run_output::main::open_output_store::open_output_store;
 use sqlbuild_orchestration::run_output::models::{OutputSettings, OutputStore};
 use sqlbuild_orchestration::runs::types::RunHandoff;

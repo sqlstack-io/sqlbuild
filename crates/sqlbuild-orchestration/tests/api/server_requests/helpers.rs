@@ -111,7 +111,7 @@ pub(super) async fn server_request_rows(
         ))
         .bearer_auth(&token.bearer)
         .header(
-            crate::api::constants::VERSION_HEADER,
+            crate::releases::constants::VERSION_HEADER,
             crate::releases::constants::TEST_RELEASE,
         )
         .send()

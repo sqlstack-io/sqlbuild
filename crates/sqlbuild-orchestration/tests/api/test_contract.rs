@@ -150,7 +150,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 .get(format!("{path}/metadata"))
                 .bearer_auth(&location_token.bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .send()
@@ -180,7 +180,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 .get(&path)
                 .bearer_auth(&location_token.bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .send()
@@ -204,7 +204,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 .post(&path)
                 .bearer_auth(&location_token.bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .json(&input)
@@ -219,7 +219,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 ))
                 .bearer_auth(&location_token.bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .json(&snapshot(other))
@@ -231,7 +231,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 .get(&path)
                 .bearer_auth(&location_token.bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .send()
@@ -290,7 +290,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 .get(&execution_path)
                 .bearer_auth(&worker.bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .send()
@@ -355,7 +355,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                         .get(url)
                         .bearer_auth(token)
                         .header(
-                            crate::api::constants::VERSION_HEADER,
+                            crate::releases::constants::VERSION_HEADER,
                             crate::releases::constants::TEST_RELEASE
                         )
                         .send()
@@ -380,7 +380,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 .post(&path)
                 .bearer_auth(&location_token.bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .json(&other_release)
@@ -395,7 +395,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                     .post(&path)
                     .bearer_auth(&location_token.bearer)
                     .header(
-                        crate::api::constants::VERSION_HEADER,
+                        crate::releases::constants::VERSION_HEADER,
                         crate::releases::constants::TEST_RELEASE
                     )
                     .json(&redeploy)
@@ -409,7 +409,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 .get(&execution_path)
                 .bearer_auth(&worker.bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .send()
@@ -430,7 +430,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                     .post(&events_path)
                     .bearer_auth(&location_token.bearer)
                     .header(
-                        crate::api::constants::VERSION_HEADER,
+                        crate::releases::constants::VERSION_HEADER,
                         crate::releases::constants::TEST_RELEASE
                     )
                     .json(&started)
@@ -445,7 +445,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                     .get(&path)
                     .bearer_auth(&worker.bearer)
                     .header(
-                        crate::api::constants::VERSION_HEADER,
+                        crate::releases::constants::VERSION_HEADER,
                         crate::releases::constants::TEST_RELEASE
                     )
                     .send()
@@ -459,7 +459,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                     .post(&events_path)
                     .bearer_auth(&worker.bearer)
                     .header(
-                        crate::api::constants::VERSION_HEADER,
+                        crate::releases::constants::VERSION_HEADER,
                         crate::releases::constants::TEST_RELEASE,
                     )
                     .json(&started)
@@ -485,7 +485,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                     .post(&events_path)
                     .bearer_auth(&worker.bearer)
                     .header(
-                        crate::api::constants::VERSION_HEADER,
+                        crate::releases::constants::VERSION_HEADER,
                         crate::releases::constants::TEST_RELEASE
                     )
                     .json(&wrong_claim)
@@ -500,7 +500,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                     .post(format!("{}/api/runs/{}/heartbeat", api.url, Uuid::now_v7()))
                     .bearer_auth(&worker.bearer)
                     .header(
-                        crate::api::constants::VERSION_HEADER,
+                        crate::releases::constants::VERSION_HEADER,
                         crate::releases::constants::TEST_RELEASE
                     )
                     .send()
@@ -525,7 +525,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                             .post(format!("{}/api/runs/{output_run}/{endpoint}", api.url))
                             .bearer_auth(credential)
                             .header(
-                                crate::api::constants::VERSION_HEADER,
+                                crate::releases::constants::VERSION_HEADER,
                                 crate::releases::constants::TEST_RELEASE
                             )
                             .json(&body)
@@ -548,7 +548,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                     .post(format!("{}/api/runs/{run_id}/output", api.url))
                     .bearer_auth(&worker.bearer)
                     .header(
-                        crate::api::constants::VERSION_HEADER,
+                        crate::releases::constants::VERSION_HEADER,
                         crate::releases::constants::TEST_RELEASE
                     )
                     .json(&json!([forged]))
@@ -571,7 +571,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                     .post(&events_path)
                     .bearer_auth(&worker.bearer)
                     .header(
-                        crate::api::constants::VERSION_HEADER,
+                        crate::releases::constants::VERSION_HEADER,
                         crate::releases::constants::TEST_RELEASE
                     )
                     .json(&cancellation)
@@ -585,7 +585,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 .post(&heartbeat_path)
                 .bearer_auth(&worker.bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .send()
@@ -606,7 +606,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 .post(&heartbeat_path)
                 .bearer_auth(&worker.bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .send()
@@ -635,7 +635,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                     .post(&events_path)
                     .bearer_auth(&worker.bearer)
                     .header(
-                        crate::api::constants::VERSION_HEADER,
+                        crate::releases::constants::VERSION_HEADER,
                         crate::releases::constants::TEST_RELEASE
                     )
                     .json(&terminal)
@@ -650,7 +650,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                     .post(&heartbeat_path)
                     .bearer_auth(&worker.bearer)
                     .header(
-                        crate::api::constants::VERSION_HEADER,
+                        crate::releases::constants::VERSION_HEADER,
                         crate::releases::constants::TEST_RELEASE
                     )
                     .send()
@@ -664,7 +664,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                     .get(&execution_path)
                     .bearer_auth(&worker.bearer)
                     .header(
-                        crate::api::constants::VERSION_HEADER,
+                        crate::releases::constants::VERSION_HEADER,
                         crate::releases::constants::TEST_RELEASE
                     )
                     .send()
@@ -689,7 +689,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                 .post(&path)
                 .bearer_auth(&location_token.bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE,
                 )
                 .json(&redeploy)
@@ -710,7 +710,7 @@ fn given_a_real_http_server_when_locations_and_workers_report_then_scopes_retrie
                     .get(&path)
                     .bearer_auth(&location_token.bearer)
                     .header(
-                        crate::api::constants::VERSION_HEADER,
+                        crate::releases::constants::VERSION_HEADER,
                         crate::releases::constants::TEST_RELEASE
                     )
                     .send()

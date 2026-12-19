@@ -3,4 +3,6 @@
 
 pub mod api;
 
+pub mod releases;
+
 pub mod tls;

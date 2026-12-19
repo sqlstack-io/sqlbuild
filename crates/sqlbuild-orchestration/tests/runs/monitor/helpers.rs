@@ -43,7 +43,7 @@ pub(crate) async fn worker_heartbeat(
         .post(format!("{url}/api/runs/{run_id}/heartbeat"))
         .bearer_auth(worker.bearer)
         .header(
-            crate::api::constants::VERSION_HEADER,
+            crate::releases::constants::VERSION_HEADER,
             crate::releases::constants::TEST_RELEASE,
         )
 }
