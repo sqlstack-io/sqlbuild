@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { setInUi, setInUiCount, setInUiExplanation, stateWord } from './utils';
+import { setInUi, setInUiCount, setInUiExplanation, stateWord } from './triggers';
 
 describe('setInUi', () => {
 	it('is true only when the state differs from the code', () => {

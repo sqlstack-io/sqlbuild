@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { setInUiExplanation } from '../utils';
+	import { setInUiExplanation } from '@sqlstack/dagnet-ui/triggers';
 	import ResumeDialog from '@sqlstack/dagnet-ui/resume-dialog.svelte';
 	import { TriggerChanges, changePending, needsResumeChoice, readsReplaceChoices, shownState, type ChangeSender } from '$lib/operate/trigger-changes.svelte';
 	import Toast from '$lib/components/toast.svelte';

@@ -26,8 +26,8 @@
 	import ResumeDialog from '@sqlstack/dagnet-ui/resume-dialog.svelte';
 	import { TriggerChanges, changePending, readsReplaceChoices, shownState } from '$lib/operate/trigger-changes.svelte';
 	import Toast from '$lib/components/toast.svelte';
-	import SetInUiPin from './set-in-ui-pin.svelte';
-	import { setInUi, setInUiCount } from './utils';
+	import SetInUiPin from '@sqlstack/dagnet-ui/set-in-ui-pin.svelte';
+	import { setInUi, setInUiCount } from '@sqlstack/dagnet-ui/triggers';
 	import { tickOutcomeHelp, tickOutcomeText, tickOutcomeTone } from '@sqlstack/dagnet-ui/ticks';
 	import { evaluationHelp, evaluationLabel, evaluationTone } from '@sqlstack/dagnet-ui/sensors';
 	import { shortRunId, triggerKindHelp, triggerKindLabel } from '$lib/operate/labels';

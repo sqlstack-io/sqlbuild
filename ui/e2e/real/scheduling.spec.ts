@@ -168,7 +168,15 @@ test('a schedule turned on in the UI stays on across a republish of its job, and
 	await expect(page.locator('aside.rail')).toContainText('On until the backfill is done');
 	await page.goto(`${server.uiUrl}/triggers`);
 	await expect(row.getByText('On', { exact: true })).toBeVisible({ timeout: 30_000 });
-	await expect(row.getByRole('button', { name: 'Set in UI: overnight_orders_job' })).toBeVisible();
+	const pin = row.getByRole('button', { name: 'Set in UI: overnight_orders_job' });
+	await pin.hover();
+	const reset = page.getByRole('button', { name: 'Reset to code', exact: true });
+	await expect(page.getByText('The code sets this to paused', { exact: false })).toBeVisible();
+	await reset.hover();
+	await expect(reset).toBeEnabled();
+	await page.keyboard.press('Escape');
+	await expect(reset).toBeHidden();
+	await expect(pin).toBeVisible();
 
 	// Reset to code after the republish returns it to the code's default, paused.
 	await row.getByRole('link', { name: 'overnight_orders_job' }).first().click();

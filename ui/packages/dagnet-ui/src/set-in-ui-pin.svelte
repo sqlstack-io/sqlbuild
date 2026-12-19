@@ -1,10 +1,9 @@
 <script lang="ts">
 	import PinIcon from '@lucide/svelte/icons/pin';
-	import type { Trigger } from '$lib/api';
 	import Button, { buttonVariants } from '@sqlstack/ui-kit/button/button.svelte';
 	import * as Popover from '@sqlstack/ui-kit/popover';
 	import { cn } from '@sqlstack/ui-kit/utils';
-	import { setInUiExplanation } from './utils';
+	import { setInUiExplanation, type Trigger } from './triggers';
 
 	// The pin after a trigger's status when it was set in the UI and so differs from the code. Hovering
 	// (or focusing and pressing Enter) opens a popup that explains it and offers the reset; the popup
