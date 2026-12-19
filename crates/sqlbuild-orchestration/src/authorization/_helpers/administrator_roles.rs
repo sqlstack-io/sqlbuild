@@ -5,11 +5,11 @@ use uuid::Uuid;
 
 use crate::authorization::_helpers::administrator_changes::apply_change;
 use crate::authorization::models::{AdministratorChange, RoleAssignmentRequest, RoleKey};
-use crate::changes::models::Change;
 use dagnet_auth::access::main::deny_authorization::deny;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_auth::credentials::models::CredentialChange;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -142,7 +142,7 @@ pub(crate) async fn write_scoped_role(
             (json!(request), json!(null), json!({"assignments":changed})),
         )
         .await?;
-        transaction.changes.insert(Change::Credentials);
+        transaction.changes.insert(CredentialChange::Credentials);
     }
     Ok((transaction, applied))
 }

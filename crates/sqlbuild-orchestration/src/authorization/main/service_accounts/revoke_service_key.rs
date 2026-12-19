@@ -7,8 +7,8 @@ use crate::authorization::_helpers::service_accounts::{
     audit_change, begin_account_change, finish_change,
 };
 use crate::authorization::models::{ServiceAccountAuthority, ServiceAccountSummary};
-use crate::changes::models::Change;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_auth::credentials::models::CredentialChange;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, Parameter};
@@ -39,7 +39,7 @@ pub async fn revoke_service_key(
         )));
     };
     let prefix = prefix.to_owned();
-    transaction.changes.insert(Change::Credentials);
+    transaction.changes.insert(CredentialChange::Credentials);
     let transaction = audit_change(
         transaction,
         &authorized,

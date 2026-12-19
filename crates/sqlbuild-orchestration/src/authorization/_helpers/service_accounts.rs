@@ -13,10 +13,10 @@ use crate::authorization::models::{
     Action, ServiceAccountAuthority, ServiceAccountSummary, ServiceKeySummary,
 };
 use crate::authorization::types::PermissionScope;
-use crate::changes::models::Change;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::main::identities::insert_principal::insert_principal;
+use dagnet_auth::credentials::models::CredentialChange;
 use dagnet_auth::credentials::models::PrincipalKind;
 use dagnet_auth::credentials::models::{AuditContext, ServiceKeyOrigin};
 use dagnet_store::store::errors::ControlError;
@@ -422,7 +422,7 @@ pub(crate) async fn revoke_other_roles(
             ),
         )
         .await?;
-        transaction.changes.insert(Change::Credentials);
+        transaction.changes.insert(CredentialChange::Credentials);
     }
     Ok(transaction)
 }

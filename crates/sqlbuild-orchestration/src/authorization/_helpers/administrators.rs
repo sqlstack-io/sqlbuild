@@ -3,10 +3,10 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::changes::models::Change;
 use dagnet_auth::access::main::deny_authorization::deny;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_auth::credentials::models::CredentialChange;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
@@ -53,7 +53,7 @@ pub(crate) async fn grant_installation_admin(
             ),
         )
         .await?;
-        transaction.changes.insert(Change::Credentials);
+        transaction.changes.insert(CredentialChange::Credentials);
     }
     Ok((transaction, applied))
 }

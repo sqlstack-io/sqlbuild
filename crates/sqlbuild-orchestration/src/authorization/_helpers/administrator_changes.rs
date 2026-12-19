@@ -7,9 +7,9 @@ use crate::authorization::_helpers::administrators::{
     deny_change, grant_installation_admin, remaining_administrator,
 };
 use crate::authorization::models::AdministratorChange;
-use crate::changes::models::Change;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_auth::credentials::models::CredentialChange;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -103,7 +103,7 @@ pub(crate) async fn apply_change(
         transaction = append_audit(transaction, context, (Uuid::now_v7(), action),
             (json!({"principal_id":principal_id}), json!({"administrator":administrator,"enabled":active}),
              json!({"administrator":administrator && change!=AdministratorChange::Revoke,"enabled":change==AdministratorChange::Enable || (active && change!=AdministratorChange::Disable)}))).await?;
-        transaction.changes.insert(Change::Credentials);
+        transaction.changes.insert(CredentialChange::Credentials);
     }
     commit(transaction).await?;
     Ok(applied)
