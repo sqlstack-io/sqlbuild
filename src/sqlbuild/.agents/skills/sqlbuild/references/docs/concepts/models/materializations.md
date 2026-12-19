@@ -151,7 +151,8 @@ Details:
 - On Snowflake, a grant to a share can't be given back to a rebuilt table, so the build fails with
   `R007` before it replaces the table.
 - On BigQuery, `GRANT` can't give back a conditional binding, or a binding to a member it can't
-  name (such as a `principalSet://` identity), so a build that would drop one fails instead.
+  name (such as a `principalSet://` identity). A staged rebuild or a migration that would drop one
+  fails before it replaces the table.
 
 ## When a build fails
 

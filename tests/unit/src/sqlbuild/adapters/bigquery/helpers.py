@@ -274,14 +274,22 @@ class FakeBigQueryJobClient(FakeBigQueryClient):
     """Client double accepting copy and load jobs, recording each job's config and dropped table.
 
     With `layouts_differ`, each table is clustered by its own name, so a copy drops its destination.
+    Each table's IAM policy holds `bindings`, and the caller holds `permissions`.
     """
 
     def __init__(
-        self, *, layouts_differ: bool = False, descriptions: dict[str, str] | None = None
+        self,
+        *,
+        layouts_differ: bool = False,
+        descriptions: dict[str, str] | None = None,
+        bindings: tuple[dict[str, object], ...] = (),
+        permissions: tuple[str, ...] = (),
     ) -> None:
         super().__init__()
         self.layouts_differ: bool = layouts_differ
         self.descriptions: dict[str, str] = descriptions or {}
+        self.bindings: tuple[dict[str, object], ...] = bindings
+        self.permissions: tuple[str, ...] = permissions
         self.job_configs: list[Any] = []
         self.deleted: list[str] = []
         self.updated: list[tuple[str | None, list[str]]] = []
@@ -292,7 +300,15 @@ class FakeBigQueryJobClient(FakeBigQueryClient):
             range_partitioning=None,
             clustering_fields={False: None, True: [name]}[self.layouts_differ],
             description=self.descriptions.get(name),
+            table_type="TABLE",
         )
+
+    def get_iam_policy(self, name: str) -> SimpleNamespace:
+        return SimpleNamespace(bindings=[] if name in self.deleted else list(self.bindings))
+
+    def test_iam_permissions(self, name: str, permissions: list[str]) -> dict[str, list[str]]:
+        del name
+        return {"permissions": [held for held in permissions if held in self.permissions]}
 
     def update_table(self, table: SimpleNamespace, fields: list[str]) -> None:
         self.updated.append((table.description, fields))

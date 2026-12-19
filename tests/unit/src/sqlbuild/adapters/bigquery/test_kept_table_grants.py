@@ -4,14 +4,18 @@ from types import SimpleNamespace
 
 import pytest
 
+from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.contract.models import RelationGrant
 from sqlbuild.adapters.bigquery._helpers.grants import bigquery_policy_grants
 from sqlbuild.adapters.bigquery.classes.bigquery_adapter import BigQueryAdapter
+from sqlbuild.adapters.bigquery.classes.bigquery_connection import _BigQueryConnection
 from tests.unit.src.sqlbuild.adapters.bigquery._test_types import (
     BigQueryKeptGrantsRenderTestCase,
+    BigQueryLayoutKeptGrantsTestCase,
     BigQueryPolicyGrantsTestCase,
 )
+from tests.unit.src.sqlbuild.adapters.bigquery.helpers import FakeBigQueryJobClient
 
 _VIEWER: str = "roles/bigquery.dataViewer"
 _EDITOR: str = "roles/bigquery.dataEditor"
@@ -20,6 +24,7 @@ _CONDITIONAL: dict[str, object] = {
     "members": {"user:b@example.com"},
     "condition": {"expression": "request.time < timestamp('2027-01-01')"},
 }
+_SET_POLICY: str = "bigquery.tables.setIamPolicy"
 _WORKLOAD: str = "principalSet://iam.googleapis.com/locations/global/pools/p/*"
 
 
@@ -144,3 +149,66 @@ def test_given_kept_grants_when_rendering_for_a_table_then_only_missing_bindings
     )
 
     assert (statements, requested) == (test_case.expected_statements, ["shop.sales.orders"])
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BigQueryLayoutKeptGrantsTestCase(
+            description="the recreated table gets its bindings back",
+            bindings=({"role": _VIEWER, "members": {"user:b@example.com"}},),
+            permissions=(_SET_POLICY,),
+            expected_deleted=["p.raw.orders"],
+            expected_grants=[f'GRANT `{_VIEWER}` ON TABLE `p.raw.orders` TO "user:b@example.com"'],
+        ),
+        BigQueryLayoutKeptGrantsTestCase(
+            description="a table without bindings is recreated without the IAM check",
+            bindings=(),
+            permissions=(),
+            expected_deleted=["p.raw.orders"],
+            expected_grants=[],
+        ),
+        BigQueryLayoutKeptGrantsTestCase(
+            description="without the right to set IAM, the live table is kept",
+            bindings=({"role": _VIEWER, "members": {"user:b@example.com"}},),
+            permissions=(),
+            expected_deleted=[],
+            expected_grants=[],
+            expected_refusal=_SET_POLICY,
+        ),
+        BigQueryLayoutKeptGrantsTestCase(
+            description="a conditional binding keeps the live table",
+            bindings=(_CONDITIONAL,),
+            permissions=(_SET_POLICY,),
+            expected_deleted=[],
+            expected_grants=[],
+            expected_refusal="user:b@example.com",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_changed_layout_when_replacing_a_bound_table_then_its_bindings_are_kept(
+    test_case: BigQueryLayoutKeptGrantsTestCase,
+) -> None:
+    client: FakeBigQueryJobClient = FakeBigQueryJobClient(
+        layouts_differ=True, bindings=test_case.bindings, permissions=test_case.permissions
+    )
+
+    def replace() -> None:
+        BigQueryAdapter().replace_table_from_relation(
+            connection=_BigQueryConnection(client=client, location=None),
+            destination="`p.raw.orders`",
+            origin="`p.raw.orders__stage`",
+            statement_recorder=StatementRecorder(),
+        )
+
+    if test_case.expected_refusal is not None:
+        with pytest.raises(AdapterUserError, match=test_case.expected_refusal):
+            replace()
+    else:
+        replace()
+
+    assert (client.deleted, [sql for sql, _ in client.queries]) == (
+        test_case.expected_deleted,
+        test_case.expected_grants,
+    )

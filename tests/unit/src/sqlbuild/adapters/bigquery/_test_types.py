@@ -411,3 +411,13 @@ class BigQueryKeptGrantsRenderTestCase:
     held_bindings: tuple[dict[str, object], ...]
     expected_statements: tuple[str, ...] = ()
     expected_refused_member: str | None = None
+
+
+@dataclass(frozen=True)
+class BigQueryLayoutKeptGrantsTestCase:
+    description: str
+    bindings: tuple[dict[str, object], ...]
+    permissions: tuple[str, ...]
+    expected_deleted: list[str]
+    expected_grants: list[str]
+    expected_refusal: str | None = None

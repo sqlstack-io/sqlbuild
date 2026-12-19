@@ -169,6 +169,7 @@ from sqlbuild.adapters.bigquery.constants import (
     OTHER_PRINCIPAL_JOBS_REMEDY,
     REDACTED_JOB_FIELD,
     SELECT_STATEMENT_TYPE,
+    SET_IAM_POLICY_PERMISSION,
     STRING_LITERAL_ESCAPES,
     TABLE_NAME_WILDCARD,
     TIMESTAMP_TYPE_TOKEN,
@@ -2263,6 +2264,22 @@ class BigQueryAdapter(
             return ()
         return bigquery_policy_grants(bindings)
 
+    def _require_kept_grant_rights(
+        self, *, connection: Any, table_id: str, grants: tuple[RelationGrant, ...]
+    ) -> None:
+        """Refuse, before the table is dropped, bindings the build could not give back."""
+
+        if not grants:
+            return
+        refuse_unreplayable_grants(grants)
+        held: Any = connection.client.test_iam_permissions(table_id, [SET_IAM_POLICY_PERMISSION])
+        if SET_IAM_POLICY_PERMISSION not in held.get("permissions", ()):
+            raise AdapterUserError(
+                message=f"changing the layout of {table_id} drops and recreates it, and the "
+                f"build needs {SET_IAM_POLICY_PERMISSION} to give back its IAM bindings; grant "
+                "it to the build's principal, then build again"
+            )
+
     def render_relation_grants(
         self, *, grants: tuple[RelationGrant, ...], destination: str, columns: tuple[str, ...]
     ) -> tuple[str, ...]:
@@ -2416,7 +2433,9 @@ class BigQueryAdapter(
                 connection=connection, origin=origin_table, destination=destination_table
             ):
                 kept = self._kept_table_grants(connection=connection, table_id=destination_table)
-                refuse_unreplayable_grants(kept)
+                self._require_kept_grant_rights(
+                    connection=connection, table_id=destination_table, grants=kept
+                )
                 statement_recorder.record(f"DROP TABLE IF EXISTS {destination}")
                 connection.client.delete_table(destination_table, not_found_ok=True)
             statement_recorder.record(f"COPY WRITE_TRUNCATE {origin} TO {destination}")

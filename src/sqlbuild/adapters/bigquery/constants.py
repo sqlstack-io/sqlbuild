@@ -94,3 +94,4 @@ SPECIAL_GROUP_MEMBERS: dict[str, str] = {
 DELETED_MEMBER_PREFIX: str = "deleted:"
 CONDITIONAL_ROLE_MARKER: str = "_withcond_"
 CONDITIONAL_GRANTEE_KIND: str = "conditional"
+SET_IAM_POLICY_PERMISSION: str = "bigquery.tables.setIamPolicy"
