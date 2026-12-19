@@ -2,12 +2,12 @@
 
 use std::collections::HashMap;
 
-use serde::{Deserialize, Serialize};
 use dagnet_engine::execution_graph::main::because_of::because_of;
 use dagnet_engine::execution_graph::main::verdict::verdict;
 use dagnet_engine::execution_graph::models::{
     ExecutionGraph, Outcome, Outcomes, SkipCause, Verdict,
 };
+use serde::{Deserialize, Serialize};
 
 use uuid::Uuid;
 

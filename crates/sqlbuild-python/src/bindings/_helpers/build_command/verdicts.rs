@@ -3,10 +3,6 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Mutex;
 
-use pyo3::exceptions::PyRuntimeError;
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
-use pyo3::types::{PyDict, PyDictMethods};
-use pyo3::{pyclass, pymethods};
 use dagnet_engine::execution_graph::main::execution_graph::execution_graph;
 use dagnet_engine::execution_graph::main::record_outcome::record_outcome;
 use dagnet_engine::execution_graph::main::skip_reason::skip_reason;
@@ -15,6 +11,10 @@ use dagnet_engine::execution_graph::main::verdict::verdict;
 use dagnet_engine::execution_graph::models::{
     ExecutionGraph, Outcome, Outcomes, SkipCause, Verdict,
 };
+use pyo3::exceptions::PyRuntimeError;
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::types::{PyDict, PyDictMethods};
+use pyo3::{pyclass, pymethods};
 use sqlbuild_orchestration::group_outcomes::main::held_back::held_back;
 use sqlbuild_orchestration::group_outcomes::models::{HeldBackNode, UpstreamOutcome};
 use sqlbuild_python_base::build_command::main::frozenset::frozenset;
