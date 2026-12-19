@@ -15,7 +15,7 @@
 	import { countsText, type TreeRow } from './utils/run-tree';
 	import { heldBy, rootFailed } from './utils/job-outcomes';
 	import { attemptFailure, failureLine, failureMessage, sentence, unrunFact } from '$lib/run/failure';
-	import Modal from '$lib/components/platform/modal.svelte';
+	import Modal from '@sqlstack/ui-kit/modal.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';

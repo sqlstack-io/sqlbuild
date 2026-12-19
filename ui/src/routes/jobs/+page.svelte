@@ -82,9 +82,10 @@
 
 {#if changes.choosing}
 	<!-- Loaded when a sensor asks, so the page doesn't carry the dialog's code. -->
-	{#await import('$lib/components/operate/resume-dialog.svelte') then { default: ResumeDialog }}
+	{#await import('@sqlstack/dagnet-ui/resume-dialog.svelte') then { default: ResumeDialog }}
 	<ResumeDialog
 		open
+		now={app.now}
 		sensors={changes.choosing.sensors}
 		canSkip={app.can('sensor.reset_cursor')}
 		action={changes.choosing.action}

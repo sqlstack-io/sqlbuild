@@ -1,19 +1,18 @@
 <script lang="ts">
-	import type { Iso, SensorResume } from '$lib/api';
-	import Modal from '$lib/components/platform/modal.svelte';
+	import { backlogText, type SensorResume } from './triggers';
+	import Modal from '@sqlstack/ui-kit/modal.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { formatAgo } from '@sqlstack/ui-kit/time';
-	import { app } from '$lib/state/app.svelte';
-	import { backlogText } from '$lib/operate/trigger-changes.svelte';
 
 	// Turning paused sensors back on while events wait: catch up on them in order, or skip them and start from now.
 	// One sensor's own on_resume comes picked; skip shows only to someone allowed to move sensors' cursors.
 	type Props = {
 		open: boolean;
+		now: number;
 		/** The sensors that missed events, each with its count. */
 		sensors: { name: string; backlog: { events: number; more: boolean } }[];
 		/** When one sensor was paused; null when its code has it paused, undefined for several. */
-		pausedAt?: Iso | null;
+		pausedAt?: string | null;
 		onResume?: SensorResume | null;
 		canSkip: boolean;
 		/** The button's word: "Turn on", or "Reset to code" when the code turns it on. */
@@ -23,7 +22,7 @@
 		onconfirm: (resume: SensorResume) => void;
 		onclose: () => void;
 	};
-	let { open, sensors, pausedAt, onResume = null, canSkip, action, busy, error, onconfirm, onclose }: Props = $props();
+	let { open, now, sensors, pausedAt, onResume = null, canSkip, action, busy, error, onconfirm, onclose }: Props = $props();
 
 	const options = $derived(
 		[
@@ -34,7 +33,7 @@
 	let picked = $state<SensorResume | null>(null);
 	const choice = $derived(picked ?? (onResume === 'skip' && !canSkip ? null : onResume));
 	const one = $derived(sensors.length === 1 ? sensors[0] : null);
-	const when = $derived(pausedAt ? `paused ${formatAgo(pausedAt, app.now)}` : 'paused in its code');
+	const when = $derived(pausedAt ? `paused ${formatAgo(pausedAt, now)}` : 'paused in its code');
 	const title = $derived(one ? `${action} ${one.name}` : `${action} ${sensors.length} sensors`);
 	const description = $derived(one ? `${backlogText(one.backlog)} arrived while it was ${when}.` : 'Events arrived while these were paused.');
 

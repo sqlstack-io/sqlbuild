@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { setInUiExplanation } from '../utils';
-	import ResumeDialog from '$lib/components/operate/resume-dialog.svelte';
+	import ResumeDialog from '@sqlstack/dagnet-ui/resume-dialog.svelte';
 	import { TriggerChanges, changePending, needsResumeChoice, readsReplaceChoices, shownState, type ChangeSender } from '$lib/operate/trigger-changes.svelte';
 	import Toast from '$lib/components/toast.svelte';
 	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
@@ -103,6 +103,7 @@
 	{#if changes.choosing}
 		<ResumeDialog
 			open
+			now={app.now}
 			sensors={changes.choosing.sensors}
 			pausedAt={paused?.pausedAt}
 			onResume={paused?.onResume}

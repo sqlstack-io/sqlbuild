@@ -139,3 +139,10 @@ export const stateEventLabel: Record<TriggerStateEventKind, string> = {
 	cursor_reset: 'Started over',
 	event_skipped: 'Event skipped'
 };
+
+/** A paused sensor's waiting events: exact, at least the counted number, or uncounted when the scan stopped before any. */
+export function backlogText({ events, more }: { events: number; more: boolean }): string {
+	const noun = events === 1 ? 'event' : 'events';
+	if (!more) return `${events.toLocaleString('en-US')} ${noun}`;
+	return events > 0 ? `At least ${events.toLocaleString('en-US')} ${noun}` : 'An uncounted number of events';
+}

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { BuiltInRole } from '$lib/api';
 	import MenuSelect from '$lib/components/platform/menu-select.svelte';
-	import Modal from '$lib/components/platform/modal.svelte';
+	import Modal from '@sqlstack/ui-kit/modal.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { errorMessage } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';

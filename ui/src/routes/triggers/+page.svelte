@@ -23,7 +23,7 @@
 	import { createResource } from '$lib/state/resource.svelte';
 	import { formatAgo, formatIn, formatStamp } from '@sqlstack/ui-kit/time';
 	import { runStatusLabel, runStatusTone } from '$lib/status';
-	import ResumeDialog from '$lib/components/operate/resume-dialog.svelte';
+	import ResumeDialog from '@sqlstack/dagnet-ui/resume-dialog.svelte';
 	import { TriggerChanges, changePending, readsReplaceChoices, shownState } from '$lib/operate/trigger-changes.svelte';
 	import Toast from '$lib/components/toast.svelte';
 	import SetInUiPin from './set-in-ui-pin.svelte';
@@ -122,6 +122,7 @@
 {#if changes.choosing}
 	<ResumeDialog
 		open
+		now={app.now}
 		sensors={changes.choosing.sensors}
 		canSkip={app.can('sensor.reset_cursor')}
 		action={changes.choosing.action}

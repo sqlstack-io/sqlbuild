@@ -2,7 +2,7 @@
 	import type { Component } from 'svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { errorMessage } from '$lib/platform/labels';
-	import Modal from './modal.svelte';
+	import Modal from '@sqlstack/ui-kit/modal.svelte';
 
 	// Asks before an action; a destructive one has the only red button, here. Errors stay in the dialog.
 	type Props = {
