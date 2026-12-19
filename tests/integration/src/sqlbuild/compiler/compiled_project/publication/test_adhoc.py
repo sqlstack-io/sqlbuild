@@ -6,7 +6,6 @@ from typing import Any
 from urllib.error import HTTPError
 from uuid import uuid4
 
-import duckdb
 import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
@@ -410,8 +409,10 @@ def test_given_an_ad_hoc_verb_when_the_checkout_changes_after_verification_then_
         )
         session: tuple[str, str] = person_login(worker.api, admin["name"])
         scope: dict[str, Any] = {"location_id": worker.api.location_id, "target": "development"}
-        with duckdb.connect(str(worker.project / "warehouse.duckdb")) as warehouse:
-            _ = warehouse.execute("CREATE TABLE raw_orders AS SELECT now() AS loaded_at")
+        _ = duckdb_rows(
+            worker.project / "warehouse.duckdb",
+            "CREATE TABLE raw_orders AS SELECT now() AS loaded_at",
+        )
 
         def launch(command: list[str]) -> tuple[dict[str, Any], str, dict[str, Any]]:
             check: dict[str, Any] = person_request(
@@ -757,8 +758,10 @@ def test_given_a_windowed_build_whose_model_without_cursor_failed_when_rebuildin
             return run_id, wait_for_run(worker.api, worker.process, worker.log, run_id=run_id)
 
         backfill_id, backfill = launched(["build", *test_case.window])
-        with duckdb.connect(str(worker.project / "warehouse.duckdb")) as warehouse:
-            _ = warehouse.execute(f"UPDATE order_flags SET flag = '{test_case.expected_flag}'")
+        _ = duckdb_rows(
+            worker.project / "warehouse.duckdb",
+            f"UPDATE order_flags SET flag = '{test_case.expected_flag}'",
+        )
         rebuild_id, rebuild = launched(
             ["build", "--select", f"failed:{backfill_id}", *test_case.rebuild_options]
         )
