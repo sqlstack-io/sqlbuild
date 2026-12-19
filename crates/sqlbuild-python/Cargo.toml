@@ -16,6 +16,7 @@ default = []
 extension-module = ["pyo3/extension-module"]
 
 [dependencies]
+dagnet-engine.workspace = true
 dagnet-discovery.workspace = true
 dagnet-history.workspace = true
 dagnet-core.workspace = true

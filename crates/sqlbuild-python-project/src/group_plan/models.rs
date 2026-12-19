@@ -18,6 +18,6 @@ pub(crate) struct JobGroupShared {
     pub(crate) job_resolutions: Vec<(Uuid, PythonSelectionGraph, Rc<RefCell<JobResolutions>>)>,
     /// Each project's attached-audit gate and hook-read edges, by its lineage graph.
     pub(crate) gate_edges: Vec<(Uuid, Rc<ExecutionGates>)>,
-    /// Other shared work, each a Rust value holding what identifies it, never a Python object.
+    /// Other shared work, each a Rust value holding what identifies it; the only Python objects it holds are plan keys, immutable values that run no Python code when released.
     pub(crate) held: Vec<Rc<dyn Any>>,
 }
