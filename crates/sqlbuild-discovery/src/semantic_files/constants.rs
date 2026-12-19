@@ -6,8 +6,10 @@ pub const SEMANTIC_DIRECTORY: &str = "semantic";
 pub const SEMANTIC_FILE_SUFFIX: &str = ".toml";
 /// The table of metrics across models.
 pub const METRIC_TABLE: &str = "metric";
+/// The table of curated semantic views.
+pub const VIEW_TABLE: &str = "semantic_view";
 /// The tables a semantic file may hold.
-pub const SEMANTIC_FILE_TABLES: [&str; 2] = [METRIC_TABLE, "semantic_view"];
+pub const SEMANTIC_FILE_TABLES: [&str; 2] = [METRIC_TABLE, VIEW_TABLE];
 /// The table whose definitions belong in a MODEL header instead.
 pub const MODEL_TABLE: &str = "semantic_model";
 /// Help for a file below `semantic/` that is not TOML.

@@ -1,0 +1,24 @@
+//! Names and help the semantic layer's checks use.
+
+/// The time dimension every metric is read along.
+pub const METRIC_TIME: &str = "metric_time";
+/// What separates an entity from the dimension or entity after it.
+pub const PATH_SEPARATOR: &str = "__";
+/// The grains a time dimension may be read at.
+pub const GRAINS: [&str; 7] = [
+    "second", "minute", "hour", "day", "week", "month", "quarter",
+];
+/// The coarsest grain, kept apart so `GRAINS` reads finest first.
+pub const YEAR_GRAIN: &str = "year";
+/// Words an expression may use that name no metric.
+pub const SQL_WORDS: [&str; 18] = [
+    "and", "or", "not", "null", "is", "in", "case", "when", "then", "else", "end", "true", "false",
+    "as", "between", "like", "distinct", "interval",
+];
+/// The header key errors in a model's semantics are found after.
+pub const SEMANTIC_KEY: &str = "semantic";
+/// Help for a metric name two models declare.
+pub const QUALIFY_HELP: &str = "write it as <model>.<metric>";
+/// Help for an unknown dimension reference.
+pub const DIMENSION_HELP: &str = "name a dimension as <entity>__<dimension>, through entities \
+     joined in order, or as metric_time or metric_time__<grain>";
