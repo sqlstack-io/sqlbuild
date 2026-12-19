@@ -417,6 +417,46 @@ test('a writer held beyond the scheduler lease does not lose the retry or its wo
 	}
 });
 
+test('a partition during lease renewal fences the expired scheduler and resumes the running retry once', async () => {
+	test.setTimeout(300_000);
+	const server = new RealServer({ env: { SQLBUILD_WRITER_CUTOFF: '1' } });
+	try {
+		stageExistingRows(server);
+		const group = await failedLoad(server);
+		const retry = randomUUID();
+		expect(await retryLoad(server, group, retry)).toMatchObject({ status: 200, body: { applied: true } });
+		server.release();
+		await server.until('the retry to enter Python', async () => existsSync(`${server.gate}.entered`));
+		const before = server.lease();
+		expect(before).not.toBeNull();
+		interrupt(server, `UPDATE OF expires_at ON sqb_scheduler_lease FOR EACH ROW WHEN (NEW.epoch = OLD.epoch)`);
+		const pid = await paused(server);
+		await server.breakControlDatabase('network');
+		try {
+			expect(server.directQuery(`SELECT wait_event FROM pg_stat_activity WHERE pid = ${pid}`)).toBe('PgSleep');
+			await server.until('PostgreSQL to report the original lease expired', async () =>
+				server.directQuery(`SELECT expires_at <= now() FROM sqb_scheduler_lease WHERE epoch = ${before!.epoch}`) === 't', 60_000);
+		} finally {
+			await server.mendControlDatabase('network');
+		}
+		await server.until('a new scheduler epoch', async () => (server.lease()?.epoch ?? 0) > before!.epoch);
+		const recovered = server.lease();
+		const expiry = server.query('SELECT expires_at FROM sqb_scheduler_lease').trim();
+		writeFileSync(`${server.gate}.payments`, 'released');
+		await finished(server, group, 'success');
+		await server.until('the new lease to renew', async () => server.query(`SELECT expires_at > '${expiry}' FROM sqb_scheduler_lease`).trim() === 't');
+		expect(server.lease()).toEqual(recovered);
+		expect(await server.status(retry)).toBe('success');
+		expect(readFileSync(`${server.gate}.entered`, 'utf8')).toBe('retry\n');
+		expect(server.query(`SELECT count(*) FROM recall_events WHERE invocation_id = 'scheduler/${group}' AND event_type = 'run_terminated'`).trim()).toBe('1');
+		checkOrders(server);
+		checkPayments(server);
+		checkJoinedPayments(server);
+	} finally {
+		await server.down();
+	}
+});
+
 async function finishAfterFault(finish: (server: RealServer, group: string) => Promise<void>) {
 	test.setTimeout(300_000);
 	const server = new RealServer({ env: { SQLBUILD_WRITER_CUTOFF: '1' } });

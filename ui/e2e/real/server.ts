@@ -306,23 +306,27 @@ export class RealServer {
 		return this.psql(sql, this.control);
 	}
 
-	/** Stop forwarding while COMMIT is inside its deferred trigger. Observe the durable result
-	 * on a separate connection, then discard the undelivered replies with the old sockets. */
-	async loseCommitReply(group: string): Promise<void> {
+	/** Observe durable state independently of the server's network connection. */
+	directQuery(sql: string): string {
 		const direct = new URL(this.postgres);
 		direct.username = this.role;
 		direct.password = this.password;
 		direct.pathname = `/${this.database}`;
-		const read = (sql: string) => this.psql(sql, direct.toString()).trim();
+		return this.psql(sql, direct.toString()).trim();
+	}
+
+	/** Stop forwarding while COMMIT is inside its deferred trigger. Observe the durable result
+	 * on a separate connection, then discard the undelivered replies with the old sockets. */
+	async loseCommitReply(group: string): Promise<void> {
 		const committing = `SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database()
 			AND wait_event = 'PgSleep' AND query ILIKE 'COMMIT%')`;
-		await this.until('the deferred trigger inside COMMIT', async () => read(committing) === 't', 60_000);
+		await this.until('the deferred trigger inside COMMIT', async () => this.directQuery(committing) === 't', 60_000);
 		try {
 			await this.databaseGate.freeze();
-			expect(read(committing)).toBe('t');
-			expect(read(`SELECT ended_at IS NULL FROM sqb_runs WHERE run_id = '${group}'`)).toBe('t');
+			expect(this.directQuery(committing)).toBe('t');
+			expect(this.directQuery(`SELECT ended_at IS NULL FROM sqb_runs WHERE run_id = '${group}'`)).toBe('t');
 			await this.until('the verdict to commit behind the frozen gate', async () =>
-				read(`SELECT status FROM sqb_runs WHERE run_id = '${group}'`) === 'success', 10_000);
+				this.directQuery(`SELECT status FROM sqb_runs WHERE run_id = '${group}'`) === 'success', 10_000);
 		} finally {
 			await this.databaseGate.shut();
 			await this.databaseGate.open();
