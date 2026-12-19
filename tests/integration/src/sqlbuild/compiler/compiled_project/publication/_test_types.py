@@ -1805,3 +1805,31 @@ class PlanWakeTestCase:
     # The longest any of those plans may take from asking to its result, in seconds: well under the
     # two seconds a plan slot waits between polls.
     expected_max_seconds: float
+
+
+@dataclass(frozen=True)
+class SlowServerStartTestCase:
+    """A server that announces its control API only after `ready_after_seconds`."""
+
+    description: str
+    ready_after_seconds: float
+    address: str
+    expected_api_url: str
+
+
+@dataclass(frozen=True)
+class HeldWarehouseTestCase:
+    """A warehouse file another process holds for `held_seconds` after it is written."""
+
+    description: str
+    held_seconds: float
+    expected_rows: list[tuple[Any, ...]]
+
+
+@dataclass(frozen=True)
+class LatePidTestCase:
+    """A worker that creates its PID file before it writes its PID into it."""
+
+    description: str
+    pid_after_seconds: float
+    expected_reads_worker_pid: bool
