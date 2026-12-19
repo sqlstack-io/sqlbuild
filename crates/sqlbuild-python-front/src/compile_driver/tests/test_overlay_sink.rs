@@ -35,7 +35,16 @@ fn given_a_sink_in_both_files_when_overlaying_then_the_local_file_wins() {
             local: "loader_schema = 'default'\n",
             expected_enabled: true,
             expected_decided: LOCAL_CONFIG_FILENAME,
-            expected_file: LOCAL_CONFIG_FILENAME,
+            expected_file: "sqlbuild_project.toml and sqlbuild_local.toml",
+            expected_connection_file: PROJECT_CONFIG_FILENAME,
+        },
+        OverlaySinkTestCase {
+            description: "enabled true is SQLBuild's and stays out of the SQLLoad keys",
+            project: "enabled = true\nconnection = 'clickhouse_prod'\nloader_schema = 'default'\n",
+            local: "enabled = true\n",
+            expected_enabled: true,
+            expected_decided: LOCAL_CONFIG_FILENAME,
+            expected_file: PROJECT_CONFIG_FILENAME,
             expected_connection_file: PROJECT_CONFIG_FILENAME,
         },
         OverlaySinkTestCase {
@@ -63,8 +72,18 @@ fn given_a_sink_in_both_files_when_overlaying_then_the_local_file_wins() {
 
         let sink: &TargetSink = &sinks["serving"];
 
+        assert!(
+            !sink.settings.contains_key("enabled"),
+            "{}: enabled reached SQLLoad's keys",
+            test_case.description
+        );
         assert_eq!(
-            (sink.enabled, sink.decided, sink.file, sink.connection_file),
+            (
+                sink.enabled,
+                sink.decided,
+                sink.file.as_str(),
+                sink.connection_file
+            ),
             (
                 test_case.expected_enabled,
                 test_case.expected_decided,

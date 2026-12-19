@@ -2,7 +2,8 @@
 
 use crate::errors::ConfigError;
 use crate::model_sinks::constants::{
-    MODEL_SINKS_KEY, SINK_FULL_REFRESH_KEY, SINK_TARGETS_KEY, SINK_TO_KEY,
+    MODEL_SINKS_KEY, SINK_FULL_REFRESH_KEY, SINK_RESERVED_KEYS, SINK_TABLE_KEY, SINK_TARGETS_KEY,
+    SINK_TO_KEY,
 };
 use crate::model_sinks::models::ModelSinkEntry;
 use crate::types::{AuthoredNode, NodeKind};
@@ -26,6 +27,8 @@ pub(crate) fn sink_entry<N: AuthoredNode>(
     let mut sink: Option<String> = None;
     let mut listed: Option<N> = None;
     let mut full_refresh: Option<N> = None;
+    let mut table_is_text: bool = true;
+    let mut reserved: Option<&str> = None;
     for (key, value) in entry.entries() {
         if key.is_text(SINK_TO_KEY) {
             sink = value.text().filter(|name| !name.trim().is_empty());
@@ -33,6 +36,10 @@ pub(crate) fn sink_entry<N: AuthoredNode>(
             listed = Some(value);
         } else if key.is_text(SINK_FULL_REFRESH_KEY) {
             full_refresh = Some(value);
+        } else if key.is_text(SINK_TABLE_KEY) {
+            table_is_text = value.text().is_some();
+        } else if let Some(found) = SINK_RESERVED_KEYS.iter().find(|name| key.is_text(name)) {
+            reserved = reserved.or(Some(found));
         }
     }
     let Some(sink) = sink else {
@@ -40,6 +47,17 @@ pub(crate) fn sink_entry<N: AuthoredNode>(
             "model '{model}': each {MODEL_SINKS_KEY} entry names its sink with `{SINK_TO_KEY} <sink>`"
         )));
     };
+    if let Some(key) = reserved {
+        return Err(ConfigError::compile(format!(
+            "model '{model}': sink '{sink}': a {MODEL_SINKS_KEY} entry can't set {key}; a sink \
+             delivers the model's rows, so name the table it writes with `{SINK_TABLE_KEY} <table>`"
+        )));
+    }
+    if !table_is_text {
+        return Err(ConfigError::compile(format!(
+            "model '{model}': sink '{sink}': {SINK_TABLE_KEY} must be a table name"
+        )));
+    }
     let full_refresh: bool = match full_refresh.map(|value| value.kind()) {
         None => true,
         Some(NodeKind::Bool(flag)) => flag,

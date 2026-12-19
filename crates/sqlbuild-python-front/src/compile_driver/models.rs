@@ -44,8 +44,8 @@ pub struct TargetSink {
     pub enabled: bool,
     /// The file that last set `enabled` or, without it, SQLLoad keys; else the first to set the sink.
     pub decided: &'static str,
-    /// The last file to set one of its SQLLoad keys.
-    pub file: &'static str,
+    /// The files that set its SQLLoad keys, both joined by "and" when each sets some.
+    pub file: String,
     /// The last file to set `connection`, else the first to set the sink.
     pub connection_file: &'static str,
 }

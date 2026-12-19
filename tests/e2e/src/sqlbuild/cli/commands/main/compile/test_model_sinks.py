@@ -7,8 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import ModelSinkCompileTestCase
+from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
+    ModelSinkCompileTestCase,
+    ModelSinkSinceTestCase,
+)
 from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import model_sink_files
+from tests.e2e.src.sqlbuild.cli.commands.main.test.helpers import commit_project_on_main
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
 
 _PROJECT: str = (
@@ -27,6 +31,30 @@ _SUMMARY: str = (
     "SELECT 1 AS customer_id, 2 AS orders\n"
 )
 _SUMMARY_FILE: str = "sql/models/orders_summary.sql"
+_UNSUNK_SUMMARY: str = (
+    'MODEL (\n  description "One row per customer",\n  materialized table,\n);\n\n'
+    'SELECT customer_id, 2 AS orders FROM __ref("customers")\n'
+)
+_SINCE_FILES: dict[str, str] = model_sink_files(
+    _PROJECT.replace(
+        "[targets.prod]\n",
+        '[connections.local]\nkind = "duckdb"\ndatabase = "shop.duckdb"\n\n'
+        '[targets.prod]\nconnection = "local"\n',
+    ).replace("[targets.ci]\n", '[targets.ci]\nconnection = "local"\n')
+    + _SERVING_PROD
+    + _SERVING_OFF_ON_CI,
+    {
+        _SUMMARY_FILE: _UNSUNK_SUMMARY,
+        "sql/models/customers.sql": (
+            'MODEL (description "One row per customer");\n\nSELECT 1 AS customer_id\n'
+        ),
+        "tests/unit/test_orders_summary.sql": (
+            "TEST ();\n\nWITH\n__ref__customers AS (SELECT 1 AS customer_id),\n"
+            "__expected__orders_summary AS (SELECT 1 AS customer_id, 2 AS orders)\nSELECT 1\n"
+        ),
+        ".gitignore": "target/\n*.duckdb\n*.duckdb.wal\nlogs/\n",
+    },
+)
 
 
 @pytest.mark.parametrize(
@@ -177,6 +205,53 @@ _SUMMARY_FILE: str = "sql/models/orders_summary.sql"
             ),
         ),
         ModelSinkCompileTestCase(
+            description="a SQLLoad problem names both files when each sets the sink's SQLLoad keys",
+            repo_files=model_sink_files(
+                _PROJECT + _SERVING_PROD + 'database = "serving"\n' + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY},
+                local='[targets.prod.sinks.serving]\nloader_schema = "default"\n',
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "model orders_summary sink 'serving' on target prod (sqlbuild_project.toml and "
+                "sqlbuild_local.toml): [targets.prod.sinks.serving] loads into ClickHouse"
+            ),
+        ),
+        ModelSinkCompileTestCase(
+            description="enabled true is SQLBuild's and SQLLoad never sees it",
+            repo_files=model_sink_files(
+                _PROJECT
+                + _SERVING_PROD.replace("]\n", "]\nenabled = true\n", 1)
+                + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY},
+            ),
+            expected_exit_code=0,
+            expected_stderr_fragment="",
+        ),
+        ModelSinkCompileTestCase(
+            description="a table that is not text fails",
+            repo_files=model_sink_files(
+                _PROJECT + _SERVING_PROD + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY.replace("table orders_summary", "table 2024")},
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "model 'orders_summary': sink 'serving': table must be a table name"
+            ),
+        ),
+        ModelSinkCompileTestCase(
+            description="an entry setting name fails before SQLLoad overwrites it, pointing to table",
+            repo_files=model_sink_files(
+                _PROJECT + _SERVING_PROD + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY.replace("table orders_summary", "name orders_summary")},
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "model 'orders_summary': sink 'serving': a sinks entry can't set name; a sink "
+                "delivers the model's rows, so name the table it writes with `table <table>`"
+            ),
+        ),
+        ModelSinkCompileTestCase(
             description="a sink through a target's own connection fails",
             repo_files=model_sink_files(
                 _PROJECT.replace(
@@ -264,3 +339,41 @@ def test_given_model_sinks_when_compiling_then_every_delivering_target_is_checke
 
     assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
     assert test_case.expected_stderr_fragment in result.stderr, result.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        ModelSinkSinceTestCase(
+            description="adding a sink leaves the model unchanged",
+            edited_model=_UNSUNK_SUMMARY.replace(
+                "materialized table,\n",
+                "materialized table,\n  sinks ((to serving, table orders_summary)),\n",
+            ),
+            expected_change_line="Changed since main: no definition changes",
+        ),
+        ModelSinkSinceTestCase(
+            description="a materialization change still changes the model",
+            edited_model=_UNSUNK_SUMMARY.replace("materialized table", "materialized view"),
+            expected_change_line="Changed since main: 1 model changed",
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_a_committed_model_when_adding_a_sink_then_its_tests_see_no_change(
+    test_case: ModelSinkSinceTestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path, project_name="model_sinks", repo_files=_SINCE_FILES
+    )
+    commit_project_on_main(repository=project_dir)
+    (project_dir / _SUMMARY_FILE).write_text(test_case.edited_model, encoding="utf-8")
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "test", "--run-on", "warehouse", "--since", "main", "--explain"),
+        project_dir=project_dir,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert test_case.expected_change_line in result.stdout + result.stderr, result.stdout

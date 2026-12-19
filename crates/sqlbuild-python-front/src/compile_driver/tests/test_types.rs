@@ -7,7 +7,7 @@ pub(super) struct OverlaySinkTestCase {
     pub(super) expected_enabled: bool,
     /// The file deciding whether the sink is on.
     pub(super) expected_decided: &'static str,
-    /// The last file to set a SQLLoad key.
+    /// The files that set SQLLoad keys, both when each sets some.
     pub(super) expected_file: &'static str,
     /// The file `connection` comes from.
     pub(super) expected_connection_file: &'static str,
