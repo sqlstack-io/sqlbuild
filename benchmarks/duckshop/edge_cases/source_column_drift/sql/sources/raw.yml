@@ -18,3 +18,7 @@ sources:
         type: BIGINT
       - name: note
         type: VARCHAR
+  - name: edge_order_events
+    description: Order events whose columns are not declared.
+    schema: raw
+    table: edge_order_events

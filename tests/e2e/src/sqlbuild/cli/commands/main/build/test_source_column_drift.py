@@ -22,6 +22,9 @@ _FIXTURE_FILES: tuple[str, ...] = (
     "sql/sources/raw.yml",
     "sql/models/order_labels.sql",
     "sql/models/order_notes.sql",
+    "sql/models/order_events.sql",
+    "sql/models/order_rows.sql",
+    "sql/models/order_row_labels.sql",
 )
 _DATABASE: str = "warehouse.duckdb"
 _RAW_TABLES: str = (
@@ -29,7 +32,9 @@ _RAW_TABLES: str = (
     "CREATE TABLE raw.edge_orders (order_id BIGINT, label VARCHAR); "
     "INSERT INTO raw.edge_orders VALUES (1, 'gift'); "
     "CREATE TABLE raw.edge_order_notes (order_id BIGINT, note VARCHAR); "
-    "INSERT INTO raw.edge_order_notes VALUES (1, 'leave at door')"
+    "INSERT INTO raw.edge_order_notes VALUES (1, 'leave at door'); "
+    "CREATE TABLE raw.edge_order_events (order_id BIGINT, channel VARCHAR); "
+    "INSERT INTO raw.edge_order_events VALUES (1, 'web')"
 )
 _HELP: str = "= help: restore the columns in the warehouse, or remove them from the source's declared columns"
 
@@ -56,6 +61,21 @@ _HELP: str = "= help: restore the columns in the warehouse, or remove them from 
             expected_fragments=(
                 "error[S401]: source raw.edge_order_notes declares columns not found in "
                 "warehouse: note",
+                _HELP,
+            ),
+        ),
+        SourceColumnDriftE2ETestCase(
+            description="a binding error in a model that does not read the drifted source still shows",
+            alter_sql=(
+                "ALTER TABLE raw.edge_orders DROP COLUMN label; "
+                "ALTER TABLE raw.edge_order_events DROP COLUMN channel"
+            ),
+            expected_exit_code=1,
+            expected_error_count=2,
+            expected_fragments=(
+                "error[S401]: source raw.edge_orders declares columns not found in "
+                "warehouse: label",
+                "error[B002]: Unknown column 'channel'",
                 _HELP,
             ),
         ),
@@ -99,7 +119,6 @@ def test_given_built_source_when_warehouse_columns_change_then_next_build_report
 
     output: str = " ".join((result.stdout + result.stderr).split())
     assert result.returncode == test_case.expected_exit_code, output
-    assert "B002" not in output
     assert output.count("error[") == test_case.expected_error_count, output
     for fragment in test_case.expected_fragments:
         assert fragment in output, output
