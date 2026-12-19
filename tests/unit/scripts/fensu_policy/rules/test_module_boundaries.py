@@ -9,6 +9,7 @@ from scripts.fensu_policy.rules.module_boundaries import (
     client_entry_filename,
     client_module_content,
     client_public_class_count,
+    dagnet_independence,
     dev_tooling_location,
     main_support_placement,
     provider_public_surface,
@@ -394,6 +395,65 @@ def test_given_main_module_when_checking_support_placement_then_matches_contract
 ) -> None:
     result: RuleResult = evaluate_rule(
         rule=main_support_placement,
+        test_case=RuleCase(
+            description=test_case.description,
+            source=test_case.source,
+            expected_fault_count=test_case.expected_fault_count,
+            path=test_case.path,
+            scope=test_case.scope,
+            scope_root=test_case.scope_root,
+            files=test_case.files,
+        ),
+    )
+
+    assert result.fault_count == test_case.expected_fault_count
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CustomRuleTestCase(
+            description="a from import of sqlbuild faults",
+            path="src/dagnet/engine/loop.py",
+            source="from sqlbuild.executor.build.models import BuildRuntimeParams\n",
+            expected_fault_count=1,
+            scope_root="src/dagnet",
+        ),
+        CustomRuleTestCase(
+            description="a plain import of a sqlbuild module faults",
+            path="src/dagnet/engine/loop.py",
+            source="import sqlbuild.executor\n",
+            expected_fault_count=1,
+            scope_root="src/dagnet",
+        ),
+        CustomRuleTestCase(
+            description="imports within dagnet pass",
+            path="src/dagnet/engine/loop.py",
+            source="import queue\n\nfrom dagnet.engine import models\n",
+            expected_fault_count=0,
+            scope_root="src/dagnet",
+        ),
+        CustomRuleTestCase(
+            description="the shared extension loader passes",
+            path="src/dagnet/_native.py",
+            source="from sqlbuild._native import termination_requested as termination_requested\n",
+            expected_fault_count=0,
+            scope_root="src/dagnet",
+        ),
+        CustomRuleTestCase(
+            description="sqlbuild importing itself and dagnet passes",
+            path="src/sqlbuild/executor/run.py",
+            source="import sqlbuild\n\nfrom dagnet.engine import models\n",
+            expected_fault_count=0,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_import_when_checking_dagnet_independence_then_matches_contract(
+    test_case: CustomRuleTestCase,
+) -> None:
+    result: RuleResult = evaluate_rule(
+        rule=dagnet_independence,
         test_case=RuleCase(
             description=test_case.description,
             source=test_case.source,

@@ -77,6 +77,14 @@ class SourceConnectionErrorTestCase:
 
 
 @dataclass(frozen=True)
+class TemplatedSourceConnectionTestCase:
+    description: str
+    settings: str
+    environment: dict[str, str]
+    expected_error_fragment: str
+
+
+@dataclass(frozen=True)
 class ConnectionRolesTestCase:
     description: str
     repo_files: dict[str, str]

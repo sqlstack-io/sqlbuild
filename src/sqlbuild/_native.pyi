@@ -14,6 +14,26 @@ from pathlib import Path, PurePath
 from types import TracebackType
 from typing import Any, ClassVar, Literal, Protocol, Self, TextIO, TypedDict, overload
 
+from dagnet.diagnostics.models import ProcessResourceUsage
+from dagnet.runtime.compute_logs.models import (
+    CaptureByteCounts,
+    CaptureInventory,
+    CaptureMetadata,
+    ComputeLogReadChunk,
+    FinalCaptureMetadata,
+    PruneResult,
+)
+from dagnet.runtime.compute_logs.types import ComputeLogStream
+from dagnet.runtime.observability.classes.event_dispatcher import EventDispatcher
+from dagnet.runtime.observability.models import DiagnosticLog, LifecycleEvent
+from dagnet.runtime.observability.types import JSONValue
+from dagnet.runtime.output_capture.models import (
+    BoundCommandOutputSink,
+    CommandOutputCaptureSummary,
+    CommandOutputRecord,
+    OutputCaptureContext,
+)
+from dagnet.runtime.output_capture.types import CommandOutputStream
 from sqlbuild.adapter.contract.classes.base_adapter import (
     BaseAdapter,
 )
@@ -70,7 +90,6 @@ from sqlbuild.compiler.references.models import (
 from sqlbuild.cost.models import CostResourceContext, RunCostSummary, StatementExecutionTelemetry
 from sqlbuild.cost.types import CostStatus
 from sqlbuild.cursor_algebra.types import Bound, BoundSentinel, CursorScalar
-from sqlbuild.diagnostics.models import ProcessResourceUsage
 from sqlbuild.executor.auditing.models import (
     AuditExecutionResult,
 )
@@ -123,15 +142,6 @@ from sqlbuild.python_nodes.models import (
 )
 from sqlbuild.python_nodes.types import PythonCheckSeverity
 from sqlbuild.rule_engine.types import RuleCheck, RuleOptionValue
-from sqlbuild.runtime.compute_logs.models import (
-    CaptureByteCounts,
-    CaptureInventory,
-    CaptureMetadata,
-    ComputeLogReadChunk,
-    FinalCaptureMetadata,
-    PruneResult,
-)
-from sqlbuild.runtime.compute_logs.types import ComputeLogStream
 from sqlbuild.runtime.contracts.models import ConnectionHooks
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind
 from sqlbuild.runtime.execution_history.models import (
@@ -147,16 +157,6 @@ from sqlbuild.runtime.execution_history.types import (
     LifecycleEventLogStorage,
     RunStorage,
 )
-from sqlbuild.runtime.observability.classes.event_dispatcher import EventDispatcher
-from sqlbuild.runtime.observability.models import DiagnosticLog, LifecycleEvent
-from sqlbuild.runtime.observability.types import JSONValue
-from sqlbuild.runtime.output_capture.models import (
-    BoundCommandOutputSink,
-    CommandOutputCaptureSummary,
-    CommandOutputRecord,
-    OutputCaptureContext,
-)
-from sqlbuild.runtime.output_capture.types import CommandOutputStream
 
 BUILD_IDENTITY: str
 HOST_ENTRIES: tuple[tuple[str, str, str], ...]
@@ -4308,8 +4308,7 @@ def lifecycle_event_catalogued(*, schema_version: object, event_type: object) ->
 def lifecycle_event_terminal(*, schema_version: int, event_type: str) -> bool: ...
 def validate_lifecycle_schema_version(*, value: object) -> None: ...
 def freeze_lifecycle_json(*, value: object, path: str) -> JSONValue: ...
-def validate_lifecycle_required_text(*, value: object, field_name: str) -> None: ...
-def validate_lifecycle_optional_text(*, value: object, field_name: str) -> None: ...
+def validate_execution_identity(*, identity: object) -> None: ...
 def validate_lifecycle_event(*, event: LifecycleEvent) -> None: ...
 def validate_lifecycle_invocation_sequence(*, value: object) -> None: ...
 def validate_diagnostic_log(*, record: DiagnosticLog) -> None: ...

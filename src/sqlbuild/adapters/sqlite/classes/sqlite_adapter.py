@@ -17,6 +17,7 @@ from types import MappingProxyType
 from typing import Any, ClassVar
 from urllib.parse import quote
 
+from dagnet.diagnostics.main.log_sql import log_sql
 from sqlbuild._native import (
     DELETE_INSERT_RELATION_SUFFIX,
     MICROBATCH_END_SENTINEL,
@@ -166,7 +167,6 @@ from sqlbuild.adapters.sqlite.constants import (
     VIEW_RELATION_TYPE,
 )
 from sqlbuild.compiler.compile.types import FunctionLanguage
-from sqlbuild.diagnostics.main.log_sql import log_sql
 from sqlbuild.spec.contracts.constants import DEFAULT_SEED_CSV_SETTINGS
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.adapter.sqlite")

@@ -51,6 +51,7 @@ pub(crate) async fn writer_fault(store: &ControlStore) -> Connection {
     crate::store::_helpers::writer_hold::postgres_session(pool, TransactionMode::Write)
         .await
         .expect("writer lock")
+        .0
 }
 
 /// Hand a stalled session to the ordinary commit or abandonment path once the injected delay ends.

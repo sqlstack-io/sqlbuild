@@ -8,11 +8,10 @@ use crate::platform::main::health::record_trigger_problem::record_trigger_proble
 use crate::platform::models::PlatformEvent;
 use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::models::SchedulerLease;
-use crate::sensors::_helpers::ticks::attempts::{defer_sensor, read_sensor};
+use crate::sensors::_helpers::ticks::attempts::{defer_sensor, tick_state};
 use crate::sensors::_helpers::ticks::facts::{append_evaluation, definition_fingerprint};
 use crate::sensors::_helpers::ticks::schedule::{previous_tick, tick_event};
 use crate::sensors::_helpers::ticks::work::request_evaluation_work;
-use crate::sensors::main::read_sensor_cursor::read_sensor_cursor;
 use crate::sensors::models::{
     EventScope, PreviousTick, SensorEvaluationOutcome, SensorEvaluationRequest,
 };
@@ -36,8 +35,8 @@ pub async fn begin_sensor_evaluation(
         },
     )
     .await?;
-    let (transaction, sensor) = read_sensor(transaction, trigger_id).await?;
-    let Some(sensor) = sensor else {
+    let (transaction, state) = tick_state(transaction, trigger_id).await?;
+    let Some((sensor, cursor, last)) = state else {
         return Ok(None);
     };
     if sensor.status != TriggerStatus::Running {
@@ -46,9 +45,8 @@ pub async fn begin_sensor_evaluation(
     let interval = TimeDelta::seconds(i64::from(
         sensor.definition_json.minimum_interval_seconds.get(),
     ));
-    let (transaction, cursor) = read_sensor_cursor(transaction, trigger_id).await?;
     let (transaction, previous) =
-        previous_tick(transaction, lease, (&sensor, &cursor), interval).await?;
+        previous_tick(transaction, lease, (&sensor, &cursor), (interval, last)).await?;
     let rechecked: bool = matches!(previous, PreviousTick::Recheck);
     match previous {
         PreviousTick::Resume(request) => {

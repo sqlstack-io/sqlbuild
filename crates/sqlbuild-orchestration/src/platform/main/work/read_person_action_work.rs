@@ -22,7 +22,7 @@ pub async fn read_person_action_work(
         (action, location_id, target),
     )
     .await?;
-    let (transaction, record) =
+    let (transaction, record, _) =
         read_target_work(transaction, (location_id, target, request_id)).await?;
     commit(transaction).await?;
     Ok(

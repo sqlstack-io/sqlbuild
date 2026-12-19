@@ -182,7 +182,7 @@ fn given_each_documented_sign_in_when_both_tools_check_it_then_sqlbuild_accepts_
         );
         let mut connections: toml::Table = toml::Table::new();
         connections.insert("warehouse".to_owned(), toml::Value::Table(settings.clone()));
-        let refusal: Option<String> = source_connections(connections).err();
+        let refusal: Option<String> = source_connections(connections, &[]).err();
         assert_eq!(
             refusal.is_some(),
             test_case.expected_refusal.is_some(),

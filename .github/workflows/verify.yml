@@ -66,14 +66,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # The main this run tests the change on. Every comparison with a base reads it, so nothing
-      # main gained after a pull request last synced is charged to that pull request.
+      # The main this run tests the change on, or for a dispatched branch, where it left main.
+      # Every comparison with a base reads it, so nothing main gained after a branch last synced is
+      # charged to that branch.
       - name: Resolve the comparison base
         id: base
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        if: >-
+          github.event_name == 'pull_request' || github.event_name == 'merge_group'
+          || github.event_name == 'workflow_dispatch'
         env:
           EVENT_NAME: ${{ github.event_name }}
-          SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.base_sha }}
+          SHA: >-
+            ${{ github.event.pull_request.head.sha || github.event.merge_group.base_sha
+            || 'origin/main' }}
         run: |
           sha="$(scripts/comparison_base/comparison_base.sh "${EVENT_NAME}" "${SHA}")"
           echo "sha=${sha}" >> "${GITHUB_OUTPUT}"
@@ -234,6 +239,7 @@ jobs:
             case "${path}" in
               crates/sqlbuild-orchestration/*|crates/dagnet-process/*|crates/sqlbuild-cli/*|Cargo.toml|Cargo.lock|.github/workflows/verify.yml)
                 recovery=true
+                ui_faults=true
                 ;;
             esac
             case "${path}" in
@@ -306,7 +312,7 @@ jobs:
                 broad=true
                 performance=true
                 ;;
-              src/sqlbuild/executor/build/*|src/sqlbuild/executor/run/*|src/sqlbuild/presentation/*)
+              src/sqlbuild/executor/build/*|src/sqlbuild/executor/run/*|src/sqlbuild/presentation/*|src/dagnet/engine/*)
                 # Inspection, plan, and build guards run inside the fresh-process compile jobs.
                 broad=true
                 performance=true
@@ -960,10 +966,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: stable
-      - uses: Swatinem/rust-cache@v2
+      # Rust Build Cache saves this cache for Windows only; macOS builds cold inside the timeout.
+      - if: runner.os == 'Windows'
+        uses: Swatinem/rust-cache@v2
         with:
-          shared-key: verify-recovery-${{ matrix.name }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: verify-recovery-v2-${{ matrix.name }}
+          save-if: false
       - name: Start a native PostgreSQL server
         run: |
           if [[ "${RUNNER_OS}" == "macOS" ]]; then
@@ -980,6 +988,8 @@ jobs:
         run: cargo test --locked -p dagnet-process
       - name: sqlbuild forwarder arguments, exit codes, streams, signals and missing sqb
         run: cargo test --locked -p sqlbuild-cli --test launcher
+      # Selected alone, so the control store tests build with their own dependency features; a
+      # selection with the CLI would turn on the CLI's features for them too.
       - name: Control store, scheduler and recovery contracts on SQLite and PostgreSQL
         env:
           SQLBUILD_TEST_CONTROL_POSTGRES_URL: postgresql://postgres@127.0.0.1:5433/postgres
@@ -1217,6 +1227,8 @@ jobs:
         with:
           ref: ${{ needs.changes.outputs.base_sha || 'main' }}
           path: base
+      # The head's key: the pruned cache holds only packages built from source, which the base
+      # almost always shares, and Rust Build Cache saves no key per base.
       - uses: ./.github/actions/setup-uv
         with:
           version: "0.12.3"
@@ -1224,8 +1236,6 @@ jobs:
           cache-dependency-glob: |
             uv.lock
             Cargo.lock
-            base/uv.lock
-            base/Cargo.lock
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: stable
@@ -1657,11 +1667,15 @@ jobs:
     # this commit: the control database unreachable or refusing the login, a location that stops
     # reporting, the server stopped and started. Minutes of waiting each, so beside ui_real rather
     # than in it, nightly and when the code they cover changes, on the pull request as in the queue.
-    name: UI through real outages
+    name: Real server (${{ matrix.scenario }})
     needs: [changes, lockfile, wheels]
     if: needs.changes.outputs.ui_faults == 'true' && needs.changes.outputs.wheels == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [faults, recovery, memory]
+    timeout-minutes: ${{ matrix.scenario == 'memory' && github.event_name == 'schedule' && 130 || 20 }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-uv
@@ -1695,16 +1709,36 @@ jobs:
           sudo systemctl start postgresql.service
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER USER postgres PASSWORD 'postgres'"
       - name: Control database, location and server outages on a real server
+        if: matrix.scenario == 'faults'
         working-directory: ui
         env:
           SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=faults --reporter=line
+      - name: Interrupt live transactions, workers and retries
+        if: matrix.scenario == 'recovery'
+        working-directory: ui
+        env:
+          SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          REPEATS: ${{ github.event_name == 'schedule' && 3 || 1 }}
+        run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=recovery --repeat-each="$REPEATS" --reporter=line
+      - name: Run two builds on a 10K-model project under 3 GiB without swap
+        if: matrix.scenario == 'memory'
+        working-directory: ui
+        run: |
+          sudo systemd-run --wait --collect --pipe --same-dir \
+            --uid="$(id -u)" --gid="$(id -g)" \
+            --setenv="HOME=${HOME}" --setenv="PATH=${PATH}" \
+            --setenv="SQB=${GITHUB_WORKSPACE}/.venv/bin/sqb" \
+            --setenv="SQB_TEST_CONTROL_POSTGRES_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres" \
+            --setenv="SQLBUILD_MEMORY_SOAK=${{ github.event_name == 'schedule' }}" \
+            --property=MemoryMax=3G --property=MemorySwapMax=0 \
+            npx playwright test --project=memory --reporter=line
       - name: Keep the server logs and failure context of a failed spec
         # A job that runs out of time is cancelled, not failed, and its logs matter most.
         if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
-          name: ui-faults-server-logs-${{ github.run_attempt }}
+          name: ui-${{ matrix.scenario }}-server-logs-${{ github.run_attempt }}
           path: ui/test-results/
           retention-days: 14
   podman:

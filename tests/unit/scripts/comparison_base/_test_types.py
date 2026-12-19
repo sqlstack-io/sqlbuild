@@ -17,3 +17,10 @@ class ComparisonBaseTestCase:
     checkout: str
     expected_status: int
     expected_base: str
+
+
+@dataclass(frozen=True)
+class DupesBaseTestCase:
+    description: str
+    base: str
+    expected_status: int

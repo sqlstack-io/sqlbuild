@@ -9,12 +9,12 @@ from typing import Any
 
 import pytest
 
+from dagnet.runtime.execution_limits import constants
+from dagnet.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
 from sqlbuild.executor.scheduling.classes.recovering_connection_pool import (
     RecoveringConnectionPool,
 )
 from sqlbuild.executor.scheduling.main._run_worker import run_worker_with_completion
-from sqlbuild.runtime.execution_limits import constants
-from sqlbuild.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
 from tests.unit.src.sqlbuild.executor.scheduling.classes._test_types import (
     IdleConnectionTestCase,
     UnreplaceableConnectionTestCase,

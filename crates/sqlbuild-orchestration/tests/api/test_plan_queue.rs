@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
+use crate::api::tests::helpers::turns;
 use crate::api::tests::plans_helpers::{queue_plans, register_instance};
 use crate::api::tests::test_types::{
     HeldPlanTestCase, PlanQueuePositionTestCase, ScopedPollTestCase,
@@ -22,6 +23,7 @@ use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
 use crate::store::main::migrate_store::migrate_store;
+use crate::store::models::TransactionMode;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
@@ -79,7 +81,17 @@ fn given_more_plans_than_a_location_runs_when_each_requester_reads_theirs_then_i
             publish_snapshot(store, &snapshot(location))
                 .await
                 .expect("publish");
-            let poll = register_instance(store, location).await;
+            let (poll, check_in) = turns(register_instance(store, location)).await;
+            let (empty, poll_turns) = turns(claim_location_work(store, location, &poll)).await;
+            assert!(
+                empty.expect("idle poll").is_none()
+                    && poll_turns
+                        .iter()
+                        .all(|(mode, _)| *mode == TransactionMode::Read)
+                    && (matches!(test_case.backend, Backend::Sqlite) || check_in.is_empty()),
+                "{}: idle polls only read and PostgreSQL check-ins never take the writer",
+                test_case.description
+            );
             let queued = queue_plans(store, (&context, admin), location, test_case.queued).await;
             let steps = || async {
                 let mut steps = Vec::new();

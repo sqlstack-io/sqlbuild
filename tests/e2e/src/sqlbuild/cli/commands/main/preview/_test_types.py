@@ -16,6 +16,7 @@ class PreviewTextErrorTestCase:
     description: str
     command: tuple[str, ...]
     expected_stderr_fragments: tuple[str, ...]
+    expected_returncode: int = 1
 
 
 @dataclass(frozen=True)

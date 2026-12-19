@@ -21,6 +21,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.load._test_types import (
     SourceLoaderStrategiesE2ETestCase,
     SourceOnlyComplexIngressE2ETestCase,
     SourceOnlyIngressDependencyE2ETestCase,
+    TemplatedConnectionLoadE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.main.load.helpers import (
     assert_source_only_ingress_dependency_case,
@@ -256,6 +257,75 @@ def test_given_http_loader_when_loading_then_sqlload_runs_its_requests(
         sql="SELECT order_id, amount FROM raw_orders ORDER BY order_id",
     )
     assert tuple(rows) == test_case.expected_rows
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        TemplatedConnectionLoadE2ETestCase(
+            description="a base URL read from a set variable loads",
+            url_variables=("SHOP_URL",),
+            expected_load_code=0,
+            expected_stderr_fragment="",
+            expected_loaded=True,
+        ),
+        TemplatedConnectionLoadE2ETestCase(
+            description="an unset variable compiles and fails the load naming the setting",
+            url_variables=(),
+            expected_load_code=1,
+            expected_stderr_fragment=(
+                "connections.shop.base_url references missing ENV variable 'SHOP_URL'"
+            ),
+            expected_loaded=False,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_env_templated_connection_when_compiling_and_loading_then_the_variable_is_read_at_load(
+    tmp_path: Path,
+    test_case: TemplatedConnectionLoadE2ETestCase,
+) -> None:
+    with serve_orders_api() as base_url:
+        project_dir: Path = prepare_inline_project(
+            tmp_path=tmp_path,
+            project_name="templated_connection",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "templated_connection"\nadapter = "duckdb"\n\n'
+                    '[connection]\ndatabase = "templated_connection.duckdb"\n\n'
+                    '[connections.shop]\nkind = "http"\nbase_url = "${ENV:SHOP_URL}"\n'
+                ),
+                "sql/sources/raw.yml": (
+                    "sources:\n  - name: raw_orders\n    description: Test source raw_orders.\n"
+                    "    managed: true\n"
+                    "    columns:\n"
+                    "      - name: order_id\n        type: BIGINT\n"
+                    "      - name: amount\n        type: BIGINT\n"
+                ),
+                "python/nodes/loaders/raw_orders/loader.py": (
+                    "import sqlload_api as sl\n\nfrom sqlbuild.loaders import loader\n\n\n"
+                    "@loader(connection='shop', write_strategy='replace')\n"
+                    "def raw_orders(ctx):\n"
+                    "    '''Test loader raw_orders.'''\n"
+                    "    return ctx.http().paginate('/orders', paginator=sl.single())\n"
+                ),
+            },
+        )
+        environment: dict[str, str] = {name: base_url for name in test_case.url_variables}
+        compiled: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "compile"), project_dir=project_dir, env=environment
+        )
+        loaded: subprocess.CompletedProcess[str] = run_sqb(
+            command=("--no-color", "load"), project_dir=project_dir, env=environment
+        )
+
+    assert compiled.returncode == 0, compiled.stdout + compiled.stderr
+    assert loaded.returncode == test_case.expected_load_code, loaded.stdout + loaded.stderr
+    assert test_case.expected_stderr_fragment in loaded.stdout + loaded.stderr
+    assert (
+        table_exists(db_path=project_dir / "templated_connection.duckdb", table_name="raw_orders")
+        == test_case.expected_loaded
+    )
 
 
 @pytest.mark.parametrize(
