@@ -152,6 +152,9 @@ const SHAPE_POSTGRES: &str = "SELECT 'column ' || table_name || '.' || column_na
     FROM pg_indexes \
     WHERE schemaname = current_schema() AND tablename <> 'sqb_schema_version' \
     UNION ALL SELECT 'view ' || viewname || ' ' || definition FROM pg_views \
+    WHERE schemaname = current_schema() \
+    UNION ALL SELECT 'rule ' || tablename || '.' || rulename || ' ' \
+    || replace(definition, current_schema() || '.', '') FROM pg_rules \
     WHERE schemaname = current_schema()";
 /// The SQLite facts the migration contracts use.
 pub(crate) const SQLITE_STORE: StoreDialect = StoreDialect {
