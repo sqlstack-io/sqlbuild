@@ -8,7 +8,7 @@
 	import UserIcon from '@lucide/svelte/icons/user';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import NoAccess from '$lib/components/platform/no-access.svelte';
 	import Panel from '$lib/components/platform/panel.svelte';
 	import KeyValues from '$lib/components/platform/key-values.svelte';

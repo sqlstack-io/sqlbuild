@@ -5,6 +5,8 @@
 	"type": "module",
 	"exports": {
 		"./health": "./src/health.ts",
+		"./health.svelte": "./src/health.svelte.ts",
+		"./scheduler": "./src/scheduler.ts",
 		"./*.svelte": "./src/*.svelte"
 	},
 	"dependencies": {

@@ -4,7 +4,7 @@
 	// the left; each cell is a status square with its duration in the tooltip. Sort by the order the group
 	// declares, by failing most, or by the slowest trend (how much longer each run took than the one before).
 	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
-	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
+	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import type { Run, RunNode } from '$lib/api';

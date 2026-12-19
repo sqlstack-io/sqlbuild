@@ -11,7 +11,7 @@
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
-	import PageTabs from '$lib/components/platform/page-tabs.svelte';
+	import PageTabs from '@sqlstack/ui-kit/list/page-tabs.svelte';
 	import GroupGrid from './group-grid.svelte';
 	import { page } from '$app/state';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';

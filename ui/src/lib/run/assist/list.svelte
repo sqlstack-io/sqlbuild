@@ -5,7 +5,7 @@
 	import { groupedCount } from '$lib/format/plural';
 	import { revealRow, withinWindow } from '$lib/browser/menu';
 	import { marked } from '$lib/selection/suggest';
-	import FittingItems from '$lib/components/list/fitting-items.svelte';
+	import FittingItems from '@sqlstack/ui-kit/list/fitting-items.svelte';
 	import SelectorLabel from '$lib/components/selection/selector-label.svelte';
 	import type { Assist, Item } from '../assist';
 	import Chip from './chip.svelte';

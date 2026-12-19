@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
-	import MiddleTruncate from '$lib/components/list/middle-truncate.svelte';
-	import { sameList } from '$lib/components/list/middle-truncate';
+	import MiddleTruncate from '@sqlstack/ui-kit/list/middle-truncate.svelte';
+	import { sameList } from '@sqlstack/ui-kit/list/middle-truncate';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';

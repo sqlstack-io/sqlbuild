@@ -4,9 +4,9 @@
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
-	import RelativeTime from '$lib/components/list/relative-time.svelte';
-	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import RelativeTime from '@sqlstack/ui-kit/list/relative-time.svelte';
+	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import NoAccess from '$lib/components/platform/no-access.svelte';
 	import { page } from '$app/state';
 	import CopyButton from '$lib/components/copy-button.svelte';

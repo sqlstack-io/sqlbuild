@@ -13,13 +13,8 @@ const SRC = new URL('../../', import.meta.url).pathname;
 /** Shared controls that own a raw <button> and its look; pages use these instead. Everything in the UI kit is shared. */
 const SHARED = new Set([
 	'lib/components/copy-button.svelte',
-	'lib/components/list/filter-button.svelte',
-	'lib/components/list/fitting-items.svelte',
-	'lib/components/list/choice-filter.svelte',
 	'lib/components/selection/selection-chip.svelte',
-	'lib/components/shell/scope-switcher.svelte',
-	'lib/components/list/segmented-filter.svelte',
-	'lib/components/platform/page-tabs.svelte'
+	'lib/components/shell/scope-switcher.svelte'
 ]);
 /** Shared classes from layout.css that style a raw <button> as a shared control. */
 const SHARED_CLASSES = ['sb-toggle'];

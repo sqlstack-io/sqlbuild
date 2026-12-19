@@ -10,7 +10,7 @@
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
 	import InspectorHead from '$lib/components/lineage/inspector-head.svelte';
 	import ViewSummaryPanel from '$lib/components/lineage/view-summary.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import BuildSource from '$lib/components/build-area/build-source.svelte';
 	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
 	import StaleBadges from '$lib/components/build-area/stale-badges.svelte';

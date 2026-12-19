@@ -7,13 +7,13 @@
 	import type { JobKind, Trigger } from '$lib/api';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
-	import ChoiceFilter from '$lib/components/list/choice-filter.svelte';
-	import ListToolbar from '$lib/components/list/list-toolbar.svelte';
+	import ChoiceFilter from '@sqlstack/ui-kit/list/choice-filter.svelte';
+	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
-	import RelativeTime from '$lib/components/list/relative-time.svelte';
-	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import RelativeTime from '@sqlstack/ui-kit/list/relative-time.svelte';
+	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { TriggerChanges, changePending, readsReplaceChoices, shownState } from '$lib/operate/trigger-changes.svelte';
@@ -21,7 +21,7 @@
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { isActiveRun, isProblemRun, runStatusLabel, runStatusTone } from '$lib/status';
 	import { jobPolicyText, overlapHelp } from '$lib/operate/labels';
-	import FittingItems from '$lib/components/list/fitting-items.svelte';
+	import FittingItems from '@sqlstack/ui-kit/list/fitting-items.svelte';
 	import { ownerChip, selectionTokens } from './utils';
 
 	const jobs = createResource((client, scope) => client.listJobs(scope), ['jobs', 'runs', 'snapshot']);

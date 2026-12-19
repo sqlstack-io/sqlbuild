@@ -4,9 +4,9 @@
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
-	import ListToolbar from '$lib/components/list/list-toolbar.svelte';
+	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
 	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import ConnectionTest from '$lib/components/platform/connection-test.svelte';
 	import WarehouseList from '$lib/components/platform/warehouse-list.svelte';
 	import KeyValues from '$lib/components/platform/key-values.svelte';

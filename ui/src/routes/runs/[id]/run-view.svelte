@@ -10,7 +10,7 @@
 	import { untrack } from 'svelte';
 	import { afterPaint } from '$lib/browser/paint';
 	import { browser } from '$app/environment';
-	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
+	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import RunStarting from './run-starting.svelte';

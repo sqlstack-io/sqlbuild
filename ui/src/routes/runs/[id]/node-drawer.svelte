@@ -9,7 +9,7 @@
 	import LostRunBlocks from './lost-run-blocks.svelte';
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
 	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import { to } from '$lib/paths';
 	import { formatDuration } from '@sqlstack/ui-kit/time';
 	import { app } from '$lib/state/app.svelte';

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
-	import PageTabs from '$lib/components/platform/page-tabs.svelte';
+	import PageTabs from '@sqlstack/ui-kit/list/page-tabs.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { app } from '$lib/state/app.svelte';

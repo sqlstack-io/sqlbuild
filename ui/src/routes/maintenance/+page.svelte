@@ -4,10 +4,10 @@
 	import { to } from '$lib/paths';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
-	import ListToolbar from '$lib/components/list/list-toolbar.svelte';
-	import RelativeTime from '$lib/components/list/relative-time.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
-	import PageTabs from '$lib/components/platform/page-tabs.svelte';
+	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
+	import RelativeTime from '@sqlstack/ui-kit/list/relative-time.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
+	import PageTabs from '@sqlstack/ui-kit/list/page-tabs.svelte';
 	import type { LostRunBlock, OldNameView } from '$lib/api';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import ConfirmStoppedDialog from '$lib/components/platform/confirm-stopped-dialog.svelte';

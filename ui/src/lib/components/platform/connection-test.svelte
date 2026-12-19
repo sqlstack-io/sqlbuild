@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { ConnectionTest, Scope } from '$lib/api';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { actionTone, errorMessage, testOrigin, testWords, type ActionWords } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';

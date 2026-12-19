@@ -12,8 +12,8 @@
 	import type { SnapshotChange } from '$lib/api';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
-	import ListToolbar from '$lib/components/list/list-toolbar.svelte';
-	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
+	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
+	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';

@@ -22,7 +22,7 @@
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
+	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import { DEMO, demoPlanCommands, opensCheck, mergePlanPage, type AdhocRunCheck, type AdhocRunRequest, type GroupPlanMember, type LaunchVerb, type PlanDocument, type PlanPageSection, type PlanJob, type PlanProgress, type PlatformEvent, type WorkPlan } from '$lib/api';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import SyncingNote from '$lib/components/platform/syncing-note.svelte';
@@ -53,7 +53,7 @@
 	import { seconds } from '$lib/run/plan-timings';
 	import TimerIcon from '@lucide/svelte/icons/timer';
 	import { planSectionCounts } from '$lib/run/plan-totals';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import { checkOutcomeLabel, checkOutcomeTone } from '$lib/status';
 	import { adhocErrorText, changedModelKeys, cloneCommands, jobRefreshText, loadedRows } from '$lib/run/plan-text';
 	import CopyButton from '$lib/components/copy-button.svelte';

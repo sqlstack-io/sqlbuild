@@ -9,8 +9,8 @@
 	import { noun } from '$lib/format/plural';
 	import { plannedActionLabel } from '$lib/operate/labels';
 	import { to } from '$lib/paths';
-	import ListToolbar from '$lib/components/list/list-toolbar.svelte';
-	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
+	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
+	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { folderOf } from '$lib/lineage/catalog-graph';
 	import { cloneRows, cloneTree, groupKeys, matchesQuery, nameOf, type CloneGroup, type CloneRow } from './clone-groups';

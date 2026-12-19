@@ -7,9 +7,9 @@
 	import MapPinIcon from '@lucide/svelte/icons/map-pin';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
-	import ListToolbar from '$lib/components/list/list-toolbar.svelte';
-	import RelativeTime from '$lib/components/list/relative-time.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
+	import RelativeTime from '@sqlstack/ui-kit/list/relative-time.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import { hasCapability, type ConnectionTest } from '$lib/api';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { actionTone, errorMessage, locationVerdict, targetWords, testOrigin, testWords, verdictTone } from '$lib/platform/labels';

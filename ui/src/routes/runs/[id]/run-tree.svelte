@@ -43,7 +43,7 @@
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import { clock, groupTiming, timingLines } from './utils/run-timing';
 	import { groupedCount, plural } from '$lib/format/plural';
-	import { splitMiddle } from '$lib/list/choice';
+	import { splitMiddle } from '@sqlstack/ui-kit/list/choice';
 	import { browser } from '$app/environment';
 
 	let {

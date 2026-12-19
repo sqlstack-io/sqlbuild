@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
-	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
+	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import { reportsCost } from '$lib/operate/cost';
 	import { app } from '$lib/state/app.svelte';

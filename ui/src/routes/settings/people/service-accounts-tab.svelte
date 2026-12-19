@@ -4,9 +4,9 @@
 	import type { ServiceAccount } from '$lib/api';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
-	import ListToolbar from '$lib/components/list/list-toolbar.svelte';
-	import RelativeTime from '$lib/components/list/relative-time.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
+	import RelativeTime from '@sqlstack/ui-kit/list/relative-time.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import HelpTip from '@sqlstack/ui-kit/help-tip.svelte';
 	import { formatAgo, formatIn, formatStamp } from '@sqlstack/ui-kit/time';

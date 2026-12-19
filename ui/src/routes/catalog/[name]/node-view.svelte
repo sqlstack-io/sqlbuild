@@ -2,7 +2,7 @@
 	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
-	import PageTabs from '$lib/components/platform/page-tabs.svelte';
+	import PageTabs from '@sqlstack/ui-kit/list/page-tabs.svelte';
 	import { to } from '$lib/paths';
 	import { alreadyShown } from '$lib/state/prefetch';
 	import PlayIcon from '@lucide/svelte/icons/play';
@@ -13,7 +13,7 @@
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import SqlViewer from '$lib/components/code/sql-viewer.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import StaleBadges from '$lib/components/build-area/stale-badges.svelte';
 	import ScopedLineage from '$lib/lineage/scoped-lineage.svelte';
 	import ColumnLineage from '$lib/lineage/column-lineage.svelte';

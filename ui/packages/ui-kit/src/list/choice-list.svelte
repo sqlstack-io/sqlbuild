@@ -4,7 +4,7 @@
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { createVirtualRows } from '@sqlstack/ui-kit/list/virtual-rows.svelte';
-	import { clearMatching, isWindowed, matchOptions, selectedFirst, selectMatching, showsSearch, splitMiddle, toggleValue, type ChoiceOption } from '$lib/list/choice';
+	import { clearMatching, isWindowed, matchOptions, selectedFirst, selectMatching, showsSearch, splitMiddle, toggleValue, type ChoiceOption } from './choice';
 
 	// The body of an open choice filter, shared by the toolbar's `ChoiceFilter` and the selection
 	// bar's chip picker: a search box (from 10 options), the options with their counts, selected ones

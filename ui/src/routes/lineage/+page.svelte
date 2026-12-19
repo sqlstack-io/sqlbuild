@@ -42,7 +42,7 @@
 	import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel } from '$lib/run/command';
 	import { page } from '$app/state';
 	import { DEMO, type CatalogNode } from '$lib/api';
-	import ChoiceFilter from '$lib/components/list/choice-filter.svelte';
+	import ChoiceFilter from '@sqlstack/ui-kit/list/choice-filter.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { catalogNodes as sharedCatalog, useCatalogNodes } from '$lib/state/catalog.svelte';

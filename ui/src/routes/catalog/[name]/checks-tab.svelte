@@ -3,8 +3,8 @@
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { openRow, to } from '$lib/paths';
 	import { opensCheck, type CatalogNodeDetail, type Check, type ListedAudit } from '$lib/api';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
-	import RelativeTime from '$lib/components/list/relative-time.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
+	import RelativeTime from '@sqlstack/ui-kit/list/relative-time.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { checkOutcomeLabel, checkOutcomeTone } from '$lib/status';

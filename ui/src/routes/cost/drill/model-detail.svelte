@@ -4,7 +4,7 @@
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import Panel from '$lib/components/platform/panel.svelte';
-	import RelativeTime from '$lib/components/list/relative-time.svelte';
+	import RelativeTime from '@sqlstack/ui-kit/list/relative-time.svelte';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';

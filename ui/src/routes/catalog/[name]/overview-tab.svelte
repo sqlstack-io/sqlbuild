@@ -5,7 +5,7 @@
 	import GitCompareIcon from '@lucide/svelte/icons/git-compare';
 	import { opensCheck, type CatalogNodeDetail } from '$lib/api';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import BuildSource from '$lib/components/build-area/build-source.svelte';
 	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
 	import { app } from '$lib/state/app.svelte';

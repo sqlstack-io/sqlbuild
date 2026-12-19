@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { ConnectionTest } from '$lib/api';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import { testTone } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';
 	import { checkOrigin, checkTitle, checkWords } from './utils/connections';

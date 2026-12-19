@@ -13,7 +13,7 @@
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import KeyValues from '$lib/components/platform/key-values.svelte';
 	import Panel from '$lib/components/platform/panel.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
 	import { planHref, selectorOf } from '$lib/run/command';
 	import { app } from '$lib/state/app.svelte';

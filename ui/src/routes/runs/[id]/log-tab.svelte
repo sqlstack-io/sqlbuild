@@ -3,8 +3,8 @@
 	import { countBy } from '$lib/list/count-by';
 	import { groupedCount, plural } from '$lib/format/plural';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
-	import MiddleTruncate from '$lib/components/list/middle-truncate.svelte';
-	import { sameList } from '$lib/components/list/middle-truncate';
+	import MiddleTruncate from '@sqlstack/ui-kit/list/middle-truncate.svelte';
+	import { sameList } from '@sqlstack/ui-kit/list/middle-truncate';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { to } from '$lib/paths';
@@ -22,7 +22,7 @@
 	import { describeQuery, holdsText, isError, kindOf, outcomeOf, OUTCOMES, QUICK, QUICK_LIST, toggleText, type QuickFilter } from './utils/log-query';
 	import { CHECK_FAILED_CODE, fullStamp, soFarText, tracebackOf } from './utils';
 	import { app } from '$lib/state/app.svelte';
-	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
+	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
 	import LogFilter, { type FilterOption } from './log-filter.svelte';
 	import type { MenuGroup } from './suggest-menu.svelte';

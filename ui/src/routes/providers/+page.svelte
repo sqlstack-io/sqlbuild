@@ -5,7 +5,7 @@
 	import PuzzleIcon from '@lucide/svelte/icons/puzzle';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
-	import ListToolbar from '$lib/components/list/list-toolbar.svelte';
+	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { usedBySummary } from './utils';
 

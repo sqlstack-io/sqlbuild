@@ -4,7 +4,7 @@
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import * as Popover from '@sqlstack/ui-kit/popover';
 	import ChoiceList from './choice-list.svelte';
-	import { choiceSummary, panelWidth, type ChoiceOption } from '$lib/list/choice';
+	import { choiceSummary, panelWidth, type ChoiceOption } from './choice';
 
 	// A toolbar filter, like a spreadsheet's column filter: the open panel is `ChoiceList` (search,
 	// options with counts, selected first, windowed). `multiple` ticks any number of options into

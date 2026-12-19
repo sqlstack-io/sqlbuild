@@ -6,10 +6,10 @@
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
-	import ChoiceFilter from '$lib/components/list/choice-filter.svelte';
-	import ListToolbar from '$lib/components/list/list-toolbar.svelte';
-	import RelativeTime from '$lib/components/list/relative-time.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import ChoiceFilter from '@sqlstack/ui-kit/list/choice-filter.svelte';
+	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
+	import RelativeTime from '@sqlstack/ui-kit/list/relative-time.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import NoAccess from '$lib/components/platform/no-access.svelte';
 	import RoleCell from '$lib/components/admin/role-cell.svelte';
 	import SourceChip from '$lib/components/admin/source-chip.svelte';
@@ -25,7 +25,7 @@
 	import RoleSelect from './role-select.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import PageTabs from '$lib/components/platform/page-tabs.svelte';
+	import PageTabs from '@sqlstack/ui-kit/list/page-tabs.svelte';
 	import ServiceAccountsTab from './service-accounts-tab.svelte';
 	import { createServiceAccountsState } from './service-accounts.svelte';
 	import type { PeopleTab } from './types';

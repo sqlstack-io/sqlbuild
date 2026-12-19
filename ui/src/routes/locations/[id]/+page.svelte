@@ -7,9 +7,9 @@
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
-	import RelativeTime from '$lib/components/list/relative-time.svelte';
-	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
-	import StatusLabel from '$lib/components/list/status-label.svelte';
+	import RelativeTime from '@sqlstack/ui-kit/list/relative-time.svelte';
+	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import ConnectionTest from '$lib/components/platform/connection-test.svelte';
 	import WarehouseSyncNow from '$lib/components/platform/warehouse-sync-now.svelte';
 	import WarehouseList from '$lib/components/platform/warehouse-list.svelte';
