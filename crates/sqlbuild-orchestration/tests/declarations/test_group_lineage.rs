@@ -4,8 +4,8 @@ use sqlbuild_core::cli_text::models::CliStyle;
 
 use crate::declarations::main::groups::group_lineage::group_lineage;
 use crate::declarations::main::groups::render_group_lineage::render_group_lineage;
-use crate::declarations::tests::helpers::group_snapshot;
-use crate::declarations::tests::test_types::GroupLineageTestCase;
+use crate::declarations::tests::helpers::{dense_member_chain, group_snapshot};
+use crate::declarations::tests::test_types::{GroupLineageTestCase, LargeGroupLineageTestCase};
 
 const PLAIN: CliStyle = CliStyle { use_color: false };
 
@@ -157,6 +157,44 @@ marts_job  in nightly
                 .map(str::to_owned)
                 .map_err(str::to_owned),
             "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_large_group_with_dense_lineage_between_members_when_listing_its_lineage_then_every_path_is_named_within_the_time_limit()
+ {
+    let test_cases = [LargeGroupLineageTestCase {
+        description: "20 members of 20 nodes each, 50 unselected nodes between each pair",
+        members: 20,
+        nodes_per_member: 20,
+        nodes_between: 50,
+        expected_paths: 19 * 20 * 20,
+        expected_limit: std::time::Duration::from_secs(2),
+    }];
+    for test_case in test_cases {
+        let snapshot = dense_member_chain(
+            test_case.members,
+            (test_case.nodes_per_member, test_case.nodes_between),
+        );
+
+        let started = std::time::Instant::now();
+        let listed = group_lineage(&snapshot, "nightly", None).expect("group lineage");
+        let rendered = render_group_lineage(&listed, false, PLAIN);
+        let elapsed = started.elapsed();
+
+        let paths: usize = listed
+            .members
+            .iter()
+            .flat_map(|member| &member.waits_for)
+            .map(|link| link.via.len())
+            .sum();
+        assert_eq!(paths, test_case.expected_paths, "{}", test_case.description);
+        assert!(!rendered.is_empty(), "{}", test_case.description);
+        assert!(
+            elapsed < test_case.expected_limit,
+            "{}: took {elapsed:?}",
             test_case.description
         );
     }

@@ -209,18 +209,14 @@ pub(crate) fn excluded_waits(
     })
 }
 
-/// The shortest path of node keys from `from` down to `to` through what each node reads and no member selects, as a wait reason links them; the two alone when lineage doesn't link them.
-fn node_path<'a>(
+/// Each node upstream of `to` through what each node reads and no member selects, with the node it was first reached from: the shortest paths down to `to`.
+fn readers_toward<'a>(
     (input, selected): (&'a SnapshotInput, &BTreeSet<&str>),
-    from: &str,
     to: &'a str,
-) -> Vec<String> {
+) -> BTreeMap<&'a str, &'a str> {
     let mut reader_of: BTreeMap<&'a str, &'a str> = BTreeMap::new();
     let mut queue: VecDeque<&'a str> = VecDeque::from([to]);
     while let Some(key) = queue.pop_front() {
-        if key == from {
-            break;
-        }
         if key != to && selected.contains(key) {
             continue;
         }
@@ -231,6 +227,11 @@ fn node_path<'a>(
             }
         }
     }
+    reader_of
+}
+
+/// The shortest path of node keys from `from` down to `to` over `reader_of`, as a wait reason links them; the two alone when lineage doesn't link them.
+fn node_path(reader_of: &BTreeMap<&str, &str>, from: &str, to: &str) -> Vec<String> {
     let Some((&start, _)) = reader_of.get_key_value(from) else {
         return vec![from.to_owned(), to.to_owned()];
     };
@@ -249,13 +250,18 @@ fn link(
     job: &str,
     (reasons, upstream): (&[WaitReason], &str),
 ) -> MemberLink {
+    let mut readers: BTreeMap<&str, BTreeMap<&str, &str>> = BTreeMap::new();
+    let mut seen: BTreeSet<Vec<String>> = BTreeSet::new();
     let mut via: Vec<Vec<String>> = Vec::new();
     for reason in reasons
         .iter()
         .filter(|reason| reason.upstream_job == upstream)
     {
-        let path = node_path(lineage, &reason.from_node, &reason.to_node);
-        if !via.contains(&path) {
+        let reader_of = readers
+            .entry(reason.to_node.as_str())
+            .or_insert_with(|| readers_toward(lineage, &reason.to_node));
+        let path = node_path(reader_of, &reason.from_node, &reason.to_node);
+        if seen.insert(path.clone()) {
             via.push(path);
         }
     }

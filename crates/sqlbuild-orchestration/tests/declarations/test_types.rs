@@ -62,3 +62,14 @@ pub(crate) struct GroupLineageTestCase {
     /// The text `sqb lineage` prints, or its error.
     pub(crate) expected_output: Result<&'static str, &'static str>,
 }
+
+/// A chain of members with dense unselected lineage between each pair, and how long listing their lineage may take.
+pub(crate) struct LargeGroupLineageTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) members: usize,
+    pub(crate) nodes_per_member: usize,
+    pub(crate) nodes_between: usize,
+    /// Node paths across every member's waits: one per node pair linking a member to the one before it.
+    pub(crate) expected_paths: usize,
+    pub(crate) expected_limit: std::time::Duration,
+}

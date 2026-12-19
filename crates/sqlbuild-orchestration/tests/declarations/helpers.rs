@@ -54,6 +54,36 @@ pub(crate) fn chained_group(
     (selections, deps)
 }
 
+/// Group `nightly` of `members` jobs in a chain, each selecting `nodes_per_member` nodes that read all of `nodes_between` unselected nodes, which read every node of the member before.
+pub(crate) fn dense_member_chain(
+    members: usize,
+    (nodes_per_member, nodes_between): (usize, usize),
+) -> SnapshotInput {
+    let own = |member: usize| -> Vec<String> {
+        (0..nodes_per_member)
+            .map(|index| format!("model:member_{member}_{index}"))
+            .collect()
+    };
+    let mut lineage: Vec<(String, Vec<String>)> =
+        own(0).into_iter().map(|key| (key, Vec::new())).collect();
+    let mut selections: Vec<(String, Vec<String>)> = vec![("job_00".to_owned(), own(0))];
+    for member in 1..members {
+        let between: Vec<String> = (0..nodes_between)
+            .map(|index| format!("model:between_{member}_{index}"))
+            .collect();
+        lineage.extend(between.iter().map(|key| (key.clone(), own(member - 1))));
+        lineage.extend(own(member).into_iter().map(|key| (key, between.clone())));
+        selections.push((format!("job_{member:02}"), own(member)));
+    }
+    fn borrowed(pairs: &[(String, Vec<String>)]) -> Vec<(&str, Vec<&str>)> {
+        pairs
+            .iter()
+            .map(|(key, values)| (key.as_str(), values.iter().map(String::as_str).collect()))
+            .collect()
+    }
+    group_snapshot(&borrowed(&lineage), &borrowed(&selections), &[])
+}
+
 /// A snapshot whose models read the nodes `lineage` lists.
 pub(crate) fn input(lineage: &[(&str, Vec<&str>)]) -> SnapshotInput {
     SnapshotInput {
