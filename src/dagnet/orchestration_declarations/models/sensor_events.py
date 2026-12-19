@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlbuild.orchestration_declarations.types import (
+from dagnet.orchestration_declarations.types import (
     CheckEventKind,
     NodeEventKind,
     PlatformEventKind,

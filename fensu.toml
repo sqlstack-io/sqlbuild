@@ -1831,6 +1831,21 @@ reason = "Documented public sqlbuild.audits facade over the dagnet SDK that impl
 
 [[targets.python.rule_exceptions]]
 rule = "FFR307"
+path = "src/sqlbuild/orchestration.py"
+reason = "Documented public sqlbuild.orchestration facade over the dagnet declaration records that implement it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR403"
+path = "src/sqlbuild/orchestration.py"
+reason = "Documented public sqlbuild.orchestration facade over the dagnet declaration records that implement it, so user imports stay unchanged."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR309"
+path = "src/dagnet/orchestration_declarations/__init__.py"
+reason = "Native bindings own declaration validation, snapshot compilation and sensor evaluation; this package only declares the calendar, sensor and event records they read."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
 path = "src/sqlbuild/checks.py"
 reason = "Documented public sqlbuild.checks facade over the dagnet SDK that implements it, so user imports stay unchanged."
 
@@ -3798,7 +3813,7 @@ reason = "The overrides keep queue.Queue.put's and get's positional protocol, wh
 
 [[targets.python.rule_exceptions]]
 rule = "FFS201"
-path = "src/sqlbuild/orchestration_declarations/models/sensor_context.py"
+path = "src/dagnet/orchestration_declarations/models/sensor_context.py"
 reason = "Only SensorContext lives here: invocation-local ctx.cursor assignment proposes progress, committed solely by native fenced completion. The package regression guards this declaration-only scope; class-symbol exceptions are unsupported."
 
 [[dupes.allowlist]]

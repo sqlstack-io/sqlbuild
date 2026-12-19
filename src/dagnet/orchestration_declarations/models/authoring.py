@@ -7,8 +7,8 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Literal
 
-from sqlbuild._native import declaration_site
-from sqlbuild.orchestration_declarations.types import (
+from dagnet._native import declaration_site
+from dagnet.orchestration_declarations.types import (
     CheckEventKind,
     NodeEventKind,
     PlatformEventKind,

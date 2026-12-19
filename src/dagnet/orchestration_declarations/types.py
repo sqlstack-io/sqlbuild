@@ -5,7 +5,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from sqlbuild.orchestration_declarations.models.authoring import RunRequest, SkipReason
+    from dagnet.orchestration_declarations.models.authoring import RunRequest, SkipReason
 
 
 class PlatformEventKind(StrEnum):

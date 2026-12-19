@@ -94,6 +94,9 @@ from sqlbuild._native import (
     debug_event_record_fields as debug_event_record_fields,
 )
 from sqlbuild._native import (
+    declaration_site as declaration_site,
+)
+from sqlbuild._native import (
     execution_limit_seconds as execution_limit_seconds,
 )
 from sqlbuild._native import (
