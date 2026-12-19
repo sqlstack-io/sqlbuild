@@ -5,32 +5,149 @@ use futures_util::future::OptionFuture;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::api::tests::helpers::begun;
+use crate::api::tests::helpers::{begun, turns, widest_writer_turn};
 use crate::api::tests::plans_helpers::{
     claim_when, expected_state, late_reports_fenced, owner_context, person, plan_request,
     plan_state, queue_plans, register_instance,
 };
-use crate::api::tests::test_types::{PlanAbandonTestCase, PlanCancelTestCase};
+use crate::api::tests::test_types::{
+    PlanAbandonTestCase, PlanCancelTestCase, StalledWatchdogTestCase,
+};
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::BuiltinRole;
 use crate::credentials::tests::location_helpers::create_location;
 use crate::platform::constants::PLAN_QUEUE_LIMIT;
 use crate::platform::main::person_reads::read_person_plan_summary::read_person_plan_summary;
 use crate::platform::main::work::claim_location_work::claim_location_work;
+use crate::platform::main::work::fail_stalled_work::fail_stalled_work;
 use crate::platform::models::LocationWorkProgress;
 use crate::runs::main::requests::cancel_person_plan::cancel_person_plan;
 use crate::runs::main::requests::leave_person_plan::leave_person_plan;
 use crate::runs::main::requests::request_person_plan::request_person_plan;
 use crate::runs::models::PlanRequest;
-use crate::runs::tests::helpers::snapshot;
+use crate::runs::tests::helpers::{rows, snapshot};
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::scheduler::tests::contracts::helpers::execute_with;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store::errors::ControlError;
+use crate::store::main::begin::begin;
+use crate::store::main::commit::commit;
 use crate::store::main::migrate_store::migrate_store;
+use crate::store::main::query::query;
 use crate::store::models::{Parameter, TransactionMode};
+use crate::store::tests::clock_helpers::with_database_clock;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+
+#[test]
+fn given_200_stalled_plans_and_100_abandoned_when_cleanup_retries_then_each_turn_makes_progress_under_50_statements()
+ {
+    let test_cases = [
+        StalledWatchdogTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_code: "location_silent",
+        },
+        StalledWatchdogTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_code: "location_silent",
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-owner")
+                .await
+                .expect("location");
+            let published = publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("publish");
+            let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+            let now = transaction.now;
+            let source = transaction.json_rows(
+                "$6",
+                &[
+                    ("request_id", "uuid"),
+                    ("request_json", "jsonb"),
+                    ("requested_at", "timestamptz"),
+                    ("left_at", "timestamptz"),
+                ],
+            );
+            // Keep the stalled plans recently polled so cancellation cannot drain their second page.
+            let mut plans = Vec::new();
+            for (count, age, left_at) in [
+                (200, 120, None),
+                (100, 45, Some(now - TimeDelta::seconds(40))),
+            ] {
+                let requested_at = now - TimeDelta::seconds(age);
+                for _ in 0..count {
+                    let request_id = Uuid::now_v7();
+                    let request = json!({
+                        "request_id": request_id, "location_id": location, "target": published.target,
+                        "reason": "Preview orders",
+                        "work": {
+                            "kind": "plan", "command": ["build", "orders"],
+                            "selection": ["orders"], "settings": {}, "fresh": false
+                        }
+                    });
+                    plans.push(json!({
+                        "request_id": request_id,
+                        "request_json": transaction.json_cell(Parameter::Json(request)),
+                        "requested_at": transaction.json_cell(Parameter::Time(requested_at)),
+                        "left_at": transaction.json_cell(Parameter::OptionalTime(left_at))
+                    }));
+                }
+            }
+            let (transaction, _) = query(
+                transaction,
+                &format!(
+                    "INSERT INTO sqb_location_work (location_id,target,snapshot_id,generation,expires_at, \
+                     request_id,request_json,requested_by,requested_at,left_at,last_polled_at) \
+                     SELECT $1,$2,$3,$4,$5,j.request_id,j.request_json,'orders-viewer', \
+                     j.requested_at,j.left_at,COALESCE(j.left_at,$7) FROM {source}"
+                ),
+                vec![
+                    Parameter::Id(location), Parameter::Text(published.target),
+                    Parameter::Id(published.snapshot_id), Parameter::Integer(published.generation),
+                    Parameter::Time(now + TimeDelta::minutes(5)),
+                    Parameter::Json(serde_json::Value::Array(plans)), Parameter::Time(now),
+                ],
+            ).await.expect("seed cleanup pages");
+            commit(transaction).await.expect("commit");
+            for (expected_page, expected_failed) in [(100, 100), (100, 200), (0, 200)] {
+                let (page, recorded) = turns(async {
+                    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+                    let (transaction, page) =
+                        fail_stalled_work(transaction, None).await.expect("cleanup");
+                    commit(transaction).await.expect("commit");
+                    page
+                })
+                .await;
+                assert_eq!(page, expected_page, "{}", test_case.description);
+                assert!(
+                    (1..50).contains(&widest_writer_turn(&recorded)),
+                    "{recorded:?}"
+                );
+                let counts = rows(store,
+                    "SELECT COUNT(*) AS completed, COUNT(*) FILTER (WHERE result_json->'outcome'->'document'->'error'->>'code'<>'plan_cancelled') AS failed, \
+                     MIN(NULLIF(result_json->'outcome'->'document'->'error'->>'code','plan_cancelled')) AS failure, \
+                     COUNT(*) FILTER (WHERE result_json->'outcome'->'document'->'error'->>'code'='plan_cancelled') AS cancelled \
+                     FROM sqb_location_work WHERE completed_at IS NOT NULL",
+                    vec![]).await;
+                assert_eq!(
+                    counts[0],
+                    json!({"completed": expected_failed + 100, "failed": expected_failed, "failure": test_case.expected_code, "cancelled": 100})
+                );
+            }
+            close_test_store(fixture).await;
+        });
+    }
+}
 
 #[test]
 fn given_an_unfinished_plan_when_its_requester_stops_waiting_then_the_server_cancels_it() {
@@ -116,7 +233,12 @@ fn given_an_unfinished_plan_when_its_requester_stops_waiting_then_the_server_can
             publish_snapshot(store, &snapshot(location))
                 .await
                 .expect("publish");
-            let poll = register_instance(store, location).await;
+            // The location must cover the backdated request and still be live when it polls.
+            let poll = with_database_clock(
+                Utc::now() - TimeDelta::seconds(50),
+                register_instance(store, location),
+            )
+            .await;
             let viewer = person(
                 store,
                 (&context, admin),
