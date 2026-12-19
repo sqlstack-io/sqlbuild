@@ -126,6 +126,10 @@ the model isn't built, the sink is skipped and says why, such as
 `sink:<model>.<sink>` or `kind:sink` whose model fails in the same run fails with `N014`, so the
 build exits non-zero. `sqb build --json` lists each sink under `assets` with `kind` `sink`.
 
+When a build writes an integration results file for [Dagster](../../integrations/dagster.md)
+or [Rivers](../../integrations/rivers.md), sink results aren't included, so those tools don't show
+whether a sink was delivered, skipped or refused. The build output and `sqb build --json` show it.
+
 ## Which targets need the sink
 
 Every target in `sqlbuild_project.toml` or `sqlbuild_local.toml` must configure each sink a model
