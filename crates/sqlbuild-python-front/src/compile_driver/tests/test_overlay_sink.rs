@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use sqlbuild_config::command_connection::constants::LOCAL_CONFIG_FILENAME;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 
@@ -59,18 +57,16 @@ fn given_a_sink_in_both_files_when_overlaying_then_the_local_file_wins() {
     ];
 
     for test_case in test_cases {
-        let mut sinks: BTreeMap<String, TargetSink> = BTreeMap::new();
-        for (text, file) in [
+        let sink: TargetSink = [
             (test_case.project, PROJECT_CONFIG_FILENAME),
             (test_case.local, LOCAL_CONFIG_FILENAME),
-        ] {
-            if !text.is_empty() {
-                let settings: toml::Table = toml::from_str(text).expect("settings");
-                overlay_sink(&mut sinks, "serving".to_owned(), settings, file);
-            }
-        }
-
-        let sink: &TargetSink = &sinks["serving"];
+        ]
+        .into_iter()
+        .fold(None, |sink: Option<TargetSink>, (text, file)| {
+            let settings: toml::Table = toml::from_str(text).expect("settings");
+            Some(overlay_sink(sink, settings, file))
+        })
+        .expect("sink");
 
         assert!(
             !sink.settings.contains_key("enabled"),

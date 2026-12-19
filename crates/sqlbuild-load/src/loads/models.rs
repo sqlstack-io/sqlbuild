@@ -1,4 +1,25 @@
-//! A load as SQLBuild declares it, and why SQLLoad refuses one.
+//! A load as SQLBuild declares it, why SQLLoad refuses one, and the warehouse its check never opens.
+
+use std::sync::Arc;
+
+use sqlload::adapters::session::errors::SessionError;
+use sqlload::adapters::session::types::{CallerConnection, CallerSession};
+
+/// The warehouse a compile check writes to, which it never opens.
+#[derive(Debug)]
+pub(crate) struct UnopenedWarehouse;
+
+impl CallerConnection for UnopenedWarehouse {
+    fn open(&self) -> Result<Arc<dyn CallerSession>, SessionError> {
+        Err(SessionError::new(
+            "a compile check never connects to the warehouse",
+        ))
+    }
+
+    fn describe(&self) -> String {
+        "the project's warehouse".to_owned()
+    }
+}
 
 /// One sources file's load: its settings, and the sources it fills.
 #[derive(Clone, Debug, PartialEq)]

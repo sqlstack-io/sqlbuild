@@ -100,17 +100,16 @@ pub(crate) fn connection_problem(
     ))
 }
 
-/// Overlay `settings`, `[targets.<target>.sinks.<sink>]` as `file` sets it, on `sinks`: its `enabled` decides whether the sink is on, else setting SQLLoad keys switches it on, as a later file's target keys override an earlier one's.
+/// `existing` with `settings`, `[targets.<target>.sinks.<sink>]` as `file` sets it, overlaid: its `enabled` decides whether the sink is on, else setting SQLLoad keys switches it on, as a later file's target keys override an earlier one's.
 pub(crate) fn overlay_sink(
-    sinks: &mut BTreeMap<String, TargetSink>,
-    sink: String,
+    existing: Option<TargetSink>,
     mut settings: toml::Table,
     file: &'static str,
-) {
+) -> TargetSink {
     let enabled: Option<bool> = settings
         .remove(SINK_ENABLED_KEY)
         .and_then(|value| value.as_bool());
-    let existing: &mut TargetSink = sinks.entry(sink).or_insert(TargetSink {
+    let mut existing: TargetSink = existing.unwrap_or(TargetSink {
         settings: toml::Table::new(),
         enabled: true,
         decided: file,
@@ -135,6 +134,7 @@ pub(crate) fn overlay_sink(
         existing.enabled = enabled;
         existing.decided = file;
     }
+    existing
 }
 
 /// The project's source connections with `roles`' settings, as SQLLoad's `[connections]` reads them.
