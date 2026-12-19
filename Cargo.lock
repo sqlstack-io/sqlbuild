@@ -6852,6 +6852,7 @@ dependencies = [
  "rcgen",
  "reqwest 0.13.5",
  "rusqlite",
+ "rustix",
  "rustls",
  "serde",
  "serde_ignored",

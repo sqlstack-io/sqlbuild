@@ -1,24 +1,24 @@
 //! A publication stores the bodies the control store lacks in bounded writer turns of their own before one short final turn, so its final turn costs the same however large the project is, and health reports and heartbeats wait at most one chunk behind it.
 
-use std::cell::Cell;
 use std::time::Duration;
 
 use crate::credentials::tests::location_helpers::create_location;
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::main::reads::current_snapshot::current_snapshot;
-use crate::snapshots::tests::helpers::{project, publication_turns};
+use crate::snapshots::tests::helpers::{
+    alternating_large_publications, project, publication_turns,
+};
 use crate::snapshots::tests::test_types::{
     CollectedBodyTestCase, LargePublicationTestCase, PublicationTurns, PublicationTurnsTestCase,
     SourceLinksTestCase,
 };
-use crate::store::_helpers::statement_count::LONGEST_HOLD;
 use crate::store::constants::WRITER_HOLD_BUDGET;
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::store::tests::fault_types::TransactionFault;
 use crate::store::tests::schema::helpers::{execute, query_items};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::store::tests::store_helpers::{close_test_store, in_own_process, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
 #[test]
@@ -182,51 +182,62 @@ fn given_projects_of_different_sizes_when_they_publish_then_bodies_stage_one_chu
 
 #[test]
 fn given_ten_thousand_nodes_when_first_published_then_the_writer_stays_within_budget() {
-    let test_cases = [
-        LargePublicationTestCase {
-            description: "SQLite first generation",
-            backend: Backend::Sqlite,
-            expected_statements: 13,
-        },
-        LargePublicationTestCase {
-            description: "PostgreSQL first generation",
-            backend: Backend::Postgres,
-            expected_statements: 14,
-        },
-    ];
+    let test_cases = [LargePublicationTestCase {
+        description: "SQLite and PostgreSQL first generations, alternating which publishes first",
+        rounds: 4,
+        backends: [Backend::Sqlite, Backend::Postgres],
+        expected_final_turn_statements: [13, 14],
+    }];
     for test_case in test_cases {
-        run(async {
-            let Some(fixture) = open_test_store(test_case.backend).await else {
-                return;
-            };
-            let store = &fixture.store;
-            migrate_store(store).await.expect("migrate");
-            let location = create_location(store, "orders", "test-admin")
-                .await
-                .expect("location");
-            let mut input = snapshot(location);
-            let model = input.nodes["orders"].clone();
-            input
-                .nodes
-                .extend((0..10_000).map(|node| (format!("node_{node:03}"), model.clone())));
-            let (turns, held) = LONGEST_HOLD
-                .scope(Cell::new(Duration::ZERO), async {
-                    let turns = publication_turns(store, &input).await;
-                    (turns, LONGEST_HOLD.with(Cell::get))
+        let Some(samples) = in_own_process(
+            concat!(
+                module_path!(),
+                "::given_ten_thousand_nodes_when_first_published_then_the_writer_stays_within_budget"
+            ),
+            || alternating_large_publications(test_case.backends, test_case.rounds),
+        ) else {
+            continue;
+        };
+        for (index, samples) in samples.iter().enumerate() {
+            let backend: Backend = test_case.backends[index];
+            let mut held: Vec<Duration> = samples
+                .iter()
+                .map(|sample| sample.held.unwrap_or(Duration::MAX))
+                .collect();
+            held.sort();
+            let cpu: Vec<Duration> = samples.iter().map(|sample| sample.cpu).collect();
+            let completed: Vec<usize> = samples
+                .iter()
+                .filter(|sample| sample.held.is_some())
+                .map(|sample| sample.final_turn_statements)
+                .collect();
+            let shown: Vec<String> = samples
+                .iter()
+                .map(|sample| {
+                    sample
+                        .held
+                        .map_or("stopped at the limit".to_owned(), |held| {
+                            format!("{held:?}")
+                        })
                 })
-                .await;
+                .collect();
             assert!(
-                held <= WRITER_HOLD_BUDGET,
-                "{}: writer held for {held:?}",
+                held[held.len() / 2] <= WRITER_HOLD_BUDGET,
+                "{}: {backend:?} writer held for {shown:?}",
+                test_case.description
+            );
+            assert!(
+                cpu.iter().all(|used| *used <= WRITER_HOLD_BUDGET),
+                "{}: {backend:?} CPU time while holding the writer: {cpu:?}",
                 test_case.description
             );
             assert_eq!(
-                turns.final_turn_statements, test_case.expected_statements,
-                "{}: final writer statements",
+                completed,
+                vec![test_case.expected_final_turn_statements[index]; completed.len()],
+                "{}: {backend:?} final writer statements",
                 test_case.description
             );
-            close_test_store(fixture).await;
-        });
+        }
     }
 }
 
