@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use dagnet_discovery::graph::models::DependencyNode;
 use sqlbuild_analysis::graph::models::ProjectGraph;
 use sqlbuild_analysis::python_selection::main::group_member_overlaps::group_member_overlaps;
 use sqlbuild_discovery::orchestration_files::models::{FilePosition, OrchestrationInventory};
@@ -12,6 +13,7 @@ use crate::graph::models::ProjectSelection;
 use crate::project_snapshot::_helpers::snapshot::snapshot_declarations::{
     declared_for, job_builds_functions, member_exclusions, without_unbuilt_functions,
 };
+use crate::project_snapshot::_helpers::snapshot::snapshot_project::dependency_key;
 
 /// Whether any group declared for `target` lists two or more jobs, so its members could wait on each other.
 pub(crate) fn has_groups(inventory: &OrchestrationInventory, target: &str) -> bool {
@@ -26,16 +28,15 @@ fn node_deps(
     graph: &ProjectGraph,
     selected: &ProjectSelection,
 ) -> BTreeMap<String, BTreeSet<String>> {
-    let mut deps: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for ((kind, name), upstream) in &graph.upstream {
-        let reads: &mut BTreeSet<String> = deps.entry(format!("{kind}:{name}")).or_default();
-        for (upstream_kind, upstream_name) in upstream {
-            reads.insert(format!("{upstream_kind}:{upstream_name}"));
-        }
-    }
-    for (node, upstream) in selected.node_deps() {
-        deps.entry(node).or_default().extend(upstream);
-    }
+    let compiled = graph
+        .upstream
+        .iter()
+        .map(|((kind, name), upstream)| DependencyNode {
+            kind,
+            name,
+            deps: upstream.iter().map(dependency_key).collect(),
+        });
+    let mut deps = DependencyNode::merged(compiled.chain(selected.node_deps()));
     for node in &selected.nodes.nodes {
         if let Some(source) = selected.intermediate_source(&node.kind, &node.name) {
             deps.entry(source)

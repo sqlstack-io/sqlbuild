@@ -6,14 +6,15 @@ use uuid::Uuid;
 use crate::declarations::main::definitions::publish_definitions::publish_definitions;
 use crate::declarations::main::definitions::snapshot_definitions::snapshot_definitions;
 use crate::snapshots::_helpers::preparation::prepare_snapshot;
-use crate::snapshots::_helpers::publication::{membership, snapshot_bodies, store_contents};
+use crate::snapshots::_helpers::publication::{membership, store_contents};
 use crate::snapshots::_helpers::staging::{insert_missing_bodies, stage_bodies};
-use crate::snapshots::models::{PreparedSnapshot, SnapshotInput, SnapshotRecord};
+use crate::snapshots::models::{SnapshotInput, SnapshotRecord};
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::query::query;
 use crate::store::models::{Change, ControlStore, ControlTransaction, Parameter, TransactionMode};
+use dagnet_core::snapshot::models::PreparedSnapshot;
 
 pub(crate) async fn publish_snapshot_with_defaults(
     store: &ControlStore,
@@ -22,7 +23,7 @@ pub(crate) async fn publish_snapshot_with_defaults(
 ) -> Result<SnapshotRecord, ControlError> {
     let definitions = snapshot_definitions(input)?;
     let prepared: PreparedSnapshot = prepare_snapshot(input)?;
-    let bodies = snapshot_bodies(&prepared.nodes, &prepared.documents);
+    let bodies = prepared.bodies();
     let transaction = require_newer(begin(store, TransactionMode::Read).await?, input).await?;
     stage_bodies(transaction, &bodies).await?;
     let rows = membership(&prepared.nodes);

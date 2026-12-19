@@ -1,10 +1,43 @@
 //! Visited nodes kept in first-visit order, and dependency lists kept in insertion order.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::convert::Infallible;
 use std::hash::Hash;
 
 use crate::graph::types::NodeSet;
+
+/// One compiled resource, asset or check with the qualified keys it reads.
+#[derive(Debug)]
+pub struct DependencyNode<'a> {
+    pub kind: &'a str,
+    pub name: &'a str,
+    pub deps: BTreeSet<String>,
+}
+
+impl<'a> DependencyNode<'a> {
+    /// The identity used in snapshot edges, including when two kinds share a name.
+    #[must_use]
+    pub fn key(&self) -> String {
+        format!("{}:{}", self.kind, self.name)
+    }
+
+    /// Merge host and asset edges by qualified name without losing isolated nodes.
+    #[must_use]
+    pub fn merged(nodes: impl IntoIterator<Item = Self>) -> BTreeMap<String, BTreeSet<String>> {
+        let mut deps: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for node in nodes {
+            match deps.entry(node.key()) {
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    entry.insert(node.deps);
+                }
+                std::collections::btree_map::Entry::Occupied(mut entry) => {
+                    entry.get_mut().extend(node.deps)
+                }
+            }
+        }
+        deps
+    }
+}
 
 /// Distinct nodes in the order a walk first recorded them.
 #[derive(Debug, Clone)]

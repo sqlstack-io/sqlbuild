@@ -7,14 +7,48 @@ use crate::graph::main::depth_first_postorder::depth_first_postorder;
 use crate::graph::main::directed_path_nodes::directed_path_nodes;
 use crate::graph::main::downstream_edges::downstream_edges;
 use crate::graph::main::find_cycle::find_cycle;
-use crate::graph::models::{KeyedGraph, VisitOrder};
+use crate::graph::models::{DependencyNode, KeyedGraph, VisitOrder};
 use crate::graph::tests::helpers::{
     adjacency, inverted, kahn_case_order, neighbours, recorded_starts,
 };
 use crate::graph::tests::test_types::{
-    CycleTestCase, GoalPathTestCase, IndexTestCase, InvertTestCase, KahnTestCase, OrderTestCase,
-    PathTestCase, ReachTestCase, Rows,
+    CycleTestCase, GoalPathTestCase, IndexTestCase, InvertTestCase, KahnTestCase, MergeTestCase,
+    OrderTestCase, PathTestCase, ReachTestCase, Rows,
 };
+
+#[test]
+fn given_shared_names_when_merging_then_kinds_stay_distinct_and_repeated_edges_collapse() {
+    let test_cases = [MergeTestCase {
+        description: "a check reads a model and an asset named alike",
+        nodes: &[
+            ("model", "orders", &[]),
+            ("asset", "orders", &["model:orders"]),
+            ("check", "totals", &["model:orders"]),
+            ("check", "totals", &["asset:orders", "model:orders"]),
+        ],
+        expected_edges: vec![
+            ("asset:orders", vec!["model:orders"]),
+            ("check:totals", vec!["asset:orders", "model:orders"]),
+            ("model:orders", vec![]),
+        ],
+    }];
+    for test_case in test_cases {
+        let nodes = test_case
+            .nodes
+            .iter()
+            .map(|&(kind, name, deps)| DependencyNode {
+                kind,
+                name,
+                deps: deps.iter().map(|key| (*key).to_owned()).collect(),
+            });
+        let merged = DependencyNode::merged(nodes);
+        let edges: Vec<(&str, Vec<&str>)> = merged
+            .iter()
+            .map(|(key, deps)| (key.as_str(), deps.iter().map(String::as_str).collect()))
+            .collect();
+        assert_eq!(edges, test_case.expected_edges, "{}", test_case.description);
+    }
+}
 
 #[test]
 fn given_repeated_producers_when_indexing_then_readers_keep_their_first_position() {

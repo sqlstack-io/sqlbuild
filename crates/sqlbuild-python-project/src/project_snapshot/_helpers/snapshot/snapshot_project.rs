@@ -22,10 +22,12 @@ pub(crate) fn insert_node(
     Ok(nodes)
 }
 
+pub(crate) fn dependency_key((kind, name): &(String, String)) -> String {
+    format!("{kind}:{name}")
+}
+
 pub(crate) fn dependency_keys(deps: &[(String, String)]) -> Vec<String> {
-    deps.iter()
-        .map(|(kind, name)| format!("{kind}:{name}"))
-        .collect()
+    deps.iter().map(dependency_key).collect()
 }
 
 pub(crate) fn destination(value: &sqlbuild_project::models::DestinationFact) -> Value {
