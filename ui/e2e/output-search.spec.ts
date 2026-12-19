@@ -20,6 +20,7 @@ test("a large output's search says how many lines match in all, counted a part a
 	fake.outputs[`${member.id}/${node}`] = Array.from({ length: TOTAL }, (_, i) => (NEEDLES.includes(i + 1) ? `Retrying slow batch ${i + 1}` : `loaded batch ${i + 1}`));
 	await fake.install(page);
 	await page.goto(`/runs/${member.id}/output/${node}`);
+	await expect(page.getByText(/^Lines 19,801–20,000 of 20,000/)).toBeVisible();
 
 	const search = page.getByLabel('Search the whole output');
 	await search.fill('retrying');
