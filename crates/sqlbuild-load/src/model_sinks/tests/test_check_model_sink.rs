@@ -1,7 +1,10 @@
+use sqlload::column_types::models::Warehouse;
+
 use crate::model_sinks::main::check_model_sink::check_model_sink;
 use crate::model_sinks::models::ModelSinkDeclaration;
 use crate::model_sinks::tests::test_types::CheckModelSinkTestCase;
 
+const SNOWFLAKE: (Warehouse, bool) = (Warehouse::Snowflake, false);
 const CLICKHOUSE: &str = "[clickhouse_prod]\nkind = 'clickhouse'\nhost = 'serving.example.com'\n\
                           user = 'loader'\npassword = '${ENV:CLICKHOUSE_PASSWORD}'\n";
 
@@ -13,6 +16,7 @@ fn given_model_sink_keys_when_checking_them_then_sqlload_decides() {
             connections: CLICKHOUSE,
             target: "connection = 'clickhouse_prod'\nloader_schema = 'default'\n",
             settings: "write_strategy = 'replace'\n",
+            warehouse: SNOWFLAKE,
             expected_success: true,
             expected_fragment: "",
         },
@@ -21,6 +25,7 @@ fn given_model_sink_keys_when_checking_them_then_sqlload_decides() {
             connections: CLICKHOUSE,
             target: "connection = 'clickhouse_prod'\nloader_schema = 'default'\ndatabase = 'serving'\n",
             settings: "",
+            warehouse: SNOWFLAKE,
             expected_success: false,
             expected_fragment: "[targets.prod.sinks.serving] loads into ClickHouse, which has no level above its \
                  databases: drop database and name the ClickHouse database in loader_schema",
@@ -30,35 +35,38 @@ fn given_model_sink_keys_when_checking_them_then_sqlload_decides() {
             connections: CLICKHOUSE,
             target: "connection = 'clickhouse_prod'\nloader_schema = 'default'\n",
             settings: "write_strategy = 'upsert'\n",
+            warehouse: SNOWFLAKE,
             expected_success: false,
             expected_fragment: "unknown variant `upsert`, expected one of `append`, `merge`, `delete_insert`, \
                  `replace`\nin the MODEL header's sinks entry `to serving`",
         },
         CheckModelSinkTestCase {
             description: "a table key SQLLoad doesn't know, on a table the model doesn't name, \
-                          gets SQLLoad's message without the stand-in table",
+                          gets SQLLoad's message",
             connections: CLICKHOUSE,
             target: "connection = 'clickhouse_prod'\nloader_schema = 'default'\n",
             settings: "write_stratgy = 'replace'\n",
+            warehouse: SNOWFLAKE,
             expected_success: false,
-            expected_fragment: "unknown key \"write_stratgy\"; did you mean \"write_strategy\"?",
+            expected_fragment: "unknown key \"write_stratgy\" in the MODEL header's sinks entry \
+                 `to serving`; did you mean \"write_strategy\"?",
         },
         CheckModelSinkTestCase {
-            description: "a coalesced cursor gets the sink's reason, not the stand-in's",
+            description: "a coalesced cursor passes, as a warehouse source's does",
             connections: CLICKHOUSE,
             target: "connection = 'clickhouse_prod'\nloader_schema = 'default'\n",
             settings: "write_strategy = 'merge'\nunique_key = ['customer_id']\n\
                        cursor_column = ['updated_at', 'created_at']\n",
-            expected_success: false,
-            expected_fragment: "cursor_column lists several columns to coalesce (coalesce(updated_at, \
-                 created_at)), but a sink's cursor is one column of the model's table; name one \
-                 column",
+            warehouse: SNOWFLAKE,
+            expected_success: true,
+            expected_fragment: "",
         },
         CheckModelSinkTestCase {
             description: "a target key SQLLoad doesn't know gets SQLLoad's message",
             connections: CLICKHOUSE,
             target: "connection = 'clickhouse_prod'\nloader_schema = 'default'\nschema = 'x'\n",
             settings: "",
+            warehouse: SNOWFLAKE,
             expected_success: false,
             expected_fragment: "unknown field `schema`, expected one of `connection`, `database`",
         },
@@ -67,6 +75,7 @@ fn given_model_sink_keys_when_checking_them_then_sqlload_decides() {
             connections: CLICKHOUSE,
             target: "connection = 'clickhouse_dev'\nloader_schema = 'default'\n",
             settings: "",
+            warehouse: SNOWFLAKE,
             expected_success: false,
             expected_fragment: "clickhouse_dev",
         },
@@ -75,8 +84,36 @@ fn given_model_sink_keys_when_checking_them_then_sqlload_decides() {
             connections: CLICKHOUSE,
             target: "connection = 'clickhouse_prod'\n",
             settings: "",
+            warehouse: SNOWFLAKE,
             expected_success: false,
             expected_fragment: "[targets.prod.sinks.serving] needs a loader_schema",
+        },
+        CheckModelSinkTestCase {
+            description: "a sink of a MotherDuck model passes",
+            connections: CLICKHOUSE,
+            target: "connection = 'clickhouse_prod'\nloader_schema = 'default'\n",
+            settings: "",
+            warehouse: (Warehouse::DuckDb, true),
+            expected_success: true,
+            expected_fragment: "",
+        },
+        CheckModelSinkTestCase {
+            description: "a sink of a ClickHouse model gets SQLLoad's refusal to read it",
+            connections: CLICKHOUSE,
+            target: "connection = 'clickhouse_prod'\nloader_schema = 'default'\n",
+            settings: "",
+            warehouse: (Warehouse::ClickHouse, false),
+            expected_success: false,
+            expected_fragment: "the model's warehouse: a clickhouse session can't be read as a source yet",
+        },
+        CheckModelSinkTestCase {
+            description: "a sink of a Postgres model gets SQLLoad's refusal to read it",
+            connections: CLICKHOUSE,
+            target: "connection = 'clickhouse_prod'\nloader_schema = 'default'\n",
+            settings: "",
+            warehouse: (Warehouse::Postgres, false),
+            expected_success: false,
+            expected_fragment: "the model's warehouse: a postgres session can't be read as a source yet",
         },
     ];
 
@@ -88,6 +125,7 @@ fn given_model_sink_keys_when_checking_them_then_sqlload_decides() {
             target_keys: toml::from_str(test_case.target).expect("target"),
             table: "orders_summary".to_owned(),
             settings: toml::from_str(test_case.settings).expect("settings"),
+            warehouse: test_case.warehouse,
         };
         let connections: toml::Table = toml::from_str(test_case.connections).expect("connections");
 
@@ -111,7 +149,7 @@ fn given_model_sink_keys_when_checking_them_then_sqlload_decides() {
             outcome
                 .as_ref()
                 .err()
-                .is_none_or(|message| !message.contains("Python ")),
+                .is_none_or(|message| !message.contains("sqlbuild_model_warehouse")),
             "{}: {outcome:?}",
             test_case.description
         );

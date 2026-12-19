@@ -95,5 +95,8 @@ its sinks once delivery is available.
 - A sink's `connection` is defined and isn't one of SQLBuild's own connections.
 - SQLLoad accepts the sink's target keys and the model's table keys; its message names the setting,
   such as `[targets.prod.sinks.serving] needs a loader_schema`.
+- SQLLoad can read the model's warehouse. A sink reads its model through the build's warehouse
+  session, which SQLLoad reads on DuckDB, MotherDuck, Snowflake, BigQuery and Databricks; a sink on
+  a model in any other warehouse fails compile.
 - `enabled = false` comes alone.
 - A dynamic model with a sink sets `refresh_on_build true`.

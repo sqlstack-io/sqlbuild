@@ -15,4 +15,6 @@ pub struct ModelSinkDeclaration {
     pub table: String,
     /// The model's table and write keys for the sink, as SQLLoad reads a table's.
     pub settings: toml::Table,
+    /// The warehouse the model's table is in, which the sink reads it through, and whether it is MotherDuck's.
+    pub warehouse: (sqlload::column_types::models::Warehouse, bool),
 }

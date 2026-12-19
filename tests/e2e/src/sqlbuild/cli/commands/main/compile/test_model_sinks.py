@@ -196,6 +196,34 @@ _SUMMARY_FILE: str = "sql/models/orders_summary.sql"
             expected_exit_code=1,
             expected_stderr_fragment="model orders_daily sink 'serving' on target prod",
         ),
+        ModelSinkCompileTestCase(
+            description="a sink of a ClickHouse model gets SQLLoad's refusal to read it",
+            repo_files=model_sink_files(
+                _PROJECT.replace('adapter = "duckdb"', 'adapter = "clickhouse"')
+                + _SERVING_PROD
+                + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY},
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "model orders_summary sink 'serving' on target prod (sqlbuild_project.toml): the "
+                "model's warehouse: a clickhouse session can't be read as a source yet"
+            ),
+        ),
+        ModelSinkCompileTestCase(
+            description="a sink in a SQLite project is refused",
+            repo_files=model_sink_files(
+                _PROJECT.replace('adapter = "duckdb"', 'adapter = "sqlite"')
+                + _SERVING_PROD
+                + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY},
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "model orders_summary has sinks, but SQLLoad can't read a sqlite warehouse's "
+                "tables yet, so a sqlite project can't use sinks"
+            ),
+        ),
     ),
     ids=lambda case: case.description,
 )
