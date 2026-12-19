@@ -4,6 +4,7 @@ use std::time::Instant;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use sqlx_core::executor::Executor;
+use sqlx_core::row::Row;
 
 use crate::platform::constants::WORK_PROGRESS_INTERVAL;
 use crate::store::_helpers::database::{postgres_query, sqlite_query};
@@ -147,25 +148,36 @@ async fn rollback_and_record_postgres(
 pub(crate) async fn postgres_session(
     pool: &sqlx_postgres::PgPool,
     mode: TransactionMode,
-) -> Result<Connection, ControlError> {
+) -> Result<(Connection, Option<DateTime<Utc>>), ControlError> {
     let turn: Option<WriterTurn> = match mode {
         TransactionMode::Read => None,
         _ => Some(postgres_writer_turn(pool).await?),
     };
-    let transaction = within(answer_deadline(mode), open_transaction(pool, mode)).await?;
-    Ok(Connection::Postgres(PostgresSession {
-        transaction: Some(transaction),
-        hold: None,
-        turn,
-    }))
+    let (transaction, locked_at) =
+        within(answer_deadline(mode), open_transaction(pool, mode)).await?;
+    Ok((
+        Connection::Postgres(PostgresSession {
+            transaction: Some(transaction),
+            hold: None,
+            turn,
+        }),
+        locked_at,
+    ))
 }
 
 /// A transaction from `pool` set up for `mode`, holding the writer lock unless it only reads.
 async fn open_transaction(
     pool: &sqlx_postgres::PgPool,
     mode: TransactionMode,
-) -> Result<sqlx_core::transaction::Transaction<'static, sqlx_postgres::Postgres>, ControlError> {
+) -> Result<
+    (
+        sqlx_core::transaction::Transaction<'static, sqlx_postgres::Postgres>,
+        Option<DateTime<Utc>>,
+    ),
+    ControlError,
+> {
     let mut transaction = pool.begin().await?;
+    let mut locked_at = None;
     if mode == TransactionMode::Read {
         sqlx_core::query::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             .execute(&mut *transaction)
@@ -176,11 +188,22 @@ async fn open_transaction(
             TransactionMode::Migrate => String::new(),
             _ => format!("; SAVEPOINT {WRITER_SAVEPOINT}"),
         };
-        let statement: String =
-            format!("SELECT pg_advisory_xact_lock({class}, {object}){savepoint}");
-        Executor::execute(&mut *transaction, sqlx_core::raw_sql::raw_sql(&statement)).await?;
+        let statement: String = format!(
+            "SELECT clock_timestamp() FROM pg_advisory_xact_lock({class}, {object}){savepoint}"
+        );
+        let rows =
+            Executor::fetch_all(&mut *transaction, sqlx_core::raw_sql::raw_sql(&statement)).await?;
+        if mode == TransactionMode::Write {
+            locked_at = Some(
+                rows.first()
+                    .ok_or_else(|| {
+                        ControlError::Invalid("database clock did not return a timestamp".into())
+                    })?
+                    .try_get(0)?,
+            );
+        }
     }
-    Ok(transaction)
+    Ok((transaction, locked_at))
 }
 
 /// `transaction` with its writer hold, taken at `taken`, armed to record itself if abandoned, and its gate turn's lock stamped; a read or a migration has no hold.
@@ -202,4 +225,16 @@ pub(crate) fn holding(mut transaction: ControlTransaction, taken: Instant) -> Co
         None => {}
     }
     transaction
+}
+/// A PostgreSQL write returns its timestamp with the lock. Other modes read it after setup.
+pub(crate) async fn initial_clock(
+    transaction: ControlTransaction,
+    locked_at: Option<DateTime<Utc>>,
+) -> Result<ControlTransaction, ControlError> {
+    #[cfg(test)]
+    let locked_at = crate::store::tests::clock_helpers::database_clock().or(locked_at);
+    match locked_at {
+        Some(now) => Ok(ControlTransaction { now, ..transaction }),
+        None => refresh_clock(transaction).await,
+    }
 }

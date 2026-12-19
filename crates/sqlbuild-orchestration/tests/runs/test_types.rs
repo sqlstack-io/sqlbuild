@@ -181,6 +181,12 @@ pub(crate) struct InterruptedUnreadableGroupTestCase {
     pub(crate) expected_claimed: bool,
 }
 
+pub(crate) struct LockedParentTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) expected_locked: [(&'static str, usize); 2],
+    pub(crate) expected_resumed: [(&'static str, usize); 2],
+}
+
 pub(crate) struct AdmissionParent {
     pub(crate) holds: &'static [&'static str],
     pub(crate) children: &'static [&'static [&'static str]],

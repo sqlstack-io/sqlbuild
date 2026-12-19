@@ -84,7 +84,7 @@ export const freePort = async (): Promise<number> => {
 class DatabaseGate {
 	port = 0;
 	private process: ChildProcess | null = null;
-	constructor(private readonly target: { host: string; port: number }) {}
+	constructor(private readonly target: { host: string; port: number }, private readonly delayMs = 0) {}
 
 	/** Open the gate; `closing`, it accepts each connection and closes it at once, as a proxy in front of a database that is down does. */
 	async open(closing = false): Promise<void> {
@@ -96,7 +96,11 @@ class DatabaseGate {
 				const upstream = net.connect(${this.target.port}, ${JSON.stringify(this.target.host)});
 				const cut = () => (client.destroy(), upstream.destroy());
 				client.on('error', cut); upstream.on('error', cut); client.on('close', cut); upstream.on('close', cut);
-				client.pipe(upstream).pipe(client);
+				client.pipe(upstream);
+				if (${this.delayMs} === 0) upstream.pipe(client);
+				else upstream.pipe(new (require('node:stream').Transform)({
+					transform(chunk, encoding, done) { setTimeout(() => done(null, chunk), ${this.delayMs}); }
+				})).pipe(client);
 			}).listen(${this.port}, '127.0.0.1', () => console.log('open'));`;
 		const gate = spawn(process.execPath, ['-e', script], { stdio: ['ignore', 'pipe', 'inherit'] });
 		await new Promise<void>((resolve, reject) => {
@@ -104,6 +108,12 @@ class DatabaseGate {
 			gate.once('exit', (code) => reject(new Error(`the database gate exited (${code}) before it opened`)));
 		});
 		this.process = gate;
+	}
+
+	async freeze(): Promise<void> {
+		const gate = this.process!;
+		gate.kill('SIGSTOP');
+		await expect.poll(() => readFileSync(`/proc/${gate.pid}/status`, 'utf8')).toMatch(/^State:\s+T/m);
 	}
 
 	async shut(): Promise<void> {
@@ -132,6 +142,8 @@ export type RealServerOptions = {
 	env?: Record<string, string>;
 	/** The PostgreSQL server for the control database, such as a `PostgresCluster`'s; by default `SQB_TEST_CONTROL_POSTGRES_URL`'s. */
 	postgres?: string;
+	/** Delay each reply through the control database gate without disconnecting clients. */
+	postgresDelayMs?: number;
 	/** Who the UI signs in as: the administrator, or a colleague with only the roles the test gives them. */
 	uiUser?: 'tester' | 'colleague';
 };
@@ -188,7 +200,7 @@ export class RealServer {
 	/** A second `sqb server` on the same control database, standing by to take over the scheduler; see `addStandby`. */
 	private standby: { config: string; url: string; child: ChildProcess | null } | null = null;
 
-	constructor({ projectToml = '', launcherToml = '', maxWorkers = 1, env = {}, postgres = POSTGRES, uiUser = USER }: RealServerOptions = {}) {
+	constructor({ projectToml = '', launcherToml = '', maxWorkers = 1, env = {}, postgres = POSTGRES, postgresDelayMs, uiUser = USER }: RealServerOptions = {}) {
 		if (!postgres) throw new Error('SQB_TEST_CONTROL_POSTGRES_URL names no PostgreSQL server for the control database');
 		this.postgres = postgres;
 		this.uiUser = uiUser;
@@ -203,7 +215,7 @@ export class RealServer {
 		this.launcherToml = launcherToml;
 		this.maxWorkers = maxWorkers;
 		const server = new URL(postgres);
-		this.databaseGate = new DatabaseGate({ host: server.hostname, port: Number(server.port || 5432) });
+		this.databaseGate = new DatabaseGate({ host: server.hostname, port: Number(server.port || 5432) }, postgresDelayMs);
 	}
 
 	/** The control database's URL as its own role, through the gate. */
@@ -292,6 +304,48 @@ export class RealServer {
 	/** Runs `sql` on the control database and returns its rows unaligned, one per line, columns split by `|`. */
 	query(sql: string): string {
 		return this.psql(sql, this.control);
+	}
+
+	/** Stop forwarding while COMMIT is inside its deferred trigger. Observe the durable result
+	 * on a separate connection, then discard the undelivered replies with the old sockets. */
+	async loseCommitReply(group: string): Promise<void> {
+		const direct = new URL(this.postgres);
+		direct.username = this.role;
+		direct.password = this.password;
+		direct.pathname = `/${this.database}`;
+		const read = (sql: string) => this.psql(sql, direct.toString()).trim();
+		const committing = `SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database()
+			AND wait_event = 'PgSleep' AND query ILIKE 'COMMIT%')`;
+		await this.until('the deferred trigger inside COMMIT', async () => read(committing) === 't', 60_000);
+		try {
+			await this.databaseGate.freeze();
+			expect(read(committing)).toBe('t');
+			expect(read(`SELECT ended_at IS NULL FROM sqb_runs WHERE run_id = '${group}'`)).toBe('t');
+			await this.until('the verdict to commit behind the frozen gate', async () =>
+				read(`SELECT status FROM sqb_runs WHERE run_id = '${group}'`) === 'success', 10_000);
+		} finally {
+			await this.databaseGate.shut();
+			await this.databaseGate.open();
+		}
+	}
+
+	/** Hold the control writer or one group row from an independent session. */
+	async withControlLock(target: 'writer' | { group: string }, check: () => Promise<void>): Promise<void> {
+		const session = spawn('psql', [this.control, '-XAt', '-v', 'ON_ERROR_STOP=1'], { stdio: ['pipe', 'pipe', 'inherit'] });
+		const closed = new Promise<number | null>(resolve => session.once('close', resolve));
+		try {
+			const lock = target === 'writer' ? "SELECT pg_advisory_xact_lock(1936810572, 1); SELECT 'locked'" :
+				`SELECT 'locked' FROM sqb_runs WHERE run_id = '${target.group}' FOR NO KEY UPDATE`;
+			session.stdin.write(`BEGIN; SET LOCAL lock_timeout = '10s'; SET LOCAL idle_in_transaction_session_timeout = '90s'; ${lock};\n`);
+			let output = '';
+			session.stdout.on('data', chunk => { output += chunk; });
+			await this.until('the external session to acquire its lock', async () => output.includes('locked'), 15_000);
+			await check();
+		} finally {
+			session.stdin.end('ROLLBACK;\n');
+			await closed;
+		}
+		expect(session.exitCode).toBe(0);
 	}
 
 	/** The scheduler's lease, or null while no server holds one. */
@@ -818,4 +872,26 @@ export async function confirmRerun(page: Page, row: RegExp | null): Promise<stri
 	await expect(page).not.toHaveURL(from, { timeout: 30_000 });
 	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
 	return page.url().match(/\/runs\/([0-9a-f-]{36})$/)![1];
+}
+
+// Sequence increments survive rollback. Only the first transaction pauses, so recovery must
+// finish the original operation without the test changing the database behind the server.
+export function interrupt(server: RealServer, event: string) {
+	server.query(`CREATE SEQUENCE interruption;
+		CREATE FUNCTION pause_once() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF nextval('interruption') = 1 THEN PERFORM pg_sleep(5); END IF;
+			RETURN NEW;
+		END $$;
+		CREATE TRIGGER interrupt BEFORE ${event} EXECUTE FUNCTION pause_once()`);
+}
+
+export async function paused(server: RealServer): Promise<number> {
+	let pid = 0;
+	await server.until('the transaction to reach its trigger', async () => {
+		pid = Number(server.query(`SELECT pid FROM pg_stat_activity WHERE datname = current_database()
+			AND wait_event = 'PgSleep' AND (SELECT is_called FROM interruption)`).trim());
+		return pid > 0;
+	}, 60_000);
+	return pid;
 }
