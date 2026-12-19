@@ -1,7 +1,6 @@
 //! `sqb build`: resolve, compile, gate, execute and report one direct build.
 
 use sqlbuild_python_compile::compile_driver::main::setup::with_load_privileges::with_load_privileges;
-use sqlbuild_python_compile::compile_driver::main::setup::with_planned_sinks::with_planned_sinks;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -165,10 +164,7 @@ fn require_plan_secrets(context: &BuildContext<'_>, pipeline: &Bound<'_, PyAny>)
 fn run_captured_build(context: &BuildContext<'_>, providers: &Bound<'_, PyAny>) -> PyResult<i32> {
     let pipeline: Bound<'_, PyAny> = with_load_privileges(
         &context.get("discovered_inputs")?,
-        &with_planned_sinks(
-            &context.get("discovered_inputs")?,
-            &compile_build_plan(context)?,
-        )?,
+        &compile_build_plan(context)?,
         (&context.get("adapter")?, &context.get("connection_config")?),
         &context.get("loader_connection_config")?,
     )?;

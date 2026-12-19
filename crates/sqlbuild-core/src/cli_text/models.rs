@@ -382,7 +382,7 @@ pub struct LoadPlanText {
 pub struct SinkPlanText {
     pub model: String,
     pub sink: String,
-    /// `deliver`, `existing_table`, `reload`, `no_reload`, `disabled` or `not_on_target`.
+    /// `deliver`, `existing_table`, `reload`, `no_reload`, `disabled`, `not_on_target` or `skipped`.
     pub action: String,
     pub reason: Option<String>,
 }

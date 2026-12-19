@@ -136,6 +136,8 @@ class ModelSinkPlanE2ETestCase:
     plan_args: tuple[str, ...]
     expected_patterns: tuple[str, ...]
     unexpected_patterns: tuple[str, ...]
+    file_edits: tuple[tuple[str, str, str], ...] = ()
+    """`(path, old, new)` replacements made in the project's files before it runs."""
 
 
 @dataclass(frozen=True)
@@ -145,3 +147,16 @@ class ModelSinkPlanJsonE2ETestCase:
     description: str
     plan_args: tuple[str, ...]
     expected_sinks: list[dict[str, object]]
+    file_edits: tuple[tuple[str, str, str], ...] = ()
+    """`(path, old, new)` replacements made in the project's files before it runs."""
+
+
+@dataclass(frozen=True)
+class ModelSinkCommandE2ETestCase:
+    """One command over the model sinks project, after `setup_commands`, and what it prints."""
+
+    description: str
+    setup_commands: tuple[tuple[str, ...], ...]
+    command: tuple[str, ...]
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]

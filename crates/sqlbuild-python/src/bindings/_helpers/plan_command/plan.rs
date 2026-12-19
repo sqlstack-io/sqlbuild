@@ -2,7 +2,6 @@
 
 use sqlbuild_python_compile::compile_driver::main::setup::with_load_privileges::with_load_privileges;
 use sqlbuild_python_compile::compile_driver::main::setup::with_planned_loads::with_planned_loads;
-use sqlbuild_python_compile::compile_driver::main::setup::with_planned_sinks::with_planned_sinks;
 use sqlbuild_python_front::command_runtime::main::configured_build_functions::configured_build_functions;
 use sqlbuild_python_front::command_runtime::main::configured_run_tests::configured_run_tests;
 use sqlbuild_python_front::command_runtime::main::resolve_ignore_audit_failures::resolve_ignore_audit_failures;
@@ -601,7 +600,6 @@ fn plan<'py>(
     let mut pipeline: Bound<'py, PyAny> = with_verbose_inspection(py, verbose, || {
         compile_pipeline(request, &invocation, project)
     })?;
-    pipeline = with_planned_sinks(&invocation.discovered, &pipeline)?;
     if invocation.preview.is_none() && state.is_none() {
         let context: &Bound<'py, PyAny> = &invocation.context;
         let loader_config: Bound<'py, PyAny> = loader_connection_config(

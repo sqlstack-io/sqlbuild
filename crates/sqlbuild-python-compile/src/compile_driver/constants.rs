@@ -31,3 +31,5 @@ pub(crate) const FULL_REFRESH_REASON: &str = "full_refresh";
 pub(crate) const SKIP_ACTION: &str = "skip";
 /// The action of a sink its model's full refresh reloads.
 pub(crate) const RELOAD_ACTION: &str = "reload";
+/// The action of a sink whose selected model the plan skips, so it has no fresh table to deliver.
+pub(crate) const SKIPPED_ACTION: &str = "skipped";

@@ -18,7 +18,7 @@ use sqlbuild_python_project::compiled_views::main::project::compiled_models::com
 use sqlbuild_python_project::graph::main::project::model_sinks::model_sinks;
 
 use crate::compile_driver::constants::{
-    FULL_REFRESH_REASON, RELOAD_ACTION, SINK_RESOURCE, SKIP_ACTION,
+    FULL_REFRESH_REASON, RELOAD_ACTION, SINK_RESOURCE, SKIP_ACTION, SKIPPED_ACTION,
 };
 
 /// The `SinkPlanEntry` of each `selected` sink of `project`'s models, in project order, on the project's target.
@@ -31,7 +31,7 @@ pub(crate) fn sink_entries<'py>(
     let py: Python<'py> = project.py();
     let target: Option<String> = native_field(project, "effective_target_name")?.extract()?;
     let targets: BTreeMap<String, TargetSinks> = target_sinks(discovered)?;
-    let built: HashMap<String, bool> = built_models(plan)?;
+    let built: HashMap<String, Result<bool, String>> = built_models(plan)?;
     let mut entries: Vec<Bound<'py, PyAny>> = Vec::new();
     for model in compiled_models(project)?.try_iter()? {
         for (model, entry) in model_sinks(&model?)? {
@@ -45,7 +45,7 @@ pub(crate) fn sink_entries<'py>(
                     target.as_deref(),
                     sink_enabled(&targets, target.as_deref(), &entry.sink),
                 ),
-                built.get(&model).copied(),
+                (&model, built.get(&model).cloned()),
             );
             entries.push(sink_plan_entry(py, (&model, &entry), (action, reason))?);
         }
@@ -60,11 +60,11 @@ fn sink_enabled(targets: &BTreeMap<String, TargetSinks>, target: Option<&str>, s
         .is_none_or(|sink| sink.enabled)
 }
 
-/// What `entry` will do: nothing when its `targets` leave out `target` or the target switches it off, else deliver from this run's model, reloading on its full refresh unless the entry opts out, or from the existing table when the run doesn't build its model.
+/// What `entry` will do: nothing when its `targets` leave out `target`, the target switches it off or the plan skips its `model`, else deliver from this run's model, reloading on its full refresh unless the entry opts out, or from the existing table when the run doesn't select its model.
 fn sink_action(
     entry: &ModelSinkEntry,
     (target, enabled): (Option<&str>, bool),
-    model_full_refresh: Option<bool>,
+    (model, run): (&str, Option<Result<bool, String>>),
 ) -> (&'static str, Option<String>) {
     if let Some(listed) = entry.targets.as_deref()
         && off_target(listed, target)
@@ -77,29 +77,36 @@ fn sink_action(
             Some(format!("disabled on {}", target.unwrap_or_default())),
         );
     }
-    let action: &'static str = match model_full_refresh {
+    let action: &'static str = match run {
         None => "existing_table",
-        Some(true) if entry.full_refresh => RELOAD_ACTION,
-        Some(true) => "no_reload",
-        Some(false) => "deliver",
+        Some(Err(reason)) => {
+            return (
+                SKIPPED_ACTION,
+                Some(format!(
+                    "skipped: {model} wasn't built ({})",
+                    reason.replace('_', " ")
+                )),
+            );
+        }
+        Some(Ok(true)) if entry.full_refresh => RELOAD_ACTION,
+        Some(Ok(true)) => "no_reload",
+        Some(Ok(false)) => "deliver",
     };
     (action, None)
 }
 
-/// Each model the plan runs, by name, and whether it runs as a full refresh.
-fn built_models(plan: &Bound<'_, PyAny>) -> PyResult<HashMap<String, bool>> {
-    let mut built: HashMap<String, bool> = HashMap::new();
+/// Each selected model of the plan, by name: whether it runs as a full refresh, or the planner's reason when it skips the model.
+fn built_models(plan: &Bound<'_, PyAny>) -> PyResult<HashMap<String, Result<bool, String>>> {
+    let mut built: HashMap<String, Result<bool, String>> = HashMap::new();
     for entry in native_field(plan, "model_entries")?.try_iter()? {
         let entry: Bound<'_, PyAny> = entry?;
         let action: String = native_field(&native_field(&entry, "action")?, "value")?.extract()?;
-        if action == SKIP_ACTION {
-            continue;
-        }
         let reason: String = native_field(&native_field(&entry, "reason")?, "value")?.extract()?;
-        built.insert(
-            native_field(&entry, "name")?.extract()?,
-            reason == FULL_REFRESH_REASON,
-        );
+        let run: Result<bool, String> = match action == SKIP_ACTION {
+            true => Err(reason),
+            false => Ok(reason == FULL_REFRESH_REASON),
+        };
+        built.insert(native_field(&entry, "name")?.extract()?, run);
     }
     Ok(built)
 }

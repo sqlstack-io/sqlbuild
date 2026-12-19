@@ -642,3 +642,13 @@ MODEL_SINKS_FILES: dict[str, str] = {
         "SELECT 1 AS customer_id\n"
     ),
 }
+
+
+def model_sinks_project(tmp_path: Path, file_edits: tuple[tuple[str, str, str], ...]) -> Path:
+    """The model sinks project under `tmp_path`, with each `(path, old, new)` edit made."""
+
+    files: dict[str, str] = dict(MODEL_SINKS_FILES)
+    for path, old, new in file_edits:
+        assert old in files[path], (path, old)
+        files[path] = files[path].replace(old, new)
+    return prepare_inline_project(tmp_path=tmp_path, project_name="model_sinks", repo_files=files)

@@ -105,6 +105,7 @@ Sinks (2)
 | `sink crm · not reloaded (full_refresh false)` | The full refresh doesn't reach this sink; it keeps its write. |
 | `sink serving · disabled on ci` | The target sets `enabled = false`; nothing is delivered. |
 | `sink serving · not on this target (only prod)` | The entry's `targets` leaves out this target. |
+| `sink serving · skipped: orders wasn't built (disabled)` | The plan skips the selected model, so nothing is delivered. |
 
 `sqb plan --json` lists the same sinks under `sinks`, each with its `action` and `reload`.
 

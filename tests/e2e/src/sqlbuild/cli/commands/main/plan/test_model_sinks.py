@@ -10,14 +10,24 @@ from pathlib import Path
 import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.plan._test_types import (
+    ModelSinkCommandE2ETestCase,
     ModelSinkPlanE2ETestCase,
     ModelSinkPlanJsonE2ETestCase,
 )
-from tests.e2e.src.sqlbuild.cli.commands.main.plan.helpers import MODEL_SINKS_FILES
-from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
+from tests.e2e.src.sqlbuild.cli.commands.main.plan.helpers import model_sinks_project
+from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb
 
 _BUILD_ORDERS: tuple[str, ...] = ("build", "--select", "orders")
 _UNCHANGED_MODEL: str = r"unchanged model"
+_PLANNED_SUMMARY_SQL: str = (
+    "SELECT json_extract(payload, '$.name') FROM recall_events "
+    "WHERE event_type = 'invocation_phase' AND json_extract(payload, '$.phase') = 'planned' "
+    "ORDER BY occurred_at DESC LIMIT 1"
+)
+_ORDERS_FILE: str = "sql/models/orders.sql"
+_DISABLED_ORDERS: tuple[tuple[str, str, str], ...] = (
+    (_ORDERS_FILE, "materialized table,", "materialized table,\n  enabled false,"),
+)
 
 
 @pytest.mark.parametrize(
@@ -64,6 +74,30 @@ _UNCHANGED_MODEL: str = r"unchanged model"
             unexpected_patterns=(r"sinks? to deliver", _UNCHANGED_MODEL),
         ),
         ModelSinkPlanE2ETestCase(
+            description="the project's default target decides which sinks deliver",
+            setup_commands=(),
+            plan_args=("--select", "orders"),
+            expected_patterns=(
+                r"orders\s+sink serving · disabled on ci",
+                r"orders\s+sink crm · not on this target \(only prod\)",
+            ),
+            unexpected_patterns=(r"sinks? to deliver",),
+            file_edits=(
+                ("sqlbuild_project.toml", 'default_target = "prod"', 'default_target = "ci"'),
+            ),
+        ),
+        ModelSinkPlanE2ETestCase(
+            description="a selected model the plan skips delivers none of its sinks",
+            setup_commands=(),
+            plan_args=("--select", "orders"),
+            expected_patterns=(
+                r"orders\s+sink serving · skipped: orders wasn't built \(disabled\)\n",
+                r"orders\s+sink crm · skipped: orders wasn't built \(disabled\)\n",
+            ),
+            unexpected_patterns=(r"sinks? to deliver", r"from the existing table"),
+            file_edits=_DISABLED_ORDERS,
+        ),
+        ModelSinkPlanE2ETestCase(
             description="a full refresh reloads a sink, and full_refresh false keeps the other's write",
             setup_commands=(_BUILD_ORDERS,),
             plan_args=("--select", "orders", "--full-refresh"),
@@ -79,9 +113,7 @@ _UNCHANGED_MODEL: str = r"unchanged model"
 def test_given_model_sinks_when_planning_then_each_planned_sink_says_what_it_will_do(
     tmp_path: Path, test_case: ModelSinkPlanE2ETestCase
 ) -> None:
-    project_dir: Path = prepare_inline_project(
-        tmp_path=tmp_path, project_name="model_sinks", repo_files=MODEL_SINKS_FILES
-    )
+    project_dir: Path = model_sinks_project(tmp_path, test_case.file_edits)
     setup: list[subprocess.CompletedProcess[str]] = [
         run_sqb(command=("--no-color", *command), project_dir=project_dir)
         for command in test_case.setup_commands
@@ -129,6 +161,31 @@ def test_given_model_sinks_when_planning_then_each_planned_sink_says_what_it_wil
             ],
         ),
         ModelSinkPlanJsonE2ETestCase(
+            description="the sinks of a selected model the plan skips are skipped, with why",
+            plan_args=("--select", "orders"),
+            expected_sinks=[
+                {
+                    "name": "orders.serving",
+                    "model": "orders",
+                    "sink": "serving",
+                    "action": "skipped",
+                    "reload": False,
+                    "full_refresh": True,
+                    "reason": "skipped: orders wasn't built (disabled)",
+                },
+                {
+                    "name": "orders.crm",
+                    "model": "orders",
+                    "sink": "crm",
+                    "action": "skipped",
+                    "reload": False,
+                    "full_refresh": False,
+                    "reason": "skipped: orders wasn't built (disabled)",
+                },
+            ],
+            file_edits=_DISABLED_ORDERS,
+        ),
+        ModelSinkPlanJsonE2ETestCase(
             description="a disabled sink and an off-target sink say why they don't deliver",
             plan_args=("--target", "ci", "--select", "orders"),
             expected_sinks=[
@@ -158,9 +215,7 @@ def test_given_model_sinks_when_planning_then_each_planned_sink_says_what_it_wil
 def test_given_model_sinks_when_planning_json_then_each_sink_has_its_action_and_reload(
     tmp_path: Path, test_case: ModelSinkPlanJsonE2ETestCase
 ) -> None:
-    project_dir: Path = prepare_inline_project(
-        tmp_path=tmp_path, project_name="model_sinks", repo_files=MODEL_SINKS_FILES
-    )
+    project_dir: Path = model_sinks_project(tmp_path, test_case.file_edits)
     built: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", *_BUILD_ORDERS), project_dir=project_dir
     )
@@ -172,3 +227,83 @@ def test_given_model_sinks_when_planning_json_then_each_sink_has_its_action_and_
     assert built.returncode == 0, built.stdout + built.stderr
     assert result.returncode == 0, result.stdout + result.stderr
     assert json.loads(result.stdout).get("sinks") == test_case.expected_sinks, result.stdout
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ModelSinkCommandE2ETestCase(
+            description="a sink selected alone without its model's table needs the model selected",
+            setup_commands=(),
+            command=("plan", "--select", "sink:orders.serving"),
+            expected_exit_code=1,
+            expected_fragments=("error[S301]", "add + before your selection"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_model_sinks_when_planning_without_their_tables_then_the_plan_fails(
+    tmp_path: Path, test_case: ModelSinkCommandE2ETestCase
+) -> None:
+    project_dir: Path = model_sinks_project(tmp_path, ())
+    setup: list[subprocess.CompletedProcess[str]] = [
+        run_sqb(command=("--no-color", *command), project_dir=project_dir)
+        for command in test_case.setup_commands
+    ]
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", *test_case.command), project_dir=project_dir
+    )
+
+    output: str = result.stdout + result.stderr
+    assert [run.returncode for run in setup] == [0] * len(setup), [run.stdout for run in setup]
+    assert result.returncode == test_case.expected_exit_code, output
+    assert {
+        fragment: fragment in output for fragment in test_case.expected_fragments
+    } == dict.fromkeys(test_case.expected_fragments, True), output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ModelSinkCommandE2ETestCase(
+            description="a build of one sink publishes a plan that delivers it",
+            setup_commands=(_BUILD_ORDERS,),
+            command=("build", "--select", "sink:orders.serving"),
+            expected_exit_code=0,
+            expected_fragments=("1 sink to deliver",),
+        ),
+        ModelSinkCommandE2ETestCase(
+            description="a build of a model publishes its sinks with its models",
+            setup_commands=(),
+            command=("build", "--select", "orders"),
+            expected_exit_code=0,
+            expected_fragments=("1 selected", "2 sinks to deliver"),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_model_sinks_when_building_then_the_published_plan_counts_them(
+    tmp_path: Path, test_case: ModelSinkCommandE2ETestCase
+) -> None:
+    project_dir: Path = model_sinks_project(tmp_path, ())
+    setup: list[subprocess.CompletedProcess[str]] = [
+        run_sqb(command=("--no-color", *command), project_dir=project_dir)
+        for command in test_case.setup_commands
+    ]
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", *test_case.command), project_dir=project_dir
+    )
+
+    recall: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "recall", "query", "--json", _PLANNED_SUMMARY_SQL),
+        project_dir=project_dir,
+    )
+
+    assert [run.returncode for run in setup] == [0] * len(setup), [run.stdout for run in setup]
+    assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
+    assert recall.returncode == 0, recall.stdout + recall.stderr
+    [[summary]] = json.loads(recall.stdout)["rows"]
+    assert {
+        fragment: fragment in summary for fragment in test_case.expected_fragments
+    } == dict.fromkeys(test_case.expected_fragments, True), summary
