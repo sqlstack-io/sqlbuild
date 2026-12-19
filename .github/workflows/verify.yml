@@ -66,14 +66,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # The main this run tests the change on. Every comparison with a base reads it, so nothing
-      # main gained after a pull request last synced is charged to that pull request.
+      # The main this run tests the change on, or for a dispatched branch, where it left main.
+      # Every comparison with a base reads it, so nothing main gained after a branch last synced is
+      # charged to that branch.
       - name: Resolve the comparison base
         id: base
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        if: >-
+          github.event_name == 'pull_request' || github.event_name == 'merge_group'
+          || github.event_name == 'workflow_dispatch'
         env:
           EVENT_NAME: ${{ github.event_name }}
-          SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.base_sha }}
+          SHA: >-
+            ${{ github.event.pull_request.head.sha || github.event.merge_group.base_sha
+            || 'origin/main' }}
         run: |
           sha="$(scripts/comparison_base/comparison_base.sh "${EVENT_NAME}" "${SHA}")"
           echo "sha=${sha}" >> "${GITHUB_OUTPUT}"
@@ -961,10 +966,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: stable
-      - uses: Swatinem/rust-cache@v2
+      # Rust Build Cache saves this cache for Windows only; macOS builds cold inside the timeout.
+      - if: runner.os == 'Windows'
+        uses: Swatinem/rust-cache@v2
         with:
-          shared-key: verify-recovery-${{ matrix.name }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: verify-recovery-v2-${{ matrix.name }}
+          save-if: false
       - name: Start a native PostgreSQL server
         run: |
           if [[ "${RUNNER_OS}" == "macOS" ]]; then
@@ -981,6 +988,8 @@ jobs:
         run: cargo test --locked -p dagnet-process
       - name: sqlbuild forwarder arguments, exit codes, streams, signals and missing sqb
         run: cargo test --locked -p sqlbuild-cli --test launcher
+      # Selected alone, so the control store tests build with their own dependency features; a
+      # selection with the CLI would turn on the CLI's features for them too.
       - name: Control store, scheduler and recovery contracts on SQLite and PostgreSQL
         env:
           SQLBUILD_TEST_CONTROL_POSTGRES_URL: postgresql://postgres@127.0.0.1:5433/postgres
@@ -1218,6 +1227,8 @@ jobs:
         with:
           ref: ${{ needs.changes.outputs.base_sha || 'main' }}
           path: base
+      # The head's key: the pruned cache holds only packages built from source, which the base
+      # almost always shares, and Rust Build Cache saves no key per base.
       - uses: ./.github/actions/setup-uv
         with:
           version: "0.12.3"
@@ -1225,8 +1236,6 @@ jobs:
           cache-dependency-glob: |
             uv.lock
             Cargo.lock
-            base/uv.lock
-            base/Cargo.lock
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: stable
