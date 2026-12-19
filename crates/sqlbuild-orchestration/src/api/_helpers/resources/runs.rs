@@ -23,10 +23,10 @@ use crate::runs::main::execution::publish_run_output::publish_run_output;
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
 use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::models::{
-    HeartbeatResponse, RunAuthority, RunChangeBatch, RunChangeBatchReceipt, RunChangeRequest,
-    RunExecution,
+    RunAuthority, RunChangeBatch, RunChangeBatchReceipt, RunChangeRequest, RunExecution,
 };
 use crate::store::models::ControlStore;
+use crate::worker::models::HeartbeatResponse;
 
 #[utoipa::path(get, path = "/api/runs/{run_id}/execution", params(("run_id" = Uuid, Path)),
     responses((status = 200, body = RunExecution), (status = 401, description = "Inactive claim or invalid credential"),

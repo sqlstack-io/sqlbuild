@@ -1,8 +1,9 @@
-use crate::models::{DiscoveryFailure, FailureKind, ProjectRoot};
-use crate::tree::models::ProjectTree;
+use crate::models::{DiscoveryFailure, FailureKind};
 use crate::yaml_files::main::load_yaml_files::load_yaml_files;
 use crate::yaml_files::main::load_yaml_text::load_yaml_text;
 use crate::yaml_files::models::YamlFileOutcome;
+use dagnet_discovery::tree::models::ProjectRoot;
+use dagnet_discovery::tree::models::ProjectTree;
 
 pub(super) const FILE_PATH: &str = "project/sources/orders.yml";
 

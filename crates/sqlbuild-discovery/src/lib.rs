@@ -16,6 +16,5 @@ pub mod project_layout;
 pub mod project_validation;
 pub mod python_paths;
 pub mod sql_tests;
-pub mod tree;
 pub mod yaml_entries;
 pub mod yaml_files;

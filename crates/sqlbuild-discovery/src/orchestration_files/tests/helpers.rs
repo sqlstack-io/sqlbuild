@@ -9,7 +9,7 @@ use crate::orchestration_files::main::orchestration_inventory::orchestration_inv
 use crate::orchestration_files::models::{
     FilePosition, OrchestrationFailure, OrchestrationInventory, Positioned,
 };
-use crate::tree::models::ProjectTree;
+use dagnet_discovery::tree::models::ProjectTree;
 
 pub(super) const EXPORT_JOB: &str = "name = \"orders_export_job\"\ndescription = \"d\"\nselect = \"orders\"\nschedule = { calendar = \"trading_days_calendar\", timezone = \"UTC\" }\n";
 pub(super) const NIGHTLY_GROUP: &str =

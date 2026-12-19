@@ -1,6 +1,6 @@
 //! The files of each collection in Python's discovery order, read and parsed in parallel.
 
-use crate::_helpers::reading::{read_authored_text, undecodable_path_failure};
+use crate::_helpers::reading::undecodable_path_failure;
 use crate::_helpers::scoped_paths::is_in_scoped_declaration_tree;
 use crate::declaration_files::_helpers::checks::stops::ParseStop;
 use crate::declaration_files::_helpers::listing::collection_reads::CollectionSource;
@@ -9,10 +9,12 @@ use crate::declaration_files::models::{CollectionFailure, FileScope, ScopedFile}
 use crate::declarations::models::{
     DeclarationFileFact, DeclarationGroup, DeclarationKind, DeclarationLayout,
 };
-use crate::models::{DiscoveredFile, FileOutcome, ProjectRoot, StageFailure};
-use crate::tree::main::path_order::compare_posix_text;
-use crate::tree::main::rglob::rglob;
-use crate::tree::models::{ProjectTree, TreeEntry};
+use crate::models::{DiscoveredFile, FileOutcome};
+use dagnet_discovery::tree::main::path_order::compare_posix_text;
+use dagnet_discovery::tree::main::read_authored_text::read_authored_text;
+use dagnet_discovery::tree::main::rglob::rglob;
+use dagnet_discovery::tree::models::{ProjectRoot, StageFailure};
+use dagnet_discovery::tree::models::{ProjectTree, TreeEntry};
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use std::sync::Arc;
 

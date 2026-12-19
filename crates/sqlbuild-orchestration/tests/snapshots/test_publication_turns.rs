@@ -1,17 +1,85 @@
 //! A publication stores the bodies the control store lacks in bounded writer turns of their own before one short final turn, so its final turn costs the same however large the project is, and health reports and heartbeats wait at most one chunk behind it.
 
+use std::cell::Cell;
+use std::time::Duration;
+
 use crate::credentials::tests::location_helpers::create_location;
+use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::main::reads::current_snapshot::current_snapshot;
 use crate::snapshots::tests::helpers::{project, publication_turns};
 use crate::snapshots::tests::test_types::{
-    CollectedBodyTestCase, PublicationTurns, PublicationTurnsTestCase,
+    CollectedBodyTestCase, LargePublicationTestCase, PublicationTurns, PublicationTurnsTestCase,
+    SourceLinksTestCase,
 };
+use crate::store::_helpers::statement_count::LONGEST_HOLD;
+use crate::store::constants::WRITER_HOLD_BUDGET;
 use crate::store::main::migrate_store::migrate_store;
 use crate::store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::store::tests::fault_types::TransactionFault;
+use crate::store::tests::schema::helpers::{execute, query_items};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
+
+#[test]
+fn given_shared_sources_when_legacy_writers_replace_links_then_every_node_reads_its_own_sql() {
+    let test_cases = [
+        SourceLinksTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_links: 4,
+        },
+        SourceLinksTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_links: 4,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let mut input = snapshot(location);
+            input.nodes.get_mut("orders").expect("orders").compiled_sql =
+                Some("select 2 as id".into());
+            publish_snapshot(store, &input).await.expect("publish");
+            let links = query_items(store, "SELECT node_key AS item FROM sqb_source_links").await;
+            assert_eq!(
+                links.len(),
+                test_case.expected_links,
+                "{}",
+                test_case.description
+            );
+            let current = current_snapshot(store, location, &input.target)
+                .await
+                .expect("read")
+                .expect("snapshot");
+            assert_eq!(current.nodes, input.nodes);
+
+            // The previous server deletes by snapshot and publishes one set of links per node.
+            execute(
+                store,
+                "CREATE TABLE saved_links AS SELECT * FROM sqb_snapshot_sources; \
+                DELETE FROM sqb_snapshot_sources; UPDATE sqb_snapshot_nodes SET source_owner=NULL; \
+                INSERT INTO sqb_snapshot_sources (snapshot_id, node_key, kind, text_hash) \
+                SELECT snapshot_id, node_key, kind, text_hash FROM saved_links",
+            )
+            .await;
+            let current = current_snapshot(store, location, &input.target)
+                .await
+                .expect("legacy read")
+                .expect("snapshot");
+            assert_eq!(current.nodes, input.nodes);
+            close_test_store(fixture).await;
+        });
+    }
+}
 
 #[test]
 fn given_projects_of_different_sizes_when_they_publish_then_bodies_stage_one_chunk_per_turn_and_the_final_turn_costs_the_same()
@@ -25,7 +93,7 @@ fn given_projects_of_different_sizes_when_they_publish_then_bodies_stage_one_chu
                 PublicationTurns {
                     staging_turns: 3,
                     largest_staging_turn: 2,
-                    final_turn_statements: 16,
+                    final_turn_statements: 15,
                 },
                 PublicationTurns {
                     staging_turns: 0,
@@ -42,7 +110,7 @@ fn given_projects_of_different_sizes_when_they_publish_then_bodies_stage_one_chu
                 PublicationTurns {
                     staging_turns: 5,
                     largest_staging_turn: 2,
-                    final_turn_statements: 16,
+                    final_turn_statements: 15,
                 },
                 PublicationTurns {
                     staging_turns: 0,
@@ -60,7 +128,7 @@ fn given_projects_of_different_sizes_when_they_publish_then_bodies_stage_one_chu
                 PublicationTurns {
                     staging_turns: 3,
                     largest_staging_turn: 2,
-                    final_turn_statements: 17,
+                    final_turn_statements: 16,
                 },
                 PublicationTurns {
                     staging_turns: 0,
@@ -77,7 +145,7 @@ fn given_projects_of_different_sizes_when_they_publish_then_bodies_stage_one_chu
                 PublicationTurns {
                     staging_turns: 5,
                     largest_staging_turn: 2,
-                    final_turn_statements: 17,
+                    final_turn_statements: 16,
                 },
                 PublicationTurns {
                     staging_turns: 0,
@@ -106,6 +174,56 @@ fn given_projects_of_different_sizes_when_they_publish_then_bodies_stage_one_chu
                 observed, test_case.expected_turns,
                 "{} on {:?}: staging turns, the largest staging turn and the final turn's statements, first published then republished unchanged",
                 test_case.description, test_case.backend
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_ten_thousand_nodes_when_first_published_then_the_writer_stays_within_budget() {
+    let test_cases = [
+        LargePublicationTestCase {
+            description: "SQLite first generation",
+            backend: Backend::Sqlite,
+            expected_statements: 13,
+        },
+        LargePublicationTestCase {
+            description: "PostgreSQL first generation",
+            backend: Backend::Postgres,
+            expected_statements: 14,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let mut input = snapshot(location);
+            let model = input.nodes["orders"].clone();
+            input
+                .nodes
+                .extend((0..10_000).map(|node| (format!("node_{node:03}"), model.clone())));
+            let (turns, held) = LONGEST_HOLD
+                .scope(Cell::new(Duration::ZERO), async {
+                    let turns = publication_turns(store, &input).await;
+                    (turns, LONGEST_HOLD.with(Cell::get))
+                })
+                .await;
+            assert!(
+                held <= WRITER_HOLD_BUDGET,
+                "{}: writer held for {held:?}",
+                test_case.description
+            );
+            assert_eq!(
+                turns.final_turn_statements, test_case.expected_statements,
+                "{}: final writer statements",
+                test_case.description
             );
             close_test_store(fixture).await;
         });

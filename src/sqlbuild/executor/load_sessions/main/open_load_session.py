@@ -9,6 +9,7 @@ from typing import Any
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.observed_connection import ObservedConnection
 from sqlbuild.adapters.databricks.constants import STAGING_LOCAL_PATH_KEY
+from sqlbuild.executor.load_sessions._helpers.load_settings import with_load_settings
 from sqlbuild.executor.load_sessions.classes.load_session import LoadSession
 from sqlbuild.executor.load_sessions.constants import (
     DARWIN_USER_TEMP_DIR,
@@ -32,7 +33,7 @@ def open_load_session(
             raw_connection=raw_base.cursor(), adapter=adapter.adapter_name
         )
         return LoadSession(adapter=adapter, connection=connection)
-    config: dict[str, object] = dict(connection_config)
+    config: dict[str, object] = with_load_settings(adapter=adapter, config=dict(connection_config))
     if adapter.adapter_name == DATABRICKS_ADAPTER:
         config[STAGING_LOCAL_PATH_KEY] = _temp_folders()
     connection = adapter.connect(config)

@@ -10,6 +10,9 @@ from sqlbuild._native import LoadPlanEntry, PlannerInputError, PlanOutput, plan_
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.executor.load_sessions.constants import DUCKDB_BACKED_ADAPTERS, SOURCE_LOADS
 from sqlbuild.executor.load_sessions.main._load_config import load_config
+from sqlbuild.executor.load_sessions.main._refuse_locked_load_settings import (
+    refuse_locked_load_settings,
+)
 from sqlbuild.executor.loads._helpers.tables import (
     missing_help,
     missing_message,
@@ -34,6 +37,12 @@ def plan_loads(
     """`plan` with each load's SQLLoad plan, through the sessions the build loads through."""
     if not plan.load_entries:
         return plan
+    config: dict[str, object] = load_config(
+        adapter=adapter,
+        connection_config=connection_config,
+        loader_connection_config=loader_connection_config,
+    )
+    _ = refuse_locked_load_settings(adapter=adapter, config=config)
     opened: Any = None
     if base_connection is None and adapter.adapter_name in DUCKDB_BACKED_ADAPTERS:
         opened = adapter.connect(dict(connection_config))
@@ -46,11 +55,7 @@ def plan_loads(
                 sessions=load_sessions(
                     session=projects[entry.name][1],
                     adapter=adapter,
-                    connection_config=load_config(
-                        adapter=adapter,
-                        connection_config=connection_config,
-                        loader_connection_config=loader_connection_config,
-                    ),
+                    connection_config=config,
                     base_connection=base_connection if opened is None else opened,
                     database=database,
                     loads=SOURCE_LOADS,

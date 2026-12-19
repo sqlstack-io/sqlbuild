@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 use std::convert::Infallible;
 
-use sqlbuild_core::execution_graph::main::execution_graph::execution_graph;
-use sqlbuild_core::execution_graph::models::{ExecutionGraph, Outcomes};
+use dagnet_engine::execution_graph::main::execution_graph::execution_graph;
+use dagnet_engine::execution_graph::models::{ExecutionGraph, Outcomes};
 use sqlbuild_orchestration::group_outcomes::main::held_back::held_back;
 use sqlbuild_orchestration::group_outcomes::main::standing_seeds::standing_seeds;
 use sqlbuild_orchestration::group_outcomes::models::{

@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use sqlbuild_pysource::node_units::models::{UnitClass, UnitPosition, UnitStatementKind};
+use dagnet_discovery::node_units::models::{UnitClass, UnitPosition, UnitStatementKind};
 
 use crate::models::{Fault, PythonSource};
 use crate::python_rules::_helpers::engine::faults::catalogue_fault;

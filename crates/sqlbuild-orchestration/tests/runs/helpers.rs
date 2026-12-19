@@ -57,15 +57,18 @@ pub(crate) async fn request_run(
     Ok(applied)
 }
 
-/// Publishes every request in one transaction, for fixtures with thousands of runs.
+/// Seed already frozen fixture runs in batches without expanding groups or changing queue order.
 pub(crate) async fn request_runs(store: &ControlStore, requests: &[RunRequest]) {
-    let mut transaction = begin(store, TransactionMode::Write).await.expect("begin");
-    for request in requests {
-        (transaction, _) = publish_request(transaction, request)
-            .await
-            .expect("queue request");
+    for batch in requests.chunks(100) {
+        let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+        let transaction = crate::runs::_helpers::lifecycle::queued::queue_members(
+            transaction,
+            batch.iter().collect(),
+        )
+        .await
+        .expect("queue fixture runs");
+        commit(transaction).await.expect("commit requests");
     }
-    commit(transaction).await.expect("commit requests");
 }
 
 /// The nodes a run selects, as its page reads them: the run's own node rows.
@@ -1006,8 +1009,8 @@ pub(crate) async fn core_decision(
     BTreeMap<String, String>,
     Vec<crate::group_outcomes::models::HeldBackNode>,
 ) {
-    use sqlbuild_core::execution_graph::main::execution_graph::execution_graph;
-    use sqlbuild_core::execution_graph::models::Outcomes;
+    use dagnet_engine::execution_graph::main::execution_graph::execution_graph;
+    use dagnet_engine::execution_graph::models::Outcomes;
 
     use crate::group_outcomes::main::held_back::held_back;
 

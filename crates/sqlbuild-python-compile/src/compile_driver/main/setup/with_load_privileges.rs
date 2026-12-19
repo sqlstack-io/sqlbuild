@@ -1,12 +1,15 @@
 //! A plan pipeline whose loads carry a refusal when the load identity can't write their destination.
 
+use pyo3::IntoPyObjectExt;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
+use sqlbuild_python_base::boundary::main::optional_text::optional_text;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
 
+use crate::compile_attachment::main::resolved_target::resolved_target;
 use crate::compile_driver::main::setup::project_target_settings::project_target_settings;
 use crate::compile_driver::models::TargetSettingsValues;
 
@@ -24,10 +27,12 @@ pub fn with_load_privileges<'py>(
     {
         return Ok(pipeline.clone());
     }
-    let target: TargetSettingsValues = project_target_settings(
+    let project: Bound<'py, PyAny> = native_field(pipeline, "project")?;
+    let target: TargetSettingsValues =
+        project_target_settings(discovered, &project, (connection_config, adapter))?;
+    let (target_name, target_config) = resolved_target(
         discovered,
-        &native_field(pipeline, "project")?,
-        (connection_config, adapter),
+        &native_field(&project, "effective_target_name")?,
     )?;
     let checked: Bound<'py, PyAny> = call_with(
         &host_entry(py, ExecutorHost::RefuseUnwritableLoads)?,
@@ -37,10 +42,24 @@ pub fn with_load_privileges<'py>(
             ("connection_config", connection_config.clone()),
             ("loader_connection_config", loader_connection_config.clone()),
             (
-                "database",
-                pyo3::IntoPyObjectExt::into_bound_py_any(target.database, py)?,
+                "load_connection_name",
+                load_connection_name(&target_config)?.into_bound_py_any(py)?,
             ),
+            ("target", target_name),
+            ("database", target.database.into_bound_py_any(py)?),
         ],
     )?;
     replaced(pipeline, &[("plan_output", checked)])
+}
+
+/// The name of the connection the target's loads write through: its `loader_connection`, else its `connection`; `None` for an inline one or without named targets.
+fn load_connection_name(target_config: &Bound<'_, PyAny>) -> PyResult<Option<String>> {
+    if target_config.is_none() {
+        return Ok(None);
+    }
+    let loader: Bound<'_, PyAny> = native_field(target_config, "loader_connection")?;
+    if loader.is_none() {
+        return optional_text(&native_field(target_config, "connection_name")?);
+    }
+    optional_text(&loader)
 }

@@ -14,6 +14,7 @@ import sqlbuild.executor.build.classes.build_scheduler as build_scheduler_module
 import sqlbuild.executor.loads.main.plan_loads as plan_loads_module
 from sqlbuild._native import COMPILE_REUSE_DISABLE_ENV_VAR, DELTA_COMPILE_VERIFY_ENV_VAR, run_cli
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
+from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter
 from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
     AssetDependencyBuildTestCase,
@@ -27,6 +28,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
     MissingTableTestCase,
     PhysicalTableTestCase,
     RaisedAfterCommitTestCase,
+    StageConnectionTestCase,
     TableReadersTestCase,
     TargetConnectionTestCase,
     UnmatchedTableTestCase,
@@ -40,6 +42,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.loads.helpers import (
 )
 from tests.unit.src.sqlbuild.executor.load_sessions.main.helpers import (
     RecordingSnowflake,
+    signing_stub_bucket,
     stub_bucket,
 )
 
@@ -153,6 +156,41 @@ select {value} as id
 _DEPENDS_ON_FIXTURE: Path = (
     Path(__file__).resolve().parents[8] / "benchmarks/duckshop/edge_cases/loads/depends_on"
 )
+# A Snowflake project loading the lake through stage DB.RAW.LAKE_STAGE over the bucket that
+# connection stage_bucket reaches; ENDPOINT and STAGE_KEYS are filled in by the test.
+_SNOWFLAKE_STAGE_PROJECT: str = """name = "lake_project"
+adapter = "snowflake"
+
+[connection]
+account = "example"
+user = "builder"
+database = "DB"
+schema = "RAW"
+load_method = { type = "external_stage", url = "s3://lake-bucket/", name = "DB.RAW.LAKE_STAGE", \
+region = "us-east-1", endpoint = "ENDPOINT", connection = "stage_bucket" }
+
+[connections.lake]
+kind = "s3"
+bucket = "lake-bucket"
+region = "us-east-1"
+endpoint = "ENDPOINT"
+access_key_id = "lake-key"
+secret_access_key = "lake-secret"
+
+[connections.stage_bucket]
+kind = "s3"
+bucket = "lake-bucket"
+region = "us-east-1"
+endpoint = "ENDPOINT"
+STAGE_KEYS
+"""
+
+
+class _ClosableConnection:
+    """A Snowflake connection the plan opens and closes but never queries: SQLLoad's session records."""
+
+    def close(self) -> None:
+        pass
 
 
 @pytest.mark.parametrize(
@@ -272,6 +310,79 @@ def test_given_files_snowflake_reads_in_place_when_planning_then_the_plan_shows_
     ), text.output
     assert any(test_case.expected_line_fragment in line for line in lines), lines
     assert ("COPY INTO" in sent, "PUT 'file://" in sent) == (False, False), sent
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        StageConnectionTestCase(
+            description="the stage connection's own keys sign SQLLoad's check of the stage, the lake's its reads",
+            stage_keys='access_key_id = "stage-key"\nsecret_access_key = "stage-secret"',
+            expected_signer="stage-key",
+        ),
+        StageConnectionTestCase(
+            description="a stage connection without keys checks the stage with the ambient ones",
+            stage_keys="",
+            expected_signer="ambient-key",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_snowflake_load_method_naming_a_stage_connection_when_planning_then_sqlload_uses_it(
+    test_case: StageConnectionTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "ambient-key")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "ambient-secret")
+    monkeypatch.setattr(
+        SnowflakeAdapter, "connect", lambda _adapter, _config: _ClosableConnection()
+    )
+    snowflake: RecordingSnowflake = RecordingSnowflake()
+
+    def snowflake_sessions(
+        *,
+        session: str,
+        loads: str,
+        connection_config: dict[str, object],
+        table: str | None = None,
+        **_: Any,
+    ) -> dict[str, dict[str, object]]:
+        return load_sessions(
+            session=session,
+            adapter=cast(BaseAdapter, snowflake),
+            connection_config=connection_config,
+            base_connection=None,
+            database="DB",
+            loads=loads,
+            table=table,
+        )
+
+    monkeypatch.setattr(plan_loads_module, "load_sessions", snowflake_sessions)
+    signers: list[str] = []
+    with signing_stub_bucket(
+        "lake-bucket", {"src/1.csv": "id,amount\n1,10\n"}, signers
+    ) as endpoint:
+        project_dir: Path = tmp_path / "project"
+        (project_dir / "sql" / "sources").mkdir(parents=True)
+        _ = (project_dir / "sql" / "sources" / "lake.yml").write_text(_LAKE_LOAD, encoding="utf-8")
+        _ = (project_dir / "sqlbuild_project.toml").write_text(
+            _SNOWFLAKE_STAGE_PROJECT.replace("ENDPOINT", endpoint).replace(
+                "STAGE_KEYS", test_case.stage_keys
+            ),
+            encoding="utf-8",
+        )
+        run: CliRun = run_sqb(
+            project_dir=project_dir, args=("plan", "--json", "load:lake"), capsys=capsys
+        )
+
+    lines: list[str] = json.loads(run.stdout)["loads"][0]["plan"]
+    assert run.exit_code == 0, run.output
+    assert any("Snowflake COPYs directly from s3://lake-bucket/src/" in line for line in lines), (
+        lines
+    )
+    assert set(signers) == {"lake-key", test_case.expected_signer}, signers
 
 
 @pytest.mark.parametrize(

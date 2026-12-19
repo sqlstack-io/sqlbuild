@@ -112,7 +112,7 @@ pub(crate) struct ParsedFile<'a> {
     pub path: &'a str,
     pub parts: Vec<&'a str>,
     pub text: &'a str,
-    pub module: sqlbuild_pysource::node_units::models::UnitModule,
+    pub module: dagnet_discovery::node_units::models::UnitModule,
 }
 
 /// One parsed module under `python/` and the unit folder it sits in.
@@ -121,7 +121,7 @@ pub(crate) struct UnitFile<'a> {
     pub path: &'a str,
     /// Path parts below `python/`.
     pub parts: Vec<&'a str>,
-    pub module: sqlbuild_pysource::node_units::models::UnitModule,
+    pub module: dagnet_discovery::node_units::models::UnitModule,
     /// The nearest unit folder below `python/` that contains the file, at any depth.
     pub unit: Option<String>,
 }

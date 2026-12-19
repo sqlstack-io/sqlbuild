@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 7
+reason = "A Python asset that reads through an unselected SQL node waits for the nodes behind it."

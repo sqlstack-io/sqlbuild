@@ -50,6 +50,7 @@ from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     RUN_RECORD_PROJECT_HEAD,
     ExpansionBoundaryTestCase,
     RepeatedJsonParseTestCase,
+    SharedProjectBuildsTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
 from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
@@ -2564,3 +2565,54 @@ SINK_DISABLED_ORDERS_SQL: str = SINK_ORDERS_SQL.replace(
 SINK_BROKEN_OTHER_SQL: str = (
     'MODEL (description "Broken", materialized table);\nSELECT missing_column FROM prod.nowhere\n'
 )
+
+
+_SHARED_PROJECT_MODEL: str = (
+    "MODEL (description '{name} rows.', materialized view);\n\nSELECT {value} AS id\n"
+)
+
+
+def shared_project_files(test_case: SharedProjectBuildsTestCase) -> dict[str, str]:
+    """A DuckDB project with one target, and one warehouse file, per build."""
+    targets: tuple[str, ...] = ("busy", *test_case.together)
+    config: str = 'name = "orders_shop"\nadapter = "duckdb"\n' + "".join(
+        f'\n[targets.{name}]\nschema = "main"\n'
+        f'[targets.{name}.connection]\ndatabase = "{name}.duckdb"\n'
+        for name in targets
+    )
+    busy: dict[str, str] = {
+        f"sql/models/busy/busy_{index}.sql": _SHARED_PROJECT_MODEL.format(
+            name=f"Busy {index}", value=index
+        )
+        for index in range(test_case.stale_models)
+    }
+    small: dict[str, str] = {
+        f"sql/models/{name}/{name}_1.sql": _SHARED_PROJECT_MODEL.format(name=name, value=1)
+        for name in test_case.together
+    }
+    return {"sqlbuild_project.toml": config} | busy | small
+
+
+def _start_build(project: Path, target: str, selection: str) -> subprocess.Popen[str]:
+    return subprocess.Popen(
+        [str(Path(sys.executable).with_name("sqb")), "--no-color", "build"]
+        + ["--target", target, "--select", selection],
+        cwd=project,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+
+
+def concurrent_cleanup_round(
+    project: Path, test_case: SharedProjectBuildsTestCase
+) -> tuple[int, ...]:
+    """Build every busy model, then start the small builds together; their exit codes."""
+    busy: subprocess.Popen[str] = _start_build(project, "busy", "busy_*")
+    _ = busy.communicate(timeout=120)
+    started: list[subprocess.Popen[str]] = [
+        _start_build(project, name, f"{name}_1") for name in test_case.together
+    ]
+    outputs: list[str] = [build.communicate(timeout=120)[0] for build in started]
+    assert not any("FileNotFoundError" in output for output in outputs), outputs
+    return tuple(build.returncode for build in started)

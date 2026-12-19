@@ -1,5 +1,6 @@
 """Test types for build scheduler class tests."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from sqlbuild._native import CompiledResourceType, NodeOutcome
@@ -110,6 +111,23 @@ class ClaimReleaseBuildTestCase:
     # Loads Python ingress ran, and ones it skipped, before the build starts.
     ingress_loaded: frozenset[str] = frozenset()
     ingress_skipped: frozenset[str] = frozenset()
+    # Nodes the build leaves out, which pass reads on between the nodes it runs.
+    left_out: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class HeldReaderClaimsTestCase:
+    """A worker build in which `failing`, left out, fails while `reader`, now held back, runs."""
+
+    description: str
+    # Each node and the nodes it reads; the build runs `selected` and leaves out the rest.
+    upstream: dict[str, tuple[str, ...]]
+    selected: frozenset[str]
+    reader: str
+    failing: str
+    # The claims given up while `reader` runs, and every claim given up once it ends.
+    expected_while_running: tuple[str, ...]
+    expected_after: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -154,3 +172,25 @@ class FailFastStartTestCase:
     description: str
     upstream_outcome: NodeOutcome
     expected_failure_stopped: bool
+
+
+@dataclass(frozen=True)
+class LeftOutLayerScaleTestCase:
+    """A 10K-model graph whose selected readers wait on selected ancestors behind left-out nodes."""
+
+    description: str
+    # Each model's upstream names, and the models the build selects.
+    graph: Callable[[], tuple[dict[str, tuple[str, ...]], frozenset[str]]]
+    expected_ready_at_start: int
+    expected_dispatched: int
+    expected_max_seconds: float
+
+
+@dataclass(frozen=True)
+class EndedBeforeBuildTestCase:
+    """A build whose left-out middle model or selected ancestor ended before it started."""
+
+    description: str
+    ended: frozenset[str]
+    expected_ready_at_start: int
+    expected_order: tuple[str, ...]

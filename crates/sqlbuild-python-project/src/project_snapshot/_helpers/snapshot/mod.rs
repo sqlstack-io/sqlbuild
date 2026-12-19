@@ -4,6 +4,7 @@ pub(crate) mod job_work_failures;
 pub(crate) mod recorded_failures;
 pub(crate) mod relative_path;
 pub(crate) mod snapshot_boundary;
+pub(crate) mod snapshot_declaration_sources;
 pub(crate) mod snapshot_declarations;
 pub(crate) mod snapshot_execution;
 pub(crate) mod snapshot_group_members;

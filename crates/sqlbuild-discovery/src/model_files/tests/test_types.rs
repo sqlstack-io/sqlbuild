@@ -46,3 +46,24 @@ pub(super) struct ModelFileStemTestCase {
     pub(super) relative_path: &'static str,
     pub(super) expected_stem: &'static str,
 }
+
+/// Files written by raw byte path below a project whose `models/` is walked for `*.sql`.
+#[cfg(unix)]
+pub(super) struct UndecodableWalkTestCase {
+    pub(super) description: &'static str,
+    pub(super) files: &'static [&'static [u8]],
+    pub(super) expected_paths: &'static [&'static str],
+    pub(super) expected_failures: &'static [Option<&'static str>],
+    /// `file N` for the Nth written file, in walk order.
+    pub(super) expected_contents: &'static [&'static str],
+}
+
+/// Files named by UTF-16 units below `models/`, walked for `*.sql` on Windows.
+#[cfg(windows)]
+pub(super) struct WideNameWalkTestCase {
+    pub(super) description: &'static str,
+    pub(super) names: &'static [&'static [u16]],
+    pub(super) expected_paths: &'static [&'static str],
+    pub(super) expected_failures: &'static [bool],
+    pub(super) expected_contents: &'static [&'static str],
+}

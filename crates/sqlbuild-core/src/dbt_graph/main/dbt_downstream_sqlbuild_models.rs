@@ -1,6 +1,6 @@
 //! SQLBuild models downstream of dbt models.
 
-use crate::graph_walk::main::breadth_first_reach::breadth_first_reach;
+use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
 use std::collections::{BTreeSet, HashSet};
 use std::convert::Infallible;
 

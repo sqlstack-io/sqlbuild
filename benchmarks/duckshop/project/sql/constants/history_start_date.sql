@@ -1,1 +1,1 @@
-CONSTANT (name history_start_date, value "2025-01-01");
+CONSTANT (name history_start_date, type date, value "2025-01-01");

@@ -1,10 +1,11 @@
 //! A calendar or sensor module checked against its folder, without running it.
 
-use sqlbuild_pysource::orchestration_modules::main::orchestration_module_declarations::orchestration_module_declarations;
-use sqlbuild_pysource::orchestration_modules::models::{
+use dagnet_discovery::orchestration_modules::main::orchestration_module_declarations::orchestration_module_declarations;
+use dagnet_discovery::orchestration_modules::models::{
     LiteralArgument, ModuleDeclarations, PythonDeclaration, PythonDeclarationKind, SensorForm,
     SourcePosition,
 };
+use sqlbuild_core::constants::ORCHESTRATION_AUTHORING;
 
 use crate::constants::PYTHON_FILE_SUFFIX;
 use crate::orchestration_files::constants::{
@@ -101,7 +102,7 @@ pub(crate) fn module_declaration(
     let Some(ModuleDeclarations {
         declarations,
         removed_imports,
-    }) = orchestration_module_declarations(text, python_version)
+    }) = orchestration_module_declarations(text, python_version, &ORCHESTRATION_AUTHORING)
     else {
         return Err(error(
             start,

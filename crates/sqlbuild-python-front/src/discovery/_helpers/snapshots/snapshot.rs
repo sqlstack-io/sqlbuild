@@ -1,12 +1,12 @@
 //! The directory snapshot one discovery pass shares, and the native tree it memoises.
 
 use crate::discovery::main::snapshots::escaped::escaped;
+use dagnet_discovery::tree::models::ProjectRoot;
+use dagnet_discovery::tree::models::ProjectTree;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyRefMut, PyResult, Python};
 use pyo3::pymethods;
 use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyStringMethods};
-use sqlbuild_discovery::models::ProjectRoot;
-use sqlbuild_discovery::tree::models::ProjectTree;
 use sqlbuild_python_base::boundary::main::context_variable::context_variable;
 use std::path::PathBuf;
 

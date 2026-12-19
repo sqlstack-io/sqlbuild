@@ -4,9 +4,9 @@ use ruff_python_ast::{Expr, ModModule, Stmt, StmtFunctionDef};
 use ruff_text_size::Ranged;
 use std::collections::HashSet;
 
-use crate::cpython_tree::main::walk_breadth_first::walk_breadth_first;
-use crate::cpython_tree::models::CpythonNode;
 use crate::macro_modules::constants::PRIVATE_PREFIX;
+use dagnet_discovery::cpython_tree::main::walk_breadth_first::walk_breadth_first;
+use dagnet_discovery::cpython_tree::models::CpythonNode;
 
 /// The first public name a non-function top-level statement declares, if any.
 pub(crate) fn public_non_function_declaration(statement: &Stmt) -> Option<String> {

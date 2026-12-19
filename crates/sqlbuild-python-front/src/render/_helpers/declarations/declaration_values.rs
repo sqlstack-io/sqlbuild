@@ -23,7 +23,17 @@ const NO_DECLARATION_KIND: u8 = 255;
 /// Declaration kinds by their native code: enum 0, constant 1, macro 2.
 const DECLARATION_KINDS: [&str; 3] = ["ENUM", "CONSTANT", "MACRO"];
 pub(crate) const TYPES_MODULE: &str = "types";
-const SCALAR_KINDS: [&str; 6] = ["string", "integer", "boolean", "float", "decimal", "null"];
+const SCALAR_KINDS: [&str; 9] = [
+    "string",
+    "integer",
+    "boolean",
+    "float",
+    "decimal",
+    "null",
+    "date",
+    "timestamp",
+    "timestamptz",
+];
 const COLLECTION_KINDS: [&str; 2] = ["list", "set"];
 const ARRAY_RENDERING: &str = "array";
 const MAX_SQL_VALUE_SIZE: usize = 1_000_000;

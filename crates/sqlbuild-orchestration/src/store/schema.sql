@@ -44,9 +44,10 @@ CREATE TABLE sqb_snapshot_nodes (
     node_key TEXT NOT NULL,
     node_kind TEXT NOT NULL,
     node_hash TEXT NOT NULL REFERENCES sqb_node_definitions(node_hash),
+    source_owner TEXT,
     PRIMARY KEY (snapshot_id, node_key)
 );
-CREATE TABLE sqb_snapshot_sources (
+CREATE TABLE sqb_source_links (
     snapshot_id {uuid} NOT NULL,
     node_key TEXT NOT NULL,
     kind TEXT NOT NULL CHECK (kind IN ('raw_sql', 'compiled_sql', 'python_source')),
@@ -54,9 +55,13 @@ CREATE TABLE sqb_snapshot_sources (
     PRIMARY KEY (snapshot_id, node_key, kind),
     FOREIGN KEY (snapshot_id, node_key) REFERENCES sqb_snapshot_nodes(snapshot_id, node_key)
 );
+CREATE VIEW sqb_snapshot_sources AS
+SELECT n.snapshot_id, n.node_key, s.kind, s.text_hash
+FROM sqb_snapshot_nodes n JOIN sqb_source_links s
+ON s.snapshot_id=n.snapshot_id AND s.node_key=COALESCE(n.source_owner, n.node_key);
 CREATE TABLE sqb_snapshot_documents (
     snapshot_id {uuid} NOT NULL REFERENCES sqb_snapshots(snapshot_id),
-    kind TEXT NOT NULL CHECK (kind IN ('jobs', 'groups', 'triggers', 'roles', 'lineage', 'columns', 'providers', 'connection', 'discovered', 'discovered_assets', 'janitor', 'variables')),
+    kind TEXT NOT NULL CHECK (kind IN ('jobs', 'groups', 'triggers', 'roles', 'lineage', 'columns', 'providers', 'connection', 'discovered', 'discovered_assets', 'janitor', 'variables', 'declarations')),
     document_hash TEXT NOT NULL REFERENCES sqb_documents(document_hash),
     PRIMARY KEY (snapshot_id, kind)
 );
@@ -773,7 +778,7 @@ CREATE INDEX IF NOT EXISTS sqb_runs_tick ON sqb_runs(tick_id);
 CREATE INDEX IF NOT EXISTS sqb_ticks_expiry ON sqb_ticks(scheduled_for) WHERE outcome = 'covered';
 CREATE INDEX IF NOT EXISTS sqb_runs_snapshot ON sqb_runs(snapshot_id);
 CREATE INDEX IF NOT EXISTS sqb_snapshot_nodes_hash ON sqb_snapshot_nodes(node_hash);
-CREATE INDEX IF NOT EXISTS sqb_snapshot_sources_hash ON sqb_snapshot_sources(text_hash);
+CREATE INDEX IF NOT EXISTS sqb_snapshot_sources_hash ON sqb_source_links(text_hash);
 CREATE INDEX IF NOT EXISTS sqb_snapshot_documents_hash ON sqb_snapshot_documents(document_hash);
 CREATE TABLE sqb_effective_roles (
     location_id {uuid} NOT NULL,

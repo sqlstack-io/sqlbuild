@@ -106,6 +106,18 @@ _STATUS_ENUM: dict[str, str] = {
             expected_report_text="member identifiers must be uppercase",
             expected_macro_calls=0,
         ),
+        NativeDeclarationErrorTestCase(
+            description="impossible_date_constant_declaration_file",
+            project_files={
+                "sql/constants/history_start_date.sql": (
+                    'CONSTANT (name history_start_date, type date, value "2025-02-30");\n'
+                )
+            },
+            expected_report_text=(
+                "constant 'history_start_date' is not a calendar date: '2025-02-30'"
+            ),
+            expected_macro_calls=0,
+        ),
     ],
     ids=lambda case: case.description,
 )

@@ -113,6 +113,7 @@ DSN_QUERY_KEY_IS_WHOLE_NUMBER: dict[str, bool] = {
 DSN_TRUE_WORDS: frozenset[str] = frozenset({"true", "1"})
 DSN_FALSE_WORDS: frozenset[str] = frozenset({"false", "0"})
 TLS_PORTS: frozenset[int] = frozenset({443, 8443})
+LOCKED_SETTING_CODE: str = "A724"
 DEFAULT_COLUMN_DEFAULT_KIND: str = "DEFAULT"
 EXCHANGE_UNSUPPORTED_CODES: frozenset[int] = frozenset({1, 48})
 STATE_TABLE_ENGINE_KEYWORD: str = "ENGINE"
@@ -169,3 +170,9 @@ CLUSTER_PROCESSES: str = "clusterAllReplicas({cluster}, system.processes)"
 LOCAL_PROCESSES: str = "system.processes"
 KILL_RUN_QUERY_SQL: str = "KILL QUERY{on_cluster} WHERE query_id = {query_id} ASYNC"
 TABLE_KEY_KINDS: tuple[str, ...] = ("sorting key", "primary key", "partition key", "sampling key")
+
+CLICKHOUSE_DATETIME_FORMS: dict[str, str] = {
+    "date": "toDate32({})",
+    "timestamp": "parseDateTime64BestEffort({}, 6, 'UTC')",
+    "timestamptz": "parseDateTime64BestEffort({}, 6, 'UTC')",
+}
