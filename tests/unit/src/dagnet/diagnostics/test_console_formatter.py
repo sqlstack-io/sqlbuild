@@ -6,10 +6,10 @@ import logging
 
 import pytest
 
-from sqlbuild.diagnostics.classes.diagnostics_console_formatter import (
+from dagnet.diagnostics.classes.diagnostics_console_formatter import (
     DiagnosticsConsoleFormatter,
 )
-from tests.unit.src.sqlbuild.diagnostics._test_types import ConsoleDurationTestCase
+from tests.unit.src.dagnet.diagnostics._test_types import ConsoleDurationTestCase
 
 
 @pytest.mark.parametrize(

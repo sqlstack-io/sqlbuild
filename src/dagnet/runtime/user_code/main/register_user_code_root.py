@@ -4,7 +4,7 @@ import sys
 from importlib.machinery import PathFinder
 from pathlib import Path
 
-from sqlbuild.runtime.user_code._helpers.finder import user_code_finder
+from dagnet.runtime.user_code._helpers.finder import user_code_finder
 
 
 def register_user_code_root(root: Path) -> None:

@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from sqlbuild.diagnostics.main import process_resource_reporting as resource_reporting_module
+from dagnet.diagnostics.main import process_resource_reporting as resource_reporting_module
 from sqlbuild.executor.pipeline.main import run as executor_run_module
 from tests.unit.src.sqlbuild.presentation.helpers import use_plain_terminal
 

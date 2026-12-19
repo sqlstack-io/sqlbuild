@@ -7,13 +7,13 @@ import time
 from collections.abc import Mapping
 from types import TracebackType
 
-from sqlbuild.runtime.observability._helpers.dispatcher import current_event_dispatcher
-from sqlbuild.runtime.observability._helpers.factory import create_lifecycle_event
-from sqlbuild.runtime.observability._helpers.identity import current_execution_identity
-from sqlbuild.runtime.observability.classes.event_dispatcher import EventDispatcher
-from sqlbuild.runtime.observability.exceptions import ObservabilityValidationError
-from sqlbuild.runtime.observability.models import ExecutionIdentity, MicrobatchLifecycleContext
-from sqlbuild.runtime.observability.types import JSONValue
+from dagnet.runtime.observability._helpers.dispatcher import current_event_dispatcher
+from dagnet.runtime.observability._helpers.factory import create_lifecycle_event
+from dagnet.runtime.observability._helpers.identity import current_execution_identity
+from dagnet.runtime.observability.classes.event_dispatcher import EventDispatcher
+from dagnet.runtime.observability.exceptions import ObservabilityValidationError
+from dagnet.runtime.observability.models import ExecutionIdentity, MicrobatchLifecycleContext
+from dagnet.runtime.observability.types import JSONValue
 
 _ERROR_TOKEN_PATTERN: re.Pattern[str] = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 

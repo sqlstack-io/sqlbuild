@@ -7,6 +7,10 @@ from pathlib import Path
 
 import pytest
 
+from dagnet.runtime.compute_logs.classes.diagnostic_log_handler import (
+    ComputeDiagnosticLogHandler,
+)
+from dagnet.runtime.compute_logs.classes.text_tee import TextComputeLogTee
 from sqlbuild.compute_logs import (
     CaptureInventory,
     CaptureMetadata,
@@ -16,18 +20,14 @@ from sqlbuild.compute_logs import (
     LocalFilesystemComputeLogStorage,
     PruneResult,
 )
-from sqlbuild.runtime.compute_logs.classes.diagnostic_log_handler import (
-    ComputeDiagnosticLogHandler,
-)
-from sqlbuild.runtime.compute_logs.classes.text_tee import TextComputeLogTee
-from tests.unit.src.sqlbuild.runtime.compute_logs.classes._test_types import (
+from tests.unit.src.dagnet.runtime.compute_logs.classes._test_types import (
     CursorReadTestCase,
     DiagnosticTestCase,
     InvalidIdentityTestCase,
     RetentionTestCase,
     TeeTestCase,
 )
-from tests.unit.src.sqlbuild.runtime.compute_logs.classes.helpers import (
+from tests.unit.src.dagnet.runtime.compute_logs.classes.helpers import (
     InvalidLogMessage,
     build_capture_metadata,
     build_final_metadata,

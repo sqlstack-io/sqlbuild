@@ -21,7 +21,7 @@ from sqlbuild.observability import (
     OpaqueLifecycleSubscriber,
     Unsubscribe,
 )
-from tests.unit.src.sqlbuild.runtime.observability._test_types import (
+from tests.unit.src.dagnet.runtime.observability._test_types import (
     BlockingDispatchCase,
     ConcurrentDispatchCase,
     DispatchCountCase,
@@ -31,7 +31,7 @@ from tests.unit.src.sqlbuild.runtime.observability._test_types import (
     OpaqueDispatchCase,
     RecursiveHealthCase,
 )
-from tests.unit.src.sqlbuild.runtime.observability.helpers import (
+from tests.unit.src.dagnet.runtime.observability.helpers import (
     HostileSubscriber,
     RecordingSubscriber,
     diagnostic_log,

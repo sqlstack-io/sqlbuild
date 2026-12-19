@@ -2,7 +2,7 @@
 
 import logging
 
-from sqlbuild.diagnostics._helpers.logging import log_sql as _log_sql
+from dagnet.diagnostics._helpers.logging import log_sql as _log_sql
 
 
 def log_sql(

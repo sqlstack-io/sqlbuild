@@ -9,7 +9,7 @@ from textwrap import dedent
 
 import pytest
 
-from tests.integration.src.sqlbuild.runtime.compute_logs._test_types import (
+from tests.integration.src.dagnet.runtime.compute_logs._test_types import (
     InterruptedLoggingTestCase,
 )
 
@@ -39,9 +39,9 @@ _INTERRUPTED_WHILE_LOGGING: str = dedent(
         LocalFilesystemComputeLogStorage,
     )
     from sqlbuild.cost.models import StatementExecutionTelemetry
-    from sqlbuild.diagnostics.main.configure import configure_diagnostics
-    from sqlbuild.diagnostics.models import DiagnosticRoutingOptions
-    from sqlbuild.runtime.compute_logs.main.run_with_compute_log_capture import (
+    from dagnet.diagnostics.main.configure import configure_diagnostics
+    from dagnet.diagnostics.models import DiagnosticRoutingOptions
+    from dagnet.runtime.compute_logs.main.run_with_compute_log_capture import (
         run_with_compute_log_capture,
     )
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import sys
 
-from sqlbuild._native import shared_transient_line_coordinator
+from dagnet._native import shared_transient_line_coordinator
 
 
 class DynamicStderrHandler(logging.StreamHandler):

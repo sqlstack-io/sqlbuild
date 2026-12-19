@@ -7,25 +7,25 @@ import importlib
 
 import pytest
 
-from sqlbuild.runtime.execution_limits.classes.active_connections import ActiveConnections
-from sqlbuild.runtime.execution_limits.classes.item_deadline import ItemDeadline
-from sqlbuild.runtime.execution_limits.main.bookkeeping_statements import bookkeeping_statements
-from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
+from dagnet.runtime.execution_limits.classes.active_connections import ActiveConnections
+from dagnet.runtime.execution_limits.classes.item_deadline import ItemDeadline
+from dagnet.runtime.execution_limits.main.bookkeeping_statements import bookkeeping_statements
+from dagnet.runtime.execution_limits.main.cancel_running_statements import (
     cancel_running_statements,
 )
-from sqlbuild.runtime.execution_limits.main.item_deadline_scope import item_deadline_scope
-from sqlbuild.runtime.execution_limits.main.statement_activity import statement_activity
-from sqlbuild.runtime.execution_limits.main.tracked_statement_connection import (
+from dagnet.runtime.execution_limits.main.item_deadline_scope import item_deadline_scope
+from dagnet.runtime.execution_limits.main.statement_activity import statement_activity
+from dagnet.runtime.execution_limits.main.tracked_statement_connection import (
     tracked_statement_connection,
 )
-from sqlbuild.runtime.execution_limits.models import ItemTimeoutPolicy
-from sqlbuild.runtime.execution_limits.types import ItemKind
-from tests.unit.src.sqlbuild.runtime.execution_limits._test_types import (
+from dagnet.runtime.execution_limits.models import ItemTimeoutPolicy
+from dagnet.runtime.execution_limits.types import ItemKind
+from tests.unit.src.dagnet.runtime.execution_limits._test_types import (
     BookkeepingActivityTestCase,
     BookkeepingCancelTestCase,
     BookkeepingDeadlineTestCase,
 )
-from tests.unit.src.sqlbuild.runtime.execution_limits.helpers import (
+from tests.unit.src.dagnet.runtime.execution_limits.helpers import (
     FakeCancellingAdapter,
     run_statement_until_cancelled,
 )
@@ -33,9 +33,9 @@ from tests.unit.src.sqlbuild.runtime.execution_limits.helpers import (
 _ONE_SECOND: ItemTimeoutPolicy = ItemTimeoutPolicy(limit="1s", seconds=1, source="test")
 # Every module that reads the process-wide registry, so a test can give them a fresh one.
 _REGISTRY_READERS: tuple[str, ...] = (
-    "sqlbuild.runtime.execution_limits.main.tracked_statement_connection",
-    "sqlbuild.runtime.execution_limits.main.cancel_running_statements",
-    "sqlbuild.runtime.execution_limits.main.statement_activity",
+    "dagnet.runtime.execution_limits.main.tracked_statement_connection",
+    "dagnet.runtime.execution_limits.main.cancel_running_statements",
+    "dagnet.runtime.execution_limits.main.statement_activity",
 )
 
 

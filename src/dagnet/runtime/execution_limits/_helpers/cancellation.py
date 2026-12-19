@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlbuild.runtime.execution_limits._helpers.interrupted import interrupted_connections
-from sqlbuild.runtime.execution_limits.types import CancellationOutcome
+from dagnet.runtime.execution_limits._helpers.interrupted import interrupted_connections
+from dagnet.runtime.execution_limits.types import CancellationOutcome
 
 
 def cancel_connection(*, adapter: Any, connection: Any) -> tuple[CancellationOutcome, str | None]:

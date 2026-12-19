@@ -1,11 +1,11 @@
 """Current execution deadline lookup."""
 
-from sqlbuild.runtime.execution_limits._helpers.context import (
+from dagnet.runtime.execution_limits._helpers.context import (
     current_deadline_context,
     current_item_deadline_context,
 )
-from sqlbuild.runtime.execution_limits.classes.item_deadline import ItemDeadline
-from sqlbuild.runtime.execution_limits.models import ExecutionDeadline
+from dagnet.runtime.execution_limits.classes.item_deadline import ItemDeadline
+from dagnet.runtime.execution_limits.models import ExecutionDeadline
 
 
 def current_execution_deadline() -> ExecutionDeadline | ItemDeadline | None:

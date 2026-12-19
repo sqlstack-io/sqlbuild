@@ -1,9 +1,9 @@
 """Current execution identity entrypoint."""
 
-from sqlbuild.runtime.observability._helpers.identity import (
+from dagnet.runtime.observability._helpers.identity import (
     current_execution_identity as _current_execution_identity,
 )
-from sqlbuild.runtime.observability.models import ExecutionIdentity
+from dagnet.runtime.observability.models import ExecutionIdentity
 
 
 def current_execution_identity() -> ExecutionIdentity | None:

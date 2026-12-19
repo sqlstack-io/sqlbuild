@@ -3,10 +3,10 @@
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 
-from sqlbuild.runtime.observability._helpers.identity import (
+from dagnet.runtime.observability._helpers.identity import (
     invocation_external_context_scope as _invocation_external_context_scope,
 )
-from sqlbuild.runtime.observability.types import JSONValue
+from dagnet.runtime.observability.types import JSONValue
 
 
 @contextmanager

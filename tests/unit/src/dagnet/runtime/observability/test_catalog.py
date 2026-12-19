@@ -5,24 +5,24 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from dagnet.runtime.observability.classes.run_lifecycle import RunLifecycle
+from dagnet.runtime.observability.exceptions import ObservabilityValidationError
+from dagnet.runtime.observability.main.canonicalize_operation_adapter import (
+    canonicalize_operation_adapter,
+)
+from dagnet.runtime.observability.main.is_terminal_event import is_terminal_event
+from dagnet.runtime.observability.main.validate_idempotent_duplicate import (
+    validate_idempotent_duplicate,
+)
+from dagnet.runtime.observability.models import LifecycleEvent
+from dagnet.runtime.observability.types import JSONValue
 from sqlbuild._native import (
     LIFECYCLE_EVENT_SCHEMA_VERSIONS,
     lifecycle_event_catalogued,
     lifecycle_event_terminal,
 )
 from sqlbuild.observability import create_lifecycle_event, invocation_scope, run_scope
-from sqlbuild.runtime.observability.classes.run_lifecycle import RunLifecycle
-from sqlbuild.runtime.observability.exceptions import ObservabilityValidationError
-from sqlbuild.runtime.observability.main.canonicalize_operation_adapter import (
-    canonicalize_operation_adapter,
-)
-from sqlbuild.runtime.observability.main.is_terminal_event import is_terminal_event
-from sqlbuild.runtime.observability.main.validate_idempotent_duplicate import (
-    validate_idempotent_duplicate,
-)
-from sqlbuild.runtime.observability.models import LifecycleEvent
-from sqlbuild.runtime.observability.types import JSONValue
-from tests.unit.src.sqlbuild.runtime.observability._test_types import (
+from tests.unit.src.dagnet.runtime.observability._test_types import (
     CatalogEventPresenceCase,
     CatalogVersionCase,
     IdempotencyCase,
@@ -34,7 +34,7 @@ from tests.unit.src.sqlbuild.runtime.observability._test_types import (
     TerminalSemanticsCase,
     TimestampErrorCase,
 )
-from tests.unit.src.sqlbuild.runtime.observability.helpers import lifecycle_event
+from tests.unit.src.dagnet.runtime.observability.helpers import lifecycle_event
 
 
 @pytest.mark.parametrize(
