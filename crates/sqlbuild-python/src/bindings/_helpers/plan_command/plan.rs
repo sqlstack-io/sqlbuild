@@ -83,11 +83,12 @@ const LIVE: &str = "live";
 const DEFAULT_SECTION_ENTRIES: i64 = 50;
 const CONNECTION_TIMING: [&str; 2] = ["connection_count", "elapsed_seconds"];
 /// Request fields passed to the compile pipeline under the same name.
-const PIPELINE_FIELDS: [&str; 13] = [
+const PIPELINE_FIELDS: [&str; 14] = [
     "no_sql_validation",
     "no_cache",
     "verbose",
     "defer_to",
+    "defer_only",
     "defer_sources_to",
     "cursor_overrides",
     "full_refresh",
@@ -555,6 +556,13 @@ fn synced_copy_text(facade: &SyncedReads) -> String {
             .map(|item| format!("  - {item}")),
     );
     lines.join("\n")
+}
+
+/// The plan of `request`, compiled and planned but not printed.
+pub(crate) fn plan_pipeline<'py>(request: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    let invocation: PlanInvocation<'py> =
+        resolve_invocation(request, (PlanProject::Compiled, None))?;
+    compile_pipeline(request, &invocation, PlanProject::Compiled)
 }
 
 /// Run one `sqb plan` request.

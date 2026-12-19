@@ -1,22 +1,28 @@
-//! Person connection tests and warehouse syncs use live built-ins and the same atomic work queue on both stores.
+//! Person connection tests, warehouse syncs and previews use live built-ins and the same atomic work queue on both stores.
 
 use crate::api::tests::helpers::check_in;
 use uuid::Uuid;
 
+use crate::api::models::PersonPreviewRequest;
+use crate::api::tests::plans_helpers::{person as person_with, register_instance};
 use crate::api::tests::test_types::LocationWorkTestCase;
 use crate::authorization::main::{
     people::bootstrap_user::bootstrap_user, roles::assign_builtin_role::assign_builtin_role,
 };
-use crate::authorization::models::{BuiltinRole, RoleAssignmentRequest};
+use crate::authorization::models::{Action, BuiltinRole, RoleAssignmentRequest};
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::main::{
-    health::read_person_connection_test::read_person_connection_test,
+    work::claim_location_work::claim_location_work,
+    work::complete_location_work::complete_location_work,
     work::read_location_work::read_location_work,
-    work::request_location_work::request_location_work,
+    work::read_person_action_work::read_person_action_work,
+    work::request_location_work::request_location_work, work::request_preview::request_preview,
 };
-use crate::platform::models::{LocationWork, LocationWorkRequest};
+use crate::platform::models::{
+    LocationWork, LocationWorkOutcome, LocationWorkRequest, LocationWorkResult,
+};
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
@@ -119,9 +125,10 @@ fn given_person_connection_tests_when_retried_and_revoked_then_live_scope_preced
                     .await
                     .expect("idempotent retry")
             );
-            let result = read_person_connection_test(
+            let result = read_person_action_work(
                 store,
                 (&context, credentials),
+                Action::ConnectionTest,
                 (location, "development", request.request_id),
             )
             .await
@@ -168,9 +175,10 @@ fn given_person_connection_tests_when_retried_and_revoked_then_live_scope_preced
                 "the coalesced sync request leaves no second pending work row"
             );
             assert!(
-                read_person_connection_test(
+                read_person_action_work(
                     store,
                     (&context, credentials),
+                    Action::ConnectionTest,
                     (location, "development", sync.request_id)
                 )
                 .await
@@ -199,18 +207,20 @@ fn given_person_connection_tests_when_retried_and_revoked_then_live_scope_preced
             }
             for (other, target) in [(Uuid::now_v7(), "development"), (location, "preview")] {
                 assert!(matches!(
-                    read_person_connection_test(
+                    read_person_action_work(
                         store,
                         (&context, credentials),
+                        Action::ConnectionTest,
                         (other, target, request.request_id)
                     )
                     .await,
                     Err(ControlError::Denied { .. })
                 ));
                 assert!(
-                    read_person_connection_test(
+                    read_person_action_work(
                         store,
                         (&context, sessions[0].identity.principal_id),
+                        Action::ConnectionTest,
                         (other, target, request.request_id)
                     )
                     .await
@@ -245,9 +255,10 @@ fn given_person_connection_tests_when_retried_and_revoked_then_live_scope_preced
                 Err(ControlError::Denied { .. })
             ));
             assert!(matches!(
-                read_person_connection_test(
+                read_person_action_work(
                     store,
                     (&context, credentials),
+                    Action::ConnectionTest,
                     (location, "development", request.request_id)
                 )
                 .await,
@@ -291,6 +302,254 @@ fn given_person_connection_tests_when_retried_and_revoked_then_live_scope_preced
                 .await
                 .expect("revoke lesser role");
             }
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_shared_server_when_people_preview_a_model_then_only_the_preview_permission_queues_it_and_reads_its_rows()
+ {
+    let test_cases = [
+        LocationWorkTestCase {
+            description: "SQLite preview",
+            backend: Backend::Sqlite,
+            expected_generation: 1,
+        },
+        LocationWorkTestCase {
+            description: "PostgreSQL preview",
+            backend: Backend::Postgres,
+            expected_generation: 1,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let fixture = open_test_store(test_case.backend).await.expect("store");
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let context = AuditContext {
+                actor: "control-store-owner".into(),
+                granting_role: "control-store-owner".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let admin = bootstrap_user(store, &context, "orders-admin")
+                .await
+                .expect("admin");
+            let location = create_location(store, "orders", "test-owner")
+                .await
+                .expect("location");
+            publish_snapshot(store, &snapshot(location))
+                .await
+                .expect("publish");
+            check_in(store, location, "development").await;
+            let mut people = Vec::new();
+            for (name, role) in [
+                ("orders-developer", BuiltinRole::Developer),
+                ("orders-colleague", BuiltinRole::Developer),
+                ("orders-viewer", BuiltinRole::Viewer),
+                ("orders-operator", BuiltinRole::Operator),
+            ] {
+                people.push(person_with(store, (&context, admin), (name, location), &[role]).await);
+            }
+            let [developer, colleague, viewer, operator] = people[..] else {
+                panic!("four people")
+            };
+            let asked = PersonPreviewRequest {
+                request_id: Uuid::now_v7(),
+                model: "order_summary".into(),
+                limit: 100,
+                defer_to: None,
+            };
+            let refusals = [
+                (
+                    viewer,
+                    asked.clone(),
+                    "a viewer may not spend warehouse time",
+                ),
+                (
+                    operator,
+                    asked.clone(),
+                    "an operator may not spend warehouse time",
+                ),
+                (
+                    developer,
+                    PersonPreviewRequest {
+                        defer_to: Some("production".into()),
+                        ..asked.clone()
+                    },
+                    "a developer may not read a target they can't preview",
+                ),
+            ];
+            for (person, request, why) in refusals {
+                assert!(
+                    matches!(
+                        request_preview(
+                            store,
+                            (&context, person),
+                            (location, "development"),
+                            &request
+                        )
+                        .await,
+                        Err(ControlError::Denied { .. })
+                    ),
+                    "{}: {why}",
+                    test_case.description
+                );
+            }
+            let invalid = [
+                PersonPreviewRequest {
+                    limit: 0,
+                    ..asked.clone()
+                },
+                PersonPreviewRequest {
+                    limit: 1_001,
+                    ..asked.clone()
+                },
+                PersonPreviewRequest {
+                    model: "--project-dir=/srv".into(),
+                    ..asked.clone()
+                },
+            ];
+            for request in invalid {
+                assert!(
+                    matches!(
+                        request_preview(
+                            store,
+                            (&context, developer),
+                            (location, "development"),
+                            &request
+                        )
+                        .await,
+                        Err(ControlError::Invalid(_))
+                    ),
+                    "{}: {request:?} is refused",
+                    test_case.description
+                );
+            }
+            let generic = LocationWorkRequest {
+                request_id: Uuid::now_v7(),
+                location_id: location,
+                target: "development".into(),
+                reason: "preview".into(),
+                work: LocationWork::Preview {
+                    model: asked.model.clone(),
+                    limit: 100,
+                    defer_to: None,
+                },
+            };
+            assert!(
+                matches!(
+                    request_location_work(store, (&context, Some(developer)), &generic).await,
+                    Err(ControlError::Invalid(_))
+                ),
+                "{}: a preview can't be queued with connection-test authority",
+                test_case.description
+            );
+            assert!(
+                request_preview(
+                    store,
+                    (&context, developer),
+                    (location, "development"),
+                    &asked
+                )
+                .await
+                .expect("a developer previews"),
+                "{}",
+                test_case.description
+            );
+            assert!(
+                !request_preview(
+                    store,
+                    (&context, developer),
+                    (location, "development"),
+                    &asked
+                )
+                .await
+                .expect("retry"),
+                "{}: a retried preview queues nothing",
+                test_case.description
+            );
+            let poll = register_instance(store, location).await;
+            let claim = claim_location_work(store, location, &poll)
+                .await
+                .expect("poll")
+                .expect("claim");
+            assert_eq!(
+                claim.request.work, generic.work,
+                "{}: the location receives the model and limit",
+                test_case.description
+            );
+            let document = serde_json::json!({
+                "model": "order_summary", "target": "development", "limit": 100,
+                "columns": [{"name": "order_id", "type": "BIGINT"}],
+                "rows": [[1], [2]],
+                "read_from": null,
+            });
+            let mut answered = document.clone();
+            answered["sql"] =
+                "SELECT * FROM (SELECT secret_rule) AS __sqb_preview LIMIT 100".into();
+            assert!(
+                complete_location_work(
+                    store,
+                    (location, asked.request_id),
+                    &LocationWorkResult {
+                        claim_id: claim.claim_id,
+                        session_id: poll.session_id,
+                        outcome: LocationWorkOutcome::Connection { healthy: true },
+                    },
+                )
+                .await
+                .is_err(),
+                "{}: a preview is answered only by a preview document",
+                test_case.description
+            );
+            complete_location_work(
+                store,
+                (location, asked.request_id),
+                &LocationWorkResult {
+                    claim_id: claim.claim_id,
+                    session_id: poll.session_id,
+                    outcome: LocationWorkOutcome::Preview { document: answered },
+                },
+            )
+            .await
+            .expect("complete");
+            let ids = (location, "development", asked.request_id);
+            let record =
+                read_person_action_work(store, (&context, developer), Action::DataPreview, ids)
+                    .await
+                    .expect("read")
+                    .expect("record");
+            assert_eq!(
+                (
+                    record.generation,
+                    record.result_json.map(|result| result.outcome)
+                ),
+                (
+                    test_case.expected_generation,
+                    Some(LocationWorkOutcome::Preview { document })
+                ),
+                "{}: the requester reads the rows, without the query's SQL",
+                test_case.description
+            );
+            assert!(
+                read_person_action_work(store, (&context, colleague), Action::DataPreview, ids)
+                    .await
+                    .expect("a colleague's read")
+                    .is_none(),
+                "{}: another developer can't read someone else's preview",
+                test_case.description
+            );
+            assert!(
+                matches!(
+                    read_person_action_work(store, (&context, viewer), Action::DataPreview, ids)
+                        .await,
+                    Err(ControlError::Denied { .. })
+                ),
+                "{}: a viewer may not read a preview's rows",
+                test_case.description
+            );
             close_test_store(fixture).await;
         });
     }

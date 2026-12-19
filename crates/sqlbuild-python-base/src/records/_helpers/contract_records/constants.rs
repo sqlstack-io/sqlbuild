@@ -112,6 +112,7 @@ const R_TARGET_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("default_schema", FieldDefault::None),
         FieldSpec::new("defer_sources_to", FieldDefault::None),
         FieldSpec::new("defer_clone_from", FieldDefault::None),
+        FieldSpec::new("defer_preview_to", FieldDefault::None),
         FieldSpec::new("clone", FieldDefault::NativeCall(RecordId::ClonePolicy)),
         FieldSpec::new("compile_cache", FieldDefault::None),
         FieldSpec::new("time_travel_retention", FieldDefault::None),
@@ -188,6 +189,7 @@ const R_LOCAL_TARGET_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("default_schema", FieldDefault::None),
         FieldSpec::new("defer_sources_to", FieldDefault::None),
         FieldSpec::new("defer_clone_from", FieldDefault::None),
+        FieldSpec::new("defer_preview_to", FieldDefault::None),
         FieldSpec::new(
             "clone",
             FieldDefault::NativeCall(RecordId::LocalClonePolicy),

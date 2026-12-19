@@ -36,6 +36,11 @@ pub async fn request_location_work(
                 "a republish is requested with its own permission".into(),
             ));
         }
+        LocationWork::Preview { .. } => {
+            return Err(ControlError::Invalid(
+                "a preview is requested with its own permission".into(),
+            ));
+        }
         LocationWork::CheckConnection {} | LocationWork::SyncWarehouse {} => {}
     }
     if request.target.trim().is_empty()

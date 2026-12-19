@@ -8,13 +8,14 @@ use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::api::errors::ApiError;
+use crate::plan_reads::models::{
+    PlanDiffQuery, PlanDiffRead, PlanRows, PlanRowsQuery, PlanSummaryRead,
+};
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
 use crate::platform::main::person_reads::read_person_plan_diff::read_person_plan_diff;
 use crate::platform::main::person_reads::read_person_plan_rows::read_person_plan_rows;
 use crate::platform::main::person_reads::read_person_plan_summary::read_person_plan_summary;
-use crate::platform::models::{
-    LocationWorkRecord, PlanDiffQuery, PlanDiffRead, PlanRows, PlanRowsQuery, PlanSummaryRead,
-};
+use crate::platform::models::LocationWorkRecord;
 use crate::runs::main::requests::cancel_person_plan::cancel_person_plan;
 use crate::runs::main::requests::leave_person_plan::leave_person_plan;
 use crate::runs::main::requests::request_person_plan::request_person_plan;
@@ -132,7 +133,7 @@ pub(crate) async fn summary(
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/plans/{request_id}/rows",
     operation_id = "readPlanRows",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("request_id" = Uuid, Path),
-        ("section" = inline(crate::platform::models::PlanRowSection), Query, description = "The section to page"),
+        ("section" = inline(crate::plan_reads::models::PlanRowSection), Query, description = "The section to page"),
         ("offset" = Option<usize>, Query, description = "Rows to skip; 0 by default"),
         ("limit" = Option<usize>, Query, description = "At most this many rows, capped at 1000"),
         ("name" = Option<String>, Query, description = "Only rows whose name contains this, ignoring case"),

@@ -13,7 +13,7 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 use dagnet_store::store::types::Row;
 
-const ACTIONS: [Action; 21] = [
+const ACTIONS: [Action; 22] = [
     Action::View,
     Action::ViewSql,
     Action::ViewEvidence,
@@ -32,6 +32,7 @@ const ACTIONS: [Action; 21] = [
     Action::RunAdhoc,
     Action::ConnectionTest,
     Action::LocationRepublish,
+    Action::DataPreview,
     Action::UserManage,
     Action::RoleAssign,
     Action::AuditView,
@@ -45,8 +46,8 @@ pub(crate) enum GrantDecision {
 
 fn role_allows(role: BuiltinRole, action: Action) -> bool {
     use Action::{
-        ConnectionTest, JobRun, LocationRepublish, RunAdhoc, RunCancel, RunRerun, TriggerToggle,
-        View, ViewSql,
+        ConnectionTest, DataPreview, JobRun, LocationRepublish, RunAdhoc, RunCancel, RunRerun,
+        TriggerToggle, View, ViewSql,
     };
     match role {
         BuiltinRole::Admin => true,
@@ -67,6 +68,7 @@ fn role_allows(role: BuiltinRole, action: Action) -> bool {
                 | RunAdhoc
                 | ConnectionTest
                 | LocationRepublish
+                | DataPreview
         ),
     }
 }
