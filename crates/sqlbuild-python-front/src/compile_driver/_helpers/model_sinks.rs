@@ -11,7 +11,9 @@ use sqlbuild_load::warehouses::main::load_warehouse::load_warehouse;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
+use sqlload::adapters::dispatch::main::dialect::sql_adapter::sql_adapter;
 use sqlload::column_types::models::Warehouse;
+use sqlload::loader::models::DestinationPlace;
 use sqlload::project::constants::{FILES_CONNECTION_KINDS, WAREHOUSE_CONNECTION_KINDS};
 
 use crate::compile_driver::_helpers::source_connections::{target_connection_roles, toml_value};
@@ -33,8 +35,6 @@ pub(crate) const SINK_FULL_REFRESH_KEY: &str = "full_refresh";
 pub(crate) const SINK_CONNECTION_KEY: &str = "connection";
 /// The loader schema key of a sink's target table, part of its destination's name.
 const LOADER_SCHEMA_KEY: &str = "loader_schema";
-/// The key of a files sink's target table naming the folder it writes under, which tells two destinations apart.
-const SINK_PATH_KEY: &str = "path";
 
 /// The `sinks` a model file's header lists, each entry's keys, or none when it lists none or they aren't entries; the model's validation reports a malformed list.
 pub(crate) fn header_sinks(model: &Bound<'_, PyAny>) -> PyResult<Vec<toml::Table>> {
@@ -183,7 +183,7 @@ pub(crate) fn sink_connections(roles: &ConnectionRoles) -> toml::Table {
     connections
 }
 
-/// Reject `sink`, a model's sink entry at `path`, on the first target in `targets` it delivers on, enabled there, whose connection or keys can't be used, else each target it delivers on with its destination and the target's `path` for it; `roles` caches each target's connections.
+/// Reject `sink`, a model's sink entry at `path`, on the first target in `targets` it delivers on, enabled there, whose connection or keys can't be used, else each target it delivers on with the table or folder SQLLoad resolves it to; `roles` caches each target's connections.
 pub(crate) fn check_on_target(
     config: &ProjectConfiguration<'_, '_>,
     (sink, path, listed): (&ModelSinkDeclaration, &str, Option<&[String]>),
@@ -191,8 +191,8 @@ pub(crate) fn check_on_target(
         &BTreeMap<String, TargetSinks>,
         &mut BTreeMap<String, ConnectionRoles>,
     ),
-) -> PyResult<Vec<(String, String, Option<String>)>> {
-    let mut delivered: Vec<(String, String, Option<String>)> = Vec::new();
+) -> PyResult<Vec<(String, DestinationPlace)>> {
+    let mut delivered: Vec<(String, DestinationPlace)> = Vec::new();
     for (target, TargetSinks { sinks, .. }) in targets {
         if listed.is_some_and(|names| !names.contains(target)) {
             continue;
@@ -233,18 +233,82 @@ pub(crate) fn check_on_target(
             target_keys: settings.clone(),
             ..sink.clone()
         };
-        check_model_sink(&sink_connections(target_roles), &declaration)
+        let places = check_model_sink(&sink_connections(target_roles), &declaration)
             .map_err(|message| fail(file, message))?;
-        delivered.push((
-            target.clone(),
-            sink_destination(settings, &sink.table),
-            settings
-                .get(SINK_PATH_KEY)
-                .and_then(toml::Value::as_str)
-                .map(str::to_owned),
-        ));
+        delivered.extend(
+            places
+                .into_iter()
+                .map(|found| (target.clone(), found.place)),
+        );
     }
     Ok(delivered)
+}
+
+/// Whether `left` and `right`, places SQLLoad resolves two sinks to, are one destination: one folder of one files connection, or one table of one warehouse connection, its schema and name compared as the warehouse compares them.
+pub(crate) fn one_destination(left: &DestinationPlace, right: &DestinationPlace) -> bool {
+    match (left, right) {
+        (
+            DestinationPlace::Files { connection, folder },
+            DestinationPlace::Files {
+                connection: other_connection,
+                folder: other_folder,
+            },
+        ) => connection == other_connection && folder == other_folder,
+        (
+            DestinationPlace::Warehouse {
+                connection,
+                warehouse,
+                table,
+            },
+            DestinationPlace::Warehouse {
+                connection: other_connection,
+                table: other,
+                ..
+            },
+        ) => {
+            let adapter = sql_adapter(*warehouse);
+            connection == other_connection
+                && table.database == other.database
+                && adapter.names_one_table(&table.schema, &other.schema)
+                && adapter.names_one_table(&table.table, &other.table)
+        }
+        _ => false,
+    }
+}
+
+/// A destination a sink claimed on a target: the target, the place, and the model, sink and model file claiming it.
+pub(crate) type SinkClaim = (String, DestinationPlace, (String, String, String));
+
+/// The claim `owner` (model, sink, model file) makes on `place` on `target`, or the error naming both sinks when one in `claimed` already writes that destination there.
+pub(crate) fn sink_claim(
+    claimed: &[SinkClaim],
+    (target, place): (String, DestinationPlace),
+    (name, sink, path): (&str, &str, &str),
+) -> Result<SinkClaim, String> {
+    match claimed
+        .iter()
+        .find(|(claim, other, _)| *claim == target && one_destination(other, &place))
+    {
+        Some((_, _, (model, other_sink, other))) => Err(format!(
+            "{path}: model {name} sink '{sink}' on target {target} delivers to {}, as model \
+             {model} sink '{other_sink}' ({other}) does, and two sinks never write one \
+             destination; give each sink its own table",
+            place_label(&place)
+        )),
+        None => Ok((
+            target,
+            place,
+            (name.to_owned(), sink.to_owned(), path.to_owned()),
+        )),
+    }
+}
+
+/// `place` as a sink's errors name it: a warehouse table after its connection, as `connection.schema.table`, or a files folder's path or URL.
+pub(crate) fn place_label(place: &DestinationPlace) -> String {
+    match place {
+        DestinationPlace::Warehouse { connection, .. } => format!("{connection}.{place}"),
+        DestinationPlace::Files { .. } => place.to_string(),
+    }
 }
 
 /// Where a sink with target `keys` delivers `table`: `connection.loader_schema.table`, leaving out keys it doesn't set.
