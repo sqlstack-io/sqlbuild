@@ -3,7 +3,7 @@
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import { Handle, Position, type NodeProps } from '@xyflow/svelte';
 	import { to } from '$lib/paths';
-	import { formatAgo } from '$lib/format/time';
+	import { formatAgo } from '@sqlstack/ui-kit/time';
 	import { memberRunLabel, runStatusTone } from '$lib/status';
 	import { app } from '$lib/state/app.svelte';
 	import type { MemberCardData } from './member-graph';

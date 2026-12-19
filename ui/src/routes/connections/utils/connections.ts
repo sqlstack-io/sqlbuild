@@ -3,7 +3,7 @@
 import type { ConnectionTest, WarehouseConnection } from '$lib/api';
 import { formatCount, lastFullSync } from '$lib/platform/connections';
 import { testOrigin } from '$lib/platform/labels';
-import { formatAgo, formatIn, formatStamp } from '$lib/format/time';
+import { formatAgo, formatIn, formatStamp } from '@sqlstack/ui-kit/time';
 import { groupedCount } from '$lib/format/plural';
 
 export type Table = WarehouseConnection['tables'][number];

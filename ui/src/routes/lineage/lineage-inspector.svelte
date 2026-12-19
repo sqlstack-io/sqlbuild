@@ -17,7 +17,7 @@
 	import type { ViewSummary } from '$lib/lineage/view-summary';
 	import { statusLabel } from '$lib/build-area/node-status';
 	import { formatCredits, formatMs, formatNumber, kindLine, relationName, runScopePhaseHelp, runScopePhaseLabel, shortName, shortRunId, sqlVersions } from '$lib/build-area/labels';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { to } from '$lib/paths';
 	import { outlineSql } from '$lib/sql/outline';
 	import { app } from '$lib/state/app.svelte';

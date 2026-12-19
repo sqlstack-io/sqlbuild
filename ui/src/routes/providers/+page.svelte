@@ -1,6 +1,6 @@
 <script lang="ts">
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { openRow, to } from '$lib/paths';
 	import PuzzleIcon from '@lucide/svelte/icons/puzzle';
 	import AppTopbar from '$lib/components/app-topbar.svelte';

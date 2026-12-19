@@ -16,7 +16,7 @@
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { runStatusLabel, runStatusTone } from '$lib/status';
 	import { changeOpLabel, changeOpTone } from '$lib/build-area/labels';
 	import { NODE_LIST_LIMIT, nodeChangeGroups, summarizeChange } from '$lib/build-area/changes';

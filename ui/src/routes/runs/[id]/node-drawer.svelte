@@ -11,7 +11,7 @@
 	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import { to } from '$lib/paths';
-	import { formatDuration } from '$lib/format/time';
+	import { formatDuration } from '@sqlstack/ui-kit/time';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';

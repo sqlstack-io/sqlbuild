@@ -1,7 +1,7 @@
 <script lang="ts">
 	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import PageTabs from '$lib/components/platform/page-tabs.svelte';
 	import { to } from '$lib/paths';
 	import { alreadyShown } from '$lib/state/prefetch';
@@ -23,7 +23,7 @@
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { useChecks } from '$lib/state/checks.svelte';
 	import { untrack } from 'svelte';
-	import { formatAgo } from '$lib/format/time';
+	import { formatAgo } from '@sqlstack/ui-kit/time';
 	import { statusLabel } from '$lib/build-area/node-status';
 	import { kindLine, kindTabLabel, kindTabOf, nodeIconKey, shortName, sqlVersions } from '$lib/build-area/labels';
 	import { nodeIcon } from '$lib/build-area/node-icons';

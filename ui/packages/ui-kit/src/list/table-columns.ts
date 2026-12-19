@@ -1,6 +1,6 @@
 // Column definitions for the shared list table, and the sizing rules every list follows. Pure; no side effects.
 
-import { groupedCount } from '$lib/format/plural';
+import { groupedCount } from '../counts';
 
 /** One column of a list table. */
 export type TableColumn = {

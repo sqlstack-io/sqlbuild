@@ -5,7 +5,7 @@
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import AssignmentList from '$lib/components/admin/assignment-list.svelte';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { to } from '$lib/paths';
 	import { personHref } from '$lib/platform/access';
 	import { accountSourceLabel } from '$lib/platform/labels';

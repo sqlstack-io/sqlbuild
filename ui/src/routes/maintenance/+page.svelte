@@ -1,6 +1,6 @@
 <script lang="ts">
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { to } from '$lib/paths';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
@@ -12,7 +12,7 @@
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import ConfirmStoppedDialog from '$lib/components/platform/confirm-stopped-dialog.svelte';
 	import { shortRunId as runWord } from '$lib/operate/labels';
-	import { formatAgo, formatIn, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatIn, formatStamp } from '@sqlstack/ui-kit/time';
 	import { formatRelation } from '$lib/platform/labels';
 	import { shortRunId } from '$lib/build-area/labels';
 	import {

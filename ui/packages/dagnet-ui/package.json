@@ -1,0 +1,17 @@
+{
+	"name": "@sqlstack/dagnet-ui",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./health": "./src/health.ts",
+		"./*.svelte": "./src/*.svelte"
+	},
+	"dependencies": {
+		"@lucide/svelte": "^1.17.0",
+		"@sqlstack/ui-kit": "0.0.1"
+	},
+	"peerDependencies": {
+		"svelte": "^5.55.2"
+	}
+}

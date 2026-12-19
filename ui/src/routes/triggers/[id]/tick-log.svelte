@@ -1,11 +1,11 @@
 <script lang="ts">
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import { to } from '$lib/paths';
 	import { TICK_OUTCOMES, type Tick, type TickOutcome } from '$lib/api';
 	import ChoiceFilter from '$lib/components/list/choice-filter.svelte';
-	import { formatStamp } from '$lib/format/time';
+	import { formatStamp } from '@sqlstack/ui-kit/time';
 	import { countBy } from '$lib/list/count-by';
 	import { formatSeconds, shortRunId, tickOutcomeHelp, tickOutcomeText, tickOutcomeTone } from '$lib/operate/labels';
 

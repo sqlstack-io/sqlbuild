@@ -17,7 +17,7 @@
 		type Icon as IconType
 	} from '@lucide/svelte';
 	import { nodeFields } from '$lib/lineage/node-fields.svelte';
-	import { formatAgo } from '$lib/format/time';
+	import { formatAgo } from '@sqlstack/ui-kit/time';
 	import { app } from '$lib/state/app.svelte';
 	import CompactFace from '$lib/components/graph/compact-face.svelte';
 	import { fonts } from '$lib/components/graph/fonts.svelte';

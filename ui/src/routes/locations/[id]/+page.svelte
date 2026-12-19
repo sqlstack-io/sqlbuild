@@ -19,7 +19,7 @@
 	import ProblemList from '$lib/components/platform/problem-list.svelte';
 	import RepublishNow from '$lib/components/platform/republish-now.svelte';
 	import type { LocationInstance } from '$lib/api';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { healthHelp, locationVerdict, shortImage, targetWords, verdictTone } from '$lib/platform/labels';
 	import { syncNowState } from '$lib/platform/sync-now';
 	import { app } from '$lib/state/app.svelte';

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import DataTable from '$lib/components/list/data-table.svelte';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import MiddleTruncate from '$lib/components/list/middle-truncate.svelte';
 	import { sameList } from '$lib/components/list/middle-truncate';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
@@ -13,7 +13,7 @@
 	import type { RunStatement } from '$lib/api';
 	import SqlBlock from '$lib/components/code/sql-block.svelte';
 	import CopyButton from '$lib/components/copy-button.svelte';
-	import { formatStamp } from '$lib/format/time';
+	import { formatStamp } from '@sqlstack/ui-kit/time';
 	import { clockTime, shortRunId } from '$lib/operate/labels';
 	import { app } from '$lib/state/app.svelte';
 	import { formatSpan } from './utils';

@@ -1,11 +1,10 @@
 <script lang="ts">
-	import { formatAgo, formatClock, formatStamp } from '$lib/format/time';
-	import { app } from '$lib/state/app.svelte';
-	import { health } from '$lib/state/health.svelte';
+	import { formatAgo, formatClock, formatStamp } from '@sqlstack/ui-kit/time';
+	import type { HealthView } from './health';
 	import HealthTable from './health-table.svelte';
 
 	/** The page the person asked for, which loads by itself once the server can serve it again. */
-	let { page }: { page: string } = $props();
+	let { page, health, now }: { page: string; health: HealthView; now: number } = $props();
 	const outage = $derived(health.outage);
 </script>
 
@@ -14,11 +13,11 @@
 	{#if outage}
 		<p class="reason" data-testid="outage-reason">{outage.reason}</p>
 		<p class="muted">
-			{#if outage.since}<span title={formatStamp(outage.since)}>Since {formatClock(outage.since, app.now)} ({formatAgo(outage.since, app.now)})</span> · {/if}Checking again every {health.retrySeconds} s; this page loads by itself when the server is back.
+			{#if outage.since}<span title={formatStamp(outage.since)}>Since {formatClock(outage.since, now)} ({formatAgo(outage.since, now)})</span> · {/if}Checking again every {health.retrySeconds} s; this page loads by itself when the server is back.
 		</p>
 	{/if}
 	{#if health.report}
-		<div class="table"><HealthTable report={health.report} details={health.details} /></div>
+		<div class="table"><HealthTable {now} report={health.report} details={health.details} /></div>
 	{/if}
 </div>
 

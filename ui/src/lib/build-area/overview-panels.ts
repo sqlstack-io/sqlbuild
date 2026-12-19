@@ -1,7 +1,7 @@
 // The Overview's lower panels: recent deploys with quiet runs merged, and folders by what needs attention. Pure.
 
 import type { GroupStatus, SnapshotChange } from '$lib/api';
-import { formatAgo } from '$lib/format/time';
+import { formatAgo } from '@sqlstack/ui-kit/time';
 import { plural } from '$lib/format/plural';
 
 /** Deploys that changed something the Recent changes panel shows. */

@@ -1,6 +1,6 @@
 // Labels and tones for the OPERATE area's vocabulary. Pure; no side effects.
 
-import { formatStamp } from '$lib/format/time';
+import { formatStamp } from '@sqlstack/ui-kit/time';
 import { plural } from '$lib/format/plural';
 
 import type {

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { ConnectionDetails, WarehouseConnection } from '$lib/api';
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
 	import ListToolbar from '$lib/components/list/list-toolbar.svelte';
@@ -12,7 +12,7 @@
 	import KeyValues from '$lib/components/platform/key-values.svelte';
 	import { to } from '$lib/paths';
 	import { plural } from '$lib/format/plural';
-	import { formatAgo } from '$lib/format/time';
+	import { formatAgo } from '@sqlstack/ui-kit/time';
 	import { detailRows, lastFullSync } from '$lib/platform/connections';
 	import { app } from '$lib/state/app.svelte';
 	import CheckStatus from './check-status.svelte';

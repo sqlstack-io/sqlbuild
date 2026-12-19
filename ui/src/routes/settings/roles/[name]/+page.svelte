@@ -1,8 +1,8 @@
 <script lang="ts">
 	import BotIcon from '@lucide/svelte/icons/bot';
 	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import { to } from '$lib/paths';
 	import { page } from '$app/state';

@@ -3,8 +3,8 @@
 	import { createCopyState } from '$lib/browser/copy-state.svelte';
 	import { noun, plural } from '$lib/format/plural';
 	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { appPath, to } from '$lib/paths';
 	import PlanEmpty from '$lib/run/plan-empty.svelte';
@@ -28,7 +28,7 @@
 	import SyncingNote from '$lib/components/platform/syncing-note.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { kindLine } from '$lib/build-area/labels';
-	import { formatAgo } from '$lib/format/time';
+	import { formatAgo } from '@sqlstack/ui-kit/time';
 	import { shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import { VERBS } from '$lib/run/command-table';

@@ -2,7 +2,7 @@
 
 import type { PlatformEvent, PlatformEventRecord, SchedulerInstance, SchedulerStatus } from '$lib/api';
 import { plural } from '$lib/format/plural';
-import { formatAgo, formatIn } from '$lib/format/time';
+import { formatAgo, formatIn } from '@sqlstack/ui-kit/time';
 
 export type StatusWords = { text: string; tone: string; title: string; checkIn?: string };
 

@@ -31,7 +31,7 @@
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import { untrack } from 'svelte';
 	import { axisTicks, formatSpan, formatTick, memberVersionTag, rowsText, tickStep } from './utils';
-	import { formatStamp } from '$lib/format/time';
+	import { formatStamp } from '@sqlstack/ui-kit/time';
 	import { attemptFailure } from '$lib/run/failure';
 	import SuggestMenu, { menuItems, type MenuGroup, type MenuItem } from './suggest-menu.svelte';
 	import { suggestTerms, type RunTerm, type TermKind } from './utils/run-terms';

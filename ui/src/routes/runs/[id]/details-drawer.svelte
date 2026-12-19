@@ -5,7 +5,7 @@
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import type { Run } from '$lib/api';
 	import VariableValues from '$lib/components/operate/variable-values.svelte';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { shortRunId } from '$lib/operate/labels';
 	import { to } from '$lib/paths';
 	import { shortImage } from '$lib/platform/labels';

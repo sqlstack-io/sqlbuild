@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Scope } from '$lib/api';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { errorMessage, syncWords, type ActionWords } from '$lib/platform/labels';
 	import { syncNowState, syncReportKey, type SyncRequest } from '$lib/platform/sync-now';
 	import { app } from '$lib/state/app.svelte';

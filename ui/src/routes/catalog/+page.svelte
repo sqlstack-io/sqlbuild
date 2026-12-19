@@ -25,9 +25,9 @@
 	import { app } from '$lib/state/app.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
 	import FolderTree from '$lib/components/build-area/folder-tree.svelte';
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { statusLabel } from '$lib/build-area/node-status';
 	import { KIND_TABS, kindLine, kindTabLabel, kindTabOf, nodeIconKey, parseKindTab, shortName, shortRunId, type KindTab } from '$lib/build-area/labels';
 	import { nodeIcon } from '$lib/build-area/node-icons';

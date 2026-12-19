@@ -1,6 +1,6 @@
 <script lang="ts">
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { to } from '$lib/paths';
@@ -8,7 +8,7 @@
 	import { NAMED_MAX } from '$lib/api/http-jobs';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { app } from '$lib/state/app.svelte';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { runStatusLabel, runStatusTone } from '$lib/status';
 	import { abandonReasonLabel, evaluationHelp, evaluationLabel, evaluationTone, shortRunId } from '$lib/operate/labels';
 	import { plural } from '$lib/format/plural';

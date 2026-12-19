@@ -8,7 +8,7 @@
 	import type { RunTab } from '$lib/api';
 	import ChoiceFilter from '$lib/components/list/choice-filter.svelte';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
-	import { formatAgo } from '$lib/format/time';
+	import { formatAgo } from '@sqlstack/ui-kit/time';
 	import { app } from '$lib/state/app.svelte';
 	import type { RunsState } from './state.svelte';
 	import type { RangePreset, RunsView } from './types';

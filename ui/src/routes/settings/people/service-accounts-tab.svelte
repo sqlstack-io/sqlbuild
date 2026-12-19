@@ -2,14 +2,14 @@
 	import BotIcon from '@lucide/svelte/icons/bot';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import type { ServiceAccount } from '$lib/api';
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import ListToolbar from '$lib/components/list/list-toolbar.svelte';
 	import RelativeTime from '$lib/components/list/relative-time.svelte';
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import HelpTip from '@sqlstack/ui-kit/help-tip.svelte';
-	import { formatAgo, formatIn, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatIn, formatStamp } from '@sqlstack/ui-kit/time';
 	import { app } from '$lib/state/app.svelte';
 	import AddServiceAccountDialog from './add-service-account-dialog.svelte';
 	import ServiceAccountPanel from './service-account-panel.svelte';

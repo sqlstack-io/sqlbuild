@@ -60,3 +60,10 @@ export function formatClock(iso: string | null | undefined, now: number): string
 	const sameDay = d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth() && d.getDate() === today.getDate();
 	return sameDay ? formatStamp(iso).slice(11) : formatStamp(iso);
 }
+
+export function formatMs(ms: number | null | undefined): string {
+	if (ms == null) return '—';
+	if (ms < 1000) return `${ms}ms`;
+	if (ms < 60_000) return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)}s`;
+	return `${Math.floor(ms / 60_000)}m ${Math.round((ms % 60_000) / 1000)}s`;
+}

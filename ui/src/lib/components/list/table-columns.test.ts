@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { splitTail } from './middle-truncate';
-import { TABLE_MIN_WIDTH, WINDOW_ABOVE, cellClasses, ofTotal, resizedWidth, tableMinWidth, windowed } from './table-columns';
+import { TABLE_MIN_WIDTH, WINDOW_ABOVE, cellClasses, ofTotal, resizedWidth, tableMinWidth, windowed } from '@sqlstack/ui-kit/list/table-columns';
 
 describe('list table columns', () => {
 	it('keeps the shared minimum width unless the columns need more', () => {

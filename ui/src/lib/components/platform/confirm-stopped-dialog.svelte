@@ -2,7 +2,7 @@
 	import type { LostRunBlock, Scope } from '$lib/api';
 	import Modal from '$lib/components/platform/modal.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
-	import { formatClock } from '$lib/format/time';
+	import { formatClock } from '@sqlstack/ui-kit/time';
 	import { shortRunId } from '$lib/operate/labels';
 	import { errorMessage } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';

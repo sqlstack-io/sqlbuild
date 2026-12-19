@@ -1,12 +1,12 @@
 <script lang="ts">
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { openRow, to } from '$lib/paths';
 	import type { QueueEntry } from '$lib/api';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import type { Resource } from '$lib/state/resource.svelte';
 	import { app } from '$lib/state/app.svelte';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { runKindOriginLabel } from '$lib/status';
 	import { describeWait, shortRunId, waitTechnical } from '$lib/operate/labels';
 

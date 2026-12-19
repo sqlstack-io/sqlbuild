@@ -1,7 +1,7 @@
 <script lang="ts">
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
 	import type { RunNode } from '$lib/api';
-	import { formatAgo, formatDuration, formatIn, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatDuration, formatIn, formatStamp } from '@sqlstack/ui-kit/time';
 	import { nodeLabel, outcomeCounts, shortRunId, waitTechnical } from '$lib/operate/labels';
 	import { groupedCount } from '$lib/format/plural';
 	import { to } from '$lib/paths';

@@ -5,11 +5,11 @@
 	import type { Snippet } from 'svelte';
 	import type { ConnectionState, PlatformEvent } from '$lib/api';
 	import { theme, toggleTheme } from '$lib/theme.svelte';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { pageTitle } from '$lib/format/page-title';
 	import { app } from '$lib/state/app.svelte';
 	import PlatformEventBanner from './shell/platform-event-banner.svelte';
-	import HealthBanner from './shell/health-banner.svelte';
+	import HealthBanner from '@sqlstack/dagnet-ui/health-banner.svelte';
 	import { health } from '$lib/state/health.svelte';
 	import { to } from '$lib/paths';
 	import WarehouseSyncStatus from './shell/warehouse-sync-status.svelte';
@@ -129,7 +129,7 @@
 		</Button>
 	</div>
 </div>
-<HealthBanner />
+<HealthBanner parts={health.degraded} href={to('/status')} />
 <PlatformEventBanner only={events} />
 
 <style>

@@ -2,7 +2,7 @@
 	import { to } from '$lib/paths';
 	import type { Run } from '$lib/api';
 	import CopyButton from '$lib/components/copy-button.svelte';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { shortImage } from '$lib/platform/labels';
 	import { shortRunId } from '$lib/operate/labels';
 	import { app } from '$lib/state/app.svelte';

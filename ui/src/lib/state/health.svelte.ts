@@ -1,5 +1,5 @@
 import { isUnsupported, type ApiClient, type HealthComponentDetails, type ServerHealth } from '$lib/api';
-import { degradedParts, outageOf, SERVER_UNREACHABLE, shellHealth, type Outage } from '$lib/platform/health';
+import { degradedParts, outageOf, shellHealth, type Outage } from '@sqlstack/dagnet-ui/health';
 
 /** How often health is read while everything works; while something doesn't, the report's own retry interval. */
 const HEALTHY_POLL_MS = 30_000;
@@ -62,7 +62,7 @@ class HealthState {
 			this.unreachable = null;
 		} catch (error) {
 			if (isUnsupported(error)) return;
-			this.unreachable ??= { reason: SERVER_UNREACHABLE, since: new Date().toISOString() };
+			this.unreachable ??= { reason: "Can't reach the SQLBuild server", since: new Date().toISOString() };
 		} finally {
 			this.#reading = false;
 		}

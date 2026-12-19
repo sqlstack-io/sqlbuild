@@ -13,7 +13,7 @@
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
-	import { formatAgo, formatIn, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatIn, formatStamp } from '@sqlstack/ui-kit/time';
 	import { runStatusLabel, runStatusTone } from '$lib/status';
 	import { shortRunId, stateEventLabel, triggerKindHelp, triggerKindLabel } from '$lib/operate/labels';
 	import SensorPanel from './sensor-panel.svelte';

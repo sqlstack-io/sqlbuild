@@ -1,6 +1,6 @@
 <script lang="ts">
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { openRow, to } from '$lib/paths';
 	import RoleSourceBadge from '$lib/components/admin/role-source-badge.svelte';
 	import { roleHref, roleSummary } from '$lib/platform/access';

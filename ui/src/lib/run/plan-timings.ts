@@ -2,7 +2,7 @@
 
 import type { PlanDocument, PlanTimings } from '$lib/api';
 import { plural } from '$lib/format/plural';
-import { formatAgo } from '$lib/format/time';
+import { formatAgo } from '@sqlstack/ui-kit/time';
 
 export type TimingRow = { name: string; seconds: string; share: number; percent: string };
 

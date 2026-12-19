@@ -3,7 +3,7 @@
 	// as how many jobs kept which version and why, until a later version is taken up; a click opens what was skipped, when, why, and a link to its changes.
 	import * as Popover from '@sqlstack/ui-kit/popover';
 	import { to } from '$lib/paths';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { app } from '$lib/state/app.svelte';
 	import type { Run } from '$lib/api';
 	import type { RunDetailState } from './state.svelte';

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { openRow } from '$lib/paths';
 	import UserIcon from '@lucide/svelte/icons/user';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
@@ -14,7 +14,7 @@
 	import RoleCell from '$lib/components/admin/role-cell.svelte';
 	import SourceChip from '$lib/components/admin/source-chip.svelte';
 	import type { Account, AssignmentSource, RoleAssignment } from '$lib/api';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { assignmentSourceLabel, personHref } from '$lib/platform/access';
 	import { accountSourceLabel } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';

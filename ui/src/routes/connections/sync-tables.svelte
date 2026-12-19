@@ -1,11 +1,11 @@
 <script lang="ts">
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import { formatMs, formatNumber } from '$lib/build-area/labels';
 	import { plural } from '$lib/format/plural';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { app } from '$lib/state/app.svelte';
 	import { bySeverity, isProblem, oldestClean, type Table } from './utils/connections';
 	import ViewError from '$lib/components/platform/view-error.svelte';

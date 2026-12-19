@@ -1,12 +1,11 @@
 <script lang="ts">
-	import type { HealthComponentDetails, HealthStatus, ServerHealth } from '$lib/api';
-	import { formatAgo, formatClock, formatStamp } from '$lib/format/time';
-	import { app } from '$lib/state/app.svelte';
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import type { HealthComponentDetails, HealthStatus, ServerHealth } from './types';
+	import { formatAgo, formatClock, formatStamp } from '@sqlstack/ui-kit/time';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 
 	/** `details` are administrators' only: where the database is, each cause, and the requests that failed. */
-	let { report, details = null }: { report: ServerHealth; details?: HealthComponentDetails[] | null } = $props();
+	let { now, report, details = null }: { now: number; report: ServerHealth; details?: HealthComponentDetails[] | null } = $props();
 
 	const tone: Record<HealthStatus, string> = { healthy: 'var(--sb-success)', degraded: 'var(--sb-warning)', unavailable: 'var(--sb-error)' };
 	const label: Record<HealthStatus, string> = { healthy: 'Healthy', degraded: 'Degraded', unavailable: 'Unavailable' };
@@ -30,7 +29,7 @@
 					{#if part.component === 'server'}<span class="faint">v{report.server.version}</span>{/if}
 				</td>
 				<td><span class="state"><i style:background={tone[part.status]}></i>{label[part.status]}</span></td>
-				<td title={formatStamp(part.since)}>{part.since ? `${formatClock(part.since, app.now)} · ${formatAgo(part.since, app.now)}` : '—'}</td>
+				<td title={formatStamp(part.since)}>{part.since ? `${formatClock(part.since, now)} · ${formatAgo(part.since, now)}` : '—'}</td>
 				<td class="reason">
 					{part.reason ?? '—'}
 					{#if detail && (detail.host || detail.writerHold || detail.errorChain.length || detail.requestIds.length)}
@@ -42,7 +41,7 @@
 						</div>
 					{/if}
 				</td>
-				<td title={formatStamp(part.lastSuccess)}>{part.component === 'server' ? `up ${formatAgo(report.server.startedAt, app.now).replace(/ ago$/, '')}` : part.lastSuccess ? formatAgo(part.lastSuccess, app.now) : 'Not yet'}</td>
+				<td title={formatStamp(part.lastSuccess)}>{part.component === 'server' ? `up ${formatAgo(report.server.startedAt, now).replace(/ ago$/, '')}` : part.lastSuccess ? formatAgo(part.lastSuccess, now) : 'Not yet'}</td>
 			</tr>
 		{/snippet}
 	</DataTable>

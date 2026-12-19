@@ -6,7 +6,7 @@
 	import MenuSelect from '$lib/components/platform/menu-select.svelte';
 	import Button, { buttonVariants } from '@sqlstack/ui-kit/button/button.svelte';
 	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
-	import { formatIn, formatStamp } from '$lib/format/time';
+	import { formatIn, formatStamp } from '@sqlstack/ui-kit/time';
 	import { errorMessage } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';
 	import RotateKeyDialog from './rotate-key-dialog.svelte';

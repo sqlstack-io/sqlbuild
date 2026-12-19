@@ -1,7 +1,7 @@
 // Plain banners above the run: lost contact, a failure no node explains, waiting, and cancel progress.
 
 import type { CancelProgress, RunDetail } from '$lib/api';
-import { formatAgo, formatStamp } from '$lib/format/time';
+import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 import { describeNodeWaits, describeWait, formatSeconds, nodeWaitTechnical, waitTechnical } from '$lib/operate/labels';
 import { failureMessage, failureWords, noneStarted, sentence, unrunFact } from '$lib/run/failure';
 import type { Banner } from '../types';

@@ -45,6 +45,7 @@
 		"vitest": "^4.1.12"
 	},
 	"dependencies": {
+		"@sqlstack/dagnet-ui": "0.0.1",
 		"@sqlstack/ui-kit": "0.0.1",
 		"@dagrejs/dagre": "3.0.0",
 		"@fontsource-variable/space-grotesk": "^5.2.10",

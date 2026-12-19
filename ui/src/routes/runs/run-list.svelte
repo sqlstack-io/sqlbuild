@@ -7,12 +7,12 @@
 	import RadarIcon from '@lucide/svelte/icons/radar';
 	import UserIcon from '@lucide/svelte/icons/user';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import type { RunRow } from '$lib/api';
 	import CopyButton from '$lib/components/copy-button.svelte';
 	import RunStatusPill from '$lib/components/operate/run-status-pill.svelte';
-	import { formatAgo, formatDuration, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatDuration, formatStamp } from '@sqlstack/ui-kit/time';
 	import { narrowingTag, selectionSummary, shortRunId } from '$lib/operate/labels';
 	import { parseCommand, shellQuote } from '$lib/run/command';
 	import { app } from '$lib/state/app.svelte';

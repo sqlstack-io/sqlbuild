@@ -1,7 +1,6 @@
 <script lang="ts" generics="T">
 	import { untrack, type Snippet } from 'svelte';
-	import { browser } from '$app/environment';
-	import type { Resource } from '$lib/state/resource.svelte';
+	import type { Resource } from './resource';
 	import LoadRow from './load-row.svelte';
 	import { createVirtualRows } from './virtual-rows.svelte';
 	import { WINDOW_ABOVE, cellClasses, resizedWidth, tableMinWidth, type ColumnResize, type TableColumn } from './table-columns';
@@ -69,7 +68,7 @@
 	let fitted = $state<Record<string, number>>({});
 	function savedWidth(r: ColumnResize): number | null {
 		if (r.key in dragged) return dragged[r.key];
-		const n = browser ? Number(localStorage.getItem(r.key)) : NaN;
+		const n = typeof window !== 'undefined' ? Number(localStorage.getItem(r.key)) : NaN;
 		return n > 0 ? n : null;
 	}
 	let wrapWidth = $state(0);

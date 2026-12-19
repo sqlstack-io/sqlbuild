@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { DiscoveredSet } from '$lib/api';
 	import BreakableName from '$lib/components/names/breakable-name.svelte';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { discoveredStatusLabel, discoveredStatusTone } from '$lib/platform/labels';
 	import { app } from '$lib/state/app.svelte';
 	import { shortHash } from './utils';

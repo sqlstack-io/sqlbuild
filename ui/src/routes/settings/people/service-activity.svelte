@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { AuditEntry } from '$lib/api';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { to } from '$lib/paths';
 	import { auditActionLabel } from '$lib/platform/permission-catalog';
 	import { app } from '$lib/state/app.svelte';

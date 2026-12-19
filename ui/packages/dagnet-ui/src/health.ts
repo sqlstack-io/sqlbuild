@@ -1,13 +1,19 @@
-import type { HealthComponent, ServerHealth } from '$lib/api';
+import type { HealthComponent, HealthComponentDetails, ServerHealth } from './types';
+export type * from './types';
 
 /** How the shell stands: everything working, a part degraded, or nothing that reads the control database works. */
 export type ShellHealth = 'live' | 'degraded' | 'unavailable';
 
-/** What the shell says when the server itself doesn't answer. */
-export const SERVER_UNREACHABLE = "Can't reach the SQLBuild server";
-
 /** Why nothing works, and since when: the server not answering, or its control database. */
 export type Outage = { reason: string; since: string | null };
+
+export type HealthView = {
+	report: ServerHealth | null;
+	details: HealthComponentDetails[] | null;
+	unreachable: Outage | null;
+	outage: Outage | null;
+	retrySeconds: number;
+};
 
 /** The shell's state from the last health report, or from the server not answering at all. */
 export function shellHealth(report: ServerHealth | null, unreachable: Outage | null): ShellHealth | null {

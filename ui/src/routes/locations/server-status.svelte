@@ -2,7 +2,7 @@
 	import { plural } from '$lib/format/plural';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import ProblemList from '$lib/components/platform/problem-list.svelte';
-	import { formatAgo } from '$lib/format/time';
+	import { formatAgo } from '@sqlstack/ui-kit/time';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { openRecord, replicaLive, schedulerWords, serverRole, shortServerId } from './utils';

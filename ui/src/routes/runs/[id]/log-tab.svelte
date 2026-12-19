@@ -2,10 +2,10 @@
 	import { untrack } from 'svelte';
 	import { countBy } from '$lib/list/count-by';
 	import { groupedCount, plural } from '$lib/format/plural';
-	import DataTable from '$lib/components/list/data-table.svelte';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import MiddleTruncate from '$lib/components/list/middle-truncate.svelte';
 	import { sameList } from '$lib/components/list/middle-truncate';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { to } from '$lib/paths';
 	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
@@ -14,7 +14,7 @@
 	import CheckList from './check-list.svelte';
 	import QueryPanel from './query-panel.svelte';
 	import TracebackPanel from './traceback-panel.svelte';
-	import { formatStamp } from '$lib/format/time';
+	import { formatStamp } from '@sqlstack/ui-kit/time';
 	import { nodeLabel, shortRunId } from '$lib/operate/labels';
 	import type { LogEntry } from './utils';
 	import type { Attempt } from './types';

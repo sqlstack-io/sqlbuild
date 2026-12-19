@@ -3,6 +3,7 @@
 @import "shadcn-svelte/tailwind.css";
 @import "@sqlstack/ui-kit/layout.css";
 @source "../../packages/ui-kit/src";
+@source "../../packages/dagnet-ui/src";
 
 @custom-variant dark (&:is(.dark *));
 @plugin '@tailwindcss/typography';

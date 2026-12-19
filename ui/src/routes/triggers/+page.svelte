@@ -1,7 +1,7 @@
 <script lang="ts">
 	import BreakableName from '$lib/components/names/breakable-name.svelte';
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { openRow, to } from '$lib/paths';
 	import ClockIcon from '@lucide/svelte/icons/clock';
@@ -21,7 +21,7 @@
 	import { countBy } from '$lib/list/count-by';
 	import { matchesAny, toggleValue } from '$lib/list/choice';
 	import { createResource } from '$lib/state/resource.svelte';
-	import { formatAgo, formatIn, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatIn, formatStamp } from '@sqlstack/ui-kit/time';
 	import { runStatusLabel, runStatusTone } from '$lib/status';
 	import ResumeDialog from '$lib/components/operate/resume-dialog.svelte';
 	import { TriggerChanges, changePending, readsReplaceChoices, shownState } from '$lib/operate/trigger-changes.svelte';

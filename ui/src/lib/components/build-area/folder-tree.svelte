@@ -9,8 +9,8 @@
 	import { statusLabel } from '$lib/build-area/node-status';
 	import { nodeIconKey, shortName } from '$lib/build-area/labels';
 	import { nodeIcon } from '$lib/build-area/node-icons';
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { to } from '$lib/paths';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';

@@ -6,6 +6,11 @@
 	"exports": {
 		"./layout.css": "./src/layout.css",
 		"./utils": "./src/utils.ts",
+		"./time": "./src/time.ts",
+		"./counts": "./src/counts.ts",
+		"./list/virtual-rows.svelte": "./src/list/virtual-rows.svelte.ts",
+		"./list/*.svelte": "./src/list/*.svelte",
+		"./list/*": "./src/list/*.ts",
 		"./graph/*.svelte": "./src/graph/*.svelte",
 		"./graph/*": "./src/graph/*.ts",
 		"./*.svelte": "./src/*.svelte",

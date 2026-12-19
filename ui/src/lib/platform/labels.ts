@@ -1,6 +1,6 @@
 // Labels, tones and pure helpers shared by the Platform and Admin pages.
 
-import { formatAgo, formatIn, formatStamp } from '$lib/format/time';
+import { formatAgo, formatIn, formatStamp } from '@sqlstack/ui-kit/time';
 import type { SyncNowState } from './sync-now';
 import { groupedCount } from '$lib/format/plural';
 

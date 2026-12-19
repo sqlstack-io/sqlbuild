@@ -12,7 +12,7 @@ import type {
 	RunScopePhase
 } from '$lib/api';
 import type { SqlVersion } from '$lib/sql/versions';
-import { formatAgo, formatStamp } from '$lib/format/time';
+import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 import { groupedCount } from '$lib/format/plural';
 
 export const nodeKindLabel: Record<NodeKind, string> = {
@@ -173,12 +173,7 @@ export function formatBytes(bytes: number | null | undefined): string {
 	return `${v < 10 && i ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
 }
 
-export function formatMs(ms: number | null | undefined): string {
-	if (ms == null) return '—';
-	if (ms < 1000) return `${ms}ms`;
-	if (ms < 60_000) return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)}s`;
-	return `${Math.floor(ms / 60_000)}m ${Math.round((ms % 60_000) / 1000)}s`;
-}
+export { formatMs } from '@sqlstack/ui-kit/time';
 
 /** Relation as `DATABASE.SCHEMA.NAME`. */
 export function relationName(relation: { database: string | null; schema: string; name: string } | null): string {

@@ -8,7 +8,7 @@
 	import AppNav from '$lib/components/shell/app-nav.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import { pageAvailable, pageLabel } from '$lib/nav';
-	import OutagePanel from '$lib/components/shell/outage-panel.svelte';
+	import OutagePanel from '@sqlstack/dagnet-ui/outage-panel.svelte';
 	import { health } from '$lib/state/health.svelte';
 	import { SERVER_DOCS } from '$lib/boot-failure';
 	import { app } from '$lib/state/app.svelte';
@@ -66,7 +66,7 @@
 				{@render children()}
 			{:else}
 				<AppTopbar title={pageLabel(path)} />
-				<OutagePanel page={pageLabel(path)} />
+				<OutagePanel {health} now={app.now} page={pageLabel(path)} />
 			{/if}
 		</div>
 	</div>

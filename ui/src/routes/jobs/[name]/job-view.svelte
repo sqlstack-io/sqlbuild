@@ -8,8 +8,8 @@
 	import { folderOf } from '$lib/lineage/catalog-graph';
 	import { groupedCount, plural } from '$lib/format/plural';
 	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import PageTabs from '$lib/components/platform/page-tabs.svelte';
 	import GroupGrid from './group-grid.svelte';
@@ -29,7 +29,7 @@
 	import { TriggerChanges, changePending, readsReplaceChoices, shownState } from '$lib/operate/trigger-changes.svelte';
 	import Toast from '$lib/components/toast.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
-	import { formatAgo, formatDuration, formatIn, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatDuration, formatIn, formatStamp } from '@sqlstack/ui-kit/time';
 	import { formatNodeCounts, isActiveRun, nodeOutcomeLabel, nodeOutcomeTone, runOriginLabel, runStatusLabel, runStatusTone } from '$lib/status';
 	import { kindLine, shortName } from '$lib/build-area/labels';
 	import { planHref, selectionHref } from '$lib/run/command';

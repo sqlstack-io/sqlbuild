@@ -8,7 +8,7 @@
 	import type { AuthMode } from '$lib/api';
 	import { PERMISSIONS_BY_RISK, RISK_LABEL } from '$lib/platform/permission-catalog';
 	import { formatBytes } from '$lib/build-area/labels';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { groupedCount } from '$lib/format/plural';

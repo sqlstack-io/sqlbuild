@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
-	import type { Resource } from '$lib/state/resource.svelte';
+	import type { Resource } from './resource';
 
 	let { colspan, resource, empty }: { colspan: number; resource: Resource<unknown>; empty: string } = $props();
 	const widths = [46, 34, 52, 28, 40];

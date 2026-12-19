@@ -25,7 +25,7 @@
 	import { createResource } from '$lib/state/resource.svelte';
 	import { catalogNodes, useCatalogNodes } from '$lib/state/catalog.svelte';
 	import { folderCatalogHref, folderSelections } from '$lib/selection/folders';
-	import { formatAgo, formatStamp } from '$lib/format/time';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { runStatusLabel } from '$lib/status';
 	import { attentionViews, type AttentionTone } from '$lib/build-area/attention';
 	import { DEMO, type AttentionItem, type CatalogNode, type Overview } from '$lib/api';

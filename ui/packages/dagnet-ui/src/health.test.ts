@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { HealthComponent, ServerHealth } from '$lib/api';
+import type { HealthComponent, ServerHealth } from './types';
 import { degradedLine, degradedParts, outageOf, shellHealth } from './health';
 
 const part = (component: HealthComponent['component'], name: string, status: HealthComponent['status'], reason: string | null = null): HealthComponent => ({
@@ -29,7 +29,7 @@ describe('shell health', () => {
 			degraded: shellHealth(report('degraded', []), null),
 			unavailable: shellHealth(report('unavailable', []), null),
 			unread: shellHealth(null, null),
-			unreachable: shellHealth(report('healthy', []), { reason: "Can't reach the SQLBuild server", since: null })
+			unreachable: shellHealth(report('healthy', []), { reason: "Can't reach the server", since: null })
 		}).toEqual({ healthy: 'live', degraded: 'degraded', unavailable: 'unavailable', unread: null, unreachable: 'unavailable' });
 	});
 

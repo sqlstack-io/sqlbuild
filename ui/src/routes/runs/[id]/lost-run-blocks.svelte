@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { LostRunBlock, LostRunBlocks } from '$lib/api';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
-	import { formatClock } from '$lib/format/time';
+	import { formatClock } from '@sqlstack/ui-kit/time';
 	import { shortRunId } from '$lib/operate/labels';
 	import { to } from '$lib/paths';
 	import { app } from '$lib/state/app.svelte';
