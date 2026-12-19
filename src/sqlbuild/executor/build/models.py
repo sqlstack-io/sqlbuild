@@ -99,6 +99,7 @@ class BuildRuntimeParams:
     effective_vars: dict[str, object] | None = None
     load_projects: dict[str, tuple[str, str]] = field(default_factory=dict)
     loader_projects: dict[str, tuple[str, str]] = field(default_factory=dict)
+    sink_projects: dict[str, tuple[str, str, str]] = field(default_factory=dict)
     use_color: bool = False
     providers: ProviderContainer | None = None
     microbatch_concurrency: bool = False

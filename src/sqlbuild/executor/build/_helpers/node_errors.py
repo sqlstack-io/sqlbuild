@@ -65,13 +65,17 @@ def failed_node_result(
             rows_affected=rows,
             **said,
         )
-    if key.resource_type == CompiledResourceType.LOAD:
+    if key.resource_type in {CompiledResourceType.LOAD, CompiledResourceType.SINK}:
         return failed_result(
             LoadExecutionResult,
             source_name=key.name,
             loader_name="",
             target=key.name,
-            resource_kind=ExecutionResourceKind.LOAD,
+            resource_kind=(
+                ExecutionResourceKind.LOAD
+                if key.resource_type == CompiledResourceType.LOAD
+                else ExecutionResourceKind.SINK
+            ),
             rows_affected=rows,
             **said,
         )

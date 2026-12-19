@@ -115,6 +115,8 @@ pub struct LoadRowText {
     pub error_message: Option<String>,
     /// The code of its failure, when it has one; only a sink's row shows it.
     pub error_code: Option<String>,
+    /// Where a sink delivered its rows; none for a load's row.
+    pub destination: Option<String>,
     pub warnings: Vec<String>,
 }
 

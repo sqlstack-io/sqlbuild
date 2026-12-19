@@ -20,10 +20,10 @@ use sqlbuild_core::progress::models::ExpectationStep;
 use sqlbuild_core::test_command::main::parameterized_test_label::parameterized_test_label;
 use sqlbuild_core::test_command::models::TestParameter;
 use sqlbuild_host::models::{
-    AuditEvaluationMode, AuditExecutionResult, BuildExecutionResult, ExecutionStatus,
-    FunctionExecutionResult, HookExecutionResult, HookPhase, LifeCycleEvent, LifeCycleEventKind,
-    LoadExecutionResult, LogLevel, MeasuredValue, ModelExecutionResult, SeedExecutionResult,
-    SqlTestExecutionResult, StepResult,
+    AuditEvaluationMode, AuditExecutionResult, BuildExecutionResult, ExecutionResourceKind,
+    ExecutionStatus, FunctionExecutionResult, HookExecutionResult, HookPhase, LifeCycleEvent,
+    LifeCycleEventKind, LoadExecutionResult, LogLevel, MeasuredValue, ModelExecutionResult,
+    SeedExecutionResult, SqlTestExecutionResult, StepResult,
 };
 use sqlbuild_host::types::ResultEnum;
 
@@ -252,6 +252,8 @@ pub(crate) fn load_result_text(load: &LoadExecutionResult<Bound<'_, PyAny>>) -> 
             .failure
             .as_ref()
             .and_then(|failure| failure.code.clone()),
+        destination: (load.resource_kind == ExecutionResourceKind::Sink)
+            .then(|| load.target.clone()),
         warnings: load.warning_messages.clone(),
     }
 }

@@ -2,20 +2,23 @@
 
 use std::collections::BTreeMap;
 
-use pyo3::prelude::{Bound, PyAny, PyErr, PyResult};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult};
 use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_config::effective::constants::CONNECTION_KIND_KEY;
 use sqlbuild_load::model_sinks::main::check_model_sink::check_model_sink;
 use sqlbuild_load::model_sinks::models::ModelSinkDeclaration;
+use sqlbuild_load::warehouses::main::load_warehouse::load_warehouse;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
+use sqlload::column_types::models::Warehouse;
 use sqlload::project::constants::{FILES_CONNECTION_KINDS, WAREHOUSE_CONNECTION_KINDS};
 
 use crate::compile_driver::_helpers::source_connections::{target_connection_roles, toml_value};
 use crate::compile_driver::models::{
     ConnectionRoles, ProjectConfiguration, TargetSink, TargetSinks,
 };
+use crate::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 
 /// The key a target's sink switches it off with, which SQLBuild reads and SQLLoad does not.
 pub(crate) const SINK_ENABLED_KEY: &str = "enabled";
@@ -27,7 +30,7 @@ pub(crate) const SINK_TABLE_KEY: &str = "table";
 /// The key of an entry saying whether its model's full refresh reloads the destination, which SQLBuild reads and SQLLoad does not.
 pub(crate) const SINK_FULL_REFRESH_KEY: &str = "full_refresh";
 /// The key of a sink's target table naming the connection SQLLoad signs in to.
-const SINK_CONNECTION_KEY: &str = "connection";
+pub(crate) const SINK_CONNECTION_KEY: &str = "connection";
 
 /// The `sinks` a model file's header lists, each entry's keys, or none when it lists none or they aren't entries; the model's validation reports a malformed list.
 pub(crate) fn header_sinks(model: &Bound<'_, PyAny>) -> PyResult<Vec<toml::Table>> {
@@ -48,6 +51,33 @@ pub(crate) fn header_sinks(model: &Bound<'_, PyAny>) -> PyResult<Vec<toml::Table
             _ => None,
         })
         .collect())
+}
+
+/// `model`'s sink entry `settings` without SQLBuild's keys, on no target yet, reading through `warehouse`, with the targets its `targets` lists; `None` when it names no sink.
+pub(crate) fn sink_declaration(
+    model: &str,
+    mut settings: toml::Table,
+    warehouse: (Warehouse, bool),
+) -> Option<(ModelSinkDeclaration, Option<Vec<String>>)> {
+    let Some(toml::Value::String(sink)) = settings.remove(SINK_TO_KEY) else {
+        return None;
+    };
+    let listed: Option<Vec<String>> = listed_targets(settings.remove(SINK_TARGETS_KEY));
+    settings.remove(SINK_FULL_REFRESH_KEY);
+    let table: String = match settings.remove(SINK_TABLE_KEY) {
+        Some(toml::Value::String(table)) => table,
+        _ => model.to_owned(),
+    };
+    let declaration = ModelSinkDeclaration {
+        model: model.to_owned(),
+        sink,
+        target: String::new(),
+        target_keys: toml::Table::new(),
+        table,
+        settings,
+        warehouse,
+    };
+    Some((declaration, listed))
 }
 
 /// The target names a sink entry's `targets` lists, `None` without one; the model's validation reports a malformed list.
@@ -202,4 +232,26 @@ pub(crate) fn check_on_target(
             .map_err(|message| fail(file, message))?;
     }
     Ok(())
+}
+
+/// The warehouse the project's models are in, which their sinks read them through, or the error naming `model`, the first with a sink, at `path`, when SQLLoad can't read that warehouse.
+pub(crate) fn model_warehouse(
+    config: &ProjectConfiguration<'_, '_>,
+    (model, path): (&str, &str),
+) -> PyResult<(Warehouse, bool)> {
+    let adapter: String =
+        resolve_effective_adapter_name(config.project_config, config.local_config)?
+            .str()?
+            .to_string();
+    load_warehouse(&adapter).map_err(|_| {
+        new_error(
+            config.project_dir.py(),
+            ErrorId::CompileInput,
+            &format!(
+                "{path}: model {model} has sinks, but SQLLoad can't read a {adapter} \
+                 warehouse's tables yet, so a {adapter} project can't use sinks"
+            ),
+            (None, None),
+        )
+    })
 }

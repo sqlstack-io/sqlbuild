@@ -7,33 +7,38 @@ import re
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import pytest
 
-from sqlbuild._native import run_cli
+from sqlbuild._native import run_cli, run_sqlload_project
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     SinkBuildJsonTestCase,
     SinkBuildTestCase,
+    SinkHistoryTestCase,
     SinkIntegrationTestCase,
+    SinkReloadTestCase,
 )
 from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
     SINK_AUDITED_RAW_ORDERS_SQL,
     SINK_BROKEN_ORDERS_SQL,
     SINK_BROKEN_OTHER_SQL,
     SINK_BROKEN_RAW_ORDERS_SQL,
-    SINK_BUILD_PROJECT_TOML,
     SINK_DISABLED_ORDERS_SQL,
     SINK_INCREMENTAL_ORDERS_SQL,
+    SINK_KEPT_ORDERS_SQL,
     SINK_ORDERS_SQL,
     SINK_READING_ORDERS_SQL,
+    SINK_RECONCILED_FILES,
     hide_relation_from_planning,
     run_build,
+    write_sink_project,
 )
-from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
 
 _SINK_ROW: str = r"sink\s+orders\.serving\s+"
 _SKIPPED_SINK: str = _SINK_ROW + r"SKIP\s+[\d.]+s\s+"
-_NOT_DELIVERED: str = "delivery not available yet"
+_DELIVERED_SINK: str = _SINK_ROW + r"OK\s+[\d.]+s\s+rows=1  to files\.orders"
 _STOPPED: str = "--fail-fast stopped the build"
+_SINK_DELIVERY: str = "sqlbuild.executor.loads.main._run_sink.run_sqlload_project"
 _DEGRADED: str = "integration output degraded"
 
 
@@ -41,13 +46,35 @@ _DEGRADED: str = "integration output degraded"
     "test_case",
     [
         SinkBuildTestCase(
-            description="a built model's sink would deliver",
+            description="a built model's sink delivers its rows to the destination",
             models={"sql/models/orders.sql": SINK_ORDERS_SQL},
             setup_argv=(),
             hidden_relations=(),
             argv=("--select", "orders"),
             expected_exit_code=0,
-            expected_patterns=(rf"{_SKIPPED_SINK}{_NOT_DELIVERED}",),
+            expected_patterns=(_DELIVERED_SINK,),
+        ),
+        SinkBuildTestCase(
+            description="a delivery SQLLoad refuses fails with SQLLoad's error and its code",
+            models={"sql/models/orders.sql": SINK_ORDERS_SQL},
+            setup_argv=(),
+            hidden_relations=(),
+            argv=("--select", "orders"),
+            expected_exit_code=1,
+            expected_patterns=(
+                rf"{_SINK_ROW}FAIL\s+[\d.]+s\n",
+                r"error\s+\[N001\] cannot open\s",
+            ),
+            root="blocked",
+        ),
+        SinkBuildTestCase(
+            description="a failing end-of-build error audit on the model holds its sink back",
+            models={"sql/models/orders.sql": SINK_ORDERS_SQL, **SINK_RECONCILED_FILES},
+            setup_argv=(),
+            hidden_relations=(),
+            argv=(),
+            expected_exit_code=1,
+            expected_patterns=(rf"{_SKIPPED_SINK}audit orders_match failed\n",),
         ),
         SinkBuildTestCase(
             description="a model N006 leaves unbuilt skips its sink, naming the model and why",
@@ -89,13 +116,13 @@ _DEGRADED: str = "integration output degraded"
             ),
         ),
         SinkBuildTestCase(
-            description="a sink selected alone would deliver the existing table, building nothing",
+            description="a sink selected alone delivers the existing table, building nothing",
             models={"sql/models/orders.sql": SINK_ORDERS_SQL},
             setup_argv=(("--select", "orders"),),
             hidden_relations=(),
             argv=("--select", "sink:orders.serving"),
             expected_exit_code=0,
-            expected_patterns=(rf"{_SKIPPED_SINK}{_NOT_DELIVERED}", r"TOTAL=1\b"),
+            expected_patterns=(_DELIVERED_SINK, r"TOTAL=1\b"),
         ),
         SinkBuildTestCase(
             description="a sink selected itself whose model fails in the run is refused with N014",
@@ -201,10 +228,7 @@ def test_given_a_model_sink_when_building_then_it_runs_only_after_its_model_is_b
     monkeypatch: pytest.MonkeyPatch,
     test_case: SinkBuildTestCase,
 ) -> None:
-    write_files(
-        project_dir=tmp_path,
-        files={"sqlbuild_project.toml": SINK_BUILD_PROJECT_TOML, **test_case.models},
-    )
+    write_sink_project(project_dir=tmp_path, models=test_case.models, root=test_case.root)
     setup: list[tuple[int, str]] = [
         run_build(project_dir=tmp_path, flags=argv, capsys=capsys) for argv in test_case.setup_argv
     ]
@@ -224,15 +248,15 @@ def test_given_a_model_sink_when_building_then_it_runs_only_after_its_model_is_b
     "test_case",
     [
         SinkBuildJsonTestCase(
-            description="a built model's sink is skipped as not delivered, and a refused one fails",
+            description="a delivered sink names its destination and rows, and a refused one fails",
             models={
                 "sql/models/orders.sql": SINK_ORDERS_SQL,
                 "sql/models/customers.sql": SINK_BROKEN_ORDERS_SQL,
             },
             argv=("--select", "orders +sink:customers.serving"),
             expected_sinks={
-                "orders.serving": ("sink", "skipped", _NOT_DELIVERED, None),
-                "customers.serving": ("sink", "failed", None, "N014"),
+                "orders.serving": ("sink", "success", None, None, "files.orders", 1),
+                "customers.serving": ("sink", "failed", None, "N014", "customers.serving", None),
             },
         ),
     ],
@@ -241,10 +265,7 @@ def test_given_a_model_sink_when_building_then_it_runs_only_after_its_model_is_b
 def test_given_model_sinks_when_building_json_then_each_sink_is_an_asset_with_its_outcome(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], test_case: SinkBuildJsonTestCase
 ) -> None:
-    write_files(
-        project_dir=tmp_path,
-        files={"sqlbuild_project.toml": SINK_BUILD_PROJECT_TOML, **test_case.models},
-    )
+    write_sink_project(project_dir=tmp_path, models=test_case.models, root="delivered")
     _ = capsys.readouterr()
 
     exit_code: int = run_cli(
@@ -257,6 +278,8 @@ def test_given_model_sinks_when_building_json_then_each_sink_is_an_asset_with_it
             asset["status"],
             asset.get("skip_reason"),
             asset.get("error_code"),
+            asset.get("target"),
+            asset.get("rows_loaded"),
         )
         for asset in payload["assets"]
     }
@@ -285,10 +308,7 @@ def test_given_a_model_sink_when_building_with_integration_results_then_output_i
     monkeypatch: pytest.MonkeyPatch,
     test_case: SinkIntegrationTestCase,
 ) -> None:
-    write_files(
-        project_dir=tmp_path,
-        files={"sqlbuild_project.toml": SINK_BUILD_PROJECT_TOML, **test_case.models},
-    )
+    write_sink_project(project_dir=tmp_path, models=test_case.models, root="delivered")
     records_path: Path = tmp_path / "integration.jsonl"
     monkeypatch.setenv("SQLBUILD_INTEGRATION_RESULT_PATH", str(records_path))
 
@@ -300,3 +320,80 @@ def test_given_a_model_sink_when_building_with_integration_results_then_output_i
 
     assert (exit_code, _DEGRADED in output) == (0, False), output
     assert resource_ids == test_case.expected_resource_ids, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SinkReloadTestCase(
+            description="a model's full refresh reloads its sink",
+            models={"sql/models/orders.sql": SINK_ORDERS_SQL},
+            argv=("--full-refresh", "--select", "orders"),
+            expected_reloads=(True,),
+        ),
+        SinkReloadTestCase(
+            description="a model's full refresh keeps the normal write of a full_refresh false sink",
+            models={"sql/models/orders.sql": SINK_KEPT_ORDERS_SQL},
+            argv=("--full-refresh", "--select", "orders"),
+            expected_reloads=(False,),
+        ),
+        SinkReloadTestCase(
+            description="an ordinary build never reloads a sink",
+            models={"sql/models/orders.sql": SINK_ORDERS_SQL},
+            argv=("--select", "orders"),
+            expected_reloads=(False,),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_model_full_refresh_when_delivering_its_sink_then_only_sinks_taking_it_reload(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    test_case: SinkReloadTestCase,
+) -> None:
+    write_sink_project(project_dir=tmp_path, models=test_case.models, root="delivered")
+    reloads: list[bool] = []
+
+    def heard(**kwargs: Any) -> str:
+        reloads.append(kwargs["plan"][2])
+        return run_sqlload_project(**kwargs)
+
+    monkeypatch.setattr(_SINK_DELIVERY, heard)
+
+    exit_code, output = run_build(project_dir=tmp_path, flags=test_case.argv, capsys=capsys)
+
+    assert (exit_code, re.search(_DELIVERED_SINK, output) is not None) == (0, True), output
+    assert tuple(reloads) == test_case.expected_reloads, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SinkHistoryTestCase(
+            description="a delivered sink is a node result in run history",
+            models={"sql/models/orders.sql": SINK_ORDERS_SQL},
+            argv=("--select", "orders"),
+            expected_results=[("sink", "orders.serving", "success")],
+            expected_rows=[(1,)],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_delivered_sink_when_building_then_run_history_and_destination_hold_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], test_case: SinkHistoryTestCase
+) -> None:
+    write_sink_project(project_dir=tmp_path, models=test_case.models, root="delivered")
+
+    exit_code, output = run_build(project_dir=tmp_path, flags=test_case.argv, capsys=capsys)
+    with duckdb.connect(str(tmp_path / "shop.duckdb")) as warehouse:
+        results: list[tuple[str, str, str]] = warehouse.sql(
+            "SELECT node_type, node_name, status FROM prod._sqlbuild_node_results "
+            "WHERE node_type = 'sink'"
+        ).fetchall()
+    rows: list[tuple[int]] = duckdb.sql(
+        f"SELECT order_id FROM read_parquet('{tmp_path}/delivered/orders/orders/*.parquet')"
+    ).fetchall()
+
+    assert exit_code == 0, output
+    assert (results, rows) == (test_case.expected_results, test_case.expected_rows), output

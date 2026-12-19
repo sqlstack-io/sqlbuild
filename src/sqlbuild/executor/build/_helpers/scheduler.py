@@ -24,8 +24,10 @@ from sqlbuild._native import (
     MaterializationType,
     ModelPlanEntry,
     PlanAction,
+    PlanOutput,
     PlanReason,
     SnapshotsConfig,
+    SourceEntry,
     SqlTestPlanEntry,
     assert_no_unresolved_sql_markers,
     replaces_incremental_relation,
@@ -53,6 +55,7 @@ from sqlbuild.executor.build.constants import (
     INCREMENTAL_ACTIONS,
 )
 from sqlbuild.executor.build.models import (
+    BuildIndexes,
     FunctionExecutionResult,
     NodeCompletion,
 )
@@ -60,6 +63,7 @@ from sqlbuild.executor.build.types import ScheduledPythonNodes, ScheduledResult
 from sqlbuild.executor.custom.models import MaterializationResult
 from sqlbuild.executor.functions.constants import FUNCTION_ENTRY_MISSING_CODE
 from sqlbuild.executor.functions.main._execute import execute_function
+from sqlbuild.executor.load.main._resource_kind import load_resource_kind
 from sqlbuild.executor.python_nodes.constants import (
     ABANDONABLE_THREAD_PREFIX,
     ABANDONED_STEPS_NOTICE,
@@ -295,6 +299,24 @@ def _plan_skip_error_code(entry: ModelPlanEntry) -> str | None:
     if entry.reason == PlanReason.SOURCE_FRESHNESS_ERROR:
         return BUILD_SOURCE_FRESHNESS_BLOCKED_CODE
     return None
+
+
+def canonical_resource_kind(
+    *, indexes: BuildIndexes, plan: PlanOutput, key: CompiledObjectKey
+) -> str:
+    """The kind the lifecycle records `key` as: a model's materialization, a source's load."""
+
+    if key.resource_type == CompiledResourceType.MODEL:
+        entry: ModelPlanEntry | None = indexes.model_entries_by_key.get(key)
+        if entry is not None:
+            return _model_execution_resource_kind(entry.materialization_type).value
+    if key.resource_type == CompiledResourceType.SQL_TEST:
+        return "test"
+    if key.resource_type == CompiledResourceType.SOURCE:
+        source: SourceEntry | None = plan.source_map.get(key.name)
+        if source is not None:
+            return load_resource_kind(source).value
+    return str(key.resource_type)
 
 
 def _model_execution_resource_kind(materialization_type: str) -> ExecutionResourceKind:

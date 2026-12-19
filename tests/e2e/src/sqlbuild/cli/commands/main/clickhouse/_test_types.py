@@ -509,3 +509,14 @@ class ClickHouseLoadSettingsE2ETestCase:
     builder_settings: str
     expected_load_settings: tuple[tuple[object, ...], ...]
     expected_model_settings: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class ClickHouseSinkE2ETestCase:
+    """Builds of a DuckDB model whose sink delivers into ClickHouse, and the rows they leave."""
+
+    description: str
+    model_values: tuple[int, ...]
+    builds: tuple[tuple[str, ...], ...]
+    expected_exit_codes: tuple[int, ...]
+    expected_rows: tuple[tuple[object, ...], ...]

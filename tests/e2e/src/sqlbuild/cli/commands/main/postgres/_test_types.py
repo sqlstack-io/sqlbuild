@@ -426,3 +426,15 @@ class PostgresRoleCancelE2ETestCase:
     # Run as the admin before cancelling, such as a login default for the role.
     login_setup_sql: str
     expected_outcome: tuple[bool, int, tuple[str, ...]]
+
+
+@dataclass(frozen=True)
+class PostgresSinkE2ETestCase:
+    """Builds of a DuckDB model whose sink delivers into Postgres, and what the last one leaves."""
+
+    description: str
+    sink_entry: str
+    builds: tuple[tuple[str, ...], ...]
+    expected_exit_codes: tuple[int, ...]
+    expected_fragment: str
+    expected_rows: tuple[tuple[object, ...], ...]

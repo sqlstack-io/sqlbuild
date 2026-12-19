@@ -621,15 +621,13 @@ def live_plan(project: Path, catalog: list[dict[str, Any]]) -> LivePlan:
 MODEL_SINKS_FILES: dict[str, str] = {
     "sqlbuild_project.toml": (
         'name = "model_sinks"\nadapter = "duckdb"\ndefault_target = "prod"\n\n'
-        '[connections.clickhouse_prod]\nkind = "clickhouse"\nhost = "serving.example.com"\n'
-        'user = "loader"\n\n'
+        '[connections.files]\nkind = "filesystem"\nroot = "{root}"\n\n'
         '[connections.local]\nkind = "duckdb"\ndatabase = "shop.duckdb"\n\n'
         '[targets.prod]\nconnection = "local"\nschema = "prod"\n\n'
         '[targets.ci]\nconnection = "local"\nschema = "ci"\n\n'
-        '[targets.prod.sinks.serving]\nconnection = "clickhouse_prod"\n'
-        'loader_schema = "default"\n\n'
+        '[targets.prod.sinks.serving]\nconnection = "files"\n\n'
         "[targets.ci.sinks.serving]\nenabled = false\n\n"
-        '[targets.prod.sinks.crm]\nconnection = "clickhouse_prod"\nloader_schema = "crm"\n'
+        '[targets.prod.sinks.crm]\nconnection = "files"\npath = "crm/{{table}}/"\n'
     ),
     "sql/models/orders.sql": (
         'MODEL (\n  description "One row per order",\n  materialized table,\n  sinks (\n'
@@ -645,9 +643,12 @@ MODEL_SINKS_FILES: dict[str, str] = {
 
 
 def model_sinks_project(tmp_path: Path, file_edits: tuple[tuple[str, str, str], ...]) -> Path:
-    """The model sinks project under `tmp_path`, with each `(path, old, new)` edit made."""
+    """The model sinks project under `tmp_path`, delivering beside it, with each edit made."""
 
     files: dict[str, str] = dict(MODEL_SINKS_FILES)
+    files["sqlbuild_project.toml"] = files["sqlbuild_project.toml"].format(
+        root=tmp_path / "delivered"
+    )
     for path, old, new in file_edits:
         assert old in files[path], (path, old)
         files[path] = files[path].replace(old, new)
