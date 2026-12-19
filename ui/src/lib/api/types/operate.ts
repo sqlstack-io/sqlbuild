@@ -4,26 +4,14 @@
 // Execution detail (events, statements, output) mirrors Recall; the scheduler's
 // own run facts share the same event stream with `producer = scheduler`.
 
-import type { SensorEvaluation } from '@sqlstack/dagnet-ui/sensors';
+import type { RunStatus } from '@sqlstack/dagnet-ui/run-status';
+import type { SensorEvaluation, SensorRunRequest } from '@sqlstack/dagnet-ui/sensors';
 import type { Tick } from '@sqlstack/dagnet-ui/ticks';
 import type { Capability, Iso, Principal } from '../types';
 
 // ---- runs ----
 
-export const RUN_STATUSES = [
-	'queued',
-	'launched',
-	'running',
-	'unresponsive',
-	'success',
-	'warn',
-	'failed',
-	'cancelled',
-	'skipped',
-	/** A group member that ran, failed nothing of its own, and skipped nodes because another member's node didn't succeed. */
-	'blocked'
-] as const;
-export type RunStatus = (typeof RUN_STATUSES)[number];
+export { RUN_STATUSES, type RunStatus } from '@sqlstack/dagnet-ui/run-status';
 
 /** What runs: a job, a job group (parent of one child run per member) or an ad-hoc selection. */
 export const RUN_KINDS = ['job', 'job_group', 'adhoc'] as const;
@@ -1469,7 +1457,7 @@ export type TriggerStateEvent = {
 	value: string | null;
 };
 
-export type { AbandonReason, SensorEvaluation, SensorEvaluationOutcome } from '@sqlstack/dagnet-ui/sensors';
+export type { AbandonReason, SensorEvaluation, SensorEvaluationOutcome, SensorRunRequest } from '@sqlstack/dagnet-ui/sensors';
 
 /** A sensor whose latest ticks failed, and the event it is stuck on. */
 export type SensorFailing = {
@@ -1495,14 +1483,6 @@ export type PausedSensor = {
 	onResume: SensorResume | null;
 	/** Whether this person may skip the events, which also needs sensor.reset_cursor. */
 	canSkip: boolean;
-};
-
-export type SensorRunRequest = {
-	runKey: string;
-	runId: string;
-	evaluationId: string | null;
-	requestedAt: Iso;
-	runStatus: RunStatus;
 };
 
 export type CatchUpPolicy = { mode: 'latest' | 'all'; max: number | null };

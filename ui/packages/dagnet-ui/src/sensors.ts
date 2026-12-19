@@ -1,3 +1,5 @@
+import type { RunStatus } from './run-status';
+
 /** What one tick's function call did; `running` while it is in flight. */
 export type SensorEvaluationOutcome = 'running' | 'handled' | 'skipped' | 'started' | 'failed' | 'timed_out' | 'abandoned';
 
@@ -71,4 +73,12 @@ export const abandonReasonLabel: Record<AbandonReason, string> = {
 	cursor_reset: 'The cursor moved',
 	leader_changed: 'Another server took over scheduling',
 	skipped: 'An operator skipped its event'
+};
+
+export type SensorRunRequest = {
+	runKey: string;
+	runId: string;
+	evaluationId: string | null;
+	requestedAt: string;
+	runStatus: RunStatus;
 };

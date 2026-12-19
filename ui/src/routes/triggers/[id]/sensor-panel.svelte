@@ -1,6 +1,5 @@
 <script lang="ts">
-	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
-	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
+	import SensorRuns from '@sqlstack/dagnet-ui/sensor-runs.svelte';
 	import SensorHistory from '@sqlstack/dagnet-ui/sensor-history.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { to } from '$lib/paths';
@@ -9,8 +8,6 @@
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
-	import { runStatusLabel, runStatusTone } from '$lib/status';
-	import { shortRunId } from '$lib/operate/labels';
 	import { plural } from '$lib/format/plural';
 
 	/** `onchange`: reloads the trigger after a skip or a start over, so it shows without waiting for a change signal. */
@@ -62,12 +59,6 @@
 	/** What the condition selects, in the same word its one-line condition counts them with. */
 	const selectionNoun = $derived(trigger.kind === 'check_sensor' ? 'check' : trigger.selection.every((k) => k.startsWith('source:')) ? 'source' : 'node');
 	const changed = $derived(sensor.lastEvaluatedFingerprint !== null && sensor.lastEvaluatedFingerprint !== sensor.currentFingerprint);
-	const requestColumns: TableColumn[] = [
-		{ id: 'key', label: 'Run key', minWidth: 200 },
-		{ id: 'run', label: 'Run', width: '120px' },
-		{ id: 'status', label: 'Status', width: '140px' },
-		{ id: 'requested', label: 'Requested', width: '130px' }
-	];
 </script>
 
 <section>
@@ -147,16 +138,7 @@
 <section>
 	<h3 title="Run requests by run key">Runs · {trigger.runRequests.length}</h3>
 	{#if trigger.runRequests.length}
-		<DataTable class="static compact" embedded columns={requestColumns} rows={trigger.runRequests} key={(r) => r.runId} empty="No runs requested yet.">
-			{#snippet row(r)}
-					<tr>
-						<td class="mono">{r.runKey}</td>
-						<td class="mono"><a href={to(`/runs/${r.runId}`)} title={r.runId}>{shortRunId(r.runId)}</a></td>
-						<td><i class="dot" style:background={runStatusTone[r.runStatus]}></i>{runStatusLabel[r.runStatus]}</td>
-						<td class="faint" title={formatStamp(r.requestedAt)}>{formatAgo(r.requestedAt, app.now)}</td>
-					</tr>
-			{/snippet}
-		</DataTable>
+		<SensorRuns requests={trigger.runRequests} now={app.now} {to} />
 	{:else}
 		<p class="faint">No runs yet.</p>
 	{/if}
@@ -181,8 +163,7 @@
 		margin-bottom: 4px;
 		font-size: 12.5px;
 	}
-	code,
-	.mono {
+	code {
 		font-family: var(--font-mono);
 		font-size: 11.5px;
 	}
@@ -240,13 +221,6 @@
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		background: var(--secondary);
-	}
-	.dot {
-		display: inline-block;
-		width: 7px;
-		height: 7px;
-		margin-right: 6px;
-		border-radius: 50%;
 	}
 	a {
 		color: var(--primary);

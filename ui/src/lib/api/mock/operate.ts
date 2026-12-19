@@ -1294,11 +1294,13 @@ export function createOperateFixtures(now: number): OperateFixtures {
 		const name = 'on_payments_landed';
 		const list: SensorEvaluation[] = [];
 		for (let i = 40; i >= 0; i--) {
-			list.push(evalOf(name, 900 - i, ago(i * 1.05 + 0.3), 'completed', { cursorBefore: 'freshness_event:81204', cursorAfter: 'freshness_event:81204', skipReason: 'No new data in raw__payments since the cursor' }));
+			list.push(evalOf(name, 921 - i, ago(i * 1.05 + 0.3), 'completed', { cursorBefore: 'freshness_event:81204', cursorAfter: 'freshness_event:81204', skipReason: 'No new data in raw__payments since the cursor' }));
 		}
-		list.push(evalOf(name, 880, ago(206.1), 'completed', { cursorBefore: 'freshness_event:81160', cursorAfter: 'freshness_event:81204', runRequests: 1 }));
+		const runId = 'run-88e1';
+		const started = evalOf(name, 880, ago(206.1), 'completed', { cursorBefore: 'freshness_event:81160', cursorAfter: 'freshness_event:81204', runRequests: 1, runIds: [runId] });
+		list.push(started);
 		evaluations[name] = list.sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
-		runRequests[name] = [{ runKey: 'raw__payments@81204', runId: 'run-88e1', evaluationId: `eval-on-payments-landed-880`, requestedAt: isoAgo(206), runStatus: 'success' }];
+		runRequests[name] = [{ runKey: 'raw__payments@81204', runId, evaluationId: started.id, requestedAt: isoAgo(206), runStatus: 'success' }];
 	}
 	{
 		const name = 'after_core_build';

@@ -10,6 +10,7 @@
 		"./ticks": "./src/ticks.ts",
 		"./sensors": "./src/sensors.ts",
 		"./run-id": "./src/run-id.ts",
+		"./run-status": "./src/run-status.ts",
 		"./*.svelte": "./src/*.svelte"
 	},
 	"dependencies": {
