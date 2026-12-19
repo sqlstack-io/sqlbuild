@@ -15,7 +15,7 @@ from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     MidSubmitCancelTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
-from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
+from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
 
 _STEPS: str = '''\
 import time

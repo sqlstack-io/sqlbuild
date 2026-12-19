@@ -24,21 +24,25 @@ rule = 3
 note = "Public orchestration facade: re-exports only."
 
 [[stays]]
+package = "dagnet"
 path = "orchestration_declarations/models/authoring.py"
 rule = 3
 note = "Public calendar and sensor authoring records only; jobs, job groups and schedules are TOML read natively, and selection, validation and scheduling stay native."
 
 [[stays]]
+package = "dagnet"
 path = "orchestration_declarations/models/sensor_context.py"
 rule = 3
 note = "Only the mutable SensorContext authoring declaration: ctx.event and ctx.cursor assignment; no Python runtime allowance. Native fenced completion validates and commits proposed progress."
 
 [[stays]]
+package = "dagnet"
 path = "orchestration_declarations/models/sensor_events.py"
 rule = 3
 note = "Public event records a sensor's function receives as ctx.event, one per condition; native code finds, builds and delivers the events, and this file holds fields only."
 
 [[stays]]
+package = "dagnet"
 path = "orchestration_declarations/types.py"
 rule = 3
 note = "Public PlatformEventKind, RunEventKind, NodeEventKind and CheckEventKind enums only, placed in types.py to satisfy enum ownership while retaining a zero implementation budget; no Python event processing allowance."
@@ -53,6 +57,12 @@ package = "dagnet"
 path = "__init__.py"
 rule = 3
 note = "The dagnet package docstring only."
+
+[[stays]]
+package = "dagnet"
+path = "orchestration_declarations/__init__.py"
+rule = 3
+note = "The orchestration declaration package docstring only."
 
 [[stays]]
 package = "dagnet"
@@ -97,11 +107,13 @@ rule = 1
 note = "Type normalisation and the public nullability rule callables adapters import and register (profile_inputs.rs recognises them by path); normalisation and the first_arg, conditional_result and safe_cast rules are native."
 
 [[stays]]
+package = "dagnet"
 path = "provider"
 rule = 2
 note = "Provider base class users subclass, and injection into user functions."
 
 [[stays]]
+package = "dagnet"
 path = "python_nodes"
 rule = 3
 note = "Public decorators and authoring shapes re-exported by assets.py, loaders.py, hooks.py and retries.py, run when user modules are imported; RetryPolicy and AuditCase validation, retry delays and hook-read normalization are native (validate_retry_policy, retry_delay_seconds, validate_audit_case, normalize_hook_reads)."

@@ -35,7 +35,7 @@ RECORDER: str = (
     "from pydantic import Field, SecretStr\n"
     "from pydantic_settings import SettingsConfigDict\n"
     "from sqlbuild.orchestration import RunRequest, SkipReason\n"
-    "from sqlbuild.provider.classes.provider import Provider\n"
+    "from sqlbuild.providers import Provider\n"
     "class Recorder(Provider):\n"
     '    """Records each sensor call and answers as the mode file says."""\n'
     "    feed_token: SecretStr = Field(alias='SQLBUILD_TEST_FEED_TOKEN')\n"

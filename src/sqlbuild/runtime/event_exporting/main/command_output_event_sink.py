@@ -6,9 +6,9 @@ import re
 from collections.abc import Callable, Iterable
 from typing import Any, cast
 
+from dagnet.python_nodes.main.attach_definition import attach_definition
 from dagnet.runtime.output_capture.models import CommandOutputEventSinkDefinition
 from dagnet.runtime.output_capture.types import CommandOutputStream
-from sqlbuild.python_nodes.main.attach_definition import attach_definition
 from sqlbuild.runtime.event_exporting.constants import COMMAND_OUTPUT_SINK_ATTRIBUTE
 from sqlbuild.runtime.event_exporting.exceptions import EventExporterInputError
 
