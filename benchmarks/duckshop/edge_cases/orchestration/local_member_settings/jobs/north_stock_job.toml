@@ -1,0 +1,6 @@
+name = "north_stock_job"
+description = "Count stock for the north region without running its audits."
+select = "north_stock"
+
+[settings]
+run_audits = false

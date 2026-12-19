@@ -11,6 +11,7 @@ from sqlbuild._native import run_cli as main
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     InvalidWorkJobTestCase,
     JobSelectorBuildTestCase,
+    LocalGroupSettingsTestCase,
 )
 
 _MODEL_FILES: dict[str, str] = {
@@ -62,6 +63,20 @@ _STOCK_MODEL_FILES: dict[str, str] = {
 }
 
 
+_MEMBER_SETTINGS_FIXTURE: Path = Path(
+    "benchmarks/duckshop/edge_cases/orchestration/local_member_settings"
+)
+_REGIONAL_STOCK_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": _MODEL_FILES["sqlbuild_project.toml"],
+    **{
+        f"sql/models/{region}_stock.sql": (
+            "MODEL (description 'Stock by region.', materialized table, "
+            "columns (region (audits [accepted_values (values ['west'], severity warn)])));\n"
+            f"SELECT '{region}' AS region\n"
+        )
+        for region in ("north", "south")
+    },
+}
 _PROJECT_FILES: dict[str, str] = {
     **_MODEL_FILES,
     "orchestration/jobs/nightly_job.toml": (
@@ -274,6 +289,12 @@ def test_given_declared_jobs_when_building_by_job_then_only_their_nodes_build(
             expected_exit_code=1,
             expected_tables=frozenset({"stock_counts", "stock_report"}),
         ),
+        JobSelectorBuildTestCase(
+            description="without job settings, members still build apart and in order",
+            build_args=("--no-job-settings", "--select", "job_group:stock_job_group"),
+            expected_exit_code=1,
+            expected_tables=frozenset({"stock_counts", "stock_report"}),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -307,6 +328,51 @@ def test_given_a_member_fails_when_building_its_group_locally_then_later_members
             "AND NOT ends_with(table_name, '__staging')"
         ).fetchall()
     assert {name for (name,) in rows} == test_case.expected_tables, captured
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        LocalGroupSettingsTestCase(
+            description="each member builds with its own settings, and a member that only warns passes",
+            build_args=("--select", "job_group:regional_stock_job_group"),
+            expected_exit_code=0,
+            expected_warned_builds=1,
+        ),
+        LocalGroupSettingsTestCase(
+            description="without job settings, every member runs its audits",
+            build_args=("--no-job-settings", "--select", "job_group:regional_stock_job_group"),
+            expected_exit_code=0,
+            expected_warned_builds=2,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_members_with_their_own_settings_when_building_their_group_locally_then_each_uses_its_own(
+    test_case: LocalGroupSettingsTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    files: dict[str, str] = {
+        **_REGIONAL_STOCK_FILES,
+        **{
+            f"orchestration/{path.relative_to(_MEMBER_SETTINGS_FIXTURE).as_posix()}": path.read_text()
+            for path in sorted(_MEMBER_SETTINGS_FIXTURE.rglob("*.toml"))
+        },
+    }
+    for relative_path, contents in files.items():
+        destination: Path = tmp_path / relative_path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(contents, encoding="utf-8")
+
+    exit_code: int = main(
+        ["--project-dir", str(tmp_path), "--no-color", "build", "--no-tests", *test_case.build_args]
+    )
+    captured: str = "".join(capsys.readouterr())
+
+    assert exit_code == test_case.expected_exit_code, captured
+    assert captured.count("Completed with warnings") == test_case.expected_warned_builds, captured
+    assert "Job group regional_stock_job_group: warn" in captured
 
 
 @pytest.mark.parametrize(

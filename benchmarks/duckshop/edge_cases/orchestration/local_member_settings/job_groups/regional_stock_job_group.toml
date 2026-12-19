@@ -1,0 +1,4 @@
+# Only one member runs its audits, which one build of both refuses; run locally, each member builds with its own settings.
+name = "regional_stock_job_group"
+description = "North and south stock."
+jobs = ["north_stock_job", "south_stock_job"]

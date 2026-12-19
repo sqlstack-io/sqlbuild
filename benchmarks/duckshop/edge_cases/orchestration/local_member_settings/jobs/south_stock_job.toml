@@ -1,0 +1,3 @@
+name = "south_stock_job"
+description = "Count stock for the south region, auditing it."
+select = "south_stock"

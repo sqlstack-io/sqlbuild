@@ -41,8 +41,12 @@ pub(crate) fn build_orchestration_snapshot<'py>(
     )?;
     let discovered = arguments.value("discovered_inputs")?;
     if arguments.flag("planning_only")? {
-        let (input, _, _) =
-            planning_input(&project, metadata_json, &project_dir, (&discovered, true))?;
+        let (input, _, _) = planning_input(
+            &project,
+            metadata_json,
+            &project_dir,
+            (&discovered, (true, false)),
+        )?;
         return Ok(NativeOrchestrationSnapshot { input });
     }
     orchestration_snapshot(project, metadata_json, project_dir, (discovered, true))
@@ -60,7 +64,7 @@ pub(crate) fn orchestration_snapshot<'py>(
         &project,
         metadata_json,
         &project_dir,
-        (&discovered_inputs, declared),
+        (&discovered_inputs, (declared, true)),
     )?;
     input.environment_hash = environment_hash(py, &project_dir, env!("CARGO_PKG_VERSION"))?;
     input = compile_project_roles(

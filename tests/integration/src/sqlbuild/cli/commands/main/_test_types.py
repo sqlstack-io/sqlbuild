@@ -1463,6 +1463,14 @@ class RuleFailureManifestTestCase:
 
 
 @dataclass(frozen=True)
+class LocalGroupSettingsTestCase:
+    description: str
+    build_args: tuple[str, ...]
+    expected_exit_code: int
+    expected_warned_builds: int
+
+
+@dataclass(frozen=True)
 class JobSelectorBuildTestCase:
     description: str
     build_args: tuple[str, ...]

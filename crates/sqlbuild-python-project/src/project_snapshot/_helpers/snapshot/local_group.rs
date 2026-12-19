@@ -186,6 +186,7 @@ fn ended(output: &Path, upstream: &[UpstreamOutcome], code: i32) -> LocalMemberE
     let status: RunStatus = match run_verdict(&outcomes, &intended_roots(upstream)).0 {
         _ if document.is_none() => RunStatus::Failed,
         RunOutcome::Success if code != 0 => RunStatus::Failed,
+        RunOutcome::Success if warned(document.as_ref()) => RunStatus::Warn,
         RunOutcome::Success => RunStatus::Success,
         RunOutcome::Warn => RunStatus::Warn,
         _ if outcomes
@@ -198,6 +199,19 @@ fn ended(output: &Path, upstream: &[UpstreamOutcome], code: i32) -> LocalMemberE
         _ => RunStatus::Failed,
     };
     LocalMemberEnd { status, nodes }
+}
+
+/// Whether the build's nodes, SQL unit tests or audits warned, as a server member's audit and test rows count toward its outcome.
+fn warned(document: Option<&Value>) -> bool {
+    let Some(summary) = document.and_then(|document| document.get("summary")) else {
+        return false;
+    };
+    ["nodes", "tests", "audits"].iter().any(|part| {
+        summary
+            .pointer(&format!("/{part}/warn_count"))
+            .and_then(Value::as_u64)
+            .is_some_and(|count| count > 0)
+    })
 }
 
 fn status_word(status: RunStatus) -> &'static str {

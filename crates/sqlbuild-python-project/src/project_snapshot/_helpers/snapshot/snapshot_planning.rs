@@ -35,7 +35,7 @@ pub(crate) fn planning_input<'py>(
     project: &PyRef<'py, NativeProjectView>,
     metadata_json: &str,
     project_dir: &Path,
-    (discovered_inputs, declared): (&Bound<'py, PyAny>, bool),
+    (discovered_inputs, (declared, imports)): (&Bound<'py, PyAny>, (bool, bool)),
 ) -> PyResult<(SnapshotInput, Py<NativeProjectGraph>, ProjectSelection)> {
     let py = project.py();
     let mut input: SnapshotInput = serde_json::from_str(metadata_json)
@@ -97,6 +97,16 @@ pub(crate) fn planning_input<'py>(
         let mut facts = project_facts(py, discovered_inputs, named_node_rows(discovered_inputs)?)?;
         facts.orchestration = inventory.names();
         validate_orchestration_names(&facts).map_err(|failure| validation_error(py, failure))?;
+        let inventory = if imports {
+            inventory
+        } else {
+            OrchestrationInventory {
+                calendars: Vec::new(),
+                sensors: Vec::new(),
+                modules: Vec::new(),
+                ..inventory
+            }
+        };
         let declarations = python_declarations(py, project_dir, &inventory)?;
         let concurrency = published_concurrency(
             &discovered_inputs,

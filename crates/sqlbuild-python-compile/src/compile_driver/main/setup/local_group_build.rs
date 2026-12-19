@@ -75,7 +75,7 @@ pub fn local_group_build<'py>(
         &view,
         &metadata.to_string(),
         &directory,
-        (&discovered, true),
+        (&discovered, (true, false)),
     )?;
     drop(view);
     run_local_group(py, command, &input, run_member)
