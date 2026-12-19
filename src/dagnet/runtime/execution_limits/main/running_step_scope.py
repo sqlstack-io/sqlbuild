@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Generator
 from contextlib import contextmanager
 
-from sqlbuild.runtime.execution_limits._helpers.running import running_steps
-from sqlbuild.runtime.execution_limits.classes.cancel_scope import CancelScope
+from dagnet.runtime.execution_limits._helpers.running import running_steps
+from dagnet.runtime.execution_limits.classes.cancel_scope import CancelScope
 
 
 @contextmanager

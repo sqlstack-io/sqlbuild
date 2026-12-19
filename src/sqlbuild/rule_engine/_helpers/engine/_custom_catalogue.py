@@ -9,13 +9,13 @@ from importlib.machinery import ModuleSpec
 from pathlib import Path
 from types import ModuleType
 
+from dagnet.runtime.user_code.main.user_code_spec import user_code_spec
 from sqlbuild._native import PYTHON_INIT_MODULE_STEM, Rule, RulesError
 from sqlbuild.rule_engine._helpers.engine.definition import (
     resolve_rule_signature,
     rule_from_value,
 )
 from sqlbuild.rule_engine.constants import RULE_DECORATOR_TOKEN
-from sqlbuild.runtime.user_code.main.user_code_spec import user_code_spec
 
 
 def load_custom_rules(*, project_dir: Path) -> tuple[Rule, ...]:

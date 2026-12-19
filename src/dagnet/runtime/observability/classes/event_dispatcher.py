@@ -8,22 +8,22 @@ from functools import partial
 from threading import RLock
 from typing import Literal, cast, overload
 
-from sqlbuild.runtime.observability._helpers.failure_formatting import (
+from dagnet.runtime.observability._helpers.failure_formatting import (
     _safe_error_message,
     _safe_error_type,
     _safe_subscriber_name,
 )
-from sqlbuild.runtime.observability.constants import (
+from dagnet.runtime.observability.constants import (
     LIFECYCLE_INVOCATION_METADATA_SCHEMA_VERSION,
 )
-from sqlbuild.runtime.observability.exceptions import ObservabilityValidationError
-from sqlbuild.runtime.observability.models import (
+from dagnet.runtime.observability.exceptions import ObservabilityValidationError
+from dagnet.runtime.observability.models import (
     DiagnosticLog,
     DispatchFailure,
     LifecycleEvent,
     OpaqueLifecycleEvent,
 )
-from sqlbuild.runtime.observability.types import (
+from dagnet.runtime.observability.types import (
     ArtifactSubscriber,
     DiagnosticRegistration,
     DiagnosticSubscriber,

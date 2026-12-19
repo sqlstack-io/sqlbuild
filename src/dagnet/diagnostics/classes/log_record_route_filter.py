@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from sqlbuild._native import route_diagnostic_log_record
+from dagnet._native import route_diagnostic_log_record
 
 
 class LogRecordRouteFilter(logging.Filter):

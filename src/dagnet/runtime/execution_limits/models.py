@@ -5,8 +5,8 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 
-from sqlbuild.runtime.execution_limits.exceptions import ExecutionDurationLimitError
-from sqlbuild.runtime.execution_limits.types import CancellationOutcome, ItemKind
+from dagnet.runtime.execution_limits.exceptions import ExecutionDurationLimitError
+from dagnet.runtime.execution_limits.types import CancellationOutcome, ItemKind
 
 
 @dataclass(frozen=True)

@@ -26,7 +26,7 @@ from sqlbuild.observability import (
     run_scope,
     statement_scope,
 )
-from tests.unit.src.sqlbuild.runtime.observability._test_types import (
+from tests.unit.src.dagnet.runtime.observability._test_types import (
     DispatchCountCase,
     DispatcherContextCase,
     FactoryCase,
@@ -34,7 +34,7 @@ from tests.unit.src.sqlbuild.runtime.observability._test_types import (
     ProducerVersionCase,
     PublicScopeSequenceCase,
 )
-from tests.unit.src.sqlbuild.runtime.observability.helpers import (
+from tests.unit.src.dagnet.runtime.observability.helpers import (
     RecordingSubscriber,
     publish_invocation_started,
 )

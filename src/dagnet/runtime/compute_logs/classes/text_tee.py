@@ -5,9 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from sqlbuild.runtime.compute_logs._helpers.accepted_write import accepted_write_count
-from sqlbuild.runtime.compute_logs.classes.binary_tee import BinaryComputeLogTee
-from sqlbuild.runtime.compute_logs.types import ComputeLogStorage, ComputeLogStream
+from dagnet.runtime.compute_logs._helpers.accepted_write import accepted_write_count
+from dagnet.runtime.compute_logs.classes.binary_tee import BinaryComputeLogTee
+from dagnet.runtime.compute_logs.types import ComputeLogStorage, ComputeLogStream
 
 
 class TextComputeLogTee:

@@ -4,11 +4,18 @@ from __future__ import annotations
 
 from typing import Any
 
+from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
+from dagnet.runtime.observability.classes.operation_lifecycle import (
+    OperationAttributes,
+    OperationLifecycle,
+)
+from dagnet.runtime.observability.main.canonicalize_operation_adapter import (
+    canonicalize_operation_adapter,
+)
 from sqlbuild._native import Fingerprint, ModelPlanEntry
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.models import ColumnInfo
-from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.executor.run._helpers.execution.results import build_failed_result
 from sqlbuild.executor.run._helpers.execution.table_config import model_table_config
 from sqlbuild.executor.run._helpers.materializations.comments import (
@@ -29,13 +36,6 @@ from sqlbuild.executor.run.models import (
     TableTargets,
 )
 from sqlbuild.executor.run.types import ExecutionPhase
-from sqlbuild.runtime.observability.classes.operation_lifecycle import (
-    OperationAttributes,
-    OperationLifecycle,
-)
-from sqlbuild.runtime.observability.main.canonicalize_operation_adapter import (
-    canonicalize_operation_adapter,
-)
 
 
 def create_staging_relation(

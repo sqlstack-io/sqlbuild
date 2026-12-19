@@ -3,8 +3,8 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from sqlbuild.runtime.observability._helpers.dispatcher import dispatcher_scope as _dispatcher_scope
-from sqlbuild.runtime.observability.classes.event_dispatcher import EventDispatcher
+from dagnet.runtime.observability._helpers.dispatcher import dispatcher_scope as _dispatcher_scope
+from dagnet.runtime.observability.classes.event_dispatcher import EventDispatcher
 
 
 @contextmanager

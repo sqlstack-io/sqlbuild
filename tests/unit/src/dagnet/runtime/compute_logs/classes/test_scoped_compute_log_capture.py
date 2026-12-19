@@ -10,6 +10,16 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from dagnet.diagnostics.main.log_debug_event import log_debug_event
+from dagnet.diagnostics.main.log_sql import log_sql
+from dagnet.diagnostics.models import DiagnosticRoutingOptions
+from dagnet.runtime.compute_logs.classes.diagnostic_log_handler import (
+    ComputeDiagnosticLogHandler,
+)
+from dagnet.runtime.compute_logs.classes.scoped_compute_log_capture import (
+    ScopedComputeLogCapture,
+)
+from dagnet.runtime.compute_logs.classes.text_tee import TextComputeLogTee
 from sqlbuild._native import SQL_DIGEST_FIELD, LocalFilesystemComputeLogStorage
 from sqlbuild.compute_logs import (
     CaptureMetadata,
@@ -17,24 +27,14 @@ from sqlbuild.compute_logs import (
     ComputeLogStream,
     FinalCaptureMetadata,
 )
-from sqlbuild.diagnostics.main.log_debug_event import log_debug_event
-from sqlbuild.diagnostics.main.log_sql import log_sql
-from sqlbuild.diagnostics.models import DiagnosticRoutingOptions
 from sqlbuild.observability import ExecutionIdentity, identity_scope
-from sqlbuild.runtime.compute_logs.classes.diagnostic_log_handler import (
-    ComputeDiagnosticLogHandler,
-)
-from sqlbuild.runtime.compute_logs.classes.scoped_compute_log_capture import (
-    ScopedComputeLogCapture,
-)
-from sqlbuild.runtime.compute_logs.classes.text_tee import TextComputeLogTee
-from tests.unit.src.sqlbuild.runtime.compute_logs.classes._test_types import (
+from tests.unit.src.dagnet.runtime.compute_logs.classes._test_types import (
     CaptureOutcomeTestCase,
     CaptureWriteFailureTestCase,
     DiagnosticRoutingTestCase,
     LateStreamWriteTestCase,
 )
-from tests.unit.src.sqlbuild.runtime.compute_logs.classes.helpers import (
+from tests.unit.src.dagnet.runtime.compute_logs.classes.helpers import (
     AccessFailureTextSink,
     HostRecordingLogHandler,
     PatchableComputeLogStorage,

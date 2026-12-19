@@ -8,16 +8,15 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
-from sqlbuild._native import (
+from dagnet._native import (
     freeze_lifecycle_json,
     validate_diagnostic_log,
+    validate_execution_identity,
     validate_lifecycle_event,
     validate_lifecycle_invocation_sequence,
-    validate_lifecycle_optional_text,
-    validate_lifecycle_required_text,
 )
-from sqlbuild.runtime.observability.exceptions import ObservabilityValidationError
-from sqlbuild.runtime.observability.types import JSONValue
+from dagnet.runtime.observability.exceptions import ObservabilityValidationError
+from dagnet.runtime.observability.types import JSONValue
 
 
 @dataclass(frozen=True)
@@ -76,17 +75,7 @@ class ExecutionIdentity:
     log_stream_id: str | None = None
 
     def __post_init__(self) -> None:
-
-        validate_lifecycle_required_text(value=self.invocation_id, field_name="invocation_id")
-        for field_name in (
-            "run_id",
-            "resource_id",
-            "resource_attempt_id",
-            "operation_id",
-            "statement_id",
-            "log_stream_id",
-        ):
-            validate_lifecycle_optional_text(value=getattr(self, field_name), field_name=field_name)
+        validate_execution_identity(identity=self)
 
 
 @dataclass(frozen=True)

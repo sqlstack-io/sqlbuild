@@ -5,11 +5,11 @@ import dataclasses
 import pytest
 
 from sqlbuild.event_sinks import CommandOutputRecord, CommandOutputValidationError
-from tests.unit.src.sqlbuild.runtime.output_capture.main._test_types import (
+from tests.unit.src.dagnet.runtime.output_capture.main._test_types import (
     InvalidReplacementRecordTestCase,
     ReplacementRecordTestCase,
 )
-from tests.unit.src.sqlbuild.runtime.output_capture.main.helpers import command_output_record
+from tests.unit.src.dagnet.runtime.output_capture.main.helpers import command_output_record
 
 
 @pytest.mark.parametrize(

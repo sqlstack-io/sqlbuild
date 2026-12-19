@@ -2,12 +2,12 @@
 
 from collections.abc import Callable
 
-from sqlbuild._native import LocalFilesystemComputeLogStorage
-from sqlbuild.diagnostics.models import DiagnosticRoutingOptions
-from sqlbuild.runtime.compute_logs.classes.scoped_compute_log_capture import (
+from dagnet._native import LocalFilesystemComputeLogStorage
+from dagnet.diagnostics.models import DiagnosticRoutingOptions
+from dagnet.runtime.compute_logs.classes.scoped_compute_log_capture import (
     ScopedComputeLogCapture,
 )
-from sqlbuild.runtime.compute_logs.models import CaptureMetadata
+from dagnet.runtime.compute_logs.models import CaptureMetadata
 
 
 def run_with_compute_log_capture(

@@ -17,12 +17,12 @@ from sqlbuild.compute_logs import (
     LocalFilesystemComputeLogStorage,
 )
 from sqlbuild.observability import DiagnosticLog
-from tests.unit.src.sqlbuild.runtime.compute_logs.classes._test_types import (
+from tests.unit.src.dagnet.runtime.compute_logs.classes._test_types import (
     PathSafetyTestCase,
     RecoveryTestCase,
     RetentionTestCase,
 )
-from tests.unit.src.sqlbuild.runtime.compute_logs.classes.helpers import (
+from tests.unit.src.dagnet.runtime.compute_logs.classes.helpers import (
     build_capture_metadata,
     build_final_metadata,
 )

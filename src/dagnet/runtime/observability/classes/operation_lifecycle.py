@@ -10,7 +10,7 @@ from contextlib import ExitStack
 from types import TracebackType
 from typing import Any
 
-from sqlbuild._native import (
+from dagnet._native import (
     OPERATION_ADAPTERS,
     OPERATION_KINDS,
     OPERATION_NAMES,
@@ -21,21 +21,21 @@ from sqlbuild._native import (
     validated_operation_hook_fields,
     validated_operation_metadata,
 )
-from sqlbuild.runtime.observability._helpers.dispatcher import (
+from dagnet.runtime.observability._helpers.dispatcher import (
     current_event_dispatcher,
     dispatcher_scope,
 )
-from sqlbuild.runtime.observability._helpers.factory import create_lifecycle_event
-from sqlbuild.runtime.observability._helpers.identity import (
+from dagnet.runtime.observability._helpers.factory import create_lifecycle_event
+from dagnet.runtime.observability._helpers.identity import (
     current_execution_identity,
     invocation_scope,
     operation_scope,
 )
-from sqlbuild.runtime.observability.classes.event_dispatcher import EventDispatcher
-from sqlbuild.runtime.observability.constants import RETRY_SCHEDULED_EVENT
-from sqlbuild.runtime.observability.exceptions import ObservabilityValidationError
-from sqlbuild.runtime.observability.models import ExecutionIdentity, OperationAttributes
-from sqlbuild.runtime.observability.types import JSONValue
+from dagnet.runtime.observability.classes.event_dispatcher import EventDispatcher
+from dagnet.runtime.observability.constants import RETRY_SCHEDULED_EVENT
+from dagnet.runtime.observability.exceptions import ObservabilityValidationError
+from dagnet.runtime.observability.models import ExecutionIdentity, OperationAttributes
+from dagnet.runtime.observability.types import JSONValue
 
 _ERROR_TOKEN_PATTERN: re.Pattern[str] = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 

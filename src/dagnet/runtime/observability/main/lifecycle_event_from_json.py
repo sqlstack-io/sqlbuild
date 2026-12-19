@@ -1,9 +1,9 @@
 """Lifecycle event JSON decode entrypoint."""
 
-from sqlbuild.runtime.observability._helpers.observability import (
+from dagnet.runtime.observability._helpers.observability import (
     lifecycle_event_from_json as _lifecycle_event_from_json,
 )
-from sqlbuild.runtime.observability.models import LifecycleEvent, OpaqueLifecycleEvent
+from dagnet.runtime.observability.models import LifecycleEvent, OpaqueLifecycleEvent
 
 
 def lifecycle_event_from_json(raw_json: str) -> LifecycleEvent | OpaqueLifecycleEvent:

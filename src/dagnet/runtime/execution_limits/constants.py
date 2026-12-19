@@ -1,6 +1,6 @@
 """Runtime execution-limit constants."""
 
-from sqlbuild.runtime.execution_limits.types import CancellationOutcome
+from dagnet.runtime.execution_limits.types import CancellationOutcome
 
 OUTCOME_SEVERITY: dict[CancellationOutcome, int] = {
     CancellationOutcome.NOT_NEEDED: 0,

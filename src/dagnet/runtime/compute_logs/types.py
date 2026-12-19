@@ -6,10 +6,10 @@ from enum import StrEnum
 from types import TracebackType
 from typing import TYPE_CHECKING, Protocol, Self
 
-from sqlbuild._native import MAX_READ_BYTES
+from dagnet._native import MAX_READ_BYTES
 
 if TYPE_CHECKING:
-    from sqlbuild.runtime.compute_logs.models import (
+    from dagnet.runtime.compute_logs.models import (
         CaptureByteCounts,
         CaptureInventory,
         CaptureMetadata,
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
         FinalCaptureMetadata,
         PruneResult,
     )
-    from sqlbuild.runtime.observability.models import DiagnosticLog
+    from dagnet.runtime.observability.models import DiagnosticLog
 
 type ByteCursor = int
 

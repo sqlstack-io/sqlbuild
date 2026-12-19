@@ -8,7 +8,7 @@ from importlib.machinery import ModuleSpec, PathFinder, SourceFileLoader
 from pathlib import Path
 from types import ModuleType
 
-from sqlbuild.runtime.user_code.classes.source_only_loader import SourceOnlyLoader
+from dagnet.runtime.user_code.classes.source_only_loader import SourceOnlyLoader
 
 _INSTALLED_PACKAGE_DIRECTORIES: frozenset[str] = frozenset({"site-packages", "dist-packages"})
 

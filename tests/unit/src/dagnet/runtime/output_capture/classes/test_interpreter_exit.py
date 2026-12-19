@@ -5,7 +5,7 @@ from textwrap import dedent
 
 import pytest
 
-from tests.unit.src.sqlbuild.runtime.output_capture.classes._test_types import (
+from tests.unit.src.dagnet.runtime.output_capture.classes._test_types import (
     InterpreterExitTestCase,
 )
 
@@ -34,8 +34,8 @@ _SLOW_SINK: str = dedent(
         EventExporterDispatcher,
         OutputCaptureDispatcher,
     )
-    from sqlbuild.runtime.output_capture.models import BoundCommandOutputSink
-    from sqlbuild.runtime.output_capture.types import CommandOutputStream
+    from dagnet.runtime.output_capture.models import BoundCommandOutputSink
+    from dagnet.runtime.output_capture.types import CommandOutputStream
 
     def slow(*, record):
         time.sleep(1.0)

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from sqlbuild.runtime.execution_limits.models import ItemTimeoutPolicy, RunItemTimeouts
-from tests.unit.src.sqlbuild.runtime.execution_limits._test_types import RunItemTimeoutsTestCase
+from dagnet.runtime.execution_limits.models import ItemTimeoutPolicy, RunItemTimeouts
+from tests.unit.src.dagnet.runtime.execution_limits._test_types import RunItemTimeoutsTestCase
 
 
 @pytest.mark.parametrize(

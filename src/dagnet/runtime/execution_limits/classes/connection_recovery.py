@@ -8,10 +8,10 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from sqlbuild.runtime.execution_limits import constants
-from sqlbuild.runtime.execution_limits._helpers.interrupted import interrupted_connections
-from sqlbuild.runtime.execution_limits.constants import CONNECTION_PROBE_SQL
-from sqlbuild.runtime.execution_limits.main.execution_deadlines_suspended import (
+from dagnet.runtime.execution_limits import constants
+from dagnet.runtime.execution_limits._helpers.interrupted import interrupted_connections
+from dagnet.runtime.execution_limits.constants import CONNECTION_PROBE_SQL
+from dagnet.runtime.execution_limits.main.execution_deadlines_suspended import (
     execution_deadlines_suspended,
 )
 

@@ -12,7 +12,7 @@ from scripts.diagnostic_codes._helpers.definitions import (
 from scripts.diagnostic_codes.constants import (
     DOCS_ROOT,
     DOCS_SUFFIXES,
-    PYTHON_ROOT,
+    PYTHON_ROOTS,
     RUST_ROOT,
     RUST_TEST_DIRECTORY,
     RUST_TEST_MODULE,
@@ -25,10 +25,11 @@ def repository_codes(
 ) -> tuple[tuple[CodeDefinition, ...], tuple[CodeDefinition, ...]]:
     """Python and non-test Rust code constants, then docs code table rows, under `root`."""
     definitions: list[CodeDefinition] = []
-    for path in sorted((root / PYTHON_ROOT).rglob("*.py")):
-        definitions.extend(
-            python_definitions(location=_relative(root=root, path=path), text=_text(path))
-        )
+    for python_root in PYTHON_ROOTS:
+        for path in sorted((root / python_root).rglob("*.py")):
+            definitions.extend(
+                python_definitions(location=_relative(root=root, path=path), text=_text(path))
+            )
     for path in sorted((root / RUST_ROOT).rglob("*.rs")):
         if RUST_TEST_DIRECTORY not in path.parts and path.name != RUST_TEST_MODULE:
             definitions.extend(

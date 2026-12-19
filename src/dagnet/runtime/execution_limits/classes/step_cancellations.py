@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 
-from sqlbuild.runtime.execution_limits.classes.cancel_scope import CancelScope
+from dagnet.runtime.execution_limits.classes.cancel_scope import CancelScope
 
 
 class StepCancellations:
