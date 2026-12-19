@@ -19,7 +19,7 @@ pub const LOCAL_CONFIG_FILENAME: &str = "sqlbuild_local.toml";
 pub const DBT_PROFILE_ROUTING_KEYS: [&str; 5] =
     ["source", "profile", "target", "project_dir", "profiles_dir"];
 /// Keys that suggest a Snowflake connection was given to the DuckDB adapter.
-pub(crate) const SNOWFLAKE_LIKE_KEYS: [&str; 5] =
+pub const SNOWFLAKE_LIKE_KEYS: [&str; 5] =
     ["account", "authenticator", "role", "token", "warehouse"];
 pub(crate) const WAREHOUSE_ERROR_CODE: &str = "C261";
 pub(crate) const UNSUPPORTED_WAREHOUSE_CODE: &str = "C260";

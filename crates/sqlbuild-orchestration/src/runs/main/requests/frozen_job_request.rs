@@ -61,7 +61,8 @@ pub(crate) async fn frozen_job_request(
     )
     .await?;
     definition.selection = selection;
-    let (transaction, inputs) = frozen_job_inputs(transaction, snapshot_id, &definition).await?;
+    let (transaction, inputs) =
+        frozen_job_inputs(transaction, snapshot_id, (kind, &definition)).await?;
     let frozen = RunRequest {
         run_id: request.run_id,
         location_id: request.location_id,
@@ -84,11 +85,7 @@ pub(crate) async fn frozen_job_request(
         requested_by: context.actor.clone(),
         priority: request.priority,
         selection: definition.selection,
-        write_set: if kind == RunKind::JobGroup {
-            Default::default()
-        } else {
-            inputs.write_set
-        },
+        write_set: inputs.write_set,
         settings: inputs.settings,
         window: request.window.clone(),
         pools: definition.pools,

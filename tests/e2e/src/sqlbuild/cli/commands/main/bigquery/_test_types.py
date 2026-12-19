@@ -238,3 +238,16 @@ class BigQueryWarehouseCommentsE2ETestCase:
     edited_description: str
     expected_created: dict[str, object]
     expected_edited: dict[str, object]
+
+
+@dataclass(frozen=True)
+class BigQueryKeptTableGrantsE2ETestCase:
+    """A build that replaces a table whose own IAM policy binds a role, and the models it runs."""
+
+    description: str
+    promotion_mode: str
+    first_models: dict[str, str]
+    changed_models: dict[str, str]
+    removed_models: tuple[str, ...]
+    table: str
+    expected_min_order_id: int

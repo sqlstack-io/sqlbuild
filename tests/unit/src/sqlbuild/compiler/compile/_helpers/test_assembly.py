@@ -781,7 +781,6 @@ default_target = "dev"
 
 [targets.dev.connection]
 database = "connection_db"
-schema = "connection_schema"
 """.strip()
             + "\n",
             expected_effective_target_database=None,
@@ -795,8 +794,7 @@ adapter = "postgres"
 default_target = "dev"
 
 [targets.dev.connection]
-database = "connection_db"
-schema = "connection_schema"
+dbname = "connection_db"
 """.strip()
             + "\n",
             expected_effective_target_database=None,
@@ -815,7 +813,6 @@ schema = "target_schema"
 
 [targets.dev.connection]
 database = "connection_db"
-schema = "connection_schema"
 """.strip()
             + "\n",
             expected_effective_target_database="target_db",
@@ -833,8 +830,7 @@ database = "defaults_db"
 schema = "defaults_schema"
 
 [targets.dev.connection]
-database = "connection_db"
-schema = "connection_schema"
+dbname = "connection_db"
 """.strip()
             + "\n",
             expected_effective_target_database="defaults_db",

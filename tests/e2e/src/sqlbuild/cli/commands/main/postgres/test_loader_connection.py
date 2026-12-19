@@ -49,6 +49,13 @@ _OWNERS: dict[tuple[int, str], int] = {
             expected_rows=((1, 1), (2, 1)),
         ),
         PostgresLoaderConnectionE2ETestCase(
+            description="a loader connection with a libpq key SQLLoad can't use yet still loads",
+            loader_connection='loader_connection = "loader"\n',
+            loader_keys='krbsrvname = "postgres"\n',
+            expected_owner_roles=_OWNERS,
+            expected_rows=((1, 1), (2, 1)),
+        ),
+        PostgresLoaderConnectionE2ETestCase(
             description="a load adding a column to the loader's raw table alters it as the loader",
             loader_connection='loader_connection = "loader"\n',
             loader_setup=_EARLIER_LOAD,
@@ -83,6 +90,7 @@ def test_given_a_loader_connection_when_building_then_loads_write_through_it(
             roles=roles,
             loader_connection=test_case.loader_connection,
             landing=tmp_path / "loader_roles" / "landing",
+            loader_keys=test_case.loader_keys,
         ),
     )
 

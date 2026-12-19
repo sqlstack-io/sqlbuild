@@ -69,27 +69,29 @@ pub(crate) async fn root_failures(
         .map(|member| (member.run_id, member.job_key.as_deref().unwrap_or_default()))
         .collect();
     let (transaction, latest) = latest_member_nodes(transaction, parent_id).await?;
-    let mut nodes: Vec<(&str, &RunNodeRecord)> = Vec::new();
+    let mut builders: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for ((first, _), node) in &latest {
-        if let Some(job) = job_of.get(first) {
-            nodes.push((job, node));
+        if node.status != NodeOutcome::Skipped.as_str()
+            && let Some(job) = job_of.get(first)
+        {
+            builders.entry(&node.node_key).or_default().push(job);
         }
     }
     let mut roots = failed_roots(&failed_jobs, &failed_nodes);
-    let mut held: Vec<(Root, &str, &str)> = Vec::new();
-    for (job, node) in &nodes {
-        if let Some(root) = held_by(&roots, (&nodes, &failed_jobs), (job, node)) {
-            held.push((root, job, node.node_key.as_str()));
-        }
-    }
-    for (root, job, node_key) in held {
+    for ((first, _), node) in &latest {
+        let Some(&job) = job_of.get(first) else {
+            continue;
+        };
+        let Some(root) = held_by(&roots, (&builders, &failed_jobs), (job, node)) else {
+            continue;
+        };
         let entry = roots
             .get_mut(&root)
             .ok_or_else(|| ControlError::Invalid("root failure is missing".into()))?;
         if job != root.0 {
             entry.jobs.insert(job.to_owned());
         }
-        entry.nodes.insert(node_key.to_owned());
+        entry.nodes.insert(node.node_key.clone());
     }
     let limit = usize::try_from(RUN_FAILURE_NODE_LIMIT).unwrap_or_default();
     let failures: Vec<JobGroupRootFailure> = roots
@@ -177,7 +179,7 @@ fn first_root(roots: &BTreeMap<Root, Held>, job: &str) -> Option<Root> {
 /// The root failure that held `node` back: the failed node a skipped node names, or its job's first root for a node a failed job never reached.
 fn held_by(
     roots: &BTreeMap<Root, Held>,
-    (nodes, failed_jobs): (&[(&str, &RunNodeRecord)], &BTreeMap<String, Uuid>),
+    (builders, failed_jobs): (&BTreeMap<&str, Vec<&str>>, &BTreeMap<String, Uuid>),
     (job, node): (&str, &RunNodeRecord),
 ) -> Option<Root> {
     if node.status == NodeOutcome::NotRun.as_str() && failed_jobs.contains_key(job) {
@@ -187,13 +189,7 @@ fn held_by(
         return None;
     }
     let cause = node.skipped_because_of.as_deref()?;
-    let builders: Vec<&str> = nodes
-        .iter()
-        .filter(|(_, other)| {
-            other.node_key == cause && other.status != NodeOutcome::Skipped.as_str()
-        })
-        .map(|(builder, _)| *builder)
-        .collect();
+    let builders = builders.get(cause)?;
     builders
         .iter()
         .map(|builder| ((*builder).to_owned(), Some(cause.to_owned())))

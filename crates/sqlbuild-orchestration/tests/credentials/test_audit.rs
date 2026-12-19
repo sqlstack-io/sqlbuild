@@ -406,34 +406,37 @@ fn given_committed_security_facts_when_export_retries_then_only_successful_recei
                 ip_address: Some("127.0.0.1".parse().expect("peer")),
             };
             let mut expected = Vec::new();
-            let mut transaction = begin(store, TransactionMode::Write)
-                .await
-                .expect("audit action");
-            for index in 0..scenario["events"].as_i64().expect("count") {
-                // Deliberately decreasing event clocks must not change delivery order.
-                transaction.now = "2026-01-01T00:00:00Z"
-                    .parse::<DateTime<Utc>>()
-                    .expect("clock")
-                    - chrono::TimeDelta::seconds(index);
-                let id = Uuid::now_v7();
-                expected.push(json!({"storage_id":index+1,"event_id":id,"occurred_at":transaction.now,
+            let count = scenario["events"].as_i64().expect("count");
+            for first in (0..count).step_by(40) {
+                let mut transaction = begin(store, TransactionMode::Write)
+                    .await
+                    .expect("audit action");
+                for index in first..count.min(first + 40) {
+                    // Deliberately decreasing event clocks must not change delivery order.
+                    transaction.now = "2026-01-01T00:00:00Z"
+                        .parse::<DateTime<Utc>>()
+                        .expect("clock")
+                        - chrono::TimeDelta::seconds(index);
+                    let id = Uuid::now_v7();
+                    expected.push(json!({"storage_id":index+1,"event_id":id,"occurred_at":transaction.now,
                     "actor":context.actor,"granting_role":context.granting_role,"request_id":context.request_id,
                     "ip_address":"127.0.0.1","action":scenario["action"],"scope_json":scenario["scope"],
                     "before_json":scenario["before"],"after_json":scenario["after"]}));
-                transaction = append_audit(
-                    transaction,
-                    &context,
-                    (id, scenario["action"].as_str().expect("action")),
-                    (
-                        scenario["scope"].clone(),
-                        scenario["before"].clone(),
-                        scenario["after"].clone(),
-                    ),
-                )
-                .await
-                .expect("append");
+                    transaction = append_audit(
+                        transaction,
+                        &context,
+                        (id, scenario["action"].as_str().expect("action")),
+                        (
+                            scenario["scope"].clone(),
+                            scenario["before"].clone(),
+                            scenario["after"].clone(),
+                        ),
+                    )
+                    .await
+                    .expect("append");
+                }
+                commit(transaction).await.expect("commit source actions");
             }
-            commit(transaction).await.expect("commit source actions");
             let requests = Arc::new(Mutex::new(Vec::<Value>::new()));
             let status = Arc::new(AtomicU16::new(503));
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0")

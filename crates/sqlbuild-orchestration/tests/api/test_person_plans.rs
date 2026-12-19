@@ -1493,10 +1493,8 @@ fn given_a_writer_holding_the_store_past_the_limit_when_a_location_pings_through
             )
             .await;
             let holding = async {
-                let transaction = begin(store, TransactionMode::Publish)
-                    .await
-                    .expect("a long publication takes the writer lock");
-                tokio::time::sleep(hold).await;
+                let transaction =
+                    crate::store::tests::store_helpers::stalled_publication(store, hold).await;
                 // An abandoned hold is dropped uncommitted, as a cancelled request drops it.
                 let ended = futures_util::future::OptionFuture::from(
                     test_case.commits.then(|| commit(transaction)),

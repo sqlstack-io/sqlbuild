@@ -23,6 +23,7 @@ from sqlbuild.adapters.clickhouse.constants import (
     DSN_QUERY_KEY_IS_WHOLE_NUMBER,
     DSN_TRUE_WORDS,
     DSN_USER_END,
+    LOCKED_SETTING_CODE,
     MINIMUM_SERVER_VERSION,
     PASSWORD_OPTION,
     PLAIN_DSN_SCHEME,
@@ -48,6 +49,7 @@ def connect_clickhouse(
 
     try:
         import clickhouse_connect
+        from clickhouse_connect.driver.exceptions import ProgrammingError
     except ImportError as error:
         raise AdapterUserError(
             message="ClickHouse adapter requires optional dependency clickhouse-connect. "
@@ -83,7 +85,11 @@ def connect_clickhouse(
     def create_client() -> Any:
         return clickhouse_connect.get_client(**client_options)
 
-    client: Any = create_client()
+    try:
+        client: Any = create_client()
+    except ProgrammingError:
+        _refuse_locked_settings(client_options=client_options, settings=settings)
+        raise
     version: str = str(client.server_version)
     if _version_tuple(version) < MINIMUM_SERVER_VERSION:
         client.close()
@@ -98,6 +104,42 @@ def connect_clickhouse(
             client.set_client_setting(name, value)
     return _ClickHouseConnection(
         client=client, interrupt_client_factory=create_client, user_settings=user_settings
+    )
+
+
+def _refuse_locked_settings(*, client_options: dict[str, Any], settings: dict[str, object]) -> None:
+    """Raise naming each of `settings` the server locks at another value for this user."""
+
+    import clickhouse_connect
+
+    bare_options: dict[str, Any] = {**client_options, "settings": {}}
+    try:
+        bare: Any = clickhouse_connect.get_client(**bare_options)
+    except Exception:
+        return
+    try:
+        server: dict[str, Any] = dict(bare.server_settings)
+        user: str = str(bare.query("SELECT currentUser()").result_rows[0][0])
+    except Exception:
+        return
+    finally:
+        bare.close()
+    locked: list[str] = [
+        f"{name} (locked at {server[name].value}; needs {_setting_text(value)})"
+        for name, value in sorted(settings.items())
+        if name in server
+        and server[name].readonly
+        and str(server[name].value).strip().lower() != _setting_text(value)
+    ]
+    if not locked:
+        return
+    raise AdapterUserError(
+        message=f"The ClickHouse server doesn't let user {user} change " + ", ".join(locked),
+        code=LOCKED_SETTING_CODE,
+        help=(
+            "Ask the server's admin to let this user change it (a settings profile constraint "
+            "or readonly locks it), or connect as a user who may."
+        ),
     )
 
 
