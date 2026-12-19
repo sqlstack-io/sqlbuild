@@ -12,6 +12,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, watch};
 use uuid::Uuid;
 
+use crate::api::constants::PASSWORD_CSRF_HEADER;
 use crate::api::models::{ApiAuthentication, HumanLogin, ServerFacts};
 use crate::api::tests::helpers::start_api_with_facts;
 use crate::credentials::main::tokens::issue_token::issue_token;
@@ -24,7 +25,6 @@ use crate::run_output::tests::helpers::{output_store, segment};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::observe_run::observe_run;
 use crate::runs::main::requests::request_job_run::request_job_run;
-use crate::runs::main::requests::request_member_retry::request_member_retry;
 use crate::runs::models::{
     JobRunRequest, NodeOutcome, RetryMemberRequest, RetryMemberScope, RunAuthority, RunChange,
     RunChangeRequest, RunClaim, RunOutcome, RunReasonCode, RunStatus,
@@ -200,10 +200,10 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
         tokio::spawn(retry_failed_member(
             store.clone(),
             (
-                group,
-                roles.context.clone(),
-                roles.administrator.identity.principal_id,
+                format!("{}/api/control/runs/retry-member", api.url),
+                format!("Session {}", roles.administrator.bearer),
             ),
+            group,
             format!("job_{member:02}"),
         ))
     });
@@ -252,19 +252,18 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
     let cancelled: Option<(Instant, u64, u64)> =
         async { Some(cancelling?.await.expect("join the cancel")) }.await;
     // A group that ended or gave up before its member failed never gets the retry, so the person stops waiting for the failure then.
-    let retried = async {
+    let retry_answer: Option<(u16, u64)> = async {
         let retrying = retrying?;
         retrying.abort();
-        Some(retrying.await.map_or_else(
+        retrying.await.map_or_else(
             |error| {
                 assert!(error.is_cancelled(), "join the retry: {error}");
-                false
+                None
             },
-            |()| true,
-        ))
+            Some,
+        )
     }
-    .await
-    .unwrap_or_default();
+    .await;
     // Plans still unanswered once the group ended are a failure, not a wait.
     let planned: Option<Result<PlansAnswered, String>> = async {
         let planning = planning?;
@@ -333,7 +332,8 @@ async fn group_under_load(scenario: LoadScenario) -> Option<LoadGateObserved> {
             millis(ended.saturating_duration_since(asked))
         }),
         location_sync: synced.and_then(Result::ok),
-        retried,
+        retried: retry_answer.is_some_and(|(status, _)| status == 200),
+        retry_answer,
         plans: planned.and_then(Result::ok),
         ..observed.0
     })
@@ -471,12 +471,13 @@ async fn cancel_group(
     (asked, count("running"), count("queued"))
 }
 
-/// Once the first attempt of `job_key` has failed, a person retries its unfinished nodes inside the still-running group, as from the web UI.
+/// Once the first attempt of `job_key` has failed, a person retries its unfinished nodes inside the still-running group through the server's API, as the web UI asks: the answer's HTTP status and how long it took.
 async fn retry_failed_member(
     store: ControlStore,
-    (group, context, person): (Uuid, AuditContext, Uuid),
+    (url, authorization): (String, String),
+    group: Uuid,
     job_key: String,
-) {
+) -> (u16, u64) {
     for _ in 0_u64.. {
         let failed = rows(
             &store,
@@ -494,19 +495,29 @@ async fn retry_failed_member(
         };
         break;
     }
-    request_member_retry(
-        &store,
-        (&context, person),
-        &RetryMemberRequest {
-            run_id: Uuid::now_v7(),
-            job_group_run_id: group,
-            job_key,
-            scope: RetryMemberScope::UnfinishedNodes,
-            reason: "Retried from the web UI".into(),
-        },
-    )
-    .await
-    .expect("retry the failed member while the group runs");
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(60))
+        .build()
+        .expect("HTTP client");
+    let request = RetryMemberRequest {
+        run_id: Uuid::now_v7(),
+        job_group_run_id: group,
+        job_key,
+        scope: RetryMemberScope::UnfinishedNodes,
+        reason: "Retried from the web UI".into(),
+    };
+    let asked = Instant::now();
+    let status: u16 = client
+        .post(&url)
+        .header(reqwest::header::HOST, PERSON_HOST)
+        .header(reqwest::header::ORIGIN, format!("https://{PERSON_HOST}"))
+        .header(reqwest::header::AUTHORIZATION, &authorization)
+        .header(PASSWORD_CSRF_HEADER, "load-gate")
+        .json(&request)
+        .send()
+        .await
+        .map_or(0, |response| response.status().as_u16());
+    (status, millis(asked.elapsed()))
 }
 
 /// Record that the scheduler launched `claim`, issue its worker a run-scoped token as `context`, and start a simulated worker for it on a thread of its own, as a worker process runs apart from the server.

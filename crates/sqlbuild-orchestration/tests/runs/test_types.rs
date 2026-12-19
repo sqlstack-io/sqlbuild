@@ -1908,6 +1908,8 @@ pub(crate) struct LoadRetryTestCase {
     pub(crate) expected_finalised_ms_at_most: u64,
     /// The longest a person's plan may take from request to answer while the group runs: an idle location polls every 2 s, and each of the request, claim, progress and answer waits for the busy control database writer.
     pub(crate) expected_slowest_plan_ms_at_most: u64,
+    /// The longest the server may take to answer the person's retry request while the group runs.
+    pub(crate) expected_retry_answer_ms_at_most: u64,
 }
 
 /// A recorded command and its settings, and how a run read shows them to a reader with or without view.sql.

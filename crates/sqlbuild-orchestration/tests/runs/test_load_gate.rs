@@ -258,6 +258,7 @@ fn given_a_production_sized_group_running_under_load_when_a_failed_member_is_ret
         expected_slowest_answer_ms_at_most: 1_000,
         expected_finalised_ms_at_most: 10_000,
         expected_slowest_plan_ms_at_most: 15_000,
+        expected_retry_answer_ms_at_most: 5_000,
     }];
     let gate = std::env::var(GATE_VARIABLE).unwrap_or_default();
     for test_case in test_cases {
@@ -302,6 +303,15 @@ fn given_a_production_sized_group_running_under_load_when_a_failed_member_is_ret
             "{}: the location answered each of the person's plans once, the slowest in {} ms: {observed:?}",
             test_case.description,
             plans.slowest_ms
+        );
+        let (retry_status, retry_ms) = observed
+            .retry_answer
+            .expect("the person's retry request was answered");
+        assert!(
+            retry_status == 200 && retry_ms <= test_case.expected_retry_answer_ms_at_most,
+            "{}: the server accepted the person's retry within {} ms, answering {retry_status} in {retry_ms} ms: {observed:?}",
+            test_case.description,
+            test_case.expected_retry_answer_ms_at_most
         );
         assert!(
             observed.other_nodes_started_during_retry > 0,

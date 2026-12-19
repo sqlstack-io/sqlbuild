@@ -96,8 +96,10 @@ pub(crate) struct LoadGateObserved {
     pub(crate) location_sync: Option<LocationSynced>,
     /// The location's build records the server mirrors once the group has ended.
     pub(crate) mirrored_builds: u64,
-    /// A person retried the failing member, and the member runs that then ended failed.
+    /// The server accepted a person's retry of the failing member, and the member runs that then ended failed.
     pub(crate) retried: bool,
+    /// The HTTP status of the person's retry request and how long it took to answer, once it was answered.
+    pub(crate) retry_answer: Option<(u16, u64)>,
     pub(crate) members_failed: u64,
     /// First attempts of other members that started between the person's retry request and the retry's end; reported, not asserted, since only members whose upstream ends during the retry can start then.
     pub(crate) started_during_retry: u64,
