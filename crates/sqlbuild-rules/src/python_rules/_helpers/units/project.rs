@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 
 use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 
-use sqlbuild_pysource::node_units::main::node_unit_module::node_unit_module;
-use sqlbuild_pysource::node_units::models::{
+use dagnet_discovery::node_units::main::node_unit_module::node_unit_module;
+use dagnet_discovery::node_units::models::{
     UnitDecorator, UnitFunction, UnitImport, UnitPosition, UnitStatementKind,
 };
 

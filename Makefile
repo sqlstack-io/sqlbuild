@@ -145,6 +145,7 @@ E2E_DUCKDB_BUILD_CORE_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_build.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_compile_json_behavior.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_cross_table_audit_gates.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_order_through_unselected.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_dynamic_column_contract.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_table_contract_types.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_dag_json_behavior.py \
@@ -193,6 +194,7 @@ E2E_DUCKDB_BUILD_CORE_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_target_concurrency.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_template_expressions.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_terminal_failure.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_typed_date_constants.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_no_load_sources.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_warehouse_comments.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_warehouse_round_trips.py \

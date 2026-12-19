@@ -18,6 +18,9 @@ from sqlbuild.executor.load_privileges._helpers.plan_loads import (
 from sqlbuild.executor.load_sessions.constants import DUCKDB_BACKED_ADAPTERS
 from sqlbuild.executor.load_sessions.main._load_config import load_config
 from sqlbuild.executor.load_sessions.main._load_identity import load_identity
+from sqlbuild.executor.load_sessions.main.refuse_load_setting_clash import (
+    refuse_load_setting_clash,
+)
 
 
 def refuse_unwritable_loads(
@@ -27,9 +30,17 @@ def refuse_unwritable_loads(
     connection_config: dict[str, object],
     loader_connection_config: dict[str, object] | None,
     database: str | None = None,
+    load_connection_name: str | None = None,
+    target: str | None = None,
 ) -> PlanOutput:
-    """`plan` with a refusal on each load the load identity definitely can't write."""
+    """`plan` with each load its identity can't write refused; raises on a load setting clash."""
 
+    _ = refuse_load_setting_clash(
+        adapter=adapter,
+        config=connection_config if loader_connection_config is None else loader_connection_config,
+        connection=load_connection_name,
+        target=target,
+    )
     destinations: dict[str, tuple[LoadDestination, ...]] = planned_destinations(
         plan=plan, database=database
     )

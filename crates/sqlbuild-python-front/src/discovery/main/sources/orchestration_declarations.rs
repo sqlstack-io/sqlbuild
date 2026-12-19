@@ -4,12 +4,12 @@ use crate::discovery::_helpers::failures::raised::failure_error;
 use crate::discovery::_helpers::project::project_config::{configured, project_pool_limits};
 use crate::discovery::_helpers::sources::orchestration_files::orchestration_error;
 use crate::discovery::_helpers::sources::orchestration_values::check_orchestration_values;
+use dagnet_discovery::tree::models::ProjectTree;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use sqlbuild_config::project::main::load_dynamic_config::load_dynamic_config;
 use sqlbuild_discovery::orchestration_files::main::check_pools::check_pools;
 use sqlbuild_discovery::orchestration_files::main::orchestration_inventory::orchestration_inventory;
 use sqlbuild_discovery::orchestration_files::models::OrchestrationInventory;
-use sqlbuild_discovery::tree::models::ProjectTree;
 use std::path::PathBuf;
 
 /// Every job, job group, calendar and sensor of `project_dir`, or `OrchestrationDeclarationError` (D017).

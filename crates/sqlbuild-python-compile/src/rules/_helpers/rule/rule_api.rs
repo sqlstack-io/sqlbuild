@@ -3,14 +3,14 @@
 use sqlbuild_python_base::records::main::construct::new_plain_error::new_plain_error;
 use std::path::{Path, PathBuf};
 
+use dagnet_discovery::toml::main::toml_literal::toml_literal;
+use dagnet_discovery::toml::models::TomlLiteral;
 use pyo3::exceptions::PyAttributeError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{
     PyBool, PyBoolMethods, PyDict, PyDictMethods, PyInt, PyList, PyString, PyStringMethods, PyTuple,
 };
 use pyo3::{IntoPyObject, pyfunction};
-use sqlbuild_config::toml::main::toml_literal::toml_literal;
-use sqlbuild_config::toml::models::TomlLiteral;
 use sqlbuild_rules::project_tree::main::project_path_escapes::project_path_escapes;
 use sqlbuild_rules::project_tree::main::project_tree_entries::project_tree_entries;
 use sqlbuild_rules::project_tree::models::ProjectTreeEntry;

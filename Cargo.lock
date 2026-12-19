@@ -1447,6 +1447,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-discovery"
+version = "0.0.0"
+dependencies = [
+ "dagnet-core",
+ "junction",
+ "rayon",
+ "ruff_python_ast",
+ "ruff_python_parser",
+ "ruff_text_size",
+ "saphyr-parser",
+ "tempfile",
+ "toml_edit",
+ "toml_parser",
+]
+
+[[package]]
 name = "dagnet-history"
 version = "0.0.0"
 dependencies = [
@@ -1454,6 +1470,13 @@ dependencies = [
  "dagnet-cursor",
  "serde_json",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "dagnet-planner"
+version = "0.0.0"
+dependencies = [
+ "dagnet-discovery",
 ]
 
 [[package]]
@@ -6554,6 +6577,8 @@ name = "sqlbuild-analysis"
 version = "0.0.0"
 dependencies = [
  "dagnet-core",
+ "dagnet-discovery",
+ "dagnet-planner",
  "dagnet-selector-syntax",
  "memchr",
  "polyglot-sql",
@@ -6697,7 +6722,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-cli"
-version = "0.382.1"
+version = "0.385.0"
 dependencies = [
  "axum",
  "blake3",
@@ -6705,6 +6730,7 @@ dependencies = [
  "ctrlc",
  "dagnet-core",
  "dagnet-cursor",
+ "dagnet-discovery",
  "dagnet-process",
  "dagnet-selector-syntax",
  "futures-util",
@@ -6739,12 +6765,10 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "dagnet-core",
+ "dagnet-discovery",
  "dotenvy",
- "saphyr-parser",
  "sqlbuild-core",
  "tempfile",
- "toml_edit",
- "toml_parser",
 ]
 
 [[package]]
@@ -6752,6 +6776,7 @@ name = "sqlbuild-core"
 version = "0.0.0"
 dependencies = [
  "dagnet-core",
+ "dagnet-discovery",
  "regex",
  "serde_json",
  "sha2 0.10.9",
@@ -6762,8 +6787,8 @@ name = "sqlbuild-discovery"
 version = "0.0.0"
 dependencies = [
  "dagnet-core",
+ "dagnet-discovery",
  "ignore",
- "junction",
  "rayon",
  "serde",
  "serde_json",
@@ -6771,7 +6796,6 @@ dependencies = [
  "sqlbuild-config",
  "sqlbuild-core",
  "sqlbuild-model-config",
- "sqlbuild-pysource",
  "sqlbuild-sqltext",
  "tempfile",
  "toml",
@@ -6790,6 +6814,7 @@ name = "sqlbuild-load"
 version = "0.0.0"
 dependencies = [
  "blake3",
+ "dagnet-discovery",
  "serde_json",
  "sqlbuild-analysis",
  "sqlbuild-config",
@@ -6801,6 +6826,7 @@ dependencies = [
 name = "sqlbuild-model-config"
 version = "0.0.0"
 dependencies = [
+ "chrono",
  "dagnet-core",
  "regex",
  "sqlbuild-core",
@@ -6866,6 +6892,7 @@ name = "sqlbuild-pysource"
 version = "0.0.0"
 dependencies = [
  "dagnet-core",
+ "dagnet-discovery",
  "ruff_python_ast",
  "ruff_python_parser",
  "ruff_text_size",
@@ -6875,10 +6902,11 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-python"
-version = "0.382.1"
+version = "0.385.0"
 dependencies = [
  "chrono",
  "dagnet-core",
+ "dagnet-discovery",
  "dagnet-history",
  "dagnet-selector-syntax",
  "fensu-policy",
@@ -6919,6 +6947,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "dagnet-core",
+ "dagnet-discovery",
  "dagnet-history",
  "dagnet-selector-syntax",
  "mimalloc",
@@ -6948,6 +6977,7 @@ name = "sqlbuild-python-compile"
 version = "0.0.0"
 dependencies = [
  "dagnet-core",
+ "dagnet-discovery",
  "dagnet-selector-syntax",
  "fensu-policy",
  "pyo3",
@@ -6994,6 +7024,7 @@ dependencies = [
  "chrono-tz",
  "dagnet-core",
  "dagnet-cursor",
+ "dagnet-discovery",
  "dagnet-history",
  "dagnet-selector-syntax",
  "pyo3",
@@ -7044,6 +7075,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "dagnet-core",
+ "dagnet-discovery",
  "pyo3",
  "serde_json",
  "sqlbuild-analysis",
@@ -7068,6 +7100,8 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "dagnet-cursor",
+ "dagnet-discovery",
+ "dagnet-planner",
  "pyo3",
  "serde_json",
  "sqlbuild-analysis",
@@ -7094,6 +7128,8 @@ dependencies = [
  "chrono-tz",
  "dagnet-core",
  "dagnet-cursor",
+ "dagnet-discovery",
+ "dagnet-planner",
  "dagnet-selector-syntax",
  "getrandom 0.4.3",
  "pyo3",
@@ -7128,6 +7164,7 @@ version = "0.0.0"
 dependencies = [
  "blake3",
  "chrono",
+ "dagnet-discovery",
  "rusqlite",
  "rustix",
  "serde",
@@ -7144,6 +7181,7 @@ name = "sqlbuild-refactor"
 version = "0.0.0"
 dependencies = [
  "dagnet-core",
+ "dagnet-discovery",
  "serde",
  "serde_json",
  "sqlbuild-analysis",
@@ -7174,6 +7212,7 @@ version = "0.0.0"
 dependencies = [
  "blake3",
  "dagnet-core",
+ "dagnet-discovery",
  "fensu-facts",
  "fensu-native",
  "fensu-policy",
@@ -7192,7 +7231,6 @@ dependencies = [
  "sqlbuild-cache",
  "sqlbuild-core",
  "sqlbuild-discovery",
- "sqlbuild-pysource",
  "sqlbuild-scopes",
  "sqlbuild-sqltext",
  "sqlclean",
@@ -7207,6 +7245,7 @@ name = "sqlbuild-scopes"
 version = "0.0.0"
 dependencies = [
  "dagnet-core",
+ "dagnet-discovery",
  "serde_json",
  "sha2 0.10.9",
  "sqlbuild-config",
@@ -7283,9 +7322,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload"
-version = "0.104.0"
+version = "0.105.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0bef9df8ef855d32870b8410cb8699e9a3f78ad3ef40203105ff43a039e0a59"
+checksum = "83401c11ba091c705f136f2543977812cc13f92e611ec03197e3c9d87a45bcdc"
 dependencies = [
  "aes 0.8.4",
  "arrow-array",
@@ -7357,9 +7396,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-auth"
-version = "0.104.0"
+version = "0.105.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "741ea3eaf4470035dce9a9a6f12a48cadeb91b8d90c622845bf7bc25eb3bb8ca"
+checksum = "dfbadd2237cb8cbd98218dbca7ff2daf4f1fdaa74f0080737ad27d671f3e2a3b"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -7371,6 +7410,7 @@ dependencies = [
  "reqwest 0.13.5",
  "rsa 0.9.10",
  "rustls",
+ "rustls-native-certs",
  "schemars 1.2.3",
  "serde",
  "serde_json",
@@ -7386,9 +7426,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-python-host"
-version = "0.104.0"
+version = "0.105.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7cc453e122728448efb4f35d561c7d889ccf6c8d9f756ed1d87e48fdb84555cd"
+checksum = "cc12e2fbd5924ef2eaa824247eb551736311c202ce08be2b08d7e34c762210ee"
 dependencies = [
  "arrow-array",
  "arrow-data",

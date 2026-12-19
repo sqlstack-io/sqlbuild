@@ -148,6 +148,17 @@ class DatabricksDecimalWideningE2ETestCase:
 
 
 @dataclass(frozen=True)
+class DatabricksMigrationKeptGrantsE2ETestCase:
+    """A granted table that a forced model migration replaces from a renamed-in stage."""
+
+    description: str
+    # Statements run on the built table before the migration; {table} is its name.
+    grant_sql: tuple[str, ...]
+    expected_owner: str
+    expected_grants: frozenset[tuple[str, str]]
+
+
+@dataclass(frozen=True)
 class DatabricksWideningGovernanceE2ETestCase:
     """A model layout, settings made between two builds, and whether a widening may rebuild."""
 

@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::authorization::main::decisions::begin_authorized::begin_authorized;
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
-use crate::snapshots::_helpers::reading::attach_sources;
+use crate::snapshots::_helpers::reading::{attach_sources, node_path};
 use crate::snapshots::constants::COLUMNS_DOCUMENT;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
@@ -47,7 +47,7 @@ pub async fn read_person_node_sql(
             let rows;
             let select = format!(
                 "SELECT s.node_key, s.kind, {} AS body FROM sqb_snapshot_sources s JOIN sqb_source_texts t ON t.text_hash=s.text_hash \
-                 WHERE s.snapshot_id=$1 AND s.node_key=$2 AND s.kind IN ('raw_sql','compiled_sql')",
+                 WHERE s.snapshot_id=$1 AND s.node_key=$2 AND s.kind IN ('raw_sql','compiled_sql','python_source')",
                 transaction.hex_column("t.body"),
             );
             (transaction, rows) = query(
@@ -73,11 +73,14 @@ pub async fn read_person_node_sql(
                         .and_then(|columns| columns.get(node_key)),
                     node.compiled_sql.as_deref().unwrap_or_default(),
                 );
+                let path = node_path(&node);
                 result = Some(NodeSql {
                     snapshot_id: record.snapshot_id,
                     node_key: node_key.into(),
                     raw_sql: node.raw_sql,
                     compiled_sql: node.compiled_sql,
+                    python_source: node.python_source,
+                    path,
                     expression_ranges,
                 });
             }

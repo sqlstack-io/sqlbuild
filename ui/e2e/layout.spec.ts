@@ -456,17 +456,19 @@ for (const width of WIDTHS) {
 	});
 }
 
-// The Plan page's command box grows to show a long command whole, at a laptop's width and a phone's.
+// The Plan page's command box stays one line and scrolls a long command sideways, so no option splits across lines,
+// at a laptop's width and a phone's.
 for (const width of [1440, 390]) {
-	test(`${width}px: the Plan page shows a long command whole, and its option chips in full contrast`, async ({ page }) => {
+	test(`${width}px: the Plan page keeps a long command on one line, and its option chips in full contrast`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 900 });
 		const command = 'sqb build stg_orders+ --exclude stg_payments --vars \'{"day":7,"region":"eu","note":"late"}\' --max-microbatches 4 --warehouse WH_LARGE --fail-fast --no-audits';
 		await page.goto(`/plan?mock&cmd=${encodeURIComponent(command)}`);
 		await settle(page);
 		const box = page.getByRole('textbox', { name: 'Command' });
-		const size = await box.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, sh: el.scrollHeight, ch: el.clientHeight }));
-		expect(size.sw, 'no sideways scroll').toBeLessThanOrEqual(size.cw + 1);
+		const size = await box.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, sh: el.scrollHeight, ch: el.clientHeight, line: parseFloat(getComputedStyle(el).lineHeight) }));
+		expect(size.sw, 'the long command scrolls sideways').toBeGreaterThan(size.cw + 1);
 		expect(size.sh, 'no hidden lines').toBeLessThanOrEqual(size.ch + 1);
+		expect(size.ch, 'one line tall').toBeLessThan(2 * size.line);
 		const chip = page.locator('.summary .sb-tag').first();
 		await expect(chip).toBeVisible();
 		const [chipColour, textColour] = await Promise.all([chip.evaluate((el) => getComputedStyle(el).color), box.evaluate((el) => getComputedStyle(el).color)]);

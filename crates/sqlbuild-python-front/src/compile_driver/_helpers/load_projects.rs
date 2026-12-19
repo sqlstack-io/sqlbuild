@@ -1,12 +1,13 @@
 //! The SQLLoad project a load runs as, its connection's templates expanded as the target's are.
 
 use pyo3::exceptions::PyValueError;
-use pyo3::prelude::{Bound, PyAny, PyResult, Python};
-use pyo3::types::PyDict;
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
+use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_load::loads::main::run_project_text::run_project_text;
 use sqlbuild_load::loads::models::LoadTarget;
 use sqlbuild_model_config::templates::models::TemplateOptions;
 use sqlbuild_python_base::boundary::main::json_value_to_python::json_value_to_python;
+use sqlbuild_python_base::boundary::main::optional_text::optional_text;
 
 use crate::compile_driver::_helpers::source_connections::{target_connection_roles, toml_value};
 use crate::compile_driver::models::{ConnectionRoles, ProjectConfiguration};
@@ -16,15 +17,17 @@ use crate::model_config::main::config::expanded_template_data::expanded_template
 pub(crate) const WAREHOUSE_SESSION: &str = "sqlbuild_warehouse";
 /// What a load's settings call the connection it reads.
 const CONNECTION_KEY: &str = "connection";
+/// The warehouse connection key that chooses how SQLLoad's session loads.
+const LOAD_METHOD_KEY: &str = "load_method";
 /// How a template error names the value it was expanding.
 const CONNECTION_LABEL: &str = "load connection";
 
-/// The project text that runs the load into its target, reading only the connection it names.
+/// The project text that runs the load into its target, reading only the connection it names and the one its session's `load_method` names, if any.
 pub(crate) fn load_project_text(
     config: &ProjectConfiguration<'_, '_>,
     effective_vars: &Bound<'_, PyDict>,
     (load, settings): (&str, &Bound<'_, PyAny>),
-    target: &LoadTarget,
+    (target, stage_connection): (&LoadTarget, Option<&str>),
 ) -> PyResult<String> {
     let Some(toml::Value::Table(settings)) = toml_value(settings)? else {
         return Err(PyValueError::new_err(format!(
@@ -35,12 +38,48 @@ pub(crate) fn load_project_text(
         Some(toml::Value::String(name)) => Some(name.clone()),
         _ => None,
     };
-    let connections = named_connection(
+    let connections = load_connections(
         config,
         effective_vars,
-        (named.as_deref(), Some(&target.name)),
+        (named.as_deref(), stage_connection),
+        Some(&target.name),
     )?;
     run_project_text(Some((load, settings)), connections, target).map_err(PyValueError::new_err)
+}
+
+/// The source connection a load reads, `named`, and the one its session's `load_method` names, `stage`, as `target` overrides them, as SQLLoad's `[connections]`.
+pub(crate) fn load_connections(
+    config: &ProjectConfiguration<'_, '_>,
+    effective_vars: &Bound<'_, PyDict>,
+    (named, stage): (Option<&str>, Option<&str>),
+    target: Option<&str>,
+) -> PyResult<toml::Table> {
+    let mut connections = named_connection(config, effective_vars, (named, target))?;
+    connections.extend(named_connection(config, effective_vars, (stage, target))?);
+    Ok(connections)
+}
+
+/// The connection the load session's `load_method` names, whose keys SQLLoad uses on the stage; `None` when it names none. The session opens `loader_connection_config` when set, else `connection_config`.
+pub(crate) fn stage_connection(
+    (connection_config, loader_connection_config): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
+) -> PyResult<Option<String>> {
+    let config = match loader_connection_config.is_none() {
+        true => connection_config,
+        false => loader_connection_config,
+    };
+    let Ok(config) = config.cast::<PyDict>() else {
+        return Ok(None);
+    };
+    let Some(method) = config.get_item(LOAD_METHOD_KEY)? else {
+        return Ok(None);
+    };
+    let Ok(method) = method.cast::<PyDict>() else {
+        return Ok(None);
+    };
+    match method.get_item(CONNECTION_KEY)? {
+        Some(name) => optional_text(&name),
+        None => Ok(None),
+    }
 }
 
 /// The source connection `name` as `target` overrides it, its templates expanded with the project's vars, as SQLLoad's `[connections]`; empty without one.

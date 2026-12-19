@@ -11,6 +11,9 @@ use crate::native_commands::models::{HeldCopy, LocationServe, PinnedCopy};
 /// The location's one held copy; the runtime holds the state built from it under the same version.
 pub(crate) static HELD_COPY: Mutex<Option<HeldCopy>> = Mutex::new(None);
 
+/// One slot refreshes the location's copy at a time. The next slot validates the resulting version with its own lease.
+pub(crate) static COPY_REFRESH: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// The held copy of this target and generation, when it also has consumption a plan needs.
 pub(crate) fn held_copy(
     held: &Mutex<Option<HeldCopy>>,

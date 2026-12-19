@@ -39,6 +39,7 @@ pub fn with_planned_loads<'py>(
         discovered,
         (&project, &plan),
         (&target_name, target.loader_schema()),
+        (connection_config, loader_connection_config),
     )?;
     let planned: Bound<'py, PyAny> = call_with(
         &host_entry(py, ExecutorHost::PlanLoads)?,

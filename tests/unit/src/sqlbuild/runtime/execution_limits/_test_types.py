@@ -160,3 +160,9 @@ class StoppingReportTestCase:
 class CallbackStatementTestCase:
     description: str
     expected_interrupted: bool
+
+
+@dataclass(frozen=True)
+class TerminatedTransactionTestCase:
+    description: str
+    expected_sql: tuple[str, ...]

@@ -8,3 +8,9 @@ mod helpers;
 mod model_file_stem;
 #[path = "tests/test_types.rs"]
 mod test_types;
+#[cfg(unix)]
+#[path = "tests/test_undecodable_names.rs"]
+mod undecodable_names;
+#[cfg(windows)]
+#[path = "tests/test_windows_undecodable_names.rs"]
+mod windows_undecodable_names;

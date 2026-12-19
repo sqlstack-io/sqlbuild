@@ -2640,6 +2640,8 @@ export interface components {
         CatalogNodeOutcome: {
             /** Format: date-time */
             at: string;
+            /** @description The job the scheduler run ran; null for a run of no job and a build outside the scheduler. */
+            job_key?: string | null;
             /** Format: uuid */
             run_id?: string | null;
             status: string;
@@ -2788,6 +2790,8 @@ export interface components {
             /** Format: date-time */
             occurred_at: string;
             outcome: string;
+            /** @description The check list's outcomes of the check's newest results, oldest first, ending with this one; absent from a check's history. */
+            recent_outcomes?: string[] | null;
             reused: string;
             run_id: string;
             run_scope_phase: string;
@@ -2825,6 +2829,12 @@ export interface components {
         };
         CliLoginStartRequest: {
             client_hash: string;
+        };
+        /** @description One column of a changed node: `added`, `removed` or `changed`, with its type or its type change as `detail`. */
+        ColumnChange: {
+            change_kind: string;
+            detail: string;
+            name: string;
         };
         /** @description One published column lineage edge; `transform` is the compiler's transform kind, such as `direct` or `cast`. */
         ColumnLineageEdge: {
@@ -3112,11 +3122,28 @@ export interface components {
             };
             record: components["schemas"]["SnapshotRecord"];
         };
+        /** @description A declaration's own source as written: a job or group file, a schedule's table, a sensor's decorated function. */
+        DeclarationSource: {
+            code: string;
+            /**
+             * Format: int32
+             * @description The line `code` starts on.
+             */
+            line: number;
+            /** @description Relative to the project root. */
+            source_file: string;
+        };
         /** @description Where a declaration was written, relative to the project root. */
         DeclaredAt: {
             /** Format: int32 */
             line: number;
             path: string;
+        };
+        /** @description A column as the snapshot knows it; `data_type` is absent when neither declared nor inferred. */
+        DeclaredColumn: {
+            data_type?: string | null;
+            description?: string | null;
+            name: string;
         };
         /** @description Local definition identity only, not upstream data or graph currency. */
         DefinitionEvidence: {
@@ -3245,6 +3272,14 @@ export interface components {
             /** Format: uuid */
             session_id: string;
         };
+        FailedDeploy: {
+            /** Format: date-time */
+            attempted_at: string;
+            error?: string | null;
+            git_revision?: string | null;
+            image_id?: string | null;
+            rules?: null | components["schemas"]["LocationRuleFailure"];
+        };
         /** @description An event webhook this server can't deliver to: since when, and why; its events stay queued. */
         FailingForwarding: {
             /** Format: date-time */
@@ -3362,6 +3397,11 @@ export interface components {
             /** @enum {string} */
             state: "read";
         };
+        /**
+         * @description How old a source's data was when observed, against its age policy.
+         * @enum {string}
+         */
+        FreshnessStatus: "pass" | "warn" | "error";
         /** @description A role every member of an SSO group holds. */
         GroupRole: {
             group_name: string;
@@ -3470,6 +3510,7 @@ export interface components {
             concurrency?: number | null;
             /** @description The cursor type every selected cursor node shares; absent when none has a cursor or types differ. */
             cursor_type?: string | null;
+            declaration?: null | components["schemas"]["DeclarationSource"];
             declared_at?: null | components["schemas"]["DeclaredAt"];
             description: string;
             exclude?: string | null;
@@ -3614,6 +3655,10 @@ export interface components {
             error?: string | null;
             /** Format: int64 */
             generation: number;
+            /** @description The commit the location's project was at; absent outside Git and from older locations. */
+            git_revision?: string | null;
+            /** @description The image the location runs in; absent without one, as under `sqb dev`, and from older locations. */
+            image_id?: string | null;
             /** @enum {string} */
             kind: "compile_failed";
             rules?: null | components["schemas"]["LocationRuleFailure"];
@@ -4168,7 +4213,7 @@ export interface components {
              */
             table_rows?: number | null;
         };
-        /** @description SQL inspection never returns Python source, execution artifacts or unrelated node metadata. */
+        /** @description Source inspection returns a node's SQL or Python source and its file, never execution artifacts or other node metadata. */
         NodeSql: {
             compiled_sql?: string | null;
             /** @description Each placed column's defining expression as a `[start, end)` byte range of `compiled_sql`. */
@@ -4176,6 +4221,10 @@ export interface components {
                 [key: string]: number[];
             };
             node_key: string;
+            /** @description The node's file, relative to the project. */
+            path?: string | null;
+            /** @description The whole Python file of a Python node, such as an asset, loader or Python function. */
+            python_source?: string | null;
             raw_sql?: string | null;
             /** Format: uuid */
             snapshot_id: string;
@@ -4186,6 +4235,7 @@ export interface components {
             definition_changed: boolean;
             last_build?: null | components["schemas"]["CatalogNodeBuild"];
             last_outcome?: null | components["schemas"]["CatalogNodeOutcome"];
+            source_freshness?: null | components["schemas"]["SourceFreshness"];
             /** @description The node's one build status, which pages show as it is. */
             status?: components["schemas"]["NodeBuildStatus"];
             /**
@@ -4207,7 +4257,11 @@ export interface components {
         };
         NodeStatus: {
             build?: null | components["schemas"]["FingerprintObservation"];
+            /** @description The columns the current snapshot declares or, for a model, infers, with their declared descriptions. */
+            declared_columns?: components["schemas"]["DeclaredColumn"][];
             definition: components["schemas"]["DefinitionEvidence"];
+            /** @description A model's own description, kept out of its definition so it changes no node hash; a source's comes with its catalog entry instead. */
+            description?: string | null;
             node_key: string;
             physical: components["schemas"]["PhysicalEvidence"];
             /** Format: uuid */
@@ -4487,6 +4541,7 @@ export interface components {
         };
         /** @description A target's health as people read it: its state, computed only here, and the newest observations it was computed from. */
         PersonLocationHealth: {
+            failed_deploy?: null | components["schemas"]["FailedDeploy"];
             /** @description Newest first, with this server's pool-cap warning on the current snapshot. */
             observations: components["schemas"]["LocationHealthObservation"][];
             release_refusal?: null | components["schemas"]["ReleaseRefusal"];
@@ -4656,6 +4711,7 @@ export interface components {
         };
         /** @description A trigger as people list it, with its newest tick so a list needs no read per trigger. */
         PersonTriggerRecord: components["schemas"]["TriggerRecord"] & {
+            declaration?: null | components["schemas"]["DeclarationSource"];
             latest_sensor_tick?: null | components["schemas"]["PersonSensorEvaluation"];
             latest_tick?: null | components["schemas"]["TickRecord"];
             sensor_failing?: null | components["schemas"]["SensorFailing"];
@@ -5168,6 +5224,12 @@ export interface components {
         /** @description A changed subject, such as `model:orders`, or `role:analyst` (`role:` for those who can't assign roles). */
         PublishedChange: {
             change_kind: string;
+            /** @description A changed node's columns added, removed or retyped since the previous publication, as its definition lists them. */
+            columns?: components["schemas"]["ColumnChange"][];
+            /** @description A changed node whose source text is the same and whose compiled SQL differs, as through a macro or variable. */
+            compiled_only?: boolean;
+            /** @description What changed in a changed node's own source or config, such as `SQL and config changed`; absent when neither did. */
+            detail?: string | null;
             subject_key: string;
         };
         /** @description One publication as people browse it: its commit, environment and changed definitions. */
@@ -5643,6 +5705,14 @@ export interface components {
              * @description The claim the worker held, its identity on the server.
              */
             worker_id: string;
+        } | {
+            /** Format: date-time */
+            at: string;
+            /** Format: int32 */
+            grace_seconds: number;
+            /** @enum {string} */
+            kind: "worker_signalled";
+            signal: components["schemas"]["WorkerSignal"];
         } | {
             /** Format: int64 */
             exit_code?: number | null;
@@ -6198,6 +6268,7 @@ export interface components {
             window?: null | components["schemas"]["RunWindow"];
             /** @description What the run does: a build, or a clone or janitor that copies or cleans up each object as a node. */
             work?: components["schemas"]["RunWork"];
+            worker_stop?: null | components["schemas"]["WorkerStop"];
         };
         /** @description The authorized selection and pinned execution inputs are immutable once requested. */
         RunRequest: {
@@ -7009,6 +7080,21 @@ export interface components {
             /** @enum {string} */
             status: "unknown";
         };
+        /** @description A source's newest observation, judged against its `freshness.age_policy` as `sqb freshness` judges it. */
+        SourceFreshness: {
+            /** Format: date-time */
+            checked_at: string;
+            /** Format: int64 */
+            error_after_seconds?: number | null;
+            /**
+             * Format: date-time
+             * @description The newest loaded-at value observed, when the source is observed by a timestamp.
+             */
+            loaded_at?: string | null;
+            status?: null | components["schemas"]["FreshnessStatus"];
+            /** Format: int64 */
+            warn_after_seconds?: number | null;
+        };
         /** @description An input a group member read that an earlier member of its group run built on an older version, and whose content has changed since. */
         StaleRead: {
             /** Format: uuid */
@@ -7679,6 +7765,31 @@ export interface components {
             /** Format: int64 */
             elapsed_seconds: number;
             step?: string | null;
+        };
+        /**
+         * @description The signal the server sent a run's worker to stop it.
+         * @enum {string}
+         */
+        WorkerSignal: "terminate" | "kill";
+        /** @description How the server stopped a run's worker: when it asked it to stop, the grace it gave, when it killed it, and the exit code it ended the run with. */
+        WorkerStop: {
+            /**
+             * Format: int64
+             * @description The worker's exit code when the server ended the run after it exited; null when the worker reported the end itself.
+             */
+            exit_code?: number | null;
+            /**
+             * Format: int32
+             * @description How long the server waits after SIGTERM before SIGKILL, at least; a Python step stopping can extend it up to the server's `max_cancel_grace`.
+             */
+            grace_seconds: number;
+            /** Format: date-time */
+            sigkill_at?: string | null;
+            /**
+             * Format: date-time
+             * @description The newest SIGTERM; null when the server only killed the worker.
+             */
+            sigterm_at?: string | null;
         };
         /** @description One operation's control database writes over the last minute. */
         WriterOperationSummary: {

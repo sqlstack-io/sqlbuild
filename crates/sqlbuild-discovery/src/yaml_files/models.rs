@@ -1,7 +1,8 @@
 //! Native outcomes of reading and loading authored YAML files.
 
-use crate::models::{DiscoveryFailure, ReadFailure, StageFailure};
-use sqlbuild_config::models::ConfigValue;
+use crate::models::DiscoveryFailure;
+use dagnet_discovery::models::ConfigValue;
+use dagnet_discovery::tree::models::{ReadFailure, StageFailure};
 
 /// One YAML file read and loaded as YAML 1.2, or why it could not be.
 #[derive(Clone, Debug, PartialEq)]

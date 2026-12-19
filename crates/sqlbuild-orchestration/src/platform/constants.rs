@@ -50,6 +50,8 @@ pub const PUBLISH_PROGRESS_KEY: &str = "publish_progress";
 
 /// How long a location may hold a plan before another instance may claim it.
 pub(crate) const PLAN_LEASE_SECONDS: i64 = 300;
+/// A slot can wait for a refresh and then need its own transfer. Both must fit inside the plan lease.
+pub const PREVIEW_COPY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 /// How long a location holds other work; a sensor's holds twice its function's timeout, leaving half to report.
 pub(crate) const WORK_LEASE_SECONDS: i64 = 60;
 /// How long a location follows its change feed for queued work before it reconnects.
@@ -105,6 +107,8 @@ pub(crate) const CHECKPOINT_READER_WAIT_MS: u64 = 200;
 pub const MAX_REPORTED_RULE_FINDINGS: usize = 50;
 /// The longest code, message or path of a reported rule finding, in characters.
 pub const MAX_RULE_FINDING_CHARS: usize = 500;
+/// The longest commit or image a location reports with a failed load, in characters.
+pub(crate) const MAX_REPORTED_DEPLOY_CHARS: usize = 500;
 /// The most rows one page of a plan section returns.
 pub const PLAN_ROWS_LIMIT: usize = 1000;
 

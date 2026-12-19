@@ -22,9 +22,11 @@ from sqlbuild._native import (
 from sqlbuild.adapter.contract.classes.audit_results import AuditResultsMixin
 from sqlbuild.adapter.contract.classes.base_adapter import (
     _COLLECTION_SQL_VALUE_KINDS,
+    _DATETIME_SQL_VALUE_KINDS,
     BaseAdapter,
     _encode_typed_json,
     _render_ansi_typed_scalar,
+    _render_typed_datetime,
     _render_typed_value_list,
     _typed_collection_items,
     _typed_scalar_payload,
@@ -144,6 +146,7 @@ from sqlbuild.adapters.bigquery._helpers.table_layout import render_table_layout
 from sqlbuild.adapters.bigquery.classes.bigquery_connection import _BigQueryConnection
 from sqlbuild.adapters.bigquery.classes.bigquery_cursor import _BigQueryCursor
 from sqlbuild.adapters.bigquery.constants import (
+    BIGQUERY_DATETIME_FORMS,
     BOOLEAN_METADATA_TYPE_NAME,
     BOOLEAN_WIRE_TYPE_NAME,
     DATASET_METADATA_RATE_LIMIT,
@@ -171,6 +174,9 @@ from sqlbuild.adapters.bigquery.constants import (
 )
 from sqlbuild.compiler.compile.types import FunctionLanguage
 from sqlbuild.diagnostics.main.log_sql import log_sql
+from sqlbuild.runtime.execution_limits.main.tracked_statement_connection import (
+    tracked_statement_connection,
+)
 from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from sqlbuild.runtime.query_tags.main.job_labels import job_labels
 from sqlbuild.runtime.query_tags.main.run_job_label import run_job_label
@@ -1167,6 +1173,8 @@ class BigQueryAdapter(
                 return "JSON"
 
     def render_typed_scalar(self, *, value: SqlValue) -> str:
+        if value.kind in _DATETIME_SQL_VALUE_KINDS:
+            return _render_typed_datetime(value=value, forms=BIGQUERY_DATETIME_FORMS)
         if value.kind == SqlValueKind.DECIMAL:
             return f"NUMERIC {self._quote_sql_string(str(_typed_scalar_payload(value)))}"
         if value.kind == SqlValueKind.STRING:
@@ -1582,7 +1590,10 @@ class BigQueryAdapter(
         """Execute SQL and return normalized rows for ad hoc query output."""
 
         log_sql(logger=_LOGGER, sql=sql)
-        with StatementLifecycle(adapter="bigquery", sql=sql, intent="query") as lifecycle:
+        with (
+            tracked_statement_connection(adapter=self, connection=connection),
+            StatementLifecycle(adapter="bigquery", sql=sql, intent="query") as lifecycle,
+        ):
             job: Any = connection.query_job(sql=sql)
             raw_job_id: object | None = getattr(job, "job_id", None)
             job_id: str | None = raw_job_id if isinstance(raw_job_id, str) else None
@@ -1590,10 +1601,10 @@ class BigQueryAdapter(
             try:
                 statement_type: str | None = getattr(job, "statement_type", None)
                 if statement_type is not None and statement_type != SELECT_STATEMENT_TYPE:
-                    job.result()
+                    connection.job_result(job)
                     lifecycle.completed(job_id=job_id, affected_rows=affected_rows(job=job))
                     return QueryResult()
-                cursor: Any = _BigQueryCursor(job.result())
+                cursor: Any = _BigQueryCursor(connection.job_result(job))
                 description: Any | None = getattr(cursor, "description", None)
                 if description is None:
                     lifecycle.completed(job_id=job_id, row_count=0)

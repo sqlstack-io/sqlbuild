@@ -120,12 +120,13 @@ pub(crate) fn catalog_node(
 struct Attempt {
     node_key: String,
     run_id: Uuid,
+    job_key: Option<String>,
     status: String,
     ended_at: Option<DateTime<Utc>>,
     finished_storage_id: i64,
 }
 
-/// Each node's newest started `success`, `warn` or `failed` build in those runs, excluding group runs; a clone or janitor item has an action and is no build.
+/// Each node's newest started `success`, `warn` or `failed` build in those runs with its run's job, excluding group runs; a clone or janitor item has an action and is no build.
 pub(crate) async fn latest_attempts(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
@@ -133,11 +134,11 @@ pub(crate) async fn latest_attempts(
     let newest = "SELECT run_id, status, queued_at FROM sqb_runs WHERE location_id=$1 AND target=$2 AND kind<>'group' \
         ORDER BY queued_at DESC, run_id DESC";
     let (transaction, attempts): (_, Vec<Attempt>) = query_records(transaction,
-        &format!("SELECT n.node_key,n.run_id,n.status,n.ended_at,n.finished_storage_id FROM (\
+        &format!("SELECT n.node_key,n.run_id,j.job_key,n.status,n.ended_at,n.finished_storage_id FROM (\
             SELECT run_id FROM ({newest} LIMIT $3) AS latest UNION \
             SELECT run_id FROM (SELECT run_id FROM ({newest} LIMIT $4) AS recent WHERE status IN ('failed','warn') \
             ORDER BY queued_at DESC, run_id DESC LIMIT $3) AS failures) AS r \
-         JOIN sqb_run_nodes n ON n.run_id=r.run_id WHERE n.kind='node' AND n.action IS NULL AND n.finished_storage_id IS NOT NULL \
+         JOIN sqb_run_nodes n ON n.run_id=r.run_id JOIN sqb_runs j ON j.run_id=r.run_id WHERE n.kind='node' AND n.action IS NULL AND n.finished_storage_id IS NOT NULL \
          AND n.started_at IS NOT NULL AND n.status IN ('success','warn','failed')"),
         vec![Parameter::Id(location_id), Parameter::Text(target.into()), Parameter::Integer(OUTCOME_RECENT_RUNS), Parameter::Integer(OUTCOME_FAILURE_WINDOW)]).await?;
     let mut newest: HashMap<String, Attempt> = HashMap::new();
@@ -158,6 +159,7 @@ pub(crate) async fn latest_attempts(
                     status: attempt.status,
                     at: attempt.ended_at?,
                     run_id: Some(attempt.run_id),
+                    job_key: attempt.job_key,
                 },
             ))
         })
@@ -177,6 +179,7 @@ pub(crate) fn last_outcome(
             status: "success".into(),
             at: build.observed_at,
             run_id: None,
+            job_key: None,
         }),
         None => attempt,
     }

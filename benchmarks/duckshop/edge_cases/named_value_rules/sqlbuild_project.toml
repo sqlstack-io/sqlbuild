@@ -1,0 +1,10 @@
+extra_paths = ["expected_findings.json"]
+name = "orders"
+adapter = "snowflake"
+
+[connection]
+database = "ANALYTICS"
+schema = "ORDERS"
+
+[rules]
+select = ["SQBRDECLARATION101", "SQBRDECLARATION103", "SQBRDECLARATION104"]
