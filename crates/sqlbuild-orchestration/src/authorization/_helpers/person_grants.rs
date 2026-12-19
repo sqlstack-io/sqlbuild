@@ -64,6 +64,9 @@ impl AccessAction for Action {
     fn builtin_allows(role: BuiltinRole, action: Self) -> bool {
         role_allows(role, action)
     }
+
+    const USER_MANAGE: Self = Action::UserManage;
+    const ROLE_ASSIGN: Self = Action::RoleAssign;
 }
 
 impl AmbientGrant<Action> for DefaultRole {

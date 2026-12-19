@@ -2,14 +2,12 @@
 
 use uuid::Uuid;
 
-use crate::authorization::models::{Action, DefaultRole};
-use crate::authorization::types::PermissionScope;
 use dagnet_auth::access::main::authorize_person::authorize_person;
 use dagnet_auth::access::main::begin_authorized::begin_authorized;
 use dagnet_auth::access::main::decide_grant::decide_grant;
 use dagnet_auth::access::main::person_role_rows::person_role_rows;
-use dagnet_auth::access::models::BuiltinRole;
-use dagnet_auth::access::models::GrantDecision;
+use dagnet_auth::access::models::{BuiltinRole, GrantDecision, NoAmbientGrant, PermissionScope};
+use dagnet_auth::access::types::AccessAction;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
@@ -17,18 +15,20 @@ use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{ControlStore, ControlTransaction, TransactionMode};
 
 /// `user.manage` everywhere, and `role.assign` everywhere when a role is given.
-pub(crate) fn required_scopes(role: Option<BuiltinRole>) -> Vec<PermissionScope> {
-    let assign = role.map(|_| PermissionScope::action(Action::RoleAssign, None));
-    std::iter::once(PermissionScope::action(Action::UserManage, None))
+pub(crate) fn required_scopes<A: AccessAction>(
+    role: Option<BuiltinRole>,
+) -> Vec<PermissionScope<A>> {
+    let assign = role.map(|_| PermissionScope::action(A::ROLE_ASSIGN, None));
+    std::iter::once(PermissionScope::action(A::USER_MANAGE, None))
         .chain(assign)
         .collect()
 }
 
 /// Whether `actor` holds every one of `scopes`, read without recording anything, so a refused request never pays for hashing.
-pub(crate) async fn holds_all(
+pub(crate) async fn holds_all<A: AccessAction>(
     store: &ControlStore,
     actor: Uuid,
-    scopes: &[PermissionScope],
+    scopes: &[PermissionScope<A>],
 ) -> Result<bool, ControlError> {
     let (transaction, rows) =
         person_role_rows(begin(store, TransactionMode::Read).await?, actor, None).await?;
@@ -36,7 +36,7 @@ pub(crate) async fn holds_all(
     Ok(rows.is_some_and(|rows| {
         scopes.iter().all(|scope| {
             matches!(
-                decide_grant(&rows, scope, DefaultRole::None),
+                decide_grant(&rows, scope, NoAmbientGrant),
                 GrantDecision::Granted(_)
             )
         })
@@ -44,21 +44,21 @@ pub(crate) async fn holds_all(
 }
 
 /// A write transaction authorized for every one of `scopes`, each refusal audited.
-pub(crate) async fn authorized(
+pub(crate) async fn authorized<A: AccessAction>(
     store: &ControlStore,
     (context, actor): (&AuditContext, Uuid),
-    scopes: &[PermissionScope],
+    scopes: &[PermissionScope<A>],
 ) -> Result<(ControlTransaction, AuditContext), ControlError> {
     let (mut transaction, mut authorized) = begin_authorized(
         (store, TransactionMode::Write),
         (context, actor),
         &scopes[0],
-        DefaultRole::None,
+        NoAmbientGrant,
     )
     .await?;
     for scope in &scopes[1..] {
         (transaction, authorized) =
-            authorize_person(transaction, (context, actor), scope, DefaultRole::None).await?;
+            authorize_person(transaction, (context, actor), scope, NoAmbientGrant).await?;
     }
     Ok((transaction, authorized))
 }

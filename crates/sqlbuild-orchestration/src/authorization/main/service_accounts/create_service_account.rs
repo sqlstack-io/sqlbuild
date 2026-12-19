@@ -7,7 +7,9 @@ use crate::authorization::_helpers::service_accounts::{
     add_service_principal, audit_change, begin_change, check_name, read_service_account,
 };
 use crate::authorization::constants::SERVICE_KEY_PREFIX;
-use crate::authorization::models::{IssuedServiceKey, NewServiceAccount, ServiceAccountAuthority};
+use crate::authorization::models::{
+    Action, IssuedServiceKey, NewServiceAccount, ServiceAccountAuthority,
+};
 use dagnet_auth::access::main::assign_role_in::assign_role_in;
 use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::main::service_keys::issue_service_key::issue_service_key;
@@ -28,7 +30,7 @@ pub async fn create_service_account(
             "a chosen key can only be imported with the CLI".into(),
         ));
     }
-    let scopes = required_scopes(Some(request.role));
+    let scopes = required_scopes::<Action>(Some(request.role));
     let (transaction, authorized) = begin_change(store, (context, authority), &scopes).await?;
     let (transaction, principal_id) = add_service_principal(
         transaction,

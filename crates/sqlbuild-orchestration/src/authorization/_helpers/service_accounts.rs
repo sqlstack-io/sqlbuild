@@ -10,10 +10,10 @@ use uuid::Uuid;
 use crate::authorization::_helpers::adder_scopes::{authorized, holds_all};
 use crate::authorization::_helpers::principal_names::principal_names;
 use crate::authorization::models::{
-    Action, ServiceAccountAuthority, ServiceAccountSummary, ServiceKeySummary,
+    ServiceAccountAuthority, ServiceAccountSummary, ServiceKeySummary,
 };
-use crate::authorization::types::PermissionScope;
-use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::{BuiltinRole, PermissionScope};
+use dagnet_auth::access::types::AccessAction;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::main::identities::insert_principal::insert_principal;
 use dagnet_auth::credentials::models::CredentialChange;
@@ -81,10 +81,10 @@ struct KeyRow {
 }
 
 /// A write transaction for a change: authorized for every one of `scopes` for a person, or the owner's.
-pub(crate) async fn begin_change(
+pub(crate) async fn begin_change<A: AccessAction>(
     store: &ControlStore,
     (context, authority): (&AuditContext, ServiceAccountAuthority),
-    scopes: &[PermissionScope],
+    scopes: &[PermissionScope<A>],
 ) -> Result<(ControlTransaction, AuditContext), ControlError> {
     match authority {
         ServiceAccountAuthority::Owner => {
@@ -95,18 +95,18 @@ pub(crate) async fn begin_change(
 }
 
 /// A transaction for reading service accounts: `user.manage`, else `role.assign`, whose refusal is audited.
-pub(crate) async fn begin_listing(
+pub(crate) async fn begin_listing<A: AccessAction>(
     store: &ControlStore,
     (context, authority): (&AuditContext, ServiceAccountAuthority),
 ) -> Result<ControlTransaction, ControlError> {
     let ServiceAccountAuthority::Person(actor) = authority else {
         return begin(store, TransactionMode::Read).await;
     };
-    let manage = PermissionScope::action(Action::UserManage, None);
+    let manage = PermissionScope::<A>::action(A::USER_MANAGE, None);
     let scope = if holds_all(store, actor, std::slice::from_ref(&manage)).await? {
         manage
     } else {
-        PermissionScope::action(Action::RoleAssign, None)
+        PermissionScope::action(A::ROLE_ASSIGN, None)
     };
     Ok(authorized(store, (context, actor), &[scope]).await?.0)
 }
@@ -184,12 +184,12 @@ pub(crate) async fn require_service_account(
 }
 
 /// A write changing `principal_id` that needs `user.manage`, refused when it isn't a service account.
-pub(crate) async fn begin_account_change(
+pub(crate) async fn begin_account_change<A: AccessAction>(
     store: &ControlStore,
     (context, authority): (&AuditContext, ServiceAccountAuthority),
     principal_id: Uuid,
 ) -> Result<(ControlTransaction, AuditContext), ControlError> {
-    let manage = PermissionScope::action(Action::UserManage, None);
+    let manage = PermissionScope::<A>::action(A::USER_MANAGE, None);
     let (transaction, authorized) = begin_change(store, (context, authority), &[manage]).await?;
     Ok((
         require_service_account(transaction, principal_id).await?,

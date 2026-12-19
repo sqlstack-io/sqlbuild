@@ -84,3 +84,13 @@ pub enum AdministratorChange {
     Disable,
     Enable,
 }
+
+/// A request that holds nothing without a grant, as every administration request does.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoAmbientGrant;
+
+impl<A> crate::access::types::AmbientGrant<A> for NoAmbientGrant {
+    fn ambient_grant(&self, _action: A) -> Option<String> {
+        None
+    }
+}
