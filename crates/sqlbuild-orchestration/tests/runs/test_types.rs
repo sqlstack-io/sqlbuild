@@ -96,6 +96,13 @@ pub(crate) struct RunFamilyTestCase {
     pub(crate) expected_carried_under_way: usize,
 }
 
+pub(crate) struct WorkerStopTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The cancelled run's `worker_stop` as JSON.
+    pub(crate) expected_stop: serde_json::Value,
+}
+
 pub(crate) struct RunLifecycleTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -206,6 +213,7 @@ pub(crate) struct GroupQueueTestCase {
     pub(crate) group_count: usize,
     pub(crate) node_count: usize,
     pub(crate) expected_max_claim_millis: u128,
+    pub(crate) expected_max_claim_statements: usize,
 }
 
 pub(crate) struct MixedAdmissionTestCase {
@@ -1167,9 +1175,21 @@ pub(crate) struct MemberRetryGroup {
     pub(crate) location_id: uuid::Uuid,
     /// The location's administrator, and the support person, who may only view.
     pub(crate) people: (uuid::Uuid, uuid::Uuid),
+    /// The administrator's session credential, for requests to the server's API.
+    pub(crate) bearer: String,
     pub(crate) group: uuid::Uuid,
     pub(crate) lease: crate::scheduler::models::SchedulerLease,
     pub(crate) staging: crate::runs::models::RunClaim,
+}
+
+/// A person's retry of a failed member, sent to the server's API while another member reports progress without pause.
+pub(crate) struct BusyGroupMemberRetryTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The answer's HTTP status, and whether the retry was new.
+    pub(crate) expected_answer: (u16, bool),
+    /// The retried member's attempts in the group run, oldest first, as `attempt status`.
+    pub(crate) expected_attempts: &'static [&'static str],
 }
 
 /// A person's retry of a failed member whose automatic retry waits out its delay.

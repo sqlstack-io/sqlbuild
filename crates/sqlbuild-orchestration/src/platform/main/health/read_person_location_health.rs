@@ -1,4 +1,4 @@
-//! People read a target's health only with view on every current node, like its listings; the server decides its verdict and its sync's state.
+//! People read a target's health only with view on every current node, like its listings; the server decides its verdict, its sync's state and its failed deploy.
 
 use chrono::{DateTime, TimeDelta, Utc};
 use uuid::Uuid;
@@ -6,7 +6,8 @@ use uuid::Uuid;
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::declarations::main::jobs::current_jobs::current_jobs;
-use crate::declarations::models::ServerPoolCaps;
+use crate::declarations::models::{JobRecord, ServerPoolCaps};
+use crate::platform::_helpers::health::failed_deploy::failed_deploy;
 use crate::platform::_helpers::health::failing_syncs::target_sync;
 use crate::platform::_helpers::health::pool_cap_warnings::{
     pool_cap_observation, pool_cap_warnings,
@@ -15,9 +16,13 @@ use crate::platform::_helpers::health::problems::location_problems;
 use crate::platform::_helpers::health::recent_health::recent_health;
 use crate::platform::_helpers::health::release_refusal::release_refusal;
 use crate::platform::constants::LOCATION_RETENTION_DAYS;
-use crate::platform::models::{LocationState, LocationVerdict, PersonLocationHealth, TestedAt};
+use crate::platform::models::{
+    FailedDeploy, LocationHealthObservation, LocationState, LocationVerdict, PersonLocationHealth,
+    TestedAt,
+};
 use crate::runs::models::RunLogRetention;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
+use crate::snapshots::models::SnapshotRecord;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, decode_row::decode_row, query::query};
 use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
@@ -37,8 +42,7 @@ pub async fn read_person_location_health(
     )
     .await?;
     let now = transaction.now;
-    let (transaction, mut observations) =
-        recent_health(transaction, location_id, Some(target)).await?;
+    let (transaction, observations) = recent_health(transaction, location_id, Some(target)).await?;
     let state = LocationState::of(&observations, (target, now));
     let (transaction, snapshot) = read_current_record(transaction, (location_id, target)).await?;
     let (transaction, warehouse_sync) =
@@ -63,19 +67,34 @@ pub async fn read_person_location_health(
         release_refusal(transaction, (location_id, target)).await?;
     let (transaction, jobs) = current_jobs(transaction, (location_id, target), caps).await?;
     commit(transaction).await?;
-    if let Some(warning) =
-        snapshot.and_then(|snapshot| pool_cap_observation(&snapshot, pool_cap_warnings(&jobs)))
-    {
-        observations.push(warning);
-        observations.sort_by_key(|observation| std::cmp::Reverse(observation.received_at));
-    }
+    let (observations, failed_deploy) = current_snapshot_findings(observations, snapshot, &jobs);
     Ok(PersonLocationHealth {
         state,
         verdict,
         warehouse_sync,
         observations,
         release_refusal,
+        failed_deploy,
     })
+}
+
+/// `observations` with this server's pool-cap warning on `snapshot`, and the failed deploy since it.
+fn current_snapshot_findings(
+    mut observations: Vec<LocationHealthObservation>,
+    snapshot: Option<SnapshotRecord>,
+    jobs: &[JobRecord],
+) -> (Vec<LocationHealthObservation>, Option<FailedDeploy>) {
+    let failed = failed_deploy(
+        &observations,
+        snapshot.as_ref().map(|snapshot| snapshot.published_at),
+    );
+    if let Some(warning) =
+        snapshot.and_then(|snapshot| pool_cap_observation(&snapshot, pool_cap_warnings(jobs)))
+    {
+        observations.push(warning);
+        observations.sort_by_key(|observation| std::cmp::Reverse(observation.received_at));
+    }
+    (observations, failed)
 }
 
 /// When the target last checked its warehouse connection; a version published before the retention window, whose check was pruned, counts as tested at its publish.

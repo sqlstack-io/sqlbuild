@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use sqlbuild_core::graph_walk::main::breadth_first_path::breadth_first_path;
+use dagnet_discovery::graph::main::breadth_first_path::breadth_first_path;
 
 use serde_json::Value;
 use sqlbabel_syntax::{Expression, ExpressionWalk, Parsed};

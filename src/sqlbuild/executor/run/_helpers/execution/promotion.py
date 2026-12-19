@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from sqlbuild._native import OPERATION_STRATEGIES
@@ -25,9 +26,10 @@ from sqlbuild.runtime.observability.main.canonicalize_operation_adapter import (
 )
 
 _NOT_REPLACED: str = "The live table was not replaced."
+_REPLACED: str = "The table was replaced and may now belong to the build's principal."
 _HELP: str = (
-    "grant the build's role the privileges to read and grant access on the table (for example "
-    "MANAGE GRANTS), or the role that owns it, then build again"
+    "grant the build's role the privileges to read and grant access on the table (MANAGE GRANTS "
+    "on Snowflake, MANAGE on Databricks), or the role that owns it, then build again"
 )
 
 
@@ -148,10 +150,10 @@ def _promote(
     guard: BoundViewGuard,
     statement_recorder: StatementRecorder,
 ) -> None:
-    """Move the staged ``origin`` into ``destination`` with the replaced table's access."""
+    """Move the staged ``origin`` into ``destination``; a swap carries the live table's access."""
 
     origin_relation, destination_relation = relations
-    if strategy in (PromotionStrategy.ATOMIC_SWAP, PromotionStrategy.ATOMIC_REPLACE):
+    if strategy == PromotionStrategy.ATOMIC_SWAP:
         carry_table_grants(
             adapter=adapter,
             connection=connection,
@@ -263,19 +265,23 @@ def apply_kept_grants(
     outcome: str = _NOT_REPLACED,
     statement_recorder: StatementRecorder,
 ) -> None:
-    """Give the existing ``replacement`` the grants from `kept_table_grants`, or fail loudly."""
+    """Give the live ``replacement`` the grants and owner from `kept_table_grants`, or fail."""
 
-    if not grants:
-        return
-    try:
-        statements: tuple[str, ...] = adapter.render_kept_table_grants(
-            connection=connection, grants=grants, destination=replacement
-        )
-        statement_recorder.record_many(statements)
-        for statement in statements:
-            adapter.execute(connection=connection, sql=statement)
-    except Exception as error:
-        raise _refusal(name=name, error=error, outcome=outcome) from error
+    _run_kept(
+        adapter=adapter,
+        connection=connection,
+        grants=grants,
+        render=lambda: (
+            *adapter.render_kept_table_grants(
+                connection=connection, grants=grants, destination=replacement
+            ),
+            *adapter.render_kept_table_owner(
+                connection=connection, grants=grants, destination=replacement
+            ),
+        ),
+        refusal=(name, outcome),
+        statement_recorder=statement_recorder,
+    )
 
 
 def carry_table_grants(
@@ -285,17 +291,67 @@ def carry_table_grants(
     live: tuple[str | None, str | None, str],
     replacement: str,
     statement_recorder: StatementRecorder,
-) -> None:
-    """Give ``replacement`` the grants and owner of the live table before it replaces it."""
+) -> tuple[RelationGrant, ...]:
+    """Give ``replacement`` the live table's grants before it replaces it; return what was read."""
 
-    apply_kept_grants(
+    grants: tuple[RelationGrant, ...] = kept_table_grants(
+        adapter=adapter, connection=connection, live=live
+    )
+    _run_kept(
         adapter=adapter,
         connection=connection,
-        grants=kept_table_grants(adapter=adapter, connection=connection, live=live),
-        replacement=replacement,
-        name=live[2],
+        grants=grants,
+        render=lambda: adapter.render_kept_table_grants(
+            connection=connection, grants=grants, destination=replacement
+        ),
+        refusal=(live[2], _NOT_REPLACED),
         statement_recorder=statement_recorder,
     )
+    return grants
+
+
+def carry_table_owner(
+    *,
+    adapter: BaseAdapter,
+    connection: Any,
+    grants: tuple[RelationGrant, ...],
+    target: str,
+    name: str,
+    statement_recorder: StatementRecorder,
+) -> None:
+    """Hand the promoted ``target`` to the replaced table's owner, once the renames are done."""
+
+    _run_kept(
+        adapter=adapter,
+        connection=connection,
+        grants=grants,
+        render=lambda: adapter.render_kept_table_owner(
+            connection=connection, grants=grants, destination=target
+        ),
+        refusal=(name, _REPLACED),
+        statement_recorder=statement_recorder,
+    )
+
+
+def _run_kept(
+    *,
+    adapter: BaseAdapter,
+    connection: Any,
+    grants: tuple[RelationGrant, ...],
+    render: Callable[[], tuple[str, ...]],
+    refusal: tuple[str, str],
+    statement_recorder: StatementRecorder,
+) -> None:
+    if not grants:
+        return
+    try:
+        statements: tuple[str, ...] = render()
+        statement_recorder.record_many(statements)
+        for statement in statements:
+            adapter.execute(connection=connection, sql=statement)
+    except Exception as error:
+        name, outcome = refusal
+        raise _refusal(name=name, error=error, outcome=outcome) from error
 
 
 def _refusal(*, name: str, error: Exception, outcome: str) -> ExecutorInputError:

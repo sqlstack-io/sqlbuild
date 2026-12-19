@@ -1,8 +1,8 @@
 //! The calendars and sensors of the inventory's modules, imported by publication and by sensor evaluation.
 
+use dagnet_discovery::tree::models::ProjectTree;
 use pyo3::prelude::{Bound, PyAny, PyResult, Python};
 use sqlbuild_discovery::orchestration_files::models::OrchestrationInventory;
-use sqlbuild_discovery::tree::models::ProjectTree;
 use sqlbuild_python_base::orchestration_reads::main::module_declarations::module_declarations;
 use std::collections::BTreeSet;
 use std::path::Path;

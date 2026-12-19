@@ -81,10 +81,12 @@ from sqlbuild.executor.build._helpers.scheduler import (
     _build_worker_success_completion,
     _dispatch_model,
     _model_execution_resource_kind,
+    build_workers,
     completion_wait_seconds,
     execute_build_function_node,
     execute_build_test_node,
     settle_python_steps,
+    shutdown_workers,
     with_python_jobs,
 )
 from sqlbuild.executor.build._helpers.skipped_node import record_skip, skipped_node_result
@@ -92,6 +94,7 @@ from sqlbuild.executor.build._helpers.source_audits import run_pending_source_au
 from sqlbuild.executor.build._helpers.source_node import execute_build_source_node
 from sqlbuild.executor.build.classes.end_audits import EndAudits
 from sqlbuild.executor.build.classes.node_progress import NodeProgress
+from sqlbuild.executor.build.classes.pass_through import PassThrough
 from sqlbuild.executor.build.classes.scheduler_connection import SchedulerConnection
 from sqlbuild.executor.build.constants import (
     BUILD_FUNCTION_EXCLUDED_CODE,
@@ -129,7 +132,6 @@ from sqlbuild.executor.migrations.main._bound_old_name_view_guard import (
     bound_old_name_view_guard,
 )
 from sqlbuild.executor.migrations.main._complete_old_name_views import complete_old_name_views
-from sqlbuild.executor.python_nodes.constants import ABANDONABLE_THREAD_PREFIX
 from sqlbuild.executor.python_nodes.main._abandoned_steps_running import abandoned_steps_running
 from sqlbuild.executor.python_nodes.models import PythonNodeExecutionResult
 from sqlbuild.executor.python_nodes.types import PythonIdentityRecorder
@@ -218,6 +220,9 @@ class BuildScheduler:
 
     _end_audits: EndAudits = EndAudits()
     """The build's end-of-build audits, those that gate models among its nodes; none by default."""
+
+    _pass_through: PassThrough = PassThrough()
+    """Left-out nodes between the build's nodes, which end once what they wait on has."""
 
     def __init__(
         self,
@@ -363,8 +368,8 @@ class BuildScheduler:
         self._provision_direct_microbatch_state()
         self._scheduler_connection.waiting()
         self._stop_at_start()
-        self._release_settled_claims()
         self._compute_in_degrees()
+        self._release_settled_claims()
         self._seed_ready_queue()
 
         try:
@@ -469,19 +474,13 @@ class BuildScheduler:
         return connection
 
     def _compute_in_degrees(self) -> None:
-        key: CompiledObjectKey
-        for key in self._selected_execution_keys:
-            if key in self._completed_keys:
-                continue
-            upstream: tuple[CompiledObjectKey, ...] = self._end_audits.before(
-                key=key, deps=self._plan.upstream_deps
-            )
-            count: int = 0
-            dep: CompiledObjectKey
-            for dep in upstream:
-                if dep in self._selected_execution_keys and dep not in self._completed_keys:
-                    count += 1
-            self._in_degree[key] = count
+        self._pass_through = PassThrough(
+            selected=self._selected_execution_keys,
+            ended=self._completed_keys,
+            deps=(self._plan.upstream_deps, self._plan.downstream_deps),
+            end_audits=self._end_audits,
+        )
+        self._in_degree.update(self._pass_through.waits())
 
     def _seed_ready_queue(self) -> None:
         key: CompiledObjectKey
@@ -529,9 +528,8 @@ class BuildScheduler:
     def _run_concurrent(self) -> None:
         escaped: BaseException | None = None
         abandoned: bool = False
-        pool: ThreadPoolExecutor = ThreadPoolExecutor(
-            max_workers=self._max_concurrency,
-            thread_name_prefix="" if self._python_nodes is None else ABANDONABLE_THREAD_PREFIX,
+        pool, prefix = build_workers(
+            concurrency=self._max_concurrency, python_nodes=self._python_nodes, owner=id(self)
         )
         try:
             self._report_scheduler_state()
@@ -551,7 +549,7 @@ class BuildScheduler:
                 raise
             self._report_scheduler_state()
         finally:
-            pool.shutdown(wait=not abandoned, cancel_futures=abandoned)
+            shutdown_workers(pool=pool, prefix=prefix, abandoned=abandoned)
         if escaped is not None:
             raise escaped
 
@@ -787,9 +785,12 @@ class BuildScheduler:
 
         if self._write_claims is None:
             return
-        candidates: set[CompiledObjectKey] = set()
+        given: tuple[CompiledObjectKey, ...] = tuple(keys)
+        candidates: set[CompiledObjectKey] = self._pass_through.ended(
+            key for key in given if self._ended(key)
+        )
         key: CompiledObjectKey
-        for key in keys:
+        for key in given:
             candidates.add(key)
             candidates.update(self._plan.upstream_deps.get(key, ()))
         ended: list[str] = [_claim_key(node) for node in candidates if self._releasable(node)]
@@ -805,7 +806,8 @@ class BuildScheduler:
             and self._ended(node)
             and (node not in self._end_audit_reads or self._never_built(node))
             and all(
-                self._ended(reader) or reader not in self._selected_execution_keys
+                not self._pass_through.open(reader)
+                and (self._ended(reader) or reader not in self._selected_execution_keys)
                 for reader in readers
             )
         )
@@ -1864,22 +1866,23 @@ class BuildScheduler:
         self._mark_complete(key)
 
     def _mark_complete(self, key: CompiledObjectKey) -> None:
-        """Mark a key complete and enqueue any downstream that become ready."""
+        """Mark a key complete and enqueue what becomes ready, passing through left-out nodes."""
 
         self._completed_keys.add(key)
         self._release_claims((key,))
-        downstream: tuple[CompiledObjectKey, ...] = self._end_audits.after(
-            key=key, deps=self._plan.downstream_deps
-        )
-        neighbor: CompiledObjectKey
-        for neighbor in downstream:
-            if neighbor not in self._selected_execution_keys:
-                continue
-            if neighbor in self._completed_keys:
-                continue
-            self._in_degree[neighbor] = self._in_degree.get(neighbor, 1) - 1
-            if self._in_degree[neighbor] <= 0:
-                self._ready.append(neighbor)
+        passed: list[CompiledObjectKey] = [key]
+        while passed:
+            after: CompiledObjectKey = passed.pop()
+            for neighbor in self._end_audits.after(key=after, deps=self._plan.downstream_deps):
+                if neighbor not in self._pass_through.nodes and (
+                    neighbor in self._completed_keys
+                    or neighbor not in self._selected_execution_keys
+                ):
+                    continue
+                self._in_degree[neighbor] = self._in_degree.get(neighbor, 1) - 1
+                if self._in_degree[neighbor] <= 0:
+                    through: bool = neighbor in self._pass_through.nodes
+                    (passed if through else self._ready).append(neighbor)
 
     def _node_skip_reason(self, key: CompiledObjectKey) -> str:
         """Why `key` is skipped: what blocked it, or the stopped build."""

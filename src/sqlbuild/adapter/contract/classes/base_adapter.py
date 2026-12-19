@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -35,6 +35,7 @@ from sqlbuild.adapter.contract.classes.snapshot_sql import SnapshotSql
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.classes.strict_adapter import StrictAdapter
 from sqlbuild.adapter.contract.constants import (
+    ANSI_DATETIME_FORMS,
     INTEGER_TYPE_TOKEN,
     KEY_MATCH,
     NULL_SAFE_KEY_MATCH,
@@ -108,7 +109,13 @@ _SCALAR_SQL_VALUE_KINDS: frozenset[SqlValueKind] = frozenset(
         SqlValueKind.FLOAT,
         SqlValueKind.DECIMAL,
         SqlValueKind.NULL,
+        SqlValueKind.DATE,
+        SqlValueKind.TIMESTAMP,
+        SqlValueKind.TIMESTAMPTZ,
     }
+)
+_DATETIME_SQL_VALUE_KINDS: frozenset[SqlValueKind] = frozenset(
+    {SqlValueKind.DATE, SqlValueKind.TIMESTAMP, SqlValueKind.TIMESTAMPTZ}
 )
 _COLLECTION_SQL_VALUE_KINDS: frozenset[SqlValueKind] = frozenset(
     {SqlValueKind.LIST, SqlValueKind.SET}
@@ -2787,7 +2794,12 @@ def _typed_scalar_payload(value: SqlValue) -> str | int | bool | float | Decimal
     payload: object = value.value
     valid: bool
     match value.kind:
-        case SqlValueKind.STRING:
+        case (
+            SqlValueKind.STRING
+            | SqlValueKind.DATE
+            | SqlValueKind.TIMESTAMP
+            | SqlValueKind.TIMESTAMPTZ
+        ):
             valid = isinstance(payload, str)
         case SqlValueKind.INTEGER:
             valid = isinstance(payload, int) and not isinstance(payload, bool)
@@ -2817,8 +2829,17 @@ def _render_ansi_typed_scalar(*, value: SqlValue) -> str:
             return "TRUE" if payload else "FALSE"
         case SqlValueKind.NULL:
             return "NULL"
+        case SqlValueKind.DATE | SqlValueKind.TIMESTAMP | SqlValueKind.TIMESTAMPTZ:
+            return _render_typed_datetime(value=value, forms=ANSI_DATETIME_FORMS)
         case _:
             return str(payload)
+
+
+def _render_typed_datetime(*, value: SqlValue, forms: Mapping[str, str]) -> str:
+    """A date or timestamp constant in its kind's form; `{}` takes the quoted ISO text."""
+    return forms[value.kind.value].format(
+        _quote_sql_string(cast(str, _typed_scalar_payload(value)))
+    )
 
 
 def _render_typed_value_list(*, value: SqlValue, render_scalar: Callable[..., str]) -> str:
@@ -2837,7 +2858,7 @@ def _encode_typed_json(value: SqlValue) -> str:
             return "null"
         if value.kind == SqlValueKind.BOOLEAN:
             return "true" if payload else "false"
-        if value.kind == SqlValueKind.STRING:
+        if value.kind == SqlValueKind.STRING or value.kind in _DATETIME_SQL_VALUE_KINDS:
             return json.dumps(payload, ensure_ascii=True, separators=(",", ":"))
         return str(payload)
     if value.kind in _COLLECTION_SQL_VALUE_KINDS:

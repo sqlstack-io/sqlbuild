@@ -1,4 +1,4 @@
-"""E2E coverage that a DuckDB storage version in user config is not applied to the warehouse."""
+"""E2E coverage that a key a DuckDB connection doesn't take is refused before the warehouse is touched."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     prepare_inline_project,
-    query_duckdb,
     run_sqb,
 )
 
@@ -21,19 +20,25 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     "test_case",
     [
         ConnectionStorageKeyBuildE2ETestCase(
-            description="a storage version key is ignored like any unknown connection key",
+            description="a storage version key is refused like any unknown connection key",
             connection_key="storage_compatibility_version",
-            expected_storage_version="v2.0.0+",
+            expected_problem=(
+                "storage_compatibility_version isn't a duckdb connection key; "
+                "check its spelling against the duckdb adapter's connection settings"
+            ),
         ),
         ConnectionStorageKeyBuildE2ETestCase(
-            description="an unknown connection key is ignored",
+            description="an unknown connection key is refused",
             connection_key="unknown_option",
-            expected_storage_version="v2.0.0+",
+            expected_problem=(
+                "unknown_option isn't a duckdb connection key; "
+                "check its spelling against the duckdb adapter's connection settings"
+            ),
         ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_storage_key_in_connection_when_building_then_warehouse_keeps_default_storage(
+def test_given_unknown_key_in_connection_when_building_then_it_is_refused_before_the_warehouse_opens(
     test_case: ConnectionStorageKeyBuildE2ETestCase, tmp_path: Path
 ) -> None:
     project_dir: Path = prepare_inline_project(
@@ -52,9 +57,6 @@ def test_given_storage_key_in_connection_when_building_then_warehouse_keeps_defa
         command=("--no-color", "build"), project_dir=project_dir
     )
 
-    assert built.returncode == 0, built.stdout + built.stderr
-    tags: list[tuple[object, ...]] = query_duckdb(
-        db_path=project_dir / "warehouse.duckdb",
-        sql="SELECT tags FROM duckdb_databases() WHERE database_name = 'warehouse'",
-    )
-    assert tags == [({"storage_version": test_case.expected_storage_version},)]
+    assert built.returncode != 0, built.stdout + built.stderr
+    assert test_case.expected_problem in built.stdout + built.stderr
+    assert not (project_dir / "warehouse.duckdb").exists()

@@ -2,8 +2,8 @@
 
 use std::path::Path;
 
-use sqlbuild_config::models::ConfigValue;
-use sqlbuild_config::toml::main::load_toml::load_toml;
+use dagnet_discovery::models::ConfigValue;
+use dagnet_discovery::toml::main::load_toml::load_toml;
 
 use crate::settings::errors::SettingsError;
 

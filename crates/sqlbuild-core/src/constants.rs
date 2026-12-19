@@ -1,5 +1,9 @@
+use dagnet_discovery::orchestration_modules::models::AuthoringModule;
+
 pub const SQL_WILDCARD: &str = "*";
 pub const TIMESTAMP_TYPE: &str = "TIMESTAMP";
+/// The date, time and UTC offset groups of a date, timestamp or timestamptz constant's ISO text.
+pub const DATETIME_SHAPE: &str = r"^([0-9]{4}-[0-9]{2}-[0-9]{2})(?:[T ]([0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,6})?)?)(?: ?(Z|[+-][0-9]{2}(?::?[0-9]{2})?))?)?$";
 pub const OPEN_PAREN: &str = "(";
 pub const CLOSE_PAREN: &str = ")";
 /// The error text every caught native panic carries across the boundary.
@@ -171,3 +175,16 @@ pub const SPINNER_FRAMES: [&str; 10] = [
     "\u{280b}", "\u{2819}", "\u{2839}", "\u{2838}", "\u{283c}", "\u{2834}", "\u{2826}", "\u{2827}",
     "\u{2807}", "\u{280f}",
 ];
+
+/// The module SQLBuild's orchestration authoring API is imported from, and the authoring names TOML declarations replaced.
+pub const ORCHESTRATION_AUTHORING: AuthoringModule = AuthoringModule {
+    name: "sqlbuild.orchestration",
+    removed_names: &[
+        "job",
+        "job_group",
+        "schedule",
+        "calendar_schedule",
+        "on_failure",
+        "resources",
+    ],
+};

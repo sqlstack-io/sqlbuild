@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use dagnet_discovery::definition_locations::main::decorator_location::decorator_location;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods, PyString, PyStringMethods};
@@ -20,7 +21,6 @@ use sqlbuild_analysis::resource_diagnostics::main::missing_description::missing_
 use sqlbuild_analysis::resource_diagnostics::main::yaml_help::yaml_help;
 use sqlbuild_analysis::resource_diagnostics::models::{CursorModel, HeaderHelp};
 use sqlbuild_discovery::yaml_files::main::yaml_entry_lines::yaml_entry_lines;
-use sqlbuild_pysource::definition_locations::main::decorator_location::decorator_location;
 use sqlbuild_rules::dsl_headers::main::description_line_count::description_line_count;
 use sqlbuild_sqltext::compiler::main::model_header_entry_span::model_header_entry_span;
 

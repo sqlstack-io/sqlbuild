@@ -138,7 +138,7 @@ pub(crate) fn pipeline_result<'py>(
     let select: Bound<'py, PyAny> = native_field(options, "select")?;
     let exclude: Bound<'py, PyAny> = native_field(options, "exclude")?;
     let (deferred_locations, deferred_relations): Deferral<'py> =
-        deferral(inputs, project, &native_field(options, "defer_to")?)?;
+        deferral(inputs, project, options)?;
     let empty = || -> PyResult<Bound<'py, PyAny>> { Ok(PyFrozenSet::empty(py)?.into_any()) };
     let mut selected_sql_keys: Bound<'py, PyAny> = py.None().into_bound(py);
     let mut selected_python_node_names: Bound<'py, PyAny> = empty()?;
@@ -293,13 +293,14 @@ fn option_fields<'a, 'py>(
         .collect()
 }
 
-/// The deferred locations and relations of `defer_to`, or two `None`s when not deferring.
+/// The deferred locations and relations of `defer_to`, or two `None`s when not deferring; with `defer_only`, only those models and seeds are deferred.
 fn deferral<'py>(
     inputs: &PlanningInputs<'_, 'py>,
     project: &Bound<'py, PyAny>,
-    defer_to: &Bound<'py, PyAny>,
+    options: &Bound<'py, PyAny>,
 ) -> PyResult<Deferral<'py>> {
     let py: Python<'py> = project.py();
+    let defer_to: &Bound<'py, PyAny> = &native_field(options, "defer_to")?;
     if defer_to.is_none() {
         return Ok((py.None().into_bound(py), py.None().into_bound(py)));
     }
@@ -309,7 +310,7 @@ fn deferral<'py>(
         defer_to,
         &native_field(project, "effective_target_name")?,
     )?;
-    let locations: Bound<'py, PyAny> = object(
+    let mut locations: Bound<'py, PyAny> = object(
         py,
         build_deferred_locations(
             project,
@@ -321,6 +322,16 @@ fn deferral<'py>(
             &native_field(adapter, "render_qualified_name")?,
         )?,
     )?;
+    let only: Bound<'py, PyAny> = native_field(options, "defer_only")?;
+    if !only.is_none() {
+        let kept: Bound<'py, PyDict> = PyDict::new(py);
+        for (name, location) in locations.cast::<PyDict>()? {
+            if only.contains(&name)? {
+                kept.set_item(name, location)?;
+            }
+        }
+        locations = kept.into_any();
+    }
     let relations: Bound<'py, PyAny> = object(
         py,
         gather_deferred_relations(adapter, inputs.connection, &locations)?,

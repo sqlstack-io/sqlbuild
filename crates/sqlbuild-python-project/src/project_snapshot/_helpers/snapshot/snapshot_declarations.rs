@@ -25,6 +25,7 @@ use sqlbuild_orchestration::declarations::models::{
     JobWork, PoolSlots, ResolvedConcurrency, Schedule, StartBy, TriggerDeclaration,
     TriggerDefinition, TriggerStatus,
 };
+use sqlbuild_orchestration::snapshots::constants::DECLARATIONS_DOCUMENT;
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 use sqlbuild_python_front::command_runtime::main::configured_build_functions::configured_build_functions;
 
@@ -34,6 +35,7 @@ use crate::native_host::main::compile_calendars::compile_calendars;
 use crate::native_host::main::compile_sensors::compile_sensors;
 use crate::native_host::main::orchestration_provider_usages::orchestration_provider_usages;
 use crate::native_host::models::CalendarRequest;
+use crate::project_snapshot::_helpers::snapshot::snapshot_declaration_sources::declaration_sources;
 use crate::project_snapshot::_helpers::snapshot::snapshot_providers::with_orchestration_consumers;
 use crate::project_snapshot::types::PublishedSettings;
 use sqlbuild_python_base::orchestration_reads::main::dependency_failures::dependency_failures;
@@ -182,7 +184,7 @@ fn run_pools(
 }
 
 /// The job's own `build_functions` setting when it has one, otherwise the configured value.
-fn job_builds_functions(settings: &BTreeMap<String, Value>, configured: bool) -> bool {
+pub(crate) fn job_builds_functions(settings: &BTreeMap<String, Value>, configured: bool) -> bool {
     settings
         .get(BUILD_FUNCTIONS_SETTING)
         .and_then(Value::as_bool)
@@ -190,7 +192,10 @@ fn job_builds_functions(settings: &BTreeMap<String, Value>, configured: bool) ->
 }
 
 /// `selection` without its functions when the job does not build them, so it neither writes nor claims them, and waits on the group member that does.
-fn without_unbuilt_functions(selection: BTreeSet<String>, builds: bool) -> BTreeSet<String> {
+pub(crate) fn without_unbuilt_functions(
+    selection: BTreeSet<String>,
+    builds: bool,
+) -> BTreeSet<String> {
     if builds {
         return selection;
     }
@@ -470,6 +475,23 @@ pub(crate) fn compile_declarations(
         )
         .collect();
     for (key, document) in [
+        (
+            DECLARATIONS_DOCUMENT,
+            serde_json::to_value(declaration_sources(
+                (
+                    project_dir,
+                    (py.version_info().major, py.version_info().minor),
+                ),
+                inventory,
+                (
+                    jobs.keys()
+                        .chain(groups.keys())
+                        .map(String::as_str)
+                        .collect(),
+                    &triggers,
+                ),
+            )?),
+        ),
         ("jobs", serde_json::to_value(jobs)),
         ("groups", serde_json::to_value(groups)),
         ("triggers", serde_json::to_value(triggers)),
@@ -484,7 +506,7 @@ pub(crate) fn compile_declarations(
 }
 
 /// Each of `members`' own members `wait_for = { exclude }` names; members declared only for other targets drop out.
-fn member_exclusions(
+pub(crate) fn member_exclusions(
     dependencies: &JobGroupDependencies,
     members: &BTreeSet<String>,
 ) -> BTreeMap<String, BTreeSet<String>> {

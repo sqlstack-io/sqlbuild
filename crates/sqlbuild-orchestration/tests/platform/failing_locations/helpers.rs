@@ -26,6 +26,8 @@ pub(crate) async fn failing_locations(store: &ControlStore, (first, count): (usi
                 generation: 2,
                 rules: None,
                 error: Some("job loaders_job: path selectors require an explicit root".into()),
+                git_revision: None,
+                image_id: None,
             },
         ] {
             report_location_health(

@@ -41,6 +41,8 @@ pub(crate) const TERMINATED_MESSAGE: &str = "terminated by SIGTERM";
 const DEFAULT_ACTION: i64 = 0;
 /// How often the watcher looks for a termination request.
 const WATCH_INTERVAL: Duration = Duration::from_millis(20);
+/// A driver may clear an interrupt received between registration and execution.
+const CANCEL_INTERVAL: Duration = Duration::from_secs(1);
 
 /// The process's SIGTERM actions, registered once: take the default action while `default` is set, otherwise set `terminated`.
 struct SigtermFlags {
@@ -88,6 +90,7 @@ impl TerminationHandler {
         }
         self.stop.store(true, Ordering::SeqCst);
         if let Some(watcher) = self.watcher.take() {
+            watcher.thread().unpark();
             py.detach(|| drop(watcher.join()));
         }
         drop(self.wake.take());
@@ -99,6 +102,7 @@ impl Drop for TerminationHandler {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
         if let Some(watcher) = self.watcher.take() {
+            watcher.thread().unpark();
             Python::attach(|py| py.detach(|| drop(watcher.join())));
         }
         drop(self.wake.take());
@@ -116,24 +120,27 @@ struct MainThread {
     signal: Option<i64>,
 }
 
-/// Once SIGTERM arrives: let a second one end the process at once, cancel every running statement, and interrupt the main thread the way Ctrl+C does, where the platform can signal one thread.
-fn watch(flags: &SigtermFlags, stop: &AtomicBool, main: MainThread) {
+/// Wake the main thread once, but repeat statement cancellation while it waits for workers.
+fn watch(flags: &SigtermFlags, stop: &AtomicBool, mut main: MainThread) {
     while !stop.load(Ordering::SeqCst) {
-        if flags.terminated.load(Ordering::SeqCst) {
-            flags.default.store(true, Ordering::SeqCst);
-            Python::attach(|py| {
-                let cancelled = host_entry(py, ExecutorHost::CancelRunningStatements)
-                    .and_then(|cancel| cancel.call0());
-                drop(cancelled);
-                if let Some(signal) = main.signal {
-                    let interrupted = imported(py, "signal", "pthread_kill")
-                        .and_then(|kill| kill.call1((main.ident, signal)));
-                    drop(interrupted);
-                }
-            });
-            return;
+        if !flags.terminated.load(Ordering::SeqCst) {
+            std::thread::park_timeout(WATCH_INTERVAL);
+            continue;
         }
-        std::thread::sleep(WATCH_INTERVAL);
+        flags.default.store(true, Ordering::SeqCst);
+        Python::attach(|py| {
+            drop(
+                host_entry(py, ExecutorHost::CancelRunningStatements)
+                    .and_then(|cancel| cancel.call0()),
+            );
+            if let Some(signal) = main.signal.take() {
+                drop(
+                    imported(py, "signal", "pthread_kill")
+                        .and_then(|kill| kill.call1((main.ident, signal))),
+                );
+            }
+        });
+        std::thread::park_timeout(CANCEL_INTERVAL);
     }
 }
 

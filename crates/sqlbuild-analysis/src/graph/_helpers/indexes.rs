@@ -2,34 +2,14 @@
 
 use std::collections::{HashMap, HashSet};
 
+use dagnet_discovery::graph::main::downstream_edges::downstream_edges;
+use dagnet_discovery::graph::models::OrderedEdges;
+
 use crate::assembly::project::types::ObjectKey;
 use crate::graph::constants::{MODEL_ROOT, MODEL_ROOT_PREFIX, SQL_TEST_RESOURCE};
-use crate::graph::main::downstream_edges::downstream_edges;
-use crate::graph::models::{GraphIndexes, GraphResource, OrderedEdges, ProjectGraph};
+use crate::graph::models::{GraphIndexes, GraphResource, ProjectGraph};
 
 type Edges = Vec<(ObjectKey, Vec<ObjectKey>)>;
-
-impl OrderedEdges {
-    /// The list stored for `key`, appended empty in insertion order when the key is new.
-    pub(crate) fn list(&mut self, key: &ObjectKey) -> &mut Vec<ObjectKey> {
-        let position: usize = match self.index.get(key) {
-            Some(&position) => position,
-            None => {
-                self.entries.push((key.clone(), Vec::new()));
-                self.index.insert(key.clone(), self.entries.len() - 1);
-                self.entries.len() - 1
-            }
-        };
-        &mut self.entries[position].1
-    }
-
-    /// The dependencies already stored for `key`, without inserting a missing target.
-    pub(crate) fn get(&self, key: &ObjectKey) -> Option<&Vec<ObjectKey>> {
-        self.index
-            .get(key)
-            .map(|&position| &self.entries[position].1)
-    }
-}
 
 /// Tag to keys in first-tagged order, each key once, as Python's tag sets hold them.
 #[derive(Default)]
@@ -64,7 +44,7 @@ impl ProjectGraph {
 }
 
 pub(crate) fn build(resources: &[GraphResource]) -> ProjectGraph {
-    let mut upstream: OrderedEdges = OrderedEdges::default();
+    let mut upstream: OrderedEdges<ObjectKey> = OrderedEdges::default();
     for resource in resources
         .iter()
         .filter(|resource| resource.key.0 != SQL_TEST_RESOURCE)

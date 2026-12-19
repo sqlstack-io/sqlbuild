@@ -55,7 +55,7 @@ error[P012]: __ref(stg_orders) is not a valid __ref() call
 
 One compile reports every rejected call. When a macro returns the rejected call, the error points at the macro and shows how to pass the reference in instead, for example `@py.staged_orders(__ref("stg_orders"))`. The same rule applies inside test and scenario files, including `__assert__` CTEs.
 
-SQLBuild discovers the dependency graph from these calls and orders selected work topologically. Among selected models, upstream models run before downstream dependents. An unselected upstream is read from its existing warehouse relation; use an upstream-expanding selector such as `+fact_orders` when it should also be built. Seeds use `__seed()`, not `__ref()`.
+SQLBuild discovers the dependency graph from these calls and orders selected work topologically. Among selected models, upstream models run before downstream dependents. An unselected upstream is read from its existing warehouse relation; use an upstream-expanding selector such as `+fact_orders` when it should also be built. A selected model, or a selected Python asset or gating audit that reads one, still waits for every selected model upstream of it, even when the models between them are not selected, so it never reads, for example through an unselected view, data the same build is still replacing. Seeds use `__seed()`, not `__ref()`.
 
 See [Functions](functions.md) for scalar UDF and table-function references.
 

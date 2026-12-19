@@ -1,9 +1,4 @@
-//! Graph walks shared by every graph shape: reachability, directed paths, orders and cycles.
+//! The deferred-clone walk: clone boundaries and the skipped views rebuilt over them.
 
-mod _helpers;
 pub mod main;
 pub mod models;
-pub mod types;
-
-#[cfg(test)]
-mod tests;

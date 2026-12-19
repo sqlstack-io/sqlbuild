@@ -27,9 +27,11 @@ from sqlbuild._native import (
 )
 from sqlbuild.adapter.contract.classes.audit_results import AuditResultsMixin
 from sqlbuild.adapter.contract.classes.base_adapter import (
+    _DATETIME_SQL_VALUE_KINDS,
     BaseAdapter,
     _encode_typed_json,
     _render_ansi_typed_scalar,
+    _render_typed_datetime,
     _render_typed_value_list,
 )
 from sqlbuild.adapter.contract.classes.comment_on import CommentOnMixin
@@ -215,6 +217,7 @@ from sqlbuild.adapters.snowflake.constants import (
     SESSION_PARAMETERS_KEY,
     SHOW_LIKE_ESCAPE_CHARACTER,
     SHOW_OBJECTS_TABLE_KIND,
+    SNOWFLAKE_DATETIME_FORMS,
     STATUS_COLUMN_NAME,
     SUCCESS_STATUS_TOKENS,
     TEMPORARY_FUNCTION_PREFIX,
@@ -1909,6 +1912,8 @@ class SnowflakeAdapter(
                 return "VARIANT"
 
     def render_typed_scalar(self, *, value: SqlValue) -> str:
+        if value.kind in _DATETIME_SQL_VALUE_KINDS:
+            return _render_typed_datetime(value=value, forms=SNOWFLAKE_DATETIME_FORMS)
         return _render_ansi_typed_scalar(value=value)
 
     def render_typed_value_list(self, *, value: SqlValue) -> str:

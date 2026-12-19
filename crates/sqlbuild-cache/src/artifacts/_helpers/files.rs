@@ -167,7 +167,7 @@ struct Cleaned {
     complete: bool,
 }
 
-/// Clean one directory bottom-up as `os.walk(topdown=False)`.
+/// Clean one directory bottom-up as `os.walk(topdown=False)`; a vanished file counts as removed.
 fn remove_stale_under(
     directory: &Path,
     managed: &HashSet<PathBuf>,
@@ -212,9 +212,12 @@ fn remove_stale_under(
     for file in files {
         if managed.contains(&file) {
             kept_file = true;
-        } else {
-            std::fs::remove_file(&file).map_err(io_error(&file))?;
-            removed += 1;
+            continue;
+        }
+        match std::fs::remove_file(&file) {
+            Ok(()) => removed += 1,
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(io_error(&file)(error)),
         }
     }
     let gone: bool = !kept_file && subdirectories_removed && removed_directory(directory);

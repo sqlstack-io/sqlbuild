@@ -4,11 +4,10 @@ use serde_json::json;
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use uuid::Uuid;
 
+use crate::plan_reads::main::valid_plan_diffs::valid_plan_diffs;
 use crate::platform::_helpers::location::republish_status::published_here;
 use crate::platform::_helpers::location::work_lease::holds_claim;
-use crate::platform::_helpers::plans::plan_diffs::{
-    split_plan_diffs, store_plan_diffs, valid_plan_diffs,
-};
+use crate::platform::_helpers::plans::plan_diffs::{split_plan_diffs, store_plan_diffs};
 use crate::platform::_helpers::plans::plan_members::{plan_shaped, redacted_plan};
 use crate::platform::constants::{MAX_PUBLISH_ERROR_CHARS, PLAN_DOCUMENT_BYTES};
 use crate::platform::main::installation::require_instance::require_instance;
@@ -80,7 +79,7 @@ pub async fn complete_location_work(
     Ok(true)
 }
 
-/// Warehouse text in a plan's error and warnings, a sensor's traceback and a publish error is redacted before it is compared or stored.
+/// A preview's SQL is dropped, since its reader may lack `view.sql`; warehouse text in a plan's or preview's error and warnings, a sensor's traceback and a publish error is redacted before it is compared or stored.
 fn redacted(result: &LocationWorkResult) -> LocationWorkResult {
     let mut result = result.clone();
     if let LocationWorkOutcome::PublishFailed { error, .. } = &mut result.outcome {
@@ -97,6 +96,16 @@ fn redacted(result: &LocationWorkResult) -> LocationWorkResult {
     }
     if let LocationWorkOutcome::Plan { document, .. } = &mut result.outcome {
         *document = redacted_plan(std::mem::take(document));
+    }
+    if let LocationWorkOutcome::Preview { document } = &mut result.outcome {
+        if let Some(fields) = document.as_object_mut() {
+            fields.remove("sql");
+        }
+        for pointer in ["/error/message", "/error/help"] {
+            if let Some(serde_json::Value::String(text)) = document.pointer_mut(pointer) {
+                *text = redact_error_text(text);
+            }
+        }
     }
     result
 }
@@ -118,6 +127,11 @@ fn valid_outcome(work: &LocationWork, outcome: &LocationWorkOutcome) -> bool {
             LocationWorkOutcome::Plan { document, .. },
         ) => {
             plan_shaped(document, members, *previews)
+                && serde_json::to_vec(document)
+                    .is_ok_and(|bytes| bytes.len() <= PLAN_DOCUMENT_BYTES)
+        }
+        (LocationWork::Preview { .. }, LocationWorkOutcome::Preview { document }) => {
+            document.is_object()
                 && serde_json::to_vec(document)
                     .is_ok_and(|bytes| bytes.len() <= PLAN_DOCUMENT_BYTES)
         }

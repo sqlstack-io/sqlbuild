@@ -23,7 +23,16 @@ use sqlbuild_python_base::records::types::RecordId;
 pub(crate) const DATACLASSES_MODULE: &str = "dataclasses";
 pub(crate) const DECIMAL_KIND: &str = "decimal";
 pub(crate) const COLLECTION_KINDS: [&str; 2] = ["list", "set"];
-pub(crate) const SCALAR_KINDS: [&str; 5] = ["string", "integer", "boolean", "float", "null"];
+pub(crate) const SCALAR_KINDS: [&str; 8] = [
+    "string",
+    "integer",
+    "boolean",
+    "float",
+    "null",
+    "date",
+    "timestamp",
+    "timestamptz",
+];
 
 /// `value` when it already is a `class` record, else `class(**{field: getattr(value, field)})`.
 pub(crate) fn record<'py>(

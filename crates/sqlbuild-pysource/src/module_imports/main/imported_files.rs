@@ -5,12 +5,12 @@ use std::path::{Path, PathBuf};
 
 use ruff_python_ast::Stmt;
 
-use crate::cpython_tree::main::parse_cpython_module::parse_cpython_module;
-use crate::cpython_tree::main::walk_breadth_first::walk_breadth_first;
-use crate::cpython_tree::models::{CpythonNode, ParsedSource};
 use crate::module_imports::_helpers::module_files::{
     absolute_files, dotted, enclosing_inits, from_import_files,
 };
+use dagnet_discovery::cpython_tree::main::parse_cpython_module::parse_cpython_module;
+use dagnet_discovery::cpython_tree::main::walk_breadth_first::walk_breadth_first;
+use dagnet_discovery::cpython_tree::models::{CpythonNode, ParsedSource};
 
 /// The enclosing package inits, then the files `source`'s imports run from `search_roots`, once each.
 pub fn imported_files(

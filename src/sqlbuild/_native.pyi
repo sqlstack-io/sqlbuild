@@ -4172,6 +4172,7 @@ def loader_projects(
 ) -> dict[str, tuple[str, str]]: ...
 def sqlload_session_option_keys(*, adapter: str, loads: str) -> list[str]: ...
 def sqlload_session_calls(*, adapter: str) -> list[str]: ...
+def sqlload_clickhouse_load_settings() -> list[tuple[str, str]]: ...
 def run_sqlload_loader(
     *,
     loader: object,
@@ -7191,6 +7192,7 @@ class PlanCommandRequest(NativeRecord):
     project_dir: Path | None
     no_sql_validation: bool
     defer_to: str | None
+    defer_only: frozenset[str] | None
     defer_sources_to: str | None
     plan_from: str | None
     selected_target: str | None
@@ -7219,6 +7221,7 @@ class PlanCommandRequest(NativeRecord):
         project_dir: Path | None = None,
         no_sql_validation: bool = False,
         defer_to: str | None = None,
+        defer_only: frozenset[str] | None = None,
         defer_sources_to: str | None = None,
         plan_from: str | None = None,
         selected_target: str | None = None,
@@ -7655,6 +7658,7 @@ class CliEntrypointHandlers(NativeRecord):
     run_scenario: Callable[..., int]
     run_rules: Callable[..., int]
     run_scope: ScopeCommandHandler
+    run_preview: Callable[..., int] | None
     run_contract: Callable[..., int] | None
     run_refactor: Callable[..., int] | None
     run_recall: Callable[..., int] | None
@@ -7691,6 +7695,7 @@ class CliEntrypointHandlers(NativeRecord):
         run_scenario: Callable[..., int],
         run_rules: Callable[..., int],
         run_scope: ScopeCommandHandler,
+        run_preview: Callable[..., int] | None = None,
         run_contract: Callable[..., int] | None = None,
         run_refactor: Callable[..., int] | None = None,
         run_recall: Callable[..., int] | None = None,
@@ -8418,6 +8423,7 @@ class CliCommand(StrEnum):
     LOCATION = "location"
     LINEAGE = "lineage"
     QUERY = "query"
+    PREVIEW = "preview"
     COST = "cost"
     CLEAN = "clean"
     JANITOR = "janitor"
@@ -10399,6 +10405,7 @@ class CompilePipelineOptions(NativeRecord):
     selected_target: str | None
     no_sql_validation: bool
     defer_to: str | None
+    defer_only: frozenset[str] | None
     defer_sources_to: str | None
     source_deferral_enabled: bool
     select: tuple[str, ...]
@@ -10434,6 +10441,7 @@ class CompilePipelineOptions(NativeRecord):
         selected_target: str | None = ...,
         no_sql_validation: bool = ...,
         defer_to: str | None = ...,
+        defer_only: frozenset[str] | None = ...,
         defer_sources_to: str | None = ...,
         source_deferral_enabled: bool = ...,
         select: tuple[str, ...] = ...,
@@ -12150,6 +12158,7 @@ class TargetConfig(NativeRecord):
     default_schema: str | None
     defer_sources_to: str | None
     defer_clone_from: str | None
+    defer_preview_to: str | None
     clone: ClonePolicy
     compile_cache: bool | None
     time_travel_retention: AuthoredTimeTravelRetention | None
@@ -12190,6 +12199,7 @@ class TargetConfig(NativeRecord):
         default_schema: str | None = ...,
         defer_sources_to: str | None = ...,
         defer_clone_from: str | None = ...,
+        defer_preview_to: str | None = ...,
         clone: ClonePolicy = ...,
         compile_cache: bool | None = ...,
         time_travel_retention: AuthoredTimeTravelRetention | None = ...,
@@ -12233,6 +12243,7 @@ class LocalTargetConfig(NativeRecord):
     default_schema: str | None
     defer_sources_to: str | None
     defer_clone_from: str | None
+    defer_preview_to: str | None
     clone: LocalClonePolicy
     compile_cache: bool | None
     time_travel_retention: AuthoredTimeTravelRetention | None
@@ -12273,6 +12284,7 @@ class LocalTargetConfig(NativeRecord):
         default_schema: str | None = ...,
         defer_sources_to: str | None = ...,
         defer_clone_from: str | None = ...,
+        defer_preview_to: str | None = ...,
         clone: LocalClonePolicy = ...,
         compile_cache: bool | None = ...,
         time_travel_retention: AuthoredTimeTravelRetention | None = ...,
@@ -13138,6 +13150,9 @@ class SqlValueKind(StrEnum):
     LIST = "list"
     SET = "set"
     OBJECT = "object"
+    DATE = "date"
+    TIMESTAMP = "timestamp"
+    TIMESTAMPTZ = "timestamptz"
 
 class StateSqlValueType(StrEnum):
     """Closed physical value kinds used by warehouse state columns."""

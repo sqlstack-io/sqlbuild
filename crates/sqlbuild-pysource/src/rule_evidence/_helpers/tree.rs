@@ -2,8 +2,8 @@
 
 use ruff_python_ast::Stmt;
 
-use crate::cpython_tree::main::child_nodes::child_nodes;
-use crate::cpython_tree::models::CpythonNode;
+use dagnet_discovery::cpython_tree::main::child_nodes::child_nodes;
+use dagnet_discovery::cpython_tree::models::CpythonNode;
 
 /// Every node below the module, breadth first; a top-level statement has no parent.
 pub(crate) struct NodeTree<'a> {

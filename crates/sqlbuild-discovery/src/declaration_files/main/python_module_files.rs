@@ -2,9 +2,9 @@
 
 use crate::declaration_files::_helpers::listing::collections::matches_python_glob;
 use crate::declaration_files::_helpers::listing::module_paths::is_listed_module;
-use crate::models::StageFailure;
-use crate::tree::main::rglob::rglob;
-use crate::tree::models::ProjectTree;
+use dagnet_discovery::tree::main::rglob::rglob;
+use dagnet_discovery::tree::models::ProjectTree;
+use dagnet_discovery::tree::models::StageFailure;
 
 /// Sorted `*.py` paths below `root` without `__init__` modules, or any `_`-prefixed part if public.
 pub fn python_module_files(

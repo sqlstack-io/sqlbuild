@@ -657,7 +657,7 @@ def test_given_sink_and_task_sharing_a_provider_when_building_then_it_is_set_up_
     ),
     ids=lambda case: case.description,
 )
-def test_given_snowflake_keys_and_a_sink_provider_when_running_then_warns_once(
+def test_given_snowflake_keys_and_a_sink_provider_when_running_then_refuses_once_with_the_adapter_hint(
     test_case: SnowflakeKeyWarningE2ETestCase,
     tmp_path: Path,
 ) -> None:
@@ -705,11 +705,12 @@ def test_given_snowflake_keys_and_a_sink_provider_when_running_then_warns_once(
         command=("--no-color", *test_case.command), project_dir=project_dir
     )
 
-    assert result.returncode == 0, result.stdout + result.stderr
-    # Startup and the command both resolve the connection; the warning still prints once.
+    assert result.returncode != 0, result.stdout + result.stderr
+    # Startup and the command both resolve the connection; the refusal still prints once.
     assert (result.stdout + result.stderr).count(
-        "Snowflake-like keys: warehouse."
-    ) == test_case.expected_warnings, result.stderr
+        "warehouse isn't a duckdb connection key but a Snowflake one; "
+        'if this is a Snowflake local config, add `adapter = "snowflake"`'
+    ) == test_case.expected_refusals, result.stderr
 
 
 @pytest.mark.parametrize(

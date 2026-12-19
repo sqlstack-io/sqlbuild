@@ -19,6 +19,9 @@ use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, BuiltinRole};
 use crate::credentials::tests::location_helpers::create_location;
 use crate::health::models::ServerHealth;
+use crate::plan_reads::models::{
+    PlanModelDiff, PlanRowSection, PlanRowsQuery, PlanTimingStep, PlanTimings,
+};
 use crate::platform::_helpers::maintenance::retention::retain;
 use crate::platform::_helpers::maintenance::watchdog::scan_health;
 use crate::platform::constants::PLAN_QUEUE_LIMIT;
@@ -34,8 +37,7 @@ use crate::platform::main::work::report_work_progress::report_work_progress;
 use crate::platform::main::work::request_location_work::request_location_work;
 use crate::platform::models::{
     LocationHealth, LocationHealthReport, LocationWork, LocationWorkOutcome, LocationWorkProgress,
-    LocationWorkRequest, LocationWorkResult, PlanModelDiff, PlanRowSection, PlanRowsQuery,
-    PlanTimingStep, PlanTimings, WorkProgress,
+    LocationWorkRequest, LocationWorkResult, WorkProgress,
 };
 use crate::runs::main::requests::request_person_plan::request_person_plan;
 use crate::runs::models::{PlanAccepted, PlanRequest, RunCommand};
@@ -934,6 +936,8 @@ fn given_a_location_whose_load_fails_when_planning_then_waiting_and_new_plans_fa
                     generation: 2,
                     rules: None,
                     error: test_case.load_error.map(str::to_owned),
+                    git_revision: None,
+                    image_id: None,
                 }),
             )
             .await
@@ -1491,10 +1495,8 @@ fn given_a_writer_holding_the_store_past_the_limit_when_a_location_pings_through
             )
             .await;
             let holding = async {
-                let transaction = begin(store, TransactionMode::Publish)
-                    .await
-                    .expect("a long publication takes the writer lock");
-                tokio::time::sleep(hold).await;
+                let transaction =
+                    crate::store::tests::store_helpers::stalled_publication(store, hold).await;
                 // An abandoned hold is dropped uncommitted, as a cancelled request drops it.
                 let ended = futures_util::future::OptionFuture::from(
                     test_case.commits.then(|| commit(transaction)),
