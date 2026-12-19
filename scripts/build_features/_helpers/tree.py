@@ -17,33 +17,54 @@ from scripts.build_features.constants import (
     TREE_GLYPHS,
     TREE_INDENT_WIDTH,
 )
+from scripts.build_features.exceptions import CargoTreeError
 from scripts.build_features.models import ResolvedCrate
 
 
-def run_cargo_tree(*, root: Path, selection: tuple[str, ...], target: str) -> str:
-    """Return `cargo tree` output for one package and target; repeats end in `REPEAT_MARKER`."""
-    completed: subprocess.CompletedProcess[str] = subprocess.run(
-        (
-            "cargo",
-            "tree",
-            "--locked",
-            *selection,
-            "--target",
-            target,
-            "--edges",
-            "normal,build",
-            "--format",
-            TREE_FORMAT,
-            "--prefix",
-            "indent",
-            "--color",
-            "never",
-        ),
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=True,
+def run_cargo_tree(
+    *, root: Path, selection: tuple[str, ...], target: str, timeout_seconds: float
+) -> str:
+    """Return `cargo tree` output for one target; a failed or stalled call raises CargoTreeError."""
+    command: tuple[str, ...] = (
+        "cargo",
+        "tree",
+        "--locked",
+        *selection,
+        "--target",
+        target,
+        "--edges",
+        "normal,build",
+        "--format",
+        TREE_FORMAT,
+        "--prefix",
+        "indent",
+        "--color",
+        "never",
     )
+    try:
+        completed: subprocess.CompletedProcess[str] = subprocess.run(
+            command,
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout_seconds,
+        )
+    except subprocess.TimeoutExpired as error:
+        stderr: str = (
+            error.stderr.decode(errors="replace")
+            if isinstance(error.stderr, bytes)
+            else error.stderr or ""
+        )
+        raise CargoTreeError(
+            f"`{' '.join(command)}` did not finish within {timeout_seconds:g}s and was "
+            f"stopped. Cargo's stderr:\n{stderr}"
+        ) from None
+    if completed.returncode != 0:
+        raise CargoTreeError(
+            f"`{' '.join(command)}` failed with exit code {completed.returncode}. "
+            f"Cargo's stderr:\n{completed.stderr}"
+        )
     return completed.stdout
 
 
