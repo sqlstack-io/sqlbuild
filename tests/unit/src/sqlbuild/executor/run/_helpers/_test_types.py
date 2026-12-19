@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -462,6 +463,20 @@ class StagedPromotionTestCase:
     adapter_name: str
     target_exists: bool
     expected_statements: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class KeptAccessPromotionTestCase:
+    """A live table another principal owns, promoted over by the stage the build created."""
+
+    description: str
+    adapter_name: str
+    target: tuple[str | None, str, str]
+    # The target, the stage and the displaced table, as the adapter quotes them.
+    qualified: tuple[str, str, str]
+    # Each statement's answers in the order it runs; an answer returns rows or raises.
+    answers: dict[str, tuple[Callable[[], list[tuple[object, ...]]], ...]]
+    expected_writes: tuple[str, ...]
 
 
 @dataclass(frozen=True)
