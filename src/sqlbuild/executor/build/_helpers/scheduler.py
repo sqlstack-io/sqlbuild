@@ -498,12 +498,13 @@ def pass_through_nodes(
     selected: Set[CompiledObjectKey],
     ended: Set[CompiledObjectKey],
     upstream: Mapping[CompiledObjectKey, tuple[CompiledObjectKey, ...]],
+    also_read: Iterable[CompiledObjectKey] = (),
 ) -> frozenset[CompiledObjectKey]:
-    """Left-out nodes between a selected node still to run and a selected reader, each seen once."""
+    """Left-out nodes between a selected node still to run and a selected reader or `also_read`."""
 
     waits: dict[CompiledObjectKey, bool] = {}
-    reads: Iterable[CompiledObjectKey] = chain.from_iterable(
-        map(upstream.get, selected, repeat(()))
+    reads: Iterable[CompiledObjectKey] = chain(
+        chain.from_iterable(map(upstream.get, selected, repeat(()))), also_read
     )
     stack: list[CompiledObjectKey] = [dep for dep in reads if dep not in selected]
     while stack:
