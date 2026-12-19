@@ -1238,6 +1238,8 @@ jobs:
         with:
           ref: ${{ needs.changes.outputs.base_sha || 'main' }}
           path: base
+      # The head's key: the pruned cache holds only packages built from source, which the base
+      # almost always shares, and Rust Build Cache saves no key per base.
       - uses: ./.github/actions/setup-uv
         with:
           version: "0.12.3"
@@ -1245,8 +1247,6 @@ jobs:
           cache-dependency-glob: |
             uv.lock
             Cargo.lock
-            base/uv.lock
-            base/Cargo.lock
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: stable
