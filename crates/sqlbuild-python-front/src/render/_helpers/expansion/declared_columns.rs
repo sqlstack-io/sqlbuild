@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::sync::PyOnceLock;
+use once_cell::sync::OnceCell;
 use pyo3::types::{PyDictMethods, PyTuple};
 use sqlbuild_analysis::sql_macros::constants::MACRO_COLUMNS_CODE;
 use sqlbuild_core::full_compile::constants::COLUMNS_OUTSIDE_DELTA;
@@ -53,11 +53,14 @@ pub(crate) fn read_declared_columns<'py>(
             found => found,
         }
     };
-    let target: (String, String) = (kind.to_owned(), name.to_owned());
+    let read: Option<Vec<DeclaredColumn>> = match &found {
+        Ok(columns) => Some(columns.clone()),
+        Err(_refused) => None,
+    };
     capture(|capture| {
         capture
             .column_reads
-            .insert(target, found.as_ref().ok().cloned());
+            .insert((kind.to_owned(), name.to_owned()), read);
     });
     match found {
         Ok(columns) => column_tuple(py, &columns),
@@ -114,7 +117,7 @@ fn source_columns(
 ) -> PyResult<Result<Vec<DeclaredColumn>, ColumnsRefusal>> {
     let sources = catalog
         .sources
-        .get_or_try_init(py, || source_index(catalog.discovered.bind(py).as_any()))?;
+        .get_or_try_init(|| source_index(catalog.discovered.bind(py).as_any()))?;
     Ok(match sources.get(name) {
         None => Err(unknown("source", name)),
         Some(columns) if columns.is_empty() => {
@@ -131,7 +134,7 @@ fn model_columns(
 ) -> PyResult<Result<Vec<DeclaredColumn>, ColumnsRefusal>> {
     let models = catalog
         .models
-        .get_or_try_init(py, || model_index(catalog.discovered.bind(py).as_any()))?;
+        .get_or_try_init(|| model_index(catalog.discovered.bind(py).as_any()))?;
     let Some(header) = models.get(name) else {
         return Ok(Err(unknown("model", name)));
     };
@@ -145,7 +148,7 @@ fn model_columns(
     if let Some(schema) = &header.model_schema {
         let schemas = catalog
             .schemas
-            .get_or_try_init(py, || schema_index(catalog.discovered.bind(py).as_any()))?;
+            .get_or_try_init(|| schema_index(catalog.discovered.bind(py).as_any()))?;
         let Some(schema_columns) = schemas.get(schema) else {
             return Ok(Err(refusal(
                 format!(
@@ -271,9 +274,9 @@ fn undeclared(kind: &str, name: &str, selector: &str) -> ColumnsRefusal {
 pub(crate) fn catalog(discovered: Py<NativeRecord>) -> DeclaredColumnCatalog {
     DeclaredColumnCatalog {
         discovered,
-        sources: PyOnceLock::new(),
-        models: PyOnceLock::new(),
-        schemas: PyOnceLock::new(),
+        sources: OnceCell::new(),
+        models: OnceCell::new(),
+        schemas: OnceCell::new(),
     }
 }
 
