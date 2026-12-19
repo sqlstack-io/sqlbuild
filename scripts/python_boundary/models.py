@@ -12,6 +12,7 @@ class StayEntry:
     path: str
     rule: object
     note: str
+    package: str
     unknown_keys: tuple[str, ...] = ()
 
 

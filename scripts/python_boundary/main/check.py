@@ -9,7 +9,7 @@ from pathlib import Path
 from scripts.python_boundary._helpers.lines import count_lines, tracked_python_files
 from scripts.python_boundary._helpers.native_errors import find_native_error_handlers
 from scripts.python_boundary._helpers.policy import get_policy_errors, read_boundary_policy
-from scripts.python_boundary.constants import POLICY_FILE, SOURCE_ROOT
+from scripts.python_boundary.constants import DEFAULT_PACKAGE, POLICY_FILE, SOURCE_ROOTS
 from scripts.python_boundary.models import BoundaryPolicy, NativeErrorHandler
 
 
@@ -36,13 +36,11 @@ def run_python_boundary_check(argv: list[str] | None = None) -> int:
     reviewed: frozenset[str] = frozenset(
         handler.location for handler in policy.handled_native_errors
     )
-    found: tuple[NativeErrorHandler, ...] = find_native_error_handlers(
-        source=root / SOURCE_ROOT, paths=tracked
-    )
+    found: tuple[NativeErrorHandler, ...] = find_native_error_handlers(root=root, paths=tracked)
     for handler in found:
         if handler.location not in reviewed:
             errors.append(
-                f"{SOURCE_ROOT}/{handler.location.split('::')[0]}:{handler.line} swallows a "
+                f"{_display_path(handler.location)}:{handler.line} swallows a "
                 "native failure; re-raise it, or list the function in handled_native_errors "
                 "with a reason. Native failures must not fall back to Python."
             )
@@ -58,3 +56,10 @@ def run_python_boundary_check(argv: list[str] | None = None) -> int:
         return 1
     print(f"Python boundary is valid: {remaining} movable Python lines remain.")
     return 0
+
+
+def _display_path(location: str) -> str:
+    """The repository path of a handler `location`, such as `dagnet:engine/run.py::step`."""
+    module: str = location.split("::")[0]
+    package, _, relative = module.rpartition(":")
+    return f"{SOURCE_ROOTS[package or DEFAULT_PACKAGE]}/{relative}"

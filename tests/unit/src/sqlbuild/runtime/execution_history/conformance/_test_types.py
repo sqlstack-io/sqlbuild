@@ -3,8 +3,8 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from dagnet.runtime.observability.types import JSONValue
 from sqlbuild.execution_history import EventFilter, LifecycleEventLogStorage, RunStorage
-from sqlbuild.runtime.observability.types import JSONValue
 
 
 @dataclass(frozen=True)
