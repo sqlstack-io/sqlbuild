@@ -41,9 +41,9 @@ sqb contract generate --from <target> --select source:raw_orders --write
 ```
 
 `sqb plan` and `sqb build` also recheck source readers against the warehouse's real columns before
-running models. When a declared source column is missing from the warehouse, planning stops with
-`S401`, which names the source and each missing column. A warehouse column the source doesn't
-declare is ignored.
+running models. When a column that a table source declares is missing from the warehouse, planning
+stops with `S401`, which names the source and each missing column. A warehouse column the source
+doesn't declare is ignored.
 
 ## What gets checked
 

@@ -64,6 +64,11 @@ fn check_columns(
     relation: &str,
 ) -> PyResult<()> {
     let py = entry.py();
+    let help = if native_field(entry, "expression")?.is_none() {
+        "restore the columns in the warehouse, or remove them from the source's declared columns"
+    } else {
+        "return the columns from the source expression, or remove them from the source's declared columns"
+    };
     let declared = rows(&native_field(entry, "columns")?)?;
     let available = rows(columns)?;
     let available: std::collections::HashMap<String, Option<String>> = available
@@ -83,7 +88,7 @@ fn check_columns(
                 missing.join(", ")
             ),
             "S401",
-            Some("restore the columns in the warehouse, or remove them from the source's declared columns"),
+            Some(help),
         ));
     }
     if native_field(entry, "contract")?
