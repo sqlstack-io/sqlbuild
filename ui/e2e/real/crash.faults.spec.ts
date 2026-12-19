@@ -226,8 +226,11 @@ test.describe('a write claim', () => {
 			lock.stdin.write(`BEGIN; LOCK TABLE ${schema}.gate IN ACCESS EXCLUSIVE MODE; SELECT 1;\n`);
 			await Promise.race([once(lock.stdout, 'data'), once(lock, 'exit').then(() => { throw new Error('could not lock the gate'); })]);
 			const id = server.startGroupRun('replace_job');
+			// Warehouse statistics can also wait on the gate while reading relation sizes.
 			await server.until('the replacement to block inside the trigger', async () =>
-				warehouse(`SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = '${schema}.gate'::regclass`) === '1' &&
+				warehouse(`SELECT count(*) FROM pg_locks JOIN pg_stat_activity USING (pid)
+					WHERE NOT granted AND relation = '${schema}.gate'::regclass
+					AND starts_with(query, 'INSERT INTO "${schema}"."raw_orders" ')`) === '1' &&
 				(await server.nodes(id)).some(n => n.node_key === 'source:raw_orders' && n.status === 'running'));
 			server.stopWorker(id);
 			await server.until('the lost worker to fail the load', async () => (await server.status(id)) === 'failed');
