@@ -69,6 +69,11 @@ pub async fn run_maintenance(
 
 /// Whether maintenance waits out `error` from `step` until its next pass, as `control_outage` decides; a step stopped at the control database's statement limit says so in the log.
 fn waited_out(step: &str, error: &ControlError) -> bool {
+    if let ControlError::WriterBudgetExceeded(_) = error {
+        crate::scheduler::models::SchedulerLease::log(&format!(
+            "writer_budget_retry work=maintenance/{step}"
+        ));
+    }
     if error.timed_out() {
         log_statement_timeout(
             &format!("maintenance/{step}"),

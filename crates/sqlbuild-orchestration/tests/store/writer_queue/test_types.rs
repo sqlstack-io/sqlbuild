@@ -11,6 +11,14 @@ pub(super) struct WriterBudgetTestCase {
 }
 
 #[derive(Debug)]
+pub(super) struct WriterCutoffTestCase {
+    pub(super) description: &'static str,
+    pub(super) held_ms: u64,
+    pub(super) statements: u64,
+    pub(super) expected_retry: bool,
+}
+
+#[derive(Debug)]
 pub(super) struct WriterQueueTestCase {
     pub(super) description: &'static str,
     pub(super) backend: Backend,
