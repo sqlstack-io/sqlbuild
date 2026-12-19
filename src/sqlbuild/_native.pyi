@@ -4172,6 +4172,7 @@ def loader_projects(
 ) -> dict[str, tuple[str, str]]: ...
 def sqlload_session_option_keys(*, adapter: str, loads: str) -> list[str]: ...
 def sqlload_session_calls(*, adapter: str) -> list[str]: ...
+def sqlload_clickhouse_load_settings() -> list[tuple[str, str]]: ...
 def run_sqlload_loader(
     *,
     loader: object,
@@ -13139,6 +13140,9 @@ class SqlValueKind(StrEnum):
     LIST = "list"
     SET = "set"
     OBJECT = "object"
+    DATE = "date"
+    TIMESTAMP = "timestamp"
+    TIMESTAMPTZ = "timestamptz"
 
 class StateSqlValueType(StrEnum):
     """Closed physical value kinds used by warehouse state columns."""

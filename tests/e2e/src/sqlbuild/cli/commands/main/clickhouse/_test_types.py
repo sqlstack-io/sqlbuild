@@ -491,3 +491,21 @@ class ClickHouseKeyNullabilityE2ETestCase:
     materialized: str
     runs: int
     expected_types: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class ClickHouseLoadSettingClashE2ETestCase:
+    description: str
+    command: tuple[str, ...]
+    loader_profile: str
+    loader_settings: str
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ClickHouseLoadSettingsE2ETestCase:
+    description: str
+    loader_profile: str
+    builder_settings: str
+    expected_load_settings: tuple[tuple[object, ...], ...]
+    expected_model_settings: tuple[tuple[object, ...], ...]

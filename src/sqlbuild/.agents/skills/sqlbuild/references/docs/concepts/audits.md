@@ -162,8 +162,9 @@ On warn/fail, violation audits keep failing rows and measurement audits run `EVI
 ## Audits that read other resources
 
 An attached audit can query other models, sources, seeds, or table functions (such as a lookup
-seed via `__seed("order_statuses")`). It waits for any selected read resources, gates its target
-like any other audit, and blocks the target if an upstream read fails. Reading a resource
+seed via `__seed("order_statuses")`). It waits for any selected read resources, including ones
+it reads through unselected models, gates its target like any other audit, and blocks the target
+if an upstream read fails. Reading a resource
 downstream of its own target fails compilation (`P005`—use a singular audit instead). In partial
 builds, unselected reads use existing tables (failing `S301` if missing; see
 [Missing upstream dependencies](../cli/plan.md#missing-upstream-dependencies)).

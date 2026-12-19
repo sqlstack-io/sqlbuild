@@ -83,14 +83,8 @@
 	let footEl = $state<HTMLElement>();
 	/** The height an open list has between the command and the page's footer. */
 	let assistRoom = $state<number | null>(null);
-	// Grows the command box to its text where the browser can't size it from CSS (`field-sizing`).
-	$effect(() => {
-		void cmd;
-		void lineWidth;
-		if (!cmdEl || CSS.supports('field-sizing', 'content')) return;
-		cmdEl.style.height = 'auto';
-		cmdEl.style.height = `${cmdEl.scrollHeight}px`;
-	});
+	/** How far the one-line command is scrolled sideways, so the underline on a refused word moves with its text. */
+	let cmdScroll = $state(0);
 	/** The plan section shown, kept in the address with the command. */
 	let section = $state<string | null>(page.url.searchParams.get('section'));
 
@@ -635,7 +629,7 @@
 	function onKeydown(e: KeyboardEvent) {
 		const items = assisted?.items ?? [];
 		const open = acOpen && items.length > 0;
-		// The command is one line that wraps to show itself whole; Enter never adds a line break.
+		// The command is one line that scrolls sideways; Enter never adds a line break.
 		if (e.key === 'Enter') e.preventDefault();
 		// Esc also closes a list that only says nothing matches.
 		if (e.key === 'Escape') acOpen = false;
@@ -814,16 +808,34 @@
 	});
 	/** The note on the refused word: under the pointer, or while the caret is in the word and no list is open. */
 	const noteOpen = $derived(!!refusalShown?.word && !listShowing && (overWord || (cmdFocused && caretInWord)));
-	/** A word in the right half of the screen has its note hang from the word's right end. */
-	let noteFlip = $state(false);
+	/**
+	 * Where the note hangs under the refused word, in the command line's box: from the word's left end, or from its right
+	 * end in the right half of the screen. It sits outside the underline's clip, so it shows whole while the command
+	 * scrolls, and it never starts past the text box's edges when the word is scrolled partly out of view.
+	 */
+	let noteAt = $state<{ top: number; left?: number; right?: number }>({ top: 0 });
 	$effect(() => {
-		if (!noteOpen || !squiggleEl) return;
+		void cmdScroll;
+		void lineWidth;
+		void refusalShown;
+		if (!noteOpen || !squiggleEl || !lineEl || !cmdEl) return;
 		const word = squiggleEl.querySelector('u')?.getClientRects()[0];
-		noteFlip = !!word && word.left > innerWidth / 2;
+		if (!word) return;
+		const line = lineEl.getBoundingClientRect();
+		const text = cmdEl.getBoundingClientRect();
+		const top = word.bottom - line.top + 8;
+		// Phones: the note sits under the command, from its text's left edge, so it can't pass the screen's.
+		noteAt = matchMedia('(max-width: 767px)').matches
+			? { top, left: text.left - line.left }
+			: word.left > innerWidth / 2
+				? { top, right: line.right - Math.min(word.right, text.right) - 4 }
+				: { top, left: Math.max(word.left, text.left) - line.left - 4 };
 	});
 	function overRefused(e: PointerEvent) {
 		const word = squiggleEl?.querySelector('u');
-		overWord = !!word && [...word.getClientRects()].some((box) => e.clientX >= box.left - 2 && e.clientX <= box.right + 2 && e.clientY >= box.top - 3 && e.clientY <= box.bottom + 6);
+		const text = cmdEl?.getBoundingClientRect();
+		// Only the part of the word scrolled into the box counts.
+		overWord = !!word && !!text && e.clientX >= text.left && e.clientX <= text.right && [...word.getClientRects()].some((box) => e.clientX >= box.left - 2 && e.clientX <= box.right + 2 && e.clientY >= box.top - 3 && e.clientY <= box.bottom + 6);
 	}
 	/** Where the command's text sits in its box, so the underline lies over its word. */
 	let textBox = $state({ left: 0, top: 0, width: 0 });
@@ -951,6 +963,7 @@
 				bind:this={cmdEl}
 				bind:value={cmd}
 				rows="1"
+				wrap="off"
 				oninput={() => {
 					// A pasted or dropped line break would split the copied command in a shell; a command is one line.
 					if (/[\r\n]/.test(cmd)) cmd = cmd.replace(/[\r\n]+/g, ' ');
@@ -970,6 +983,7 @@
 					// A starting point puts the focus back and opens its suggestions, which this must not then close.
 					setTimeout(() => document.activeElement !== cmdEl && (acOpen = false), 120);
 				}}
+				onscroll={() => (cmdScroll = cmdEl?.scrollLeft ?? 0)}
 				onpointermove={overRefused}
 				onpointerleave={() => (overWord = false)}
 				spellcheck="false"
@@ -981,7 +995,8 @@
 			<Button variant="ghost" size="sm" onclick={copy} title="Copy the command, to run it with sqb yourself"><CopyIcon />{copied ? 'Copied' : 'Copy'}</Button>
 			{#if refusalShown?.word}
 				<!-- The refused word, underlined over the command with the command's own metrics; why, in a note on it. -->
-				<div class="squiggle" bind:this={squiggleEl} style:left="{textBox.left}px" style:top="{textBox.top}px" style:width="{textBox.width}px"><span aria-hidden="true">{cmd.slice(0, refusalShown.word.start)}</span><u><span aria-hidden="true">{cmd.slice(refusalShown.word.start, refusalShown.word.end)}</span>{#if noteOpen}<span class="word-note" class:flip={noteFlip} role="tooltip" data-testid="plan-refused-note"><span><Said text={refusalShown.text} /></span></span>{/if}</u></div>
+				<div class="squiggle" bind:this={squiggleEl} style:left="{textBox.left}px" style:top="{textBox.top}px" style:width="{textBox.width}px"><div style:translate="{-cmdScroll}px 0"><span aria-hidden="true">{cmd.slice(0, refusalShown.word.start)}</span><u><span aria-hidden="true">{cmd.slice(refusalShown.word.start, refusalShown.word.end)}</span></u></div></div>
+				{#if noteOpen}<span class="word-note" style:top="{noteAt.top}px" style:left={noteAt.left === undefined ? 'auto' : `${noteAt.left}px`} style:right={noteAt.right === undefined ? 'auto' : `${noteAt.right}px`} role="tooltip" data-testid="plan-refused-note"><span><Said text={refusalShown.text} /></span></span>{/if}
 			{/if}
 			{#if assisted && listShowing}
 				{#if assisted.kind === 'var-name' || assisted.kind === 'var-value'}
@@ -1311,44 +1326,42 @@
 			margin-left: auto;
 		}
 	}
-	/* The command wraps and grows to show itself whole instead of scrolling sideways. */
+	/* The command is one line, as in a terminal: a long one scrolls sideways with the caret, so no option splits. */
 	.line textarea {
 		min-width: 0;
 		flex: 1;
-		field-sizing: content;
+		height: calc(12.5px * 1.5 + 12px);
 		padding: 6px 0;
 		resize: none;
+		overflow: hidden;
+		scrollbar-width: none;
 		background: transparent;
 		color: var(--foreground);
 		font-family: var(--font-mono);
 		font-size: 12.5px;
 		line-height: 1.5;
-		overflow-wrap: break-word;
-		white-space: pre-wrap;
+		white-space: pre;
 		outline: none;
 	}
 	/* The refused word, underlined over the command with the command's own metrics. */
 	.squiggle {
 		position: absolute;
-		padding: 6px 0 0;
+		padding: 6px 0;
 		color: transparent;
 		font-family: var(--font-mono);
 		font-size: 12.5px;
 		line-height: 1.5;
-		overflow-wrap: break-word;
-		white-space: pre-wrap;
+		white-space: pre;
+		overflow: hidden;
 		pointer-events: none;
 	}
 	.squiggle u {
-		position: relative;
 		text-decoration: underline wavy var(--sb-error);
 		text-decoration-skip-ink: none;
 		text-underline-offset: 3px;
 	}
 	.word-note {
 		position: absolute;
-		top: calc(100% + 8px);
-		left: -4px;
 		z-index: 55;
 		display: inline-flex;
 		width: max-content;
@@ -1364,21 +1377,9 @@
 		line-height: 1.4;
 		white-space: normal;
 	}
-	.word-note.flip {
-		right: -4px;
-		left: auto;
-	}
-	/* Phones: the note sits under the command, from its text's left edge, so it can't pass the screen's. */
 	@media (max-width: 767px) {
-		.squiggle u {
-			position: static;
-		}
-		.word-note,
-		.word-note.flip {
-			top: calc(100% + 4px);
-			right: auto;
-			left: 0;
-			max-width: 100%;
+		.word-note {
+			max-width: calc(100% - 10px);
 		}
 	}
 	.run-why {

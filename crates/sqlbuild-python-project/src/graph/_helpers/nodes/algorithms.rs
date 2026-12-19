@@ -2,10 +2,10 @@
 
 use crate::graph::main::nodes::closure::closure;
 use crate::graph::main::nodes::inverted::inverted;
+use dagnet_discovery::graph::main::directed_path_nodes::directed_path_nodes;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PySet, PySetMethods, PyTuple};
-use sqlbuild_core::graph_walk::main::directed_path_nodes::directed_path_nodes;
 
 use crate::graph::models::PyNodeSet;
 use sqlbuild_python_base::records::main::fields::mapping_get_or::mapping_get_or;

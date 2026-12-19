@@ -20,3 +20,7 @@ PRIVILEGE_FRAGMENTS: tuple[str, ...] = (
     "not enough privileges",
     "insufficient_permissions",
 )
+SETTINGS_KEY: str = "settings"
+LOAD_SETTING_CONFLICT_CODE: str = "A723"
+ARROW_FILE: str = "part-0.arrow"
+ARROW_BATCH_ROWS: int = 100_000

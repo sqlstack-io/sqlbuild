@@ -787,6 +787,12 @@ pub(super) struct UnchangedCopyTestCase {
     pub(super) expected_pinned: Option<(&'static str, &'static str)>,
 }
 
+pub(super) struct ConcurrentCopyTestCase {
+    pub(super) description: &'static str,
+    pub(super) consumption: [bool; 2],
+    pub(super) expected_versions: [Option<&'static str>; 2],
+}
+
 /// Plan slots holding copies in turn while each one's plan still runs.
 pub(super) struct CopiesReadTestCase {
     pub(super) description: &'static str,
@@ -818,4 +824,10 @@ pub(super) struct IdleSlotPollsTestCase {
     pub(super) intervals: u32,
     pub(super) changed_tenths: Option<u32>,
     pub(super) expected_polls: usize,
+}
+
+/// A task run on the scheduler runtime and the bytes of stack it should write.
+pub(super) struct SchedulerStackTestCase {
+    pub(super) description: &'static str,
+    pub(super) expected_written: usize,
 }

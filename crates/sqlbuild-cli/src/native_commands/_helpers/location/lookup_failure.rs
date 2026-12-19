@@ -36,18 +36,25 @@ pub(crate) async fn failed_lookup(
         Stream::Stderr,
         &format!("Reporting a failed load: {error}\n"),
     )]));
-    let failed: LocationHealth = lookup_failure_health(watch.lookups, error);
+    let deploy = (watch.observed.1.clone(), options.image_id.clone());
+    let failed: LocationHealth = lookup_failure_health(watch.lookups, error, deploy);
     tokio::select! {
         result = stopped => { result?; Ok(None) },
         () = report_location_health(options, bearer, session_id, failed) => Ok(Some(watch)),
     }
 }
 
-/// A failed load of the generation the location can't get, with `error`.
-pub(crate) fn lookup_failure_health(lookups: GenerationLookups, error: String) -> LocationHealth {
+/// A failed load of the generation the location can't get, with `error` and the commit and image it would have loaded.
+pub(crate) fn lookup_failure_health(
+    lookups: GenerationLookups,
+    error: String,
+    (git_revision, image_id): (Option<String>, Option<String>),
+) -> LocationHealth {
     LocationHealth::CompileFailed {
         generation: lookups.next(),
         rules: None,
         error: Some(error),
+        git_revision,
+        image_id,
     }
 }

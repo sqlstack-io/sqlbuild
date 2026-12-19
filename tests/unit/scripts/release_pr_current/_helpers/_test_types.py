@@ -50,6 +50,19 @@ class RefreshedReleaseTestCase:
 
 
 @dataclass(frozen=True)
+class HiddenWheelChangeTestCase:
+    """A merge group of one commit Release Please leaves out of the changelog, under a release, and
+    whether hold keeps it out of the queue."""
+
+    description: str
+    message: str
+    # The path the commit changes.
+    path: str
+    expected_exit_code: int
+    expected_labelled: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class DraftReleaseHoldTestCase:
     """A releasable merge group under a ready or draft release pull request, and whether hold
     keeps it out of the queue."""

@@ -1,9 +1,9 @@
 //! Recall setting value parsing: durations, retention days and strings.
 
-use crate::models::ConfigValue;
 use crate::recall::constants::{
     DECIMAL_RADIX, HOURS_PER_DAY, MAX_RETENTION_DAYS, MAX_SHUTDOWN_TIMEOUT_MS, MILLIS_PER_SECOND,
 };
+use dagnet_discovery::models::ConfigValue;
 
 /// The unsigned decimal before `unit`, `None` when it is not one or overflows.
 fn amount(text: &str, unit: &str) -> Option<u64> {

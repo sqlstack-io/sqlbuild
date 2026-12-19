@@ -3,13 +3,13 @@
 use ruff_python_ast::{Expr, Stmt};
 use ruff_text_size::Ranged;
 
-use crate::cpython_tree::main::parse_cpython_module::parse_cpython_module;
-use crate::cpython_tree::main::source_position::source_position;
-use crate::cpython_tree::main::walk_breadth_first::walk_breadth_first;
-use crate::cpython_tree::models::{CpythonNode, ParsedSource};
 use crate::literal_sql::_helpers::arguments::{context_name, literal_text, sql_argument};
 use crate::literal_sql::constants::SQL_METHOD_NAMES;
 use crate::literal_sql::models::{FunctionSource, LiteralSql};
+use dagnet_discovery::cpython_tree::main::parse_cpython_module::parse_cpython_module;
+use dagnet_discovery::cpython_tree::main::source_position::source_position;
+use dagnet_discovery::cpython_tree::main::walk_breadth_first::walk_breadth_first;
+use dagnet_discovery::cpython_tree::models::{CpythonNode, ParsedSource};
 
 /// The context's `query`/`execute_sql` calls with literal SQL, in `ast.walk` order; none when unparsable.
 #[must_use]

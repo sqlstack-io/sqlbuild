@@ -10,10 +10,10 @@ use crate::declarations::_helpers::paths::{directory_facts, join, name, parent, 
 use crate::declarations::_helpers::scan::{declaration_failure, shown};
 use crate::declarations::errors::ScanError;
 use crate::declarations::models::{DeclarationFileFact, DeclarationKind, ScopeKind};
-use crate::tree::main::directories::directories;
-use crate::tree::main::path_order::compare_posix_text;
-use crate::tree::main::rglob::rglob;
-use crate::tree::models::ProjectTree;
+use dagnet_discovery::tree::main::directories::directories;
+use dagnet_discovery::tree::main::path_order::compare_posix_text;
+use dagnet_discovery::tree::main::rglob::rglob;
+use dagnet_discovery::tree::models::ProjectTree;
 use sqlbuild_core::constants::PYTHON_INIT_MODULE_STEM;
 
 /// The SQL test folder of macro tests, which keeps Python macro files without a kind folder.

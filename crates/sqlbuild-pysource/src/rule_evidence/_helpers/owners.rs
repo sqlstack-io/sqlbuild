@@ -2,7 +2,6 @@
 
 use ruff_python_ast::{Decorator, Expr, Stmt, StmtFunctionDef};
 
-use crate::cpython_tree::models::CpythonNode;
 use crate::rule_evidence::_helpers::imports::{
     constant_truth, is_pytest_mark, is_true_constant, keyword,
 };
@@ -11,6 +10,7 @@ use crate::rule_evidence::constants::{
     CONDITION_KEYWORD, SKIP_MARK, SKIPIF_MARK, TEST_CLASS_PREFIX, TEST_FUNCTION_PREFIX,
 };
 use crate::rule_evidence::types::Imports;
+use dagnet_discovery::cpython_tree::models::CpythonNode;
 
 fn class_index(tree: &NodeTree<'_>, index: Option<usize>) -> Option<usize> {
     let index: usize = index?;

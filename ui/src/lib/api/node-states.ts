@@ -12,7 +12,8 @@ export function stateOf(node: CatalogNode): NodeState {
 		definitionChanged: !!node.stale?.some((r) => r.reason === 'changed'),
 		checks: node.checks,
 		status: node.status,
-		statusAt: node.statusAt
+		statusAt: node.statusAt,
+		sourceFreshness: node.sourceFreshness
 	};
 }
 
@@ -26,7 +27,7 @@ function changedReason(node: CatalogNode, state: NodeState): StaleReason[] {
 /** A node with `state` in place of its own; behind is left to `withBehind`, which needs every node. */
 function withState(node: CatalogNode, state: NodeState): CatalogNode {
 	const kept = (node.stale ?? []).filter((r) => r.reason !== 'changed');
-	return { ...node, lastBuild: state.lastBuild, lastOutcome: state.lastOutcome, checks: state.checks, status: state.status, statusAt: state.statusAt, stale: [...changedReason(node, state), ...kept] };
+	return { ...node, lastBuild: state.lastBuild, lastOutcome: state.lastOutcome, checks: state.checks, status: state.status, statusAt: state.statusAt, sourceFreshness: state.sourceFreshness, stale: [...changedReason(node, state), ...kept] };
 }
 
 /**

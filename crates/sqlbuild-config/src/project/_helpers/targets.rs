@@ -1,6 +1,5 @@
 //! Loaders for `[targets]` and `[connections]`.
 
-use crate::models::ConfigValue;
 use crate::project::_helpers::defaults::{
     InheritableField, optional_retention_policy, optional_table_type,
 };
@@ -29,6 +28,7 @@ use crate::project::models::{Built, ConfigFile};
 use crate::project::types::{Entries, Fields, Loaded};
 use crate::recall::constants::RECALL_SECTION;
 use crate::recall::main::recall_section::recall_section;
+use dagnet_discovery::models::ConfigValue;
 use sqlbuild_core::identifier_text::main::is_ascii_identifier::is_ascii_identifier;
 
 /// Policy fields of a target, with the enum each projects to.

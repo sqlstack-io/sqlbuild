@@ -299,3 +299,16 @@ class DatabricksRebuildLossesTestCase:
     rebuilt_properties: list[tuple[str, str]]
     expected_losses: tuple[str, ...]
     expected_mask_sql: str
+
+
+@dataclass(frozen=True)
+class DatabricksKeptTableGrantsTestCase:
+    """A live table's DESCRIBE and SHOW GRANTS rows, and what the destination already holds."""
+
+    description: str
+    owner: str
+    grant_rows: tuple[tuple[str, str, str, str], ...]
+    # What the destination holds already: its owner and its own grants.
+    destination_owner: str
+    destination_rows: tuple[tuple[str, str, str, str], ...]
+    expected_statements: tuple[str, ...]

@@ -8,8 +8,8 @@ use crate::group_plan::constants::{SCOPE_GRAPH_BUILDS, SCOPE_ORDER_BUILDS};
 use crate::group_plan::main::group_shared::group_shared;
 use crate::native_host::models::ModelHandle;
 use crate::planner_identity::main::execution_deps_with::execution_deps_with;
-use crate::planner_identity::main::execution_order::execution_order;
 use crate::planner_identity::main::execution_origins_with::execution_origins_with;
+use crate::planner_identity::main::execution_plan::execution_plan;
 use crate::planner_scope::main::keys::keys;
 use crate::planner_scope::main::project_graph::project_graph;
 use crate::planner_scope::models::ScopeData;
@@ -19,6 +19,7 @@ use crate::planner_selection::models::Carrier;
 use crate::references::main::native_execution_gate_edges::native_execution_gate_edges;
 use crate::references::types::ExecutionGates;
 use crate::resource_views::main::source_reads::source_entry::source_entry;
+use dagnet_planner::plan::models::CorePlan;
 use dagnet_selector_syntax::selector::constants::{
     AUDIT_KIND, NODE_KIND_KIND, RUN_SELECTOR_KINDS, UNMAPPED_KINDS,
 };
@@ -27,7 +28,6 @@ use dagnet_selector_syntax::selector::models::ParsedSelector;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyFrozenSet, PyString, PyStringMethods, PyTuple};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
-use sqlbuild_analysis::graph::main::downstream_edges::downstream_edges;
 use sqlbuild_analysis::planner_scope::constants::SOURCE;
 use sqlbuild_analysis::planner_scope::main::{
     expand_loaders::expand_loaders, managed_sources::managed_sources,
@@ -62,8 +62,7 @@ struct HeldOrigins {
 #[derive(Debug)]
 struct HeldOrder {
     graph: Uuid,
-    order: Vec<ObjectKey>,
-    downstream: Vec<(ObjectKey, Vec<ObjectKey>)>,
+    plan: CorePlan<ObjectKey>,
 }
 
 pub(crate) fn build_planner_scope<'py>(
@@ -231,10 +230,8 @@ fn ordered_scope<'py>(
     )?;
     if upstream != base.upstream.as_slice() {
         count_stage(py, SCOPE_ORDER_BUILDS, 1)?;
-        return Ok((
-            execution_order(py, upstream, &origins.origins)?,
-            downstream_edges(upstream),
-        ));
+        let plan: CorePlan<ObjectKey> = execution_plan(py, upstream, &origins.origins)?;
+        return Ok((plan.order, plan.downstream));
     }
     let held = group_shared(
         |held: &HeldOrder| held.graph == graph,
@@ -242,12 +239,11 @@ fn ordered_scope<'py>(
             count_stage(py, SCOPE_ORDER_BUILDS, 1)?;
             Ok(HeldOrder {
                 graph,
-                order: execution_order(py, upstream, &origins.origins)?,
-                downstream: downstream_edges(upstream),
+                plan: execution_plan(py, upstream, &origins.origins)?,
             })
         },
     )?;
-    Ok((held.order.clone(), held.downstream.clone()))
+    Ok((held.plan.order.clone(), held.plan.downstream.clone()))
 }
 
 /// The selectors in `texts` that can select an audit: `audit:` and the past-run selectors, unless intersected with Python nodes, which no audit is; the rest select only nodes.

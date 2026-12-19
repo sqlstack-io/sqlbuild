@@ -1,11 +1,12 @@
 //! Native discovery failures as the Python exceptions discovery raises for them.
 
+use dagnet_discovery::tree::models::ProjectTree;
+use dagnet_discovery::tree::models::{ReadFailure, StageFailure};
 use pyo3::exceptions::{PyKeyError, PyRuntimeError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyBytes, PyDict, PyDictMethods};
-use sqlbuild_discovery::models::{DiscoveryFailure, ReadFailure, StageFailure};
-use sqlbuild_discovery::tree::models::ProjectTree;
+use sqlbuild_discovery::models::DiscoveryFailure;
 
 use crate::discovery::_helpers::project::project_files::path_object;
 use sqlbuild_python_base::records::main::construct::error_class::error_class;

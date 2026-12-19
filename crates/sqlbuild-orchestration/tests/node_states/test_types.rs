@@ -18,3 +18,21 @@ pub(crate) struct LoaderAttemptTestCase {
     pub(crate) attempts: &'static [(&'static str, &'static str, i64)],
     pub(crate) expected_attempt: Option<(&'static str, i64)>,
 }
+
+pub(crate) struct SourceFreshnessTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) value_kind: &'static str,
+    pub(crate) data_version: &'static str,
+    pub(crate) freshness: serde_json::Value,
+    pub(crate) expected_status: Option<crate::node_states::models::FreshnessStatus>,
+    pub(crate) expected_loaded_at: Option<&'static str>,
+    /// Warn and error seconds.
+    pub(crate) expected_thresholds: (Option<u64>, Option<u64>),
+}
+
+pub(crate) struct ObservedSourceTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) definition: serde_json::Value,
+    pub(crate) expected_database: Option<&'static str>,
+    pub(crate) expected_schema: Option<&'static str>,
+}

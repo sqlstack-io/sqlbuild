@@ -1,14 +1,14 @@
 //! The unscoped model `schema.yml` files and seed declaration files, in Python's order.
 
 use crate::_helpers::scoped_paths::is_in_scoped_declaration_tree;
-use crate::tree::main::rglob::rglob;
-use crate::tree::models::ProjectTree;
 use crate::yaml_files::_helpers::suffixes::name_matches;
 use crate::yaml_files::constants::{
     MODELS_DIRECTORY, SCHEMA_FILE_NAME, SEED_DECLARATION_PATTERN, SEEDS_DIRECTORY,
     UNSUPPORTED_SEED_DECLARATION_PATTERN,
 };
 use crate::yaml_files::models::YamlPathFailure;
+use dagnet_discovery::tree::main::rglob::rglob;
+use dagnet_discovery::tree::models::ProjectTree;
 
 fn matching(tree: &ProjectTree, root: &str, pattern: &str) -> Result<Vec<String>, YamlPathFailure> {
     rglob(tree, root, |entry| name_matches(&entry.name, pattern)).map_err(YamlPathFailure::Stage)

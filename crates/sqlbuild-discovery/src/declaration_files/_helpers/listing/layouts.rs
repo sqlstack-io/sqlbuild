@@ -3,8 +3,8 @@
 use crate::declaration_files::models::{DiscoverySession, RetainedLayout};
 use crate::declarations::main::declaration_layout::declaration_layout;
 use crate::declarations::models::{DeclarationKind, DeclarationLayout};
-use crate::models::StageFailure;
-use crate::tree::models::ProjectTree;
+use dagnet_discovery::tree::models::ProjectTree;
+use dagnet_discovery::tree::models::StageFailure;
 use std::sync::{Arc, MutexGuard, PoisonError};
 
 /// The layout of `kind` (every kind with `None`), walked the first time the session asks for it.

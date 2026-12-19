@@ -12,10 +12,14 @@ from typing import Any
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.models import QueryResult
 from sqlbuild.executor.load_sessions.constants import (
+    ARROW_BATCH_ROWS,
+    ARROW_FILE,
     BIGQUERY_ADAPTER,
     CLICKHOUSE_ADAPTER,
+    DATABRICKS_ADAPTER,
     DUCKDB_BACKED_ADAPTERS,
     POSTGRES_ADAPTER,
+    SNOWFLAKE_ADAPTER,
 )
 from sqlbuild.executor.load_sessions.exceptions import LoadPrivilegeError, LoadSessionError
 from sqlbuild.executor.load_sessions.main._privilege_failure import privilege_failure
@@ -152,6 +156,34 @@ class LoadSession:
             return
         raise LoadSessionError(f"a {self._adapter.adapter_name} session cannot load Parquet files")
 
+    def stage_files(self, *, stage: str, folder: str) -> None:
+        """Download every file of Snowflake stage folder `stage` into the local folder `folder`."""
+        if self._adapter.adapter_name != SNOWFLAKE_ADAPTER:
+            raise LoadSessionError(
+                f"a {self._adapter.adapter_name} session cannot download a stage's files"
+            )
+        location: str = Path(folder).as_posix().replace("\\", "\\\\").replace("'", "\\'")
+        statement: str = f"GET {stage} 'file://{location}/'"
+        with self._refusals(statement=statement):
+            self._context.copy().run(
+                self._adapter.execute, connection=self._connection, sql=statement
+            )
+
+    def query_arrow(self, *, query: str, folder: str) -> None:
+        """Write `query`'s result in batches to one Arrow IPC file in the local folder `folder`."""
+        if self._adapter.adapter_name == BIGQUERY_ADAPTER:
+            read: Any = _bigquery_arrow
+        elif self._adapter.adapter_name == DATABRICKS_ADAPTER:
+            read = _databricks_arrow
+        else:
+            raise LoadSessionError(
+                f"a {self._adapter.adapter_name} session cannot read a query's result as Arrow"
+            )
+        with self._refusals(statement=query):
+            self._context.copy().run(
+                read, connection=self._connection, query=query, file=Path(folder) / ARROW_FILE
+            )
+
     def close(self) -> None:
         """Close the session's connection."""
         self._adapter.close(self._connection)
@@ -191,6 +223,45 @@ def _load_bigquery(*, connection: Any, table: tuple[str | None, str, str], file:
                 location=bigquery_connection.location,
             )
         )
+
+
+def _bigquery_arrow(*, connection: Any, query: str, file: Path) -> None:
+    """`query`'s rows, read through the Storage Read API, written to `file`."""
+    import pyarrow
+    from google.cloud import bigquery, bigquery_storage
+
+    bigquery_connection: Any = _raw(connection=connection)
+    config: Any = bigquery_connection.bounded_by_build_deadline(
+        bigquery.QueryJobConfig(labels=job_labels())
+    )
+    client: Any = bigquery_connection.client
+    rows: Any = bigquery_connection.job_outcome(
+        client.query(query, job_config=config, location=bigquery_connection.location)
+    )
+    with bigquery_storage.BigQueryReadClient(credentials=client._credentials) as storage:
+        batches: Iterator[Any] = iter(rows.to_arrow_iterable(bqstorage_client=storage))
+        first: Any = next(batches, None)
+        schema: Any = first.schema if first is not None else pyarrow.schema([])
+        with pyarrow.ipc.new_file(str(file), schema) as writer:
+            if first is not None:
+                writer.write_batch(first)
+            for batch in batches:
+                writer.write_batch(batch)
+
+
+def _databricks_arrow(*, connection: Any, query: str, file: Path) -> None:
+    """`query`'s rows, fetched as Arrow over the connector's cloud fetch, written to `file`."""
+    import pyarrow
+
+    cursor: Any = connection.execute(query)
+    try:
+        table: Any = cursor.fetchmany_arrow(ARROW_BATCH_ROWS)
+        with pyarrow.ipc.new_file(str(file), table.schema) as writer:
+            while table.num_rows:
+                writer.write_table(table)
+                table = cursor.fetchmany_arrow(ARROW_BATCH_ROWS)
+    finally:
+        cursor.close()
 
 
 def _unescaped(value: str) -> str:

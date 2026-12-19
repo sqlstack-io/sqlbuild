@@ -55,3 +55,9 @@ COLUMNSTORE_INDEX_NAME: str = "sqb_columnstore"
 COLUMNSTORE_REFUSAL_CODE: str = "A720"
 COLUMNSTORE_REFUSAL_ERRORS: frozenset[int] = frozenset({35315, 35338, 35343, 35464, 40536})
 SCHEMA_AND_NAME_PARTS: int = 2
+
+SQLSERVER_DATETIME_FORMS: dict[str, str] = {
+    "date": "CAST(N{} AS DATE)",
+    "timestamp": "CAST(N{} AS DATETIME2(6))",
+    "timestamptz": "CAST(N{} AS DATETIMEOFFSET(6))",
+}

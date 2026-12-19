@@ -3,6 +3,8 @@ members = [
     "crates/sqlbuild-build-features",
     "crates/sqlbuild-build-identity",
     "crates/dagnet-core",
+    "crates/dagnet-discovery",
+    "crates/dagnet-planner",
     "crates/dagnet-history",
     "crates/sqlbuild-core",
     "crates/dagnet-selector-syntax",
@@ -50,6 +52,8 @@ order = [
     "dagnet-process",
     "dagnet-cursor",
     "dagnet-history",
+    "dagnet-discovery",
+    "dagnet-planner",
     "sqlbuild-build-features",
     "sqlbuild-build-identity",
     "sqlbuild-core",
@@ -181,8 +185,8 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "que
 # The ring provider that `sqlbuild_orchestration::tls` installs before any client is built.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 # The loading engine behind loads, loaders and sinks: its library, without its CLI or its own DuckDB.
-sqlload = { version = "=0.107.0", default-features = false }
-sqlload-python-host = { version = "=0.107.0", default-features = false }
+sqlload = { version = "=0.108.0", default-features = false }
+sqlload-python-host = { version = "=0.108.0", default-features = false }
 arrow-array = { version = "60", default-features = false }
 arrow-schema = { version = "60", default-features = false }
 serde = { version = "1", features = ["derive"] }
@@ -215,6 +219,8 @@ sqlbuild-cache = { path = "crates/sqlbuild-cache" }
 sqlbuild-cli = { path = "crates/sqlbuild-cli" }
 sqlbuild-config = { path = "crates/sqlbuild-config" }
 dagnet-core = { path = "crates/dagnet-core" }
+dagnet-discovery = { path = "crates/dagnet-discovery" }
+dagnet-planner = { path = "crates/dagnet-planner" }
 dagnet-history = { path = "crates/dagnet-history" }
 sqlbuild-core = { path = "crates/sqlbuild-core" }
 dagnet-selector-syntax = { path = "crates/dagnet-selector-syntax" }

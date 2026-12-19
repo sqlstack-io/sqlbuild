@@ -1,5 +1,6 @@
 //! The Python hook files of every hook role, listed natively for the Python module loader.
 
+use dagnet_discovery::tree::models::ProjectTree;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
@@ -7,7 +8,6 @@ use sqlbuild_discovery::declaration_files::main::python_hook_files::python_hook_
 use sqlbuild_discovery::declaration_files::models::{
     CollectionFailure, DiscoverySession, FileScope,
 };
-use sqlbuild_discovery::tree::models::ProjectTree;
 
 use crate::discovery::_helpers::failures::raised::{failure_error, stage_error};
 use crate::discovery::_helpers::project::project_files::path_object;

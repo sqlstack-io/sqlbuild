@@ -1,6 +1,6 @@
 //! `resolve_recall_settings`: the effective Recall settings of one invocation.
 
-use sqlbuild_config::models::ConfigValue;
+use dagnet_discovery::models::ConfigValue;
 use sqlbuild_config::recall::constants::RECALL_SECTION;
 
 use crate::settings::_helpers::documents::{read_document, string_at};
