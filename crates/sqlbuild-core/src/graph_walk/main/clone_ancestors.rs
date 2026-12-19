@@ -1,7 +1,7 @@
 //! Deferred-clone ancestors in depth-first order, with caller-owned keys and predicates.
 
 use crate::graph_walk::models::ClonePolicy;
-use crate::graph_walk::types::NodeSet;
+use dagnet_discovery::graph::types::NodeSet;
 
 /// Find clone boundaries, or the skipped views rebuilt over them, without crossing a host boundary.
 pub fn clone_ancestors<K, S, N, P, C, V>(

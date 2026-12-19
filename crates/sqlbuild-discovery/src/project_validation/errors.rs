@@ -1,6 +1,6 @@
 //! Errors of reading seed CSV headers the way Python's `csv` module does.
 
-use crate::models::ReadFailure;
+use dagnet_discovery::tree::models::ReadFailure;
 
 /// A `TypeError` or `ValueError` Python's `csv` module raises for a reader's settings.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

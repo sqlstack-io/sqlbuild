@@ -3842,7 +3842,7 @@ wheels = [
 
 [[package]]
 name = "sqlbuild"
-version = "0.382.1"
+version = "0.384.0"
 source = { editable = "." }
 dependencies = [
     { name = "duckdb" },
@@ -3931,7 +3931,7 @@ requires-dist = [
     { name = "snowflake-connector-python", marker = "extra == 'snowflake'", specifier = ">=4.7.1,<5" },
     { name = "sqlbabel", specifier = "==0.100.0" },
     { name = "sqlbuild-cli", directory = "crates/sqlbuild-cli" },
-    { name = "sqlload-api", specifier = "==0.104.0" },
+    { name = "sqlload-api", specifier = "==0.105.0" },
 ]
 provides-extras = ["dbt", "snowflake", "bigquery", "databricks", "dagster", "postgres", "sqlserver", "clickhouse", "rivers"]
 
@@ -3964,11 +3964,11 @@ source = { directory = "crates/sqlbuild-cli" }
 
 [[package]]
 name = "sqlload-api"
-version = "0.104.0"
+version = "0.105.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/90/03/443e8fb0876e8c38ea5b833d8019c342a26f1dd0a17633dd73477051aa55/sqlload_api-0.104.0.tar.gz", hash = "sha256:c3b858c178daa3d384dd70ef7c3e87fdda65a4e224a84aadf3420bba9fc1ecf9", size = 32029, upload-time = "2026-12-17T18:36:49.55Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/84/fe/d078171116b7e10e63a55df74498d73bb822c1d562542979f4de5c0beb85/sqlload_api-0.105.0.tar.gz", hash = "sha256:93439c9527d9873cef90d815983a31684676cd0558418c4d114ca14786cd9643", size = 32030, upload-time = "2026-12-18T10:38:51.2Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d6/c5/8a683f231a4d00277909c3aa54abaf9a28caa6eecd3d8588fb2d451c0139/sqlload_api-0.104.0-py3-none-any.whl", hash = "sha256:fcb1d420bbe4c99a81fe3205b13d0562c21c1163e7150d726a63db5df4f40cb6", size = 38357, upload-time = "2026-12-17T18:36:48.588Z" },
+    { url = "https://files.pythonhosted.org/packages/10/d8/59b2763b87731ef1802557d722da99706a5f3e287d02b34a93a683172529/sqlload_api-0.105.0-py3-none-any.whl", hash = "sha256:03a18314a288a0bddd2ea84ad3b94381fdacaec77b500b06e113117cc51bebf9", size = 38358, upload-time = "2026-12-18T10:38:49.936Z" },
 ]
 
 [[package]]

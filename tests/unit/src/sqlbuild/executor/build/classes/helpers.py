@@ -12,7 +12,13 @@ from queue import Queue
 from types import SimpleNamespace
 from typing import Any, cast
 
-from sqlbuild._native import BuildVerdicts, CompiledObjectKey, CompiledResourceType, NodeOutcome
+from sqlbuild._native import (
+    BuildVerdicts,
+    CompiledObjectKey,
+    CompiledResourceType,
+    NodeOutcome,
+    build_downstream_deps,
+)
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.executor.build.classes.build_scheduler import BuildScheduler
 from sqlbuild.executor.build.models import BuildRuntimeParams, NodeCompletion
@@ -400,3 +406,71 @@ def warehouse_scheduler(adapter: RecordingWarehouseAdapter) -> Any:
     scheduler._microbatch_subworkers = 1
     scheduler._connection_pool = Queue()
     return scheduler
+
+
+def _intermediate_reads(index: int) -> tuple[str, ...]:
+    staging: tuple[str, ...] = tuple(f"stg{(index * 7 + read) % 3000}" for read in range(5))
+    earlier: tuple[str, ...] = tuple(f"int{other}" for other in range(max(0, index - 2), index))
+    return (*staging, *earlier)
+
+
+def _mart_reads(index: int) -> tuple[str, ...]:
+    return tuple(f"int{(index * 13 + read * 101) % 4000}" for read in range(5))
+
+
+def wide_left_out_layer() -> tuple[dict[str, tuple[str, ...]], frozenset[str]]:
+    """3,000 selected staging models, 4,000 left-out intermediates, 3,000 selected marts."""
+
+    staging: dict[str, tuple[str, ...]] = {f"stg{index}": () for index in range(3000)}
+    intermediates: dict[str, tuple[str, ...]] = {
+        f"int{index}": _intermediate_reads(index) for index in range(4000)
+    }
+    marts: dict[str, tuple[str, ...]] = {
+        f"mart{index}": _mart_reads(index) for index in range(3000)
+    }
+    return staging | intermediates | marts, frozenset((*staging, *marts))
+
+
+def left_out_hub_chain() -> tuple[dict[str, tuple[str, ...]], frozenset[str]]:
+    """4,999 selected roots into a left-out hub and a 2,500-link left-out chain, each link read."""
+
+    roots: dict[str, tuple[str, ...]] = {f"root{index}": () for index in range(4999)}
+    links: dict[str, tuple[str, ...]] = {"link0": ("hub",)} | {
+        f"link{index}": (f"link{index - 1}",) for index in range(1, 2500)
+    }
+    readers: dict[str, tuple[str, ...]] = {
+        f"reader{index}": (f"link{index}",) for index in range(2500)
+    }
+    return roots | {"hub": tuple(roots)} | links | readers, frozenset((*roots, *readers))
+
+
+def drain_selected_build(
+    graph: tuple[dict[str, tuple[str, ...]], frozenset[str]],
+    ended: frozenset[str] = frozenset(),
+) -> tuple[int, tuple[str, ...]]:
+    """How many nodes are ready at the start, and the order they run when each ends at once."""
+
+    names, selected = graph
+    upstream: dict[CompiledObjectKey, tuple[CompiledObjectKey, ...]] = {
+        model_key(name): tuple(map(model_key, reads)) for name, reads in names.items()
+    }
+    scheduler: Any = object.__new__(BuildScheduler)
+    scheduler._plan = SimpleNamespace(
+        upstream_deps=upstream,
+        downstream_deps=build_downstream_deps(upstream),
+        execution_order=tuple(map(model_key, filter(selected.__contains__, names))),
+    )
+    scheduler._selected_execution_keys = frozenset(scheduler._plan.execution_order)
+    scheduler._completed_keys = set(map(model_key, ended))
+    scheduler._in_degree = {}
+    scheduler._ready = deque()
+    scheduler._release_claims = lambda _keys: None
+    scheduler._compute_in_degrees()
+    scheduler._seed_ready_queue()
+    ready_at_start: int = len(scheduler._ready)
+    dispatched: list[str] = []
+    while scheduler._ready:
+        key: CompiledObjectKey = scheduler._ready.popleft()
+        dispatched.append(key.name)
+        scheduler._mark_complete(key)
+    return ready_at_start, tuple(dispatched)

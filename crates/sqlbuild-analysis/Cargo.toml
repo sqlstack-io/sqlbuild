@@ -8,6 +8,8 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+dagnet-discovery.workspace = true
+dagnet-planner.workspace = true
 dagnet-core.workspace = true
 memchr.workspace = true
 polyglot-sql.workspace = true

@@ -15,8 +15,9 @@ use crate::declaration_files::models::{
     DeclarationFileOptions, DiscoverySession, MacroFile, ScopedFile, SeedFile,
 };
 use crate::declarations::models::DeclarationKind;
-use crate::models::{DiscoveredFile, FileOutcome, ProjectRoot, StageFailure};
-use crate::tree::models::ProjectTree;
+use crate::models::{DiscoveredFile, FileOutcome};
+use dagnet_discovery::tree::models::ProjectTree;
+use dagnet_discovery::tree::models::{ProjectRoot, StageFailure};
 
 /// The project a collection is read from and the options its parsers use.
 pub(crate) struct CollectionSource<'a> {

@@ -1,8 +1,9 @@
 //! Building and splitting declaration scan errors.
 
 use crate::declarations::errors::ScanError;
-use crate::models::{DiscoveryFailure, FailureKind, StageFailure};
-use crate::tree::main::display_text::display_text;
+use crate::models::{DiscoveryFailure, FailureKind};
+use dagnet_discovery::tree::main::display_text::display_text;
+use dagnet_discovery::tree::models::StageFailure;
 use std::borrow::Cow;
 
 /// A listed relative path as a failure message shows it; message text is never decoded.

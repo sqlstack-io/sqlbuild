@@ -23,9 +23,11 @@ from sqlbuild._native import (
 )
 from sqlbuild.adapter.contract.classes.audit_results import AuditResultsMixin
 from sqlbuild.adapter.contract.classes.base_adapter import (
+    _DATETIME_SQL_VALUE_KINDS,
     BaseAdapter,
     _encode_typed_json,
     _render_ansi_typed_scalar,
+    _render_typed_datetime,
     _render_typed_value_list,
     _typed_scalar_payload,
 )
@@ -140,6 +142,7 @@ from sqlbuild.adapters.databricks.classes.databricks_connection import _Databric
 from sqlbuild.adapters.databricks.constants import (
     CREATE_RACE_CONFLICTS,
     CURRENT_CATALOG_INFORMATION_SCHEMA,
+    DATABRICKS_DATETIME_FORMS,
     DELTA_COLUMN_MAPPING_NAME_MODE,
     DELTA_COLUMN_MAPPING_PROPERTY,
     DELTA_DEFAULT_DELETED_FILE_RETENTION_DAYS,
@@ -901,6 +904,8 @@ class DatabricksAdapter(
                 return "STRING"
 
     def render_typed_scalar(self, *, value: SqlValue) -> str:
+        if value.kind in _DATETIME_SQL_VALUE_KINDS:
+            return _render_typed_datetime(value=value, forms=DATABRICKS_DATETIME_FORMS)
         if value.kind == SqlValueKind.STRING:
             return self._quote_sql_string(cast(str, _typed_scalar_payload(value)))
         return _render_ansi_typed_scalar(value=value)

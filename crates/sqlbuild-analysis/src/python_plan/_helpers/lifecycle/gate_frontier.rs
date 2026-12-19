@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 
-use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
+use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
 
 use crate::python_plan::models::LifecycleNode;
 use crate::python_selection::constants::LOADER_KIND;

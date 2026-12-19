@@ -3,13 +3,13 @@
 use ruff_python_ast::{Decorator, Expr, ExprCall, Identifier, Keyword, Stmt, StmtFunctionDef};
 use ruff_text_size::Ranged;
 
-use crate::cpython_tree::main::source_position::source_position;
-use crate::cpython_tree::models::SourceLines;
 use crate::udf_functions::_helpers::docstrings::clean_docstring;
 use crate::udf_functions::constants::{
     TABLE_FN_DECORATOR_NAME, UDF_DECORATOR_NAME, UDF_IMPORT_MODULES,
 };
 use crate::udf_functions::models::{FunctionDecorator, UdfKeyword};
+use dagnet_discovery::cpython_tree::main::source_position::source_position;
+use dagnet_discovery::cpython_tree::models::SourceLines;
 
 /// The decorator's call and kind when it is `udf(...)`, `table_fn(...)` or `<anything>.` either.
 pub(crate) fn udf_call(decorator: &Decorator) -> Option<(&ExprCall, FunctionDecorator)> {

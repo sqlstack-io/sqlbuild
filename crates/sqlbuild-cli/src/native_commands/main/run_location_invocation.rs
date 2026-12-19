@@ -36,6 +36,7 @@ pub(crate) fn run_location_invocation(namespace: &Namespace, script: Option<&Pat
     }
     let script = script?;
     if development {
+        dagnet_process::allocator::main::limit_server_arenas::limit_server_arenas();
         return Some(run_development(namespace));
     }
     let result = (|| {

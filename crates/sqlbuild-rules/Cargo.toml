@@ -8,6 +8,7 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+dagnet-discovery.workspace = true
 dagnet-core.workspace = true
 blake3.workspace = true
 fensu-facts.workspace = true
@@ -28,7 +29,6 @@ sqlbuild-attachments.workspace = true
 sqlbuild-cache.workspace = true
 sqlbuild-core.workspace = true
 sqlbuild-discovery.workspace = true
-sqlbuild-pysource.workspace = true
 sqlbuild-scopes.workspace = true
 sqlbuild-sqltext.workspace = true
 sqlclean.workspace = true

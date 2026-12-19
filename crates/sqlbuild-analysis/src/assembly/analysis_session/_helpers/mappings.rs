@@ -1,4 +1,4 @@
-//! Python dict semantics over ordered pairs, and the topological analysis waves.
+//! Python dict semantics over ordered pairs, and each model's analysed producers.
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::OnceLock;
@@ -213,37 +213,6 @@ pub(crate) fn producers(models: &[ModelRequest]) -> Option<Vec<Vec<usize>>> {
         producers.push(model_producers.into_iter().collect());
     }
     Some(producers)
-}
-
-/// `TopologicalSorter` waves in request order, or None when the graph has a cycle.
-pub(crate) fn waves(producers: &[Vec<usize>]) -> Option<Vec<Vec<usize>>> {
-    let mut pending: Vec<usize> = producers.iter().map(Vec::len).collect();
-    let mut consumers: Vec<Vec<usize>> = vec![Vec::new(); producers.len()];
-    for (model, model_producers) in producers.iter().enumerate() {
-        for producer in model_producers {
-            consumers[*producer].push(model);
-        }
-    }
-    let mut ready: Vec<usize> = (0..producers.len())
-        .filter(|model| pending[*model] == 0)
-        .collect();
-    let mut waves: Vec<Vec<usize>> = Vec::new();
-    let mut scheduled: usize = 0;
-    while !ready.is_empty() {
-        scheduled += ready.len();
-        let mut next: Vec<usize> = Vec::new();
-        for model in &ready {
-            for consumer in &consumers[*model] {
-                pending[*consumer] -= 1;
-                if pending[*consumer] == 0 {
-                    next.push(*consumer);
-                }
-            }
-        }
-        next.sort_unstable();
-        waves.push(std::mem::replace(&mut ready, next));
-    }
-    (scheduled == producers.len()).then_some(waves)
 }
 
 /// The adapter's typed functions and the project's declared functions, which are not unknown names.

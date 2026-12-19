@@ -54,7 +54,7 @@ schema = "analytics_dev"
 | `secure`, `verify` | Enable HTTPS (default `false`) and TLS certificate verification (default `true`) |
 | `settings` | Extra ClickHouse query settings table |
 | `connect_timeout`, `send_receive_timeout` | Client timeouts in seconds (`connect_timeout` defaults to `15`) |
-| `dsn` | A URL such as `clickhouse://user:password@host:8443/database` that gives the host, port, user, password and database the connection doesn't set. Its password goes only with its own user (`A721` otherwise). The scheme isn't read: HTTPS needs `secure = true` or port 443 or 8443. Its query parameters are passed to the driver and win over connection keys. |
+| `dsn` | A URL such as `clickhouse://user:password@host:8443/database` that gives the host, port, user, password and database the connection doesn't set. Its password goes only with its own user (`A721` otherwise). `clickhouses://`, or port 443 or 8443, means HTTPS. Its query may set only `secure`, `verify`, `connect_timeout` and `send_receive_timeout`; others fail with `A722`, as SQLLoad reads a dsn the same way. Keys the connection sets win over the dsn. |
 
 Unknown keys fail with `A702`.
 
