@@ -10,13 +10,13 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, cast
 
+from dagnet.runtime.user_code.main.user_code_spec import user_code_spec
 from sqlbuild._native import ADAPTERS_PATH
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.strict_adapter import StrictAdapter
 from sqlbuild.adapter.contract.constants import PYTHON_IDENTIFIER_REPLACEMENT, PYTHON_INIT_FILE_NAME
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.discovery.models import DiscoveredAdapter
-from sqlbuild.runtime.user_code.main.user_code_spec import user_code_spec
 
 
 def discover_project_adapters(

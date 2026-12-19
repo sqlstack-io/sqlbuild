@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from dagnet.runtime.execution_limits.models import ItemTimeoutPolicy
 from sqlbuild._native import ScenarioExecutionPlan
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.types import TablePromotionMode
@@ -12,7 +13,6 @@ from sqlbuild.executor.scenario._helpers.local.execution import (
 )
 from sqlbuild.executor.scenario.classes.running_scenarios import RunningScenarios
 from sqlbuild.executor.scenario.models import LocalConversion, ScenarioRunResult
-from sqlbuild.runtime.execution_limits.models import ItemTimeoutPolicy
 
 
 def execute_local_scenario_run(

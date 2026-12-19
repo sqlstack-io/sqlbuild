@@ -9,6 +9,9 @@ from dataclasses import replace
 from numbers import Number
 from typing import Any, cast
 
+from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
+from dagnet.runtime.observability.classes.operation_lifecycle import OperationLifecycle
+from dagnet.runtime.observability.models import OperationAttributes
 from sqlbuild._native import (
     AuditPlanEntry,
     CompiledRelationLocation,
@@ -24,7 +27,6 @@ from sqlbuild.compiler.auditing.types import (
     AuditOutcome,
     AuditRunScope,
 )
-from sqlbuild.diagnostics.main.diagnostics_context import diagnostics_context
 from sqlbuild.executor.auditing._helpers.evidence_setting import keeps_audit_evidence
 from sqlbuild.executor.auditing.constants import (
     DEFAULT_EVIDENCE_ROW_LIMIT,
@@ -32,8 +34,6 @@ from sqlbuild.executor.auditing.constants import (
 )
 from sqlbuild.executor.auditing.exceptions import AuditMeasurementExecutionError
 from sqlbuild.executor.auditing.models import AuditExecutionContext, AuditExecutionResult
-from sqlbuild.runtime.observability.classes.operation_lifecycle import OperationLifecycle
-from sqlbuild.runtime.observability.models import OperationAttributes
 
 
 def execute_audit_impl(  # noqa: PLR0913

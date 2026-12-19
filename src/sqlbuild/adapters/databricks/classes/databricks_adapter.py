@@ -13,6 +13,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
+from dagnet.diagnostics.main.log_sql import log_sql
 from sqlbuild._native import (
     SeedCsvSettings,
     SourceFreshnessRecord,
@@ -170,7 +171,6 @@ from sqlbuild.adapters.databricks.constants import (
     UNDEFINED_TABLE_SQLSTATE,
 )
 from sqlbuild.compiler.compile.types import FunctionLanguage
-from sqlbuild.diagnostics.main.log_sql import log_sql
 from sqlbuild.spec.contracts.constants import DEFAULT_SEED_CSV_SETTINGS
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.adapter.databricks")

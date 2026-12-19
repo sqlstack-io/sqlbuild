@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from dagnet.runtime.execution_limits.models import RunItemTimeouts
 from sqlbuild._native import (
     FailureRecord,
     MaterializationType,
@@ -23,7 +24,6 @@ from sqlbuild.executor.scenario.classes.prepared_scenario_schemas import Prepare
 from sqlbuild.executor.scenario.classes.scenario_interrupts import ScenarioInterrupts
 from sqlbuild.executor.scenario.types import ScenarioLocalRunStatus
 from sqlbuild.executor.scheduling.types import ExecutionStatus
-from sqlbuild.runtime.execution_limits.models import RunItemTimeouts
 
 
 @dataclass(frozen=True)

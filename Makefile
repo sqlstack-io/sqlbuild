@@ -739,7 +739,7 @@ coverage:
 	@mkdir -p /tmp/opencode
 	@log="/tmp/opencode/coverage-$$(date +%Y%m%d-%H%M%S).log"; \
 	PYTHONUNBUFFERED=1 uv run pytest tests -m "not real_warehouse and not dbt" -vv --color=yes \
-		--cov=src/sqlbuild --cov-branch \
+		--cov=src/sqlbuild --cov=src/dagnet --cov-branch \
 		--cov-report=term-missing --cov-report=html --cov-report=xml \
 		2>&1 | tee "$$log"; \
 	status=$${PIPESTATUS[0]}; \

@@ -5,13 +5,13 @@ from __future__ import annotations
 import logging
 
 import sqlbuild._native as _native
+from dagnet.diagnostics.main.log_debug_event import log_debug_event
 from sqlbuild.adapter.contract.models import NormalizedType
 from sqlbuild.adapter.contract.types import TypeDialect, TypeFamily
 from sqlbuild.adapter.type_system.constants import (
     TYPE_NORMALIZATION_LOGGER_NAME,
     TYPE_PARSE_FALLBACK_MESSAGE,
 )
-from sqlbuild.diagnostics.main.log_debug_event import log_debug_event
 
 
 def normalize_native_type(*, type_sql: str, dialect: TypeDialect | str | None) -> NormalizedType:
