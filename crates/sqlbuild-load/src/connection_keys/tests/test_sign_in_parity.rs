@@ -2,9 +2,9 @@ use crate::connection_keys::main::connection_key_problem::connection_key_problem
 use crate::connection_keys::tests::test_types::SignInParityTestCase;
 use crate::source_connections::main::source_connections::source_connections;
 
-/// Every sign-in the adapter docs list, per warehouse: each passes SQLBuild's target check, and SQLLoad either reads through it or refuses it by name.
-///
-/// The list is kept by hand: a sign-in added to the docs needs a case here. SQLLoad also reads libpq's `PG*` variables, so run it without `PGSERVICE` or `PGSSLROOTCERT` set.
+// The list is kept by hand: a sign-in added to the docs needs a case here. SQLLoad also reads
+// libpq's `PG*` variables, so run it without `PGSERVICE` or `PGSSLROOTCERT` set.
+/// Every documented sign-in passes SQLBuild's target check, and SQLLoad reads it or refuses it by name.
 #[test]
 fn given_each_documented_sign_in_when_both_tools_check_it_then_sqlbuild_accepts_it_and_sqlload_accepts_it_or_names_why_not()
  {
@@ -169,31 +169,33 @@ fn given_each_documented_sign_in_when_both_tools_check_it_then_sqlbuild_accepts_
             expected_refusal: None,
         },
     ];
-    let mut mismatches: Vec<String> = Vec::new();
-    for case in test_cases {
-        let settings: toml::Table = toml::from_str(case.settings).expect("test settings are TOML");
+    for test_case in test_cases {
+        let settings: toml::Table =
+            toml::from_str(test_case.settings).expect("test settings are TOML");
         let kind: &str = settings["kind"].as_str().expect("each case names its kind");
         let keys: Vec<&str> = settings.keys().map(String::as_str).collect();
-        if let Some(problem) = connection_key_problem(kind, &keys) {
-            mismatches.push(format!(
-                "{}: SQLBuild refuses it: {problem}",
-                case.description
-            ));
-        }
-        let mut connections = toml::Table::new();
+        assert_eq!(
+            connection_key_problem(kind, &keys),
+            None,
+            "{}: SQLBuild refuses it",
+            test_case.description
+        );
+        let mut connections: toml::Table = toml::Table::new();
         connections.insert("warehouse".to_owned(), toml::Value::Table(settings.clone()));
         let refusal: Option<String> = source_connections(connections).err();
-        let expected: bool = match (case.expected_refusal, refusal.as_deref()) {
-            (None, None) => true,
-            (Some(expected), Some(refusal)) => refusal.contains(expected),
-            _ => false,
-        };
-        if !expected {
-            mismatches.push(format!(
-                "{}: SQLLoad's verdict was {refusal:?}",
-                case.description
-            ));
-        }
+        assert_eq!(
+            refusal.is_some(),
+            test_case.expected_refusal.is_some(),
+            "{}: SQLLoad's verdict was {refusal:?}",
+            test_case.description
+        );
+        assert!(
+            refusal
+                .as_deref()
+                .unwrap_or_default()
+                .contains(test_case.expected_refusal.unwrap_or_default()),
+            "{}: SQLLoad's verdict was {refusal:?}",
+            test_case.description
+        );
     }
-    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
 }
