@@ -13,19 +13,23 @@ pub(crate) struct MetricNames<'a> {
     pub(crate) files: &'a SemanticFiles,
 }
 
+/// Whether `model`'s header declares a metric called `name`.
+fn declares_metric(model: &LayerModel, name: &str) -> bool {
+    model
+        .semantics
+        .model
+        .metrics
+        .iter()
+        .map(|metric| metric.name.as_str())
+        .any(|declared| declared == name)
+}
+
 impl MetricNames<'_> {
     /// The models whose headers declare a metric called `name`.
     fn owners(&self, name: &str) -> Vec<&str> {
         self.models
             .iter()
-            .filter(|model| {
-                model
-                    .semantics
-                    .model
-                    .metrics
-                    .iter()
-                    .any(|metric| metric.name == name)
-            })
+            .filter(|model| declares_metric(model, name))
             .map(|model| model.name.as_str())
             .collect()
     }

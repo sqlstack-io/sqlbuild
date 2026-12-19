@@ -4,7 +4,7 @@ use sqlbuild_model_config::semantic_layer::models::{EntityKind, SemanticEntity};
 
 use crate::semantic_layer::_helpers::metrics::Unresolved;
 use crate::semantic_layer::constants::{
-    DIMENSION_HELP, GRAINS, METRIC_TIME, PATH_SEPARATOR, YEAR_GRAIN,
+    DIMENSION_HELP, GRAINED_PATH_PARTS, GRAINS, METRIC_TIME, PATH_SEPARATOR, YEAR_GRAIN,
 };
 use crate::semantic_layer::models::LayerModel;
 
@@ -25,6 +25,26 @@ pub(crate) struct DimensionNames<'a> {
     pub(crate) models: &'a [LayerModel],
 }
 
+/// Whether `model` declares an entity called `name` of its own.
+fn owns_entity(model: &LayerModel, name: &str) -> bool {
+    let own = |entity: &SemanticEntity| entity.name == name && entity.kind != EntityKind::Foreign;
+    model.semantics.model.entities.iter().any(own)
+}
+
+/// Whether `model` declares `dimension`, or reads its default time dimension from that column.
+fn declares_dimension(model: &LayerModel, dimension: &str) -> bool {
+    let semantics = &model.semantics.model;
+    let time: bool = semantics
+        .default_time_dimension
+        .as_ref()
+        .is_some_and(|time| time.column == dimension);
+    time || semantics
+        .dimensions
+        .iter()
+        .map(|declared| declared.name.as_str())
+        .any(|name| name == dimension)
+}
+
 impl<'a> DimensionNames<'a> {
     /// The model named `name`.
     fn model(&self, name: &str) -> Option<&'a LayerModel> {
@@ -35,14 +55,7 @@ impl<'a> DimensionNames<'a> {
     fn owning(&self, name: &str) -> Vec<&'a LayerModel> {
         self.models
             .iter()
-            .filter(|model| {
-                model
-                    .semantics
-                    .model
-                    .entities
-                    .iter()
-                    .any(|entity| entity.name == name && entity.kind != EntityKind::Foreign)
-            })
+            .filter(|model| owns_entity(model, name))
             .collect()
     }
 
@@ -86,7 +99,7 @@ impl<'a> DimensionNames<'a> {
                 )),
             };
         }
-        if parts.len() > 2 && parts.last().is_some_and(|last| is_grain(last)) {
+        if parts.len() >= GRAINED_PATH_PARTS && parts.last().is_some_and(|last| is_grain(last)) {
             parts.pop();
         }
         let Some((dimension, entities)) = parts
@@ -111,21 +124,14 @@ impl<'a> DimensionNames<'a> {
             }
             reached = Some(next);
         }
-        let found: bool = reached.unwrap_or_default().iter().any(|model| {
-            let semantics = &model.semantics.model;
-            semantics
-                .dimensions
-                .iter()
-                .any(|declared| declared.name == *dimension)
-                || semantics
-                    .default_time_dimension
-                    .as_ref()
-                    .is_some_and(|time| time.column == *dimension)
-        });
+        let found: bool = reached
+            .unwrap_or_default()
+            .iter()
+            .any(|model| declares_dimension(model, dimension));
         (!found).then(|| {
             (
                 format!(
-                    "names '{reference}', but no model entity '{}' reaches declares dimension '{dimension}'",
+                    "names '{reference}', but the model entity '{}' reaches declares no dimension '{dimension}'",
                     entities.last().copied().unwrap_or_default()
                 ),
                 Some(DIMENSION_HELP.to_owned()),

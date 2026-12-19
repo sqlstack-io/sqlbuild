@@ -15,6 +15,10 @@ pub const SQL_WORDS: [&str; 18] = [
     "and", "or", "not", "null", "is", "in", "case", "when", "then", "else", "end", "true", "false",
     "as", "between", "like", "distinct", "interval",
 ];
+/// The word after which an expression names a type, not a metric.
+pub const CAST_WORD: &str = "as";
+/// The fewest parts a dimension path has when a grain ends it: an entity, a dimension and the grain.
+pub const GRAINED_PATH_PARTS: usize = 3;
 /// The header key errors in a model's semantics are found after.
 pub const SEMANTIC_KEY: &str = "semantic";
 /// Help for a metric name two models declare.

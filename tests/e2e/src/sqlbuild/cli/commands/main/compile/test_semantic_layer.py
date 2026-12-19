@@ -89,6 +89,75 @@ _TRADE_ROLES: str = (
             ),
         ),
         SemanticLayerTestCase(
+            description="a derived metric naming a metric no model declares",
+            model_file=_ORDERS,
+            replacement=(
+                'expr "total_revenue / order_count"',
+                'expr "total_revenue / order_total"',
+            ),
+            expected_exit_code=1,
+            expected_error=(
+                "error[D013]: sql/models/fct_orders.sql:20:7: semantic metric 'avg_order_value' "
+                "names metric 'order_total', which neither model 'fct_orders' nor a semantic "
+                "file declares"
+            ),
+        ),
+        SemanticLayerTestCase(
+            description="a metric reading a column the header does not declare",
+            model_file=_ORDERS,
+            replacement=("expr net_amount,", "expr gross_amount,"),
+            expected_exit_code=1,
+            expected_error=(
+                "error[D013]: sql/models/fct_orders.sql:18:36: semantic metric 'total_revenue' "
+                "names column 'gross_amount', which model 'fct_orders' does not declare"
+            ),
+        ),
+        SemanticLayerTestCase(
+            description="a semantic file metric naming a metric nothing declares",
+            model_file=_METRICS,
+            replacement=("total_revenue / user_count", "total_revenue / user_total"),
+            expected_exit_code=1,
+            expected_error=(
+                "error[D013]: semantic/metrics.toml:1:9: metric 'revenue_per_user' names "
+                "metric 'user_total', which no model or semantic file declares"
+            ),
+        ),
+        SemanticLayerTestCase(
+            description="a grain excluding a dimension the joined model does not declare",
+            model_file=_METRICS,
+            replacement=('exclude = ["dim_users__country"]', 'exclude = ["dim_users__region"]'),
+            expected_exit_code=1,
+            expected_error=(
+                "error[D013]: semantic/metrics.toml:6:9: metric 'revenue_all_countries' names "
+                "'dim_users__region', but the model entity 'dim_users' reaches declares no "
+                "dimension 'region'"
+            ),
+        ),
+        SemanticLayerTestCase(
+            description="a view listing a dimension the joined model does not declare",
+            model_file=_VIEW,
+            replacement=(
+                '"dim_users__country", "metric_time"',
+                '"dim_users__region", "metric_time"',
+            ),
+            expected_exit_code=1,
+            expected_error=(
+                "error[D013]: semantic/views/finance.toml:1:16: semantic_view 'finance' names "
+                "'dim_users__region', but the model entity 'dim_users' reaches declares no "
+                "dimension 'region'"
+            ),
+        ),
+        SemanticLayerTestCase(
+            description="a time spine naming a model the project does not declare",
+            model_file=_PROJECT,
+            replacement=('model = "dim_dates"', 'model = "dim_calendar"'),
+            expected_exit_code=1,
+            expected_error=(
+                "error[D013]: sqlbuild_project.toml:14:1: semantic.time_spine names model "
+                "'dim_calendar', which the project does not declare"
+            ),
+        ),
+        SemanticLayerTestCase(
             description="a separate measures block",
             model_file=_ORDERS,
             replacement=("    metrics (\n", "    measures (\n"),

@@ -1,69 +1,60 @@
 //! The names an expression over metrics reads: words outside quotes that call nothing and are no SQL word.
 
-use crate::semantic_layer::constants::SQL_WORDS;
+use sqlbuild_sqltext::sql_scan::main::quote_end::quote_end;
+use sqlbuild_sqltext::sql_scan::models::QuotePolicy;
 
-/// Whether `character` may continue a name.
-fn continues_name(character: char) -> bool {
-    character.is_ascii_alphanumeric() || character == '_' || character == '.'
+use crate::semantic_layer::constants::{CAST_WORD, SQL_WORDS};
+
+/// Whether `byte` may continue a name.
+fn continues_name(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'.'
 }
 
-/// The index after the quoted text that opens at `start`, which `quote` closes; a doubled quote stays inside.
-fn after_quoted(characters: &[char], start: usize, quote: char) -> usize {
-    let mut index: usize = start + 1;
-    while index < characters.len() {
-        if characters[index] == quote {
-            if characters.get(index + 1) == Some(&quote) {
-                index += 2;
-                continue;
-            }
-            return index + 1;
-        }
+/// Whether the first byte after `index` that is not whitespace is `(`.
+fn calls(bytes: &[u8], index: usize) -> bool {
+    bytes[index..]
+        .iter()
+        .find(|byte| !byte.is_ascii_whitespace())
+        == Some(&b'(')
+}
+
+/// The index after the name or number starting at `index`.
+fn word_end(bytes: &[u8], mut index: usize) -> usize {
+    while index < bytes.len() && continues_name(bytes[index]) {
         index += 1;
     }
     index
 }
 
-/// Whether the first character after `index` that is not whitespace is `(`.
-fn calls(characters: &[char], index: usize) -> bool {
-    characters[index..]
-        .iter()
-        .find(|character| !character.is_whitespace())
-        == Some(&'(')
-}
-
 /// Each name `expression` reads, in order: `revenue`, or `orders.revenue`; a type after `AS` is skipped.
 pub(crate) fn read_names(expression: &str) -> Vec<String> {
-    let characters: Vec<char> = expression.chars().collect();
+    let bytes: &[u8] = expression.as_bytes();
     let mut names: Vec<String> = Vec::new();
     let mut after_as: bool = false;
     let mut index: usize = 0;
-    while index < characters.len() {
-        let character: char = characters[index];
-        if character == '\'' || character == '"' {
-            index = after_quoted(&characters, index, character);
+    while index < bytes.len() {
+        let byte: u8 = bytes[index];
+        if byte == b'\'' || byte == b'"' {
+            index = quote_end(bytes, index, QuotePolicy::COMPILER).unwrap_or(bytes.len());
             continue;
         }
-        if character.is_ascii_digit() {
-            while index < characters.len() && continues_name(characters[index]) {
-                index += 1;
-            }
+        if byte.is_ascii_digit() {
+            index = word_end(bytes, index);
             continue;
         }
-        if !(character.is_ascii_alphabetic() || character == '_') {
+        if !(byte.is_ascii_alphabetic() || byte == b'_') {
             index += 1;
             continue;
         }
         let start: usize = index;
-        while index < characters.len() && continues_name(characters[index]) {
-            index += 1;
-        }
-        let word: String = characters[start..index].iter().collect();
+        index = word_end(bytes, index);
+        let word: &str = &expression[start..index];
         let lowered: String = word.to_ascii_lowercase();
         let skipped: bool =
-            after_as || calls(&characters, index) || SQL_WORDS.contains(&lowered.as_str());
-        after_as = lowered == "as";
+            after_as || calls(bytes, index) || SQL_WORDS.contains(&lowered.as_str());
+        after_as = lowered == CAST_WORD;
         if !skipped {
-            names.push(word);
+            names.push(word.to_owned());
         }
     }
     names
