@@ -4,9 +4,9 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::_helpers::administrator_changes::apply_change;
-use crate::authorization::main::decisions::deny_authorization::deny;
 use crate::authorization::models::{AdministratorChange, RoleAssignmentRequest, RoleKey};
 use crate::changes::models::Change;
+use dagnet_auth::access::main::deny_authorization::deny;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;

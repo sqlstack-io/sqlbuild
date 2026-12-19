@@ -2,9 +2,9 @@
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::begin_authorized::begin_authorized;
 use crate::authorization::models::{Action, DefaultRole};
 use crate::authorization::types::PermissionScope;
+use dagnet_auth::access::main::begin_authorized::begin_authorized;
 use dagnet_auth::credentials::models::AuditContext;
 use std::collections::BTreeMap;
 

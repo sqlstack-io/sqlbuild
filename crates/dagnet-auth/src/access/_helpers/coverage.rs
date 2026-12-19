@@ -1,4 +1,4 @@
-//! Which nodes custom-role grants cover, and the action names denials use.
+//! Which nodes custom-role grants cover.
 
 use std::collections::BTreeSet;
 
@@ -7,15 +7,7 @@ use serde_json::Value;
 use crate::access::main::decode_grants::decode_grants;
 use crate::access::models::PermissionScope;
 use crate::access::types::AccessAction;
-use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::types::Row;
-
-pub(crate) fn action_name(action: impl serde::Serialize) -> Result<String, ControlError> {
-    match serde_json::to_value(action) {
-        Ok(Value::String(name)) => Ok(name),
-        _ => Err(ControlError::Invalid("unnamed permission action".into())),
-    }
-}
 
 /// Nodes on which these effective grants allow the action; a grant that resolved to none gives nothing.
 pub(crate) fn granted_nodes<A: AccessAction>(value: &Value, action: A) -> BTreeSet<String> {

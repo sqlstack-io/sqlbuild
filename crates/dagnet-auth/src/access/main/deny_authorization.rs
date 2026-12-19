@@ -3,13 +3,13 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use dagnet_auth::credentials::main::audit::append_audit::append_audit;
-use dagnet_auth::credentials::models::AuditContext;
+use crate::credentials::main::audit::append_audit::append_audit;
+use crate::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::ControlTransaction;
 
-pub(crate) async fn deny<T>(
+pub async fn deny<T>(
     transaction: ControlTransaction,
     context: &AuditContext,
     scope: Value,

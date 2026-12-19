@@ -2,10 +2,10 @@
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_person::authorize_person;
-use crate::authorization::main::decisions::begin_authorized::begin_authorized;
 use crate::authorization::models::{Action, DefaultRole};
 use crate::authorization::types::PermissionScope;
+use dagnet_auth::access::main::authorize_person::authorize_person;
+use dagnet_auth::access::main::begin_authorized::begin_authorized;
 use dagnet_auth::access::main::decide_grant::decide_grant;
 use dagnet_auth::access::main::person_role_rows::person_role_rows;
 use dagnet_auth::access::models::BuiltinRole;

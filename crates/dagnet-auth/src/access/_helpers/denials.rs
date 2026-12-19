@@ -1,11 +1,19 @@
-//! The reason a denial records and the reason it shows.
+//! The reason a denial records and the reason it shows, naming the action as the host's vocabulary spells it.
 
-use crate::access::_helpers::coverage::action_name;
+use serde_json::Value;
+
 use crate::access::types::AccessAction;
 use dagnet_store::store::errors::ControlError;
 
+pub(crate) fn action_name(action: impl serde::Serialize) -> Result<String, ControlError> {
+    match serde_json::to_value(action) {
+        Ok(Value::String(name)) => Ok(name),
+        _ => Err(ControlError::Invalid("unnamed permission action".into())),
+    }
+}
+
 /// The audited reason naming up to twenty missing nodes, and node-free text for the caller.
-pub fn denial_reason<A: AccessAction>(
+pub(crate) fn denial_reason<A: AccessAction>(
     action: A,
     missing: &[String],
 ) -> Result<(String, String), ControlError> {

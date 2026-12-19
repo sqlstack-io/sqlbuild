@@ -2,20 +2,20 @@
 
 use uuid::Uuid;
 
-use crate::authorization::models::DefaultRole;
-use crate::authorization::types::PermissionScope;
-use dagnet_auth::access::main::decide_grant::decide_grant;
-use dagnet_auth::access::main::denial_reason::denial_reason;
-use dagnet_auth::access::main::person_role_rows::person_role_rows;
-use dagnet_auth::access::models::GrantDecision;
+use crate::access::_helpers::denials::denial_reason;
+use crate::access::main::decide_grant::decide_grant;
+use crate::access::main::person_role_rows::person_role_rows;
+use crate::access::models::GrantDecision;
+use crate::access::models::PermissionScope;
+use crate::access::types::{AccessAction, AmbientGrant};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 
 /// Each scope's granting role, or its audited and shown refusal; `None` overall for an inactive person.
-pub(crate) async fn decide_person_grants(
+pub async fn decide_person_grants<A: AccessAction, D: AmbientGrant<A> + Copy>(
     transaction: ControlTransaction,
-    (principal_id, default_role): (Uuid, DefaultRole),
-    (target, scopes): (&str, &[PermissionScope]),
+    (principal_id, default_role): (Uuid, D),
+    (target, scopes): (&str, &[PermissionScope<A>]),
 ) -> Result<
     (
         ControlTransaction,

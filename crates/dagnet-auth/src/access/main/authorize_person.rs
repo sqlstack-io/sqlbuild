@@ -3,23 +3,23 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::deny_authorization::deny;
-use crate::authorization::models::DefaultRole;
-use crate::authorization::types::PermissionScope;
-use dagnet_auth::access::main::decide_grant::decide_grant;
-use dagnet_auth::access::main::denial_reason::denial_reason;
-use dagnet_auth::access::main::person_role_rows::person_role_rows;
-use dagnet_auth::access::models::GrantDecision;
-use dagnet_auth::credentials::constants::ANONYMOUS_PRINCIPAL;
-use dagnet_auth::credentials::models::AuditContext;
+use crate::access::_helpers::denials::denial_reason;
+use crate::access::main::decide_grant::decide_grant;
+use crate::access::main::deny_authorization::deny;
+use crate::access::main::person_role_rows::person_role_rows;
+use crate::access::models::GrantDecision;
+use crate::access::models::PermissionScope;
+use crate::access::types::{AccessAction, AmbientGrant};
+use crate::credentials::constants::ANONYMOUS_PRINCIPAL;
+use crate::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 
-pub(crate) async fn authorize_person(
+pub async fn authorize_person<A: AccessAction>(
     transaction: ControlTransaction,
     (context, principal_id): (&AuditContext, Uuid),
-    scope: &PermissionScope,
-    default_role: DefaultRole,
+    scope: &PermissionScope<A>,
+    default_role: impl AmbientGrant<A> + Copy,
 ) -> Result<(ControlTransaction, AuditContext), ControlError> {
     if let Some(writer) = transaction.writer() {
         writer.principal.get_or_init(|| principal_id);

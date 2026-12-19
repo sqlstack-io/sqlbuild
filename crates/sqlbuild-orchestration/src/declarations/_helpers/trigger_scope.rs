@@ -5,8 +5,6 @@ use std::collections::BTreeSet;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_person::authorize_person;
-use crate::authorization::main::decisions::deny_authorization::deny;
 use crate::authorization::main::decisions::refuse_unknown::refuse_unknown;
 use crate::authorization::models::{Action, DefaultRole};
 use crate::authorization::types::PermissionScope;
@@ -15,6 +13,8 @@ use crate::runs::main::requests::frozen_job_request::frozen_job_request;
 use crate::runs::models::JobRunRequest;
 use crate::sensors::models::SensorResume;
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
+use dagnet_auth::access::main::authorize_person::authorize_person;
+use dagnet_auth::access::main::deny_authorization::deny;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;

@@ -4,7 +4,6 @@ use std::collections::BTreeSet;
 
 use uuid::Uuid;
 
-use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::authorization::models::{Action, DefaultRole};
 use crate::authorization::types::PermissionScope;
 use crate::runs::_helpers::lifecycle::pinned_jobs::{
@@ -14,6 +13,7 @@ use crate::runs::_helpers::requests::job::frozen_group_children;
 use crate::runs::constants::VARS_SETTING;
 use crate::runs::models::{RunCommand, RunKind, RunRequest};
 use crate::runs::types::ExecutionScope;
+use dagnet_auth::access::main::authorize_person::authorize_person;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
