@@ -5201,6 +5201,26 @@ def stored_macro_columns_compile(
     return project_dir, run
 
 
+def edited_macro_columns_compile(
+    *,
+    tmp_path: Path,
+    edit: tuple[str, tuple[tuple[str, str], ...]],
+    env: tuple[tuple[str, str], ...],
+) -> MacroCallStoreRun:
+    """Apply `edit`'s replacements to the stored ctx.columns project, then compile it in `env`."""
+
+    relative_path, replacements = edit
+    for old, new in replacements:
+        replace_project_text(tmp_path / "project", relative_path, old, new)
+    return macro_call_store_compile(
+        project_dir=tmp_path / "project",
+        extlib=tmp_path / "extlib",
+        log_path=tmp_path / "calls.log",
+        project_reuse=True,
+        extra_env=env,
+    )
+
+
 def write_macro_columns_probe(*, project_dir: Path, call: str) -> None:
     """Add a model whose macro returns the text of one ctx.columns call."""
 

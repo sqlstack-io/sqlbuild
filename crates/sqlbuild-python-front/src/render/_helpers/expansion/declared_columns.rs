@@ -2,17 +2,19 @@
 
 use std::collections::HashMap;
 
-use once_cell::sync::OnceCell;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
+use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyDictMethods, PyTuple};
 use sqlbuild_analysis::sql_macros::constants::MACRO_COLUMNS_CODE;
 use sqlbuild_core::full_compile::constants::COLUMNS_OUTSIDE_DELTA;
 use sqlbuild_core::full_compile::models::FullCompile;
 use sqlbuild_discovery::model_files::main::header_column_types::header_column_types;
 use sqlbuild_discovery::model_files::models::HeaderColumnTypes;
+use sqlbuild_python_base::compile_context::constants::MODEL_READ_KIND;
 use sqlbuild_python_base::compile_context::main::delta::capture::capture;
 use sqlbuild_python_base::compile_context::main::delta::delta_unsupported::delta_unsupported;
 use sqlbuild_python_base::compile_context::main::delta::injection::injection;
+use sqlbuild_python_base::compile_context::models::DeltaInjection;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::models::NativeRecord;
@@ -24,8 +26,6 @@ use crate::render::main::declarations::public_model_schema_index::public_model_s
 use crate::render::models::{ColumnsRefusal, DeclaredColumnCatalog, NativeMacroExpansion};
 use crate::render::types::DeclaredColumn;
 
-/// The `ctx.columns(ref=...)` target kind; every other kind names a source.
-pub(crate) const MODEL_KIND: &str = "model";
 /// The macro context field holding the project's `DeclaredColumnCatalog`, or `None`.
 pub(crate) const COLUMN_CATALOG_FIELD: &str = "_column_catalog";
 
@@ -45,16 +45,22 @@ pub(crate) fn read_declared_columns<'py>(
         ))
     } else {
         let catalog: Bound<'py, DeclaredColumnCatalog> = catalog.cast_into()?;
-        declared_columns(catalog.get(), py, (kind, name))?
+        match declared_columns(catalog.get(), py, (kind, name))? {
+            Err(refused) if refused.unknown => match injection() {
+                Some(delta) => Ok(stored_columns(&delta, kind, name)?),
+                None => Err(refused),
+            },
+            found => found,
+        }
     };
+    let target: (String, String) = (kind.to_owned(), name.to_owned());
+    capture(|capture| {
+        capture
+            .column_reads
+            .insert(target, found.as_ref().ok().cloned());
+    });
     match found {
         Ok(columns) => column_tuple(py, &columns),
-        Err(refused) if refused.unknown && injection().is_some() => {
-            Err(delta_unsupported(FullCompile {
-                reason: COLUMNS_OUTSIDE_DELTA,
-                detail: Some(format!("{kind} {name}")),
-            }))
-        }
         Err(refused) => Err(new_error(
             py,
             ErrorId::CompileInput,
@@ -67,21 +73,25 @@ pub(crate) fn read_declared_columns<'py>(
     }
 }
 
-/// Record a declared-columns read: never stored, and it ties delta compiles to the declarations.
+/// What the stored compile read for a target this delta does not discover, or the fallback.
+fn stored_columns(delta: &DeltaInjection, kind: &str, name: &str) -> PyResult<Vec<DeclaredColumn>> {
+    match delta.column_reads.get(&(kind.to_owned(), name.to_owned())) {
+        Some(Some(columns)) => Ok(columns.clone()),
+        _ => Err(delta_unsupported(FullCompile {
+            reason: COLUMNS_OUTSIDE_DELTA,
+            detail: Some(format!("{kind} {name}")),
+        })),
+    }
+}
+
+/// Record a declared-columns read in the macro call: never stored, and replayed from the memo.
 pub(crate) fn note_columns_read(expansion: &NativeMacroExpansion, kind: &str, name: &str) {
-    {
-        let mut facts = expansion.facts.borrow_mut();
-        facts.block_store();
-        facts.note_event(MacroCallEvent::ColumnsRead {
-            kind: kind.to_owned(),
-            name: name.to_owned(),
-        });
-    }
-    if kind == MODEL_KIND {
-        capture(|capture| {
-            capture.column_reads.insert(name.to_owned());
-        });
-    }
+    let mut facts = expansion.facts.borrow_mut();
+    facts.block_store();
+    facts.note_event(MacroCallEvent::ColumnsRead {
+        kind: kind.to_owned(),
+        name: name.to_owned(),
+    });
 }
 
 /// The target's declared columns in declaration order, or why there are none to return.
@@ -90,7 +100,7 @@ fn declared_columns(
     py: Python<'_>,
     (kind, name): (&str, &str),
 ) -> PyResult<Result<Vec<DeclaredColumn>, ColumnsRefusal>> {
-    if kind == MODEL_KIND {
+    if kind == MODEL_READ_KIND {
         model_columns(catalog, py, name)
     } else {
         source_columns(catalog, py, name)
@@ -104,7 +114,7 @@ fn source_columns(
 ) -> PyResult<Result<Vec<DeclaredColumn>, ColumnsRefusal>> {
     let sources = catalog
         .sources
-        .get_or_try_init(|| source_index(catalog.discovered.bind(py).as_any()))?;
+        .get_or_try_init(py, || source_index(catalog.discovered.bind(py).as_any()))?;
     Ok(match sources.get(name) {
         None => Err(unknown("source", name)),
         Some(columns) if columns.is_empty() => {
@@ -121,7 +131,7 @@ fn model_columns(
 ) -> PyResult<Result<Vec<DeclaredColumn>, ColumnsRefusal>> {
     let models = catalog
         .models
-        .get_or_try_init(|| model_index(catalog.discovered.bind(py).as_any()))?;
+        .get_or_try_init(py, || model_index(catalog.discovered.bind(py).as_any()))?;
     let Some(header) = models.get(name) else {
         return Ok(Err(unknown("model", name)));
     };
@@ -135,7 +145,7 @@ fn model_columns(
     if let Some(schema) = &header.model_schema {
         let schemas = catalog
             .schemas
-            .get_or_try_init(|| schema_index(catalog.discovered.bind(py).as_any()))?;
+            .get_or_try_init(py, || schema_index(catalog.discovered.bind(py).as_any()))?;
         let Some(schema_columns) = schemas.get(schema) else {
             return Ok(Err(refusal(
                 format!(
@@ -147,15 +157,23 @@ fn model_columns(
         };
         columns.extend(schema_columns.iter().cloned());
     }
+    let mut positions: HashMap<String, usize> = columns
+        .iter()
+        .enumerate()
+        .map(|(position, (named, _))| (named.to_lowercase(), position))
+        .collect();
     for (column, column_type) in header.columns {
-        let key: String = column.to_lowercase();
-        match columns
-            .iter_mut()
-            .find(|(named, _)| named.to_lowercase() == key)
-        {
-            Some((_, named_type)) if named_type.is_none() => *named_type = column_type,
-            Some(_) => {}
-            None => columns.push((column, column_type)),
+        match positions.get(&column.to_lowercase()) {
+            Some(&position) => {
+                let named_type: &mut Option<String> = &mut columns[position].1;
+                if named_type.is_none() {
+                    *named_type = column_type;
+                }
+            }
+            None => {
+                positions.insert(column.to_lowercase(), columns.len());
+                columns.push((column, column_type));
+            }
         }
     }
     Ok(if columns.is_empty() {
@@ -253,9 +271,9 @@ fn undeclared(kind: &str, name: &str, selector: &str) -> ColumnsRefusal {
 pub(crate) fn catalog(discovered: Py<NativeRecord>) -> DeclaredColumnCatalog {
     DeclaredColumnCatalog {
         discovered,
-        sources: OnceCell::new(),
-        models: OnceCell::new(),
-        schemas: OnceCell::new(),
+        sources: PyOnceLock::new(),
+        models: PyOnceLock::new(),
+        schemas: PyOnceLock::new(),
     }
 }
 

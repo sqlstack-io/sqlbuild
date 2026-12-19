@@ -1647,6 +1647,7 @@ class MacroColumnsEditTestCase:
     """An edit after a stored compile of a project whose macros read declared columns."""
 
     description: str
+    earlier_edits: tuple[tuple[str, tuple[tuple[str, str], ...]], ...]
     relative_path: str
     replacements: tuple[tuple[str, str], ...]
     env: tuple[tuple[str, str], ...]

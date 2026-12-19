@@ -45,7 +45,7 @@ use crate::render::types::StateTuple;
 use crate::sqltext::main::optional_record_syntax::optional_record_syntax;
 use crate::sqltext::models::ScannedReference;
 use dagnet_core::text::main::is_decimal_digit::is_decimal_digit;
-use once_cell::sync::OnceCell;
+use pyo3::sync::PyOnceLock;
 use pyo3::FromPyObject;
 use pyo3::exceptions::PyIndexError;
 use pyo3::prelude::Bound;
@@ -975,12 +975,20 @@ impl std::fmt::Debug for SqlMacroSource<'_, '_> {
 
 /// The source and model column declarations `ctx.columns` reads, indexed on first use.
 #[pyclass(module = "sqlbuild._native", frozen)]
-#[derive(Debug)]
 pub struct DeclaredColumnCatalog {
     pub(crate) discovered: Py<NativeRecord>,
-    pub(crate) sources: OnceCell<HashMap<String, Vec<DeclaredColumn>>>,
-    pub(crate) models: OnceCell<HashMap<String, Option<HeaderColumnTypes>>>,
-    pub(crate) schemas: OnceCell<HashMap<String, Vec<DeclaredColumn>>>,
+    pub(crate) sources: PyOnceLock<HashMap<String, Vec<DeclaredColumn>>>,
+    pub(crate) models: PyOnceLock<HashMap<String, Option<HeaderColumnTypes>>>,
+    pub(crate) schemas: PyOnceLock<HashMap<String, Vec<DeclaredColumn>>>,
+}
+
+impl std::fmt::Debug for DeclaredColumnCatalog {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("DeclaredColumnCatalog")
+            .field("discovered", &self.discovered)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Why `ctx.columns` returns no columns: its message and fix, and whether the name is unknown.

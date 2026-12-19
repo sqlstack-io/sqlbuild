@@ -16,9 +16,8 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
 from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
     MacroCallStoreRun,
     compiled_text,
-    macro_call_store_compile,
+    edited_macro_columns_compile,
     prepare_macro_columns_project,
-    replace_project_text,
     run_reuse_text_compile,
     stored_macro_columns_compile,
     write_macro_columns_probe,
@@ -27,6 +26,9 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
 _STAGED_TYPE_EDIT: tuple[tuple[str, str], ...] = (
     ("    order_id (type INTEGER),", "    order_id (type BIGINT),"),
     ("SELECT order_id, amount", "SELECT order_id::BIGINT AS order_id, amount"),
+)
+_READER_BODY_EDIT: tuple[tuple[str, str], ...] = (
+    ("SELECT @py.model_column_list", "-- Cast to the staged types.\nSELECT @py.model_column_list"),
 )
 _UNREAD_COLUMNS_EDIT: tuple[tuple[str, str], ...] = (
     ("(n (type INTEGER))", '(n (type INTEGER, description "A number"))'),
@@ -78,6 +80,7 @@ def test_given_declared_columns_when_macros_read_them_then_they_get_name_type_pa
     [
         MacroColumnsEditTestCase(
             description="source_gains_a_column",
+            earlier_edits=(),
             relative_path="sql/sources/raw.yml",
             replacements=(
                 (
@@ -94,6 +97,7 @@ def test_given_declared_columns_when_macros_read_them_then_they_get_name_type_pa
         ),
         MacroColumnsEditTestCase(
             description="read_model_header_changes_in_a_delta_compile",
+            earlier_edits=(),
             relative_path="sql/models/stg_orders.sql",
             replacements=_STAGED_TYPE_EDIT,
             env=(),
@@ -106,6 +110,7 @@ def test_given_declared_columns_when_macros_read_them_then_they_get_name_type_pa
         ),
         MacroColumnsEditTestCase(
             description="read_model_header_changes_with_delta_compiles_off",
+            earlier_edits=(),
             relative_path="sql/models/stg_orders.sql",
             replacements=_STAGED_TYPE_EDIT,
             env=_DELTA_OFF,
@@ -116,6 +121,7 @@ def test_given_declared_columns_when_macros_read_them_then_they_get_name_type_pa
         ),
         MacroColumnsEditTestCase(
             description="unread_model_columns_change_in_a_delta_compile",
+            earlier_edits=(),
             relative_path="sql/models/plain_numbers.sql",
             replacements=_UNREAD_COLUMNS_EDIT,
             env=(),
@@ -126,6 +132,7 @@ def test_given_declared_columns_when_macros_read_them_then_they_get_name_type_pa
         ),
         MacroColumnsEditTestCase(
             description="unread_model_columns_change_with_delta_compiles_off",
+            earlier_edits=(),
             relative_path="sql/models/plain_numbers.sql",
             replacements=_UNREAD_COLUMNS_EDIT,
             env=_DELTA_OFF,
@@ -133,6 +140,55 @@ def test_given_declared_columns_when_macros_read_them_then_they_get_name_type_pa
             expected_sql=_STAGED_SQL.format("INTEGER"),
             expected_stderr_line="Full compile: delta compiles are off",
             expected_logged_calls=2,
+        ),
+        MacroColumnsEditTestCase(
+            description="model_reader_body_edit_in_a_delta_compile",
+            earlier_edits=(),
+            relative_path="sql/models/staged_columns.sql",
+            replacements=_READER_BODY_EDIT,
+            env=(),
+            expected_model="staged_columns.sql",
+            expected_sql=_STAGED_SQL.format("INTEGER"),
+            expected_stderr_line="Compiled 1 changed file(s) against the previous compile",
+            expected_logged_calls=1,
+        ),
+        MacroColumnsEditTestCase(
+            description="model_reader_body_edit_after_an_unread_delta_compile",
+            earlier_edits=(("sql/models/plain_numbers.sql", _UNREAD_COLUMNS_EDIT),),
+            relative_path="sql/models/staged_columns.sql",
+            replacements=_READER_BODY_EDIT,
+            env=(),
+            expected_model="staged_columns.sql",
+            expected_sql=_STAGED_SQL.format("INTEGER"),
+            expected_stderr_line="Compiled 1 changed file(s) against the previous compile",
+            expected_logged_calls=1,
+        ),
+        MacroColumnsEditTestCase(
+            description="read_model_header_changes_after_an_unread_delta_compile",
+            earlier_edits=(("sql/models/plain_numbers.sql", _UNREAD_COLUMNS_EDIT),),
+            relative_path="sql/models/stg_orders.sql",
+            replacements=_STAGED_TYPE_EDIT,
+            env=(),
+            expected_model="staged_columns.sql",
+            expected_sql=_STAGED_SQL.format("BIGINT"),
+            expected_stderr_line=(
+                "Full compile: model stg_orders changed the columns it declares, which a macro reads"
+            ),
+            expected_logged_calls=2,
+        ),
+        MacroColumnsEditTestCase(
+            description="reader_starts_reading_an_unread_source_in_a_delta_compile",
+            earlier_edits=(),
+            relative_path="sql/models/order_columns.sql",
+            replacements=(("source_column_list('raw_orders')", "source_column_list('raw_regions')"),),
+            env=(),
+            expected_model="order_columns.sql",
+            expected_sql="SELECT region\n",
+            expected_stderr_line=(
+                "Full compile: a macro read the declared columns of source raw_regions, "
+                "which the edit does not recompile"
+            ),
+            expected_logged_calls=3,
         ),
     ],
     ids=lambda case: case.description,
@@ -145,15 +201,16 @@ def test_given_a_stored_compile_when_declarations_change_then_only_their_readers
     stored: MacroCallStoreRun
     project_dir, stored = stored_macro_columns_compile(tmp_path=tmp_path, env=test_case.env)
     assert stored.incremental.returncode == 0, stored.incremental.stderr
-    for old, new in test_case.replacements:
-        replace_project_text(project_dir, test_case.relative_path, old, new)
+    for relative_path, replacements in test_case.earlier_edits:
+        earlier: MacroCallStoreRun = edited_macro_columns_compile(
+            tmp_path=tmp_path, edit=(relative_path, replacements), env=test_case.env
+        )
+        assert earlier.incremental.returncode == 0, earlier.incremental.stderr
 
-    run: MacroCallStoreRun = macro_call_store_compile(
-        project_dir=project_dir,
-        extlib=tmp_path / "extlib",
-        log_path=tmp_path / "calls.log",
-        project_reuse=True,
-        extra_env=test_case.env,
+    run: MacroCallStoreRun = edited_macro_columns_compile(
+        tmp_path=tmp_path,
+        edit=(test_case.relative_path, test_case.replacements),
+        env=test_case.env,
     )
 
     assert run.incremental.returncode == 0, run.incremental.report + run.incremental.stderr
@@ -204,22 +261,22 @@ def test_given_a_stored_compile_when_declarations_change_then_only_their_readers
         MacroColumnsRefusalTestCase(
             description="positional_name",
             call="ctx.columns('raw_orders')",
-            expected_lines=(_CALL_HELP,),
+            expected_lines=("error[P001]", _CALL_HELP),
         ),
         MacroColumnsRefusalTestCase(
             description="both_keywords",
             call="ctx.columns(source='raw_orders', ref='stg_orders')",
-            expected_lines=(_CALL_HELP,),
+            expected_lines=("error[P001]", _CALL_HELP),
         ),
         MacroColumnsRefusalTestCase(
             description="unknown_keyword",
             call="ctx.columns(table='raw_orders')",
-            expected_lines=(_CALL_HELP,),
+            expected_lines=("error[P001]", _CALL_HELP),
         ),
         MacroColumnsRefusalTestCase(
             description="name_not_text",
             call="ctx.columns(source=1)",
-            expected_lines=(_CALL_HELP,),
+            expected_lines=("error[P001]", _CALL_HELP),
         ),
     ],
     ids=lambda case: case.description,

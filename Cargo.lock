@@ -7034,7 +7034,6 @@ dependencies = [
  "dagnet-discovery",
  "dagnet-history",
  "dagnet-selector-syntax",
- "once_cell",
  "pyo3",
  "serde",
  "serde_json",

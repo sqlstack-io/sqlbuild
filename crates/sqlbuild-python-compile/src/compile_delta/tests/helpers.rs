@@ -135,7 +135,16 @@ pub(crate) fn image() -> ProjectImage {
             "sql/models/orders.sql".to_owned(),
             strings(&["order_quality"]),
         )]),
-        column_reads: strings(&["customers", "orders"]),
+        column_reads: BTreeMap::from([
+            (
+                ("model".to_owned(), "orders".to_owned()),
+                Some(vec![
+                    ("order_id".to_owned(), Some("INTEGER".to_owned())),
+                    ("note".to_owned(), None),
+                ]),
+            ),
+            (("source".to_owned(), "customers".to_owned()), None),
+        ]),
         rules: Some(ImageRules::Retained(RetainedRows {
             request_json: request,
             rows: RULE_ROWS.to_vec(),

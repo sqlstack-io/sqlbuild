@@ -49,6 +49,7 @@ use sqlbuild_discovery::header_changes::models::HeaderChange;
 use sqlbuild_python_base::build_progress::main::progress::current_projector::current_projector;
 use sqlbuild_python_base::build_progress::models::{NativeProgressProjector, PhaseRecorder};
 use sqlbuild_python_base::compile_context::constants::ERRORS_ON_DELTA_PATH;
+use sqlbuild_python_base::compile_context::constants::MODEL_READ_KIND;
 use sqlbuild_python_base::compile_context::main::delta::start_capture::start_capture;
 use sqlbuild_python_base::compile_context::main::delta::take_capture::take_capture;
 use sqlbuild_python_base::compile_context::main::delta::take_delta_unsupported::take_delta_unsupported;
@@ -318,6 +319,7 @@ fn lent_injection(
         lint_model_keys: image.lint_model_keys.take(),
         lint_file_keys: image.lint_file_keys.take(),
         audit_references: image.audit_references.clone(),
+        column_reads: image.column_reads.clone(),
         ..DeltaInjection::default()
     };
     (image, injection)
@@ -592,10 +594,10 @@ pub(crate) fn prepared(
     let Some(image) = ProjectImage::decode(std::mem::take(&mut stored.image), gate) else {
         return Ok(Err(IMAGE_UNREADABLE.into()));
     };
-    if let Some(read) = image
+    if let Some((_, read)) = image
         .column_reads
-        .iter()
-        .find(|name| rerun.columns_changed.contains(*name))
+        .keys()
+        .find(|(kind, name)| kind == MODEL_READ_KIND && rerun.columns_changed.contains(name))
     {
         return Ok(Err(FullCompile {
             reason: COLUMNS_READ_CHANGED,
@@ -1228,11 +1230,7 @@ fn patched_image(base: ProjectImage, rerun: &Rerun, capture: ImageCapture) -> Pr
         .collect();
     pinned.extend(capture.pinned_sources);
     image.pinned_sources = pinned.into_iter().collect();
-    let mut column_reads: BTreeSet<String> = std::mem::take(&mut image.column_reads)
-        .into_iter()
-        .collect();
-    column_reads.extend(capture.column_reads);
-    image.column_reads = column_reads.into_iter().collect();
+    image.column_reads.extend(capture.column_reads);
     for (path, names) in capture.test_sources {
         image.test_sources.insert(path, names.into_iter().collect());
     }
