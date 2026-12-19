@@ -1,10 +1,13 @@
 //! Public records of render.
 
+use crate::discovery::models::NativeModelFile;
 use crate::render::_helpers::calls::macro_call_classes::CallClass;
 use crate::render::_helpers::calls::macro_call_classes::ClassInputs;
 use crate::render::_helpers::calls::macro_call_memo::MacroCallMemo;
 use crate::render::_helpers::calls::macro_call_memo::poisoned;
 use crate::render::_helpers::declarations::declaration_expansion::usage_visibility;
+use crate::render::_helpers::expansion::declared_columns::note_columns_read;
+use crate::render::_helpers::expansion::declared_columns::read_declared_columns;
 use crate::render::_helpers::expansion::macro_evaluation::CallText;
 use crate::render::_helpers::expansion::macro_evaluation::Evaluation;
 use crate::render::_helpers::expansion::macro_evaluation::macro_argument_error;
@@ -36,6 +39,7 @@ use crate::render::_helpers::expansion::macro_generated_references::report_gener
 use crate::render::main::calls::span_row::span_row;
 use crate::render::main::calls::span_tuple::span_tuple;
 use crate::render::main::declarations::constant_declaration_sql::constant_declaration_sql;
+use crate::render::types::DeclaredColumn;
 use crate::render::types::MacroScopes;
 use crate::render::types::SpanRow;
 use crate::render::types::StateTuple;
@@ -53,6 +57,7 @@ use pyo3::prelude::PyResult;
 use pyo3::prelude::Python;
 use pyo3::pyclass;
 use pyo3::pymethods;
+use pyo3::sync::PyOnceLock;
 use pyo3::types::PyDict;
 use pyo3::types::PyDictMethods;
 use pyo3::types::PyString;
@@ -76,6 +81,7 @@ use sqlbuild_render::macro_calls::models::MacroScanFailure;
 use sqlbuild_render::macro_calls::models::MacroSpliceSpan;
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 use std::cell::RefCell;
+use std::collections::HashMap;
 
 /// Authored SQL expanded through vars, declarations and macros, with each pass's spans.
 #[derive(Debug)]
@@ -469,7 +475,7 @@ impl NativeMacroExpansion {
         let known: usize = self.facts.borrow().relations.len();
         self.facts.borrow_mut().begin_event_log();
         let result: PyResult<String> = top_level_output(run, (text, site));
-        let (events, replayable) = self.facts.borrow_mut().end_event_log();
+        let (events, replayable, storable) = self.facts.borrow_mut().end_event_log();
         let output: String = result?;
         let added: Vec<ResourceRef> = self.facts.borrow().relations[known..].to_vec();
         if replayable && (prior.is_some() || added.is_empty()) {
@@ -479,10 +485,12 @@ impl NativeMacroExpansion {
                 relations: added,
                 events,
             };
-            memo.inner
-                .lock()
-                .map_err(poisoned)?
-                .record(class_id, call_text.to_owned(), entry);
+            memo.inner.lock().map_err(poisoned)?.record(
+                class_id,
+                call_text.to_owned(),
+                entry,
+                storable,
+            );
         }
         self.render_placeholders(classes, &output)
     }
@@ -834,7 +842,20 @@ impl NativeMacroExpansion {
                     .record_call_site_refs(&[(kind, name)]);
                 Ok(())
             }
+            MacroCallEvent::ColumnsRead { kind, name } => {
+                note_columns_read(self, &kind, &name);
+                Ok(())
+            }
         }
+    }
+
+    /// `ctx.columns`: the declared `(name, type)` pairs of the source or model `(kind, name)`.
+    pub fn declared_columns<'py>(
+        &self,
+        py: Python<'py>,
+        target: (&str, &str),
+    ) -> PyResult<Bound<'py, PyTuple>> {
+        read_declared_columns(self, py, target)
     }
 
     /// The macro's declaration identity: its indexed record's, else an unowned macro identity.
@@ -949,4 +970,29 @@ impl std::fmt::Debug for SqlMacroSource<'_, '_> {
             .debug_struct("SqlMacroSource")
             .finish_non_exhaustive()
     }
+}
+
+/// The source and model column declarations `ctx.columns` reads, indexed on first use.
+#[pyclass(module = "sqlbuild._native", frozen)]
+pub struct DeclaredColumnCatalog {
+    pub(crate) discovered: Py<PyAny>,
+    pub(crate) sources: PyOnceLock<HashMap<String, Vec<DeclaredColumn>>>,
+    pub(crate) models: PyOnceLock<HashMap<String, Py<NativeModelFile>>>,
+    pub(crate) schemas: PyOnceLock<Py<PyDict>>,
+}
+
+impl std::fmt::Debug for DeclaredColumnCatalog {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("DeclaredColumnCatalog")
+            .finish_non_exhaustive()
+    }
+}
+
+/// Why `ctx.columns` returns no columns: its message and fix, and whether the name is unknown.
+#[derive(Debug)]
+pub(crate) struct ColumnsRefusal {
+    pub(crate) message: String,
+    pub(crate) help: String,
+    pub(crate) unknown: bool,
 }

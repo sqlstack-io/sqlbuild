@@ -1631,3 +1631,26 @@ class ReservedAuditNameJsonTestCase:
     description: str
     audit_path: str
     expected_path: str
+
+
+@dataclass(frozen=True)
+class MacroColumnsEditTestCase:
+    """An edit after a stored compile of a project whose macros read declared columns."""
+
+    description: str
+    relative_path: str
+    replacements: tuple[tuple[str, str], ...]
+    env: tuple[tuple[str, str], ...]
+    expected_model: str
+    expected_sql: str
+    expected_stderr_line: str
+    expected_logged_calls: int
+
+
+@dataclass(frozen=True)
+class MacroColumnsRefusalTestCase:
+    """A ctx.columns call the compile refuses, and the lines its error shows."""
+
+    description: str
+    call: str
+    expected_lines: tuple[str, ...]

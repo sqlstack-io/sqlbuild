@@ -120,6 +120,7 @@ pub(crate) struct StoredFacts {
     pub(crate) lint_model_keys: Option<Vec<(String, String)>>,
     pub(crate) lint_file_keys: Option<Vec<(String, Option<String>)>>,
     pub(crate) audit_references: BTreeMap<String, Vec<String>>,
+    pub(crate) column_reads: Vec<String>,
 }
 
 pub(crate) fn section<'a>(sections: &'a ImageSections, name: &str) -> Option<&'a [u8]> {
@@ -288,6 +289,7 @@ impl StoredFacts {
             encoder.string(path);
             encoder.strings(names.iter().map(String::as_str));
         }
+        encoder.strings(self.column_reads.iter().map(String::as_str));
         encoder.bytes(&misc);
         Ok(encoder.finish())
     }
@@ -337,6 +339,7 @@ impl StoredFacts {
             .list(|decoder| Some((decoder.string()?, decoder.strings()?)))?
             .into_iter()
             .collect();
+        let column_reads: Vec<String> = decoder.strings()?;
         let StoredMisc {
             diagnostics,
             text_models,
@@ -365,6 +368,7 @@ impl StoredFacts {
             lint_model_keys,
             lint_file_keys,
             audit_references,
+            column_reads,
         })
     }
 }

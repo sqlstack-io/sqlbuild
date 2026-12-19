@@ -1334,6 +1334,18 @@ const R_MACRO_CONTEXT: RecordSpec = RecordSpec {
             compared: false,
             shown: false,
         },
+        FieldSpec {
+            name: "_column_catalog",
+            default: FieldDefault::None,
+            compared: false,
+            shown: false,
+        },
+        FieldSpec {
+            name: "_expansion",
+            default: FieldDefault::None,
+            compared: false,
+            shown: false,
+        },
     ],
 };
 const R_DECLARATION_RESOLUTION_CONTEXT: RecordSpec = RecordSpec {

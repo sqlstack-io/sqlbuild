@@ -21,7 +21,7 @@ pub(crate) fn recorded_memo() -> (MacroCallMemo, MacroCallEntry) {
             },
         ],
     };
-    memo.record(1, "@py.cents(amount)".to_owned(), entry.clone());
+    memo.record(1, "@py.cents(amount)".to_owned(), entry.clone(), true);
     (memo, entry)
 }
 
@@ -34,7 +34,7 @@ pub(crate) fn saved_memo_store(path: &Path, class_texts: &[&str], entry: &MacroC
     for class_text in class_texts {
         memo.set_persistent_class(1, class_text);
     }
-    memo.record(1, "@py.cents(amount)".to_owned(), entry.clone());
+    memo.record(1, "@py.cents(amount)".to_owned(), entry.clone(), true);
     let _ = memo
         .store_mut()
         .expect("attached store")

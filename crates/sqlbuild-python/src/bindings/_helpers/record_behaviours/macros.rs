@@ -2,18 +2,24 @@
 
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::types::{PyDict, PyTuple, PyTupleMethods};
+use pyo3::types::{PyDict, PyDictMethods, PyListMethods, PyTuple, PyTupleMethods};
 
 use crate::bindings::_helpers::record_behaviours::compiled::compile_input_error;
+use sqlbuild_analysis::sql_macros::constants::MACRO_COLUMNS_CODE;
 use sqlbuild_python_base::boundary::main::call_argument::call_argument;
+use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_front::render::main::declarations::constant_declaration_sql::constant_declaration_sql;
 use sqlbuild_python_front::render::main::declarations::render_enum_member_value::render_enum_member_value;
+use sqlbuild_python_front::render::models::NativeMacroExpansion;
 
 /// The parameter name through which a macro receives its context.
 const MACRO_CONTEXT_PARAMETER_NAME: &str = "ctx";
 /// Parameter kinds that can receive the context positionally.
 const POSITIONAL_KINDS: [&str; 2] = ["POSITIONAL_ONLY", "POSITIONAL_OR_KEYWORD"];
+/// `ctx.columns` keywords and the target kind each names.
+const COLUMNS_KEYWORDS: [(&str, &str); 2] = [("source", "source"), ("ref", "model")];
 
 /// `LoadedMacro.injects_context`: whether the first positional parameter is the macro context.
 pub(crate) fn macro_injects_context(instance: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
@@ -89,4 +95,46 @@ pub(crate) fn context_render_enum_member(
         .get_item(enum_name)?
         .get_item(member_name)?;
     render_enum_member_value(&value)?.into_py_any(instance.py())
+}
+
+/// `MacroContext.columns(*, source=...)` or `(*, ref=...)`: declared `(name, type)` pairs.
+pub(crate) fn context_columns(
+    instance: &Bound<'_, PyAny>,
+    args: &Bound<'_, PyTuple>,
+    kwargs: Option<&Bound<'_, PyDict>>,
+) -> PyResult<Py<PyAny>> {
+    let py: Python<'_> = instance.py();
+    let target: Option<(&str, String)> = match kwargs {
+        Some(kwargs) if args.is_empty() && kwargs.len() == 1 => {
+            let (key, value): (String, Bound<'_, PyAny>) = kwargs.items().get_item(0)?.extract()?;
+            let kind: Option<&str> = COLUMNS_KEYWORDS
+                .iter()
+                .find(|(keyword, _)| *keyword == key)
+                .map(|(_, kind)| *kind);
+            kind.zip(value.extract::<String>().ok())
+        }
+        _ => None,
+    };
+    let Some((kind, name)) = target else {
+        return Err(pyo3::exceptions::PyTypeError::new_err(
+            "columns() takes one keyword argument, source='<name>' or ref='<model>'",
+        ));
+    };
+    let expansion: Bound<'_, PyAny> = native_field(instance, "_expansion")?;
+    if expansion.is_none() {
+        return Err(new_error(
+            py,
+            ErrorId::CompileInput,
+            "ctx.columns is available only during a project macro invocation",
+            (
+                Some(MACRO_COLUMNS_CODE),
+                Some("call ctx.columns from a project macro while compiling the project"),
+            ),
+        ));
+    }
+    let expansion: Bound<'_, NativeMacroExpansion> = expansion.cast_into()?;
+    expansion
+        .borrow()
+        .declared_columns(py, (kind, &name))?
+        .into_py_any(py)
 }

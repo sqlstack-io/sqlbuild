@@ -145,6 +145,8 @@ pub struct ImageCapture {
     pub header_keys: BTreeMap<String, HeaderKeys>,
     /// The audit factories each model file's header attaches, for files attaching any.
     pub audit_references: BTreeMap<String, Vec<String>>,
+    /// The models whose declared columns a project macro read with `ctx.columns(ref=...)`.
+    pub column_reads: BTreeSet<String>,
     /// Each model file's SQL lint cache key, in project model order.
     pub lint_model_keys: Option<Vec<(String, String)>>,
     /// Each other SQL file's lint cache key, in walk order.

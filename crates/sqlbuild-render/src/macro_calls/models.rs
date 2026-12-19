@@ -56,6 +56,8 @@ pub enum MacroCallEvent {
     GeneratedSql { macro_name: String, sql: String },
     /// A typed reference was written as a macro argument.
     ArgumentReference { kind: String, name: String },
+    /// A macro read a source's or model's declared columns through `ctx.columns`.
+    ColumnsRead { kind: String, name: String },
 }
 
 /// The recorded result of one top-level macro call.
@@ -111,9 +113,17 @@ impl MacroCallMemo {
         }
     }
 
-    /// Record the result of one executed call, storing it when its class is persistent.
-    pub fn record(&mut self, class_id: u64, call_text: String, entry: MacroCallEntry) {
-        if let Some(store_key) = self.store_key(class_id, &call_text)
+    /// Record the result of one executed call, storing it when `persist` and its class is
+    /// persistent.
+    pub fn record(
+        &mut self,
+        class_id: u64,
+        call_text: String,
+        entry: MacroCallEntry,
+        persist: bool,
+    ) {
+        if persist
+            && let Some(store_key) = self.store_key(class_id, &call_text)
             && let Some(store) = self.store.as_mut()
         {
             store.put(store_key, encode_entry(&entry));
