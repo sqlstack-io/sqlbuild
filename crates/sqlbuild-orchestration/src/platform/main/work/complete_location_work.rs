@@ -4,11 +4,10 @@ use serde_json::json;
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use uuid::Uuid;
 
+use crate::plan_reads::main::valid_plan_diffs::valid_plan_diffs;
 use crate::platform::_helpers::location::republish_status::published_here;
 use crate::platform::_helpers::location::work_lease::holds_claim;
-use crate::platform::_helpers::plans::plan_diffs::{
-    split_plan_diffs, store_plan_diffs, valid_plan_diffs,
-};
+use crate::platform::_helpers::plans::plan_diffs::{split_plan_diffs, store_plan_diffs};
 use crate::platform::_helpers::plans::plan_members::{plan_shaped, redacted_plan};
 use crate::platform::constants::{MAX_PUBLISH_ERROR_CHARS, PLAN_DOCUMENT_BYTES};
 use crate::platform::main::installation::require_instance::require_instance;

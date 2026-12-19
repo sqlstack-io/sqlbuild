@@ -19,6 +19,9 @@ use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, BuiltinRole};
 use crate::credentials::tests::location_helpers::create_location;
 use crate::health::models::ServerHealth;
+use crate::plan_reads::models::{
+    PlanModelDiff, PlanRowSection, PlanRowsQuery, PlanTimingStep, PlanTimings,
+};
 use crate::platform::_helpers::maintenance::retention::retain;
 use crate::platform::_helpers::maintenance::watchdog::scan_health;
 use crate::platform::constants::PLAN_QUEUE_LIMIT;
@@ -34,8 +37,7 @@ use crate::platform::main::work::report_work_progress::report_work_progress;
 use crate::platform::main::work::request_location_work::request_location_work;
 use crate::platform::models::{
     LocationHealth, LocationHealthReport, LocationWork, LocationWorkOutcome, LocationWorkProgress,
-    LocationWorkRequest, LocationWorkResult, PlanModelDiff, PlanRowSection, PlanRowsQuery,
-    PlanTimingStep, PlanTimings, WorkProgress,
+    LocationWorkRequest, LocationWorkResult, WorkProgress,
 };
 use crate::runs::main::requests::request_person_plan::request_person_plan;
 use crate::runs::models::{PlanAccepted, PlanRequest, RunCommand};
