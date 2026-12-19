@@ -497,6 +497,8 @@ class ClickHouseKeyNullabilityE2ETestCase:
 class ClickHouseLoadSettingClashE2ETestCase:
     description: str
     command: tuple[str, ...]
+    loader_profile: str
+    loader_settings: str
     expected_fragments: tuple[str, ...]
 
 

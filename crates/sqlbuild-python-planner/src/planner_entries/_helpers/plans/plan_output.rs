@@ -745,8 +745,7 @@ pub(crate) fn plan_output_fields<'py>(
     };
     let selected_keys = native_field(&scope, "selected_keys")?;
     let execution_order = native_field(&scope, "execution_order")?;
-    let upstream_deps = native_field(&scope, "upstream_deps")?;
-    let downstream_deps = native_field(&scope, "downstream_deps")?;
+    let native_scope = scope_data(&scope)?;
     let source_map = native_field(&relations, "source_map")?;
     let seeds = seed_entries(&project, &snapshot, &selected_keys, &extras)?;
     let source_load_entries = if native_field(&scope, "load_sources")?.is_truthy()? {
@@ -790,7 +789,7 @@ pub(crate) fn plan_output_fields<'py>(
     )?;
     let connection_functions = connection_function_entries(
         (&project, &dialect),
-        (&upstream_deps, &relations, &changes),
+        (&native_scope, &relations, &changes),
         &selected_keys,
     )?;
     let materializations = PyDict::new(py);
@@ -840,7 +839,7 @@ pub(crate) fn plan_output_fields<'py>(
     }
     let gates = audit_gates(
         &audit_entries,
-        (&scoped_order, &downstream_deps),
+        (&scoped_order, &native_scope),
         &audits_not_run,
     )?;
     let model_entries = tuple_of(py, model_entries)?;
@@ -888,8 +887,8 @@ pub(crate) fn plan_output_fields<'py>(
             pyo3::IntoPyObject::into_pyobject(audits_not_run, py)?.into_any(),
         ),
         ("audit_gates", gates.into_any()),
-        ("upstream_deps", upstream_deps),
-        ("downstream_deps", downstream_deps),
+        ("upstream_deps", native_field(&scope, "upstream_deps")?),
+        ("downstream_deps", native_field(&scope, "downstream_deps")?),
         (
             "model_locations",
             native_field(&relations, "model_locations")?,

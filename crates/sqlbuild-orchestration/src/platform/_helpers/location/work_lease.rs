@@ -3,9 +3,13 @@
 use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 
+use crate::platform::_helpers::location::work_stall::stalled_result;
+use crate::platform::_helpers::plans::plan_errors::finish_work_with_errors;
 use crate::platform::constants::{PLAN_LEASE_SECONDS, REPUBLISH_LEASE_SECONDS, WORK_LEASE_SECONDS};
-use crate::platform::models::{LocationWork, LocationWorkResult, StoredLocationWork};
+use crate::platform::models::{LocationWork, StoredLocationWork};
 use crate::store::errors::ControlError;
+use crate::store::main::commit::commit;
+use crate::store::models::ControlTransaction;
 
 /// The claim id and lease expiry `session_id` holds on `stored` once it claims it at `now`.
 pub(crate) fn claim_lease(
@@ -14,7 +18,7 @@ pub(crate) fn claim_lease(
     now: DateTime<Utc>,
 ) -> Result<(Uuid, DateTime<Utc>), ControlError> {
     let lease = match &stored.record.request_json.work {
-        LocationWork::Plan { .. } => PLAN_LEASE_SECONDS,
+        LocationWork::Plan { .. } | LocationWork::Preview { .. } => PLAN_LEASE_SECONDS,
         LocationWork::Republish { .. } => REPUBLISH_LEASE_SECONDS,
         LocationWork::EvaluateSensor { evaluation } => {
             (2 * i64::from(evaluation.definition.timeout_seconds.get())).max(WORK_LEASE_SECONDS)
@@ -36,15 +40,28 @@ pub(crate) fn claim_lease(
     }
 }
 
-/// Whether `result` comes from the claim and session that hold `stored` now, before the claim, the work or the location stalled.
-pub(crate) fn holds_claim(
+/// A later writer hold can excuse temporary silence, but cannot revive a claim already rejected for stalling.
+pub(crate) async fn require_claim(
+    transaction: ControlTransaction,
     stored: &StoredLocationWork,
-    result: &LocationWorkResult,
-    now: DateTime<Utc>,
-) -> bool {
-    stored.claim_id == Some(result.claim_id)
-        && stored.session_id == Some(result.session_id)
-        && stored.claimed_until.is_some_and(|until| until > now)
-        && stored.record.expires_at > now
-        && stored.stalled != 1
+    (claim_id, session_id): (Uuid, Uuid),
+) -> Result<ControlTransaction, ControlError> {
+    if stored.claim_id != Some(claim_id)
+        || stored.session_id != Some(session_id)
+        || stored
+            .claimed_until
+            .is_none_or(|until| until <= transaction.now)
+        || stored.record.expires_at <= transaction.now
+    {
+        return Err(ControlError::Fenced(None));
+    }
+    if stored.stalled == 1 {
+        let result = (
+            stored.record.request_json.request_id,
+            stalled_result(stored),
+        );
+        commit(finish_work_with_errors(transaction, vec![result]).await?).await?;
+        return Err(ControlError::Fenced(None));
+    }
+    Ok(transaction)
 }

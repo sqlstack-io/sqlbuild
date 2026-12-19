@@ -66,10 +66,11 @@ pub(crate) fn check_selected_scope_buildability<'py>(
     let names = |value: Bound<'py, PyAny>| -> PyResult<std::collections::HashSet<String>> {
         value.try_iter()?.map(|value| value?.extract()).collect()
     };
+    let existing_relations = names(native_field(&snapshot, "existing_relations")?)?;
     let available = AvailableUpstreams {
         satisfied_keys,
-        existing_relations: names(native_field(&snapshot, "existing_relations")?)?,
-        deferred_relations: deferred_model_names(deferral)?,
+        deferred_relations: deferred_model_names(deferral, &existing_relations)?,
+        existing_relations,
     };
     let selected: Vec<_> = scope.selected.iter().map(GraphKey::from).collect();
     let deps: std::collections::HashMap<GraphKey, Vec<GraphKey>> = scope
@@ -186,9 +187,10 @@ pub(crate) fn end_audits(project: &Bound<'_, PyAny>, scope: &ScopeData) -> PyRes
     Ok(out)
 }
 
-/// The models and seeds whose deferred location, under an alias or a `migrate_from` origin, the deferred target lists.
+/// The models and seeds that exist where the plan reads them: at their deferred location, under an alias or a `migrate_from` origin, when the deferred target lists it, else on the own target when the deferral leaves them out.
 fn deferred_model_names(
     deferral: &Bound<'_, PyAny>,
+    existing: &std::collections::HashSet<String>,
 ) -> PyResult<Option<std::collections::HashSet<String>>> {
     let relations = native_field(deferral, "deferred_relations")?;
     let locations = native_field(deferral, "deferred_locations")?;
@@ -199,8 +201,14 @@ fn deferred_model_names(
     for relation in relations.cast::<PyDict>()?.values() {
         listed.push(relation_place(&relation)?);
     }
+    let locations = locations.cast::<PyDict>()?;
     let mut names: std::collections::HashSet<String> = std::collections::HashSet::new();
-    for (name, location) in locations.cast::<PyDict>()? {
+    for name in existing {
+        if !locations.contains(name)? {
+            names.insert(name.clone());
+        }
+    }
+    for (name, location) in locations {
         let place: RelationPlace = relation_place(&location)?;
         if listed.iter().any(|relation| same_place(relation, &place)) {
             names.insert(name.extract()?);

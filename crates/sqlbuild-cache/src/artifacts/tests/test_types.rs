@@ -71,3 +71,11 @@ pub(crate) struct SqlTestSnapshotReadTestCase {
     pub(crate) contents: &'static str,
     pub(crate) expected_records: &'static [(&'static str, u64)],
 }
+
+/// Builds cleaning one compiled tree at the same time, and how many files they remove in all.
+pub(crate) struct SharedCleanTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) cleaners: usize,
+    pub(crate) stale_files: usize,
+    pub(crate) expected_removed: usize,
+}

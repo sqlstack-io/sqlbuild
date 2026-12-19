@@ -23,6 +23,7 @@ from tests.integration.src.sqlbuild.cli.recall.helpers import (
     run,
     terminated_build,
     terminated_while_closing,
+    without_leak_report,
     write_project,
     write_slow_import_sink,
 )
@@ -280,7 +281,7 @@ def test_given_sigterm_when_a_build_is_stopped_then_it_is_recorded_cancelled_wit
     assert (
         b"Stopped waiting for a cancelled build worker" in terminated.stderr
     ) == test_case.abandoned
-    assert terminated.stderr.endswith(b"error: terminated by SIGTERM\n")
+    assert without_leak_report(terminated.stderr).endswith(b"error: terminated by SIGTERM\n")
     assert b"Traceback" not in terminated.stderr
     assert recorded == [["cancelled", 15, 143, 0, 1, 1]]
     assert starts == [[1]]
@@ -314,7 +315,7 @@ def test_given_sigterm_while_recall_closes_when_a_build_has_finished_then_it_exi
         errors="replace"
     )
     assert b"Traceback" not in terminated.stderr
-    assert terminated.stderr.endswith(b"error: terminated by SIGTERM\n")
+    assert without_leak_report(terminated.stderr).endswith(b"error: terminated by SIGTERM\n")
 
 
 @pytest.mark.parametrize(

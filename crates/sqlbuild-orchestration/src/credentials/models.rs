@@ -200,6 +200,9 @@ pub enum Action {
     ConnectionTest,
     #[serde(rename = "location.republish")]
     LocationRepublish,
+    /// Run a model's query read-only and read its first rows, which spends warehouse time.
+    #[serde(rename = "data.preview")]
+    DataPreview,
     #[serde(rename = "user.manage")]
     UserManage,
     #[serde(rename = "role.assign")]

@@ -26,19 +26,45 @@ pub(crate) async fn finish_plans_with_error(
     plans: &[(Uuid, Option<Uuid>)],
     error: &Value,
 ) -> Result<ControlTransaction, ControlError> {
+    let results: Vec<(Uuid, LocationWorkResult)> = plans
+        .iter()
+        .map(|(request_id, session_id)| {
+            (
+                *request_id,
+                plan_error_result(session_id.unwrap_or_else(Uuid::nil), error.clone()),
+            )
+        })
+        .collect();
+    finish_work_with_errors(transaction, results).await
+}
+
+/// Write the individual failures together so a full cleanup page fits in one writer turn.
+pub(crate) async fn finish_work_with_errors(
+    mut transaction: ControlTransaction,
+    results: Vec<(Uuid, LocationWorkResult)>,
+) -> Result<ControlTransaction, ControlError> {
+    if results.is_empty() {
+        return Ok(transaction);
+    }
     let now = transaction.now;
-    let mut transaction = transaction;
-    for (request_id, session_id) in plans {
-        let result = plan_error_result(session_id.unwrap_or_else(Uuid::nil), error.clone());
+    let source = transaction.json_rows("$2", &[("request_id", "uuid"), ("result_json", "jsonb")]);
+    let rows: Vec<Value> = results
+        .into_iter()
+        .map(|(request_id, result)| {
+            json!({
+                "request_id": request_id,
+                "result_json": transaction.json_cell(Parameter::Json(json!(result))),
+            })
+        })
+        .collect();
+    for chunk in ControlTransaction::json_chunks(rows) {
         (transaction, _) = query(
             transaction,
-            "UPDATE sqb_location_work SET result_json=$2, completed_at=$3 \
-             WHERE request_id=$1 AND completed_at IS NULL",
-            vec![
-                Parameter::Id(*request_id),
-                Parameter::Json(json!(result)),
-                Parameter::Time(now),
-            ],
+            &format!(
+                "UPDATE sqb_location_work AS w SET result_json=j.result_json, completed_at=$1 \
+                      FROM {source} WHERE w.request_id=j.request_id AND w.completed_at IS NULL"
+            ),
+            vec![Parameter::Time(now), Parameter::Json(Value::Array(chunk))],
         )
         .await?;
     }

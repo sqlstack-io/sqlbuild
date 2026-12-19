@@ -26,7 +26,8 @@ pub async fn publish_run_recall(
         ));
     }
     let transaction = begin(store, TransactionMode::Write).await?;
-    let (transaction, mut envelope) = claim_envelope(transaction, identity).await?;
+    let (transaction, mut envelope) =
+        claim_envelope(transaction, identity, !batch.records.is_empty()).await?;
     envelope.invocation_id = format!("{}/{}", envelope.invocation_id, batch.invocation_id);
     let rows = batch
         .records
@@ -34,7 +35,7 @@ pub async fn publish_run_recall(
         .map(|record| claim_record(&envelope, record))
         .collect::<Result<Vec<_>, _>>()?;
     let (mut transaction, result) = append_records(transaction, &envelope, &rows).await?;
-    if !rows.is_empty() {
+    if !rows.is_empty() && !transaction.is_postgres() {
         transaction.changes.insert(Change::RunProgress(identity.0));
     }
     commit(transaction).await?;

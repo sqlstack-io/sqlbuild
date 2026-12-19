@@ -12,8 +12,8 @@ use crate::store::tests::schema::helpers::{
 use crate::store::tests::schema::test_types::{
     BaselineUpgradeTestCase, BrokenMigrationTestCase, LiveWorkUpgradeTestCase,
     MigrationFilesTestCase, MigrationRefusalTestCase, PinnedChecksumTestCase,
-    ServiceAccountUpgradeTestCase, ShippedMigrationFilesTestCase, StoreMigrationPlanTestCase,
-    TableRebuildTestCase,
+    ServiceAccountUpgradeTestCase, ShippedMigrationFilesTestCase, SourceAccessTestCase,
+    StoreMigrationPlanTestCase, TableRebuildTestCase,
 };
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store_migrations::_helpers::migration::{
@@ -157,6 +157,14 @@ const SQLITE_CHECKSUMS: &[(i64, &str)] = &[
         31,
         "4415837fdaf168be388ca7585a62243c3921258ec2536ab7fd62f33aa8fa2e22",
     ),
+    (
+        32,
+        "49529a6141e6d2d513ef445937a2631a05fdda86f284de8ca78cfa2906d46e76",
+    ),
+    (
+        33,
+        "1252c2a6f660fdbe4454f18ffdcfc77334546f19094efe8e7c11aac3365290b8",
+    ),
 ];
 const POSTGRES_CHECKSUMS: &[(i64, &str)] = &[
     (
@@ -284,6 +292,14 @@ const POSTGRES_CHECKSUMS: &[(i64, &str)] = &[
         31,
         "e10ab17245c2462743ace2efa59856b7ed078e2fbeb55814fa0419e731141259",
     ),
+    (
+        32,
+        "f886c4c2eaa3f7e8ff7b6638762034755f35e926fe77a7f61a5c0a16f0ff67fe",
+    ),
+    (
+        33,
+        "454dca5e805c147d495251f2f1bd489d08c570660d74fbc1129985e98c749297",
+    ),
 ];
 /// A version 1 store mid-run: a child run holding a concurrency slot, a jobs document and an audit result.
 const VERSION_1_LIVE_WORK: &str = "ALTER TABLE sqb_schema_version ADD COLUMN version BIGINT; \
@@ -326,6 +342,105 @@ const WIDEN_RUN_STATUS_POSTGRES: &str = "ALTER TABLE sqb_runs DROP CONSTRAINT sq
     ALTER TABLE sqb_runs ADD CONSTRAINT sqb_runs_status_check CHECK (status IN ('queued', \
     'launched', 'running', 'unresponsive', 'success', 'warn', 'partial', 'failed', 'cancelled', \
     'skipped'))";
+
+#[test]
+fn given_postgres_source_grants_when_migrating_then_the_view_keeps_exactly_the_same_access() {
+    let test_cases = [
+        SourceAccessTestCase {
+            description: "direct grants, including column grants and a denied role",
+            setup: "",
+            expected_command: None,
+        },
+        SourceAccessTestCase {
+            description: "the source owner cannot read snapshot nodes",
+            setup: "REVOKE SELECT ON sqb_snapshot_nodes FROM {schema}_owner",
+            expected_command: Some(
+                "GRANT SELECT ON {schema}.sqb_snapshot_nodes TO {schema}_owner;",
+            ),
+        },
+        SourceAccessTestCase {
+            description: "a reader delegated a column grant",
+            setup: "SET LOCAL ROLE {schema}_reader; GRANT SELECT (kind) ON sqb_snapshot_sources TO {schema}_writer; RESET ROLE",
+            expected_command: Some(
+                "SET ROLE {schema}_reader; REVOKE SELECT (kind) ON {schema}.sqb_snapshot_sources FROM {schema}_writer RESTRICT; RESET ROLE;",
+            ),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let dialect = &POSTGRES_STORE;
+            let Some(fixture) = open_test_store(dialect.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            create_unversioned_baseline(store, dialect, dialect.baseline_checksum).await;
+            let position = MIGRATIONS
+                .iter()
+                .position(|m| m.name == "shared_sources")
+                .expect("source migration");
+            migrate_with(store, &MIGRATIONS[..position])
+                .await
+                .expect("previous schema");
+            let (_, schema) = fixture.postgres.as_ref().expect("PostgreSQL");
+            let owner = format!("{schema}_owner");
+            let writer = format!("{schema}_writer");
+            let reader = format!("{schema}_reader");
+            let denied = format!("{schema}_denied");
+            execute(store, &format!("CREATE ROLE {owner}; CREATE ROLE {writer}; CREATE ROLE {reader}; CREATE ROLE {denied};
+                GRANT USAGE, CREATE ON SCHEMA {schema} TO {owner}; GRANT USAGE ON SCHEMA {schema} TO {reader};
+                GRANT SELECT ON sqb_snapshot_nodes TO {owner};
+                ALTER TABLE sqb_snapshot_sources OWNER TO {owner};
+                GRANT SELECT, INSERT, DELETE ON sqb_snapshot_sources TO {writer};
+                GRANT SELECT (kind) ON sqb_snapshot_sources TO {reader} WITH GRANT OPTION;
+                ALTER DEFAULT PRIVILEGES IN SCHEMA {schema} GRANT SELECT ON TABLES TO {denied}")).await;
+            execute(store, &test_case.setup.replace("{schema}", schema)).await;
+            let access = format!("SELECT 'owner ' || relowner::text AS item FROM pg_class WHERE oid='sqb_snapshot_sources'::regclass
+                UNION ALL SELECT format('table %s %s %s %s', grantor, grantee, privilege_type, is_grantable)
+                FROM pg_class c, aclexplode(c.relacl) WHERE c.oid='sqb_snapshot_sources'::regclass
+                UNION ALL SELECT format('column %s %s %s %s %s', attname, grantor, grantee, privilege_type, is_grantable)
+                FROM pg_attribute a, aclexplode(a.attacl) WHERE a.attrelid='sqb_snapshot_sources'::regclass
+                UNION ALL SELECT 'denied ' || has_any_column_privilege('{denied}', 'sqb_snapshot_sources', 'SELECT')::text ORDER BY 1");
+            let before = query_items(store, &access).await;
+            let shape = schema_shape(store, dialect).await;
+            let rows = table_rows(store, &POPULATED_TABLES).await;
+            let version = recorded_version(store).await;
+            let error = migrate_store(store)
+                .await
+                .err()
+                .map(|e| e.to_string().replace(schema, "{schema}"));
+            let command = error
+                .as_deref()
+                .map(|message| message.split_once("run: ").map_or(message, |(_, sql)| sql));
+            let same_shape = schema_shape(store, dialect).await == shape;
+            let same_version = recorded_version(store).await == version;
+            let same_rows = table_rows(store, &POPULATED_TABLES).await == rows;
+            let after = query_items(store, &access).await;
+            execute(store, &format!("REASSIGN OWNED BY {owner} TO CURRENT_USER;
+                DROP OWNED BY {owner}, {writer}, {reader}, {denied}; DROP ROLE {owner}, {writer}, {reader}, {denied}")).await;
+            close_test_store(fixture).await;
+            assert_eq!(
+                command, test_case.expected_command,
+                "{}",
+                test_case.description
+            );
+            assert_eq!(
+                (same_shape, same_version),
+                (
+                    test_case.expected_command.is_some(),
+                    test_case.expected_command.is_some()
+                ),
+                "{}",
+                test_case.description
+            );
+            assert!(
+                same_rows && before.contains(&"denied false".to_owned()),
+                "{}",
+                test_case.description
+            );
+            assert_eq!(after, before, "{}", test_case.description);
+        });
+    }
+}
 
 #[test]
 fn given_store_at_the_baseline_when_migrating_then_it_matches_a_new_store_and_keeps_its_rows() {
