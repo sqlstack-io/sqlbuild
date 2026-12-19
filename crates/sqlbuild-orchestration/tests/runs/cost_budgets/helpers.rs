@@ -592,6 +592,40 @@ pub(crate) async fn unreadable_group_turn(
     (statements, statuses)
 }
 
+/// Lock the parent between the last cancellation and the separate failure turn.
+pub(crate) async fn locked_unreadable_group() -> (BTreeMap<String, usize>, BTreeMap<String, usize>)
+{
+    let (fixture, lease, group, location) = unreadable_group(Backend::Postgres, 1).await;
+    let store = &fixture.store;
+    fail_unreadable_group_page(store, &lease, group)
+        .await
+        .expect("cancel the member");
+    let ControlStore::Postgres(pool) = store else {
+        unreachable!()
+    };
+    let mut lock = pool.begin().await.expect("independent session");
+    sqlx_core::query::query("SELECT run_id FROM sqb_runs WHERE run_id=$1 FOR NO KEY UPDATE")
+        .bind(group)
+        .fetch_one(&mut *lock)
+        .await
+        .expect("lock the parent");
+    let turn = tokio::time::timeout(
+        Duration::from_secs(3),
+        fail_unreadable_group_page(store, &lease, group),
+    )
+    .await;
+    lock.rollback().await.expect("release the parent");
+    let skipped = group_statuses(store, group).await;
+    advance_groups(store, &lease, (&BTreeMap::new(), (location, "development")))
+        .await
+        .expect("resume the group");
+    let resumed = group_statuses(store, group).await;
+    close_test_store(fixture).await;
+    turn.expect("failure turn waited for the locked parent")
+        .expect("skip locked parent");
+    (skipped, resumed)
+}
+
 /// On a fresh `backend` store, a group of `members` member jobs whose snapshot became unreadable: the statuses after the scheduler fails one page of it and stops, whether that page left members for another turn, and the statuses after the next scheduler pass, together with whether that pass's claim then launched anything.
 pub(crate) async fn interrupted_unreadable_group(
     backend: Backend,

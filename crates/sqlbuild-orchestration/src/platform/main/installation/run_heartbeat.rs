@@ -23,6 +23,11 @@ pub async fn run_heartbeat(
     while !*shutdown.borrow() {
         match check_in(store, server).await {
             Ok(()) => {}
+            Err(ControlError::WriterBudgetExceeded(_)) => {
+                crate::scheduler::models::SchedulerLease::log(
+                    "writer_budget_retry work=server_heartbeat",
+                );
+            }
             Err(error) if control_outage(&error) => {}
             Err(error) => return Err(error),
         }
