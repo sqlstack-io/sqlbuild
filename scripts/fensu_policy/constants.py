@@ -262,7 +262,7 @@ EVENT_EXPORTER_INTEGRATION_PATHS: frozenset[str] = frozenset(
         "src/sqlbuild/compiler/discovery/_helpers/yml/project.py",
         "src/sqlbuild/compiler/discovery/main/runtime_extensions.py",
         "src/sqlbuild/compiler/discovery/models.py",
-        "src/sqlbuild/provider/_helpers/session.py",
+        "src/dagnet/provider/_helpers/session.py",
     }
 )
 LIFECYCLE_DEFINITION_CLASS_NAME: str = "LifecycleEventDefinition"

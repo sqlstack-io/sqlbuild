@@ -164,7 +164,7 @@ def test_given_a_served_calendar_when_time_passes_and_a_provider_fails_then_refr
             **duckshop_orchestration("platform_orders"),
             "python/providers/fulfillment.py": (
                 "import json, os\nfrom pathlib import Path\nfrom datetime import timedelta, timezone\n"
-                "from sqlbuild.provider.classes.provider import Provider\n"
+                "from sqlbuild.providers import Provider\n"
                 "class Fulfillment(Provider):\n"
                 '    """Upcoming synthetic fulfillment times."""\n'
                 "    def setup(self, ctx):\n        self.record({'phase': 'setup'})\n"

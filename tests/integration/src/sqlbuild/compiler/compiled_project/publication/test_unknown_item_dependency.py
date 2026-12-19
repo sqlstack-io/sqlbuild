@@ -21,7 +21,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     wait_for_location_health,
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
-from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
+from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
 
 _PLAN: str = '''\
 from sqlbuild.assets import AssetContext, asset

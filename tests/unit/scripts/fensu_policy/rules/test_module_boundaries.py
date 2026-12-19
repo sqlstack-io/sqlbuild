@@ -318,14 +318,14 @@ def test_given_adapter_entry_when_checking_content_then_matches_contract(
         CustomRuleTestCase(
             description="provider facade function faults",
             path="src/sqlbuild/providers.py",
-            source="from sqlbuild.provider.classes.provider import Provider\n\ndef build() -> None:\n    pass\n",
+            source="from dagnet.provider.classes.provider import Provider\n\ndef build() -> None:\n    pass\n",
             expected_fault_count=1,
         ),
         CustomRuleTestCase(
             description="static provider facade passes",
             path="src/sqlbuild/providers.py",
             source=(
-                "from sqlbuild.provider.classes.provider import Provider as Provider\n"
+                "from dagnet.provider.classes.provider import Provider as Provider\n"
                 '__all__ = ("Provider",)\n'
             ),
             expected_fault_count=0,

@@ -52,7 +52,16 @@ from sqlbuild._native import (
     CommandTerminated as CommandTerminated,
 )
 from sqlbuild._native import (
+    DiscoveredProvider as DiscoveredProvider,
+)
+from sqlbuild._native import (
+    EventExporterCommandScope as EventExporterCommandScope,
+)
+from sqlbuild._native import (
     LocalFilesystemComputeLogStorage as LocalFilesystemComputeLogStorage,
+)
+from sqlbuild._native import (
+    MeasurementThresholds as MeasurementThresholds,
 )
 from sqlbuild._native import (
     OutputCaptureDispatcher as OutputCaptureDispatcher,
@@ -61,16 +70,31 @@ from sqlbuild._native import (
     ProcessResourceTracker as ProcessResourceTracker,
 )
 from sqlbuild._native import (
+    PythonNodeDiscoveryError as PythonNodeDiscoveryError,
+)
+from sqlbuild._native import (
     SkipOrigin as SkipOrigin,
 )
 from sqlbuild._native import (
+    SourceColumnEntry as SourceColumnEntry,
+)
+from sqlbuild._native import (
+    SourceWriteStrategy as SourceWriteStrategy,
+)
+from sqlbuild._native import (
     compute_diagnostic_log_fields as compute_diagnostic_log_fields,
+)
+from sqlbuild._native import (
+    current_event_exporter_command_scope as current_event_exporter_command_scope,
 )
 from sqlbuild._native import (
     current_output_capture_context as current_output_capture_context,
 )
 from sqlbuild._native import (
     debug_event_record_fields as debug_event_record_fields,
+)
+from sqlbuild._native import (
+    execution_limit_seconds as execution_limit_seconds,
 )
 from sqlbuild._native import (
     format_diagnostics_console_record as format_diagnostics_console_record,
@@ -91,10 +115,19 @@ from sqlbuild._native import (
     lifecycle_event_terminal as lifecycle_event_terminal,
 )
 from sqlbuild._native import (
+    normalize_hook_reads as normalize_hook_reads,
+)
+from sqlbuild._native import (
     redact_diagnostic_text as redact_diagnostic_text,
 )
 from sqlbuild._native import (
     redact_diagnostic_value as redact_diagnostic_value,
+)
+from sqlbuild._native import (
+    retry_delay_seconds as retry_delay_seconds,
+)
+from sqlbuild._native import (
+    retry_policy_exceptions as retry_policy_exceptions,
 )
 from sqlbuild._native import (
     route_diagnostic_log_record as route_diagnostic_log_record,
@@ -110,6 +143,9 @@ from sqlbuild._native import (
 )
 from sqlbuild._native import (
     termination_requested as termination_requested,
+)
+from sqlbuild._native import (
+    validate_audit_case as validate_audit_case,
 )
 from sqlbuild._native import (
     validate_diagnostic_log as validate_diagnostic_log,

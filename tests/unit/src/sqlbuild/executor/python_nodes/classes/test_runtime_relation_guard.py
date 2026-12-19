@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
+from dagnet.python_nodes.models import SqlResourceRef
 from sqlbuild._native import HardCodedRelationOwnerKind
 from sqlbuild.executor.python_nodes.classes.runtime_relation_guard import RuntimeRelationGuard
-from sqlbuild.python_nodes.models import SqlResourceRef
 from sqlbuild.refs import model, source
 from tests.unit.src.sqlbuild.executor.python_nodes.classes._test_types import (
     RuntimeRelationGuardTestCase,

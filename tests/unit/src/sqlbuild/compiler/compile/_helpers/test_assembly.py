@@ -21,6 +21,7 @@ from sqlbuild.compiler.compile.types import (
     CompiledProjectView,
     CompiledSeedView,
 )
+from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
 from tests.unit.src.sqlbuild.compiler.compile._helpers._test_types import (
     AssembleCompiledProjectEffectiveTargetTestCase,
     AssembleCompiledProjectTestCase,
@@ -39,7 +40,6 @@ from tests.unit.src.sqlbuild.compiler.compile._helpers.helpers import (
 from tests.unit.src.sqlbuild.compiler.compile._test_helpers import (
     base_repo_files,
 )
-from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 if TYPE_CHECKING:
     from sqlbuild._native import CompileInputsView
