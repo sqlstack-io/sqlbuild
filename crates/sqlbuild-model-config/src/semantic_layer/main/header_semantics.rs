@@ -1,23 +1,16 @@
 //! A model header's semantic declarations with the entities its keys give and the columns it declares.
 
 use crate::errors::ConfigError;
-use crate::header_metadata::_helpers::declared_keys::declared_keys;
+use crate::header_metadata::main::declared_model_keys::declared_model_keys;
 use crate::header_metadata::main::parse_header_metadata::parse_header_metadata;
 use crate::header_metadata::models::{DeclaredKeys, ParsedColumn};
 use crate::semantic_layer::constants::{
     AUDITS_HEADER_KEY, COLUMNS_HEADER_KEY, KEYS_HEADER_KEY, SEMANTIC_HEADER_KEY,
+    SNAPSHOT_HEADER_KEYS,
 };
 use crate::semantic_layer::main::semantic_model::semantic_model;
 use crate::semantic_layer::models::{HeaderSemantics, SnapshotNodes};
 use crate::types::{AuthoredNode, NodeKind};
-
-/// The snapshot settings a point-in-time entity is read from, in `SnapshotNodes` order.
-const SNAPSHOT_HEADER_KEYS: [&str; 4] = [
-    "materialized",
-    "unique_key",
-    "valid_from_column",
-    "valid_to_column",
-];
 
 /// The semantics of the header whose entry `key` is `entry(key)`, `null` standing for a missing one; `None` without a `semantic` block.
 pub fn header_semantics<N: AuthoredNode>(
@@ -32,7 +25,7 @@ pub fn header_semantics<N: AuthoredNode>(
     }
     let metadata = parse_header_metadata(&read(COLUMNS_HEADER_KEY), &read(AUDITS_HEADER_KEY), path);
     let columns: Vec<ParsedColumn<N>> = metadata.columns?;
-    let keys: DeclaredKeys = declared_keys(&columns, &read(KEYS_HEADER_KEY), (path, "model", &[]))?;
+    let keys: DeclaredKeys = declared_model_keys(&columns, &read(KEYS_HEADER_KEY), path)?;
     let [materialized, unique_key, valid_from_column, valid_to_column] =
         SNAPSHOT_HEADER_KEYS.map(read);
     let snapshot = SnapshotNodes {

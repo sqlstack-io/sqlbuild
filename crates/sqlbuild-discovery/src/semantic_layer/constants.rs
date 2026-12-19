@@ -26,3 +26,7 @@ pub const QUALIFY_HELP: &str = "write it as <model>.<metric>";
 /// Help for an unknown dimension reference.
 pub const DIMENSION_HELP: &str = "name a dimension as <entity>__<dimension>, through entities \
      joined in order, or as metric_time or metric_time__<grain>";
+/// The `[semantic]` key naming the time spine, and the keys of its model and period column.
+pub const TIME_SPINE_KEY: &str = "time_spine";
+pub const TIME_SPINE_MODEL_KEY: &str = "model";
+pub const TIME_SPINE_COLUMN_KEY: &str = "column";

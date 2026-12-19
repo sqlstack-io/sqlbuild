@@ -6,9 +6,6 @@ use crate::orchestration_files::models::FilePosition;
 use sqlbuild_model_config::semantic_layer::models::HeaderSemantics;
 use sqlbuild_sqltext::compiler::models::AuthoredValue;
 
-/// Where a problem is reported: a file and a position in it.
-pub(crate) type Site<'a> = (&'a str, FilePosition);
-
 /// One model whose header declares `semantic (...)`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LayerModel {

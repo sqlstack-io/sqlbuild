@@ -3,17 +3,15 @@
 use crate::discovery::_helpers::failures::raised::{
     failure_error, relative_read_error, stage_error,
 };
-use crate::discovery::_helpers::project::project_config::configured;
 use crate::discovery::models::NativeModelFile;
 use dagnet_discovery::tree::models::ProjectTree;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
-use sqlbuild_config::project::main::load_time_spine_config::load_time_spine_config;
-use sqlbuild_config::project::models::TimeSpineConfig;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 use sqlbuild_discovery::semantic_files::main::semantic_files::semantic_files;
 use sqlbuild_discovery::semantic_files::models::{SemanticFailure, SemanticFiles};
 use sqlbuild_discovery::semantic_layer::main::check_semantic_layer::check_semantic_layer;
-use sqlbuild_discovery::semantic_layer::main::layer_models::{layer_models, time_spine_setting};
+use sqlbuild_discovery::semantic_layer::main::layer_models::layer_models;
+use sqlbuild_discovery::semantic_layer::main::time_spine_setting::time_spine_setting;
 use sqlbuild_discovery::semantic_layer::models::{LayerModel, ModelSource, TimeSpineSetting};
 use std::path::PathBuf;
 
@@ -64,20 +62,14 @@ pub(crate) fn reject_unknown_semantic_references(
     let Some(models) = layer_models(&sources) else {
         return Ok(());
     };
-    let spine: Option<TimeSpineConfig> = configured(project_dir, load_time_spine_config)?;
-    if models.is_empty() && files.metrics.is_empty() && files.views.is_empty() && spine.is_none() {
+    let root: PathBuf = project_dir.extract()?;
+    let text: String = std::fs::read_to_string(root.join(PROJECT_CONFIG_FILENAME))?;
+    let setting: Option<TimeSpineSetting> =
+        time_spine_setting((PROJECT_CONFIG_FILENAME, &text), &sources);
+    if models.is_empty() && files.metrics.is_empty() && files.views.is_empty() && setting.is_none()
+    {
         return Ok(());
     }
-    let root: PathBuf = project_dir.extract()?;
-    let text: String =
-        std::fs::read_to_string(root.join(PROJECT_CONFIG_FILENAME)).unwrap_or_default();
-    let setting: Option<TimeSpineSetting> = spine.map(|spine| {
-        time_spine_setting(
-            (&spine.model, &spine.column),
-            (PROJECT_CONFIG_FILENAME, &text),
-            &sources,
-        )
-    });
     let names: Vec<String> = sources.iter().map(|source| source.name.clone()).collect();
     let models: &[LayerModel] = &models;
     check_semantic_layer(models, files, (setting.as_ref(), &names))

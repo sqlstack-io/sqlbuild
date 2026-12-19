@@ -11,7 +11,8 @@ use crate::semantic_layer::_helpers::dimensions::DimensionNames;
 use crate::semantic_layer::_helpers::expressions::read_names;
 use crate::semantic_layer::_helpers::metrics::{MetricNames, Unresolved};
 use crate::semantic_layer::constants::SEMANTIC_KEY;
-use crate::semantic_layer::models::{LayerModel, Site, TimeSpineSetting};
+use crate::semantic_layer::models::{LayerModel, TimeSpineSetting};
+use crate::semantic_layer::types::Site;
 
 /// `D013` at `site` for `what`'s problem.
 fn failure((path, at): Site<'_>, what: &str, (message, help): Unresolved) -> DiscoveryFailure {
