@@ -6,15 +6,15 @@ import dataclasses
 import logging
 import queue
 import sys
-import threading
 import time
 from collections.abc import Callable, Iterable, Mapping, Set
-from concurrent.futures import ThreadPoolExecutor
 from itertools import chain, repeat
 from typing import Any
 
 from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
 from dagnet.diagnostics.main.log_debug_event import log_debug_event
+from dagnet.engine.constants import CANCEL_GRACE_SECONDS
+from dagnet.engine.models import NodeCompletion
 from dagnet.runtime.execution_limits.classes.cancel_scope import CancelScope
 from dagnet.runtime.execution_limits.main.cancel_running_statements import (
     cancel_running_statements,
@@ -41,7 +41,6 @@ from sqlbuild._native import (
     assert_no_unresolved_sql_markers,
     replaces_incremental_relation,
     resolve_cursor_intrinsics,
-    termination_requested,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -61,18 +60,13 @@ from sqlbuild.executor.build.constants import (
     DYNAMIC_ACTIONS,
     INCREMENTAL_ACTIONS,
 )
-from sqlbuild.executor.build.models import (
-    FunctionExecutionResult,
-    NodeCompletion,
-)
+from sqlbuild.executor.build.models import FunctionExecutionResult
 from sqlbuild.executor.build.types import ScheduledPythonNodes, ScheduledResult
 from sqlbuild.executor.custom.models import MaterializationResult
 from sqlbuild.executor.functions.constants import FUNCTION_ENTRY_MISSING_CODE
 from sqlbuild.executor.functions.main._execute import execute_function
 from sqlbuild.executor.python_nodes.constants import (
-    ABANDONABLE_THREAD_PREFIX,
     ABANDONED_STEPS_NOTICE,
-    CANCEL_GRACE_SECONDS,
     CANCEL_REPEAT_SECONDS,
 )
 from sqlbuild.executor.python_nodes.exceptions import StepCancelled
@@ -97,12 +91,6 @@ from sqlbuild.executor.testing.models import SqlTestExecutionResult
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind, NodeStartCallback
 
 _DEBUG_LOGGER: logging.Logger = logging.getLogger("sqlbuild.execution")
-
-
-def _build_worker_success_completion(
-    *, key: CompiledObjectKey, result: ScheduledResult
-) -> NodeCompletion:
-    return NodeCompletion(key=key, result=result)
 
 
 def _dispatch_model(
@@ -422,39 +410,10 @@ def with_python_jobs(
     return {**job_limits, **dict(items.values())}, jobs
 
 
-def build_workers(
-    *, concurrency: int, python_nodes: ScheduledPythonNodes | None, owner: int
-) -> tuple[ThreadPoolExecutor, str]:
-    """Name each pool so shutdown can join just this scheduler's workers."""
-
-    kind: str = "sqlbuild-build" if python_nodes is None else ABANDONABLE_THREAD_PREFIX
-    prefix: str = f"{kind}-{owner}"
-    return ThreadPoolExecutor(max_workers=concurrency, thread_name_prefix=prefix), prefix
-
-
-def shutdown_workers(*, pool: ThreadPoolExecutor, prefix: str, abandoned: bool) -> None:
-    """Bound the SIGTERM join and keep live workers' connections open until exit."""
-
-    terminating: bool = termination_requested()
-    pool.shutdown(wait=not (abandoned or terminating), cancel_futures=abandoned or terminating)
-    if not terminating or abandoned:
-        return
-    deadline: float = time.monotonic() + CANCEL_GRACE_SECONDS
-    for worker in threading.enumerate():
-        if not worker.name.startswith(f"{prefix}_"):
-            continue
-        worker.join(timeout=max(0.0, deadline - time.monotonic()))
-        if worker.is_alive():
-            worker.name = f"{ABANDONABLE_THREAD_PREFIX}-{worker.name}"
-            _ = sys.stderr.write(
-                "Stopped waiting for a cancelled build worker; its work may still be running.\n"
-            )
-
-
 def settle_python_steps(
     *,
     python_nodes: ScheduledPythonNodes,
-    completions: queue.Queue[NodeCompletion],
+    completions: queue.Queue[NodeCompletion[CompiledObjectKey, ScheduledResult]],
     in_flight: Set[CompiledObjectKey],
     finish: Callable[[CompiledObjectKey], None],
 ) -> bool:
@@ -468,7 +427,7 @@ def settle_python_steps(
         if time.monotonic() >= deadline:
             break
         try:
-            completion: NodeCompletion = completions.get(
+            completion: NodeCompletion[CompiledObjectKey, ScheduledResult] = completions.get(
                 timeout=max(0.0, min(CANCEL_REPEAT_SECONDS, deadline - time.monotonic()))
             )
         except (queue.Empty, CommandTerminated):

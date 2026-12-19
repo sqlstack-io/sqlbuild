@@ -180,7 +180,7 @@ POLICY_IMPLEMENTATION_PATH_PREFIX: str = "scripts/fensu_policy/"
 PROVIDER_MODULE_PARTS: tuple[str, ...] = ("src", "sqlbuild", "providers.py")
 PUBLIC_EXPORT_ASSIGNMENT_TARGETS: tuple[str, ...] = ("__all__",)
 ROOT_SCOPE_NAME: str = "root"
-RUNTIME_ROOT_PARTS: tuple[str, ...] = ("src", "sqlbuild")
+RUNTIME_ROOT_PARTS: frozenset[tuple[str, ...]] = frozenset({("src", "sqlbuild"), ("src", "dagnet")})
 DAGNET_ROOT_PARTS: tuple[str, ...] = ("src", "dagnet")
 DAGNET_NATIVE_LOADER_PARTS: tuple[str, ...] = ("src", "dagnet", "_native.py")
 SQLBUILD_PACKAGE_NAME: str = "sqlbuild"
@@ -276,15 +276,15 @@ EVENT_EXPORTER_DECORATOR_NAMES: frozenset[str] = frozenset(
 )
 OBSERVABILITY_LIFECYCLE_EVENT_MODULES: tuple[tuple[str, ...], ...] = (
     ("sqlbuild", "observability"),
-    ("sqlbuild", "runtime", "observability", "models"),
+    ("dagnet", "runtime", "observability", "models"),
 )
 OBSERVABILITY_FACTORY_MODULES: tuple[tuple[str, ...], ...] = (
     ("sqlbuild", "observability"),
-    ("sqlbuild", "runtime", "observability", "_helpers", "factory"),
-    ("sqlbuild", "runtime", "observability", "main", "create_lifecycle_event"),
+    ("dagnet", "runtime", "observability", "_helpers", "factory"),
+    ("dagnet", "runtime", "observability", "main", "create_lifecycle_event"),
 )
 OBSERVABILITY_DEFINITION_MODULES: tuple[tuple[str, ...], ...] = (
-    ("sqlbuild", "runtime", "observability", "models"),
+    ("dagnet", "runtime", "observability", "models"),
 )
 PUBLIC_EVENT_EXPORTER_MODULE_PARTS: tuple[str, ...] = ("sqlbuild", "event_sinks")
 NATIVE_BINDINGS_ROOTS: tuple[str, ...] = (

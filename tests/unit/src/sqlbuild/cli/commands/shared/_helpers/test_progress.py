@@ -8,6 +8,7 @@ from io import StringIO
 
 import pytest
 
+from dagnet.engine.models import SchedulerState
 from sqlbuild._native import (
     BuildProgressCallbacks,
     NestedCommandProgressCallbacks,
@@ -27,7 +28,6 @@ from sqlbuild.executor.auditing.models import AuditExecutionResult
 from sqlbuild.executor.build.models import (
     BuildExecutionResult,
     FunctionExecutionResult,
-    SchedulerState,
     SeedExecutionResult,
 )
 from sqlbuild.executor.build.types import BuildStatus

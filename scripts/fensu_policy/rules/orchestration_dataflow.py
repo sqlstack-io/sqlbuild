@@ -127,7 +127,7 @@ def phase_parameter_mutation(*, module: object, ctx: RuleContext) -> list[Fault]
     parts: tuple[str, ...] = ctx.repo_relative_parts()
     if (
         len(parts) < NESTED_HELPER_MODULE_MIN_PARTS
-        or parts[:2] != RUNTIME_ROOT_PARTS
+        or parts[:2] not in RUNTIME_ROOT_PARTS
         or parts[2] not in COMPILER_EXECUTOR_DOMAIN_NAMES
         or HELPERS_PACKAGE_NAME not in parts[3:-1]
     ):
