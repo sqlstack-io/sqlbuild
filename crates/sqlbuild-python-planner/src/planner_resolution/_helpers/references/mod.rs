@@ -1,3 +1,4 @@
+pub(crate) mod drift;
 pub(crate) mod locations;
 pub(crate) mod orchestration;
 pub(crate) mod refs;
