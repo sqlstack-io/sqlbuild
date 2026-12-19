@@ -233,10 +233,11 @@ pub(crate) async fn project_run_state(
             (transaction, counts) = count_nodes(transaction, request.run_id).await?;
             (transaction, _) = query(
                 transaction,
-                "UPDATE sqb_runs SET node_counts_json=$1 WHERE run_id=$2",
+                "UPDATE sqb_runs SET node_counts_json=$1, last_event_storage_id=$3 WHERE run_id=$2",
                 vec![
                     Parameter::Json(json!(counts)),
                     Parameter::Id(request.run_id),
+                    Parameter::Integer(cursor),
                 ],
             )
             .await?;
@@ -270,13 +271,14 @@ pub(crate) async fn project_run_state(
             }
             (transaction, _) = query(
                 transaction,
-                "UPDATE sqb_runs SET status=$1, status_reason=$2, ended_at=$3, node_counts_json=$5 WHERE run_id=$4",
+                "UPDATE sqb_runs SET status=$1, status_reason=$2, ended_at=$3, node_counts_json=$5, last_event_storage_id=$6 WHERE run_id=$4",
                 vec![
                     Parameter::Text(status.as_str().into()),
                     Parameter::OptionalText((!reason.is_empty()).then(|| reason.clone())),
                     Parameter::Time(now),
                     Parameter::Id(request.run_id),
                     Parameter::Json(json!(counts)),
+                    Parameter::Integer(cursor),
                 ],
             )
             .await?;

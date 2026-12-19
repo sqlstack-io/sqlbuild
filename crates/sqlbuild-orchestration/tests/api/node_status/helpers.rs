@@ -16,6 +16,7 @@ use crate::store::_helpers::statement_count::STATEMENTS;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
+use crate::store::tests::store_helpers::analyze_fixture;
 use crate::warehouse_metadata::_helpers::fingerprint_reads::latest_statement;
 use crate::warehouse_metadata::main::{
     ingest::ingest_catalog::ingest_catalog, ingest::ingest_fingerprints::ingest_fingerprints,
@@ -487,8 +488,8 @@ async fn listing_ignores_build_history(
     credentials: (&AuditContext, Uuid),
     (location, listed): (Uuid, &[Value]),
 ) {
-    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
-    let (mut transaction, rows) = query(
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+    let (transaction, rows) = query(
         transaction,
         "SELECT event_id FROM sqb_warehouse_fingerprints WHERE location_id=$1 AND target='development'",
         vec![Parameter::Id(location)],
@@ -499,12 +500,13 @@ async fn listing_ignores_build_history(
         .iter()
         .map(|row| serde_json::from_value(row["event_id"].clone()).expect("event id"))
         .collect();
-    let copies = 200_000 / templates.len();
-    for template in &templates {
-        transaction =
-            seed_older_builds(transaction, *template, ("development", None), copies).await;
-    }
-    commit(transaction).await.expect("commit history");
+    commit(transaction).await.expect("read templates");
+    seed_older_builds(
+        store,
+        "development",
+        templates.iter().map(|id| (*id, None)).collect(),
+    )
+    .await;
     let relisted: Vec<Value> = list_person_catalog_nodes(
         store,
         credentials,
@@ -517,8 +519,8 @@ async fn listing_ignores_build_history(
     .map(|node| json!(node))
     .collect();
     assert_eq!(relisted, listed, "older builds never replace the newest");
-    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
-    let (mut transaction, rows) = query(
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+    let (transaction, rows) = query(
         transaction,
         "SELECT node_type,node_name,target_database,target_schema,target_name \
          FROM sqb_warehouse_fingerprints WHERE event_id=$1",
@@ -540,18 +542,18 @@ async fn listing_ignores_build_history(
             ..node.clone()
         })
         .collect();
-    for chunk_node in &chunk {
-        transaction = seed_older_builds(
-            transaction,
-            templates[0],
-            (CHUNK_TARGET, Some(&chunk_node.node_name)),
-            200_000 / CHUNK_NODES,
-        )
-        .await;
-    }
-    let (transaction, _) = query(transaction, "ANALYZE", vec![])
-        .await
-        .expect("statistics");
+    commit(transaction).await.expect("read current build");
+    seed_older_builds(
+        store,
+        CHUNK_TARGET,
+        chunk
+            .iter()
+            .map(|node| (templates[0], Some(node.node_name.clone())))
+            .collect(),
+    )
+    .await;
+    analyze_fixture(store, "sqb_warehouse_fingerprints").await;
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
     let shape = [
         node.database.is_some(),
         node.schema.is_some(),
@@ -573,57 +575,98 @@ async fn listing_ignores_build_history(
     commit(transaction).await.expect("commit");
 }
 
-/// Copies the build `template` `copies` times as older builds a second apart from 2025, at `target` and under `node_name`, or the template's own node name.
+/// Load each history in one fixture transaction. Committing every batch forces hundreds of durable writes before the read under test.
 async fn seed_older_builds(
-    mut transaction: ControlTransaction,
+    store: &ControlStore,
+    target: &'static str,
+    templates: Vec<(Uuid, Option<String>)>,
+) {
+    use crate::store::_helpers::database::{postgres_query, sqlite_query};
+
+    let copies = 200_000 / templates.len();
+    let batches = templates
+        .into_iter()
+        .flat_map(move |(template, node_name)| {
+            (0..copies).step_by(1_000).map(move |first| {
+                history_batch(
+                    template,
+                    (target, node_name.as_deref()),
+                    first..copies.min(first + 1_000),
+                )
+            })
+        });
+    let ControlStore::Postgres(pool) = store else {
+        let ControlStore::Sqlite(path) = store else {
+            unreachable!()
+        };
+        let path = path.clone();
+        tokio::task::spawn_blocking(move || {
+            let mut db = rusqlite::Connection::open(path).expect("fixture database");
+            db.execute_batch("PRAGMA foreign_keys=ON")
+                .expect("foreign keys");
+            let transaction = db.transaction().expect("begin history");
+            for (sql, parameters) in batches {
+                sqlite_query(&transaction, &sql, &parameters).expect("older build history");
+            }
+            transaction.commit().expect("commit history");
+        })
+        .await
+        .expect("join history setup");
+        return;
+    };
+    let mut transaction = pool.begin().await.expect("begin history");
+    for (sql, parameters) in batches {
+        postgres_query(&mut transaction, &sql, parameters)
+            .await
+            .expect("older build history");
+    }
+    transaction.commit().await.expect("commit history");
+}
+
+/// Copy the template as older builds a second apart from 2025.
+fn history_batch(
     template: Uuid,
     (target, node_name): (&str, Option<&str>),
-    copies: usize,
-) -> ControlTransaction {
+    copies: std::ops::Range<usize>,
+) -> (String, Vec<Parameter>) {
     let oldest = chrono::DateTime::parse_from_rfc3339("2025-01-01T00:00:00Z")
         .expect("history start")
         .to_utc();
-    for first in (0..copies).step_by(1_000) {
-        let mut parameters = vec![
-            Parameter::Id(template),
-            Parameter::Text(target.into()),
-            Parameter::OptionalText(node_name.map(str::to_owned)),
-        ];
-        let mut values: Vec<String> = Vec::new();
-        for copy in first..copies.min(first + 1_000) {
-            values.push(format!(
-                "(${},${},${})",
-                parameters.len() + 1,
-                parameters.len() + 2,
-                parameters.len() + 3
-            ));
-            parameters.push(Parameter::Id(Uuid::now_v7()));
-            parameters.push(Parameter::Text(format!(
-                "history-{template}-{target}-{}-{copy}",
-                node_name.unwrap_or_default()
-            )));
-            parameters.push(Parameter::Time(
-                oldest + chrono::Duration::seconds(i64::try_from(copy).expect("seconds")),
-            ));
-        }
-        (transaction, _) = query(
-            transaction,
-            &format!(
-                "INSERT INTO sqb_warehouse_fingerprints (event_id,source_event_id,observed_at,location_id,target, \
+    let mut parameters = vec![
+        Parameter::Id(template),
+        Parameter::Text(target.into()),
+        Parameter::OptionalText(node_name.map(str::to_owned)),
+    ];
+    let mut values: Vec<String> = Vec::new();
+    for copy in copies {
+        values.push(format!(
+            "(${},${},${})",
+            parameters.len() + 1,
+            parameters.len() + 2,
+            parameters.len() + 3
+        ));
+        parameters.push(Parameter::Id(Uuid::now_v7()));
+        parameters.push(Parameter::Text(format!(
+            "history-{template}-{target}-{}-{copy}",
+            node_name.unwrap_or_default()
+        )));
+        parameters.push(Parameter::Time(
+            oldest + chrono::Duration::seconds(i64::try_from(copy).expect("seconds")),
+        ));
+    }
+    (
+        format!(
+            "INSERT INTO sqb_warehouse_fingerprints (event_id,source_event_id,observed_at,location_id,target, \
                    definition_text_hash,record_json,received_at,state_database,state_schema,node_type,node_name, \
                    target_database,target_schema,target_name) \
                  SELECT history.column1,history.column2,history.column3,location_id,$2,definition_text_hash, \
                    record_json,received_at,state_database,state_schema,node_type,COALESCE($3,node_name), \
                    target_database,target_schema,target_name \
                  FROM (VALUES {}) AS history, sqb_warehouse_fingerprints WHERE event_id=$1",
-                values.join(",")
-            ),
-            parameters,
-        )
-        .await
-        .expect("older build history");
-    }
-    transaction
+            values.join(",")
+        ),
+        parameters,
+    )
 }
 
 /// Plans a newest-build `statement` and asserts it seeks the latest-build index in build order, never scanning or sorting the build history.

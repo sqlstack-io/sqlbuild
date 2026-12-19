@@ -253,7 +253,6 @@ pub(crate) struct PreparedNode {
 #[derive(Debug)]
 pub(crate) struct PreparedSnapshot {
     pub(crate) nodes: BTreeMap<String, PreparedNode>,
-    pub(crate) hashes: BTreeMap<String, String>,
     pub(crate) documents: BTreeMap<String, (String, Vec<u8>)>,
     pub(crate) manifest_digest: String,
 }
