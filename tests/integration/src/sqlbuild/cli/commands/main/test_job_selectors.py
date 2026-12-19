@@ -238,6 +238,77 @@ def test_given_declared_jobs_when_building_by_job_then_only_their_nodes_build(
     assert {name for (name,) in rows} == test_case.expected_tables
 
 
+_MEMBER_FAILURES_FIXTURE: Path = Path(
+    "benchmarks/duckshop/edge_cases/orchestration/local_member_failures"
+)
+_STOCK_MODEL_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": _MODEL_FILES["sqlbuild_project.toml"],
+    "sql/models/stock_counts.sql": (
+        "MODEL (description 'Stock counts.', materialized table);\nSELECT 3 AS units\n"
+    ),
+    "sql/models/price_feed.sql": (
+        "MODEL (description 'A price feed that fails.', materialized table);\n"
+        "SELECT error('price feed is down') AS price\n"
+    ),
+    "sql/models/stock_report.sql": (
+        "MODEL (description 'Stock report.', materialized table);\n"
+        'SELECT units FROM __ref("stock_counts")\n'
+    ),
+    "sql/models/price_report.sql": (
+        "MODEL (description 'Price report.', materialized table);\n"
+        'SELECT price FROM __ref("price_feed")\n'
+    ),
+    "sql/models/stock_export.sql": (
+        "MODEL (description 'Stock export.', materialized table);\n"
+        'SELECT units FROM __ref("stock_counts")\n'
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        JobSelectorBuildTestCase(
+            description="a failed node skips only what reads it in a partial member, and all of a skip member",
+            build_args=("--select", "job_group:stock_job_group"),
+            expected_exit_code=1,
+            expected_tables=frozenset({"stock_counts", "stock_report"}),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_member_fails_when_building_its_group_locally_then_later_members_follow_on_failure(
+    test_case: JobSelectorBuildTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    files: dict[str, str] = {
+        **_STOCK_MODEL_FILES,
+        **{
+            f"orchestration/{path.relative_to(_MEMBER_FAILURES_FIXTURE).as_posix()}": path.read_text()
+            for path in sorted(_MEMBER_FAILURES_FIXTURE.rglob("*.toml"))
+        },
+    }
+    for relative_path, contents in files.items():
+        destination: Path = tmp_path / relative_path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(contents, encoding="utf-8")
+
+    exit_code: int = main(
+        ["--project-dir", str(tmp_path), "--no-color", "build", "--no-tests", *test_case.build_args]
+    )
+    captured: str = "".join(capsys.readouterr())
+
+    assert exit_code == test_case.expected_exit_code, captured
+    with duckdb.connect(str(tmp_path / "demo.duckdb")) as warehouse:
+        rows: list[tuple[str]] = warehouse.sql(
+            "SELECT table_name FROM duckdb_tables() "
+            "WHERE NOT internal AND NOT starts_with(table_name, '_sqlbuild') "
+            "AND NOT ends_with(table_name, '__staging')"
+        ).fetchall()
+    assert {name for (name,) in rows} == test_case.expected_tables, captured
+
+
 @pytest.mark.parametrize(
     "test_case",
     [

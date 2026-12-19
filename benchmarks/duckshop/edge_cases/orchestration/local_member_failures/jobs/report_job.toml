@@ -1,0 +1,3 @@
+name = "report_job"
+description = "Report stock and prices; only the price report reads the failed feed."
+select = "stock_report price_report"

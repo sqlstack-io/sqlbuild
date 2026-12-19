@@ -7,6 +7,7 @@ pub(crate) mod frozen_job_inputs;
 pub(crate) mod frozen_job_request;
 pub mod leave_person_plan;
 pub mod place_member_audits;
+pub mod published_planner_inputs;
 pub(crate) mod queue_run;
 pub mod read_person_past_runs;
 pub mod read_selection_variables;

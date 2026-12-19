@@ -1,0 +1,3 @@
+name = "stock_job"
+description = "Stage stock counts and prices; the price feed fails."
+select = "stock_counts price_feed"

@@ -1,0 +1,10 @@
+# Run locally, a failed member's failed node skips only what reads it in a partial member, and the whole of a member set to skip.
+name = "stock_job_group"
+description = "Stock, then its reports and export."
+jobs = ["stock_job", "report_job", "export_job"]
+
+[dependencies]
+on_failure = "partial"
+
+[dependencies.export_job]
+on_failure = "skip"

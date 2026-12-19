@@ -1,0 +1,3 @@
+name = "export_job"
+description = "Export stock counts, never after a failed stock build."
+select = "stock_export"

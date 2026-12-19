@@ -1,10 +1,8 @@
 //! Index each published snapshot once for planning; snapshots never change, so later requests reuse the index.
 
-use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 
-use serde_json::Value;
 use tokio::sync::OnceCell;
 use uuid::Uuid;
 
@@ -12,35 +10,24 @@ use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::runs::constants::PUBLICATIONS_PER_TARGET;
-use crate::runs::models::{PlannerResource, PublishedJobs};
+use crate::runs::main::requests::published_planner_inputs::published_planner_inputs;
 use crate::runs::types::CommandPlanner;
 use crate::runs::types::SnapshotSlots;
-use crate::snapshots::constants::GRAPH_KINDS;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::main::reads::read_snapshot_keys::read_snapshot_keys;
 use crate::snapshots::main::reads::snapshot_cell::snapshot_cell;
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::snapshots::main::write_sets::writer_nodes::writer_nodes;
 use crate::snapshots::models::CachedPublication;
-use crate::snapshots::models::{SnapshotNode, SnapshotRecord};
+use crate::snapshots::models::SnapshotRecord;
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit};
 use crate::store::models::{ControlStore, ControlTransaction, TransactionMode};
 
-/// Python node kinds, in the order the CLI discovers them.
-const PYTHON_NODE_KINDS: [&str; 3] = ["asset", "loader", "check"];
-/// SQL unit tests, which `test:` selects; each lists the models it tests.
-const SQL_TEST_KIND: &str = "sql_test";
-/// Audits, which only `audit:` and the run selectors select, never a node's upstream or downstream.
-const AUDIT_KIND: &str = "audit";
 /// Every kind planning reads a definition of; macros and scenarios are neither selected nor written, and audits are selected but write nothing.
 const PLANNED_KINDS: [&str; 10] = [
     "model", "source", "seed", "udf", "table_fn", "load", "asset", "loader", "check", "sql_test",
 ];
-/// Where a SQL unit test's definition lists the models it tests.
-const SQL_TEST_MODELS_POINTER: &str = "/test/payload/expected_model_names";
-/// Marks the source node an intermediate loader writes, which the CLI's SQL graph does not list.
-const INTERMEDIATE_LOADER_FIELD: &str = "intermediate_loader";
 
 /// The target's current snapshot and its prepared publication, or `None` before its first publication.
 pub(crate) async fn current_publication(
@@ -154,60 +141,13 @@ async fn read_publication(
     let (transaction, mut frozen) = frozen_definitions(transaction, [snapshot_id]).await?;
     let definitions = frozen.take(snapshot_id);
     let definitions = definitions?;
-    let mut written: BTreeMap<String, (Vec<String>, Vec<String>)> = BTreeMap::new();
-    for (name, job) in &definitions.jobs {
-        if job.select.is_some() {
-            let select: Vec<String> = written_tokens(job.select.as_deref());
-            written.insert(
-                name.clone(),
-                (select, written_tokens(job.exclude.as_deref())),
-            );
-        }
-    }
-    let jobs = PublishedJobs {
-        selections: definitions
-            .jobs
-            .iter()
-            .map(|(name, job)| (name.clone(), job.selection.clone()))
-            .chain(
-                definitions
-                    .groups
-                    .iter()
-                    .map(|(name, group)| (name.clone(), group.job.selection.clone())),
-            )
-            .collect(),
-        groups: definitions
-            .groups
-            .iter()
-            .map(|(name, group)| (name.clone(), group.jobs.keys().cloned().collect()))
-            .collect(),
-        written,
-        files: definitions
-            .jobs
-            .iter()
-            .chain(
-                definitions
-                    .groups
-                    .iter()
-                    .map(|(name, group)| (name, &group.job)),
-            )
-            .filter_map(|(name, job)| Some((name.clone(), job.declared_at.as_ref()?.path.clone())))
-            .collect(),
-        settings: definitions
-            .jobs
-            .into_iter()
-            .map(|(name, job)| (name, job.settings))
-            .collect(),
-    };
     let preparer = planner.preparer();
     let (prepared, writers) = tokio::task::spawn_blocking(move || {
+        let (resources, jobs) = published_planner_inputs(&nodes, definitions);
         let planned = nodes
             .iter()
             .filter(|(_, node)| PLANNED_KINDS.contains(&node.kind.as_str()));
-        (
-            preparer(planner_resources(&nodes), jobs),
-            writer_nodes(planned),
-        )
+        (preparer(resources, jobs), writer_nodes(planned))
     })
     .await?;
     Ok((
@@ -218,99 +158,4 @@ async fn read_publication(
             node_keys,
         },
     ))
-}
-
-/// The selector graph rebuilt from published definitions, in the CLI's kind order, then audits and SQL unit tests; sources intermediate loaders write are selected through their loader.
-fn planner_resources(nodes: &BTreeMap<String, SnapshotNode>) -> Vec<PlannerResource> {
-    let mut resources: Vec<PlannerResource> = Vec::new();
-    for kind in GRAPH_KINDS.iter().chain(&PYTHON_NODE_KINDS) {
-        for (key, node) in nodes {
-            let definition = &node.definition;
-            if node.kind != *kind || definition.get(INTERMEDIATE_LOADER_FIELD).is_some() {
-                continue;
-            }
-            let (tags, folder) = match *kind {
-                "model" => (
-                    definition.pointer("/config/tags"),
-                    Some(model_folder(definition)),
-                ),
-                "seed" => (definition.pointer("/schema/tags"), None),
-                _ if PYTHON_NODE_KINDS.contains(kind) => {
-                    (definition.get("tags"), Some(model_folder(definition)))
-                }
-                _ => (definition.get("tags"), None),
-            };
-            resources.push(PlannerResource {
-                key: key.clone(),
-                deps: texts(definition.get("deps")),
-                tags: texts(tags),
-                folder,
-                loader: definition
-                    .pointer("/entry/loader")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-            });
-        }
-    }
-    resources.extend(
-        nodes
-            .iter()
-            .filter(|(_, node)| node.kind == AUDIT_KIND)
-            .map(|(key, _)| PlannerResource {
-                key: key.clone(),
-                deps: Vec::new(),
-                tags: Vec::new(),
-                folder: None,
-                loader: None,
-            }),
-    );
-    resources.extend(
-        nodes
-            .iter()
-            .filter(|(_, node)| node.kind == SQL_TEST_KIND)
-            .map(|(key, node)| PlannerResource {
-                key: key.clone(),
-                deps: tested_models(&node.definition),
-                tags: Vec::new(),
-                folder: None,
-                loader: None,
-            }),
-    );
-    resources
-}
-
-/// The model file's folder relative to the project, with `/` separators whichever platform published it.
-fn model_folder(definition: &Value) -> String {
-    let path = definition
-        .get("path")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .replace('\\', "/");
-    path.rsplit_once('/')
-        .map_or_else(|| ".".to_owned(), |(folder, _)| folder.to_owned())
-}
-
-/// The model keys a SQL unit test tests.
-fn tested_models(definition: &Value) -> Vec<String> {
-    texts(definition.pointer(SQL_TEST_MODELS_POINTER))
-        .into_iter()
-        .map(|model| format!("model:{model}"))
-        .collect()
-}
-
-fn texts(value: Option<&Value>) -> Vec<String> {
-    value
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|item| item.as_str().map(str::to_owned))
-        .collect()
-}
-
-/// A job's `select` or `exclude` text as written, split into its tokens.
-fn written_tokens(text: Option<&str>) -> Vec<String> {
-    text.unwrap_or_default()
-        .split_whitespace()
-        .map(str::to_owned)
-        .collect()
 }
