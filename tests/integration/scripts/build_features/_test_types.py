@@ -20,3 +20,15 @@ class RepositoryBuildFeaturesTestCase:
 
     description: str
     expected_exit_code: int
+
+
+@dataclass(frozen=True)
+class StalledCargoTestCase:
+    """A `cargo` that reports a wait on stderr and then never finishes."""
+
+    description: str
+    cargo_stderr: str
+    cargo_timeout_seconds: float
+    max_wall_seconds: float
+    expected_exit_code: int
+    expected_errors: tuple[str, ...]

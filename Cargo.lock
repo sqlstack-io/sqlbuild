@@ -1463,6 +1463,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-engine"
+version = "0.0.0"
+
+[[package]]
 name = "dagnet-history"
 version = "0.0.0"
 dependencies = [
@@ -6722,7 +6726,7 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-cli"
-version = "0.385.0"
+version = "0.387.1"
 dependencies = [
  "axum",
  "blake3",
@@ -6843,6 +6847,7 @@ dependencies = [
  "chrono-tz",
  "croner",
  "dagnet-cursor",
+ "dagnet-engine",
  "flate2",
  "futures-util",
  "getrandom 0.4.3",
@@ -6902,11 +6907,12 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-python"
-version = "0.385.0"
+version = "0.387.1"
 dependencies = [
  "chrono",
  "dagnet-core",
  "dagnet-discovery",
+ "dagnet-engine",
  "dagnet-history",
  "dagnet-selector-syntax",
  "fensu-policy",
@@ -6948,6 +6954,7 @@ dependencies = [
  "chrono",
  "dagnet-core",
  "dagnet-discovery",
+ "dagnet-engine",
  "dagnet-history",
  "dagnet-selector-syntax",
  "mimalloc",
@@ -7129,6 +7136,7 @@ dependencies = [
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-discovery",
+ "dagnet-engine",
  "dagnet-planner",
  "dagnet-selector-syntax",
  "getrandom 0.4.3",

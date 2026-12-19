@@ -246,7 +246,7 @@ pub(crate) const PLAN_FROM_SOURCES: [&str; 2] = ["live", "synced_state"];
 pub(crate) const MODEL_SINKS_KEY: &str = "sinks";
 /// The model sink key SQLBuild reads and SQLLoad does not: `false` switches the sink off on the target.
 pub(crate) const SINK_ENABLED_KEY: &str = "enabled";
-pub(crate) const TARGET_KEYS: [&str; 38] = [
+pub(crate) const TARGET_KEYS: [&str; 39] = [
     "connection",
     "connections",
     MODEL_SINKS_KEY,
@@ -259,6 +259,7 @@ pub(crate) const TARGET_KEYS: [&str; 38] = [
     "default_schema",
     "defer_sources_to",
     "defer_clone_from",
+    "defer_preview_to",
     "compile_cache",
     "time_travel_retention",
     "owns_time_travel_retention_namespace",

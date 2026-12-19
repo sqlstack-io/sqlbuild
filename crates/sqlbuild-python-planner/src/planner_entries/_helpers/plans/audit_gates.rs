@@ -7,6 +7,7 @@ use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyDict, PyDictMethods, PyStringMethods, PyTuple};
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_project::planner_scope::models::ScopeData;
 use sqlbuild_python_project::planner_strategy::constants::END_ATTACHMENT;
 
 const MODEL_RESOURCE: &str = "model";
@@ -17,10 +18,10 @@ const ERROR_SEVERITY: &str = "error";
 /// Each error-severity end-of-build audit that runs and whose failure counts, by name, with the planned models built from every relation it reads and the sinks delivering one it reads, in execution order; one gating none is left out.
 pub(crate) fn audit_gates<'py>(
     audit_entries: &Bound<'py, PyAny>,
-    (execution_order, downstream_deps): (&[Bound<'py, PyAny>], &Bound<'py, PyAny>),
+    (execution_order, scope): (&[Bound<'py, PyAny>], &ScopeData),
     audits_not_run: &BTreeMap<String, Vec<String>>,
 ) -> PyResult<Bound<'py, PyDict>> {
-    let py = downstream_deps.py();
+    let py = audit_entries.py();
     let gates: Bound<'py, PyDict> = PyDict::new(py);
     let mut gating: Vec<(String, Bound<'py, PyAny>)> = Vec::new();
     for entry in audit_entries.try_iter()? {
@@ -38,11 +39,15 @@ pub(crate) fn audit_gates<'py>(
         return Ok(gates);
     }
     let mut readers: HashMap<String, Vec<String>> = HashMap::new();
-    for (key, downstream) in downstream_deps.cast::<PyDict>()?.iter() {
-        let reads: &mut Vec<String> = readers.entry(graph_id(&key)?).or_default();
-        for reader in downstream.try_iter()? {
-            reads.push(graph_id(&reader?)?);
-        }
+    for ((resource_type, name), downstream) in &scope.downstream {
+        let reads: &mut Vec<String> = readers
+            .entry(format!("{resource_type}:{name}"))
+            .or_default();
+        reads.extend(
+            downstream
+                .iter()
+                .map(|(resource_type, name)| format!("{resource_type}:{name}")),
+        );
     }
     let mut models: Vec<(String, &Bound<'py, PyAny>)> = Vec::new();
     for key in execution_order {
