@@ -304,13 +304,18 @@ fn check_binding_diagnostics<'py>(
             errors.push(diagnostic);
         }
     }
+    let followed = violations.len() + errors.len() > 1;
     let mut lines: Vec<String> = Vec::new();
     for (index, violation) in violations.iter().enumerate() {
-        lines.push(if index == 0 {
+        let mut line = if index == 0 {
             violation.message.clone()
         } else {
             format!("error[{}]: {}", violation.code, violation.message)
-        });
+        };
+        if let (true, Some(help)) = (followed, violation.help) {
+            line.push_str(&format!("\n  = help: {help}"));
+        }
+        lines.push(line);
     }
     for diagnostic in &errors {
         let position = |field: &str| -> PyResult<String> {
@@ -338,7 +343,10 @@ fn check_binding_diagnostics<'py>(
             (None, None) => return Ok(()),
         },
     )];
-    if let Some(help) = violations.first().and_then(|violation| violation.help) {
+    if let (false, Some(help)) = (
+        followed,
+        violations.first().and_then(|violation| violation.help),
+    ) {
         fields.push(("help", string(py, help)));
     }
     Err(error_of(

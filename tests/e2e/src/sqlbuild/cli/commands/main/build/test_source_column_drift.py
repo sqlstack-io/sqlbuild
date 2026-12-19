@@ -74,9 +74,7 @@ _HELP: str = "= help: restore the columns in the warehouse, or remove them from 
             expected_error_count=2,
             expected_fragments=(
                 "error[S401]: source raw.edge_orders declares columns not found in "
-                "warehouse: label",
-                "error[B002]: Unknown column 'channel'",
-                _HELP,
+                f"warehouse: label {_HELP} error[B002]: Unknown column 'channel'",
             ),
         ),
         SourceColumnDriftE2ETestCase(
