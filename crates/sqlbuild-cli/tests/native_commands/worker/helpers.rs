@@ -374,6 +374,7 @@ pub(crate) fn start_recovery_scheduler(
         .arg(configuration)
         .current_dir(directory.path())
         .env("PATH", "")
+        .env("RUST_MIN_STACK", SCHEDULER_TEST_STACK.to_string())
         .env(
             "SQLBUILD_RECOVERY_TEST_STORE",
             control.directory.path().join(".sqlbuild/control.sqlite3"),
@@ -415,6 +416,10 @@ pub(crate) async fn wait_for_worker_log(control: &mut TestControl, expected: &st
 
 /// Permits enough that a gate never holds a request in a test.
 pub(crate) const UNHELD: usize = 1 << 20;
+
+/// The scheduler's worker stack in these tests, a quarter of what it runs with.
+// A launch path that grows toward the real limit overflows here first.
+const SCHEDULER_TEST_STACK: usize = 2 << 20;
 
 /// The full sha256 image ID the run's snapshot pins.
 const IMAGE_ID: &str = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
