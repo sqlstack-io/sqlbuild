@@ -103,7 +103,7 @@ pub(crate) const CONTENT: [((&str, &str), &str, &str); 3] = [
         "",
     ),
     (
-        ("sqb_snapshot_sources", "text_hash"),
+        ("sqb_source_links", "text_hash"),
         "sqb_source_texts",
         " AND NOT EXISTS (SELECT 1 FROM sqb_warehouse_fingerprints f \
          WHERE f.definition_text_hash=sqb_source_texts.text_hash)",
