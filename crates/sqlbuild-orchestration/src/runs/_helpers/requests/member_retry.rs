@@ -43,7 +43,8 @@ pub(crate) async fn member_retry_in(
     let (transaction, group, plan) = loop {
         plans += 1;
         let read = begin(store, TransactionMode::Read).await?;
-        let (read, before) = group_version(read, request.job_group_run_id).await?;
+        let (read, before) =
+            group_version(read, (request.job_group_run_id, &request.job_key)).await?;
         let prepared = if !before.is_empty() {
             let (read, group) = load_group(read, request.job_group_run_id).await?;
             let plan = plan_retry(read, &group, request).await;
@@ -61,7 +62,8 @@ pub(crate) async fn member_retry_in(
             writer.group.get_or_init(|| request.job_group_run_id);
             writer.principal.get_or_init(|| credentials);
         }
-        let (transaction, current) = group_version(transaction, request.job_group_run_id).await?;
+        let (transaction, current) =
+            group_version(transaction, (request.job_group_run_id, &request.job_key)).await?;
         if current != before {
             if let Some((group, _)) = prepared
                 && group.children.iter().any(|child| {
@@ -200,13 +202,16 @@ pub(crate) async fn member_retry_in(
     Ok((transaction, true))
 }
 
-/// Each attempt's event cursor changes with its lifecycle and node results. A new attempt changes the row set. Heartbeats alone do not invalidate a plan.
+/// What a retry of `job` plans from in `group`: every attempt's status, worker, node set and cancel, and the event cursor, which moves with each lifecycle change and node result, of every attempt except those of other members running on a worker. The plan reads such a member's nodes only once it ends, which changes its status, so its progress reports leave the version alone and a busy group can't refuse every retry. A new attempt changes the row set. Heartbeats alone do not invalidate a plan.
 async fn group_version(
     transaction: ControlTransaction,
-    group: Uuid,
+    (group, job): (Uuid, &str),
 ) -> Result<(ControlTransaction, Vec<crate::store::types::Row>), ControlError> {
-    query(transaction, "SELECT run_id, status, worker_instance, last_event_storage_id, node_set_storage_id, cancel_requested_at \
-        FROM sqb_runs WHERE (run_id=$1 AND kind='group') OR parent_run_id=$1 ORDER BY run_id", vec![Parameter::Id(group)]).await
+    query(transaction, "SELECT run_id, status, worker_instance, \
+        CASE WHEN job_key IS DISTINCT FROM $2 AND worker_instance IS NOT NULL AND status IN ('launched', 'running', 'unresponsive') \
+        THEN NULL ELSE last_event_storage_id END AS last_event_storage_id, node_set_storage_id, cancel_requested_at \
+        FROM sqb_runs WHERE (run_id=$1 AND kind='group') OR parent_run_id=$1 ORDER BY run_id",
+        vec![Parameter::Id(group), Parameter::Text(job.to_owned())]).await
 }
 
 fn retry_source<'a>(

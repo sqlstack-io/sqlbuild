@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.388.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.387.1...v0.388.0) (2026-12-19)
+
+
+### Features
+
+* read model tables through SQLBuild's session on SQLLoad 0.108.0 ([#2582](https://github.com/sqlstack-io/sqlbuild/issues/2582)) ([28f5b31](https://github.com/sqlstack-io/sqlbuild/commit/28f5b31d9d71847406d9cc3258f30f05387556a0))
+
+
+### Bug Fixes
+
+* accept a member retry while the group's other members report progress ([#2583](https://github.com/sqlstack-io/sqlbuild/issues/2583)) ([8ac2bec](https://github.com/sqlstack-io/sqlbuild/commit/8ac2becc8f6001bcb14797e3ef71bd29f578713a))
+
+
+### Performance Improvements
+
+* share plan keys across a group plan's members ([#2577](https://github.com/sqlstack-io/sqlbuild/issues/2577)) ([53be2d1](https://github.com/sqlstack-io/sqlbuild/commit/53be2d195d72bc496e8df8549bd2c72721295718))
+
+## [0.387.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.387.0...v0.387.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* bound each cargo tree call in the build features check ([#2574](https://github.com/sqlstack-io/sqlbuild/issues/2574)) ([2ed4b01](https://github.com/sqlstack-io/sqlbuild/commit/2ed4b01149d057e50273c20f60e4e933b0845dd6))
+
+
+### Performance Improvements
+
+* share snapshot sources. Stop old servers before upgrading. PostgreSQL refuses delegated source grants or a source owner without SELECT on snapshot nodes ([#2579](https://github.com/sqlstack-io/sqlbuild/issues/2579)) ([8509d0b](https://github.com/sqlstack-io/sqlbuild/commit/8509d0bbaff3656ba0deb68d82bf2fb0c95cd1f4))
+
 ## [0.387.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.386.0...v0.387.0) (2026-12-19)
 
 

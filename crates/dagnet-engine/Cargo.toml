@@ -1,0 +1,13 @@
+[package]
+name = "dagnet-engine"
+version.workspace = true
+description = "The execution graph a host's build runs over, and the one decision of whether each node runs, skips or keeps its last result."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

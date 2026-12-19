@@ -1302,12 +1302,33 @@ wheels = [
 ]
 
 [package.optional-dependencies]
+bqstorage = [
+    { name = "google-cloud-bigquery-storage" },
+    { name = "grpcio" },
+    { name = "pyarrow" },
+]
 pandas = [
     { name = "db-dtypes" },
     { name = "grpcio" },
     { name = "pandas" },
     { name = "pandas-gbq" },
     { name = "pyarrow" },
+]
+
+[[package]]
+name = "google-cloud-bigquery-storage"
+version = "2.44.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "google-api-core", extra = ["grpc"] },
+    { name = "google-auth" },
+    { name = "grpcio" },
+    { name = "proto-plus" },
+    { name = "protobuf" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e8/1d/d7fbd33aead342333947de0242910720a838b79375cad3f43ccc5dc24148/google_cloud_bigquery_storage-2.44.0.tar.gz", hash = "sha256:2ef3b22e4fecd367ad6d0dc5c2167a676e6913b78c932fb5259a211e0a35a42b", size = 314526, upload-time = "2026-12-04T01:26:11.724Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/95/22/078f6b9e084b0360795e9403c32a0c57cfc53223b1ce6346ca4f83b4dd22/google_cloud_bigquery_storage-2.44.0-py3-none-any.whl", hash = "sha256:f67e5dd47650054117b3557e7cb5bc1fdf3aa0cf59cef9d9ba36de952c5b8f16", size = 311049, upload-time = "2026-12-04T01:26:10.11Z" },
 ]
 
 [[package]]
@@ -3842,7 +3863,7 @@ wheels = [
 
 [[package]]
 name = "sqlbuild"
-version = "0.387.0"
+version = "0.388.0"
 source = { editable = "." }
 dependencies = [
     { name = "duckdb" },
@@ -3858,7 +3879,7 @@ dependencies = [
 
 [package.optional-dependencies]
 bigquery = [
-    { name = "google-cloud-bigquery" },
+    { name = "google-cloud-bigquery", extra = ["bqstorage"] },
 ]
 clickhouse = [
     { name = "clickhouse-connect" },
@@ -3919,7 +3940,7 @@ requires-dist = [
     { name = "databricks-sql-connector", extras = ["pyarrow"], marker = "extra == 'databricks'", specifier = ">=4.2.6" },
     { name = "duckdb", specifier = "==2.0.0" },
     { name = "filelock", specifier = ">=3.20.3" },
-    { name = "google-cloud-bigquery", marker = "extra == 'bigquery'", specifier = ">=3.37.0" },
+    { name = "google-cloud-bigquery", extras = ["bqstorage"], marker = "extra == 'bigquery'", specifier = ">=3.37.0" },
     { name = "jinja2", marker = "extra == 'dbt'", specifier = ">=3.1" },
     { name = "mssql-python", marker = "extra == 'sqlserver'", specifier = ">=1.19.0,<2" },
     { name = "orjson", specifier = ">=3.11.7" },
@@ -3931,7 +3952,7 @@ requires-dist = [
     { name = "snowflake-connector-python", marker = "extra == 'snowflake'", specifier = ">=4.7.1,<5" },
     { name = "sqlbabel", specifier = "==0.100.0" },
     { name = "sqlbuild-cli", directory = "crates/sqlbuild-cli" },
-    { name = "sqlload-api", specifier = "==0.107.0" },
+    { name = "sqlload-api", specifier = "==0.108.0" },
 ]
 provides-extras = ["dbt", "snowflake", "bigquery", "databricks", "dagster", "postgres", "sqlserver", "clickhouse", "rivers"]
 
@@ -3964,11 +3985,11 @@ source = { directory = "crates/sqlbuild-cli" }
 
 [[package]]
 name = "sqlload-api"
-version = "0.107.0"
+version = "0.108.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/33/ad/72315f4c6c29c41b07b3a115a73c7727f7d43a53c9dcb1a38939b3eb8334/sqlload_api-0.107.0.tar.gz", hash = "sha256:1d5ab528b124ae6965ed8c99f46df4628bedbe609f734c72eb5c0c26d39da4b8", size = 32034, upload-time = "2026-12-18T15:05:59.736Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/31/d3/0986b5e6b3355ea8ff6790e443d5f06bc24df33d60e831199fce11256f0f/sqlload_api-0.108.0.tar.gz", hash = "sha256:d99e36fa7c00ae8e5e7369b12755dffe056504a80e95825f90ccf9c57bcea129", size = 32032, upload-time = "2026-12-19T05:36:55.85Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/74/80/b5560933821511ab5fd9d7fa4f7c8263482965bd8f8ab5b18821b20669e9/sqlload_api-0.107.0-py3-none-any.whl", hash = "sha256:6cf0b516d2d6442bfdf984be5b07d53057eeef6c72d0cf82e19028a42c7c6712", size = 38358, upload-time = "2026-12-18T15:05:58.634Z" },
+    { url = "https://files.pythonhosted.org/packages/d1/cb/8fa048e8e3c59a43db6c086599ce4875f340a2f551e6e00d1b731e08a609/sqlload_api-0.108.0-py3-none-any.whl", hash = "sha256:8a2d3e802c465d8671b94e36ee040b0cdc4869da4622aa1f0c12c5c087e66425", size = 38359, upload-time = "2026-12-19T05:36:54.618Z" },
 ]
 
 [[package]]
