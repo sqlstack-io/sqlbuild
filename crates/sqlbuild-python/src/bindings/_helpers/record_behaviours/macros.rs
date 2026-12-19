@@ -2,7 +2,7 @@
 
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::types::{PyDict, PyDictMethods, PyListMethods, PyTuple, PyTupleMethods};
+use pyo3::types::{PyDict, PyDictMethods, PyListMethods, PyString, PyTuple, PyTupleMethods};
 
 use crate::bindings::_helpers::record_behaviours::compiled::compile_input_error;
 use sqlbuild_analysis::sql_macros::constants::MACRO_COLUMNS_CODE;
@@ -104,22 +104,22 @@ pub(crate) fn context_columns(
     kwargs: Option<&Bound<'_, PyDict>>,
 ) -> PyResult<Py<PyAny>> {
     let py: Python<'_> = instance.py();
-    let target: Option<(&str, String)> = match kwargs {
-        Some(kwargs) if args.is_empty() && kwargs.len() == 1 => {
-            let (key, value): (String, Bound<'_, PyAny>) = kwargs.items().get_item(0)?.extract()?;
-            let kind: Option<&str> = COLUMNS_KEYWORDS
-                .iter()
-                .find(|(keyword, _)| *keyword == key)
-                .map(|(_, kind)| *kind);
-            kind.zip(value.extract::<String>().ok())
-        }
-        _ => None,
-    };
-    let Some((kind, name)) = target else {
-        return Err(pyo3::exceptions::PyTypeError::new_err(
+    let call_error = || {
+        pyo3::exceptions::PyTypeError::new_err(
             "columns() takes one keyword argument, source='<name>' or ref='<model>'",
-        ));
+        )
     };
+    let Some(kwargs) = kwargs.filter(|kwargs| args.is_empty() && kwargs.len() == 1) else {
+        return Err(call_error());
+    };
+    let (key, value): (String, Bound<'_, PyAny>) = kwargs.items().get_item(0)?.extract()?;
+    let (Some((_, kind)), Ok(name)) = (
+        COLUMNS_KEYWORDS.iter().find(|(keyword, _)| *keyword == key),
+        value.cast::<PyString>(),
+    ) else {
+        return Err(call_error());
+    };
+    let name: String = name.to_string();
     let expansion: Bound<'_, PyAny> = native_field(instance, "_expansion")?;
     if expansion.is_none() {
         return Err(new_error(
@@ -135,6 +135,6 @@ pub(crate) fn context_columns(
     let expansion: Bound<'_, NativeMacroExpansion> = expansion.cast_into()?;
     expansion
         .borrow()
-        .declared_columns(py, (kind, &name))?
+        .declared_columns(py, (*kind, &name))?
         .into_py_any(py)
 }

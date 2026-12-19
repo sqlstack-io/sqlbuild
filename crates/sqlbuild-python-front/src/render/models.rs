@@ -1,6 +1,5 @@
 //! Public records of render.
 
-use crate::discovery::models::NativeModelFile;
 use crate::render::_helpers::calls::macro_call_classes::CallClass;
 use crate::render::_helpers::calls::macro_call_classes::ClassInputs;
 use crate::render::_helpers::calls::macro_call_memo::MacroCallMemo;
@@ -46,6 +45,7 @@ use crate::render::types::StateTuple;
 use crate::sqltext::main::optional_record_syntax::optional_record_syntax;
 use crate::sqltext::models::ScannedReference;
 use dagnet_core::text::main::is_decimal_digit::is_decimal_digit;
+use once_cell::sync::OnceCell;
 use pyo3::FromPyObject;
 use pyo3::exceptions::PyIndexError;
 use pyo3::prelude::Bound;
@@ -57,7 +57,6 @@ use pyo3::prelude::PyResult;
 use pyo3::prelude::Python;
 use pyo3::pyclass;
 use pyo3::pymethods;
-use pyo3::sync::PyOnceLock;
 use pyo3::types::PyDict;
 use pyo3::types::PyDictMethods;
 use pyo3::types::PyString;
@@ -68,9 +67,11 @@ use sqlbuild_analysis::sql_macros::constants::BARE_MACRO_CALL_CODE;
 use sqlbuild_analysis::sql_macros::constants::MIXED_KIND_CODE;
 use sqlbuild_analysis::sql_macros::models::SqlMacroCheck;
 use sqlbuild_analysis::sql_macros::models::TypedCall;
+use sqlbuild_discovery::model_files::models::HeaderColumnTypes;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::field_text::field_text;
+use sqlbuild_python_base::records::models::NativeRecord;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_render::macro_calls::errors::ScanError;
 use sqlbuild_render::macro_calls::models::MacroCallEntry;
@@ -974,19 +975,12 @@ impl std::fmt::Debug for SqlMacroSource<'_, '_> {
 
 /// The source and model column declarations `ctx.columns` reads, indexed on first use.
 #[pyclass(module = "sqlbuild._native", frozen)]
+#[derive(Debug)]
 pub struct DeclaredColumnCatalog {
-    pub(crate) discovered: Py<PyAny>,
-    pub(crate) sources: PyOnceLock<HashMap<String, Vec<DeclaredColumn>>>,
-    pub(crate) models: PyOnceLock<HashMap<String, Py<NativeModelFile>>>,
-    pub(crate) schemas: PyOnceLock<Py<PyDict>>,
-}
-
-impl std::fmt::Debug for DeclaredColumnCatalog {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("DeclaredColumnCatalog")
-            .finish_non_exhaustive()
-    }
+    pub(crate) discovered: Py<NativeRecord>,
+    pub(crate) sources: OnceCell<HashMap<String, Vec<DeclaredColumn>>>,
+    pub(crate) models: OnceCell<HashMap<String, Option<HeaderColumnTypes>>>,
+    pub(crate) schemas: OnceCell<HashMap<String, Vec<DeclaredColumn>>>,
 }
 
 /// Why `ctx.columns` returns no columns: its message and fix, and whether the name is unknown.

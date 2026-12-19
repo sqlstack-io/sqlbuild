@@ -4,15 +4,13 @@ use sqlbuild_model_config::header_metadata::main::parse_header_metadata::parse_h
 use sqlbuild_model_config::types::AuthoredNode;
 use sqlbuild_sqltext::compiler::models::AuthoredValue;
 
-use crate::model_files::_helpers::header_columns::{COLUMNS_KEY, NULL_VALUE, native_column};
+use crate::model_files::_helpers::header_columns::{
+    COLUMNS_KEY, MODEL_SCHEMA_KEY, NULL_VALUE, native_column,
+};
 use crate::model_files::_helpers::native_nodes::{NativeNode, dict_entries, exactly};
 use crate::model_files::models::HeaderColumnTypes;
 
-/// The header's `model_schema` key.
-const MODEL_SCHEMA_KEY: &str = "model_schema";
-
-/// The header's columns as `(name, type)` and its `model_schema` name, or `None` when they only
-/// parse through Python.
+/// The header's `(name, type)` columns and `model_schema` name; `None` when only Python parses them.
 #[must_use]
 pub fn header_column_types(
     values: &[(String, AuthoredValue)],
@@ -36,7 +34,10 @@ pub fn header_column_types(
                     path,
                 )
             });
-            let parsed = metadata.columns.ok().filter(|_| exact)?;
+            let parsed = match metadata.columns {
+                Ok(parsed) if exact => parsed,
+                Ok(_) | Err(_) => return None,
+            };
             parsed
                 .iter()
                 .map(native_column)

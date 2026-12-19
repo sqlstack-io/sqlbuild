@@ -135,6 +135,7 @@ pub(crate) fn image() -> ProjectImage {
             "sql/models/orders.sql".to_owned(),
             strings(&["order_quality"]),
         )]),
+        column_reads: strings(&["customers", "orders"]),
         rules: Some(ImageRules::Retained(RetainedRows {
             request_json: request,
             rows: RULE_ROWS.to_vec(),
@@ -169,6 +170,7 @@ pub(crate) fn facts(image: &ProjectImage) -> String {
                 &image.lint_file_keys,
                 &image.header_keys,
                 &image.audit_references,
+                &image.column_reads,
             ),
         )
     )

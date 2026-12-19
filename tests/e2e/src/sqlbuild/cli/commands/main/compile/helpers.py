@@ -5167,10 +5167,10 @@ MACRO_COLUMNS_PROJECT_FILES: dict[str, str] = {
         '    return ", ".join(\n'
         '        f"CAST({column} AS {kind}) AS {column}" for column, kind in ctx.columns(ref=name)\n'
         "    )\n\n\n"
-        "def label(value: str) -> str:\n"
-        '    """Quote a label."""\n'
+        "def label(ctx, value: str) -> str:\n"
+        '    """Quote a label for the target, reading the context but no declarations."""\n'
         '    _log("label")\n'
-        "    return f\"'{value}'\"\n"
+        "    return f\"'{value}:{ctx.target_name}'\"\n"
     ),
 }
 MACRO_COLUMNS_PROBE_PATH: str = "sql/macros/python/probe.py"
@@ -5181,6 +5181,24 @@ def prepare_macro_columns_project(*, project_dir: Path) -> None:
 
     for relative_path, content in MACRO_COLUMNS_PROJECT_FILES.items():
         write_project_file(project_dir, relative_path, content)
+
+
+def stored_macro_columns_compile(
+    *, tmp_path: Path, env: tuple[tuple[str, str], ...] = ()
+) -> tuple[Path, MacroCallStoreRun]:
+    """Write the ctx.columns project and compile it once in `env`, storing its image and calls."""
+
+    project_dir: Path = tmp_path / "project"
+    prepare_macro_columns_project(project_dir=project_dir)
+    (tmp_path / "extlib").mkdir()
+    run: MacroCallStoreRun = macro_call_store_compile(
+        project_dir=project_dir,
+        extlib=tmp_path / "extlib",
+        log_path=tmp_path / "calls.log",
+        project_reuse=True,
+        extra_env=env,
+    )
+    return project_dir, run
 
 
 def write_macro_columns_probe(*, project_dir: Path, call: str) -> None:

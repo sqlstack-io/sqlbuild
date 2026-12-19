@@ -2,9 +2,9 @@
 
 use std::collections::HashMap;
 
+use once_cell::sync::OnceCell;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::sync::PyOnceLock;
-use pyo3::types::PyTuple;
+use pyo3::types::{PyDictMethods, PyTuple};
 use sqlbuild_analysis::sql_macros::constants::MACRO_COLUMNS_CODE;
 use sqlbuild_core::full_compile::constants::COLUMNS_OUTSIDE_DELTA;
 use sqlbuild_core::full_compile::models::FullCompile;
@@ -15,6 +15,7 @@ use sqlbuild_python_base::compile_context::main::delta::delta_unsupported::delta
 use sqlbuild_python_base::compile_context::main::delta::injection::injection;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::models::NativeRecord;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_render::macro_calls::models::MacroCallEvent;
 
@@ -103,7 +104,7 @@ fn source_columns(
 ) -> PyResult<Result<Vec<DeclaredColumn>, ColumnsRefusal>> {
     let sources = catalog
         .sources
-        .get_or_try_init(py, || source_index(catalog.discovered.bind(py)))?;
+        .get_or_try_init(|| source_index(catalog.discovered.bind(py).as_any()))?;
     Ok(match sources.get(name) {
         None => Err(unknown("source", name)),
         Some(columns) if columns.is_empty() => {
@@ -120,17 +121,11 @@ fn model_columns(
 ) -> PyResult<Result<Vec<DeclaredColumn>, ColumnsRefusal>> {
     let models = catalog
         .models
-        .get_or_try_init(py, || model_index(catalog.discovered.bind(py)))?;
-    let Some(file) = models.get(name) else {
+        .get_or_try_init(|| model_index(catalog.discovered.bind(py).as_any()))?;
+    let Some(header) = models.get(name) else {
         return Ok(Err(unknown("model", name)));
     };
-    let file: &NativeModelFile = file.get();
-    let header: Option<HeaderColumnTypes> =
-        match (file.native_header_values(), file.paths.texts.as_ref()) {
-            (Some(values), Some(texts)) => header_column_types(values, &texts.posix_path),
-            _ => None,
-        };
-    let Some(header) = header else {
+    let Some(header) = header.clone() else {
         return Ok(Err(refusal(
             format!("model '{name}' declares its columns in a form it cannot read"),
             "declare the model's columns as a literal `columns (...)` list in its MODEL header",
@@ -138,10 +133,10 @@ fn model_columns(
     };
     let mut columns: Vec<DeclaredColumn> = Vec::new();
     if let Some(schema) = &header.model_schema {
-        let schemas = catalog.schemas.get_or_try_init(py, || {
-            public_model_schema_index(catalog.discovered.bind(py).clone()).map(Bound::unbind)
-        })?;
-        let Some(declaration) = schemas.bind(py).get_item(schema).ok() else {
+        let schemas = catalog
+            .schemas
+            .get_or_try_init(|| schema_index(catalog.discovered.bind(py).as_any()))?;
+        let Some(schema_columns) = schemas.get(schema) else {
             return Ok(Err(refusal(
                 format!(
                     "model '{name}' takes its columns from model schema '{schema}', which is not a \
@@ -150,13 +145,7 @@ fn model_columns(
                 "make the schema public, or declare the model's columns in its MODEL header",
             )));
         };
-        for column in native_field(&declaration, "columns")?.try_iter()? {
-            let column = column?;
-            columns.push((
-                native_field(&column, "name")?.extract()?,
-                native_field(&column, "type")?.extract()?,
-            ));
-        }
+        columns.extend(schema_columns.iter().cloned());
     }
     for (column, column_type) in header.columns {
         let key: String = column.to_lowercase();
@@ -200,21 +189,37 @@ fn source_index(discovered: &Bound<'_, PyAny>) -> PyResult<HashMap<String, Vec<D
     Ok(index)
 }
 
-/// Each discovered SQL model file by model name.
-fn model_index(discovered: &Bound<'_, PyAny>) -> PyResult<HashMap<String, Py<NativeModelFile>>> {
-    let mut index: HashMap<String, Py<NativeModelFile>> = HashMap::new();
+/// Each discovered SQL model's header columns by model name; `None` where only Python parses them.
+fn model_index(
+    discovered: &Bound<'_, PyAny>,
+) -> PyResult<HashMap<String, Option<HeaderColumnTypes>>> {
+    let mut index: HashMap<String, Option<HeaderColumnTypes>> = HashMap::new();
     for file in native_field(discovered, "model_files")?.try_iter()? {
         let file: Bound<'_, NativeModelFile> = file?.cast_into()?;
-        let Some(name) = file
-            .get()
-            .paths
-            .texts
-            .as_ref()
-            .map(|texts| texts.name.clone())
-        else {
+        let file: &NativeModelFile = file.get();
+        let (Some(texts), values) = (file.paths.texts.as_ref(), file.native_header_values()) else {
             continue;
         };
-        index.entry(name).or_insert_with(|| file.unbind());
+        index.entry(texts.name.clone()).or_insert_with(|| {
+            values.and_then(|values| header_column_types(values, &texts.posix_path))
+        });
+    }
+    Ok(index)
+}
+
+/// Each public model schema's columns by schema name, inherited columns first.
+fn schema_index(discovered: &Bound<'_, PyAny>) -> PyResult<HashMap<String, Vec<DeclaredColumn>>> {
+    let mut index: HashMap<String, Vec<DeclaredColumn>> = HashMap::new();
+    for (name, declaration) in public_model_schema_index(discovered.clone())?.iter() {
+        let mut columns: Vec<DeclaredColumn> = Vec::new();
+        for column in native_field(&declaration, "columns")?.try_iter()? {
+            let column = column?;
+            columns.push((
+                native_field(&column, "name")?.extract()?,
+                native_field(&column, "type")?.extract()?,
+            ));
+        }
+        index.insert(name.extract()?, columns);
     }
     Ok(index)
 }
@@ -245,12 +250,12 @@ fn undeclared(kind: &str, name: &str, selector: &str) -> ColumnsRefusal {
 }
 
 /// A catalog over `discovered`, the project's discovered inputs.
-pub(crate) fn catalog(discovered: Py<PyAny>) -> DeclaredColumnCatalog {
+pub(crate) fn catalog(discovered: Py<NativeRecord>) -> DeclaredColumnCatalog {
     DeclaredColumnCatalog {
         discovered,
-        sources: PyOnceLock::new(),
-        models: PyOnceLock::new(),
-        schemas: PyOnceLock::new(),
+        sources: OnceCell::new(),
+        models: OnceCell::new(),
+        schemas: OnceCell::new(),
     }
 }
 

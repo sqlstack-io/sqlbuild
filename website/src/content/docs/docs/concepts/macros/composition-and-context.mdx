@@ -146,8 +146,8 @@ Details:
 
 ## Macro context
 
-When the first parameter is named `ctx`, SQLBuild passes a `MacroContext` with adapter, target, and
-project-variable information:
+When the first parameter is named `ctx`, SQLBuild passes a `MacroContext` with adapter, target,
+project-variable and declaration information:
 
 ```python
 # sql/macros/python/datetime.py
@@ -194,3 +194,36 @@ def active_status_filter(ctx) -> str:
 
 Callers can still pass explicit `@const(...)` or `@enum(...)` values as macro arguments. Context
 lookups are intended for policy owned by the macro; both forms use the caller's declaration scope.
+
+### Declared columns
+
+`ctx.columns(source=...)` and `ctx.columns(ref=...)` return the columns your project declares for a
+source or a model, as `(name, type)` pairs in declaration order. Use them to generate a select list
+from the declarations instead of restating every column:
+
+```python
+# sql/models/staging/_sqlbuild/_macros/python/columns.py
+def typed_columns(ctx, source: str) -> str:
+    return ", ".join(f"{name}::{kind}" for name, kind in ctx.columns(source=source))
+```
+
+```sql
+SELECT @py.typed_columns('raw_orders')
+FROM __source("raw_orders")
+```
+
+| Call | Returns |
+|------|---------|
+| `ctx.columns(source="raw_orders")` | The source's `columns` from its YAML |
+| `ctx.columns(ref="stg_orders")` | The model's `model_schema` columns, then the columns only its `MODEL` header lists |
+
+- A type is `None` when the declaration gives none.
+- The columns come from the project's declarations, never from the warehouse. Editing a declaration
+  recompiles every model whose macros read it.
+- A source or model that declares no columns fails with `P029`. Add them with
+  `sqb contract generate --from <target> --select source:raw_orders --write`, or
+  `--select stg_orders` for a model.
+- An unknown name fails with `P029`, and so does a model whose `model_schema` names no public
+  schema.
+- Pass exactly one keyword with a name as text. Any other call, such as `ctx.columns("raw_orders")`,
+  fails the macro call with `P001`.

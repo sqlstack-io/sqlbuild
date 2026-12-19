@@ -1634,6 +1634,15 @@ class ReservedAuditNameJsonTestCase:
 
 
 @dataclass(frozen=True)
+class MacroColumnsReadTestCase:
+    """A model whose macro reads declared columns, and the select list it compiles to."""
+
+    description: str
+    expected_model: str
+    expected_sql: str
+
+
+@dataclass(frozen=True)
 class MacroColumnsEditTestCase:
     """An edit after a stored compile of a project whose macros read declared columns."""
 

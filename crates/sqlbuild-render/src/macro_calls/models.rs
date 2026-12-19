@@ -113,8 +113,7 @@ impl MacroCallMemo {
         }
     }
 
-    /// Record the result of one executed call, storing it when `persist` and its class is
-    /// persistent.
+    /// Record one executed call's result, storing it when `persist` and its class is persistent.
     pub fn record(
         &mut self,
         class_id: u64,
