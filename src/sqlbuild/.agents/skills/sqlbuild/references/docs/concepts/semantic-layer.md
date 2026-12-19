@@ -182,11 +182,14 @@ time_spine = { model = "dim_dates", column = "date_day", granularity = "day" }
 | `{{ }}` or `{% %}` in a semantic file (`D013`) | Write the value with an `@` form |
 | An empty or blank filter, or a stage filter on an `agg` metric (`D013`) | Write the conditions, or move the stage filter to a metric that sets `metric` |
 | A metric or view name in two semantic files (`D013`) | Keep one definition |
+| A metric that names a metric no model or semantic file declares (`D013`) | Fix the name, or write another model's metric as `<model>.<metric>` |
+| A dimension, or a metric's column, that the model's `columns` don't declare (`D013`) | Declare the column, or give the dimension or metric an `expr` |
+| A dimension path whose entities reach no model that declares it (`D013`) | Write it as `<entity>__<dimension>`, through entities joined in order |
+| A time spine model or column the project doesn't declare (`D013`) | Name the model of one row per period and its column |
 
 ## Details
 
 - Changing only a model's `semantic` block doesn't change how the model builds, so it doesn't make
   the model rebuild.
-- Column names in the block aren't checked against the model's columns yet. Semantic files'
-  metric, dimension and model names, and the time spine's model and column, aren't checked against
-  the project yet.
+- Column names are checked only for models whose header declares `columns`. A dimension or
+  metric with an `expr` isn't checked beyond the metric names it reads.
