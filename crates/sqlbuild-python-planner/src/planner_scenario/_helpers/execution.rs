@@ -50,7 +50,7 @@ use sqlbuild_python_project::compiled_views::main::project::compiled_model_recor
 use sqlbuild_python_project::compiled_views::main::project::compiled_models::compiled_models;
 use sqlbuild_python_project::graph::models::KeyCache;
 use sqlbuild_python_project::planner_identity::main::execution_deps::execution_deps;
-use sqlbuild_python_project::planner_identity::main::execution_order::execution_order;
+use sqlbuild_python_project::planner_identity::main::execution_plan::execution_plan;
 use sqlbuild_python_project::planner_phases::main::object::object;
 use sqlbuild_python_project::planner_strategy::main::complete_fixtures::complete_fixtures as complete_relation_fixtures;
 use sqlbuild_python_project::planner_strategy::main::planning_context::planning_context;
@@ -119,7 +119,7 @@ pub(crate) fn build_scenario_execution_plan<'py>(
     )?
     .into_any();
     let upstream = execution_deps(&project)?;
-    let ordered = execution_order(py, &upstream, &[])?;
+    let ordered = execution_plan(py, &upstream, &[])?.order;
     let ordered = KeyCache::new(py)?.keys(&ordered)?;
     let mut model_keys: Vec<Bound<'py, PyAny>> = Vec::new();
     for key in &ordered {

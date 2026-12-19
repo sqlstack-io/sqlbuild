@@ -1,8 +1,8 @@
 //! The JSON output of `sqb rename` and `sqb mv`.
 
-use sqlbuild_core::json::errors::JsonEmitError;
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::errors::JsonEmitError;
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 
 use crate::refactor_command::_helpers::json::{
     batch_moves, count, diagnostic_array, file, location, object, operation_value, optional_text,

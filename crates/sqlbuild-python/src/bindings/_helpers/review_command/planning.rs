@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap};
 use std::path::PathBuf;
 
+use dagnet_discovery::graph::main::kahn_order::kahn_order;
 use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyString, PyTuple};
@@ -18,7 +19,6 @@ use sqlbuild_analysis::review_command::models::{
     ChangedNode, DownstreamPolicy, ReviewGraph, ReviewNode, SelectedToken,
 };
 use sqlbuild_config::project::models::ReviewConfig;
-use sqlbuild_core::graph_walk::main::kahn_order::kahn_order;
 
 use crate::bindings::_helpers::change_selection::base_snapshot::{base_comparison, base_variant};
 use crate::bindings::_helpers::change_selection::definition_snapshot::project_wide_keys;

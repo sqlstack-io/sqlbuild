@@ -2,8 +2,8 @@
 
 use crate::cost_report::_helpers::payloads::history;
 use crate::cost_report::models::CostRun;
-use crate::json::main::dumps::dumps;
-use crate::json::models::{JsonDialect, StdlibJsonOptions};
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, StdlibJsonOptions};
 
 /// The history document of the shown runs; `matching_count` defaults to their number.
 #[must_use]

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -162,6 +163,10 @@ _LAKE_STAGE_ROWS: QueryResult = QueryResult(
 )
 
 
+# The access key id in an AWS signature's Authorization header.
+_ACCESS_KEY: re.Pattern[str] = re.compile(r"Credential=([^/]+)/")
+
+
 class _Autocommit:
     def autocommit(self, on: bool) -> None:
         pass
@@ -170,6 +175,14 @@ class _Autocommit:
 @contextmanager
 def stub_bucket(bucket: str, files: dict[str, str]) -> Iterator[str]:
     """An S3 endpoint listing and serving `files` (key to text) in `bucket`: its URL."""
+
+    with signing_stub_bucket(bucket, files, []) as endpoint:
+        yield endpoint
+
+
+@contextmanager
+def signing_stub_bucket(bucket: str, files: dict[str, str], signers: list[str]) -> Iterator[str]:
+    """`stub_bucket`, appending the access key id that signed each request to `signers`."""
 
     listed: str = "".join(
         f"<Contents><Key>{name}</Key><LastModified>2026-01-03T00:00:00.000Z"
@@ -187,6 +200,7 @@ def stub_bucket(bucket: str, files: dict[str, str]) -> Iterator[str]:
             pass
 
         def do_GET(self) -> None:
+            signers.extend(_ACCESS_KEY.findall(self.headers.get("Authorization", ""))[:1])
             body: bytes = replies[unquote(urlparse(self.path).path)].encode()
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))

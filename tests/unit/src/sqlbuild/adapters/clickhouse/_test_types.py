@@ -89,7 +89,14 @@ class SessionSettingConflictTestCase:
 class ConnectionAddressTestCase:
     description: str
     config: dict[str, object]
-    expected_address: tuple[str, str, int, str, str | None, int]
+    expected_address: tuple[str, str, int, str, str | None, int, bool | None]
+
+
+@dataclass(frozen=True)
+class DsnRefusalTestCase:
+    description: str
+    dsn: str
+    expected_message: str
 
 
 @dataclass(frozen=True)

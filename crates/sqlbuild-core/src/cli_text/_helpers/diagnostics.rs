@@ -1,7 +1,7 @@
 //! A diagnostic's human text: header, resource, located source with carets, notes and help.
 
 use crate::cli_text::models::{CliStyle, DiagnosticText, LocationText};
-use crate::text::main::python_splitlines::python_splitlines;
+use dagnet_core::text::main::python_splitlines::python_splitlines;
 
 const ERROR_SEVERITY: &str = "error";
 const WARNING_SEVERITY: &str = "warning";

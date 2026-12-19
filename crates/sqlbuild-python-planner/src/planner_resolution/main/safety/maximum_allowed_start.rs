@@ -4,9 +4,9 @@ use crate::planner_resolution::_helpers::cursor::cursor_bounds::required_scalar;
 use crate::planner_resolution::_helpers::cursor::cursor_safety::{horizon, safety_duration};
 use crate::planner_resolution::_helpers::references::values::string;
 use crate::planner_resolution::constants::MAXIMUM_ALLOWED_START_OPTIONS;
+use dagnet_cursor::algebra::main::render::render;
 use pyo3::prelude::PyAny;
 use pyo3::prelude::{Bound, PyResult, Python};
-use sqlbuild_cursor::algebra::main::render::render;
 use sqlbuild_python_base::python_entry;
 use sqlbuild_python_front::cursor::models::CursorSession;
 

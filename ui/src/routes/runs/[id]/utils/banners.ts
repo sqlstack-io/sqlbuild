@@ -16,6 +16,13 @@ export function cancelWords(cancel: CancelProgress, now: number): string {
 		if (!cancel.sigtermAt) return `Cancelled${by} before it started.`;
 		return `Cancelled${by} ${formatAgo(cancel.terminatedAt, now)}.`;
 	}
+	// Python steps the worker reported stopping are running their cancel callbacks, within a grace the server caps.
+	if (cancel.stoppingUntil) {
+		const left = Math.max(0, (Date.parse(cancel.stoppingUntil) - now) / 1000);
+		return left > 0
+			? `Stopping: Python steps are running their cancel callbacks. Force stop in ${short(left)} if they're still running.`
+			: "Stopping: Python steps' cancel callbacks ran out of time. Force-stopping now.";
+	}
 	if (!cancel.sigtermAt) return `Cancel requested${by} ${formatAgo(cancel.requestedAt, now)}. Asking the run to stop…`;
 	const killAt = Date.parse(cancel.sigtermAt) + cancel.graceSeconds * 1000;
 	const left = Math.max(0, (killAt - now) / 1000);
@@ -25,13 +32,14 @@ export function cancelWords(cancel: CancelProgress, now: number): string {
 function cancelTechnical(cancel: CancelProgress): string {
 	const requested = `cancel_requested ${formatStamp(cancel.requestedAt)}${cancel.requestedBy ? ` by ${cancel.requestedBy.name}` : ''}`;
 	// Before the worker is signalled there is nothing more to say, and the server reports no more than the request.
-	if (!cancel.sigtermAt && !cancel.terminatedAt) return requested;
+	const stopping = cancel.stoppingUntil ? `\nPython steps stopping until ${formatStamp(cancel.stoppingUntil)}` : '';
+	if (!cancel.sigtermAt && !cancel.terminatedAt) return requested + stopping;
 	return [
 		requested,
 		`SIGTERM ${cancel.sigtermAt ? formatStamp(cancel.sigtermAt) : '—'} (grace ${cancel.graceSeconds}s)`,
 		`SIGKILL ${cancel.sigkillAt ? formatStamp(cancel.sigkillAt) : '—'}`,
 		`exit code ${cancel.exitCode ?? '—'}`
-	].join('\n');
+	].join('\n') + stopping;
 }
 
 /** `cause` is the first error the run recorded, when the person may read its output. */

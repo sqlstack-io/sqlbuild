@@ -2,7 +2,7 @@
 
 use crate::integration_results::constants::MAX_IDENTIFIER_CHARS;
 use crate::integration_results::errors::IntegrationRecordError;
-use crate::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 /// Python `len()` of a string value, or `None` when the value is not a string.
 pub(crate) fn text_length(value: &JsonValue) -> Option<usize> {

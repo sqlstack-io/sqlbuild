@@ -1,7 +1,7 @@
 //! The discovery failure a YAML document the native reader rejects is reported as.
 
 use crate::models::{DiscoveryFailure, FailureKind};
-use sqlbuild_config::errors::{ConfigError, ConfigErrorKind};
+use dagnet_discovery::errors::{ConfigError, ConfigErrorKind};
 
 const UNSUPPORTED_HELP: &str = "SQLBuild reads plain YAML: block and flow mappings and \
                                 sequences, plain and quoted scalars, literal and folded block \

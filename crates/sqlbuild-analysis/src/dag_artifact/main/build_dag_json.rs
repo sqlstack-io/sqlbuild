@@ -1,7 +1,7 @@
 //! The static DAG artifact JSON of a compiled project and its Python node graph.
 
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 use std::collections::HashMap;
 
 use crate::dag_artifact::_helpers::checks::checks;

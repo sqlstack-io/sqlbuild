@@ -1,6 +1,6 @@
 //! Append-only microbatch facts, cursor bounds and the coverage derived from them.
 
-use sqlbuild_cursor::algebra::models::SortKey;
+use dagnet_cursor::algebra::models::SortKey;
 
 /// One raw cursor bound and the key it sorts and compares by.
 #[derive(Clone, Debug, PartialEq, Eq)]

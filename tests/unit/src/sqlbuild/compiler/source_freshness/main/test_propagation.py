@@ -69,6 +69,22 @@ from tests.unit.src.sqlbuild.compiler.source_freshness.main.helpers import (
             expected_unknown_source_model_names={"raw.orders": frozenset({"orders"})},
         ),
         DirectSourceFreshnessPropagationTestCase(
+            description="reaches only the changed source's branches, and nothing for an unread source",
+            changed_source_names=("raw.orders",),
+            unknown_source_names=("raw.refunds",),
+            downstream_edges={
+                "source:raw.orders": ("model:stg_orders",),
+                "model:stg_orders": ("model:fact_orders", "model:fact_revenue"),
+                "model:fact_orders": ("model:fact_revenue",),
+                "source:raw.customers": ("model:dim_customers",),
+            },
+            expected_stale_model_names=frozenset({"stg_orders", "fact_orders", "fact_revenue"}),
+            expected_changed_source_model_names={
+                "raw.orders": frozenset({"stg_orders", "fact_orders", "fact_revenue"})
+            },
+            expected_unknown_source_model_names={"raw.refunds": frozenset()},
+        ),
+        DirectSourceFreshnessPropagationTestCase(
             description="propagates source age errors to blocked downstream models",
             changed_source_names=(),
             unknown_source_names=(),

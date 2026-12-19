@@ -2,9 +2,9 @@
 
 use crate::sql_values::_helpers::decimals::{normalized_parts, parse_decimal};
 use crate::sql_values::errors::SqlValueFailure;
-use sqlbuild_core::json::main::python_float_repr::python_float_repr;
+use dagnet_core::json::main::python_float_repr::python_float_repr;
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 use sqlbuild_core::models::{SqlLogicalType, SqlValue};
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
 
 fn text_repr(text: &str) -> String {
     python_str_repr(text)
@@ -36,27 +36,38 @@ fn decimal_tuple_repr(text: &str) -> Result<String, SqlValueFailure> {
 /// `repr(sql_value_identity(value=value))`; the text orders and deduplicates set members.
 pub(crate) fn identity_repr(value: &SqlValue) -> Result<String, SqlValueFailure> {
     let kind = value.logical_type().kind.as_str();
-    let payload = match value {
+    let payload = value_repr(value, (decimal_tuple_repr, identity_repr))?;
+    Ok(format!("('{kind}', {payload})"))
+}
+
+/// How one repr renders a decimal's text and each collection member.
+type Renderers = (
+    fn(&str) -> Result<String, SqlValueFailure>,
+    fn(&SqlValue) -> Result<String, SqlValueFailure>,
+);
+
+/// A value's repr, with `decimal` rendering a decimal's text and `member` each collection member.
+fn value_repr(value: &SqlValue, (decimal, member): Renderers) -> Result<String, SqlValueFailure> {
+    Ok(match value {
         SqlValue::Null => "None".to_owned(),
         SqlValue::Boolean(flag) => bool_repr(*flag).to_owned(),
         SqlValue::Integer(number) => number.to_string(),
         SqlValue::Float(number) => python_float_repr(*number),
-        SqlValue::Decimal(text) => decimal_tuple_repr(text)?,
-        SqlValue::String(text) => text_repr(text),
-        SqlValue::List { values, .. } | SqlValue::Set { values, .. } => tuple_repr(
-            &values
-                .iter()
-                .map(identity_repr)
-                .collect::<Result<Vec<_>, _>>()?,
-        ),
+        SqlValue::Decimal(text) => decimal(text)?,
+        SqlValue::String(text)
+        | SqlValue::Date(text)
+        | SqlValue::Timestamp(text)
+        | SqlValue::TimestampTz(text) => text_repr(text),
+        SqlValue::List { values, .. } | SqlValue::Set { values, .. } => {
+            tuple_repr(&values.iter().map(member).collect::<Result<Vec<_>, _>>()?)
+        }
         SqlValue::Object(entries) => tuple_repr(
             &entries
                 .iter()
-                .map(|(key, item)| Ok(format!("({}, {})", text_repr(key), identity_repr(item)?)))
+                .map(|(key, item)| Ok(format!("({}, {})", text_repr(key), member(item)?)))
                 .collect::<Result<Vec<_>, SqlValueFailure>>()?,
         ),
-    };
-    Ok(format!("('{kind}', {payload})"))
+    })
 }
 
 fn logical_repr(logical: &SqlLogicalType) -> String {
@@ -71,31 +82,18 @@ fn logical_repr(logical: &SqlLogicalType) -> String {
     )
 }
 
-fn sql_value_repr(value: &SqlValue) -> String {
-    format!(
+fn sql_value_repr(value: &SqlValue) -> Result<String, SqlValueFailure> {
+    Ok(format!(
         "SqlValue(logical_type={}, value={})",
         logical_repr(&value.logical_type()),
-        payload_repr(value)
-    )
+        payload_repr(value)?
+    ))
 }
 
 /// `repr(value.value)`.
-pub(crate) fn payload_repr(value: &SqlValue) -> String {
-    match value {
-        SqlValue::Null => "None".to_owned(),
-        SqlValue::Boolean(flag) => bool_repr(*flag).to_owned(),
-        SqlValue::Integer(number) => number.to_string(),
-        SqlValue::Float(number) => python_float_repr(*number),
-        SqlValue::Decimal(text) => format!("Decimal('{text}')"),
-        SqlValue::String(text) => text_repr(text),
-        SqlValue::List { values, .. } | SqlValue::Set { values, .. } => {
-            tuple_repr(&values.iter().map(sql_value_repr).collect::<Vec<_>>())
-        }
-        SqlValue::Object(entries) => tuple_repr(
-            &entries
-                .iter()
-                .map(|(key, item)| format!("({}, {})", text_repr(key), sql_value_repr(item)))
-                .collect::<Vec<_>>(),
-        ),
-    }
+pub(crate) fn payload_repr(value: &SqlValue) -> Result<String, SqlValueFailure> {
+    value_repr(
+        value,
+        (|text| Ok(format!("Decimal('{text}')")), sql_value_repr),
+    )
 }

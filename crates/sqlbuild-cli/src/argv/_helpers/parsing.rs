@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use sqlbuild_core::text::main::is_decimal_digit::is_decimal_digit;
+use dagnet_core::text::main::is_decimal_digit::is_decimal_digit;
 
 use crate::argv::_helpers::formatting::{format_help, format_usage, format_version};
 use crate::argv::_helpers::patterns::match_groups;

@@ -22,9 +22,11 @@ from sqlbuild._native import (
 from sqlbuild.adapter.contract.classes.audit_results import AuditResultsMixin
 from sqlbuild.adapter.contract.classes.base_adapter import (
     _COLLECTION_SQL_VALUE_KINDS,
+    _DATETIME_SQL_VALUE_KINDS,
     BaseAdapter,
     _encode_typed_json,
     _render_ansi_typed_scalar,
+    _render_typed_datetime,
     _render_typed_value_list,
     _typed_collection_items,
     _typed_scalar_payload,
@@ -144,6 +146,7 @@ from sqlbuild.adapters.bigquery._helpers.table_layout import render_table_layout
 from sqlbuild.adapters.bigquery.classes.bigquery_connection import _BigQueryConnection
 from sqlbuild.adapters.bigquery.classes.bigquery_cursor import _BigQueryCursor
 from sqlbuild.adapters.bigquery.constants import (
+    BIGQUERY_DATETIME_FORMS,
     BOOLEAN_METADATA_TYPE_NAME,
     BOOLEAN_WIRE_TYPE_NAME,
     DATASET_METADATA_RATE_LIMIT,
@@ -1167,6 +1170,8 @@ class BigQueryAdapter(
                 return "JSON"
 
     def render_typed_scalar(self, *, value: SqlValue) -> str:
+        if value.kind in _DATETIME_SQL_VALUE_KINDS:
+            return _render_typed_datetime(value=value, forms=BIGQUERY_DATETIME_FORMS)
         if value.kind == SqlValueKind.DECIMAL:
             return f"NUMERIC {self._quote_sql_string(str(_typed_scalar_payload(value)))}"
         if value.kind == SqlValueKind.STRING:

@@ -1,8 +1,8 @@
 //! sqb's selector parser for the UI: the caller writes UTF-8 text into memory from `alloc`, and each call returns JSON
 //! as `pointer << 32 | length`, which the caller reads and gives back to `free`.
 
-use sqlbuild_selector_syntax::selector::main::selection_json::selection_json;
-use sqlbuild_selector_syntax::selector::main::selector_kinds_json::selector_kinds_json;
+use dagnet_selector_syntax::selector::main::selection_json::selection_json;
+use dagnet_selector_syntax::selector::main::selector_kinds_json::selector_kinds_json;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn alloc(length: usize) -> *mut u8 {

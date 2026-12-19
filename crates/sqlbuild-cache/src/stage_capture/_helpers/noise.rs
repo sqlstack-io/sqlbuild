@@ -1,7 +1,7 @@
 //! The three noise patterns of a capture, matched as Python's `re` matches them.
 
-use sqlbuild_core::text::main::is_decimal_digit::is_decimal_digit;
-use sqlbuild_core::text::main::python_isalnum::python_isalnum;
+use dagnet_core::text::main::is_decimal_digit::is_decimal_digit;
+use dagnet_core::text::main::python_isalnum::python_isalnum;
 
 use crate::stage_capture::constants::{
     ENGINE_NAMESPACE_PREFIX, INVOCATION_ID_MASK, INVOCATION_ID_PARTS, REFACTOR_STAGING_MASK,

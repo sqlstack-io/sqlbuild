@@ -6,7 +6,7 @@ use crate::janitor_text::models::{
     ArchiveCandidateText, JanitorItemText, JanitorPlanText, JanitorResultCounts, JanitorRunText,
     OldNameViewText, SourceSchemaText,
 };
-use crate::json::models::{JsonInteger, JsonValue};
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 
 fn text(value: &str) -> JsonValue {
     JsonValue::String(value.to_owned())

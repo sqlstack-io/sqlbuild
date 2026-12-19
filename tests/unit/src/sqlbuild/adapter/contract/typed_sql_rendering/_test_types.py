@@ -35,3 +35,12 @@ class NativeArrayRenderingTestCase:
     adapter_factory: Callable[[], StrictAdapter]
     raw_value: object
     expected_sql: str
+
+
+@dataclass(frozen=True)
+class DateConstantRenderingTestCase:
+    description: str
+    adapter_factory: Callable[[], StrictAdapter]
+    expected_date: str
+    expected_timestamp: str
+    expected_timestamptz: str

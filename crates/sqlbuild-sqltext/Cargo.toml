@@ -8,6 +8,7 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+dagnet-core.workspace = true
 rayon.workspace = true
 serde.workspace = true
 sqlbuild-core.workspace = true

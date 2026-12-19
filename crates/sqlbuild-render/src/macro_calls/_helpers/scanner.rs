@@ -1,6 +1,6 @@
 //! Byte offset port of the Python macro call scanner, with the errors Python's scan raises.
 
-use sqlbuild_core::text::main::is_letter::is_letter;
+use dagnet_core::text::main::is_letter::is_letter;
 use sqlbuild_sqltext::sql_scan::main::comment_end::comment_end;
 use sqlbuild_sqltext::sql_scan::main::dialect_non_code_end::dialect_non_code_end;
 use sqlbuild_sqltext::sql_scan::main::dollar_quote_end::dollar_quote_end;

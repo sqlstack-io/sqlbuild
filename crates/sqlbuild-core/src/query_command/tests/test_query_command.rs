@@ -1,4 +1,3 @@
-use crate::json::models::JsonValue;
 use crate::query_command::main::render_dag_summary::render_dag_summary;
 use crate::query_command::main::render_query_json::render_query_json;
 use crate::query_command::main::render_query_text::render_query_text;
@@ -7,6 +6,7 @@ use crate::query_command::tests::helpers::{invocations, texts};
 use crate::query_command::tests::test_types::{
     DagTestCase, DisplayTestCase, FooterTestCase, JsonTestCase,
 };
+use dagnet_core::json::models::JsonValue;
 
 #[test]
 fn given_rows_when_rendering_text_then_a_fitting_result_is_boxed_and_others_are_records() {

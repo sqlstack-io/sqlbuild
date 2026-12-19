@@ -7,8 +7,8 @@ use crate::cost_report::constants::{
 };
 use crate::cost_report::errors::CostArtifactError;
 use crate::cost_report::models::{CostResource, CostRun, CostSummary};
-use crate::json::main::python_float_repr::python_float_repr;
-use crate::json::models::{JsonInteger, JsonValue};
+use dagnet_core::json::main::python_float_repr::python_float_repr;
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 
 type Entries = [(String, JsonValue)];
 

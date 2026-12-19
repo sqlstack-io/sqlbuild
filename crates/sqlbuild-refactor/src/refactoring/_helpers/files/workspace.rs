@@ -5,8 +5,8 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use sqlbuild_core::text::errors::TextDecodeError;
-use sqlbuild_core::text::main::decode_text::decode_text;
+use dagnet_core::text::errors::TextDecodeError;
+use dagnet_core::text::main::decode_text::decode_text;
 
 use crate::refactoring::_helpers::edits::text_edits::apply_text_edits;
 use crate::refactoring::_helpers::files::paths::{join, suffix};

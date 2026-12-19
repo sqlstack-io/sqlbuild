@@ -4,7 +4,7 @@ use crate::execution_limits::constants::MODEL_MAX_DURATION_KEY;
 use crate::execution_limits::main::parse_execution_limit::parse_execution_limit;
 use std::collections::{BTreeSet, HashMap};
 
-use sqlbuild_core::text::main::is_word_char::is_word_char;
+use dagnet_core::text::main::is_word_char::is_word_char;
 
 use crate::errors::ConfigError;
 use crate::model_validation::_helpers::config::parse_duration;

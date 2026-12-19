@@ -14,9 +14,9 @@ use crate::lost_runs::models::{ConfirmedFrom, Takeover};
 use crate::runs::_helpers::lifecycle::{error_text::bounded_error_text, narrowing};
 use crate::runs::constants::{
     CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT, LOST_RUN_BLOCK_CLEARED_EVENT,
-    NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT, SINK_DELIVERIES_EVENT,
-    STATEMENTS_CONFIRMED_STOPPED_EVENT, UNTAGGED_STATEMENTS_EVENT, WAREHOUSE_DEADLINE_EVENT,
-    WAREHOUSE_USER_EVENT,
+    NODE_STOPPING_EVENT, NODES_HELD_BACK_EVENT, RUN_LAUNCHED_EVENT, RUN_TERMINATED_EVENT,
+    SINK_DELIVERIES_EVENT, STATEMENTS_CONFIRMED_STOPPED_EVENT, UNTAGGED_STATEMENTS_EVENT,
+    WAREHOUSE_DEADLINE_EVENT, WAREHOUSE_USER_EVENT,
 };
 use crate::runs::types::CommandPlanner;
 
@@ -420,6 +420,9 @@ pub struct RunRecord {
     /// Whether a person forced the cancel, so its worker was killed without waiting for it to stop; the canceller and reason are then the force's.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cancel_forced: bool,
+    /// When the last Python step the run's worker reported stopping reaches the end of its cancel grace; null unless a cancelled run's steps are running their cancel callbacks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stopping_until: Option<DateTime<Utc>>,
     /// The latest heartbeat the server has from the run's worker, while a worker holds the run; null before one claims it and once the run ends.
     #[serde(default)]
     pub last_heartbeat_at: Option<DateTime<Utc>>,
@@ -1139,6 +1142,11 @@ pub enum RunChange {
         level: NodeLogLevel,
         message: String,
     },
+    /// A Python step's run was cancelled, or its worker lost the server, and its cancel callbacks are running; the worker may take `grace_seconds` to stop it, within the server's `max_cancel_grace`.
+    NodeStopping {
+        node_key: String,
+        grace_seconds: u32,
+    },
     NodeFinished {
         node_key: String,
         outcome: NodeOutcome,
@@ -1295,6 +1303,7 @@ impl RunChange {
             Self::NodeStarted { .. }
                 | Self::NodeProgress { .. }
                 | Self::NodeLog { .. }
+                | Self::NodeStopping { .. }
                 | Self::NodeFinished { .. }
                 | Self::CheckStarted { .. }
                 | Self::CheckFinished { .. }
@@ -1321,6 +1330,7 @@ impl RunChange {
             Self::NodeStarted { .. } => "run_node_started",
             Self::NodeProgress { .. } => "run_node_progress",
             Self::NodeLog { .. } => "run_node_log",
+            Self::NodeStopping { .. } => NODE_STOPPING_EVENT,
             Self::NodeFinished { .. } => "run_node_finished",
             Self::CheckStarted { .. } => "run_check_started",
             Self::CheckFinished { .. } => "run_check_finished",
@@ -1602,22 +1612,6 @@ impl JobGroupContext {
 pub(crate) struct ClaimMetadata {
     pub(crate) claimed_at: DateTime<Utc>,
     pub(crate) sqb_version: String,
-}
-
-/// A physical launcher uses the database clock and current liveness, never an old run event.
-#[derive(Debug, Deserialize)]
-pub struct RunObservation {
-    pub status: RunStatus,
-    pub cancel_requested_at: Option<DateTime<Utc>>,
-    /// Whether a person forced the cancel, so the worker is killed without its grace period; read from the force's event.
-    #[serde(default)]
-    pub force_cancel_requested: bool,
-    pub claimed_at: Option<DateTime<Utc>>,
-    /// When the run's newest launch was interrupted before its container started, while the run waits to start; its next launch follows it.
-    #[serde(default)]
-    pub launch_interrupted_at: Option<DateTime<Utc>>,
-    pub last_heartbeat_at: Option<DateTime<Utc>>,
-    pub observed_at: DateTime<Utc>,
 }
 
 /// A person's command as argument tokens after `sqb`, never shell text; selectors resolve on the server.

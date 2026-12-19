@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use sqlbuild_config::models::ConfigValue;
+use dagnet_discovery::models::ConfigValue;
 
 use crate::settings::constants::{
     AUDIT_ERROR_OUTCOME, AUDIT_WARN_OUTCOME, DEFAULT_SQLITE_MAX_OUTPUT_BYTES,

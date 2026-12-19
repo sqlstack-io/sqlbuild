@@ -8,8 +8,8 @@ use crate::credentials::main::locations::development_location::development_locat
 use crate::credentials::main::locations::location_named::location_named;
 use crate::credentials::models::AuditContext;
 use crate::declarations::main::{
-    change_trigger::change_trigger, list_triggers::list_triggers,
-    pause_development_triggers::pause_development_triggers,
+    triggers::change_trigger::change_trigger, triggers::list_triggers::list_triggers,
+    triggers::pause_development_triggers::pause_development_triggers,
 };
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest, TriggerStatus};
 use crate::snapshots::main::{

@@ -6,7 +6,7 @@ use crate::graph::tests::test_types::{
     ParseSelectorErrorTestCase, ParseSelectorTestCase, ProjectSelectorErrorTestCase,
     SelectedNamesTestCase,
 };
-use sqlbuild_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
 
 #[test]
 fn given_raw_selector_when_parsing_then_returns_kind_value_and_expansion() {

@@ -38,7 +38,7 @@ fn given_a_running_group_when_a_person_cancels_a_queued_member_then_it_ends_canc
         "The orders feed is wrong",
     );
     let expected_refusals = [
-        "control-plane operation denied: missing run.cancel permission for this target",
+        "control-plane operation denied: missing run.cancel permission for this target; granted by roles: operator, developer, admin",
         "invalid control-plane data: member cancel needs a reason",
         "invalid control-plane data: inventory_job is not a member of this job group run",
     ];

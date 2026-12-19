@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 
-use crate::models::ConfigValue;
 use crate::project::_helpers::durations::parse_duration;
 use crate::project::_helpers::fields::{
     bool_or_none, coerce_mapping, get, has, key_name, keyed, member, object, object_mapping,
@@ -14,10 +13,11 @@ use crate::project::_helpers::targets::seconds_value;
 use crate::project::_helpers::values::{int_below, python_equal};
 use crate::project::constants::{
     ALLOW_MISSING_SECRETS_KEY, ALLOW_WAREHOUSE_ROUND_TRIPS_KEY, BUILD_FUNCTIONS_KEY,
-    DEFAULT_RUN_ON, DEFAULT_TEST_TIMEOUT, DEFAULT_UNIT_TEST_MAX_REAL_MODELS, DELTA_COMPILE_KEY,
-    DISABLED_VALUE, IGNORE_AUDIT_FAILURES_KEY, RECORD_RUN_HOST_KEY, REQUIRE_DESCRIPTIONS_KEY,
-    RUN_ON_CHOICES, RUN_TESTS_KEY, SCENARIO_RUN_ON_KEY, SCENARIO_TIMEOUT_KEY, TEST_RUN_ON_KEY,
-    TEST_TIMEOUT_KEY, UNIT_TEST_MAX_REAL_MODELS_KEY, WAREHOUSE_COMMENTS_KEY,
+    CANCEL_GRACE_KEY, DEFAULT_RUN_ON, DEFAULT_TEST_TIMEOUT, DEFAULT_UNIT_TEST_MAX_REAL_MODELS,
+    DELTA_COMPILE_KEY, DISABLED_VALUE, IGNORE_AUDIT_FAILURES_KEY, RECORD_RUN_HOST_KEY,
+    REQUIRE_DESCRIPTIONS_KEY, RUN_ON_CHOICES, RUN_TESTS_KEY, SCENARIO_RUN_ON_KEY,
+    SCENARIO_TIMEOUT_KEY, TEST_RUN_ON_KEY, TEST_TIMEOUT_KEY, UNIT_TEST_MAX_REAL_MODELS_KEY,
+    WAREHOUSE_COMMENTS_KEY,
 };
 use crate::project::constants::{
     AUDIT_SEVERITIES, CHECK_DECLARED_COLUMNS_KEY, COLLECTION_RENDERINGS, COLUMN_CONTRACT_MODES,
@@ -43,7 +43,14 @@ use crate::project::models::{
     Built, ChangesConfig, ConfigFile, ControlConfig, DynamicConfig, GitConfig, ReviewConfig,
 };
 use crate::project::types::{Entries, Fields, Loaded};
+use dagnet_discovery::models::ConfigValue;
 use sqlbuild_core::constants::ZERO_DAY_DURATION;
+
+/// A duration setting that is unset: no text and no seconds.
+const UNSET_DURATION: (Built, Built) = (
+    Built::Value(ConfigValue::Null),
+    Built::Value(ConfigValue::Null),
+);
 
 /// The `[cursors.start]` and `[cursors.future]` key that sets how far past the cap a capped bound only notes.
 const WARN_AFTER_KEY: &str = "warn_after";
@@ -62,6 +69,24 @@ pub(crate) fn fixed_duration_seconds(value: &str, allow_zero: bool) -> Loaded<Op
         .map(|duration| duration.fixed_seconds().decimal()))
 }
 
+/// `cancel_grace`: its text and whole seconds, both `None` when unset; only a positive fixed duration.
+pub(crate) fn cancel_grace(
+    mapping: &Entries,
+    (label, file): (&str, ConfigFile),
+) -> Loaded<(Built, Built)> {
+    let Some(text) = optional_str(mapping, CANCEL_GRACE_KEY)? else {
+        return Ok(UNSET_DURATION);
+    };
+    duration_with_seconds(text, || {
+        ConfigFailure::at(
+            file,
+            format!(
+                "{label}.{CANCEL_GRACE_KEY} must be a positive fixed duration such as '60s' or '5m'"
+            ),
+        )
+    })
+}
+
 /// A per-item execution timeout: its text and whole seconds, `None` seconds when disabled.
 pub(crate) fn item_timeout(
     mapping: &Entries,
@@ -70,10 +95,7 @@ pub(crate) fn item_timeout(
     default: Option<&str>,
 ) -> Loaded<(Built, Built)> {
     let Some(text) = optional_str(mapping, key)?.or_else(|| default.map(str::to_owned)) else {
-        return Ok((
-            Built::Value(ConfigValue::Null),
-            Built::Value(ConfigValue::Null),
-        ));
+        return Ok(UNSET_DURATION);
     };
     if text == DISABLED_VALUE {
         return Ok((
@@ -81,19 +103,27 @@ pub(crate) fn item_timeout(
             Built::Value(ConfigValue::Null),
         ));
     }
-    match fixed_duration_seconds(&text, false)? {
-        Some(seconds) => Ok((
-            Built::Value(ConfigValue::String(text)),
-            Built::Value(seconds_value(&seconds)),
-        )),
-        None => Err(ConfigFailure::at(
+    duration_with_seconds(text, || {
+        ConfigFailure::at(
             file,
             format!(
                 "{label}.{key} must be a positive fixed duration such as '30s' or '10m', or \
                  'disabled'"
             ),
-        )),
-    }
+        )
+    })
+}
+
+/// A positive fixed duration's text and whole seconds, or `refusal` when `text` is not one.
+fn duration_with_seconds(
+    text: String,
+    refusal: impl FnOnce() -> ConfigFailure,
+) -> Loaded<(Built, Built)> {
+    let seconds: String = fixed_duration_seconds(&text, false)?.ok_or_else(refusal)?;
+    Ok((
+        Built::Value(ConfigValue::String(text)),
+        Built::Value(seconds_value(&seconds)),
+    ))
 }
 
 fn real_model_limit(mapping: &Entries) -> Loaded<ConfigValue> {
@@ -378,6 +408,9 @@ pub(crate) fn load_settings(payload: Option<&ConfigValue>, file: ConfigFile) -> 
         fields.push((key, text));
         fields.push((seconds_key, seconds));
     }
+    let (text, seconds) = cancel_grace(mapping, ("settings", file))?;
+    fields.push((CANCEL_GRACE_KEY, text));
+    fields.push(("cancel_grace_seconds", seconds));
     Ok(object("SettingsConfig", fields))
 }
 

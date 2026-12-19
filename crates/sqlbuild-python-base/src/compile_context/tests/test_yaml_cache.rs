@@ -1,4 +1,4 @@
-use sqlbuild_config::models::{ConfigDate, ConfigDateTime, ConfigTime, ConfigValue};
+use dagnet_discovery::models::{ConfigDate, ConfigDateTime, ConfigTime, ConfigValue};
 
 use crate::compile_context::_helpers::yaml_cache::{decoded_document, encoded_document};
 use crate::compile_context::tests::helpers::text;

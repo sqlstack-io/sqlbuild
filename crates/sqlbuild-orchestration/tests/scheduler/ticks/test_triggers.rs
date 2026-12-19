@@ -1,9 +1,9 @@
 //! Operator trigger facts remain consistent across publication and retry boundaries.
 
 use crate::credentials::models::AuditContext;
-use crate::declarations::main::change_trigger::change_trigger;
-use crate::declarations::main::list_trigger_events::list_trigger_events;
-use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::main::triggers::change_trigger::change_trigger;
+use crate::declarations::main::triggers::list_trigger_events::list_trigger_events;
+use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest, TriggerStatus};
 use crate::scheduler::main::_acquire_lease::acquire_lease;
 use crate::scheduler::main::_evaluate_trigger::evaluate_trigger;

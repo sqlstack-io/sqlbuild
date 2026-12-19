@@ -107,7 +107,7 @@ use sqlbuild_orchestration::api::models::{
 use sqlbuild_orchestration::credentials::main::identities::development_person::development_person;
 use sqlbuild_orchestration::credentials::main::locations::development_location::development_location;
 use sqlbuild_orchestration::credentials::models::AuditContext;
-use sqlbuild_orchestration::declarations::main::pause_development_triggers::pause_development_triggers;
+use sqlbuild_orchestration::declarations::main::triggers::pause_development_triggers::pause_development_triggers;
 use sqlbuild_orchestration::dev_events::constants::{DEV_EVENTS_ON, DEV_EVENTS_VARIABLE};
 use sqlbuild_orchestration::dev_events::main::dev_event_line::dev_event_line;
 use sqlbuild_orchestration::dev_events::main::dev_events_enabled::dev_events_enabled;
@@ -144,6 +144,8 @@ use sqlbuild_orchestration::warehouse_metadata::models::{
     WarehouseHistoryPage, WarehouseStateLocation, WarehouseSyncDueRead, WarehouseWatermarkRead,
 };
 use sqlbuild_orchestration::webhooks::constants::SECURITY_AUDIT_WEBHOOK_VARIABLE;
+use sqlbuild_orchestration::worker::constants::DEFAULT_MAX_CANCEL_GRACE;
+use sqlbuild_orchestration::worker::main::parse_max_cancel_grace::parse_max_cancel_grace;
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::io;
@@ -1261,6 +1263,16 @@ pub(crate) async fn open_control_workers(
         store,
         launchers,
         (variable, scheduler_enabled, snapshot_files_days),
+        server
+            .max_cancel_grace
+            .as_deref()
+            .map_or(Ok(DEFAULT_MAX_CANCEL_GRACE), parse_max_cancel_grace)
+            .map_err(|error| match error {
+                ControlError::Invalid(message) => {
+                    ControlError::Invalid(format!("[server] {message}"))
+                }
+                other => other,
+            })?,
     )
     .await?;
     let images = docker_image_sources(&workers);

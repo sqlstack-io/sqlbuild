@@ -1,6 +1,6 @@
 //! `records_equivalent`: whether two freshness records let a source be skipped.
 
-use sqlbuild_cursor::algebra::models::LocalDateTime;
+use dagnet_cursor::algebra::models::LocalDateTime;
 
 use crate::freshness::_helpers::durations::single_unit_seconds;
 use crate::freshness::_helpers::moments::elapsed_micros;

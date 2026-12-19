@@ -6,6 +6,7 @@ use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
+use dagnet_selector_syntax::selector::errors::SelectorError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyFrozenSet;
@@ -19,19 +20,18 @@ use sqlbuild_analysis::python_selection::models::{
     InventoryIndexes, InventoryNode, PythonSelectionGraph, PythonSelectionNode, RunSelection,
     SqlSelectionGraph,
 };
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
 
 use crate::graph::models::{CompiledProjectGraph, NativeProjectGraph, PythonAwareSelection};
 use crate::group_plan::constants::JOB_SELECTION_RESOLUTIONS;
 use crate::group_plan::main::group_job_resolutions::group_job_resolutions;
 use crate::job_settings::main::needed_jobs::needed_jobs;
 use crate::planner_selection::main::graph_with_audits_and_runs::graph_with_audits_and_runs;
+use dagnet_selector_syntax::selector::constants::AUDIT_KIND;
 use sqlbuild_python_base::boundary::main::compiler_guard::compiler_guard;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_items::mapping_items;
 use sqlbuild_python_base::records::types::ErrorId;
-use sqlbuild_selector_syntax::selector::constants::AUDIT_KIND;
 
 type NameRows = Vec<(String, Vec<String>)>;
 positional_record! {

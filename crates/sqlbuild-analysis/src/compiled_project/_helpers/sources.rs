@@ -1,6 +1,6 @@
 //! Where a model's authored settings live: opt-out keys and legacy schema declarations.
 
-use sqlbuild_core::text::main::is_word_char::is_word_char;
+use dagnet_core::text::main::is_word_char::is_word_char;
 
 use crate::compiled_project::constants::{NEWLINE, OPT_OUT_KEYS};
 use crate::compiled_project::models::TextPosition;

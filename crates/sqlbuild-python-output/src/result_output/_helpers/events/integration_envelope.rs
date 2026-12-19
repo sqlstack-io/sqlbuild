@@ -1,5 +1,6 @@
 //! Decoded integration-result records, read by the integrations that consume them.
 
+use dagnet_core::json::models::JsonValue;
 use pyo3::exceptions::PyAttributeError;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyStringMethods, PyTuple};
@@ -9,7 +10,6 @@ use sqlbuild_core::integration_results::main::encode_integration_value::encode_i
 use sqlbuild_core::integration_results::main::integration_record_fits::integration_record_fits;
 use sqlbuild_core::integration_results::main::normalize_integration_record::normalize_integration_record;
 use sqlbuild_core::integration_results::main::strip_optional_enrichment::strip_optional_enrichment;
-use sqlbuild_core::json::models::JsonValue;
 
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::result_output::main::json_value::json_value;

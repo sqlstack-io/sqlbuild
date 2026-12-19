@@ -7,7 +7,8 @@ import logging
 import queue
 import sys
 import time
-from collections.abc import Callable, Mapping, Set
+from collections.abc import Callable, Iterable, Mapping, Set
+from itertools import chain, repeat
 from typing import Any
 
 from sqlbuild._native import (
@@ -61,6 +62,8 @@ from sqlbuild.executor.python_nodes.constants import (
     CANCEL_GRACE_SECONDS,
     CANCEL_REPEAT_SECONDS,
 )
+from sqlbuild.executor.python_nodes.exceptions import StepCancelled
+from sqlbuild.executor.python_nodes.main._callbacks_deadline import callbacks_deadline
 from sqlbuild.executor.python_nodes.models import PythonNodeExecutionResult
 from sqlbuild.executor.run.main._execute import (
     execute_custom_entry,
@@ -79,10 +82,12 @@ from sqlbuild.executor.testing.constants import SQL_TEST_ENTRY_MISSING_CODE
 from sqlbuild.executor.testing.main._execute import execute_sql_test
 from sqlbuild.executor.testing.models import SqlTestExecutionResult
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind, NodeStartCallback
+from sqlbuild.runtime.execution_limits.classes.cancel_scope import CancelScope
 from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
     cancel_running_statements,
 )
 from sqlbuild.runtime.execution_limits.main.current_build_deadline import current_build_deadline
+from sqlbuild.runtime.execution_limits.main.running_step import running_step
 from sqlbuild.runtime.execution_limits.models import ExecutionDeadline, RunItemTimeouts
 from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from sqlbuild.runtime.observability.constants import MODEL_BUILD_PURPOSE
@@ -420,11 +425,15 @@ def settle_python_steps(
     in_flight: Set[CompiledObjectKey],
     finish: Callable[[CompiledObjectKey], None],
 ) -> bool:
-    """After a cancel, report Python steps that end within the grace; whether any still runs."""
+    """After a cancel, report Python steps ending within their grace; whether any still runs."""
 
-    deadline: float = time.monotonic() + CANCEL_GRACE_SECONDS
-    while _running_python_steps(in_flight) and time.monotonic() < deadline:
+    started: float = time.monotonic()
+    deadline: float = started + CANCEL_GRACE_SECONDS
+    while _running_python_steps(in_flight):
         cancel_running_statements()
+        deadline = max(deadline, callbacks_deadline(_running_python_steps(in_flight)))
+        if time.monotonic() >= deadline:
+            break
         try:
             completion: NodeCompletion = completions.get(
                 timeout=max(0.0, min(CANCEL_REPEAT_SECONDS, deadline - time.monotonic()))
@@ -432,6 +441,7 @@ def settle_python_steps(
         except (queue.Empty, CommandTerminated):
             continue
         except KeyboardInterrupt:
+            deadline = time.monotonic()
             break
         finish(completion.key)
         if completion.key.resource_type != CompiledResourceType.PYTHON:
@@ -443,14 +453,18 @@ def settle_python_steps(
         ):
             python_nodes.complete_scheduled(result)
         else:
-            python_nodes.cancelled_scheduled(completion.key.name)
+            error: BaseException | None = completion.error
+            python_nodes.cancelled_scheduled(
+                name=completion.key.name,
+                external_work=error.external_work if isinstance(error, StepCancelled) else None,
+            )
     running: tuple[str, ...] = _running_python_steps(in_flight)
     if not running:
         return False
     _ = sys.stderr.write(
-        ABANDONED_STEPS_NOTICE.format(steps=", ".join(running), seconds=CANCEL_GRACE_SECONDS)
+        ABANDONED_STEPS_NOTICE.format(steps=", ".join(running), seconds=round(deadline - started))
     )
-    python_nodes.abandon_scheduled(running)
+    python_nodes.abandon_scheduled(tuple((step, _stopping_note(step)) for step in running))
     return True
 
 
@@ -466,7 +480,42 @@ def completion_wait_seconds(
     return min(waits, default=None)
 
 
+def _stopping_note(step: str) -> str | None:
+    """Why work an abandoned step started may still run, without waiting for its callbacks."""
+
+    scope: CancelScope | None = running_step(node=step)
+    return None if scope is None or not scope.ran_callbacks else scope.stopping_note()
+
+
 def _running_python_steps(in_flight: Set[CompiledObjectKey]) -> tuple[str, ...]:
     return tuple(
         sorted(key.name for key in in_flight if key.resource_type == CompiledResourceType.PYTHON)
     )
+
+
+def pass_through_nodes(
+    *,
+    selected: Set[CompiledObjectKey],
+    ended: Set[CompiledObjectKey],
+    upstream: Mapping[CompiledObjectKey, tuple[CompiledObjectKey, ...]],
+) -> frozenset[CompiledObjectKey]:
+    """Left-out nodes between a selected node still to run and a selected reader, each seen once."""
+
+    waits: dict[CompiledObjectKey, bool] = {}
+    reads: Iterable[CompiledObjectKey] = chain.from_iterable(
+        map(upstream.get, selected, repeat(()))
+    )
+    stack: list[CompiledObjectKey] = [dep for dep in reads if dep not in selected]
+    while stack:
+        current: CompiledObjectKey = stack.pop()
+        if current in waits:
+            continue
+        deps: tuple[CompiledObjectKey, ...] = upstream.get(current, ())
+        pending: list[CompiledObjectKey] = [
+            dep for dep in deps if dep not in selected and dep not in waits
+        ]
+        if pending:
+            stack.extend((current, *pending))
+            continue
+        waits[current] = any(dep not in ended if dep in selected else waits[dep] for dep in deps)
+    return frozenset(node for node, waiting in waits.items() if waiting)

@@ -45,6 +45,16 @@ class InPlaceRouteTestCase:
 
 
 @dataclass(frozen=True)
+class StageConnectionTestCase:
+    """`sqb plan` of S3 files through a Snowflake `load_method` naming a stage connection."""
+
+    description: str
+    # TOML lines the stage connection adds to its bucket, region and endpoint.
+    stage_keys: str
+    expected_signer: str
+
+
+@dataclass(frozen=True)
 class MissingTableTestCase:
     """A model reading a source named after a table the load doesn't load."""
 

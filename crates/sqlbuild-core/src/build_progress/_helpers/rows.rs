@@ -5,7 +5,7 @@ use crate::build_progress::constants::{LOG_CONTINUATION, LOG_LABEL, TYPE_WIDTH};
 use crate::build_progress::models::{LifecycleEventText, ProgressLayout};
 use crate::cli_text::main::format_status_cell::format_status_cell;
 use crate::cli_text::models::CliStyle;
-use crate::text::main::python_splitlines::python_splitlines;
+use dagnet_core::text::main::python_splitlines::python_splitlines;
 
 /// The width of the `  N/M  ` prefix every top-level row starts with.
 pub(crate) fn prefix_width(layout: ProgressLayout) -> usize {

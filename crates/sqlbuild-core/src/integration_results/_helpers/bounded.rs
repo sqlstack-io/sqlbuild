@@ -8,8 +8,8 @@ use crate::integration_results::constants::{
     MAXIMUM_START_STRUCTURED_KEYS,
 };
 use crate::integration_results::errors::IntegrationRecordError;
-use crate::json::main::dumps::dumps;
-use crate::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 
 /// `validate_json_value`: reject non-finite, deep, oversized or badly keyed values.
 pub(crate) fn validate_json_value(

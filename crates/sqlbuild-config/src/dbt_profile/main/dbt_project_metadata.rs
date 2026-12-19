@@ -1,6 +1,6 @@
 //! The project name, profile name and target path `dbt_project.yml` defines.
 
-use sqlbuild_core::text::main::python_strip::python_strip;
+use dagnet_core::text::main::python_strip::python_strip;
 
 use crate::dbt_profile::constants::DEFAULT_DBT_TARGET_PATH;
 use crate::dbt_profile::errors::DbtProfileError;

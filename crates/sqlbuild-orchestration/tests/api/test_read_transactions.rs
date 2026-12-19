@@ -19,7 +19,7 @@ use crate::credentials::main::identities::create_principal::create_principal;
 use crate::credentials::models::{AuditContext, BuiltinRole, DefaultRole, RoleAssignmentRequest};
 use crate::credentials::tests::location_helpers::create_location;
 use crate::credentials::tests::role_helpers::{assign, credentials, role_fixture};
-use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
 use crate::platform::main::work::read_republish::read_republish;

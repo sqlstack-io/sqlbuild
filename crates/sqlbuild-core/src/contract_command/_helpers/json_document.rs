@@ -1,7 +1,7 @@
 //! JSON values of contract resources and findings.
 
 use crate::contract_command::models::{ContractFindingText, ContractResourceText};
-use crate::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 pub(crate) fn text(value: &str) -> JsonValue {
     JsonValue::String(value.to_owned())

@@ -8,6 +8,7 @@ import { mergeVars, parseCommand, PLAIN_WINDOW_FLAGS, shellQuote, WINDOW_FLAGS, 
 import { isUnfinishedNode } from '$lib/status';
 import { flagSpec, verbSpec, VERBS } from '$lib/run/command-table';
 import { ApiError } from '../client';
+import { ROLE_CAPABILITIES } from './fixtures';
 import { WITHHELD } from '../types';
 import type { LocalChangeBus } from '../signals';
 import { memberLinks, pairKey } from '$lib/lineage/member-graph';
@@ -152,6 +153,10 @@ function planCursor(type: 'timestamp' | 'integer', flags: CommandParts['flags'])
 
 /** A refused launch as a real server words it (launch-refusals.json), with the ID of the decision it audited. */
 const launchRefused = (reason: string) => new ApiError(`${reason}; decision ${newRequestId()}`, 403);
+
+/** A permission refusal as the server words it: the missing action, why it's needed, then the built-in roles that grant it. */
+const missingPermission = (action: Capability, detail?: string) =>
+	`missing ${action} permission for this target${detail ? `: ${detail}` : ''}; granted by roles: ${(Object.keys(ROLE_CAPABILITIES) as BuiltInRole[]).filter((role) => ROLE_CAPABILITIES[role].includes(action)).join(', ')}`;
 
 /** A refusal as a real server words it (adhoc-refusals.json, which e2e/real/adhoc-refusals.spec.ts records and checks), naming `values`. */
 function serverRefusal(name: keyof typeof ADHOC_REFUSALS, ...values: string[]): string {
@@ -785,7 +790,7 @@ export class MockOperate {
 		if (!nodes.length) throw new ApiError(`${jobKey} has no unfinished nodes; retry the whole job instead`, 400);
 		// As on the server, the stop and the retry happen together: a refusal leaves it running.
 		if (running) {
-			latest.script.cancel = { requestedAt: new Date().toISOString(), requestedBy: this.#ctx.user(), sigtermAt: null, graceSeconds: 60, sigkillAt: null, exitCode: null, terminatedAt: null };
+			latest.script.cancel = { requestedAt: new Date().toISOString(), requestedBy: this.#ctx.user(), sigtermAt: null, graceSeconds: 60, stoppingUntil: null, sigkillAt: null, exitCode: null, terminatedAt: null };
 			this.#emit(latest);
 		}
 		const rec = this.#create(scope, { id: this.#newId(), origin: 'rerun', jobKey, parent: group.run.id, rerunOf: latest.run.id, by: this.#ctx.user(), select: latest.script.select, exclude: latest.script.exclude, flags: latest.script.flags, nodes, priority: latest.run.priority });
@@ -823,6 +828,7 @@ export class MockOperate {
 				requestedBy: this.#ctx.user(),
 				sigtermAt: null,
 				graceSeconds: 60,
+				stoppingUntil: null,
 				sigkillAt: null,
 				exitCode: null,
 				terminatedAt: null
@@ -861,7 +867,7 @@ export class MockOperate {
 		} else if (!cancel) {
 			member.run.cancelledBy ??= { name: this.#ctx.user().displayName, group: false, reason: 'Cancelled from the web UI' };
 			const requestedAt = new Date(now).toISOString();
-			member.script.cancel = { requestedAt, requestedBy: this.#ctx.user(), sigtermAt: null, graceSeconds: 60, sigkillAt: null, exitCode: null, terminatedAt: null };
+			member.script.cancel = { requestedAt, requestedBy: this.#ctx.user(), sigtermAt: null, graceSeconds: 60, stoppingUntil: null, sigkillAt: null, exitCode: null, terminatedAt: null };
 			if (!member.run.startedAt) {
 				member.script.cancel.terminatedAt = requestedAt;
 				this.#finish(member, now, 'cancelled', `Cancelled by ${this.#ctx.user().displayName} before it started`);
@@ -873,7 +879,7 @@ export class MockOperate {
 	}
 
 	launchJob(scope: Scope, key: string, options: JobLaunchOptions & { fullRefresh?: boolean } = {}): Promise<Run> {
-		if (!this.#ctx.can('job.run')) throw launchRefused('missing job.run permission for this target');
+		if (!this.#ctx.can('job.run')) throw launchRefused(missingPermission('job.run'));
 		const job = jobDef(key);
 		if (!job) throw new ApiError(`Unknown job ${key}`, 404);
 		if (job.targets && !job.targets.includes(this.#ctx.target(scope))) throw new ApiError(`${key} is limited to targets ${job.targets.join(', ')}`, 422);
@@ -937,7 +943,7 @@ export class MockOperate {
 		const check = this.#check(scope, request);
 		if (check.error) throw new ApiError(check.error, 400);
 		const denied = check.permissions.find((p) => !p.allowed);
-		if (denied) throw launchRefused(denied.reason ?? `missing ${denied.action} permission for this target`);
+		if (denied) throw launchRefused(denied.reason ?? missingPermission(denied.action));
 		const parts = parseCommand(request.command.map(shellQuote).join(' '));
 		const fit = this.#rerunFit(parts, check.selection.filter((n) => !n.startsWith('audit:')));
 		// A build naming only jobs runs as a group of them, each member that job's run, as the server runs it.
@@ -1611,7 +1617,7 @@ export class MockOperate {
 		const scopeTerms = ADHOC_SCOPE[this.#ctx.role()];
 		const granted = scopeTerms === null ? null : new Set(writeSetOf(scopeTerms.length ? scopeTerms : ['__none__'], []));
 		const covered = this.#ctx.can('run.adhoc') && (granted === null || selection.every((n) => granted.has(n)));
-		const decide = (action: Capability, allowed: boolean): AdhocPermission => ({ action, allowed, reason: allowed ? null : `missing ${action} permission for this target` });
+		const decide = (action: Capability, allowed: boolean): AdhocPermission => ({ action, allowed, reason: allowed ? null : missingPermission(action) });
 		const settings: Record<string, string | boolean> = Object.fromEntries(Object.entries(parts.flags).map(([f, v]) => [f.replace(/^--/, '').replaceAll('-', '_'), v]));
 		if ('load' in settings) settings.load_sources = true;
 		if ('no_load' in settings) settings.load_sources = false;
@@ -1636,7 +1642,7 @@ export class MockOperate {
 		const launch =
 			fit && !fit.beyond && (this.#ctx.can('run.rerun') || !covered)
 				? decide('run.rerun', this.#ctx.can('run.rerun'))
-				: ((p) => (fit?.beyond && !p.allowed ? { ...p, reason: `${p.reason}: run.rerun covers only a build of the runs it names, and ${fit.beyond}` } : p))(decide('run.adhoc', covered));
+				: ((p) => (fit?.beyond && !p.allowed ? { ...p, reason: missingPermission('run.adhoc', `run.rerun covers only a build of the runs it names, and ${fit.beyond}`) } : p))(decide('run.adhoc', covered));
 		const permissions = [
 			launch,
 			...gates.map((action) => decide(action, this.#ctx.can(action))),

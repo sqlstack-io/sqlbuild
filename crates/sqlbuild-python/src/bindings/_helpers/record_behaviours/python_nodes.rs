@@ -1,10 +1,10 @@
 //! Graph walks over the natively hosted Python-node graph record.
 
+use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{
     PyDict, PyDictMethods, PyFrozenSet, PySet, PySetMethods, PyTuple, PyTupleMethods,
 };
-use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
 
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;

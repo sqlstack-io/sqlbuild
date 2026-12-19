@@ -1,5 +1,6 @@
 """Test types for build scheduler class tests."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from sqlbuild._native import CompiledResourceType, NodeOutcome
@@ -154,3 +155,25 @@ class FailFastStartTestCase:
     description: str
     upstream_outcome: NodeOutcome
     expected_failure_stopped: bool
+
+
+@dataclass(frozen=True)
+class LeftOutLayerScaleTestCase:
+    """A 10K-model graph whose selected readers wait on selected ancestors behind left-out nodes."""
+
+    description: str
+    # Each model's upstream names, and the models the build selects.
+    graph: Callable[[], tuple[dict[str, tuple[str, ...]], frozenset[str]]]
+    expected_ready_at_start: int
+    expected_dispatched: int
+    expected_max_seconds: float
+
+
+@dataclass(frozen=True)
+class EndedBeforeBuildTestCase:
+    """A build whose left-out middle model or selected ancestor ended before it started."""
+
+    description: str
+    ended: frozenset[str]
+    expected_ready_at_start: int
+    expected_order: tuple[str, ...]

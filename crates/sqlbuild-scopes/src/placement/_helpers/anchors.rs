@@ -9,7 +9,7 @@ use crate::scope_index::models::{
     DeclarationIdentity, DeclarationRecord, OwnershipRoot, OwnershipRootKind, QualifiedIdentity,
     ResourceIdentity, ResourceRecord,
 };
-use sqlbuild_core::posix_path::main::posix_parent::posix_parent;
+use dagnet_core::posix_path::main::posix_parent::posix_parent;
 
 /// An ownership root and the folder below it a consumer sits in.
 pub(crate) type Anchor = (OwnershipRoot, String);

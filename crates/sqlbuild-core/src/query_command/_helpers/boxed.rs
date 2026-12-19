@@ -4,7 +4,7 @@ use crate::query_command::constants::{
     BOX_BOTTOM, BOX_HORIZONTAL, BOX_RULE, BOX_TOP, BOX_VERTICAL,
 };
 use crate::query_command::models::QueryDisplay;
-use crate::text::main::cell_len::cell_len;
+use dagnet_core::text::main::cell_len::cell_len;
 
 /// Whether `value` prints on one line, so a box can hold it.
 fn single_line(value: &str) -> bool {

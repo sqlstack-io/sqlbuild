@@ -160,7 +160,7 @@ fn row_values<'py>(
     Ok(values)
 }
 
-fn json_error(error: sqlbuild_core::json::errors::JsonEmitError) -> PyErr {
+fn json_error(error: dagnet_core::json::errors::JsonEmitError) -> PyErr {
     PyValueError::new_err(format!("{error:?}"))
 }
 

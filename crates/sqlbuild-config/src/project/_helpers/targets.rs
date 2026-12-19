@@ -1,6 +1,5 @@
 //! Loaders for `[targets]` and `[connections]`.
 
-use crate::models::ConfigValue;
 use crate::project::_helpers::defaults::{
     InheritableField, optional_retention_policy, optional_table_type,
 };
@@ -12,7 +11,9 @@ use crate::project::_helpers::fields::{
 use crate::project::_helpers::keys::{
     Place, reject_removed_virtual_keys, reject_unknown_mapping_keys, validate_allowed_keys,
 };
-use crate::project::_helpers::sections::{fixed_duration_seconds, item_timeout, run_on};
+use crate::project::_helpers::sections::{
+    cancel_grace, fixed_duration_seconds, item_timeout, run_on,
+};
 use crate::project::_helpers::values::{int_below, is_int};
 use crate::project::constants::{
     ALLOW_MISSING_SECRETS_KEY, BUILD_FUNCTIONS_KEY, CLONE_KEYS, CONCURRENCY_KEY,
@@ -27,6 +28,7 @@ use crate::project::models::{Built, ConfigFile};
 use crate::project::types::{Entries, Fields, Loaded};
 use crate::recall::constants::RECALL_SECTION;
 use crate::recall::main::recall_section::recall_section;
+use dagnet_discovery::models::ConfigValue;
 use sqlbuild_core::identifier_text::main::is_ascii_identifier::is_ascii_identifier;
 
 /// Policy fields of a target, with the enum each projects to.
@@ -154,6 +156,9 @@ fn execution_limits(payload: Option<&ConfigValue>, label: &str, file: ConfigFile
         fields.push((key, text));
         fields.push((seconds_key, seconds));
     }
+    let (text, seconds) = cancel_grace(mapping, (label, file))?;
+    fields.push(("cancel_grace", text));
+    fields.push(("cancel_grace_seconds", seconds));
     Ok(object("ExecutionLimitsConfig", fields))
 }
 

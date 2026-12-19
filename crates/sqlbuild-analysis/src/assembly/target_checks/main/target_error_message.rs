@@ -1,6 +1,6 @@
 //! The message Python raises for a target namespace check failure.
 
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 
 use crate::assembly::target_checks::constants::PRESERVE_TARGET_VALUE;
 use crate::assembly::target_checks::errors::TargetError;

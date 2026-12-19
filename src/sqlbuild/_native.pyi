@@ -13135,6 +13135,9 @@ class SqlValueKind(StrEnum):
     LIST = "list"
     SET = "set"
     OBJECT = "object"
+    DATE = "date"
+    TIMESTAMP = "timestamp"
+    TIMESTAMPTZ = "timestamptz"
 
 class StateSqlValueType(StrEnum):
     """Closed physical value kinds used by warehouse state columns."""

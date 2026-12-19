@@ -1,6 +1,6 @@
 //! Public constants of cursor.
 
-use sqlbuild_cursor::algebra::models::Grain;
+use dagnet_cursor::algebra::models::Grain;
 
 /// Cursor grain names, finest first.
 pub const GRAIN_NAMES: [(&str, Grain); 6] = [

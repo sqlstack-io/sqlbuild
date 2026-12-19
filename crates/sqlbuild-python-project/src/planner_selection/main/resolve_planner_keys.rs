@@ -3,10 +3,10 @@
 use std::collections::BTreeSet;
 
 use crate::planner_selection::_helpers::selectors::resolve_graph_keys;
+use dagnet_selector_syntax::selector::constants::AUDIT_KIND;
 use pyo3::prelude::{Bound, PyAny, PyResult};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::graph::models::ProjectGraph;
-use sqlbuild_selector_syntax::selector::constants::AUDIT_KIND;
 
 /// The graph keys `select` and `exclude` pick, and apart from them the names of the audits they pick.
 pub fn resolve_planner_keys<'py>(

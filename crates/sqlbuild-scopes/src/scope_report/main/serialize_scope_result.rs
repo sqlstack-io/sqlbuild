@@ -1,6 +1,6 @@
 //! `serialize_scope_report`: deterministic schema-version-two ASCII JSON of a query result.
 
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 use crate::scope_report::_helpers::declarations::integer;
 use crate::scope_report::_helpers::json::{
