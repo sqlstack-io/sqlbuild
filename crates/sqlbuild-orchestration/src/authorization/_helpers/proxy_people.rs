@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use dagnet_auth::access::main::assign_role_in::assign_role_in;
+use dagnet_auth::access::main::administrators::assign_role_in::assign_role_in;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::main::identities::insert_principal::insert_principal;

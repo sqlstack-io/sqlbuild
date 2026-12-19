@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::authorization::_helpers::custom_roles::{decode_roles, record_role_change};
 use crate::authorization::types::RoleGrant;
 use crate::snapshots::models::SnapshotRecord;
-use dagnet_auth::access::main::decode_grants::decode_grants;
+use dagnet_auth::access::main::decisions::decode_grants::decode_grants;
 use dagnet_auth::credentials::models::CredentialChange;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;

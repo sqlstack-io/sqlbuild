@@ -2,9 +2,9 @@
 
 use serde_json::json;
 
-use crate::access::main::apply_change::apply_change;
-use crate::access::main::deny_authorization::deny;
-use crate::access::main::write_scoped_role::write_scoped_role;
+use crate::access::_helpers::write_scoped_role::write_scoped_role;
+use crate::access::main::administrators::apply_change::apply_change;
+use crate::access::main::decisions::deny_authorization::deny;
 use crate::access::models::{AdministratorChange, BuiltinRole, RoleAssignmentRequest, RoleKey};
 use crate::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;

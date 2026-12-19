@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use uuid::Uuid;
 
-use crate::access::main::decide_grant::decide_grant;
+use crate::access::main::decisions::decide_grant::decide_grant;
 use crate::access::models::{GrantDecision, PermissionScope};
 use crate::access::types::{AccessAction, AmbientGrant};
 use dagnet_store::store::types::Row;

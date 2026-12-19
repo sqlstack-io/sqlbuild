@@ -11,7 +11,7 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Writes and audits one assignment or revocation of a role that isn't admin, leaving the commit to the caller.
-pub async fn write_scoped_role(
+pub(crate) async fn write_scoped_role(
     transaction: ControlTransaction,
     context: &AuditContext,
     request: &RoleAssignmentRequest,

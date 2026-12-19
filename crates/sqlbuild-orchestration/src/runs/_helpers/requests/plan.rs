@@ -20,7 +20,7 @@ use crate::runs::constants::{LOAD_VERB, PLAN_IGNORED_SETTING, PLAN_REASON, VARS_
 use crate::runs::models::RunCommand;
 use crate::runs::models::{PlanAccepted, PlanRequest};
 use crate::runs::types::CommandPlanner;
-use dagnet_auth::access::main::authorize_person::authorize_person;
+use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;

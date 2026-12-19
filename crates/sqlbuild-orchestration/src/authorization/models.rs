@@ -6,7 +6,6 @@ use uuid::Uuid;
 
 use crate::authorization::types::RoleGrant;
 use dagnet_auth::access::models::BuiltinRole;
-use dagnet_auth::credentials::models::{ServiceKey, ServiceKeyOrigin};
 
 /// One location target the person can view, with the actions allowed on at least one of its nodes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
@@ -206,66 +205,6 @@ pub enum DefaultRole {
     },
 }
 
-/// One working key of a service account; never the key itself.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct ServiceKeySummary {
-    pub key_id: Uuid,
-    /// The non-secret start of the key, e.g. `sqbk_Q7m2xT`.
-    pub prefix: String,
-    pub origin: ServiceKeyOrigin,
-    pub created_at: DateTime<Utc>,
-    /// Who made it; none when the control-store owner did, with the CLI.
-    pub created_by: Option<String>,
-    /// The last request this key authenticated that wasn't refused.
-    pub last_used_at: Option<DateTime<Utc>>,
-    /// When a key replaced by a rotation stops working; none for the current key.
-    pub expires_at: Option<DateTime<Utc>>,
-}
-
-/// A service account as administrators see it: its role, state and working keys.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct ServiceAccountSummary {
-    pub principal_id: Uuid,
-    pub name: String,
-    pub description: Option<String>,
-    /// Its built-in role everywhere; none when it holds no installation-wide built-in role.
-    pub role: Option<BuiltinRole>,
-    pub created_at: DateTime<Utc>,
-    pub created_by: Option<String>,
-    /// While set, every key of the account is refused.
-    pub disabled_at: Option<DateTime<Utc>>,
-    /// The newest last use of any of its keys, stopped ones included.
-    pub last_used_at: Option<DateTime<Utc>>,
-    /// Keys that work, or will once the account is enabled: the current key first, then one still in its overlap.
-    pub keys: Vec<ServiceKeySummary>,
-}
-
-/// A service account with a key that is returned only this once; the store keeps only its hash.
-#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct IssuedServiceKey {
-    pub account: ServiceAccountSummary,
-    #[schema(value_type = String)]
-    pub key: ServiceKey,
-}
-
-/// A service account to add: its name, what uses it, and its built-in role everywhere.
-#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct NewServiceAccount {
-    pub name: String,
-    #[serde(default)]
-    pub description: Option<String>,
-    pub role: BuiltinRole,
-}
-
-/// A rotation: how many minutes the replaced key keeps working, at most a day; none or 0 stops it at once.
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct ServiceKeyRotation {
-    #[serde(default)]
-    pub overlap_minutes: Option<i64>,
-}
-
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ServiceAccountState {
@@ -276,11 +215,4 @@ pub struct ServiceAccountState {
 #[serde(deny_unknown_fields)]
 pub struct ServiceAccountRole {
     pub role: BuiltinRole,
-}
-
-/// Who changes a service account: an authenticated person, whose permissions are checked, or the control-store owner.
-#[derive(Clone, Copy, Debug)]
-pub enum ServiceAccountAuthority {
-    Owner,
-    Person(Uuid),
 }

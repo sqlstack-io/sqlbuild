@@ -3,13 +3,13 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::_helpers::service_accounts::{
+use crate::access::_helpers::service_accounts::{
     audit_change, begin_account_change, finish_change,
 };
-use crate::authorization::models::{ServiceAccountAuthority, ServiceAccountSummary};
-use dagnet_auth::access::types::AccessAction;
-use dagnet_auth::credentials::models::AuditContext;
-use dagnet_auth::credentials::models::CredentialChange;
+use crate::access::models::{ServiceAccountAuthority, ServiceAccountSummary};
+use crate::access::types::AccessAction;
+use crate::credentials::models::AuditContext;
+use crate::credentials::models::CredentialChange;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, Parameter};
@@ -25,11 +25,11 @@ pub async fn set_service_account_disabled<A: AccessAction>(
     let now = transaction.now;
     let (mut transaction, changed) = if disabled {
         query(transaction,
-            "UPDATE sqb_principals SET disabled_at=$1 WHERE principal_id=$2 AND disabled_at IS NULL RETURNING principal_id",
+            "UPDATE {prefix}principals SET disabled_at=$1 WHERE principal_id=$2 AND disabled_at IS NULL RETURNING principal_id",
             vec![Parameter::Time(now), Parameter::Id(principal_id)]).await?
     } else {
         query(transaction,
-            "UPDATE sqb_principals SET disabled_at=NULL WHERE principal_id=$1 AND disabled_at IS NOT NULL RETURNING principal_id",
+            "UPDATE {prefix}principals SET disabled_at=NULL WHERE principal_id=$1 AND disabled_at IS NOT NULL RETURNING principal_id",
             vec![Parameter::Id(principal_id)]).await?
     };
     if !changed.is_empty() {

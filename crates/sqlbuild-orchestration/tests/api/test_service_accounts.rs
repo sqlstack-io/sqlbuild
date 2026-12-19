@@ -25,13 +25,13 @@ use crate::api::tests::test_types::{
     ServiceAccountLifecycleTestCase, ServiceAccountPermissionTestCase, ServiceAccountRoleTestCase,
 };
 use crate::authorization::main::roles::grant_admin::grant_admin;
-use crate::authorization::main::service_accounts::create_service_account::create_service_account;
-use crate::authorization::models::{NewServiceAccount, ServiceAccountAuthority};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
-use dagnet_auth::access::main::assign_role_in::assign_role_in;
+use dagnet_auth::access::main::administrators::assign_role_in::assign_role_in;
+use dagnet_auth::access::main::service_accounts::create_service_account::create_service_account;
 use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::{NewServiceAccount, ServiceAccountAuthority};
 use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_core::digest::main::sha256_hex::sha256_hex;

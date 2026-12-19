@@ -4,8 +4,8 @@ use uuid::Uuid;
 
 use crate::authorization::models::{Action, DefaultRole};
 use crate::authorization::types::PermissionScope;
-use dagnet_auth::access::main::assign_role_in::assign_role_in;
-use dagnet_auth::access::main::begin_authorized::begin_authorized;
+use dagnet_auth::access::main::administrators::assign_role_in::assign_role_in;
+use dagnet_auth::access::main::decisions::begin_authorized::begin_authorized;
 use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;

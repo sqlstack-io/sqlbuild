@@ -13,7 +13,7 @@ use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::models::NodeSql;
-use dagnet_auth::access::main::begin_authorized::begin_authorized;
+use dagnet_auth::access::main::decisions::begin_authorized::begin_authorized;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;

@@ -18,7 +18,7 @@ use crate::runs::models::{JobRunRequest, RunKind, RunRequest, RunWindow};
 use crate::runs::types::CommandPlanner;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::models::SnapshotNode;
-use dagnet_auth::access::main::authorize_person::authorize_person;
+use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;

@@ -7,18 +7,17 @@ use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::_helpers::adder_scopes::{authorized, holds_all};
-use crate::authorization::_helpers::principal_names::principal_names;
-use crate::authorization::models::{
-    ServiceAccountAuthority, ServiceAccountSummary, ServiceKeySummary,
-};
-use dagnet_auth::access::models::{BuiltinRole, PermissionScope};
-use dagnet_auth::access::types::AccessAction;
-use dagnet_auth::credentials::main::audit::append_audit::append_audit;
-use dagnet_auth::credentials::main::identities::insert_principal::insert_principal;
-use dagnet_auth::credentials::models::CredentialChange;
-use dagnet_auth::credentials::models::PrincipalKind;
-use dagnet_auth::credentials::models::{AuditContext, ServiceKeyOrigin};
+use crate::access::main::administrators::principal_names::principal_names;
+use crate::access::main::decisions::authorized::authorized;
+use crate::access::main::decisions::holds_all::holds_all;
+use crate::access::models::{BuiltinRole, PermissionScope};
+use crate::access::models::{ServiceAccountAuthority, ServiceAccountSummary, ServiceKeySummary};
+use crate::access::types::AccessAction;
+use crate::credentials::main::audit::append_audit::append_audit;
+use crate::credentials::main::identities::insert_principal::insert_principal;
+use crate::credentials::models::CredentialChange;
+use crate::credentials::models::PrincipalKind;
+use crate::credentials::models::{AuditContext, ServiceKeyOrigin};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -136,7 +135,7 @@ pub(crate) async fn add_service_principal(
 ) -> Result<(ControlTransaction, Uuid), ControlError> {
     let (transaction, taken) = query(
         transaction,
-        "SELECT principal_id FROM sqb_principals WHERE lower(name)=$1",
+        "SELECT principal_id FROM {prefix}principals WHERE lower(name)=$1",
         vec![Parameter::Text(name.into())],
     )
     .await?;
@@ -153,7 +152,7 @@ pub(crate) async fn add_service_principal(
         .map(str::to_owned);
     let (transaction, _) = query(
         transaction,
-        "INSERT INTO sqb_service_accounts (principal_id, description, created_by) VALUES ($1,$2,$3)",
+        "INSERT INTO {prefix}service_accounts (principal_id, description, created_by) VALUES ($1,$2,$3)",
         vec![
             Parameter::Id(principal_id),
             Parameter::OptionalText(description),
@@ -171,7 +170,7 @@ pub(crate) async fn require_service_account(
 ) -> Result<ControlTransaction, ControlError> {
     let (transaction, rows) = query(
         transaction,
-        "SELECT principal_id FROM sqb_service_accounts WHERE principal_id=$1",
+        "SELECT principal_id FROM {prefix}service_accounts WHERE principal_id=$1",
         vec![Parameter::Id(principal_id)],
     )
     .await?;
@@ -214,7 +213,7 @@ pub(crate) async fn service_account_named(
 ) -> Result<Uuid, ControlError> {
     let (transaction, rows) = query(
         begin(store, TransactionMode::Read).await?,
-        "SELECT p.principal_id FROM sqb_principals p JOIN sqb_service_accounts s ON s.principal_id=p.principal_id \
+        "SELECT p.principal_id FROM {prefix}principals p JOIN {prefix}service_accounts s ON s.principal_id=p.principal_id \
          WHERE p.name=$1",
         vec![Parameter::Text(name.into())],
     )
@@ -328,19 +327,19 @@ pub(crate) async fn service_account_summaries(
     let (transaction, accounts) = query(
         transaction,
         "SELECT p.principal_id, p.name, p.created_at, p.disabled_at, s.description, s.created_by \
-         FROM sqb_principals p JOIN sqb_service_accounts s ON s.principal_id=p.principal_id \
+         FROM {prefix}principals p JOIN {prefix}service_accounts s ON s.principal_id=p.principal_id \
          WHERE $1 IS NULL OR p.principal_id=$1 ORDER BY p.name",
         vec![Parameter::OptionalId(principal_id)],
     )
     .await?;
     let (transaction, keys) = query(transaction,
         "SELECT k.key_id, k.principal_id, k.prefix, k.origin, k.created_at, k.created_by, k.last_used_at, \
-           k.expires_at, k.revoked_at FROM sqb_service_account_keys k \
+           k.expires_at, k.revoked_at FROM {prefix}service_account_keys k \
          WHERE $1 IS NULL OR k.principal_id=$1 ORDER BY k.created_at DESC, k.key_id DESC",
         vec![Parameter::OptionalId(principal_id)]).await?;
     let (transaction, roles) = query(
         transaction,
-        "SELECT a.principal_id, a.role_key FROM sqb_role_assignments a JOIN sqb_service_accounts s \
+        "SELECT a.principal_id, a.role_key FROM {prefix}role_assignments a JOIN {prefix}service_accounts s \
            ON s.principal_id=a.principal_id WHERE a.location_id IS NULL AND a.target IS NULL",
         Vec::new(),
     )
@@ -394,7 +393,7 @@ pub(crate) async fn revoke_other_roles(
 ) -> Result<ControlTransaction, ControlError> {
     let (mut transaction, rows) = query(
         transaction,
-        "SELECT assignment_id, role_key FROM sqb_role_assignments \
+        "SELECT assignment_id, role_key FROM {prefix}role_assignments \
          WHERE principal_id=$1 AND location_id IS NULL AND target IS NULL",
         vec![Parameter::Id(principal_id)],
     )
@@ -407,7 +406,7 @@ pub(crate) async fn revoke_other_roles(
         let removed;
         (transaction, removed) = query(
             transaction,
-            "DELETE FROM sqb_role_assignments WHERE assignment_id=$1 RETURNING assignment_id",
+            "DELETE FROM {prefix}role_assignments WHERE assignment_id=$1 RETURNING assignment_id",
             vec![Parameter::Id(held_row.assignment_id)],
         )
         .await?;

@@ -1,13 +1,3 @@
-pub mod allowed;
-pub mod apply_change;
-pub mod assign_role_in;
-pub mod authorize_person;
-pub mod begin_authorized;
-pub mod builtin_actions;
-pub mod decide_grant;
-pub mod decide_person_grants;
-pub mod decode_grants;
-pub mod deny_authorization;
-pub mod grant_installation_admin;
-pub mod person_role_rows;
-pub mod write_scoped_role;
+pub mod administrators;
+pub mod decisions;
+pub mod service_accounts;

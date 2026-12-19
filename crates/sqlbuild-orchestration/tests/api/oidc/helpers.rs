@@ -26,7 +26,7 @@ use crate::api::types::OidcIdToken;
 use crate::authorization::models::{Action, DefaultRole};
 use crate::authorization::types::PermissionScope;
 use dagnet_api::tls::main::client_builder::client_builder;
-use dagnet_auth::access::main::begin_authorized::begin_authorized;
+use dagnet_auth::access::main::decisions::begin_authorized::begin_authorized;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;

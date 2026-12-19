@@ -2,9 +2,11 @@
 
 use uuid::Uuid;
 
-use crate::authorization::_helpers::adder_scopes::{authorized, holds_all, required_scopes};
 use crate::authorization::types::PermissionScope;
-use dagnet_auth::access::main::assign_role_in::assign_role_in;
+use dagnet_auth::access::main::administrators::assign_role_in::assign_role_in;
+use dagnet_auth::access::main::decisions::authorized::authorized;
+use dagnet_auth::access::main::decisions::holds_all::holds_all;
+use dagnet_auth::access::main::decisions::required_scopes::required_scopes;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::main::identities::insert_principal::insert_principal;

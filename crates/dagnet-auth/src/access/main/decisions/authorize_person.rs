@@ -4,9 +4,9 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::access::_helpers::denials::denial_reason;
-use crate::access::main::decide_grant::decide_grant;
-use crate::access::main::deny_authorization::deny;
-use crate::access::main::person_role_rows::person_role_rows;
+use crate::access::main::decisions::decide_grant::decide_grant;
+use crate::access::main::decisions::deny_authorization::deny;
+use crate::access::main::decisions::person_role_rows::person_role_rows;
 use crate::access::models::GrantDecision;
 use crate::access::models::PermissionScope;
 use crate::access::types::{AccessAction, AmbientGrant};

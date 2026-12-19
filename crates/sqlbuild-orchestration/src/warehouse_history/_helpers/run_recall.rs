@@ -36,7 +36,7 @@ use crate::warehouse_history::models::CheckEvidence;
 use crate::warehouse_history::models::{RunErrorText, RunOutput, RunOutputLine};
 use crate::warehouse_history::models::{RunStatementRecord, RunStatementSql};
 use crate::warehouse_history::types::RunEventPage;
-use dagnet_auth::access::main::authorize_person::authorize_person;
+use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;

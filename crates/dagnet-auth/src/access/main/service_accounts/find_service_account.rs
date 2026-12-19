@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use crate::authorization::_helpers::service_accounts::service_account_named;
+use crate::access::_helpers::service_accounts::service_account_named;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

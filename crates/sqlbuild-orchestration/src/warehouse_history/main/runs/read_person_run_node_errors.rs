@@ -12,8 +12,8 @@ use crate::warehouse_history::_helpers::run_failures::{
     audit_node_error_reads, read_node_failures,
 };
 use crate::warehouse_history::constants::MAX_NODE_ERRORS_PER_READ;
-use dagnet_auth::access::main::decide_person_grants::decide_person_grants;
-use dagnet_auth::access::main::deny_authorization::deny;
+use dagnet_auth::access::main::decisions::decide_person_grants::decide_person_grants;
+use dagnet_auth::access::main::decisions::deny_authorization::deny;
 use dagnet_auth::credentials::constants::ANONYMOUS_PRINCIPAL;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;

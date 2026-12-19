@@ -9,8 +9,8 @@ use crate::authorization::models::{CurrentSnapshotId, RoleFacts, RoleHolderCount
 use crate::authorization::models::{RoleOverview, RoleOverviewGrant};
 use crate::authorization::types::RoleGrant;
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
-use dagnet_auth::access::main::builtin_actions::builtin_actions;
-use dagnet_auth::access::main::decode_grants::decode_grants;
+use dagnet_auth::access::main::decisions::builtin_actions::builtin_actions;
+use dagnet_auth::access::main::decisions::decode_grants::decode_grants;
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::decode_row::decode_row;

@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
-use crate::access::main::decode_grants::decode_grants;
+use crate::access::main::decisions::decode_grants::decode_grants;
 use crate::access::models::PermissionScope;
 use crate::access::types::AccessAction;
 use dagnet_store::store::types::Row;

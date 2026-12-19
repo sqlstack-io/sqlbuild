@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use crate::access::main::authorize_person::authorize_person;
+use crate::access::main::decisions::authorize_person::authorize_person;
 use crate::access::models::PermissionScope;
 use crate::access::types::{AccessAction, AmbientGrant};
 use crate::credentials::models::AuditContext;

@@ -2,17 +2,17 @@
 
 use uuid::Uuid;
 
-use crate::authorization::_helpers::service_accounts::{
+use crate::access::_helpers::service_accounts::{
     begin_change, finish_change, require_service_account, revoke_other_roles,
 };
-use crate::authorization::models::{ServiceAccountAuthority, ServiceAccountSummary};
-use dagnet_auth::access::main::grant_installation_admin::grant_installation_admin;
-use dagnet_auth::access::main::write_scoped_role::write_scoped_role;
-use dagnet_auth::access::models::BuiltinRole;
-use dagnet_auth::access::models::PermissionScope;
-use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
-use dagnet_auth::access::types::AccessAction;
-use dagnet_auth::credentials::models::AuditContext;
+use crate::access::_helpers::write_scoped_role::write_scoped_role;
+use crate::access::main::administrators::grant_installation_admin::grant_installation_admin;
+use crate::access::models::BuiltinRole;
+use crate::access::models::PermissionScope;
+use crate::access::models::{RoleAssignmentRequest, RoleKey};
+use crate::access::models::{ServiceAccountAuthority, ServiceAccountSummary};
+use crate::access::types::AccessAction;
+use crate::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, Parameter};
@@ -32,7 +32,7 @@ pub async fn set_service_account_role<A: AccessAction>(
     let transaction = require_service_account(transaction, principal_id).await?;
     let (transaction, enabled) = query(
         transaction,
-        "SELECT principal_id FROM sqb_principals WHERE principal_id=$1 AND disabled_at IS NULL",
+        "SELECT principal_id FROM {prefix}principals WHERE principal_id=$1 AND disabled_at IS NULL",
         vec![Parameter::Id(principal_id)],
     )
     .await?;

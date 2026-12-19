@@ -13,7 +13,7 @@ use crate::warehouse_metadata::_helpers::node_status::{
 use crate::warehouse_metadata::models::{
     DefinitionEvidence, NodeStatus, NodeStatusQuery, PhysicalEvidence, SourceDataStatus,
 };
-use dagnet_auth::access::main::begin_authorized::begin_authorized;
+use dagnet_auth::access::main::decisions::begin_authorized::begin_authorized;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;

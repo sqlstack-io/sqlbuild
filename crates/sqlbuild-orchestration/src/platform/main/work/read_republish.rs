@@ -11,7 +11,7 @@ use crate::platform::_helpers::location::republish_status::republish_status;
 use crate::platform::constants::{MAX_REPUBLISH_WAIT_SECONDS, REPUBLISH_POLL_MILLISECONDS};
 use crate::platform::main::work::_read_target_work::read_target_work;
 use crate::platform::models::{RepublishState, RepublishStatus};
-use dagnet_auth::access::main::authorize_person::authorize_person;
+use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;

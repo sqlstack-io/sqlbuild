@@ -3,13 +3,13 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::_helpers::service_accounts::{
+use crate::access::_helpers::service_accounts::{
     audit_change, begin_account_change, finish_change,
 };
-use crate::authorization::models::{ServiceAccountAuthority, ServiceAccountSummary};
-use dagnet_auth::access::types::AccessAction;
-use dagnet_auth::credentials::models::AuditContext;
-use dagnet_auth::credentials::models::CredentialChange;
+use crate::access::models::{ServiceAccountAuthority, ServiceAccountSummary};
+use crate::access::types::AccessAction;
+use crate::credentials::models::AuditContext;
+use crate::credentials::models::CredentialChange;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, Parameter};
@@ -25,7 +25,7 @@ pub async fn revoke_service_key<A: AccessAction>(
     let now = transaction.now;
     let (mut transaction, stopped) = query(
         transaction,
-        "UPDATE sqb_service_account_keys SET revoked_at=$1 WHERE key_id=$2 AND principal_id=$3 \
+        "UPDATE {prefix}service_account_keys SET revoked_at=$1 WHERE key_id=$2 AND principal_id=$3 \
          AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>$1) RETURNING prefix",
         vec![
             Parameter::Time(now),

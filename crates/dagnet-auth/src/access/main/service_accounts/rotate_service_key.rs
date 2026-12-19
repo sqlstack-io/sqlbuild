@@ -4,14 +4,14 @@ use chrono::Duration;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::_helpers::service_accounts::{
+use crate::access::_helpers::service_accounts::{
     audit_change, begin_account_change, finish_change,
 };
-use crate::authorization::models::{IssuedServiceKey, ServiceAccountAuthority, ServiceKeyRotation};
-use dagnet_auth::access::types::AccessAction;
-use dagnet_auth::credentials::constants::MAX_KEY_OVERLAP_MINUTES;
-use dagnet_auth::credentials::main::service_keys::issue_service_key::issue_service_key;
-use dagnet_auth::credentials::models::AuditContext;
+use crate::access::models::{IssuedServiceKey, ServiceAccountAuthority, ServiceKeyRotation};
+use crate::access::types::AccessAction;
+use crate::credentials::constants::MAX_KEY_OVERLAP_MINUTES;
+use crate::credentials::main::service_keys::issue_service_key::issue_service_key;
+use crate::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, Parameter};
@@ -34,17 +34,17 @@ pub async fn rotate_service_key<A: AccessAction>(
         begin_account_change::<A>(store, (context, authority), principal_id).await?;
     let now = transaction.now;
     let (transaction, replaced) = query(transaction,
-        "UPDATE sqb_service_account_keys SET revoked_at=$1 WHERE principal_id=$2 AND revoked_at IS NULL \
+        "UPDATE {prefix}service_account_keys SET revoked_at=$1 WHERE principal_id=$2 AND revoked_at IS NULL \
          AND expires_at IS NOT NULL AND expires_at>$1 RETURNING prefix",
         vec![Parameter::Time(now), Parameter::Id(principal_id)]).await?;
     let ends = (overlap > 0).then(|| now + Duration::minutes(overlap));
     let (transaction, current) = match ends {
         Some(ends) => query(transaction,
-            "UPDATE sqb_service_account_keys SET expires_at=$1 WHERE principal_id=$2 AND revoked_at IS NULL \
+            "UPDATE {prefix}service_account_keys SET expires_at=$1 WHERE principal_id=$2 AND revoked_at IS NULL \
              AND expires_at IS NULL RETURNING prefix",
             vec![Parameter::Time(ends), Parameter::Id(principal_id)]).await?,
         None => query(transaction,
-            "UPDATE sqb_service_account_keys SET revoked_at=$1 WHERE principal_id=$2 AND revoked_at IS NULL \
+            "UPDATE {prefix}service_account_keys SET revoked_at=$1 WHERE principal_id=$2 AND revoked_at IS NULL \
              AND expires_at IS NULL RETURNING prefix",
             vec![Parameter::Time(now), Parameter::Id(principal_id)]).await?,
     };

@@ -2,16 +2,16 @@
 
 use serde_json::json;
 
-use crate::authorization::_helpers::adder_scopes::required_scopes;
-use crate::authorization::_helpers::service_accounts::{
+use crate::access::_helpers::service_accounts::{
     add_service_principal, audit_change, begin_change, check_name, read_service_account,
 };
-use crate::authorization::models::{IssuedServiceKey, NewServiceAccount, ServiceAccountAuthority};
-use dagnet_auth::access::main::assign_role_in::assign_role_in;
-use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
-use dagnet_auth::access::types::AccessAction;
-use dagnet_auth::credentials::main::service_keys::issue_service_key::issue_service_key;
-use dagnet_auth::credentials::models::AuditContext;
+use crate::access::main::administrators::assign_role_in::assign_role_in;
+use crate::access::main::decisions::required_scopes::required_scopes;
+use crate::access::models::{IssuedServiceKey, NewServiceAccount, ServiceAccountAuthority};
+use crate::access::models::{RoleAssignmentRequest, RoleKey};
+use crate::access::types::AccessAction;
+use crate::credentials::main::service_keys::issue_service_key::issue_service_key;
+use crate::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

@@ -6,17 +6,20 @@ use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
 
-use crate::authorization::main::service_accounts::{
-    create_service_account::create_service_account, list_service_accounts::list_service_accounts,
-    revoke_service_key::revoke_service_key, rotate_service_key::rotate_service_key,
-    set_service_account_disabled::set_service_account_disabled,
-    set_service_account_role::set_service_account_role,
-};
-use crate::authorization::models::{
-    IssuedServiceKey, NewServiceAccount, ServiceAccountAuthority, ServiceAccountRole,
-    ServiceAccountState, ServiceAccountSummary, ServiceKeyRotation,
-};
+use crate::authorization::models::{ServiceAccountRole, ServiceAccountState};
 use dagnet_api::api::errors::ApiError;
+use dagnet_auth::access::main::{
+    service_accounts::create_service_account::create_service_account,
+    service_accounts::list_service_accounts::list_service_accounts,
+    service_accounts::revoke_service_key::revoke_service_key,
+    service_accounts::rotate_service_key::rotate_service_key,
+    service_accounts::set_service_account_disabled::set_service_account_disabled,
+    service_accounts::set_service_account_role::set_service_account_role,
+};
+use dagnet_auth::access::models::{
+    IssuedServiceKey, NewServiceAccount, ServiceAccountAuthority, ServiceAccountSummary,
+    ServiceKeyRotation,
+};
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_store::store::models::ControlStore;
 

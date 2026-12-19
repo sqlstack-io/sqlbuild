@@ -13,8 +13,7 @@ use crate::authorization::main::decisions::decide_person_scopes::decide_person_s
 use crate::authorization::main::people::read_person_access::read_person_access;
 use crate::authorization::main::roles::person_assigns_roles::person_assigns_roles;
 use crate::authorization::main::roles::publish_group_roles::publish_group_roles;
-use crate::authorization::main::service_accounts::create_service_account::create_service_account;
-use crate::authorization::models::{DefaultRole, NewServiceAccount, ServiceAccountAuthority};
+use crate::authorization::models::DefaultRole;
 use crate::authorization::tests::matrix_helpers::{ACTIONS, action_name, named};
 use crate::authorization::tests::role_helpers::{
     SUPPORT_ROLE, assign, denial, orders_grant, role_fixture,
@@ -23,8 +22,10 @@ use crate::authorization::tests::test_types::MatrixSubject;
 use crate::authorization::types::PermissionScope;
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use dagnet_auth::access::main::authorize_person::authorize_person;
+use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
+use dagnet_auth::access::main::service_accounts::create_service_account::create_service_account;
 use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::{NewServiceAccount, ServiceAccountAuthority};
 use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_store::store::main::begin::begin;

@@ -8,7 +8,7 @@ use crate::platform::_helpers::maintenance::watchdog::store_bytes;
 use crate::platform::models::{
     InstallationRecord, StorageKind, StoredInstallation, StoredSchemaComponent,
 };
-use dagnet_auth::access::main::begin_authorized::begin_authorized;
+use dagnet_auth::access::main::decisions::begin_authorized::begin_authorized;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use dagnet_store::store::errors::ControlError;

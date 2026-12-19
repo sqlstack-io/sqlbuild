@@ -4,7 +4,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::access::_helpers::administrators::{deny_change, remaining_administrator};
-use crate::access::main::grant_installation_admin::grant_installation_admin;
+use crate::access::main::administrators::grant_installation_admin::grant_installation_admin;
 use crate::access::models::AdministratorChange;
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{AuditContext, CredentialChange};

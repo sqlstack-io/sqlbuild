@@ -22,7 +22,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::warehouse_metadata::main::person_reads::read_person_catalog::read_person_catalog;
 use crate::warehouse_metadata::main::person_reads::read_person_statistics::read_person_statistics;
 use crate::warehouse_metadata::models::{CatalogQuery, StatisticsQuery, StatisticsRetention};
-use dagnet_auth::access::main::authorize_person::authorize_person;
+use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::main::sessions::login_password::login_password;

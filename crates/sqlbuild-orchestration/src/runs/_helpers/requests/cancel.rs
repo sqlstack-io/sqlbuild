@@ -10,7 +10,7 @@ use crate::runs::_helpers::requests::permissions::{authorize_execution, authoriz
 use crate::runs::models::{
     CancelMemberRequest, CancelRunRequest, RunAuthority, RunChange, RunChangeRequest,
 };
-use dagnet_auth::access::main::authorize_person::authorize_person;
+use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;

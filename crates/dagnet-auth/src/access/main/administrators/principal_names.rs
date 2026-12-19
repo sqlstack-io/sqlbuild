@@ -2,13 +2,13 @@
 
 use std::collections::BTreeMap;
 
-use dagnet_auth::credentials::models::PrincipalKind;
+use crate::credentials::models::PrincipalKind;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::ControlTransaction;
 
 /// Each principal's name and kind, keyed by its audit actor text, `principal:<id>`.
-pub(crate) async fn principal_names(
+pub async fn principal_names(
     transaction: ControlTransaction,
 ) -> Result<
     (
@@ -20,7 +20,7 @@ pub(crate) async fn principal_names(
     let (transaction, rows) = query(
         transaction,
         "SELECT p.principal_id, p.name, CASE WHEN s.principal_id IS NULL THEN 0 ELSE 1 END AS service \
-         FROM sqb_principals p LEFT JOIN sqb_service_accounts s ON s.principal_id=p.principal_id",
+         FROM {prefix}principals p LEFT JOIN {prefix}service_accounts s ON s.principal_id=p.principal_id",
         Vec::new(),
     )
     .await?;
