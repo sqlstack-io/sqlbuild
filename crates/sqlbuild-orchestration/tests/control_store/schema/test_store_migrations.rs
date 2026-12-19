@@ -44,22 +44,22 @@ const SKIPPED_RUN: &str = "INSERT INTO sqb_runs (run_id, location_id, target, sn
 const SQLITE_CHECKSUMS: &[(&str, i64, &str)] = &[
     (
         "core",
-        32,
+        34,
         "b89c6dad0a99f3fad6d58a0776ac6c0abb7826b6fb6399ed59bb1291c2156301",
     ),
     (
         "core",
-        33,
+        35,
         "846d1631a5c24d073873b38babbd1749744fe25559bdff0eafba8c09b13869fc",
     ),
     (
         "core",
-        34,
+        36,
         "7063a03331fafb50abf654dba05cb8636e09c502417645ae4947091734e474c6",
     ),
     (
         "sqlbuild",
-        32,
+        34,
         "ed50b27fc734db314f003bec48cede53995480f527ef7c810547ecb8cdc82f90",
     ),
 ];
@@ -68,22 +68,22 @@ const SQLITE_CHECKSUMS: &[(&str, i64, &str)] = &[
 const POSTGRES_CHECKSUMS: &[(&str, i64, &str)] = &[
     (
         "core",
-        32,
+        34,
         "b89c6dad0a99f3fad6d58a0776ac6c0abb7826b6fb6399ed59bb1291c2156301",
     ),
     (
         "core",
-        33,
+        35,
         "846d1631a5c24d073873b38babbd1749744fe25559bdff0eafba8c09b13869fc",
     ),
     (
         "core",
-        34,
+        36,
         "7063a03331fafb50abf654dba05cb8636e09c502417645ae4947091734e474c6",
     ),
     (
         "sqlbuild",
-        32,
+        34,
         "5cd0bb67a0d862b511b4391d8a6b8b9d6989563356540d8dd8f8a8ec9f88dd3c",
     ),
 ];

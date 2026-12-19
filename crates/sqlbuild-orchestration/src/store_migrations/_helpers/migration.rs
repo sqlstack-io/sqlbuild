@@ -225,8 +225,8 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         name: "schema_components",
-        sqlite: include_str!("../sql/0032_schema_components.sqlite.sql"),
-        postgres: include_str!("../sql/0032_schema_components.postgres.sql"),
+        sqlite: include_str!("../sql/0034_schema_components.sqlite.sql"),
+        postgres: include_str!("../sql/0034_schema_components.postgres.sql"),
         step: None,
         rebuilds_views: false,
     },
@@ -236,15 +236,15 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
 pub(crate) const CORE_MIGRATIONS: &[Migration] = &[
     Migration {
         name: "rewrite_history_in_request",
-        sqlite: include_str!("../sql/0033_rewrite_history_in_request.sqlite.sql"),
-        postgres: include_str!("../sql/0033_rewrite_history_in_request.postgres.sql"),
+        sqlite: include_str!("../sql/0035_rewrite_history_in_request.sqlite.sql"),
+        postgres: include_str!("../sql/0035_rewrite_history_in_request.postgres.sql"),
         step: None,
         rebuilds_views: false,
     },
     Migration {
         name: "registered_kinds",
-        sqlite: include_str!("../sql/0034_registered_kinds.sqlite.sql"),
-        postgres: include_str!("../sql/0034_registered_kinds.postgres.sql"),
+        sqlite: include_str!("../sql/0036_registered_kinds.sqlite.sql"),
+        postgres: include_str!("../sql/0036_registered_kinds.postgres.sql"),
         step: None,
         rebuilds_views: false,
     },

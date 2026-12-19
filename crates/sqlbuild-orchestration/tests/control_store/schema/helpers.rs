@@ -324,7 +324,7 @@ pub(crate) fn without_added_columns(rows: Vec<Vec<Row>>, before: &[Vec<Row>]) ->
         .collect()
 }
 
-/// `rows` without the columns later migrations move elsewhere: core 0032 moves `rewrite_history` into each run's request.
+/// `rows` without the columns later migrations move elsewhere: core 0035 moves `rewrite_history` into each run's request.
 pub(crate) fn without_moved_columns(mut rows: Vec<Vec<Row>>) -> Vec<Vec<Row>> {
     for row in rows.iter_mut().flatten() {
         row.remove("rewrite_history");
