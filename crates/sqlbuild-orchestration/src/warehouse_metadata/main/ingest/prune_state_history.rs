@@ -74,7 +74,7 @@ async fn delete_page(
                 &format!(
                     "DELETE FROM sqb_source_texts WHERE text_hash IN ({}) \
                      AND NOT EXISTS (SELECT 1 FROM sqb_warehouse_fingerprints f WHERE f.definition_text_hash=sqb_source_texts.text_hash) \
-                     AND NOT EXISTS (SELECT 1 FROM sqb_snapshot_sources s WHERE s.text_hash=sqb_source_texts.text_hash)",
+                     AND NOT EXISTS (SELECT 1 FROM sqb_source_links s WHERE s.text_hash=sqb_source_texts.text_hash)",
                     Parameter::placeholders(1..=texts.len())
                 ),
                 texts,

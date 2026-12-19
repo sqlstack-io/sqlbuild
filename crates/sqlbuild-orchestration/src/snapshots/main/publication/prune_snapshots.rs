@@ -115,7 +115,7 @@ async fn delete_snapshots(
         );
     }
     for table in [
-        "sqb_snapshot_sources",
+        "sqb_source_links",
         "sqb_snapshot_nodes",
         "sqb_snapshot_documents",
         "sqb_snapshot_changes",

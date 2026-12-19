@@ -89,11 +89,17 @@ fn given_a_store_with_partial_runs_and_sensors_when_upgraded_then_they_are_faile
             migrate_with(store, &MIGRATIONS[..before_0012])
                 .await
                 .expect("a store from before 0012");
-            // This build finishes the fixture's run, records each node's action, warning count and the
-            // event that changed it, and clears its write-claim waits, which 0016, 0021, 0019 and 0013
-            // add: lend the old store those columns and that table here and drop them before the
-            // upgrade creates them.
+            // The current writer prepares this fixture. Lend it the newer snapshot and run
+            // schema, then restore the pre-0012 layout before exercising the real upgrade.
             let mut transaction = begin(store, TransactionMode::Write).await.expect("lend");
+            for statement in [
+                "ALTER TABLE sqb_snapshot_nodes ADD COLUMN source_owner TEXT",
+                "ALTER TABLE sqb_snapshot_sources RENAME TO sqb_source_links",
+            ] {
+                (transaction, _) = query(transaction, statement, Vec::new())
+                    .await
+                    .expect("lend the snapshot writer its source layout");
+            }
             for lent in MIGRATIONS.iter().filter(|migration| {
                 [
                     "write_claim_waits",
@@ -150,6 +156,11 @@ fn given_a_store_with_partial_runs_and_sensors_when_upgraded_then_they_are_faile
             .await;
             let mut transaction = begin(store, TransactionMode::Write).await.expect("mark");
             for statement in [
+                "ALTER TABLE sqb_source_links RENAME TO sqb_snapshot_sources",
+                "INSERT INTO sqb_snapshot_sources (snapshot_id, node_key, kind, text_hash) \
+                 SELECT n.snapshot_id, n.node_key, s.kind, s.text_hash FROM sqb_snapshot_nodes n \
+                 JOIN sqb_snapshot_sources s ON s.snapshot_id=n.snapshot_id AND s.node_key=n.source_owner",
+                "ALTER TABLE sqb_snapshot_nodes DROP COLUMN source_owner",
                 "DROP TABLE sqb_write_claim_waits",
                 "ALTER TABLE sqb_run_nodes DROP COLUMN action",
                 "ALTER TABLE sqb_run_nodes DROP COLUMN warning_count",

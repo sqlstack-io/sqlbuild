@@ -5,6 +5,7 @@ use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use crate::store_migrations::_helpers::failed_run_sensors::watch_failed_runs;
 use crate::store_migrations::_helpers::old_form_sensors::drop_old_form_sensors;
 use crate::store_migrations::_helpers::recall_schema::recall_schema;
+use crate::store_migrations::_helpers::source_links::allow_legacy_writes;
 use crate::store_migrations::constants::{
     BASELINE_VERSION, POSTGRES_BASELINE_CHECKSUMS, SQLITE_BASELINE_CHECKSUMS,
 };
@@ -226,6 +227,13 @@ pub(crate) const MIGRATIONS: &[StoreMigration] = &[
         sqlite: include_str!("../sql/0031_declarations_document.sqlite.sql"),
         postgres: include_str!("../sql/0031_declarations_document.postgres.sql"),
         step: None,
+        rebuilds_recall_views: false,
+    },
+    StoreMigration {
+        name: "shared_sources",
+        sqlite: include_str!("../sql/0032_shared_sources.sqlite.sql"),
+        postgres: include_str!("../sql/0032_shared_sources.postgres.sql"),
+        step: Some(|transaction| Box::pin(allow_legacy_writes(transaction))),
         rebuilds_recall_views: false,
     },
 ];

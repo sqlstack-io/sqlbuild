@@ -44,9 +44,10 @@ CREATE TABLE {prefix}snapshot_nodes (
     node_key TEXT NOT NULL,
     node_kind TEXT NOT NULL,
     node_hash TEXT NOT NULL REFERENCES {prefix}node_definitions(node_hash),
+    source_owner TEXT,
     PRIMARY KEY (snapshot_id, node_key)
 );
-CREATE TABLE {prefix}snapshot_sources (
+CREATE TABLE {prefix}source_links (
     snapshot_id {uuid} NOT NULL,
     node_key TEXT NOT NULL,
     kind TEXT NOT NULL CHECK (kind IN ('raw_sql', 'compiled_sql', 'python_source')),
@@ -54,6 +55,10 @@ CREATE TABLE {prefix}snapshot_sources (
     PRIMARY KEY (snapshot_id, node_key, kind),
     FOREIGN KEY (snapshot_id, node_key) REFERENCES {prefix}snapshot_nodes(snapshot_id, node_key)
 );
+CREATE VIEW {prefix}snapshot_sources AS
+SELECT n.snapshot_id, n.node_key, s.kind, s.text_hash
+FROM {prefix}snapshot_nodes n JOIN {prefix}source_links s
+ON s.snapshot_id=n.snapshot_id AND s.node_key=COALESCE(n.source_owner, n.node_key);
 CREATE TABLE {prefix}snapshot_documents (
     snapshot_id {uuid} NOT NULL REFERENCES {prefix}snapshots(snapshot_id),
     kind TEXT NOT NULL CHECK (kind IN ('jobs', 'groups', 'triggers', 'roles', 'lineage', 'columns', 'providers', 'connection', 'discovered', 'discovered_assets', 'janitor', 'variables', 'declarations')),
@@ -773,7 +778,7 @@ CREATE INDEX IF NOT EXISTS {prefix}runs_tick ON {prefix}runs(tick_id);
 CREATE INDEX IF NOT EXISTS {prefix}ticks_expiry ON {prefix}ticks(scheduled_for) WHERE outcome = 'covered';
 CREATE INDEX IF NOT EXISTS {prefix}runs_snapshot ON {prefix}runs(snapshot_id);
 CREATE INDEX IF NOT EXISTS {prefix}snapshot_nodes_hash ON {prefix}snapshot_nodes(node_hash);
-CREATE INDEX IF NOT EXISTS {prefix}snapshot_sources_hash ON {prefix}snapshot_sources(text_hash);
+CREATE INDEX IF NOT EXISTS {prefix}snapshot_sources_hash ON {prefix}source_links(text_hash);
 CREATE INDEX IF NOT EXISTS {prefix}snapshot_documents_hash ON {prefix}snapshot_documents(document_hash);
 CREATE TABLE {prefix}effective_roles (
     location_id {uuid} NOT NULL,

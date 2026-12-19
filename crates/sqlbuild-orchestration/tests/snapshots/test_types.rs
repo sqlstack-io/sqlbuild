@@ -155,6 +155,13 @@ pub(super) struct CollectedBodyTestCase {
 }
 
 #[derive(Debug)]
+pub(super) struct SourceLinksTestCase {
+    pub(super) description: &'static str,
+    pub(super) backend: Backend,
+    pub(super) expected_links: usize,
+}
+
+#[derive(Debug)]
 pub(super) struct ChangeDetailTestCase {
     pub(super) description: &'static str,
     pub(super) backend: Backend,

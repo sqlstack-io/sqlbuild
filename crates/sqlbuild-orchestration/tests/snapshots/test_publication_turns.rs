@@ -14,10 +14,72 @@ use crate::snapshots::main::reads::current_snapshot::current_snapshot;
 use crate::snapshots::tests::helpers::{project, publication_turns};
 use crate::snapshots::tests::test_types::{
     CollectedBodyTestCase, LargePublicationTestCase, PublicationTurns, PublicationTurnsTestCase,
+    SourceLinksTestCase,
 };
+use crate::control_store::tests::schema::helpers::{execute, query_items};
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_store::store::constants::WRITER_HOLD_BUDGET;
 use dagnet_store::store::testing::LONGEST_HOLD;
+
+#[test]
+fn given_shared_sources_when_legacy_writers_replace_links_then_every_node_reads_its_own_sql() {
+    let test_cases = [
+        SourceLinksTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_links: 4,
+        },
+        SourceLinksTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_links: 4,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let mut input = snapshot(location);
+            input.nodes.get_mut("orders").expect("orders").compiled_sql =
+                Some("select 2 as id".into());
+            publish_snapshot(store, &input).await.expect("publish");
+            let links = query_items(store, "SELECT node_key AS item FROM sqb_source_links").await;
+            assert_eq!(
+                links.len(),
+                test_case.expected_links,
+                "{}",
+                test_case.description
+            );
+            let current = current_snapshot(store, location, &input.target)
+                .await
+                .expect("read")
+                .expect("snapshot");
+            assert_eq!(current.nodes, input.nodes);
+
+            // The previous server deletes by snapshot and publishes one set of links per node.
+            execute(
+                store,
+                "CREATE TABLE saved_links AS SELECT * FROM sqb_snapshot_sources; \
+                DELETE FROM sqb_snapshot_sources; UPDATE sqb_snapshot_nodes SET source_owner=NULL; \
+                INSERT INTO sqb_snapshot_sources (snapshot_id, node_key, kind, text_hash) \
+                SELECT snapshot_id, node_key, kind, text_hash FROM saved_links",
+            )
+            .await;
+            let current = current_snapshot(store, location, &input.target)
+                .await
+                .expect("legacy read")
+                .expect("snapshot");
+            assert_eq!(current.nodes, input.nodes);
+            close_test_store(fixture).await;
+        });
+    }
+}
 
 #[test]
 fn given_projects_of_different_sizes_when_they_publish_then_bodies_stage_one_chunk_per_turn_and_the_final_turn_costs_the_same()
