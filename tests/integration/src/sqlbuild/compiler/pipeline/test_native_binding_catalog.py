@@ -224,6 +224,16 @@ def test_given_case_sensitive_snowflake_when_rebinding_listed_columns_then_unquo
         NativeCatalogCase(
             "absent column", 'SELECT YEAR(op.unknown_date) FROM __source("orders") AS op', ("B002",)
         ),
+        NativeCatalogCase(
+            "PIVOT output named by its IN value",
+            'SELECT `2020-01-01` FROM __source("orders") AS op'
+            " PIVOT (SUM(amount) FOR placed_at IN ('2020-01-01'))",
+        ),
+        NativeCatalogCase(
+            "PIVOT outputs named from aggregate aliases",
+            'SELECT d1_s, d1_c FROM __source("orders") AS op'
+            " PIVOT (SUM(amount) AS s, COUNT(amount) AS c FOR placed_at IN ('2020-01-01' AS d1))",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -249,7 +259,7 @@ def test_given_databricks_source_columns_when_rebinding_date_parts_then_columns_
     )
     diagnostics: tuple[CompilerDiagnostic, ...] = source_binding_diagnostics(
         project=project,
-        columns={"orders": (ColumnInfo("placed_at", "DATE"),)},
+        columns={"orders": (ColumnInfo("placed_at", "DATE"), ColumnInfo("amount", "INT"))},
         profile=adapter.expression_inference_profile(),
         selected_keys=frozenset(model.key for model in project.models),
     )

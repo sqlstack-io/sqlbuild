@@ -39,11 +39,14 @@ def test_given_physical_source_shape_when_rebinding_then_rejects_downstream_befo
     (tmp_path / "sql/models/report.sql").write_text(
         'MODEL (description "Test model report.", materialized table, schema analytics); SELECT missing FROM __ref("orders")'
     )
+    (tmp_path / "sql/models/summary.sql").write_text(
+        'MODEL (description "Test model summary.", materialized table, schema analytics); SELECT absent FROM __ref("orders")'
+    )
     result: subprocess.CompletedProcess[str] = run_sqb(
         command=test_case.command, project_dir=tmp_path
     )
     assert result.returncode == test_case.expected_exit_code
-    assert (result.stdout + result.stderr).count(f"error[{test_case.expected_error}]:") == 1
+    assert (result.stdout + result.stderr).count(f"error[{test_case.expected_error}]:") == 2
     with duckdb.connect(str(database)) as connection:
         assert (
             connection.execute(
