@@ -32,6 +32,7 @@ use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::main::redirect_stdout_to_stderr::redirect_stdout_to_stderr;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_output::event_exporting::models::EventExporterDispatcher;
 use sqlbuild_python_output::recall::main::write_stderr::write_stderr;
 use sqlbuild_python_output::result_output::main::events::terminal_event_index_scope::terminal_event_index_scope;
@@ -42,7 +43,8 @@ const DEBUG_COMMAND: &str = "debug";
 const LINEAGE_COMMAND: &str = "lineage";
 /// Compile's phase operations and steps stay out of project lifecycle sinks; its start and outcome do not.
 const COMPILE_COMMAND: &str = "compile";
-const COMPILE_WITHHELD_KINDS: &[&str] = &["operation", "invocation_phase"];
+const COMPILE_WITHHELD_KINDS: &[&str] =
+    &["operation", "invocation_phase", "invocation_phase_started"];
 const INVOCATION_COMPLETED: &str = "invocation_completed";
 const INVOCATION_FAILED: &str = "invocation_failed";
 /// What an incomplete-export notice says is the only thing affected.
@@ -627,5 +629,6 @@ pub(crate) fn cli_observability_scope(
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<CliObservabilityScope>()?;
-    module.add_function(wrap_pyfunction!(cli_observability_scope, module)?)
+    add_functions(module, [wrap_pyfunction!(cli_observability_scope, module)?])?;
+    Ok(())
 }

@@ -7,23 +7,25 @@ use sqlbuild_python_base::records::main::construct::new_error::new_error;
 
 use crate::bindings::_helpers::compile_driver::static_context::compile_static_command_context;
 use crate::bindings::_helpers::dbt_interop::reference_resolver::resolve_external_sql_reference_resolver;
-use pyo3::prelude::{
-    Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
-use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyInt, PyString, PyTuple};
-use pyo3::{pyclass, pyfunction, pymethods, wrap_pyfunction};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
+use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyString, PyTuple};
+use pyo3::wrap_pyfunction;
+use pyo3::{pyclass, pyfunction, pymethods};
+use sqlbuild_cli::run_selectors::main::names_audits_or_runs::names_audits_or_runs;
 use sqlbuild_core::check_command::errors::CheckSelectionError;
+use sqlbuild_core::check_command::main::audit_selector_error::audit_selector_error;
 use sqlbuild_core::check_command::main::check_exit_code::check_exit_code;
+use sqlbuild_core::check_command::main::no_checks_error::no_checks_error;
 use sqlbuild_core::check_command::main::render_check_summary::render_check_summary;
 use sqlbuild_core::check_command::main::validate_check_selection::validate_check_selection;
 use sqlbuild_core::check_command::models::CheckResultText;
 use sqlbuild_core::cli_text::models::CliStyle;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::build_progress::main::progress::current_native_progress_projector::current_native_progress_projector;
 use sqlbuild_python_base::native_host::main::connection_failure::connection_failure;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
+use sqlbuild_python_compile::compile_driver::main::setup::build_project_graph::build_project_graph;
 use sqlbuild_python_compile::compile_driver::main::setup::build_project_relation_targets::build_project_relation_targets;
 use sqlbuild_python_compile::compile_driver::main::setup::build_python_relation_targets::build_python_relation_targets;
 use sqlbuild_python_compile::compile_driver::main::setup::build_static_pipeline_result::build_static_pipeline_result;
@@ -38,8 +40,8 @@ use sqlbuild_python_planner::planner_entries::main::plans::build_relation_comman
 use sqlbuild_python_project::graph::main::nodes::sql_ref_key::sql_ref_key;
 use sqlbuild_python_project::graph::main::nodes::transitive_closure_many::transitive_closure_many;
 use sqlbuild_python_project::graph::main::python_nodes::build_python_sql_run_lifecycle::build_python_sql_run_lifecycle;
+use sqlbuild_python_project::graph::main::python_nodes::python_sql_nodes::python_sql_nodes;
 use sqlbuild_python_project::planner_phases::main::object::object;
-use sqlbuild_python_project::planner_selection::main::parse_project_selector::parse_project_selector;
 use sqlbuild_python_project::planner_selection::main::reject_unit_test_selectors::reject_unit_test_selectors;
 
 use crate::bindings::_helpers::build_command::verdicts::BuildVerdicts;
@@ -51,11 +53,16 @@ use crate::bindings::_helpers::check::check_results::check_result_text;
 use crate::bindings::_helpers::check::check_results::results_json;
 use crate::bindings::_helpers::check::check_results::write_results;
 use crate::bindings::_helpers::command_runtime::invocation::resolve_reported_command_invocation;
+use dagnet_selector_syntax::selector::constants::{AUDIT_KIND, INTERSECTION_SEPARATOR};
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
+use sqlbuild_python_compile::compile_driver::models::CompiledProjectRequest;
 use sqlbuild_python_compile::compile_outputs::main::write_python_check_runtime_target::write_python_check_runtime_target;
 use sqlbuild_python_front::declared_targets::main::pipeline_target::pipeline_target;
 use sqlbuild_python_output::result_output::models::ExecutionEventWriter;
@@ -93,26 +100,97 @@ fn empty_tuple(py: Python<'_>) -> Bound<'_, PyAny> {
     PyTuple::empty(py).into_any()
 }
 
-/// Refuse `+`, `~` and path selectors, splitting selectors as Python's `split` does.
-fn refuse_graph_selectors(py: Python<'_>, selectors: &[Bound<'_, PyAny>]) -> PyResult<()> {
-    let path_selector: Bound<'_, PyAny> = record_class(py, RecordId::PathSelector)?;
-    for selector in selectors {
-        for token in selector.call_method0("split")?.try_iter()? {
-            for part in token?.call_method1("split", (",",))?.try_iter()? {
-                let parsed: Bound<'_, PyAny> = parse_project_selector(part?.cast::<PyString>()?)?;
-                if parsed.is_instance(&path_selector)?
-                    || native_field(&parsed, "upstream")?.is_truthy()?
-                    || native_field(&parsed, "downstream")?.is_truthy()?
-                {
-                    return Err(user_error(
-                        py,
-                        (GRAPH_OPERATOR_CODE, GRAPH_OPERATOR_MESSAGE),
-                    ));
-                }
+/// Refuse `+`, `~` and path selectors, and `audit:`, which names no check; a part that doesn't parse is left for resolution to report.
+fn refuse_unsupported_selectors(py: Python<'_>, selectors: &[String]) -> PyResult<()> {
+    let parts = selectors
+        .iter()
+        .flat_map(|selector| selector.split_whitespace())
+        .flat_map(|token| token.split(INTERSECTION_SEPARATOR));
+    for part in parts {
+        match parse_selector(part) {
+            Ok(ParsedSelector::Path { .. })
+            | Ok(ParsedSelector::Kind { upstream: true, .. })
+            | Ok(ParsedSelector::Kind {
+                downstream: true, ..
+            }) => {
+                return Err(user_error(
+                    py,
+                    (GRAPH_OPERATOR_CODE, GRAPH_OPERATOR_MESSAGE),
+                ));
             }
+            Ok(ParsedSelector::Kind { kind, .. }) if kind == AUDIT_KIND => {
+                return Err(selection_error(py, &audit_selector_error(part)));
+            }
+            _ => {}
         }
     }
     Ok(())
+}
+
+/// The checks of selectors that name past runs, resolved as build resolves them: a past run contributes its checks, any other selector must name checks, and selecting none is refused.
+fn past_run_check_names<'py>(
+    (request, invocation): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    graph: &Bound<'py, PyAny>,
+    (select, exclude): (&[String], &[String]),
+) -> PyResult<Bound<'py, PyFrozenSet>> {
+    let py: Python<'py> = graph.py();
+    let project_graph: Bound<'py, PyAny> = build_project_graph(
+        py,
+        CompiledProjectRequest {
+            selected_target: native_field(request, "selected_target")?.extract()?,
+            no_sql_validation: native_field(request, "no_sql_validation")?.is_truthy()?,
+            cli_vars: native_field(request, "cli_vars")?.unbind(),
+            ..CompiledProjectRequest::of(
+                &native_field(invocation, "discovered_inputs")?,
+                &native_field(invocation, "adapter")?,
+            )?
+        },
+    )?;
+    let check_kind: Bound<'py, PyAny> =
+        host_entry(py, UserCodeHost::PythonNodeKind)?.getattr("CHECK")?;
+    let is_check = |name: &str| -> PyResult<bool> {
+        node_kind(graph, &PyString::new(py, name).into_any())?.eq(&check_kind)
+    };
+    let named = |selectors: &[String]| -> Vec<String> {
+        selectors
+            .iter()
+            .flat_map(|selector| selector.split_whitespace())
+            .filter(|token| !names_audits_or_runs(&[(*token).to_owned()]))
+            .map(str::to_owned)
+            .collect()
+    };
+    let named_select: Vec<String> = named(select);
+    if !named_select.is_empty() {
+        let mut non_checks: Vec<String> = Vec::new();
+        for name in python_node_names(graph, (named_select, named(exclude)))?.try_iter()? {
+            let name: String = name?.extract()?;
+            if !is_check(&name)? {
+                non_checks.push(name);
+            }
+        }
+        validate_check_selection(&non_checks).map_err(|error| selection_error(py, &error))?;
+    }
+    let mut checks: Vec<String> = Vec::new();
+    if select.is_empty() {
+        let excluded: Vec<String> =
+            python_sql_nodes(&project_graph, graph, (exclude, &[]))?.python_node_names;
+        for node in native_field(graph, "nodes")?.try_iter()? {
+            let name: String = native_field(&node?, "name")?.extract()?;
+            if is_check(&name)? && !excluded.contains(&name) {
+                checks.push(name);
+            }
+        }
+    } else {
+        for name in python_sql_nodes(&project_graph, graph, (select, exclude))?.python_node_names {
+            if is_check(&name)? {
+                checks.push(name);
+            }
+        }
+        if checks.is_empty() {
+            return Err(selection_error(py, &no_checks_error(select)));
+        }
+    }
+    PyFrozenSet::new(py, checks)
 }
 
 fn python_nodes<'py>(
@@ -133,17 +211,18 @@ fn node_kind<'py>(
 
 /// The selected check names: selected checks, or every check minus excluded nodes.
 fn selected_check_names<'py>(
-    request: &Bound<'py, PyAny>,
+    (request, invocation): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     graph: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyFrozenSet>> {
     let py: Python<'py> = graph.py();
     let select: Bound<'py, PyAny> = native_field(request, "select")?;
     let exclude: Bound<'py, PyAny> = native_field(request, "exclude")?;
-    let selectors: Vec<Bound<'py, PyAny>> = select
-        .try_iter()?
-        .chain(exclude.try_iter()?)
-        .collect::<PyResult<_>>()?;
-    refuse_graph_selectors(py, &selectors)?;
+    let (selected, excluded): (Vec<String>, Vec<String>) = (select.extract()?, exclude.extract()?);
+    let selectors: Vec<String> = selected.iter().chain(&excluded).cloned().collect();
+    refuse_unsupported_selectors(py, &selectors)?;
+    if names_audits_or_runs(&selectors) {
+        return past_run_check_names((request, invocation), graph, (&selected, &excluded));
+    }
     let check_kind: Bound<'py, PyAny> =
         host_entry(py, UserCodeHost::PythonNodeKind)?.getattr("CHECK")?;
     if select.is_truthy()? {
@@ -247,47 +326,34 @@ fn compile_pipeline<'py>(
             ("external_sql_reference_resolver", resolver),
         ],
     )?;
-    let context: Bound<'py, PyAny> = compile_static_command_context(Some(&keywords(
-        py,
-        &[
-            ("discovered_inputs", discovered),
-            ("adapter", native_field(invocation, "adapter")?),
-            ("options", options),
-            ("selected_keys", keys.clone()),
-            ("relation_keys", keys),
-            (
-                "on_progress",
-                native_field(invocation, "planning_progress")?.getattr("on_progress")?,
-            ),
-        ],
-    )?))?;
+    let context: Bound<'py, PyAny> = compile_static_command_context(
+        (discovered, native_field(invocation, "adapter")?),
+        options,
+        (Some(keys.clone()), Some(keys)),
+        Some(native_field(invocation, "planning_progress")?.getattr("on_progress")?),
+    )?;
     let plan_output: Bound<'py, PyAny> = build_relation_command_plan(
         &native_field(&context, "project")?,
         &native_field(&context, "scope")?,
         &native_field(&context, "relations")?,
     )?;
-    build_static_pipeline_result(
-        py,
-        Some(keywords(
-            py,
-            &[("context", context), ("plan_output", plan_output)],
-        )?),
-    )
+    build_static_pipeline_result(&context, &plan_output)
 }
 
 /// The discovered Python graph, after refusing unit-test selectors, and the selected checks.
 fn python_selection<'py>(
     request: &Bound<'py, PyAny>,
-    discovered: &Bound<'py, PyAny>,
+    invocation: &Bound<'py, PyAny>,
 ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyFrozenSet>)> {
-    let _py: Python<'py> = request.py();
-    let python_graph: Bound<'py, PyAny> = python_node_graph(discovered)?;
+    let discovered: Bound<'py, PyAny> = native_field(invocation, "discovered_inputs")?;
+    let python_graph: Bound<'py, PyAny> = python_node_graph(&discovered)?;
     reject_unit_test_selectors(
         &native_field(request, "select")?,
         &native_field(request, "exclude")?,
-        discovered,
+        &discovered,
     )?;
-    let check_names: Bound<'py, PyFrozenSet> = selected_check_names(request, &python_graph)?;
+    let check_names: Bound<'py, PyFrozenSet> =
+        selected_check_names((request, invocation), &python_graph)?;
     Ok((python_graph, check_names))
 }
 
@@ -298,10 +364,9 @@ fn prepare<'py>(
     let py: Python<'py> = request.py();
     let discovered: Bound<'py, PyAny> = native_field(invocation, "discovered_inputs")?;
     let adapter: Bound<'py, PyAny> = native_field(invocation, "adapter")?;
-    let (planning_graph, planning_names) = python_selection(request, &discovered)?;
+    let (python_graph, check_names) = python_selection(request, invocation)?;
     let pipeline: Bound<'py, PyAny> =
-        compile_pipeline(request, invocation, (&planning_graph, &planning_names))?;
-    let (python_graph, check_names) = python_selection(request, &discovered)?;
+        compile_pipeline(request, invocation, (&python_graph, &check_names))?;
     let mut check_functions: Vec<Bound<'py, PyAny>> = Vec::new();
     for check in native_field(&discovered, "check_functions")?.try_iter()? {
         let check: Bound<'py, PyAny> = check?;
@@ -327,18 +392,7 @@ fn prepare<'py>(
     let plan_output: Bound<'py, PyAny> = native_field(&pipeline, "plan_output")?;
     let relation_targets: Bound<'py, PyAny> = object(
         py,
-        build_python_relation_targets(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("adapter", adapter.clone()),
-                    ("project", project.clone()),
-                    ("plan_output", plan_output.clone()),
-                    ("required_refs", relation_refs.clone()),
-                ],
-            )?),
-        )?,
+        build_python_relation_targets(&adapter, &project, &plan_output, &relation_refs)?,
     )?;
     let target_config: TargetSettingsValues = project_target_settings(
         &discovered,
@@ -356,16 +410,7 @@ fn prepare<'py>(
             (database.extract()?, schema.extract()?)
         },
         target_config,
-        project_relations: object(
-            py,
-            build_project_relation_targets(
-                py,
-                Some(keywords(
-                    py,
-                    &[("adapter", adapter), ("plan_output", plan_output)],
-                )?),
-            )?,
-        )?,
+        project_relations: object(py, build_project_relation_targets(&adapter, &plan_output)?)?,
         python_graph,
         pipeline,
     })
@@ -659,13 +704,14 @@ pub(crate) fn run_check_command(py: Python<'_>, request: &Bound<'_, PyAny>) -> P
     )?;
     let stream: Bound<'_, PyAny> = native_field(&invocation, "progress_stream")?;
     stream.call_method1("write", ("\n",))?;
-    let header: Bound<'_, PyDict> = PyDict::new(py);
-    header.set_item("stream", &stream)?;
-    header.set_item("command", EXECUTION_COMMAND)?;
-    header.set_item("target", py.None())?;
-    header.set_item("concurrency", PyInt::new(py, 1))?;
-    header.set_item("use_color", native_field(&invocation, "use_color")?)?;
-    write_execution_header(py, Some(header))?;
+    write_execution_header(
+        &stream,
+        CliStyle {
+            use_color: native_field(&invocation, "use_color")?.extract()?,
+        },
+        (EXECUTION_COMMAND, None, 1),
+        None,
+    )?;
     let prepared: Prepared<'_> = prepare(request, &invocation)?;
     let discovered: Bound<'_, PyAny> = native_field(&invocation, "discovered_inputs")?;
     let mut uses: Vec<(String, String)> = consumer_uses(&prepared.check_functions)?;
@@ -696,6 +742,6 @@ pub(crate) fn run_check_command(py: Python<'_>, request: &Bound<'_, PyAny>) -> P
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_check_command, module)?)?;
+    add_functions(module, [wrap_pyfunction!(run_check_command, module)?])?;
     Ok(())
 }

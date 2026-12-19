@@ -179,6 +179,25 @@ pub(crate) struct AnonymousRepublishTestCase {
     pub(crate) expected_responses: (u16, u16, u16, Option<&'static str>),
 }
 
+pub(crate) struct AnonymousRunReadsTestCase {
+    pub(crate) description: &'static str,
+    /// `[server.anonymous_run_reads]`.
+    pub(crate) settings: crate::credentials::models::AnonymousRunReads,
+    /// The headers the reader sends, given an administrator's session.
+    pub(crate) credentials:
+        fn(&crate::credentials::models::IssuedSession) -> Vec<(&'static str, String)>,
+    /// The statuses of the run list, the run's family, its output lines and a node's error, whether the list holds the run, and the output lines read.
+    pub(crate) expected_reads: ((u16, u16, u16, u16), bool, &'static [&'static str]),
+}
+
+pub(crate) struct AnonymousRunReadsCredentialsTestCase {
+    pub(crate) description: &'static str,
+    /// A header the request carries instead of no credentials.
+    pub(crate) header: (&'static str, &'static str),
+    /// The statuses of the run list without credentials and with `header`.
+    pub(crate) expected_statuses: (u16, u16),
+}
+
 pub(crate) struct AnonymousRepublishCredentialsTestCase {
     pub(crate) description: &'static str,
     /// A header the request carries instead of no credentials.
@@ -273,6 +292,8 @@ pub(crate) struct CheckListRebuildTestCase {
     pub(crate) backend: Backend,
     pub(crate) expected_listed: (&'static str, &'static str),
     pub(crate) expected_revalidated: u16,
+    /// The held tag's status once a late older result arrives.
+    pub(crate) expected_late: u16,
 }
 
 pub(crate) struct MirrorConflictTestCase {
@@ -532,6 +553,13 @@ pub(crate) struct PlanTimingsReadTestCase {
     pub(crate) expected_read: bool,
 }
 
+pub(crate) struct DeclarationSourcesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_job: serde_json::Value,
+    pub(crate) expected_trigger: serde_json::Value,
+}
+
 pub(crate) struct UpcomingTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -604,6 +632,15 @@ pub(crate) struct ListingPlanTestCase {
     pub(crate) expected_index: &'static str,
     /// Plan lines that would mean the whole audit log is read.
     pub(crate) expected_full_scans: &'static [&'static str],
+}
+
+pub(crate) struct SelectionVariablesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// What someone with view.sql reads: Python readers, then each variable.
+    pub(crate) expected_read_back: serde_json::Value,
+    /// What someone without view.sql reads: name, allowed, default, target value and jobs.
+    pub(crate) expected_withheld: serde_json::Value,
 }
 
 pub(crate) struct ProvidersTestCase {
@@ -1002,6 +1039,18 @@ pub(crate) struct PlanReplaceTestCase {
     pub(crate) expected_late_reports_fenced: Option<bool>,
 }
 
+/// People queue plans on one target; each reads their own before and after a location takes the oldest.
+pub(crate) struct PlanQueuePositionTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How many people queue a plan.
+    pub(crate) queued: i64,
+    /// The step each requester reads while every plan waits, oldest first.
+    pub(crate) expected_waiting: &'static [Option<&'static str>],
+    /// The step each requester reads once a location took the oldest plan, oldest first.
+    pub(crate) expected_after_claim: &'static [Option<&'static str>],
+}
+
 /// A plan's location stops reporting at some point; time steps in 5-second increments from its request.
 pub(crate) struct StalledPlanTestCase {
     pub(crate) description: &'static str,
@@ -1107,7 +1156,7 @@ pub(crate) type ExpectedPlanState = (Option<&'static str>, bool);
 pub(crate) struct PlanCancelTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    /// Whether a fifth person's plan is refused while four plans wait on the target.
+    /// Whether one more person's plan is refused while the target's queue is full.
     pub(crate) expected_queue_full: bool,
     /// The requester's plan after a colleague leaves and cancels it.
     pub(crate) expected_untouched: ExpectedPlanState,
@@ -1120,6 +1169,24 @@ pub(crate) struct PlanCancelTestCase {
     /// Whether planning the same command again takes the freed place with a new plan.
     pub(crate) expected_planned_anew: bool,
     pub(crate) expected_colleague_plan: ExpectedPlanState,
+}
+
+/// One location's plan slots claim queued plans in turn, each naming the plans the others hold.
+pub(crate) struct HeldPlanTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// How many people queue a plan.
+    pub(crate) queued: i64,
+    /// Which queued plans, oldest first, each slot claims in turn while naming every plan claimed before it as held; `None` once none is left.
+    pub(crate) expected_claims: &'static [Option<usize>],
+}
+
+/// A location's work loop and one of its plan slots poll in turn while a plan, then a connection check, wait on the target.
+pub(crate) struct ScopedPollTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// What each poll claims, by kind, in the order the test polls: the loop with only the plan queued, the slot, the slot again holding its plan once the check is queued, then the loop.
+    pub(crate) expected_claims: &'static [Option<&'static str>],
 }
 
 /// One request against a server with a Recall threshold, and what Recall kept of it.

@@ -13,8 +13,8 @@ use crate::scheduler::constants::SLOW_RENEWAL;
 use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::scheduler::tests::contracts::test_types::{LateRenewalTestCase, SlowRenewalTestCase};
-use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
-use crate::store::models::{ControlStore, TransactionMode};
+use crate::store::main::migrate_store::migrate_store;
+use crate::store::models::ControlStore;
 use crate::store::tests::clock_helpers::{set_database_clock, with_database_clock};
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
@@ -62,14 +62,23 @@ fn given_a_renewal_kept_waiting_when_it_passes_the_warning_point_then_it_logs_wh
             let timings: Arc<RequestTimings> = Arc::new(RequestTimings::default());
             *timings.route.lock().unwrap_or_else(PoisonError::into_inner) =
                 Some(HOLDING_ROUTE.to_owned());
-            let writer = within_request(timings, begin(store, TransactionMode::Write))
-                .await
-                .expect("a writer takes the lock");
+            let writer = within_request(
+                timings,
+                crate::store::tests::store_helpers::writer_fault(store),
+            )
+            .await;
+            writer
+                .turn()
+                .expect("writer gate")
+                .holder
+                .locked
+                .set(std::time::Instant::now())
+                .expect("report the lock");
             let row = LeaseRowLock::take(store).await;
             let release = async {
                 tokio::time::sleep(held).await;
                 row.release().await;
-                commit(writer).await.expect("the writer commits");
+                drop(writer);
             };
             let ((renewed, ()), logged) =
                 with_server_log(async { tokio::join!(renew_lease(store, &lease), release) }).await;

@@ -6,8 +6,8 @@ import { plural } from '$lib/format/plural';
 import { changedSections, loadedRows, looseWarnings, planSections, sectionSize, type PlanEntry, type PlanSection } from './plan-text';
 
 /** The plan's groups in plan order; the index sorts them under Will run and Won't run. */
-export type PlanGroupKey = 'errors' | 'window' | 'full_refresh' | 'changed' | 'renames' | 'first_run' | 'loads' | 'python' | 'held_back' | 'warnings' | 'unchanged' | 'skipped';
-const ORDER: PlanGroupKey[] = ['errors', 'window', 'full_refresh', 'changed', 'renames', 'first_run', 'loads', 'python', 'held_back', 'warnings', 'unchanged', 'skipped'];
+export type PlanGroupKey = 'errors' | 'window' | 'full_refresh' | 'changed' | 'renames' | 'first_run' | 'loads' | 'python' | 'held_back' | 'warnings' | 'notes' | 'unchanged' | 'skipped';
+const ORDER: PlanGroupKey[] = ['errors', 'window', 'full_refresh', 'changed', 'renames', 'first_run', 'loads', 'python', 'held_back', 'warnings', 'notes', 'unchanged', 'skipped'];
 const TITLES: Record<PlanGroupKey, string> = {
 	errors: 'Planning failed',
 	window: 'Window before cursor_start',
@@ -19,6 +19,7 @@ const TITLES: Record<PlanGroupKey, string> = {
 	python: 'Python',
 	held_back: 'Held back',
 	warnings: 'Warnings',
+	notes: 'Notes',
 	unchanged: 'Unchanged',
 	skipped: 'Skipped by --changed'
 };
@@ -45,6 +46,7 @@ const GROUP_OF: Record<PlanPageSection, PlanGroupKey> = {
 	python_nodes: 'python',
 	held_back: 'held_back',
 	warnings: 'warnings',
+	notes: 'notes',
 	routine_models: 'unchanged',
 	functions: 'unchanged',
 	first_run_seeds: 'first_run',
@@ -81,9 +83,7 @@ const sectionWord = (section: PlanPageSection) => SECTION_WORD[section] ?? secti
 /** A count in a breakdown, such as "87 query" or "1 seed": seeds say one or many. */
 const counted = (n: number, word: string) => (word === 'seeds' ? plural(n, 'seed') : `${n.toLocaleString()} ${word}`);
 /** Sections whose rows are catalog models, so they link to the catalog. */
-const MODEL_ROWS = new Set<PlanPageSection>(['query_changed', 'function_changed', 'config_changed', 'schema_changed', 'first_run', 'renamed', 'routine_models', 'migrations', 'column_migrations', 'table_type_conversions', 'retention', 'held_back', 'unchanged']);
-/** A whole plan's full refresh, which plan-text sums by materialization rather than listing as a section of models. */
-const TITLE_SECTION: Record<string, PlanPageSection> = { 'Full refresh': 'full_refresh' };
+const MODEL_ROWS = new Set<PlanPageSection>(['full_refresh', 'query_changed', 'function_changed', 'config_changed', 'schema_changed', 'first_run', 'renamed', 'routine_models', 'migrations', 'column_migrations', 'table_type_conversions', 'retention', 'held_back', 'unchanged']);
 /** The notes a section's subtitle can say once for its rows: why `--changed` runs them. */
 const ROW_NOTES = new Set(['run_reason', 'reads']);
 
@@ -123,7 +123,7 @@ export type PlanGroup = {
 	rows: PlanRow[];
 	/** Its server sections' rows loaded so far, in the order their rows read. */
 	pages: { section: PlanPageSection; loaded: number; total: number }[];
-	/** The Warnings group's warnings, grouped by message. */
+	/** The Warnings or Notes group's items, grouped by message. */
 	warningGroups?: WarningGroup[];
 	/** The server sections the group gathers, in plan order. */
 	sections: PlanPageSection[];
@@ -131,9 +131,10 @@ export type PlanGroup = {
 
 /**
  * A warnings group: one message template, how many warnings fill it in and those read so far. A server
- * summary's group starts empty; its warnings are rows `offset` onwards of the warnings section.
+ * summary's group starts empty; its warnings are rows `offset` onwards of the warnings section. `summary` is
+ * the template with the values every warning shares put back, such as the dates of a window they all start.
  */
-export type WarningGroup = { template: string; count: number; offset: number; warnings: PlanWarning[]; label: string };
+export type WarningGroup = { template: string; summary: string; count: number; offset: number; warnings: PlanWarning[]; label: string };
 
 const DIFF_HEAD = /^(---|\+\+\+|@@)/;
 const lineClass = (line: string): DiffLine['cls'] => (DIFF_HEAD.test(line) ? 'hunk' : line.startsWith('+') ? 'add' : line.startsWith('-') ? 'del' : '');
@@ -268,20 +269,45 @@ export function sectionNote(count: PlanSectionCount): { row: string; text: strin
  * generated (with a double underscore or a digit) taken out, so one message about many names reads once.
  */
 export function warningTemplate(w: PlanWarning): string {
+	// A sentence ending on an elided name ends on the ellipsis, not "…." as well.
+	return elided(w).template.replace(/…\.$/, '…');
+}
+
+/** A warning's message without its leading model name and with names elided, and the text of each elision in order. */
+function elided(w: PlanWarning): { template: string; values: string[] } {
 	let message = w.message;
 	if (w.model_name && message.startsWith(`${w.model_name}:`)) message = message.slice(w.model_name.length + 1).trim();
-	// A sentence ending on an elided name ends on the ellipsis, not "…." as well.
-	return message
-		.replace(/'[^']*'|`[^`]*`|"[^"]*"/g, '…')
-		.replace(/\b\w*(?:__|\d)\w*\b/g, '…')
-		.replace(/…\.$/, '…');
+	const quoted: string[] = [];
+	const values: string[] = [];
+	const template = message
+		.replace(/'[^']*'|`[^`]*`|"[^"]*"|…/g, (span) => (quoted.push(span), '…'))
+		.replace(/…|\b\w*(?:__|\d)\w*\b/g, (word) => (values.push(word === '…' ? quoted.shift() ?? '…' : word), '…'));
+	return { template, values };
+}
+
+/**
+ * A group's template with each elided word all its warnings share put back. Elisions joined with no space
+ * between them, as a date's `…-…-…` is, make one word, so a date that differs in its month stays one `…`.
+ */
+function warningSummary(template: string, warnings: PlanWarning[]): string {
+	const pieces = template.split('…');
+	const values = warnings.map((w) => elided(w).values);
+	let out = pieces[0];
+	for (let slot = 0; slot + 1 < pieces.length; ) {
+		let end = slot + 1;
+		while (end + 1 < pieces.length && !/\s/.test(pieces[end])) end++;
+		const words = new Set(values.map((v) => v.slice(slot, end).map((value, i) => (i ? pieces[slot + i] : '') + value).join('')));
+		out += (words.size === 1 ? [...words][0] : '…') + pieces[end];
+		slot = end;
+	}
+	return out;
 }
 
 /**
  * Warnings grouped by template, largest first. The label counts them, and when the template opens with
  * a named thing, such as a scenario, how many of those: "71 in 24 scenarios".
  */
-export function groupWarnings(warnings: PlanWarning[]): WarningGroup[] {
+export function groupWarnings(warnings: PlanWarning[], item = 'warning'): WarningGroup[] {
 	const groups = new Map<string, PlanWarning[]>();
 	for (const w of warnings) {
 		const t = warningTemplate(w);
@@ -293,42 +319,49 @@ export function groupWarnings(warnings: PlanWarning[]): WarningGroup[] {
 		const noun = /^(\w+) …/.exec(template)?.[1];
 		const firsts = new Set(list.map((w) => /'([^']*)'|`([^`]*)`|"([^"]*)"/.exec(w.message)?.slice(1).find(Boolean) ?? ''));
 		const subject = noun && list.length > 1 && firsts.size < list.length ? { noun: noun.toLowerCase(), count: firsts.size } : null;
-		const group = { template, count: list.length, offset, warnings: list, label: warningGroupLabel(list.length, subject) };
+		const group = { template, summary: warningSummary(template, list), count: list.length, offset, warnings: list, label: warningGroupLabel(list.length, subject, item) };
 		offset += list.length;
 		return group;
 	});
 }
 
 /** A warning group's size, and how many named things it covers when they repeat: "71 in 24 scenarios". */
-function warningGroupLabel(count: number, subject: PlanWarningGroup['subject']): string {
-	return subject ? `${count} in ${plural(subject.count, subject.noun)}` : plural(count, 'warning');
+function warningGroupLabel(count: number, subject: PlanWarningGroup['subject'], noun: string): string {
+	return subject ? `${count} in ${plural(subject.count, subject.noun)}` : plural(count, noun);
 }
 
-/** A server summary's warning groups, each starting where the one before ends in the warnings section. */
-function serverWarningGroups(groups: PlanWarningGroup[], total: number): WarningGroup[] {
+/** A server summary's warning or note groups, each starting where the one before ends in its section. */
+function serverWarningGroups(groups: PlanWarningGroup[], total: number, noun: string): WarningGroup[] {
 	let offset = 0;
 	const listed: WarningGroup[] = groups.map((g) => {
-		const group = { template: g.template, count: g.count, offset, warnings: [], label: warningGroupLabel(g.count, g.subject) };
+		// A server older than the summary sends only the template.
+		const group = { template: g.template, summary: g.summary ?? g.template, count: g.count, offset, warnings: [], label: warningGroupLabel(g.count, g.subject, noun) };
 		offset += g.count;
 		return group;
 	});
 	// The summary lists only the largest groups; the warnings past them page as one rest.
 	const rest = total - offset;
-	return rest > 0 ? [...listed, { template: REST_TEMPLATE, count: rest, offset, warnings: [], label: `${plural(rest, 'warning')} of smaller kinds` }] : listed;
+	const template = `Other ${noun}s`;
+	return rest > 0 ? [...listed, { template, summary: template, count: rest, offset, warnings: [], label: `${plural(rest, noun)} of smaller kinds` }] : listed;
 }
 
-/** The group holding the warnings past a server summary's largest groups. */
-const REST_TEMPLATE = 'Other warnings';
+/** Whether a plan warning informs rather than warns: a note, listed apart and not counted as a warning. */
+export const isNote = (w: PlanWarning) => w.severity === 'info';
+
+/** The groups that list plan warnings by message rather than nodes: Warnings and Notes. */
+export const MESSAGE_GROUPS = new Set<PlanGroupKey>(['warnings', 'notes']);
 
 /** The plan's sections with their sizes and notes: the server summary's, else counted from a whole plan's rows. */
 export function sectionCounts(plan: PlanDocument, sections: PlanSection[]): PlanSectionCount[] {
 	if (plan.sections) return plan.sections;
 	const counts: PlanSectionCount[] = sections.flatMap((s) => {
-		const section = s.section ?? TITLE_SECTION[s.title];
+		const section = s.section;
 		return section ? [{ section, total: sectionSize(s), notes: [] }] : [];
 	});
-	const warnings = looseWarnings(plan, sections).length;
-	return warnings ? [...counts, { section: 'warnings', total: warnings, notes: [] }] : counts;
+	const loose = looseWarnings(plan, sections);
+	const warnings = loose.filter((w) => !isNote(w)).length;
+	const notes = loose.length - warnings;
+	return [...counts, ...(warnings ? [{ section: 'warnings' as const, total: warnings, notes: [] }] : []), ...(notes ? [{ section: 'notes' as const, total: notes, notes: [] }] : [])];
 }
 
 /**
@@ -338,12 +371,18 @@ export function sectionCounts(plan: PlanDocument, sections: PlanSection[]): Plan
  */
 export function planGroups(plan: PlanDocument, refresh: (job: string) => string = (job) => `job ${job}`, diffs: ReadonlyMap<string, PlanDiff | null> = new Map()): PlanGroup[] {
 	const sections: PlanSection[] = [...planSections(plan), ...(plan.changed ? changedSections(plan.changed, refresh, plan.pages) : [])];
-	const textOf = new Map(sections.map((s) => [s.section ?? TITLE_SECTION[s.title], s]));
+	const textOf = new Map(sections.map((s) => [s.section, s]));
 	const counts = sectionCounts(plan, sections);
-	const warnings = looseWarnings(plan, sections);
-	const warningTotal = counts.find((c) => c.section === 'warnings')?.total ?? 0;
-	const grouped = plan.warning_groups ? serverWarningGroups(plan.warning_groups, warningTotal) : warnings.length ? groupWarnings(warnings) : [];
-	const warningKinds = plan.warning_groups ? plural(plan.warning_groups.length, 'kind') + (grouped.length > plan.warning_groups.length ? ' and more' : '') : plural(grouped.length, 'kind');
+	const loose = looseWarnings(plan, sections);
+	/** The Warnings or Notes group's message groups, and its breakdown: how many kinds. */
+	const messages = (section: 'warnings' | 'notes', listed: PlanWarningGroup[] | undefined, noun: string) => {
+		const total = counts.find((c) => c.section === section)?.total ?? 0;
+		const mine = loose.filter((w) => isNote(w) === (section === 'notes'));
+		const grouped = listed ? serverWarningGroups(listed, total, noun) : mine.length ? groupWarnings(mine, noun) : [];
+		const kinds = listed ? plural(listed.length, 'kind') + (grouped.length > listed.length ? ' and more' : '') : plural(grouped.length, 'kind');
+		return { grouped, kinds, served: !!listed };
+	};
+	const byKey = { warnings: messages('warnings', plan.warning_groups, 'warning'), notes: messages('notes', plan.note_groups, 'note') };
 	// The default mock serves whole plans, with every row and no counted notes; the server always pages them.
 	const whole = !plan.sections;
 	return ORDER.flatMap((key) => {
@@ -356,12 +395,11 @@ export function planGroups(plan: PlanDocument, refresh: (job: string) => string 
 		let complete = true;
 		for (const c of mine) {
 			const entries = textOf.get(c.section)?.entries ?? [];
-			// The server's count of rows sent, which is the next page's offset: a full refresh folds its rows into one per
-			// materialization, so the rows shown say nothing of how many have arrived.
+			// The server's count of rows sent, which is the next page's offset.
 			const loaded = loadedRows(plan, c.section);
 			if (!whole) pages.push({ section: c.section, loaded, total: c.total });
 			// A section's rows follow the one before only once that one is all loaded, so rows read in order.
-			if (key === 'warnings' || !complete) continue;
+			if (MESSAGE_GROUPS.has(key) || !complete) continue;
 			const linked = MODEL_ROWS.has(c.section);
 			let sectionRows = entries.map((e) => (key === 'changed' ? changedRow(e, CHANGE_KIND[c.section], linked, diffs.get(e.name)) : plainRow(e, linked)));
 			// A changed row's run reason is its change, which the row already says.
@@ -379,14 +417,14 @@ export function planGroups(plan: PlanDocument, refresh: (job: string) => string 
 		const breakdown =
 			key === 'changed'
 				? [...kinds].sort((a, b) => b[1] - a[1]).map(([k, n]) => counted(n, k))
-				: key === 'warnings'
-					? grouped.length && (whole || plan.warning_groups || loadedRows(plan, 'warnings') >= count)
-						? [warningKinds]
+				: key === 'warnings' || key === 'notes'
+					? byKey[key].grouped.length && (whole || byKey[key].served || loadedRows(plan, key) >= count)
+						? [byKey[key].kinds]
 						: []
 					: mine.length > 1
 						? mine.map((c) => counted(c.total, sectionWord(c.section)))
 						: [];
-		return [{ key, title: TITLES[key], count, subtitle: [...breakdown, ...notes].join(' · '), rows, pages, sections: mine.map((c) => c.section), ...(key === 'warnings' ? { warningGroups: grouped } : {}) }];
+		return [{ key, title: TITLES[key], count, subtitle: [...breakdown, ...notes].join(' · '), rows, pages, sections: mine.map((c) => c.section), ...(key === 'warnings' || key === 'notes' ? { warningGroups: byKey[key].grouped } : {}) }];
 	});
 }
 

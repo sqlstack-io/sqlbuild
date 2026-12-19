@@ -69,7 +69,7 @@ pub(crate) fn with_optional_session<T>(
 }
 
 /// `server`'s scheme, host and port, over HTTP or HTTPS.
-fn plain_origin(server: &str) -> Result<String, std::io::Error> {
+pub(crate) fn plain_origin(server: &str) -> Result<String, std::io::Error> {
     let invalid = || std::io::Error::other("--server must be an http:// or https:// address");
     let url = reqwest::Url::parse(server).map_err(|_| invalid())?;
     if !matches!(url.scheme(), "http" | "https") || url.host().is_none() {
@@ -332,7 +332,7 @@ pub(crate) async fn past_runs(
 }
 
 /// Each segment is percent-encoded, so a target or node key cannot change the route.
-fn target_path(
+pub(crate) fn target_path(
     client: &PersonClient,
     (location, target): (Uuid, &str),
     rest: &[&str],
@@ -353,13 +353,17 @@ fn target_path(
     Ok(url.path().to_owned())
 }
 
-async fn rejection(response: reqwest::Response, action: &str) -> std::io::Error {
+/// A conflict or permission refusal prints the server's own text, which says why and names the decision it was audited under.
+pub(crate) async fn rejection(response: reqwest::Response, action: &str) -> std::io::Error {
     let status = response.status();
     if status == reqwest::StatusCode::UNAUTHORIZED {
         return std::io::Error::other("CLI session is unavailable or revoked; run sqb login again");
     }
     match response.json::<ApiErrorBody>().await {
-        Ok(body) if status == reqwest::StatusCode::CONFLICT => {
+        Ok(body)
+            if status == reqwest::StatusCode::CONFLICT
+                || status == reqwest::StatusCode::FORBIDDEN =>
+        {
             std::io::Error::other(format!("{action} refused: {}", body.error))
         }
         Ok(body) => std::io::Error::other(format!(

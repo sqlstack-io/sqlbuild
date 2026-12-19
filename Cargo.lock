@@ -659,7 +659,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "144e573728da132683b9488acd528274c790e07fc06ff81ee29f9d8f8b1041e0"
 dependencies = [
  "blowfish",
- "pbkdf2",
+ "pbkdf2 0.13.0",
  "sha2 0.11.1",
 ]
 
@@ -1433,6 +1433,69 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-core"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "dagnet-cursor"
+version = "0.0.0"
+dependencies = [
+ "dagnet-core",
+]
+
+[[package]]
+name = "dagnet-discovery"
+version = "0.0.0"
+dependencies = [
+ "dagnet-core",
+ "junction",
+ "rayon",
+ "ruff_python_ast",
+ "ruff_python_parser",
+ "ruff_text_size",
+ "saphyr-parser",
+ "tempfile",
+ "toml_edit",
+ "toml_parser",
+]
+
+[[package]]
+name = "dagnet-history"
+version = "0.0.0"
+dependencies = [
+ "dagnet-core",
+ "dagnet-cursor",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
+name = "dagnet-planner"
+version = "0.0.0"
+dependencies = [
+ "dagnet-discovery",
+]
+
+[[package]]
+name = "dagnet-process"
+version = "0.0.0"
+dependencies = [
+ "command-fds",
+ "libc",
+ "rustix",
+ "tempfile",
+ "uuid",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "dagnet-selector-syntax"
+version = "0.0.0"
+
+[[package]]
 name = "darling"
 version = "0.20.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1725,6 +1788,15 @@ dependencies = [
 
 [[package]]
 name = "des"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ffdd80ce8ce993de27e9f063a444a4d53ce8e8db4c1f00cc03af5ad5a9867a1e"
+dependencies = [
+ "cipher 0.4.4",
+]
+
+[[package]]
+name = "des"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "916a94e407b54f9034d71dd748234cd1e516ced6284009906ae246f177eafe5a"
@@ -1997,7 +2069,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3194,7 +3266,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cde48f36530cbd91b65f050101e6c056d6eb743cea2a8f0f19beef69c6742ff8"
 dependencies = [
  "scopeguard",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4099,6 +4171,16 @@ dependencies = [
 
 [[package]]
 name = "pbkdf2"
+version = "0.12.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f8ed6a7761f76e3b9f92dfb0a60a6a6477c61024b775147ff0973a02653abaf2"
+dependencies = [
+ "digest 0.10.7",
+ "hmac 0.12.1",
+]
+
+[[package]]
+name = "pbkdf2"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "112d82ceb8c5bf524d9af484d4e4970c9fd5a0cc15ba14ad93dccd28873b0629"
@@ -4325,6 +4407,23 @@ dependencies = [
 
 [[package]]
 name = "pkcs5"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e847e2c91a18bfa887dd028ec33f2fe6f25db77db3619024764914affe8b69a6"
+dependencies = [
+ "aes 0.8.4",
+ "cbc 0.1.2",
+ "der 0.7.10",
+ "des 0.8.1",
+ "pbkdf2 0.12.2",
+ "scrypt 0.11.0",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "spki 0.7.3",
+]
+
+[[package]]
+name = "pkcs5"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63d440a804ec8d6fafbb6b84471e013286658d373248927692ab3366686220ca"
@@ -4333,9 +4432,9 @@ dependencies = [
  "aes-gcm",
  "cbc 0.2.1",
  "der 0.8.3",
- "pbkdf2",
+ "pbkdf2 0.13.0",
  "rand_core 0.10.1",
- "scrypt",
+ "scrypt 0.12.0",
  "sha2 0.11.1",
  "spki 0.8.1",
 ]
@@ -4347,6 +4446,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f950b2377845cebe5cf8b5165cb3cc1a5e0fa5cfa3e1f7f55707d8fd82e0a7b7"
 dependencies = [
  "der 0.7.10",
+ "pkcs5 0.7.1",
+ "rand_core 0.6.4",
  "spki 0.7.3",
 ]
 
@@ -4357,7 +4458,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "451913da69c775a56034ea8d9003d27ee8948e12443eae7c038ba100a4f21cb7"
 dependencies = [
  "der 0.8.3",
- "pkcs5",
+ "pkcs5 0.8.1",
  "rand_core 0.10.1",
  "spki 0.8.1",
 ]
@@ -4654,7 +4755,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6e4d69d0fa3e7f6f9cf6b53a0e83e4fc99ba3586f65ce166cff30bd13bb4ad2"
 dependencies = [
  "heck",
- "itertools 0.15.0",
+ "itertools 0.14.0",
  "log",
  "multimap",
  "petgraph",
@@ -4675,7 +4776,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
 dependencies = [
  "anyhow",
- "itertools 0.15.0",
+ "itertools 0.14.0",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -4930,7 +5031,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -5475,9 +5576,9 @@ dependencies = [
  "p384 0.14.0",
  "p521",
  "pageant",
- "pbkdf2",
+ "pbkdf2 0.13.0",
  "pkcs1 0.8.0-rc.4",
- "pkcs5",
+ "pkcs5 0.8.1",
  "pkcs8 0.11.0",
  "polyval",
  "rand 0.10.3",
@@ -5486,8 +5587,8 @@ dependencies = [
  "rsa 0.10.0-rc.18",
  "russh-cryptovec",
  "russh-util",
- "salsa20",
- "scrypt",
+ "salsa20 0.11.0",
+ "scrypt 0.12.0",
  "sec1 0.8.1",
  "sha1 0.11.0",
  "sha2 0.11.1",
@@ -5582,7 +5683,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -5640,7 +5741,7 @@ dependencies = [
  "security-framework 3.7.0",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -5683,6 +5784,15 @@ name = "ryu"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
+
+[[package]]
+name = "salsa20"
+version = "0.10.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "97a22f5af31f73a954c10289c93e8a50cc23d971e80ee446f1f6f7137a088213"
+dependencies = [
+ "cipher 0.4.4",
+]
 
 [[package]]
 name = "salsa20"
@@ -5767,13 +5877,24 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "scrypt"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0516a385866c09368f0b5bcd1caff3366aace790fcd46e2bb032697bb172fd1f"
+dependencies = [
+ "pbkdf2 0.12.2",
+ "salsa20 0.10.2",
+ "sha2 0.10.9",
+]
+
+[[package]]
+name = "scrypt"
 version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d87af57419b594aa23fa95f09f0e06d80d84ba01c26148c43844cad6ff4485f0"
 dependencies = [
  "cfg-if",
- "pbkdf2",
- "salsa20",
+ "pbkdf2 0.13.0",
+ "salsa20 0.11.0",
  "sha2 0.11.1",
 ]
 
@@ -6238,7 +6359,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -6281,8 +6402,8 @@ checksum = "3a0219bd7d979d58245a4f41f695e1ac9f8befdffadd7f61f1bae9e39abc6620"
 
 [[package]]
 name = "sqlbabel-derive"
-version = "0.74.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=2a7d91c53505cdd463bc30b392dbc2bdf7505ac3#2a7d91c53505cdd463bc30b392dbc2bdf7505ac3"
+version = "0.100.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ca0e603f79b727173dba030a1818584dad47db19#ca0e603f79b727173dba030a1818584dad47db19"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -6291,8 +6412,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-diagnostics"
-version = "0.74.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=2a7d91c53505cdd463bc30b392dbc2bdf7505ac3#2a7d91c53505cdd463bc30b392dbc2bdf7505ac3"
+version = "0.100.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ca0e603f79b727173dba030a1818584dad47db19#ca0e603f79b727173dba030a1818584dad47db19"
 dependencies = [
  "serde",
  "serde_json",
@@ -6301,8 +6422,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-fingerprint"
-version = "0.74.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=2a7d91c53505cdd463bc30b392dbc2bdf7505ac3#2a7d91c53505cdd463bc30b392dbc2bdf7505ac3"
+version = "0.100.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ca0e603f79b727173dba030a1818584dad47db19#ca0e603f79b727173dba030a1818584dad47db19"
 dependencies = [
  "sha2 0.10.9",
  "sqlbabel-parse",
@@ -6312,8 +6433,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-format"
-version = "0.74.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=2a7d91c53505cdd463bc30b392dbc2bdf7505ac3#2a7d91c53505cdd463bc30b392dbc2bdf7505ac3"
+version = "0.100.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ca0e603f79b727173dba030a1818584dad47db19#ca0e603f79b727173dba030a1818584dad47db19"
 dependencies = [
  "serde_json",
  "sqlbabel-parse",
@@ -6323,21 +6444,22 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-parse"
-version = "0.74.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=2a7d91c53505cdd463bc30b392dbc2bdf7505ac3#2a7d91c53505cdd463bc30b392dbc2bdf7505ac3"
+version = "0.100.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ca0e603f79b727173dba030a1818584dad47db19#ca0e603f79b727173dba030a1818584dad47db19"
 dependencies = [
  "sqlbabel-syntax",
  "sqlbabel-syntax-bigquery",
  "sqlbabel-syntax-databricks",
  "sqlbabel-syntax-postgres",
  "sqlbabel-syntax-snowflake",
+ "sqlbabel-syntax-sqlite",
  "sqlbabel-syntax-sqlserver",
 ]
 
 [[package]]
 name = "sqlbabel-semantics"
-version = "0.74.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=2a7d91c53505cdd463bc30b392dbc2bdf7505ac3#2a7d91c53505cdd463bc30b392dbc2bdf7505ac3"
+version = "0.100.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ca0e603f79b727173dba030a1818584dad47db19#ca0e603f79b727173dba030a1818584dad47db19"
 dependencies = [
  "regex",
  "rustc-hash",
@@ -6352,8 +6474,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-syntax"
-version = "0.74.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=2a7d91c53505cdd463bc30b392dbc2bdf7505ac3#2a7d91c53505cdd463bc30b392dbc2bdf7505ac3"
+version = "0.100.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ca0e603f79b727173dba030a1818584dad47db19#ca0e603f79b727173dba030a1818584dad47db19"
 dependencies = [
  "serde",
  "serde_json",
@@ -6365,8 +6487,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-syntax-bigquery"
-version = "0.74.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=2a7d91c53505cdd463bc30b392dbc2bdf7505ac3#2a7d91c53505cdd463bc30b392dbc2bdf7505ac3"
+version = "0.100.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ca0e603f79b727173dba030a1818584dad47db19#ca0e603f79b727173dba030a1818584dad47db19"
 dependencies = [
  "sqlbabel-syntax",
  "stacker",
@@ -6374,8 +6496,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-syntax-clickhouse"
-version = "0.74.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=2a7d91c53505cdd463bc30b392dbc2bdf7505ac3#2a7d91c53505cdd463bc30b392dbc2bdf7505ac3"
+version = "0.100.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ca0e603f79b727173dba030a1818584dad47db19#ca0e603f79b727173dba030a1818584dad47db19"
 dependencies = [
  "sqlbabel-syntax",
  "stacker",
@@ -6383,8 +6505,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-syntax-databricks"
-version = "0.74.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=2a7d91c53505cdd463bc30b392dbc2bdf7505ac3#2a7d91c53505cdd463bc30b392dbc2bdf7505ac3"
+version = "0.100.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ca0e603f79b727173dba030a1818584dad47db19#ca0e603f79b727173dba030a1818584dad47db19"
 dependencies = [
  "sqlbabel-syntax",
  "stacker",
@@ -6392,8 +6514,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-syntax-duckdb"
-version = "0.74.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=2a7d91c53505cdd463bc30b392dbc2bdf7505ac3#2a7d91c53505cdd463bc30b392dbc2bdf7505ac3"
+version = "0.100.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ca0e603f79b727173dba030a1818584dad47db19#ca0e603f79b727173dba030a1818584dad47db19"
 dependencies = [
  "sqlbabel-syntax",
  "stacker",
@@ -6401,8 +6523,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-syntax-postgres"
-version = "0.74.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=2a7d91c53505cdd463bc30b392dbc2bdf7505ac3#2a7d91c53505cdd463bc30b392dbc2bdf7505ac3"
+version = "0.100.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ca0e603f79b727173dba030a1818584dad47db19#ca0e603f79b727173dba030a1818584dad47db19"
 dependencies = [
  "sqlbabel-syntax",
  "stacker",
@@ -6410,8 +6532,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-syntax-snowflake"
-version = "0.74.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=2a7d91c53505cdd463bc30b392dbc2bdf7505ac3#2a7d91c53505cdd463bc30b392dbc2bdf7505ac3"
+version = "0.100.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ca0e603f79b727173dba030a1818584dad47db19#ca0e603f79b727173dba030a1818584dad47db19"
 dependencies = [
  "serde",
  "serde_json",
@@ -6424,8 +6546,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-syntax-sqlite"
-version = "0.74.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=2a7d91c53505cdd463bc30b392dbc2bdf7505ac3#2a7d91c53505cdd463bc30b392dbc2bdf7505ac3"
+version = "0.100.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ca0e603f79b727173dba030a1818584dad47db19#ca0e603f79b727173dba030a1818584dad47db19"
 dependencies = [
  "sqlbabel-syntax",
  "stacker",
@@ -6433,8 +6555,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-syntax-sqlserver"
-version = "0.74.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=2a7d91c53505cdd463bc30b392dbc2bdf7505ac3#2a7d91c53505cdd463bc30b392dbc2bdf7505ac3"
+version = "0.100.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ca0e603f79b727173dba030a1818584dad47db19#ca0e603f79b727173dba030a1818584dad47db19"
 dependencies = [
  "sqlbabel-syntax",
  "sqlbabel-tokenize",
@@ -6443,8 +6565,8 @@ dependencies = [
 
 [[package]]
 name = "sqlbabel-tokenize"
-version = "0.74.0"
-source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=2a7d91c53505cdd463bc30b392dbc2bdf7505ac3#2a7d91c53505cdd463bc30b392dbc2bdf7505ac3"
+version = "0.100.0"
+source = "git+https://github.com/sqlstack-io/sqlbabel.git?rev=ca0e603f79b727173dba030a1818584dad47db19#ca0e603f79b727173dba030a1818584dad47db19"
 dependencies = [
  "sqlbabel-syntax",
  "thiserror 1.0.69",
@@ -6454,6 +6576,10 @@ dependencies = [
 name = "sqlbuild-analysis"
 version = "0.0.0"
 dependencies = [
+ "dagnet-core",
+ "dagnet-discovery",
+ "dagnet-planner",
+ "dagnet-selector-syntax",
  "memchr",
  "polyglot-sql",
  "rayon",
@@ -6535,8 +6661,10 @@ dependencies = [
  "once_cell",
  "p256 0.14.0",
  "p384 0.14.0",
+ "pkcs8 0.10.2",
  "pkcs8 0.11.0",
  "polyval",
+ "proc-macro2",
  "rand 0.10.3",
  "regex-automata",
  "reqwest 0.12.28",
@@ -6545,6 +6673,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sha1 0.10.7",
  "sha2 0.11.1",
  "simd-adler32",
  "syn 2.0.119",
@@ -6582,6 +6711,7 @@ name = "sqlbuild-cache"
 version = "0.0.0"
 dependencies = [
  "blake3",
+ "dagnet-core",
  "rayon",
  "serde_json",
  "sha2 0.10.9",
@@ -6592,12 +6722,18 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-cli"
-version = "0.358.0"
+version = "0.385.0"
 dependencies = [
  "axum",
  "blake3",
  "chrono",
  "ctrlc",
+ "dagnet-core",
+ "dagnet-cursor",
+ "dagnet-discovery",
+ "dagnet-process",
+ "dagnet-selector-syntax",
+ "futures-util",
  "getrandom 0.4.3",
  "keyring",
  "reqwest 0.13.5",
@@ -6613,10 +6749,8 @@ dependencies = [
  "sqlbuild-cache",
  "sqlbuild-config",
  "sqlbuild-core",
- "sqlbuild-cursor",
  "sqlbuild-model-config",
  "sqlbuild-orchestration",
- "sqlbuild-process-ownership",
  "sqlbuild-recall",
  "sqlbuild-rules",
  "tempfile",
@@ -6630,36 +6764,31 @@ name = "sqlbuild-config"
 version = "0.0.0"
 dependencies = [
  "chrono",
+ "dagnet-core",
+ "dagnet-discovery",
  "dotenvy",
- "saphyr-parser",
  "sqlbuild-core",
  "tempfile",
- "toml_edit",
- "toml_parser",
 ]
 
 [[package]]
 name = "sqlbuild-core"
 version = "0.0.0"
 dependencies = [
+ "dagnet-core",
+ "dagnet-discovery",
  "regex",
  "serde_json",
  "sha2 0.10.9",
 ]
 
 [[package]]
-name = "sqlbuild-cursor"
-version = "0.0.0"
-dependencies = [
- "sqlbuild-core",
-]
-
-[[package]]
 name = "sqlbuild-discovery"
 version = "0.0.0"
 dependencies = [
+ "dagnet-core",
+ "dagnet-discovery",
  "ignore",
- "junction",
  "rayon",
  "serde",
  "serde_json",
@@ -6667,7 +6796,6 @@ dependencies = [
  "sqlbuild-config",
  "sqlbuild-core",
  "sqlbuild-model-config",
- "sqlbuild-pysource",
  "sqlbuild-sqltext",
  "tempfile",
  "toml",
@@ -6677,6 +6805,7 @@ dependencies = [
 name = "sqlbuild-host"
 version = "0.0.0"
 dependencies = [
+ "dagnet-core",
  "sqlbuild-core",
 ]
 
@@ -6685,6 +6814,7 @@ name = "sqlbuild-load"
 version = "0.0.0"
 dependencies = [
  "blake3",
+ "dagnet-discovery",
  "serde_json",
  "sqlbuild-analysis",
  "sqlbuild-config",
@@ -6696,6 +6826,8 @@ dependencies = [
 name = "sqlbuild-model-config"
 version = "0.0.0"
 dependencies = [
+ "chrono",
+ "dagnet-core",
  "regex",
  "sqlbuild-core",
 ]
@@ -6710,6 +6842,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "croner",
+ "dagnet-cursor",
  "flate2",
  "futures-util",
  "getrandom 0.4.3",
@@ -6726,7 +6859,6 @@ dependencies = [
  "serde_path_to_error",
  "sqlbabel-fingerprint",
  "sqlbuild-core",
- "sqlbuild-cursor",
  "sqlbuild-model-config",
  "sqlbuild-recall",
  "sqlbuild-state",
@@ -6746,21 +6878,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "sqlbuild-process-ownership"
-version = "0.0.0"
-dependencies = [
- "command-fds",
- "libc",
- "rustix",
- "tempfile",
- "uuid",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "sqlbuild-project"
 version = "0.0.0"
 dependencies = [
+ "dagnet-core",
  "sqlbuild-analysis",
  "sqlbuild-core",
  "sqlbuild-sqltext",
@@ -6770,6 +6891,8 @@ dependencies = [
 name = "sqlbuild-pysource"
 version = "0.0.0"
 dependencies = [
+ "dagnet-core",
+ "dagnet-discovery",
  "ruff_python_ast",
  "ruff_python_parser",
  "ruff_text_size",
@@ -6779,9 +6902,13 @@ dependencies = [
 
 [[package]]
 name = "sqlbuild-python"
-version = "0.358.0"
+version = "0.385.0"
 dependencies = [
  "chrono",
+ "dagnet-core",
+ "dagnet-discovery",
+ "dagnet-history",
+ "dagnet-selector-syntax",
  "fensu-policy",
  "pyo3",
  "rayon",
@@ -6819,7 +6946,12 @@ name = "sqlbuild-python-base"
 version = "0.0.0"
 dependencies = [
  "chrono",
+ "dagnet-core",
+ "dagnet-discovery",
+ "dagnet-history",
+ "dagnet-selector-syntax",
  "mimalloc",
+ "nix 0.31.3",
  "pyo3",
  "rayon",
  "rusqlite",
@@ -6835,6 +6967,7 @@ dependencies = [
  "sqlbuild-host",
  "sqlbuild-model-config",
  "sqlbuild-orchestration",
+ "sqlbuild-python-entry",
  "sqlbuild-rules",
  "sqlbuild-state",
 ]
@@ -6843,6 +6976,9 @@ dependencies = [
 name = "sqlbuild-python-compile"
 version = "0.0.0"
 dependencies = [
+ "dagnet-core",
+ "dagnet-discovery",
+ "dagnet-selector-syntax",
  "fensu-policy",
  "pyo3",
  "rayon",
@@ -6872,11 +7008,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "sqlbuild-python-entry"
+version = "0.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "sqlbuild-python-front"
 version = "0.0.0"
 dependencies = [
  "chrono",
  "chrono-tz",
+ "dagnet-core",
+ "dagnet-cursor",
+ "dagnet-discovery",
+ "dagnet-history",
+ "dagnet-selector-syntax",
  "pyo3",
  "serde",
  "serde_json",
@@ -6886,7 +7036,6 @@ dependencies = [
  "sqlbuild-cli",
  "sqlbuild-config",
  "sqlbuild-core",
- "sqlbuild-cursor",
  "sqlbuild-discovery",
  "sqlbuild-host",
  "sqlbuild-load",
@@ -6925,6 +7074,8 @@ name = "sqlbuild-python-output"
 version = "0.0.0"
 dependencies = [
  "chrono",
+ "dagnet-core",
+ "dagnet-discovery",
  "pyo3",
  "serde_json",
  "sqlbuild-analysis",
@@ -6948,12 +7099,14 @@ name = "sqlbuild-python-planner"
 version = "0.0.0"
 dependencies = [
  "chrono",
+ "dagnet-cursor",
+ "dagnet-discovery",
+ "dagnet-planner",
  "pyo3",
  "serde_json",
  "sqlbuild-analysis",
  "sqlbuild-cache",
  "sqlbuild-core",
- "sqlbuild-cursor",
  "sqlbuild-discovery",
  "sqlbuild-host",
  "sqlbuild-model-config",
@@ -6973,6 +7126,11 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "chrono-tz",
+ "dagnet-core",
+ "dagnet-cursor",
+ "dagnet-discovery",
+ "dagnet-planner",
+ "dagnet-selector-syntax",
  "getrandom 0.4.3",
  "pyo3",
  "serde",
@@ -6984,7 +7142,6 @@ dependencies = [
  "sqlbuild-cli",
  "sqlbuild-config",
  "sqlbuild-core",
- "sqlbuild-cursor",
  "sqlbuild-discovery",
  "sqlbuild-host",
  "sqlbuild-model-config",
@@ -7007,6 +7164,7 @@ version = "0.0.0"
 dependencies = [
  "blake3",
  "chrono",
+ "dagnet-discovery",
  "rusqlite",
  "rustix",
  "serde",
@@ -7022,6 +7180,8 @@ dependencies = [
 name = "sqlbuild-refactor"
 version = "0.0.0"
 dependencies = [
+ "dagnet-core",
+ "dagnet-discovery",
  "serde",
  "serde_json",
  "sqlbuild-analysis",
@@ -7038,6 +7198,7 @@ dependencies = [
 name = "sqlbuild-render"
 version = "0.0.0"
 dependencies = [
+ "dagnet-core",
  "serde_json",
  "sqlbuild-cache",
  "sqlbuild-core",
@@ -7050,6 +7211,8 @@ name = "sqlbuild-rules"
 version = "0.0.0"
 dependencies = [
  "blake3",
+ "dagnet-core",
+ "dagnet-discovery",
  "fensu-facts",
  "fensu-native",
  "fensu-policy",
@@ -7068,7 +7231,6 @@ dependencies = [
  "sqlbuild-cache",
  "sqlbuild-core",
  "sqlbuild-discovery",
- "sqlbuild-pysource",
  "sqlbuild-scopes",
  "sqlbuild-sqltext",
  "sqlclean",
@@ -7082,6 +7244,8 @@ dependencies = [
 name = "sqlbuild-scopes"
 version = "0.0.0"
 dependencies = [
+ "dagnet-core",
+ "dagnet-discovery",
  "serde_json",
  "sha2 0.10.9",
  "sqlbuild-config",
@@ -7095,6 +7259,7 @@ dependencies = [
 name = "sqlbuild-sqltext"
 version = "0.0.0"
 dependencies = [
+ "dagnet-core",
  "rayon",
  "serde",
  "sqlbuild-core",
@@ -7105,17 +7270,18 @@ name = "sqlbuild-state"
 version = "0.0.0"
 dependencies = [
  "chrono",
+ "dagnet-core",
+ "dagnet-cursor",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "sqlbuild-core",
- "sqlbuild-cursor",
 ]
 
 [[package]]
 name = "sqlclean"
-version = "0.16.0"
-source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=489e3b240ce10e971b71889a45f313e838ac93fb#489e3b240ce10e971b71889a45f313e838ac93fb"
+version = "0.23.0"
+source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=c1c12e0c284775827115432ebe41111b5bfca342#c1c12e0c284775827115432ebe41111b5bfca342"
 dependencies = [
  "rayon",
  "rustc-hash",
@@ -7133,8 +7299,8 @@ dependencies = [
 
 [[package]]
 name = "sqlclean-lint"
-version = "0.16.0"
-source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=489e3b240ce10e971b71889a45f313e838ac93fb#489e3b240ce10e971b71889a45f313e838ac93fb"
+version = "0.23.0"
+source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=c1c12e0c284775827115432ebe41111b5bfca342#c1c12e0c284775827115432ebe41111b5bfca342"
 dependencies = [
  "rayon",
  "serde",
@@ -7148,17 +7314,17 @@ dependencies = [
 
 [[package]]
 name = "sqlclean-rules"
-version = "0.16.0"
-source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=489e3b240ce10e971b71889a45f313e838ac93fb#489e3b240ce10e971b71889a45f313e838ac93fb"
+version = "0.23.0"
+source = "git+https://github.com/sqlstack-io/sqlclean.git?rev=c1c12e0c284775827115432ebe41111b5bfca342#c1c12e0c284775827115432ebe41111b5bfca342"
 dependencies = [
  "sqlbabel-syntax",
 ]
 
 [[package]]
 name = "sqlload"
-version = "0.98.0"
+version = "0.107.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fa982f565037f2ed9e85cddf4e58be03b28ebffb02e3d8f466f65ec4670806b9"
+checksum = "fd608f239e19eeeddf2de0c0694bd9e9f6d3358e5c2a6f6f38c3ca52d2aa5985"
 dependencies = [
  "aes 0.8.4",
  "arrow-array",
@@ -7207,6 +7373,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "shake",
+ "socket2",
  "sqlload-auth",
  "tempfile",
  "thiserror 2.0.21",
@@ -7229,9 +7396,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-auth"
-version = "0.98.0"
+version = "0.107.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8fdacd4e6c86bf112bb308edde5fbcced19f016730ea63d46db6d753c8e22ce6"
+checksum = "947c5a6dd3665547eb9a8173958c6f3a28d3b81567f3957d045a68244435c50f"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -7239,9 +7406,11 @@ dependencies = [
  "hex",
  "hmac 0.12.1",
  "jsonwebtoken",
+ "pkcs8 0.10.2",
  "reqwest 0.13.5",
  "rsa 0.9.10",
  "rustls",
+ "rustls-native-certs",
  "schemars 1.2.3",
  "serde",
  "serde_json",
@@ -7252,13 +7421,14 @@ dependencies = [
  "tower-service",
  "tracing",
  "uuid",
+ "webpki-roots 1.0.11",
 ]
 
 [[package]]
 name = "sqlload-python-host"
-version = "0.98.0"
+version = "0.107.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ea6297f09fef265aa64b462a416084f7b98d9d3e2e5748295139f271b9d907fa"
+checksum = "af064368df91f787a8938d2464108569b9e0a8a8142ac53c57a3e727ef654d90"
 dependencies = [
  "arrow-array",
  "arrow-data",
@@ -7359,7 +7529,7 @@ dependencies = [
  "chacha20",
  "cipher 0.5.2",
  "ctutils",
- "des",
+ "des 0.9.0",
  "poly1305",
  "ssh-encoding",
  "zeroize",
@@ -7422,7 +7592,7 @@ dependencies = [
  "cfg-if",
  "libc",
  "psm",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -7550,7 +7720,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -8005,7 +8175,7 @@ checksum = "f2f6fb2847f6742cd76af783a2a2c49e9375d0a111c7bef6f71cd9e738c72d6e"
 dependencies = [
  "memoffset",
  "tempfile",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -8401,7 +8571,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]
@@ -9016,7 +9186,7 @@ dependencies = [
  "memchr",
  "nix 0.31.3",
  "typed-path",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
  "zeroize",
  "zopfli",
 ]

@@ -19,20 +19,20 @@ use crate::planner_scenario::constants::CURSOR_TYPE_KEY;
 use crate::planner_scenario::constants::INCREMENTAL_MODE_KEY;
 use crate::planner_scenario::constants::INTEGER_CURSOR_TYPE;
 use crate::planner_scenario::constants::MICROBATCH_INCREMENTAL_MODE;
+use crate::planner_scenario::constants::OPEN_TIMESTAMP_END_DAY;
 use crate::planner_scenario::constants::SCENARIO_EXPECTED_COLUMNS_HELP;
 use crate::planner_scenario::constants::SCENARIO_PLAN_EXPECTED_COLUMNS;
 use crate::planner_scenario::constants::SCENARIO_PLAN_INVALID_FIXTURE;
 use crate::planner_scenario::models::SqlContext;
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python, pyfunction};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyTuple};
 use sqlbuild_analysis::compiler::main::scenario_expected_column_message::scenario_expected_column_message;
 use sqlbuild_analysis::compiler::main::scenario_expected_columns::scenario_expected_columns;
 use sqlbuild_analysis::compiler::main::scenario_reader_sql::scenario_reader_sql;
 use sqlbuild_discovery::constants::{SCENARIO_EXPECTED_COLUMNS_ALL, SCENARIO_EXPECTED_COLUMNS_KEY};
-use sqlbuild_python_base::boundary::main::keywords::keywords;
-use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::native_host::types::Syntax;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::enum_member::enum_member;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
@@ -50,63 +50,60 @@ use sqlbuild_python_project::compiled_views::main::project::compiled_model_recor
 use sqlbuild_python_project::compiled_views::main::project::compiled_models::compiled_models;
 use sqlbuild_python_project::graph::models::KeyCache;
 use sqlbuild_python_project::planner_identity::main::execution_deps::execution_deps;
-use sqlbuild_python_project::planner_identity::main::execution_order::execution_order;
+use sqlbuild_python_project::planner_identity::main::execution_plan::execution_plan;
 use sqlbuild_python_project::planner_phases::main::object::object;
 use sqlbuild_python_project::planner_strategy::main::complete_fixtures::complete_fixtures as complete_relation_fixtures;
 use sqlbuild_python_project::planner_strategy::main::planning_context::planning_context;
 use sqlbuild_python_project::sql_test_glue::constants::DEFAULT_INTEGER_END;
 use sqlbuild_python_project::sql_test_glue::constants::DEFAULT_INTEGER_START;
-use sqlbuild_python_project::sql_test_glue::constants::DEFAULT_TIMESTAMP_END;
 use sqlbuild_python_project::sql_test_glue::constants::DEFAULT_TIMESTAMP_START;
 
-#[pyfunction]
-#[pyo3(signature = (**kwargs))]
+const BUILD_SCENARIO_EXECUTION_PLAN_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "scenario",
+        "project",
+        "dialect",
+        "graph_plan",
+        "relation_plan",
+        "source_lexical_syntax",
+    ],
+    &[
+        "snapshot",
+        "source_warehouse_columns",
+        "sql_analysis_enabled",
+    ],
+);
+
+#[python_entry("build_scenario_execution_plan", keywords = BUILD_SCENARIO_EXECUTION_PLAN_OPTIONS)]
 pub(crate) fn build_scenario_execution_plan<'py>(
-    py: Python<'py>,
-    kwargs: Option<Bound<'py, PyDict>>,
+    (scenario, project, dialect): (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (graph_plan, relation_plan): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (source_lexical_syntax, snapshot): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (source_warehouse_columns, sql_analysis_enabled): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyAny>> {
-    let args = KeywordArguments::read(
-        py,
-        "build_scenario_execution_plan",
-        kwargs,
-        (
-            &[
-                "scenario",
-                "project",
-                "dialect",
-                "graph_plan",
-                "relation_plan",
-                "source_lexical_syntax",
-            ],
-            &[
-                "snapshot",
-                "source_warehouse_columns",
-                "sql_analysis_enabled",
-            ],
-        ),
-    )?;
-    let scenario = args.value("scenario")?;
-    let project = args.value("project")?;
-    let graph = args.value("graph_plan")?;
+    let py: Python<'py> = scenario.py();
+    let scenario = scenario.clone();
+    let project = project.clone();
+    let graph = graph_plan.clone();
     let context = SqlContext {
-        dialect: Dialect::passed(args.value("dialect")?)?,
-        relations: args.value("relation_plan")?,
-        syntax: args.value("source_lexical_syntax")?,
+        dialect: Dialect::passed(dialect.clone())?,
+        relations: relation_plan.clone(),
+        syntax: source_lexical_syntax.clone(),
         label: source_label(&scenario)?,
     };
-    let snapshot = args.value("snapshot")?;
+    let snapshot = snapshot.clone();
     let snapshot = if snapshot.is_truthy()? {
         snapshot
     } else {
         new_record(py, RecordId::WarehouseSnapshot, (), None)?
     };
-    let columns = args.value("source_warehouse_columns")?;
+    let columns = source_warehouse_columns.clone();
     let columns = if columns.is_truthy()? {
         columns
     } else {
         PyDict::new(py).into_any()
     };
-    let analysis = args.value("sql_analysis_enabled")?;
+    let analysis = sql_analysis_enabled.clone();
     let analysis = if analysis.is_none() {
         true
     } else {
@@ -122,7 +119,7 @@ pub(crate) fn build_scenario_execution_plan<'py>(
     )?
     .into_any();
     let upstream = execution_deps(&project)?;
-    let ordered = execution_order(py, &upstream, &[])?;
+    let ordered = execution_plan(py, &upstream, &[])?.order;
     let ordered = KeyCache::new(py)?.keys(&ordered)?;
     let mut model_keys: Vec<Bound<'py, PyAny>> = Vec::new();
     for key in &ordered {
@@ -161,36 +158,30 @@ pub(crate) fn build_scenario_execution_plan<'py>(
         )?;
         let query =
             resolve_model_dbt_refs(&query_sql(&model)?.extract::<String>()?, &context.relations)?;
+        let microbatch: bool = builds_in_microbatches(&model)?;
         let cursor_window = scenario_cursor_window(&model)?;
         let record = compiled_model_record(&model)?;
         let changes = PyDict::new(py);
         changes.set_item("destination", destination)?;
         changes.set_item("query_sql", query)?;
         let model = replaced_keywords(&record, &changes)?;
-        let model_context = model_context(&project, &context, (&models, &locations, &columns))?;
+        let model_context = model_context(
+            &project,
+            &context,
+            (&models, &locations, &columns),
+            microbatch,
+        )?;
         let result = object(
             py,
             plan_model(
-                py,
-                Some(keywords(
-                    py,
-                    &[
-                        ("model", model),
-                        ("snapshot", snapshot.clone()),
-                        ("dialect", context.dialect.clone().into_any()),
-                        ("context", model_context),
-                        (
-                            "sql_analysis_enabled",
-                            PyBool::new(py, analysis).to_owned().into_any(),
-                        ),
-                        (
-                            "query_change_tracking",
-                            PyBool::new(py, false).to_owned().into_any(),
-                        ),
-                        ("full_refresh", PyBool::new(py, true).to_owned().into_any()),
-                        ("cursor_overrides", cursor_window),
-                    ],
-                )?),
+                (&model, &snapshot),
+                (&context.dialect.clone().into_any(), &model_context),
+                (
+                    &PyBool::new(py, analysis).to_owned().into_any(),
+                    &PyBool::new(py, false).to_owned().into_any(),
+                    &PyBool::new(py, true).to_owned().into_any(),
+                ),
+                (&cursor_window, &py.None().into_bound(py)),
             )?,
         )?;
         entries.push(result.get_item(0)?);
@@ -278,14 +269,29 @@ fn complete_fixtures<'py>(
     Ok(completion.sql_by_key.into_any())
 }
 
+/// A model's plan context; only a microbatch model binds its window at run time, from inputs.
 fn model_context<'py>(
     project: &Bound<'py, PyAny>,
     context: &SqlContext<'py>,
     inputs: (&Bound<'py, PyDict>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    microbatch: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     let (models, locations, columns) = inputs;
     let py = project.py();
     let none = || py.None();
+    let mut produced: Vec<Bound<'py, PyAny>> = Vec::new();
+    let fields: &[&str] = if microbatch {
+        &["model_locations", "seed_locations", "source_map"]
+    } else {
+        &[]
+    };
+    for field in fields {
+        produced.extend(
+            native_field(&context.relations, field)?
+                .cast::<PyDict>()?
+                .keys(),
+        );
+    }
     Ok(Bound::new(
         py,
         ModelPlanContext {
@@ -308,7 +314,7 @@ fn model_context<'py>(
                 .syntax("star_exclude_keyword")?
                 .call0()?
                 .unbind(),
-            runtime_cursor_producer_names: PyFrozenSet::empty(py)?.into_any().unbind(),
+            runtime_cursor_producer_names: PyFrozenSet::new(py, produced)?.into_any().unbind(),
             future_cursor_config: none(),
             start_cursor_config: none(),
             invocation_time: none(),
@@ -424,14 +430,18 @@ fn expectations<'py>(
     ))
 }
 
+/// Whether the model builds in microbatches.
+fn builds_in_microbatches(model: &Bound<'_, PyAny>) -> PyResult<bool> {
+    config_value(model.py(), &model_values(model)?, INCREMENTAL_MODE_KEY)?
+        .eq(MICROBATCH_INCREMENTAL_MODE)
+}
+
 /// The SQL-test wide window for a non-microbatch model whose SQL reads the cursor intrinsics.
 fn scenario_cursor_window<'py>(model: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     let py = model.py();
     let query: String = query_sql(model)?.extract()?;
     let values = model_values(model)?;
-    let microbatch: bool =
-        config_value(py, &values, INCREMENTAL_MODE_KEY)?.eq(MICROBATCH_INCREMENTAL_MODE)?;
-    if microbatch
+    if builds_in_microbatches(model)?
         || !CURSOR_INTRINSIC_NAMES
             .iter()
             .any(|name| query.contains(name))
@@ -442,7 +452,7 @@ fn scenario_cursor_window<'py>(model: &Bound<'py, PyAny>) -> PyResult<Bound<'py,
     let (start, end) = if integer {
         (DEFAULT_INTEGER_START, DEFAULT_INTEGER_END)
     } else {
-        (DEFAULT_TIMESTAMP_START, DEFAULT_TIMESTAMP_END)
+        (DEFAULT_TIMESTAMP_START, OPEN_TIMESTAMP_END_DAY)
     };
     new_record_with(
         py,

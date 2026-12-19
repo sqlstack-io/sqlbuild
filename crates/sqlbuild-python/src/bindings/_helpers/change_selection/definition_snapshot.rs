@@ -46,11 +46,12 @@ const SOURCE_SHAPE_FIELDS: [&str; 3] = ["columns", "contract", "type_enforcement
 /// Project-local adapter modules.
 const ADAPTERS_DIRECTORY: &str = sqlbuild_core::constants::ADAPTERS_PATH;
 /// Project configuration fields that other nodes fingerprint, or that do not shape compiled SQL.
-const PROJECT_CONFIG_ELSEWHERE: [&str; 13] = [
+const PROJECT_CONFIG_ELSEWHERE: [&str; 14] = [
     "name",
     "settings",
     "setting_keys",
     "vars",
+    "var_declarations",
     "defaults",
     "path_defaults",
     "cost",
@@ -63,7 +64,7 @@ const PROJECT_CONFIG_ELSEWHERE: [&str; 13] = [
 ];
 const LOCAL_CONFIG_ELSEWHERE: [&str; 4] = ["settings", "setting_overrides", "vars", "scenario"];
 /// Settings that tune how a run executes or validates, not what a node computes.
-const RUNTIME_SETTINGS: [&str; 18] = [
+const RUNTIME_SETTINGS: [&str; 20] = [
     "sql_analysis",
     "require_sql_analysis",
     "allow_warehouse_round_trips",
@@ -73,6 +74,8 @@ const RUNTIME_SETTINGS: [&str; 18] = [
     "test_timeout_seconds",
     "scenario_timeout",
     "scenario_timeout_seconds",
+    "cancel_grace",
+    "cancel_grace_seconds",
     "delta_compile",
     "ignore_audit_failures",
     "run_tests",

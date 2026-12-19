@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use sqlbuild_config::models::ConfigValue;
+use dagnet_discovery::models::ConfigValue;
 
 use crate::settings::constants::{
     AUDIT_ERROR_OUTCOME, AUDIT_WARN_OUTCOME, DEFAULT_SQLITE_MAX_OUTPUT_BYTES,
@@ -58,6 +58,8 @@ pub struct RecallSettings {
     pub destination_schema: Option<String>,
     /// Which audit outcomes keep their evidence rows as an artifact.
     pub audit_evidence: AuditEvidence,
+    /// Whether each command records its run settings, as `recall.record_settings` sets it; on by default.
+    pub record_settings: bool,
 }
 
 /// Which audit outcomes keep their evidence rows in Recall, as `recall.audit_evidence` sets it; evidence holds data values from the audited relation.

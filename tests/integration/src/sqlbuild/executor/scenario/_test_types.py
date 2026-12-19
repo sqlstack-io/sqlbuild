@@ -1,5 +1,10 @@
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
+from sqlbuild._native import ScenarioExecutionPlan
+from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
+from sqlbuild.executor.scenario.classes.scenario_interrupts import ScenarioInterrupts
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 
 
@@ -57,3 +62,12 @@ class ScenarioAssertionExpectationIntegrationTestCase:
     expected_status: ExecutionStatus
     expected_failing_row_count: int
     expected_sample_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class ScenarioInterruptCleanupIntegrationTestCase:
+    description: str
+    cancel: Callable[[DuckDbAdapter, Any, ScenarioExecutionPlan], None]
+    stop: Callable[[ScenarioInterrupts], None]
+    expected_status: ExecutionStatus
+    expected_left_behind: bool

@@ -154,6 +154,7 @@ pub struct PromotionRequest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PromotionModel {
     pub name: String,
+    pub formatted_cursor: bool,
     /// The `contract` config value when it is a string.
     pub contract: Option<String>,
     /// The `materialized` config value (default `table`) when it is a string.

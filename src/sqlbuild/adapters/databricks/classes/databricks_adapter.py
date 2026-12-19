@@ -23,9 +23,11 @@ from sqlbuild._native import (
 )
 from sqlbuild.adapter.contract.classes.audit_results import AuditResultsMixin
 from sqlbuild.adapter.contract.classes.base_adapter import (
+    _DATETIME_SQL_VALUE_KINDS,
     BaseAdapter,
     _encode_typed_json,
     _render_ansi_typed_scalar,
+    _render_typed_datetime,
     _render_typed_value_list,
     _typed_scalar_payload,
 )
@@ -49,6 +51,7 @@ from sqlbuild.adapter.contract.constants import (
     CANCELLABLE_DURATION_LIMIT_SECONDS,
     DIFF_LEFT_SIDE,
     DIFF_RIGHT_SIDE,
+    OWNER_PRIVILEGE,
 )
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.contract.main.complete_table_freshness_results import (
@@ -127,21 +130,28 @@ from sqlbuild.adapter.type_system.main.normalize_numeric_family import normalize
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.adapters.databricks._helpers.grants import (
     databricks_relation_grants,
+    databricks_table_grants,
+    databricks_table_owner,
+    render_databricks_table_grants,
     render_databricks_view_grants,
     render_databricks_view_revokes,
     show_grants_object_kind,
 )
+from sqlbuild.adapters.databricks._helpers.rebuild_losses import name_parts, property_losses
 from sqlbuild.adapters.databricks._helpers.rebuilt_rows import rebuilt_rows
 from sqlbuild.adapters.databricks._helpers.relation_usage import read_relation_usage
+from sqlbuild.adapters.databricks._helpers.sign_in import databricks_sign_in
 from sqlbuild.adapters.databricks._helpers.table_layout import render_table_layout
 from sqlbuild.adapters.databricks.classes.databricks_connection import _DatabricksConnection
 from sqlbuild.adapters.databricks.constants import (
     CREATE_RACE_CONFLICTS,
     CURRENT_CATALOG_INFORMATION_SCHEMA,
+    DATABRICKS_DATETIME_FORMS,
     DELTA_COLUMN_MAPPING_NAME_MODE,
     DELTA_COLUMN_MAPPING_PROPERTY,
     DELTA_DEFAULT_DELETED_FILE_RETENTION_DAYS,
     DELTA_DEFAULT_LOG_RETENTION_DAYS,
+    DELTA_ENABLED_PROPERTY_VALUE,
     DELTA_RELATION_FORMAT,
     DESCRIBE_COMMENT_LABEL,
     DESCRIBE_DETAIL_ROW_WIDTH,
@@ -151,6 +161,7 @@ from sqlbuild.adapters.databricks.constants import (
     NON_ROW_RESULT_COLUMN_NAMES,
     REBUILT_TABLE_HISTORY_LIMIT,
     RELATION_NOT_FOUND_ERROR_CLASSES,
+    RENAMED_CONNECTION_KEYS,
     SERVER_OPERATION_ERROR_CLASS_NAME,
     STAGING_LOCAL_PATH_KEY,
     STRING_LITERAL_ESCAPES,
@@ -163,6 +174,8 @@ from sqlbuild.diagnostics.main.log_sql import log_sql
 from sqlbuild.spec.contracts.constants import DEFAULT_SEED_CSV_SETTINGS
 
 _LOGGER: logging.Logger = logging.getLogger("sqlbuild.adapter.databricks")
+
+_TYPE_WIDENING_PROPERTY: str = "delta.enableTypeWidening"
 
 
 class DatabricksAdapter(
@@ -895,6 +908,8 @@ class DatabricksAdapter(
                 return "STRING"
 
     def render_typed_scalar(self, *, value: SqlValue) -> str:
+        if value.kind in _DATETIME_SQL_VALUE_KINDS:
+            return _render_typed_datetime(value=value, forms=DATABRICKS_DATETIME_FORMS)
         if value.kind == SqlValueKind.STRING:
             return self._quote_sql_string(cast(str, _typed_scalar_payload(value)))
         return _render_ansi_typed_scalar(value=value)
@@ -1245,11 +1260,16 @@ class DatabricksAdapter(
     def connect(self, config: dict[str, Any]) -> _DatabricksConnection:
         """Open a Databricks SQL connection from the resolved config."""
 
+        for old, new in RENAMED_CONNECTION_KEYS.items():
+            if old in config:
+                raise AdapterUserError(
+                    message=f"Replace Databricks '{old}' with '{new}'.", code="A203"
+                )
         server_hostname: object | None = config.get("server_hostname")
         http_path: object | None = config.get("http_path")
-        token: object | None = config.get("token")
         catalog: object | None = config.get("catalog")
-        if not isinstance(server_hostname, str) or not server_hostname.strip():
+        hostname: str = str(server_hostname or "").strip().removeprefix("https://").rstrip("/")
+        if not isinstance(server_hostname, str) or not hostname:
             raise AdapterUserError(
                 message="Databricks connection requires non-empty 'server_hostname'",
                 code="A201",
@@ -1259,10 +1279,6 @@ class DatabricksAdapter(
                 message="Databricks connection requires non-empty 'http_path'",
                 code="A202",
             )
-        if not isinstance(token, str) or not token.strip():
-            raise AdapterUserError(
-                message="Databricks connection requires non-empty 'token'", code="A203"
-            )
         if not isinstance(catalog, str) or not catalog.strip():
             raise AdapterUserError(
                 message="Databricks connection requires non-empty 'catalog'",
@@ -1271,23 +1287,27 @@ class DatabricksAdapter(
 
         try:
             from databricks import sql
+
+            access_token, authenticate = databricks_sign_in(config=config, hostname=hostname)
         except ImportError as error:
             raise AdapterUserError(
-                message="Databricks adapter requires optional dependency databricks-sql-connector. "
+                message="Databricks requires databricks-sql-connector and databricks-sdk. "
                 "Install with: sqlbuild[databricks]",
                 code="A205",
             ) from error
 
         raw_connection: Any = sql.connect(
-            server_hostname=server_hostname.strip(),
+            server_hostname=hostname,
             http_path=http_path.strip(),
-            access_token=token.strip(),
+            access_token=access_token,
+            credentials_provider=(lambda: authenticate) if authenticate else None,
             staging_allowed_local_path=config.get(STAGING_LOCAL_PATH_KEY),
         )
         connection: _DatabricksConnection = _DatabricksConnection(
             raw_connection,
-            server_hostname=server_hostname.strip(),
-            token=token.strip(),
+            server_hostname=hostname,
+            token=access_token,
+            authenticate=authenticate,
             http_path=http_path.strip(),
         )
         self._initialize_session(
@@ -1933,6 +1953,11 @@ class DatabricksAdapter(
     ) -> str:
         """The condition that `column_sql` lies in the cursor window a delete_insert replaces."""
 
+        if cursor_type == CursorKind.TEXT:
+            return (
+                f"{column_sql} >= {self._quote_sql_string(cursor_start)} "
+                f"AND {column_sql} < {self._quote_sql_string(cursor_end)}"
+            )
         return (
             f"{column_sql} >= {self._render_cursor_bound_string(cursor_start)} "
             f"AND {column_sql} < {self._render_cursor_bound_string(cursor_end)}"
@@ -2105,6 +2130,90 @@ class DatabricksAdapter(
     ) -> tuple[str, ...]:
         del columns
         return render_databricks_view_grants(grants=grants, destination=destination)
+
+    def read_kept_table_grants(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> tuple[RelationGrant, ...]:
+        """The live table's own grants, then its owner when that is not the build's principal."""
+
+        relation: str | None = self.render_qualified_name(
+            database=database, schema=schema, name=name
+        )
+        access: tuple[tuple[RelationGrant, ...], str] | None = self._table_access(
+            connection=connection, relation=str(relation)
+        )
+        if access is None:
+            return ()
+        grants, owner = access
+        if not owner:
+            return grants
+        user: str = str(
+            self.execute(connection=connection, sql="SELECT current_user()").fetchone()[0]
+        )
+        if owner == user:
+            return grants
+        return (*grants, RelationGrant(privilege=OWNER_PRIVILEGE, grantee=owner))
+
+    def render_kept_table_grants(
+        self, *, connection: Any, grants: tuple[RelationGrant, ...], destination: str
+    ) -> tuple[str, ...]:
+        """Grants ``destination`` lacks; the owner waits for `render_kept_table_owner`."""
+
+        privileges: tuple[RelationGrant, ...] = tuple(
+            grant for grant in grants if grant.privilege != OWNER_PRIVILEGE
+        )
+        if not privileges:
+            return ()
+        access: tuple[tuple[RelationGrant, ...], str] | None = self._table_access(
+            connection=connection, relation=destination
+        )
+        held: tuple[RelationGrant, ...] = access[0] if access else ()
+        return render_databricks_table_grants(
+            grants=tuple(grant for grant in privileges if grant not in held),
+            destination=destination,
+        )
+
+    def render_kept_table_owner(
+        self, *, connection: Any, grants: tuple[RelationGrant, ...], destination: str
+    ) -> tuple[str, ...]:
+        """Hand the now-live ``destination`` to the replaced table's owner, if it had another."""
+
+        owners: tuple[RelationGrant, ...] = tuple(
+            grant for grant in grants if grant.privilege == OWNER_PRIVILEGE
+        )
+        if not owners:
+            return ()
+        owner: str | None = self._table_owner(connection=connection, relation=destination)
+        return render_databricks_table_grants(
+            grants=tuple(grant for grant in owners if grant.grantee != owner),
+            destination=destination,
+        )
+
+    def _table_access(
+        self, *, connection: Any, relation: str
+    ) -> tuple[tuple[RelationGrant, ...], str] | None:
+        """The table's own grants and its owner, or None when `relation` is no table."""
+
+        owner: str | None = self._table_owner(connection=connection, relation=relation)
+        if owner is None:
+            return None
+        rows: list[tuple[Any, ...]] = self.execute(
+            connection=connection, sql=f"SHOW GRANTS ON TABLE {relation}"
+        ).fetchall()
+        return databricks_table_grants(rows), owner
+
+    def _table_owner(self, *, connection: Any, relation: str) -> str | None:
+        """The owner of table `relation`, "" when it names none, or None when it is no table."""
+
+        try:
+            described: list[tuple[Any, ...]] = self.execute(
+                connection=connection, sql=f"DESCRIBE TABLE EXTENDED {relation}"
+            ).fetchall()
+        except Exception as error:
+            if self._classify_relation_not_found(error) is not None:
+                return None
+            raise
+        return databricks_table_owner(described)
 
     def render_replace_view_keeping_grants(
         self, *, destination: str, sql: str
@@ -2710,6 +2819,25 @@ class DatabricksAdapter(
             "the table protocol, or full-refresh the model"
         )
 
+    def apply_declared_nullability(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        columns: tuple[str, ...],
+        not_null: frozenset[str],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Store a new table's declared ``columns`` NOT NULL when in ``not_null``, else nullable."""
+
+        self._set_declared_not_null(
+            connection=connection,
+            destination=destination,
+            columns=columns,
+            not_null=not_null,
+            statement_recorder=statement_recorder,
+        )
+
     def widen_target_nullability(
         self,
         *,
@@ -2739,6 +2867,67 @@ class DatabricksAdapter(
         statement: str
         for statement in statements:
             self.execute(connection=connection, sql=statement)
+
+    def alters_column_types_in_place(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        changes: tuple[tuple[ColumnInfo, ColumnInfo], ...],
+    ) -> bool:
+        """Delta widens a type in place only on a table that already enables type widening."""
+
+        del changes
+        cursor: Any = connection.cursor()
+        try:
+            cursor.execute(f"SHOW TBLPROPERTIES {destination} ('{_TYPE_WIDENING_PROPERTY}')")
+            rows: list[tuple[Any, ...]] = cursor.fetchall()
+        finally:
+            cursor.close()
+        return any(str(row[1]).lower() == DELTA_ENABLED_PROPERTY_VALUE for row in rows)
+
+    def table_rebuild_losses(self, *, connection: Any, live: str) -> tuple[str, ...]:
+        """The column masks and row filter a clone cannot carry; Unity Catalog tags stay."""
+
+        catalog: str | None
+        schema: str
+        name: str
+        catalog, schema, name = name_parts(live)
+        information_schema: str = (
+            "information_schema" if catalog is None else self._information_schema(catalog)
+        )
+        where: str = (
+            f"WHERE table_schema = {self._string_literal(schema.lower())} "
+            f"AND table_name = {self._string_literal(name.lower())}"
+        )
+        masks: list[tuple[Any, ...]] = self.execute(
+            connection=connection,
+            sql=f"SELECT column_name, mask_name FROM {information_schema}.column_masks {where}",
+        ).fetchall()
+        filters: list[tuple[Any, ...]] = self.execute(
+            connection=connection,
+            sql=f"SELECT filter_name FROM {information_schema}.row_filters {where}",
+        ).fetchall()
+        return (
+            *(f"column mask {row[1]} on column {row[0]}" for row in masks),
+            *(f"row filter {row[0]}" for row in filters),
+        )
+
+    def widened_rebuild_losses(
+        self, *, connection: Any, live: str, rebuilt: str
+    ) -> tuple[str, ...]:
+        """A clone keeps none of the live table's own properties."""
+
+        return property_losses(
+            live=self._table_properties(connection=connection, relation=live),
+            rebuilt=self._table_properties(connection=connection, relation=rebuilt),
+        )
+
+    def _table_properties(self, *, connection: Any, relation: str) -> dict[str, str]:
+        rows: list[tuple[Any, ...]] = self.execute(
+            connection=connection, sql=f"SHOW TBLPROPERTIES {relation}"
+        ).fetchall()
+        return {str(row[0]): str(row[1]) for row in rows}
 
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str

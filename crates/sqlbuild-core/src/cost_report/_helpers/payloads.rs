@@ -2,7 +2,7 @@
 
 use crate::cost_report::constants::OUTPUT_SCHEMA_VERSION;
 use crate::cost_report::models::{CostResource, CostRun, CostSummary};
-use crate::json::models::{JsonInteger, JsonValue};
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 
 type Entries = Vec<(String, JsonValue)>;
 

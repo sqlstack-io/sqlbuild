@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
-use crate::declarations::main::frozen_definitions::frozen_definitions;
+use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::runs::_helpers::lifecycle::pinned_jobs::{build_settings, narrow_pinned_jobs};
 use crate::runs::_helpers::requests::permissions::authorize_execution;
 use crate::runs::constants::{RETRY_ACTOR, UNFINISHED_NODE_STATUSES};
@@ -180,15 +180,10 @@ pub(crate) async fn rerun_scope(
         return Ok((transaction, (selection.clone(), source.write_set.clone())));
     }
     let (transaction, allowed) = rerun_allowed(transaction, source).await?;
-    let selection: BTreeSet<String> = if source.command == RunCommand::Build {
-        needed_functions(
-            &transaction.store,
-            source.snapshot_id,
-            (selection, &allowed),
-        )
-        .await?
+    let (transaction, selection) = if source.command == RunCommand::Build {
+        needed_functions(transaction, source.snapshot_id, (selection, &allowed)).await?
     } else {
-        selection.clone()
+        (transaction, selection.clone())
     };
     let settings = build_settings((&source.settings, &source.job_settings));
     let (transaction, writers) =

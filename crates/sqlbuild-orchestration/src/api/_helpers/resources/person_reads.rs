@@ -18,11 +18,11 @@ use crate::api::models::{
     RunNodePath, RunStatementsQuery, ServerFacts, StatementSqlQuery, TargetTicksQuery,
 };
 use crate::credentials::models::{AuditContext, AuthenticatedPerson, DefaultRole};
-use crate::declarations::main::list_person_jobs::list_person_jobs;
-use crate::declarations::main::list_person_trigger_changes::list_person_trigger_changes;
-use crate::declarations::main::list_person_triggers::list_person_triggers;
-use crate::declarations::main::read_person_job::read_person_job;
-use crate::declarations::main::read_person_providers::read_person_providers;
+use crate::declarations::main::jobs::list_person_jobs::list_person_jobs;
+use crate::declarations::main::jobs::read_person_job::read_person_job;
+use crate::declarations::main::jobs::read_person_providers::read_person_providers;
+use crate::declarations::main::triggers::list_person_trigger_changes::list_person_trigger_changes;
+use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
 use crate::declarations::models::{
     JobDetailRecord, JobRecord, PersonTriggerChange, PersonTriggerRecord, ProvidersRead,
 };
@@ -55,7 +55,7 @@ use crate::runs::main::listings::read_person_lost_run_blocks::read_person_lost_r
 use crate::runs::models::{
     NodeRunRecord, RunEdgeRecord, RunEventRecord, RunFamily, RunIgnoredAuditFailure,
     RunNodeChanges, RunNodeErrorKey, RunNodeErrorRead, RunNodeErrorsRequest, RunNodeFailure,
-    RunNodeRecord, RunOutput,
+    RunNodeRecord,
 };
 use crate::scheduler::main::list_person_target_ticks::list_person_target_ticks;
 use crate::scheduler::main::list_person_ticks::list_person_ticks;
@@ -78,6 +78,7 @@ use crate::warehouse_history::main::runs::read_person_run_node_errors::read_pers
 use crate::warehouse_history::main::runs::read_person_run_output::read_person_run_output;
 use crate::warehouse_history::main::runs::read_person_run_statement_sql::read_person_run_statement_sql;
 use crate::warehouse_history::main::runs::read_person_run_statements::read_person_run_statements;
+use crate::warehouse_history::models::RunOutput;
 use crate::warehouse_history::models::{CheckEvidence, CostSummaryRecord, NodeCostRecord};
 use crate::warehouse_history::models::{RunStatementRecord, RunStatementSql};
 use crate::warehouse_metadata::models::{CatalogNodeRecord, WarehouseResourceCostRecord};
@@ -559,6 +560,7 @@ pub(crate) async fn run_check_evidence(
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_node_error(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+    Extension(default_role): Extension<DefaultRole>,
     Path(path): Path<RunNodePath>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<RunNodeFailure>, ApiError> {
@@ -568,7 +570,7 @@ pub(crate) async fn run_node_error(
     };
     let read = read_person_run_node_errors(
         &store,
-        (&context, principal),
+        ((&context, principal), default_role),
         (path.location_id, &path.target),
         std::slice::from_ref(&key),
     )
@@ -603,7 +605,7 @@ pub(crate) async fn run_node_errors(
     Ok(Json(
         read_person_run_node_errors(
             &store,
-            (&context, principal),
+            ((&context, principal), DefaultRole::None),
             (location_id, &target),
             &request.nodes,
         )

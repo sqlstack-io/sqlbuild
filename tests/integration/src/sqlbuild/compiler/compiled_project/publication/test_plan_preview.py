@@ -24,6 +24,8 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     HeldPlanTestCase,
     LocationCantRunTestCase,
     PlanPreviewTestCase,
+    PlanWakeTestCase,
+    PythonFanOutPlanTestCase,
     RecordedMovePreviewTestCase,
     SyncedFreshnessTestCase,
     UnknownSourceAccessTestCase,
@@ -40,6 +42,8 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     changed_build_report,
     changed_runs,
     every_reason_files,
+    fan_out_files,
+    fan_out_rates,
     live_plan,
     location_process,
     moved_model_plans,
@@ -52,6 +56,10 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
     wait_for_location_work,
     wait_for_log_count,
     will_run_count,
+)
+from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_settings.helpers import (
+    job_settings_location,
+    preview,
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
 
@@ -154,6 +162,7 @@ _UNKNOWN: list[str] = [
     "recorded migrations",
 ]
 _HELD: str = "Planning from the published compiled project."
+_SCOPE_EDGE_PROJECTIONS: str = "scope_edge_projections"
 _HELD_TESTS: str = "Planned the publication's 1 SQL tests once for previews."
 _REFUNDS_TEST: str = (
     "TEST ();\n\nWITH\n"
@@ -167,6 +176,9 @@ _REPLAYED: str = (
 
 _SYNCED: str = "Warehouse history synchronization completed"
 _PLANNED: str = "Planned what changed"
+# The location's limits on the printed plan and on the document the server stores.
+_OUTPUT_LIMIT: int = 64 * 1024 * 1024
+_DOCUMENT_LIMIT: int = 8 * 1024 * 1024
 
 
 _FUNCTION_CALLER_FILES: dict[str, str] = {
@@ -277,6 +289,9 @@ def test_given_a_synced_location_when_a_plan_is_requested_then_it_plans_from_the
     timings: dict[str, Any] = preview.pop("timings")
     assert "timings" not in live
     assert timings["planned_from"] == "synced_state"
+    assert timings["work"][_SCOPE_EDGE_PROJECTIONS] == 2, (
+        "a plan builds its scope's upstream and downstream edges once each, however many steps read them"
+    )
     step_names: list[str] = [step["name"] for step in timings["steps"]]
     assert step_names[-1] == "Other"
     assert "Other" not in step_names[:-1]
@@ -448,6 +463,74 @@ def test_given_nodes_that_run_for_every_reason_when_the_location_plans_what_chan
 @pytest.mark.parametrize(
     "test_case",
     [
+        PythonFanOutPlanTestCase(
+            description="printed diffs past the 64 MiB output limit",
+            assets=80,
+            rows=20_000,
+            expected_printed_bytes=(_OUTPUT_LIMIT, 2 * _OUTPUT_LIMIT),
+            expected_changed_modules=["imported module python/nodes/shared/rates.py"],
+            expected_identity_diff_stats={
+                "dependency": {"added": 1, "removed": 1, "whitespace_only": False}
+            },
+        ),
+        PythonFanOutPlanTestCase(
+            description="printed diffs within the output limit past the 8 MiB document limit",
+            assets=12,
+            rows=20_000,
+            expected_printed_bytes=(_DOCUMENT_LIMIT, _OUTPUT_LIMIT),
+            expected_changed_modules=["imported module python/nodes/shared/rates.py"],
+            expected_identity_diff_stats={
+                "dependency": {"added": 1, "removed": 1, "whitespace_only": False}
+            },
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_python_nodes_sharing_an_edited_helper_when_the_location_plans_what_changed_then_it_counts_their_diffs(
+    test_case: PythonFanOutPlanTestCase, tmp_path: Path
+) -> None:
+    project: Path = tmp_path / "project"
+    write_files(
+        project_dir=project,
+        files=fan_out_files(
+            _PROJECT_FILES["sqlbuild_project.toml"], test_case.assets, test_case.rows
+        ),
+    )
+    built: subprocess.CompletedProcess[str] = run_sqb(project, "build", "--target", "development")
+    assert built.returncode == 0, built.stderr
+    write_files(project_dir=project, files=fan_out_rates(test_case.rows, 7))
+    printed: subprocess.CompletedProcess[str] = run_sqb(
+        project, "plan", "--json", "--target", "development"
+    )
+    assert printed.returncode == 0, printed.stderr
+    low, high = test_case.expected_printed_bytes
+    assert low < len(printed.stdout.encode()) < high, len(printed.stdout.encode())
+    cli_nodes: list[dict[str, Any]] = json.loads(printed.stdout)["python_nodes"]
+
+    published, plan = changed_build_and_plan_from_copy(tmp_path, project, [])
+
+    names: list[str] = sorted(
+        [
+            "asset:score_orders",
+            *(f"asset:score_orders_{copy:03d}" for copy in range(test_case.assets)),
+        ]
+    )
+    assert published["python_assets"] == names, (tmp_path / "location.log").read_text()
+    assert [(node["name"], node["identity_status"]) for node in plan["python_nodes"]] == [
+        (node["name"], node["identity_status"]) for node in cli_nodes
+    ]
+    for node in plan["python_nodes"]:
+        assert node["changed_modules"] == test_case.expected_changed_modules, node["name"]
+        assert node["identity_diff_stats"] == test_case.expected_identity_diff_stats, node["name"]
+        assert "identity_diff" not in node, node["name"]
+    for node in cli_nodes:
+        assert node["changed_modules"] == test_case.expected_changed_modules, node["name"]
+        assert "dependency_diff" in node["identity_diff"], node["name"]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
         ChangedBuildReplanTestCase(
             description="a publication and a sync that mirrors a new build each plan again",
             edit=("AS order_count", "AS order_count, 1 AS batch"),
@@ -556,7 +639,7 @@ def test_given_a_served_location_when_syncs_complete_then_it_replans_only_after_
             expected_runs=((), ("model:order_count",), (), ()),
             expected_compiles=1,
             expected_held_plans=3,
-            expected_held_test_plannings=1,
+            expected_held_test_plannings=2,
             expected_reused=(False, False, False, True),
         ),
     ],
@@ -567,7 +650,9 @@ def test_given_plan_requests_when_the_location_plans_them_then_only_variables_co
 ) -> None:
     project: Path = tmp_path / "project"
     files: dict[str, str] = _PROJECT_FILES | {
-        "sqlbuild_project.toml": _PROJECT_FILES["sqlbuild_project.toml"] + '[vars]\nbatch = "1"\n',
+        # One slot: the changed-build count plans in the runtime that compiles, previews in the slot's.
+        "sqlbuild_project.toml": _PROJECT_FILES["sqlbuild_project.toml"]
+        + '[vars]\nbatch = "1"\n\n[control]\nplan_slots = 1\n',
         "sql/models/order_count.sql": _PROJECT_FILES["sql/models/order_count.sql"].replace(
             "AS order_count", "AS order_count, @@batch AS batch"
         ),
@@ -587,7 +672,8 @@ def test_given_plan_requests_when_the_location_plans_them_then_only_variables_co
     assert tuple("reused_from" in plan["timings"] for plan in plans) == test_case.expected_reused
     assert log.count("Project compile  START") == test_case.expected_compiles, log
     assert log.count(_HELD) == test_case.expected_held_plans, log
-    # Only the published project plans every SQL test, once; the plan with variables plans its own.
+    # Each runtime's published project plans every SQL test once, the compiling runtime's for the
+    # changed-build count and the slot's for its previews; the plan with variables plans its own.
     assert log.count(_HELD_TESTS) == test_case.expected_held_test_plannings, log
     assert log.count(_SYNCED_READING) == test_case.expected_held_plans + 1, log
     assert "Warehouse connected" not in log, "a synced copy opens no warehouse connection"
@@ -852,3 +938,32 @@ def test_given_a_moved_model_when_the_location_previews_it_then_it_plans_its_mov
         test_case.expected_old_name_action,
         plans[0],
     ), test_case.description
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PlanWakeTestCase(
+            description="each plan of an idle location is claimed when it is queued",
+            command=["build"],
+            plans=3,
+            expected_max_seconds=1.0,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_idle_location_when_a_person_asks_for_a_plan_then_it_is_planned_without_waiting_for_the_next_poll(
+    test_case: PlanWakeTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A plan slot that has just found no plan waits two seconds before it asks again, unless
+    # the server tells the location a plan was queued.
+    with job_settings_location(tmp_path, monkeypatch) as location:
+        _ = preview(location, test_case.command)
+        waits: list[float] = []
+        for _ in range(test_case.plans):
+            time.sleep(0.2)
+            asked: float = time.monotonic()
+            _ = preview(location, test_case.command)
+            waits.append(time.monotonic() - asked)
+
+    assert max(waits) < test_case.expected_max_seconds, (test_case.description, waits)

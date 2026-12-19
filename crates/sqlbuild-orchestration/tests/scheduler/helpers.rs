@@ -8,7 +8,7 @@ use crate::scheduler::main::check_lease::check_lease;
 use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::models::SchedulerLease;
 use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
+use crate::store::main::{begin::begin, migrate_store::migrate_store};
 use crate::store::models::ControlStore;
 use crate::store::models::TransactionMode;
 use futures_util::{StreamExt, stream};
@@ -277,6 +277,7 @@ pub(crate) async fn report_run(
         reason: "the worker finished".into(),
         reason_code: None,
         exit_code: Some(1),
+        help: None,
     });
     report_changes(store, claim, changes).await
 }
@@ -605,9 +606,7 @@ pub(crate) async fn renewals_while_writer_held(
         .expect("elect")
         .expect("leader");
     let interval = std::time::Duration::from_secs(RENEW_INTERVAL_SECONDS);
-    let writer = begin(store, TransactionMode::Write)
-        .await
-        .expect("another writer takes the lock");
+    let writer = crate::store::tests::store_helpers::hold_writer(store).await;
     let renewals = async {
         let mut renewed: Vec<bool> = Vec::new();
         for _ in 0..hold.as_secs().div_ceil(RENEW_INTERVAL_SECONDS) {
@@ -621,7 +620,7 @@ pub(crate) async fn renewals_while_writer_held(
     };
     let release = async {
         tokio::time::sleep(hold).await;
-        commit(writer).await.expect("the other writer commits");
+        crate::store::tests::store_helpers::release_writer(writer).await;
     };
     let (renewed, ()) = tokio::join!(Box::pin(renewals), Box::pin(release));
     let leads = check_lease(
@@ -642,7 +641,6 @@ pub(crate) async fn renewals_while_writer_held(
 /// A scheduler on `backend` renewing its lease while another session holds the lease row, as a standby's takeover attempt does until its transaction ends: whether that renewal fails as an outage the scheduler waits out rather than one that stops the server, and whether the next renewal succeeds once the row is free; `None` without the backend.
 pub(crate) async fn renewal_while_lease_row_held(backend: Backend) -> Option<(bool, bool)> {
     use crate::health::main::control_outage::control_outage;
-    use crate::store::main::query::query;
     let test_store = open_test_store(backend).await?;
     let store = &test_store.store;
     migrate_store(store).await.expect("migrate");
@@ -650,20 +648,21 @@ pub(crate) async fn renewal_while_lease_row_held(backend: Backend) -> Option<(bo
         .await
         .expect("elect")
         .expect("leader");
-    let (holder, _) = query(
-        begin(store, TransactionMode::Write)
-            .await
-            .expect("another session begins"),
+    let ControlStore::Postgres(pool) = store else {
+        unreachable!()
+    };
+    let mut holder = pool.begin().await.expect("another session begins");
+    sqlx_core::query::query(
         "SELECT holder FROM sqb_scheduler_lease WHERE name='scheduler' FOR UPDATE",
-        vec![],
     )
+    .execute(&mut *holder)
     .await
     .expect("another session holds the lease row");
     let outage = renew_lease(store, &lease)
         .await
         .err()
         .is_some_and(|error| control_outage(&error));
-    commit(holder).await.expect("the other session commits");
+    holder.commit().await.expect("the other session commits");
     let renewed = renew_lease(store, &lease).await.is_ok();
     close_test_store(test_store).await;
     Some((outage, renewed))

@@ -12,6 +12,8 @@ use crate::graph::_helpers::python_nodes::python_selection::{project_load_deps, 
 use crate::graph::constants::LOADER_KIND;
 use crate::graph::main::project::project_graph::project_graph;
 use crate::graph::main::python_nodes::python_node_graph::python_node_graph;
+use dagnet_discovery::graph::types::NodeSet;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 use pyo3::prelude::Bound;
 use pyo3::prelude::Py;
 use pyo3::prelude::PyAny;
@@ -24,7 +26,6 @@ use pyo3::sync::PyOnceLock;
 use pyo3::types::PySet;
 use pyo3::types::PySetMethods;
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
-use sqlbuild_analysis::graph::errors::SelectorError;
 use sqlbuild_analysis::graph::main::build_resources::build_resources;
 use sqlbuild_analysis::graph::main::edge_keys::edge_keys;
 use sqlbuild_analysis::graph::main::graph_from_indexes::graph_from_indexes;
@@ -46,7 +47,6 @@ use sqlbuild_analysis::python_selection::main::resolve_python_sql_run_selection:
 use sqlbuild_analysis::python_selection::models::PythonSelectionGraph;
 use sqlbuild_analysis::python_selection::models::RunSelection;
 use sqlbuild_analysis::python_selection::models::SqlSelectionGraph;
-use sqlbuild_core::graph_walk::types::NodeSet;
 use sqlbuild_python_base::boundary::main::compiler_guard::compiler_guard;
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;

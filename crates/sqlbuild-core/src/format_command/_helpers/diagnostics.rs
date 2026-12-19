@@ -5,9 +5,9 @@ use crate::format_command::constants::{
     HELP_CONTINUATION, HELP_PREFIX, REPORT_LINE_WIDTH, TAB_CHARACTER,
 };
 use crate::format_command::models::LintFinding;
-use crate::text::main::cell_len::cell_len;
-use crate::text::main::char_cells::char_cells;
-use crate::text::main::text_wrap::text_wrap;
+use dagnet_core::text::main::cell_len::cell_len;
+use dagnet_core::text::main::char_cells::char_cells;
+use dagnet_core::text::main::text_wrap::text_wrap;
 
 fn strong(style: CliStyle, fault: bool, text: &str) -> String {
     if fault {

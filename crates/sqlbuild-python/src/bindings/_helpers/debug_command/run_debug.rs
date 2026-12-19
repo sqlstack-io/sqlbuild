@@ -1,14 +1,12 @@
 //! `sqb debug`: report the runtime, resolved configuration and connection health.
 
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_front::contracts::models::ConnectionRole;
 use std::path::PathBuf;
 
 use pyo3::exceptions::PyException;
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyString, PyTuple};
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::debug_report::main::debug_config_files::debug_config_files;
 use sqlbuild_core::debug_report::main::debug_configuration_lines::debug_configuration_lines;
@@ -63,6 +61,7 @@ use sqlbuild_python_front::discovery::main::project::discover_configured_provide
 use sqlbuild_python_front::discovery::main::sources::orchestration_declarations::orchestration_declarations;
 use sqlbuild_python_front::discovery::models::SecretPolicy;
 
+const SQLSERVER_ADAPTER: &str = "sqlserver";
 const DEBUG_OPTIONS: (&[&str], &[&str]) = (
     &[],
     &[
@@ -413,6 +412,11 @@ fn build_report(
     let connection_config: Bound<'_, PyDict> =
         effective_connection(&context, (&adapter_name, &base_connection))?.cast_into()?;
     let adapter_text: String = adapter_name.str()?.extract()?;
+    let displayed_config: Bound<'_, PyDict> = connection_config.copy()?;
+    if adapter_text == SQLSERVER_ADAPTER {
+        displayed_config.set_default("encrypt", true)?;
+        displayed_config.set_default("trust_server_certificate", false)?;
+    }
     let namespace: Bound<'_, PyTuple> = effective_target_namespace(
         (&context.discovered_inputs, &context.selected_target),
         (&adapter_text, connection_config.as_any(), &context.adapter),
@@ -460,20 +464,45 @@ fn build_report(
             .filter(|(_, set)| !set)
             .count(),
         providers: debug_provider_lines(&providers, verbose),
-        connection: debug_connection_lines(&connection_settings(&connection_config)?, &check),
+        connection: debug_connection_lines(&connection_settings(&displayed_config)?, &check),
     })
 }
 
 /// `sqb debug`: validate project config and the active connection; `1` when a check failed.
-#[pyfunction]
-#[pyo3(signature = (**options))]
+#[python_entry("run_debug_command", signature = (**options))]
 pub(crate) fn run_debug_command(
     py: Python<'_>,
     options: Option<Bound<'_, PyDict>>,
 ) -> PyResult<i32> {
     let arguments: KeywordArguments<'_> =
         KeywordArguments::read(py, "run_debug_command", options, DEBUG_OPTIONS)?;
-    let project_dir: Bound<'_, PyAny> = arguments.value("project_dir")?;
+    debug_command(
+        &arguments.value("project_dir")?,
+        &arguments.value("selected_target")?,
+        DebugFlags {
+            no_color: arguments.flag("no_color")?,
+            no_connection: arguments.flag("no_connection")?,
+            json_output: arguments.flag("json_output")?,
+            verbose: arguments.passed("verbose")? && arguments.flag("verbose")?,
+        },
+    )
+}
+
+/// The switches of one `sqb debug` run.
+pub(crate) struct DebugFlags {
+    pub(crate) no_color: bool,
+    pub(crate) no_connection: bool,
+    pub(crate) json_output: bool,
+    pub(crate) verbose: bool,
+}
+
+/// Validate project config and the active connection; `1` when a check failed.
+pub(crate) fn debug_command(
+    project_dir: &Bound<'_, PyAny>,
+    selected_target: &Bound<'_, PyAny>,
+    flags: DebugFlags,
+) -> PyResult<i32> {
+    let py: Python<'_> = project_dir.py();
     let project_dir: PathBuf = if project_dir.is_none() {
         imported(py, "pathlib", "Path")?
             .call_method0("cwd")?
@@ -481,16 +510,12 @@ pub(crate) fn run_debug_command(
     } else {
         project_dir.extract()?
     };
-    let json_output = arguments.flag("json_output")?;
+    let json_output: bool = flags.json_output;
     let build = || {
         build_report(
             py,
             &project_dir,
-            (
-                arguments.value("selected_target")?,
-                !arguments.flag("no_connection")?,
-                arguments.passed("verbose")? && arguments.flag("verbose")?,
-            ),
+            (selected_target.clone(), !flags.no_connection, flags.verbose),
         )
     };
     let report: DebugReport = if json_output {
@@ -501,7 +526,7 @@ pub(crate) fn run_debug_command(
     let text: String = if json_output {
         format_debug_json(&report) + "\n"
     } else {
-        let use_color: bool = !arguments.flag("no_color")? && stdout_supports_color(py)?;
+        let use_color: bool = !flags.no_color && stdout_supports_color(py)?;
         format_debug_text(&report, CliStyle { use_color })
     };
     match std::env::var_os(DEBUG_REPORT_VARIABLE).filter(|_| json_output) {
@@ -517,11 +542,8 @@ pub(crate) fn run_debug_command(
             error_type: failure.error_type,
             error_code: failure.error_code,
             message: failure.message,
+            help: None,
         });
     }
     Ok(if report.success() { 0 } else { 1 })
-}
-
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_debug_command, module)?)
 }

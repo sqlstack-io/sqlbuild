@@ -468,6 +468,14 @@ class SnowflakeSchemaExistsTestCase:
 
 
 @dataclass(frozen=True)
+class SnowflakeEnsureSchemaTestCase:
+    description: str
+    schema: str
+    listed: list[tuple[object, ...]]
+    expected_statements: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class SnowflakeKeyedCursorDeleteInsertTestCase:
     description: str
     unique_key: tuple[str, ...]
@@ -634,3 +642,46 @@ class SnowflakeExpiredLoginTestCase:
     expiries: tuple[str, ...]
     expected_logins: int
     expected_last_login_sql: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SnowflakeKeptTableGrantsTestCase:
+    description: str
+    show_grants_rows: tuple[tuple[object, ...], ...]
+    current_role: str
+    expected_statements: tuple[str, ...]
+    staged_grants_rows: tuple[tuple[object, ...], ...] = ()
+
+
+@dataclass(frozen=True)
+class SnowflakeKeptTableGrantsRefusalTestCase:
+    description: str
+    show_grants_rows: tuple[tuple[object, ...], ...]
+    expected_error: str
+
+
+@dataclass(frozen=True)
+class SnowflakeKeptTableGrantsMissingTestCase:
+    description: str
+    error_message: str
+    errno: int
+    expected_statements: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SnowflakeTypeWideningTestCase:
+    """A stored and a widened number type, and whether ALTER can apply the widening."""
+
+    description: str
+    stored_type: str
+    widened_type: str
+    expected_in_place: bool
+
+
+@dataclass(frozen=True)
+class SnowflakeRebuildLossesTestCase:
+    """A table's GET_DDL and what a rebuild that swaps the table out would drop."""
+
+    description: str
+    ddl: str
+    expected_losses: tuple[str, ...]

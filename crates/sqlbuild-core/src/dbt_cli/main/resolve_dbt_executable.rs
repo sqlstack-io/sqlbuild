@@ -1,7 +1,7 @@
 //! Choose the dbt executable.
 
 use crate::dbt_cli::constants::DEFAULT_DBT_EXECUTABLE;
-use crate::text::main::python_strip::python_strip;
+use dagnet_core::text::main::python_strip::python_strip;
 
 /// The stripped override when it is not blank, else `dbt`.
 #[must_use]

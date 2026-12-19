@@ -9,11 +9,16 @@ from typing import Any
 from sqlbuild._native import PREVIOUS_RELATION_PREFIX, REBUILD_RELATION_PREFIX
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
+from sqlbuild.adapter.contract.models import RelationGrant
 from sqlbuild.adapter.contract.types import BuiltinAdapter, RelationType
 from sqlbuild.adapter.relations.main.cached_relation_exists import cached_relation_exists
 from sqlbuild.adapter.relations.main.cached_relation_type import cached_relation_type
 from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
+)
+from sqlbuild.executor.run._helpers.execution.promotion import (
+    carry_table_grants,
+    carry_table_owner,
 )
 from sqlbuild.executor.run.models import BoundViewGuard, FullRefreshRelations
 from sqlbuild.runtime.observability.classes.operation_lifecycle import (
@@ -106,6 +111,17 @@ def promote_full_refresh_rebuild(
             target_kind="relation",
         ),
     ) as lifecycle:
+        grants: tuple[RelationGrant, ...] = (
+            carry_table_grants(
+                adapter=adapter,
+                connection=connection,
+                live=(relations.database, relations.schema, relations.target_name),
+                replacement=relations.rebuild_qualified,
+                statement_recorder=statement_recorder,
+            )
+            if target_exists
+            else ()
+        )
         with guard.transaction():
             if target_exists:
                 adapter.drop(
@@ -143,6 +159,14 @@ def promote_full_refresh_rebuild(
                     statement_recorder=statement_recorder,
                 )
             _ = guard.rebind()
+        carry_table_owner(
+            adapter=adapter,
+            connection=connection,
+            grants=grants,
+            target=relations.target_qualified,
+            name=relations.target_name,
+            statement_recorder=statement_recorder,
+        )
         lifecycle.completed(metadata={"changed_count": 1})
 
 

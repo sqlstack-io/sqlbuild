@@ -8,18 +8,24 @@ from sqlbuild._native import SqlValue
 from sqlbuild.adapter.contract.classes.strict_adapter import StrictAdapter
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapters.bigquery.classes.bigquery_adapter import BigQueryAdapter
+from sqlbuild.adapters.clickhouse.classes.clickhouse_adapter import ClickHouseAdapter
 from sqlbuild.adapters.databricks.classes.databricks_adapter import DatabricksAdapter
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from sqlbuild.adapters.motherduck.classes.motherduck_adapter import MotherDuckAdapter
 from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
 from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter
+from sqlbuild.adapters.sqlite.classes.sqlite_adapter import SqliteAdapter
 from sqlbuild.adapters.sqlserver.classes.sqlserver_adapter import SqlServerAdapter
 from tests.unit.src.sqlbuild.adapter.contract.typed_sql_rendering._test_types import (
     AdapterTypedSqlRenderingTestCase,
+    DateConstantRenderingTestCase,
     InvalidTypedArrayTestCase,
     NativeArrayRenderingTestCase,
 )
-from tests.unit.src.sqlbuild.adapter.contract.typed_sql_rendering.helpers import typed_sql_value
+from tests.unit.src.sqlbuild.adapter.contract.typed_sql_rendering.helpers import (
+    typed_date_value,
+    typed_sql_value,
+)
 
 
 @pytest.mark.parametrize(
@@ -235,3 +241,92 @@ def test_given_unsupported_typed_array_when_rendering_then_raises_clear_error(
 
 if __name__ == "__main__":
     pytest.main([__file__, "-vv"])
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        DateConstantRenderingTestCase(
+            description="duckdb",
+            adapter_factory=DuckDbAdapter,
+            expected_date="DATE '2025-01-01'",
+            expected_timestamp="TIMESTAMP '2025-03-04 05:06:00.250'",
+            expected_timestamptz="TIMESTAMP WITH TIME ZONE '2025-01-01 09:30:00-05:00'",
+        ),
+        DateConstantRenderingTestCase(
+            description="motherduck",
+            adapter_factory=MotherDuckAdapter,
+            expected_date="DATE '2025-01-01'",
+            expected_timestamp="TIMESTAMP '2025-03-04 05:06:00.250'",
+            expected_timestamptz="TIMESTAMP WITH TIME ZONE '2025-01-01 09:30:00-05:00'",
+        ),
+        DateConstantRenderingTestCase(
+            description="postgres",
+            adapter_factory=PostgresAdapter,
+            expected_date="DATE '2025-01-01'",
+            expected_timestamp="TIMESTAMP '2025-03-04 05:06:00.250'",
+            expected_timestamptz="TIMESTAMP WITH TIME ZONE '2025-01-01 09:30:00-05:00'",
+        ),
+        DateConstantRenderingTestCase(
+            description="snowflake",
+            adapter_factory=SnowflakeAdapter,
+            expected_date="DATE '2025-01-01'",
+            expected_timestamp="CAST('2025-03-04 05:06:00.250' AS TIMESTAMP_NTZ)",
+            expected_timestamptz="CAST('2025-01-01 09:30:00-05:00' AS TIMESTAMP_TZ)",
+        ),
+        DateConstantRenderingTestCase(
+            description="bigquery",
+            adapter_factory=BigQueryAdapter,
+            expected_date="DATE '2025-01-01'",
+            expected_timestamp="DATETIME '2025-03-04 05:06:00.250'",
+            expected_timestamptz="TIMESTAMP '2025-01-01 09:30:00-05:00'",
+        ),
+        DateConstantRenderingTestCase(
+            description="databricks",
+            adapter_factory=DatabricksAdapter,
+            expected_date="DATE '2025-01-01'",
+            expected_timestamp="TIMESTAMP_NTZ '2025-03-04 05:06:00.250'",
+            expected_timestamptz="TIMESTAMP '2025-01-01 09:30:00-05:00'",
+        ),
+        DateConstantRenderingTestCase(
+            description="sqlserver",
+            adapter_factory=SqlServerAdapter,
+            expected_date="CAST(N'2025-01-01' AS DATE)",
+            expected_timestamp="CAST(N'2025-03-04 05:06:00.250' AS DATETIME2(6))",
+            expected_timestamptz="CAST(N'2025-01-01 09:30:00-05:00' AS DATETIMEOFFSET(6))",
+        ),
+        DateConstantRenderingTestCase(
+            description="clickhouse",
+            adapter_factory=ClickHouseAdapter,
+            expected_date="toDate32('2025-01-01')",
+            expected_timestamp="parseDateTime64BestEffort('2025-03-04 05:06:00.250', 6, 'UTC')",
+            expected_timestamptz="parseDateTime64BestEffort('2025-01-01 09:30:00-05:00', 6, 'UTC')",
+        ),
+        DateConstantRenderingTestCase(
+            description="sqlite",
+            adapter_factory=SqliteAdapter,
+            expected_date="'2025-01-01'",
+            expected_timestamp="'2025-03-04 05:06:00.250'",
+            expected_timestamptz="'2025-01-01 09:30:00-05:00'",
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_date_constants_when_rendering_then_each_warehouse_reads_a_typed_value(
+    test_case: DateConstantRenderingTestCase,
+) -> None:
+    adapter: StrictAdapter = test_case.adapter_factory()
+
+    rendered: tuple[str, str, str] = (
+        adapter.render_typed_scalar(value=typed_date_value("2025-01-01", "date")),
+        adapter.render_typed_scalar(value=typed_date_value("2025-03-04T05:06:00.25", "timestamp")),
+        adapter.render_typed_scalar(
+            value=typed_date_value("2025-01-01T09:30:00-05:00", "timestamptz")
+        ),
+    )
+
+    assert rendered == (
+        test_case.expected_date,
+        test_case.expected_timestamp,
+        test_case.expected_timestamptz,
+    ), test_case.description

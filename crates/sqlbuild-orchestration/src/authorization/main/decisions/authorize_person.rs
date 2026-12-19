@@ -3,11 +3,11 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::_helpers::custom_roles::denial_reason;
 use crate::authorization::_helpers::person_grants::{
-    GrantDecision, decide_grant, person_role_rows,
+    GrantDecision, decide_grant, person_role_rows, refusal,
 };
 use crate::authorization::main::decisions::deny_authorization::deny;
+use crate::credentials::constants::ANONYMOUS_PRINCIPAL;
 use crate::credentials::models::{AuditContext, DefaultRole, PermissionScope};
 use crate::store::errors::ControlError;
 use crate::store::models::ControlTransaction;
@@ -18,8 +18,15 @@ pub(crate) async fn authorize_person(
     scope: &PermissionScope,
     default_role: DefaultRole,
 ) -> Result<(ControlTransaction, AuditContext), ControlError> {
+    if let Some(writer) = transaction.writer() {
+        writer.principal.get_or_init(|| principal_id);
+    }
     let mut context = AuditContext {
-        actor: format!("principal:{principal_id}"),
+        actor: if principal_id == ANONYMOUS_PRINCIPAL {
+            context.actor.clone()
+        } else {
+            format!("principal:{principal_id}")
+        },
         granting_role: "none".into(),
         ..context.clone()
     };
@@ -40,7 +47,8 @@ pub(crate) async fn authorize_person(
             Ok((transaction, context))
         }
         GrantDecision::Denied(missing) => {
-            let (audited, shown) = denial_reason(scope.action, &missing)?;
+            let (transaction, (audited, shown)) =
+                refusal(transaction, (&rows, default_role), scope, &missing).await?;
             deny(transaction, &context, json!(scope), &audited)
                 .await
                 .map_err(|error| match error {

@@ -11,7 +11,6 @@ import type {
 	OverlapPolicy,
 	PoolUse,
 	QueueWait,
-	RunCost,
 	RunEvent,
 	RunNodeStatus,
 	SensorEvaluationOutcome,
@@ -76,11 +75,6 @@ export const plannedActionLabel: Record<string, string> = {
 /** Rail order: problems and live work first. */
 export const NODE_STATUS_ORDER: RunNodeStatus[] = ['failed', 'running', 'warn', 'success', 'skipped', 'cancelled', 'not_run', 'pending'];
 
-export function formatCost(cost: RunCost | null): string {
-	if (!cost) return '—';
-	return `${cost.value < 0.01 ? cost.value.toFixed(4) : cost.value.toFixed(3)} cr`;
-}
-
 export const overlapHelp: Record<OverlapPolicy, string> = {
 	queue: 'A schedule tick or sensor request while a run of this job is active queues another run after it',
 	skip: 'A schedule tick or sensor request while a run of this job is active is skipped and recorded on the tick or check'
@@ -104,9 +98,9 @@ export function onFailureText(policy: OnFailure): string {
 	return `${policy.retries} × ${policy.retryDelaySeconds ? delayText(policy.retryDelaySeconds) : 'immediate'}`;
 }
 
-/** A job's overlap, retries and priority for a list cell; empty when it uses the defaults. */
-export function jobPolicyText(job: { overlap: OverlapPolicy | null; onFailure: OnFailure | null; priority: number | null }): string {
-	return [job.overlap === 'skip' ? 'Skip if running' : null, job.onFailure ? `Retry ${onFailureText(job.onFailure)}` : null, job.priority ? `priority ${job.priority}` : null].filter(Boolean).join(' · ');
+/** A job's overlap and retries for a list cell; empty when it uses the defaults. */
+export function jobPolicyText(job: { overlap: OverlapPolicy | null; onFailure: OnFailure | null }): string {
+	return [job.overlap === 'skip' ? 'Skip if running' : null, job.onFailure ? `Retry ${onFailureText(job.onFailure)}` : null].filter(Boolean).join(' · ');
 }
 
 export type WaitPart = { text: string; href?: string; code?: boolean };
@@ -186,6 +180,8 @@ export function describeWait(wait: QueueWait): WaitPart[] {
 			return [{ text: 'Job group run ' }, { text: shortRunId(wait.runId), href: `/runs/${wait.runId}` }, { text: ' not started' }];
 		case 'retry_delay':
 			return [{ text: `Retry ${wait.attempt} at ${formatStamp(wait.dueAt)}` }];
+		case 'not_before':
+			return [{ text: `Waiting until ${wait.time} ${wait.timezone}` }];
 	}
 }
 
@@ -234,6 +230,8 @@ export function waitTechnical(wait: QueueWait): string {
 			return `group run ${wait.runId} not running yet`;
 		case 'retry_delay':
 			return `retry ${wait.attempt}, not before ${wait.dueAt}`;
+		case 'not_before':
+			return `not_before ${wait.time} ${wait.timezone}, for the run due at ${wait.dueAt}`;
 	}
 }
 

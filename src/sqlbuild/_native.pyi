@@ -91,6 +91,7 @@ from sqlbuild.executor.janitor.models import (
     JanitorRelationKey,
 )
 from sqlbuild.executor.load.models import LoadExecutionResult
+from sqlbuild.executor.loads.types import TableHeard
 from sqlbuild.executor.python_nodes.models import (
     PythonCheckExecutionResult,
     PythonNodeExecutionResult,
@@ -171,7 +172,6 @@ PYTHON_NODE_ROOT: str
 PYTHON_PACKAGE_NAME: str
 EVENT_SINKS_PATH: str
 ADAPTERS_PATH: str
-ADAPTER_FILE_PATH: str
 SETTINGS_SECTION: str
 TABLE_PROMOTION_MODE_SETTING_KEY: str
 STAGED_PROMOTION_MODE: str
@@ -3602,7 +3602,6 @@ class PreparedCompileArtifacts:
 
 def format_sql_json(request_json: str) -> str: ...
 def query_fingerprint(sql: str, dialect: str) -> str: ...
-def parse_warehouse_type(spelling: str, dialect: str) -> str | None: ...
 def lint_sql_json(request_json: str) -> str: ...
 def prepare_lint_sql(
     request: LintPreparationRequest,
@@ -4159,7 +4158,10 @@ def run_sqlload_project(
     project: str,
     sessions: dict[str, dict[str, object]],
     plan: tuple[list[str], list[str], bool],
-    on_rows: Callable[[int], None] | None = None,
+    callbacks: tuple[
+        Callable[[int], None] | None,
+        TableHeard | None,
+    ] = (None, None),
 ) -> str: ...
 def loader_projects(
     *,
@@ -4169,6 +4171,8 @@ def loader_projects(
     schema: str | None = None,
 ) -> dict[str, tuple[str, str]]: ...
 def sqlload_session_option_keys(*, adapter: str, loads: str) -> list[str]: ...
+def sqlload_session_calls(*, adapter: str) -> list[str]: ...
+def sqlload_clickhouse_load_settings() -> list[tuple[str, str]]: ...
 def run_sqlload_loader(
     *,
     loader: object,
@@ -4541,6 +4545,7 @@ def parse_cli_invocation(argv: Sequence[str], *, use_color: bool) -> ParsedCliIn
 def run_cli(argv: Sequence[str] | None = None, handlers: object | None = None) -> int: ...
 def run_interruptible(run: Callable[[], int]) -> int: ...
 def interrupt_observed() -> bool: ...
+def exit_past_recall_delivery(code: int) -> int: ...
 def termination_requested() -> bool: ...
 def scope_test_ctes(
     texts: list[tuple[str, str]], syntax: dict[str, object]
@@ -5145,6 +5150,10 @@ def compute_scenario_hash_prefix(
     run_namespace: str | None = None,
     prefix_length: int = 12,
 ) -> str: ...
+def build_local_scenario_relations(
+    scenario_plan: ScenarioExecutionPlan,
+) -> tuple[ScenarioRelationPlan, dict[str, str]]: ...
+def local_scenario_table_name(*, kind: str, logical_name: str) -> str: ...
 def build_scenario_hash_index(
     *,
     project_name: str,
@@ -6035,6 +6044,7 @@ def cursor_next_boundary(*, value: CursorScalar, grain: CursorGrain) -> CursorSc
 def cursor_inclusive_to_exclusive(
     *, value: CursorScalar, grain: CursorGrain | None
 ) -> CursorScalar: ...
+def cursor_exclusive_end_override(*, value: CursorScalar) -> CursorScalar: ...
 def cursor_exclusive_to_inclusive(
     *, value: CursorScalar, grain: CursorGrain | None
 ) -> CursorScalar: ...
@@ -6389,6 +6399,9 @@ def model_definition_hash(*, model_name: str, query_sql: str, dialect: str | Non
 def baselined_model_definition_hash(
     *, model_name: str, query_sql: str, dialect: str | None, recorded: Fingerprint
 ) -> str: ...
+def python_imported_files(
+    *, path: Path, source: str, search_roots: tuple[Path, ...]
+) -> list[Path]: ...
 def build_version_identity_metadata_json(
     *,
     model_name: str,
@@ -6791,6 +6804,7 @@ class BuildCommandRequest(NativeRecord):
     discovered_inputs: DiscoveredProjectInputs | None
     compiled_project: object | None
     command_name: str
+    inherited_window: bool
     def __init__(
         self,
         project_dir: Path | None = None,
@@ -6840,6 +6854,7 @@ class BuildCommandRequest(NativeRecord):
         discovered_inputs: DiscoveredProjectInputs | None = None,
         compiled_project: object | None = None,
         command_name: str = "build",
+        inherited_window: bool = False,
     ) -> None: ...
 
 class CloneCommandRequest(NativeRecord):
@@ -7261,6 +7276,7 @@ class ScenarioTestCommandRequest(NativeRecord):
     scenario_timeout: str | None
     since: str | None
     explain: bool
+    inspect: bool
     def __init__(
         self,
         project_dir: Path | None = None,
@@ -7278,6 +7294,7 @@ class ScenarioTestCommandRequest(NativeRecord):
         scenario_timeout: str | None = None,
         since: str | None = None,
         explain: bool = False,
+        inspect: bool = False,
     ) -> None: ...
 
 class TestCommandRequest(NativeRecord):
@@ -9245,18 +9262,6 @@ class OldNameViewAction(StrEnum):
     LIVE = "live"
     NONE = "none"
 
-class SelectorKind(StrEnum):
-    NAME = "name"
-    SEED = "seed"
-    SOURCE = "source"
-    ASSET = "asset"
-    LOADER = "loader"
-    CHECK = "check"
-    TAG = "tag"
-    PATH = "path"
-    TEST = "test"
-    JOB = "job"
-
 class PythonRunPhase(StrEnum):
     """Lifecycle-aware Python execution phase."""
 
@@ -10542,36 +10547,6 @@ class ClonePipelineResult(NativeRecord):
         origin_model_entries: tuple[ModelPlanEntry, ...] = ...,
         origin_seed_entries: tuple[SeedPlanEntry, ...] = ...,
         origin_source_entries: tuple[CloneSourcePlanEntry, ...] = ...,
-    ) -> None: ...
-
-class ParsedSelector(NativeRecord):
-    """One parsed selector token before graph resolution."""
-
-    kind: SelectorKind
-    value: str
-    upstream: bool
-    downstream: bool
-    def __init__(
-        self,
-        kind: SelectorKind,
-        value: str,
-        upstream: bool = ...,
-        downstream: bool = ...,
-    ) -> None: ...
-
-class PathSelector(NativeRecord):
-    """A directed path selector between two model names with optional endpoint expansion."""
-
-    start_name: str
-    end_name: str
-    upstream: bool
-    downstream: bool
-    def __init__(
-        self,
-        start_name: str,
-        end_name: str,
-        upstream: bool = ...,
-        downstream: bool = ...,
     ) -> None: ...
 
 class SqlTestSelection(NativeRecord):
@@ -12167,7 +12142,7 @@ class TargetConfig(NativeRecord):
 
     connection: dict[str, object]
     connection_name: str | None
-    vars: dict[str, str]
+    vars: dict[str, object]
     connections: dict[str, dict[str, object]]
     database: str | None
     schema: str | None
@@ -12206,7 +12181,7 @@ class TargetConfig(NativeRecord):
         self,
         connection: dict[str, object] = ...,
         connection_name: str | None = ...,
-        vars: dict[str, str] = ...,
+        vars: dict[str, object] = ...,
         connections: dict[str, dict[str, object]] = ...,
         database: str | None = ...,
         schema: str | None = ...,
@@ -12248,7 +12223,7 @@ class LocalTargetConfig(NativeRecord):
 
     connection: dict[str, object]
     connection_name: str | None
-    vars: dict[str, str]
+    vars: dict[str, object]
     connections: dict[str, dict[str, object]]
     database: str | None
     schema: str | None
@@ -12287,7 +12262,7 @@ class LocalTargetConfig(NativeRecord):
         self,
         connection: dict[str, object] = ...,
         connection_name: str | None = ...,
-        vars: dict[str, str] = ...,
+        vars: dict[str, object] = ...,
         connections: dict[str, dict[str, object]] = ...,
         database: str | None = ...,
         schema: str | None = ...,
@@ -12431,10 +12406,12 @@ class FutureCursorsConfig(NativeRecord):
 
     max_distance: str | None
     action: FutureCursorAction
+    warn_after: str | None
     def __init__(
         self,
         max_distance: str | None = ...,
         action: FutureCursorAction = ...,
+        warn_after: str | None = ...,
     ) -> None: ...
 
 class StartCursorsConfig(NativeRecord):
@@ -12442,10 +12419,12 @@ class StartCursorsConfig(NativeRecord):
 
     max_ahead: str | None
     action: FutureCursorAction
+    warn_after: str | None
     def __init__(
         self,
         max_ahead: str | None = ...,
         action: FutureCursorAction = ...,
+        warn_after: str | None = ...,
     ) -> None: ...
 
 class CursorsConfig(NativeRecord):
@@ -12494,6 +12473,7 @@ class DefaultsConfig(NativeRecord):
     incremental_mode: str | None
     microbatch_strategy: str | None
     cursor_watermark_mode: str | None
+    cursor_format: str | None
     merge_exclude_columns: tuple[str, ...]
     full_refresh: bool | None
     append_cursor_inclusive: object | None
@@ -12503,6 +12483,8 @@ class DefaultsConfig(NativeRecord):
     cursor_start_max_action: str | None
     cursor_future_max_distance: str | None
     cursor_future_action: str | None
+    cursor_start_warn_after: str | None
+    cursor_future_warn_after: str | None
     lookback: str | None
     batch_size: str | int | None
     batch_concurrency: int | None
@@ -12532,6 +12514,7 @@ class DefaultsConfig(NativeRecord):
         incremental_mode: str | None = ...,
         microbatch_strategy: str | None = ...,
         cursor_watermark_mode: str | None = ...,
+        cursor_format: str | None = ...,
         merge_exclude_columns: tuple[str, ...] = ...,
         full_refresh: bool | None = ...,
         append_cursor_inclusive: object | None = ...,
@@ -12541,6 +12524,8 @@ class DefaultsConfig(NativeRecord):
         cursor_start_max_action: str | None = ...,
         cursor_future_max_distance: str | None = ...,
         cursor_future_action: str | None = ...,
+        cursor_start_warn_after: str | None = ...,
+        cursor_future_warn_after: str | None = ...,
         lookback: str | None = ...,
         batch_size: str | int | None = ...,
         batch_concurrency: int | None = ...,
@@ -12705,7 +12690,8 @@ class ProjectConfig(NativeRecord):
     diff: DiffConfig
     materialization_defaults: MaterializationDefaultsConfig
     path_defaults: dict[str, dict[str, object]]
-    vars: dict[str, str]
+    vars: dict[str, object]
+    var_declarations: dict[str, dict[str, object]]
     local_test_allow: dict[str, bool]
     targets: dict[str, TargetConfig]
     janitor: JanitorConfig
@@ -12736,7 +12722,8 @@ class ProjectConfig(NativeRecord):
         diff: DiffConfig = ...,
         materialization_defaults: MaterializationDefaultsConfig = ...,
         path_defaults: dict[str, dict[str, object]] = ...,
-        vars: dict[str, str] = ...,
+        vars: dict[str, object] = ...,
+        var_declarations: dict[str, dict[str, object]] = ...,
         local_test_allow: dict[str, bool] = ...,
         targets: dict[str, TargetConfig] = ...,
         janitor: JanitorConfig = ...,
@@ -12761,7 +12748,7 @@ class LocalConfig(NativeRecord):
     targets: dict[str, LocalTargetConfig]
     settings: SettingsConfig
     setting_overrides: frozenset[str]
-    vars: dict[str, str]
+    vars: dict[str, object]
     dbt: LocalDbtConfig
     scenario: ScenarioConfig
     def __init__(
@@ -12774,7 +12761,7 @@ class LocalConfig(NativeRecord):
         targets: dict[str, LocalTargetConfig] = ...,
         settings: SettingsConfig = ...,
         setting_overrides: frozenset[str] = ...,
-        vars: dict[str, str] = ...,
+        vars: dict[str, object] = ...,
         dbt: LocalDbtConfig = ...,
         scenario: ScenarioConfig = ...,
     ) -> None: ...
@@ -13148,6 +13135,9 @@ class SqlValueKind(StrEnum):
     LIST = "list"
     SET = "set"
     OBJECT = "object"
+    DATE = "date"
+    TIMESTAMP = "timestamp"
+    TIMESTAMPTZ = "timestamptz"
 
 class StateSqlValueType(StrEnum):
     """Closed physical value kinds used by warehouse state columns."""
@@ -13972,6 +13962,8 @@ class FutureCursorSafetyEvidence(NativeRecord):
     determining_relation: str | None
     determining_cursor_column: str | None
     inputs: tuple[CursorInputEvidence, ...]
+    warn_after: str | None
+    warns: bool
     def __init__(self, **values: Any) -> None: ...
 
 class MaximumStartSafetyEvidence(NativeRecord):
@@ -13986,6 +13978,8 @@ class MaximumStartSafetyEvidence(NativeRecord):
     maximum_allowed_start: CursorScalar
     target_relation: str
     cursor_column: str
+    warn_after: str | None
+    warns: bool
     def __init__(
         self,
         *,
@@ -13998,6 +13992,8 @@ class MaximumStartSafetyEvidence(NativeRecord):
         maximum_allowed_start: CursorScalar | str,
         target_relation: str,
         cursor_column: str,
+        warn_after: str | None = ...,
+        warns: bool = ...,
     ) -> None: ...
 
 class CursorInputRelation(NativeRecord):
@@ -14280,6 +14276,7 @@ class ModelPlanEntry(NativeRecord):
     incremental_mode: str | None
     microbatch_strategy: str | None
     cursor_watermark_mode: str | None
+    cursor_format: str | None
     cursor_column: str | None
     cursor_type: str | None
     cursor_grain: str | None
@@ -14334,6 +14331,7 @@ class ModelPlanEntry(NativeRecord):
     inferred_columns: tuple[ColumnInfo, ...]
     contract_enforced: bool
     contract_columns: tuple[ColumnInfo, ...]
+    not_null_columns: tuple[str, ...]
     contract_dynamic_columns: tuple[SchemaDynamicColumnFamily, ...]
     pre_hooks: object
     post_hooks: object
@@ -14383,6 +14381,7 @@ class ModelPlanEntry(NativeRecord):
         incremental_mode: str | None = ...,
         microbatch_strategy: str | None = ...,
         cursor_watermark_mode: str | None = ...,
+        cursor_format: str | None = ...,
         cursor_column: str | None = ...,
         cursor_type: str | None = ...,
         cursor_grain: str | None = ...,
@@ -14437,6 +14436,7 @@ class ModelPlanEntry(NativeRecord):
         inferred_columns: tuple[ColumnInfo, ...] = ...,
         contract_enforced: bool = ...,
         contract_columns: tuple[ColumnInfo, ...] = ...,
+        not_null_columns: tuple[str, ...] = ...,
         contract_dynamic_columns: tuple[SchemaDynamicColumnFamily, ...] = ...,
         pre_hooks: object = ...,
         post_hooks: object = ...,
@@ -14527,6 +14527,7 @@ class LoadPlanEntry(NativeRecord):
     fingerprint: str
     is_reload: bool
     plan_lines: tuple[str, ...]
+    plan_ready: bool
     python_deps: tuple[str, ...]
     privilege_refusal: PlanWarning | None
     def __init__(
@@ -14538,6 +14539,7 @@ class LoadPlanEntry(NativeRecord):
         every_table: bool = ...,
         is_reload: bool = ...,
         plan_lines: tuple[str, ...] = ...,
+        plan_ready: bool = ...,
         python_deps: tuple[str, ...] = ...,
         privilege_refusal: PlanWarning | None = ...,
     ) -> None: ...
@@ -14902,6 +14904,7 @@ class PlanOutput(NativeRecord):
     ignore_audit_failures: bool
     selected_audit_names: tuple[str, ...]
     audits_not_run: dict[str, tuple[str, ...]]
+    audit_gates: dict[str, tuple[CompiledObjectKey, ...]]
     connection_functions: tuple[FunctionPlanEntry, ...]
     def __init__(
         self,
@@ -14943,6 +14946,7 @@ class PlanOutput(NativeRecord):
         ignore_audit_failures: bool = ...,
         selected_audit_names: tuple[str, ...] = ...,
         audits_not_run: dict[str, tuple[str, ...]] = ...,
+        audit_gates: dict[str, tuple[CompiledObjectKey, ...]] = ...,
         connection_functions: tuple[FunctionPlanEntry, ...] = ...,
     ) -> None: ...
     @property

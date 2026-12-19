@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { evaluateMockSelection, mockVocabulary, resolveSelection } from './operate-graph';
 import './operate';
+import { LOCATION_SHOP } from './fixtures';
+import { MockApiClient } from './mock-client';
 
 describe('mock selection evaluation', () => {
 	it('expands + on its own comma part before intersecting', () => {
@@ -37,5 +39,15 @@ describe('mock selection evaluation', () => {
 	it("a job run narrowed on the plan page resolves as the server does: job:core_build,fact_orders is fact_orders", () => {
 		expect(resolveSelection(['job:core_build,fact_orders'])).toEqual({ nodes: ['fact_orders'], unknown: [] });
 		expect(resolveSelection(['job:core_build,no_such_node']).unknown).toEqual(['job:core_build,no_such_node']);
+	});
+
+	it('plans an integer cursor where a node has one, as a range of numbers', async () => {
+		const client = new MockApiClient({ latencyMs: 0 });
+		const scope = { locationId: LOCATION_SHOP };
+		const cursors = new Map((await client.listSnapshotNodes(scope)).map((n) => [n.key, n.cursor]));
+		expect([cursors.get('fct_stock_levels'), cursors.get('customer_status')]).toEqual(['integer', 'timestamp']);
+		const { plan } = await client.planBuild(scope, ['build', '--select', 'fct_stock_levels', 'customer_status']);
+		const model = (name: string) => plan!.models.find((m) => m.name === name)!;
+		expect([model('fct_stock_levels').cursor_type, model('customer_status').cursor_type, plan!.synced_copy?.cursor_window_starts?.fct_stock_levels]).toEqual(['integer', 'timestamp', '48211']);
 	});
 });

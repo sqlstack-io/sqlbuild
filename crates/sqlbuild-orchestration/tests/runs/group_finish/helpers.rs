@@ -152,15 +152,15 @@ async fn report(store: &ControlStore, claim: &RunClaim, change: RunChange) {
     .expect("worker fact");
 }
 
-/// The operator cancels group run `group`.
-async fn cancel_group(store: &ControlStore, group: Uuid) {
+/// The operator cancels a run.
+pub(crate) async fn cancel_run(store: &ControlStore, run_id: Uuid) {
     let context = operator();
     change_run(
         store,
         RunAuthority::Operator(&context),
         &RunChangeRequest {
             event_id: Uuid::now_v7(),
-            run_id: group,
+            run_id,
             claim_id: None,
             change: RunChange::CancelRequested {
                 actor: context.actor.clone(),
@@ -202,6 +202,7 @@ pub(crate) fn member_finished(outcome: RunOutcome) -> RunChange {
         reason: "synthetic member ended".into(),
         reason_code: None,
         exit_code: Some(1),
+        help: None,
     }
 }
 
@@ -349,7 +350,7 @@ pub(crate) async fn end_cancelling(
     reports: Vec<RunChange>,
 ) -> (GroupFinishSummary, bool) {
     let (location, group, lease, wide) = running_wide_member(store, reports).await;
-    cancel_group(store, group).await;
+    cancel_run(store, group).await;
     advance(store, &lease, location).await;
     let asked = rows(
         store,

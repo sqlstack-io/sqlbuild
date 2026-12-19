@@ -238,6 +238,10 @@ pub(crate) const METADATA_SAFETY_SYNC_SECONDS: u64 = 1800;
 pub(crate) const SAFETY_SYNC_ENV: &str = "SQLBUILD_CONTROL_SYNC_AT_LEAST_EVERY";
 /// Overrides `[control] sync_retry_after`, the wait after a failed warehouse read.
 pub(crate) const SYNC_RETRY_ENV: &str = "SQLBUILD_CONTROL_SYNC_RETRY_AFTER";
+/// Overrides `[control] plan_slots`, how many plans a location runs at once.
+pub(crate) const PLAN_SLOTS_ENV: &str = "SQLBUILD_CONTROL_PLAN_SLOTS";
+/// Plans a location runs at once unless `[control] plan_slots` says otherwise.
+pub(crate) const DEFAULT_PLAN_SLOTS: u32 = 4;
 
 pub(crate) const METADATA_OVERLAP_SECONDS: i64 = 300;
 
@@ -269,6 +273,8 @@ pub(crate) const CHANGED_BUILD_COMMAND: [&str; 2] = ["build", "--changed"];
 
 /// How long an idle location waits between checks for named work; after work it checks at once.
 pub(crate) const LOCATION_WORK_IDLE_POLL: std::time::Duration = std::time::Duration::from_secs(2);
+/// How long a location waits to follow its change feed again after it failed, such as on a server without the feed.
+pub(crate) const WORK_WAKE_RETRY: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// Finished plans a location keeps for identical requests; a newer generation or synced copy drops them.
 pub(crate) const REUSED_PLANS: usize = 16;
@@ -303,6 +309,10 @@ pub(crate) const SENSOR_COMMAND: &str = "sensor";
 pub(crate) const SENSOR_USAGE_EXIT: i32 = 2;
 /// Exit status when the function failed, timed out, or there was nothing to call it with.
 pub(crate) const SENSOR_FAILED_EXIT: i32 = 1;
+
+/// The commands that read runs and their output from the control server.
+pub(crate) const RUNS_COMMAND: &str = "runs";
+pub(crate) const LOGS_COMMAND: &str = "logs";
 
 /// The environment variable `sqb location republish` reads an API key from; never an argument.
 pub(crate) const API_KEY_VARIABLE: &str = "SQLBUILD_API_KEY";
@@ -363,3 +373,6 @@ pub(crate) const RESET_DEFAULT_CHANGE: &str = "reset_default";
 pub(crate) const DEFAULT_CONTROL_DATABASE_VARIABLE: &str = "SQLBUILD_CONTROL_DATABASE_URL";
 /// Added to the control database variable's name, the variable naming a file that holds the URL instead.
 pub(crate) const CONTROL_URL_FILE_SUFFIX: &str = "_FILE";
+
+/// Each worker's stack on runtimes that run the scheduler loop, whose debug launch path needs 1.7 MiB.
+pub(crate) const SCHEDULER_THREAD_STACK: usize = 8 << 20;

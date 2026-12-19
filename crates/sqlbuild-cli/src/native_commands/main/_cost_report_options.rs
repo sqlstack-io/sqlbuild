@@ -2,6 +2,8 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use dagnet_cursor::algebra::main::parse_duration::parse_duration;
+use dagnet_cursor::algebra::models::DurationDigits;
 use sqlbuild_core::cost_command::constants::{
     DEFAULT_DETAIL_SORT, DEFAULT_HISTORY_SORT, HISTORY_SELECTOR, ISO_DATE_LENGTH,
 };
@@ -9,8 +11,6 @@ use sqlbuild_core::cost_command::errors::CostCommandError;
 use sqlbuild_core::cost_command::main::is_zero_cost_duration::is_zero_cost_duration;
 use sqlbuild_core::cost_command::main::validate_cost_request::validate_cost_request;
 use sqlbuild_core::cost_command::models::CostReportOptions;
-use sqlbuild_cursor::algebra::main::parse_duration::parse_duration;
-use sqlbuild_cursor::algebra::models::DurationDigits;
 use sqlbuild_model_config::model_validation::main::parse_iso_timestamp::parse_iso_timestamp;
 
 use crate::native_commands::_helpers::command::terminal::{

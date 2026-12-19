@@ -637,12 +637,15 @@ class EarlyLintCompileTestCase:
 
 @dataclass(frozen=True)
 class EarlyLintInterruptTestCase:
-    """A rules-enabled project whose lint-thread macro expansions are slow enough to interrupt."""
+    """A rules-enabled project whose lint-thread macro expansions, from `macro_source`, are slow
+    enough to interrupt or never let go of Python, and the lines the stopped compile prints."""
 
     description: str
     model_count: int
+    macro_source: str
     macro_seconds: float
     expected_max_stop_seconds: float
+    expected_lines: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1202,6 +1205,10 @@ class DeltaCompileVerifyTestCase:
     env: dict[str, str]
     expected_stderr_line: str
     stored_edits: tuple[tuple[str, str, str], ...] = ()
+    # Files removed after the stored compile, such as a cache the user deleted.
+    removed: tuple[str, ...] = ()
+    # Paths whose SQL Rules cache entries are dropped after the stored compile.
+    evicted_rule_entries: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1271,6 +1278,19 @@ class BenchmarkProjectCompileTestCase:
     project_dir: Path
     expected_errors: int
     expected_warnings: int
+
+
+@dataclass(frozen=True)
+class BenchmarkDeltaCompileTestCase:
+    """A benchmark project, one model whose body an edit changes, and the text it swaps."""
+
+    description: str
+    project_dir: Path
+    model_path: str
+    old_text: str
+    new_text: str
+    expected_full_compile_reason: str | None
+    expected_stderr_line: str
 
 
 @dataclass(frozen=True)
@@ -1477,10 +1497,40 @@ class GraphBoundaryCompileTestCase:
 
 
 @dataclass(frozen=True)
+class GraphBoundaryEditTestCase:
+    """A stored round-trip compile every plan refuses, a model edit, and the compile's reason."""
+
+    description: str
+    model_path: str
+    expected_exit_code: int
+    expected_stderr_line: str
+
+
+@dataclass(frozen=True)
 class JobGroupCyclesCase:
     description: str
     fixed_group_toml: str
     expected_messages: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class JobGroupWaitExclusionCase:
+    description: str
+    fixture: str
+    files: dict[str, str]
+    expected_message: str
+    fixed_path: str
+    fixed_text: str
+
+
+@dataclass(frozen=True)
+class JobGroupAcceptedExclusionCase:
+    description: str
+    fixture: str
+    files: dict[str, str]
+    group_path: str
+    group_text: str
+    expected_exit_code: int
 
 
 @dataclass(frozen=True)

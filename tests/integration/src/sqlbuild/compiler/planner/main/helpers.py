@@ -6,7 +6,7 @@ import json
 import re
 import sqlite3
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import closing
 from dataclasses import fields, replace
 from datetime import UTC, datetime
@@ -285,8 +285,10 @@ def build_project_from_source_cursor_input_test_case(
     )
 
 
-def build_future_cursor_project() -> CompiledProjectView:
-    """Build one timestamp incremental source project for future safety tests."""
+def build_future_cursor_project(
+    model_values: Mapping[str, str] = MappingProxyType({}),
+) -> CompiledProjectView:
+    """Build the future safety tests' timestamp incremental project with `model_values`."""
 
     case: SourceCursorInputPlanErrorTestCase = SourceCursorInputPlanErrorTestCase(
         description="future cursor",
@@ -313,6 +315,7 @@ def build_future_cursor_project() -> CompiledProjectView:
                         "cursor_type": "timestamp",
                         "cursor_grain": "day",
                         "incremental_strategy": "delete_insert",
+                        **model_values,
                     },
                 ),
             ),

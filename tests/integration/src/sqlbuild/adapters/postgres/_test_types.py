@@ -46,6 +46,16 @@ class PostgresMergeTestCase:
 
 
 @dataclass(frozen=True)
+class PostgresFailedMergeTestCase:
+    description: str
+    initial_sql: str
+    # A delta whose matched rows update cleanly and whose new rows break the target's constraint,
+    # so the INSERT fails after the UPDATE has run.
+    merge_sql: str
+    expected_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
 class PostgresDeleteInsertTestCase:
     description: str
     initial_sql: str
@@ -122,6 +132,16 @@ class PostgresLoadBuildTestCase:
     expected_orders: tuple[tuple[int, str], ...]
     expected_customers: tuple[tuple[int, str], ...]
     expected_loaded: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class PostgresTableFailureTestCase:
+    """A load whose customers table fails while its orders table loads, the build's flags, and
+    which models the build leaves in the warehouse."""
+
+    description: str
+    args: tuple[str, ...]
+    expected_models: tuple[str, ...]
 
 
 @dataclass(frozen=True)

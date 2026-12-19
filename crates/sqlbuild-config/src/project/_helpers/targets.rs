@@ -1,18 +1,19 @@
 //! Loaders for `[targets]` and `[connections]`.
 
-use crate::models::ConfigValue;
 use crate::project::_helpers::defaults::{
     InheritableField, optional_retention_policy, optional_table_type,
 };
 use crate::project::_helpers::fields::{
     bool_or_none, coerce_mapping, get, key_name, keyed, object, optional_choice,
     optional_nullable_bool, optional_str, optional_strict_int, optional_text_allowing_empty,
-    optional_text_field, string_mapping, string_sequence, text_or_none, value_or_none,
+    optional_text_field, string_sequence, text_or_none, value_or_none, variable_values,
 };
 use crate::project::_helpers::keys::{
     Place, reject_removed_virtual_keys, reject_unknown_mapping_keys, validate_allowed_keys,
 };
-use crate::project::_helpers::sections::{fixed_duration_seconds, item_timeout, run_on};
+use crate::project::_helpers::sections::{
+    cancel_grace, fixed_duration_seconds, item_timeout, run_on,
+};
 use crate::project::_helpers::values::{int_below, is_int};
 use crate::project::constants::{
     ALLOW_MISSING_SECRETS_KEY, BUILD_FUNCTIONS_KEY, CLONE_KEYS, CONCURRENCY_KEY,
@@ -27,6 +28,7 @@ use crate::project::models::{Built, ConfigFile};
 use crate::project::types::{Entries, Fields, Loaded};
 use crate::recall::constants::RECALL_SECTION;
 use crate::recall::main::recall_section::recall_section;
+use dagnet_discovery::models::ConfigValue;
 use sqlbuild_core::identifier_text::main::is_ascii_identifier::is_ascii_identifier;
 
 /// Policy fields of a target, with the enum each projects to.
@@ -154,6 +156,9 @@ fn execution_limits(payload: Option<&ConfigValue>, label: &str, file: ConfigFile
         fields.push((key, text));
         fields.push((seconds_key, seconds));
     }
+    let (text, seconds) = cancel_grace(mapping, (label, file))?;
+    fields.push(("cancel_grace", text));
+    fields.push(("cancel_grace_seconds", seconds));
     Ok(object("ExecutionLimitsConfig", fields))
 }
 
@@ -491,7 +496,7 @@ fn local_target(payload: &ConfigValue, target: TargetPlace<'_>) -> Loaded<Fields
     let mut fields: Fields = vec![
         ("connection", connection),
         ("connection_name", connection_name),
-        ("vars", string_mapping(get(mapping, "vars"), target.file)?),
+        ("vars", variable_values(get(mapping, "vars"), target.file)?),
         (
             "connections",
             load_connections(

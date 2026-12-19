@@ -1,7 +1,7 @@
-use crate::graph::errors::SelectorError;
 use crate::python_selection::_helpers::nodes::{names_job, select_nodes};
 use crate::python_selection::constants::IGNORED_EXCLUDE_CODES;
 use crate::python_selection::models::{NodeIndex, PythonSelectionGraph};
+use dagnet_selector_syntax::selector::errors::SelectorError;
 
 /// The Python node names exclude tokens name, skipping tokens that match nothing; sorted.
 pub fn resolve_python_node_excludes(

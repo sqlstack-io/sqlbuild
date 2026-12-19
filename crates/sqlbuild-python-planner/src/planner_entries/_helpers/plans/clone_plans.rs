@@ -20,18 +20,18 @@ use crate::planner_resolution::models::Resolution;
 use crate::planner_strategy::main::strategy::materialization_of::materialization_of;
 use crate::planner_warehouse::main::sources::gather_source_columns::gather_source_columns;
 use crate::planner_warehouse::models::PlannerReads;
+use dagnet_discovery::graph::main::downstream_edges::downstream_edges;
 use pyo3::PyRef;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PySet, PySetMethods, PyTuple};
-use sqlbuild_analysis::graph::main::downstream_edges::downstream_edges;
 use sqlbuild_core::graph_walk::main::clone_ancestors::clone_ancestors;
 use sqlbuild_core::graph_walk::models::ClonePolicy;
 use sqlbuild_model_config::config_values::models::ConfigNode;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::invocation_phases::constants::INSPECTED_PHASE;
 use sqlbuild_python_base::invocation_phases::main::phase_since::phase_since;
+use sqlbuild_python_base::invocation_phases::main::start_phase::start_phase;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::native_host::types::Syntax;
@@ -50,9 +50,9 @@ use sqlbuild_python_project::graph::models::KeyCache;
 use sqlbuild_python_project::graph::models::NativeProjectGraph;
 use sqlbuild_python_project::graph::models::PyNodeSet;
 use sqlbuild_python_project::planner_identity::main::execution_deps::execution_deps;
-use sqlbuild_python_project::planner_identity::main::execution_order::execution_order;
+use sqlbuild_python_project::planner_identity::main::execution_plan::execution_plan;
 use sqlbuild_python_project::planner_phases::main::object::object;
-use sqlbuild_python_project::planner_selection::main::resolve_graph_selection::resolve_graph_selection;
+use sqlbuild_python_project::planner_selection::main::select_with_past_runs::select_with_past_runs;
 use sqlbuild_python_project::resource_views::main::seed_reads::schema_entry::schema_entry;
 use sqlbuild_python_project::resource_views::main::seed_reads::seed_file::seed_file;
 use sqlbuild_python_project::resource_views::main::source_reads::source_entry::source_entry;
@@ -97,16 +97,18 @@ fn clone_plan_output<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = project.py();
     let upstream = execution_deps(project)?;
-    let order = execution_order(py, &upstream, &[])?;
+    let order = execution_plan(py, &upstream, &[])?.order;
     let cache = KeyCache::new(py)?;
     let downstream = edge_dict(&cache, &downstream_edges(&upstream))?.into_any();
     let upstream = edge_dict(&cache, &upstream)?.into_any();
     let selected = object(
         py,
-        resolve_graph_selection(
-            native_field(project, "lineage_graph")?.extract::<PyRef<NativeProjectGraph>>()?,
-            select,
-            exclude,
+        select_with_past_runs(
+            project,
+            native_field(project, "lineage_graph")?
+                .extract::<PyRef<NativeProjectGraph>>()?
+                .graph(),
+            (select, exclude),
         )?,
     )?;
     planner_model(
@@ -434,26 +436,17 @@ fn clone_function_entries<'py>(
             continue;
         }
         let body_sql = resolve_function_sql(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("dialect", dialect.clone().into_any()),
-                    ("function", function.clone()),
-                    ("model_locations", resolution.model_locations.clone()),
-                    ("seed_locations", resolution.seed_locations.clone()),
-                    ("function_locations", resolution.function_locations.clone()),
-                    ("source_map", resolution.source_map.clone()),
-                    (
-                        "source_warehouse_columns",
-                        resolution.source_warehouse_columns.clone(),
-                    ),
-                    (
-                        "star_exclude_keyword",
-                        dialect.syntax("star_exclude_keyword")?.call0()?,
-                    ),
-                ],
-            )?),
+            (&dialect.clone().into_any(), &function),
+            (
+                &resolution.model_locations,
+                &resolution.seed_locations,
+                &resolution.function_locations,
+            ),
+            (
+                &resolution.source_map,
+                &resolution.source_warehouse_columns,
+                &dialect.syntax("star_exclude_keyword")?.call0()?,
+            ),
         )?;
         let field = |name: &str| native_field(&function, name);
         let entry = planner_model(
@@ -614,6 +607,7 @@ pub(crate) fn timed_clone_planning<'py>(
     let reads = PlannerReads::passed(args.value("reads")?)?;
     let destination_sources = args.value("destination_source_project")?;
     let plan = clone_plan_output(&project, &args.value("select")?, &args.value("exclude")?)?;
+    start_phase(py, INSPECTED_PHASE)?;
     let inspection_started = checked_step(READING_WAREHOUSE)?;
     let resolution = clone_resolution((&project, &plan), &destination_sources, &reads)?;
     let inspection_seconds = inspection_started.elapsed().as_secs_f64();

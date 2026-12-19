@@ -8,6 +8,7 @@ pub(super) fn request(relation: &str, min_tag: Option<&str>, max_tag: &str) -> C
         relation: relation.to_owned(),
         cursor_column: "updated_at".to_owned(),
         cursor_type: None,
+        cursor_format: None,
         min_tag: min_tag.map(str::to_owned),
         max_tag: max_tag.to_owned(),
     }

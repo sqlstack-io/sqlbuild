@@ -1396,3 +1396,246 @@ def build_snowflake_seed_scenario_project_files() -> dict[str, str]:
             "SELECT 1\n"
         ),
     }
+
+
+# Installed as `sitecustomize`, so every Python process sqb starts logs and blocks each host lookup
+# and socket connection before it reaches the network.
+_NETWORK_TRIPWIRE: str = """\
+import os
+import socket
+
+
+def _blocked(kind):
+    def block(*args, **kwargs):
+        with open(os.environ["SQB_TEST_NETWORK_LOG"], "a", encoding="utf-8") as log:
+            log.write(f"{kind} {args!r}\\n")
+        raise OSError(f"network {kind} blocked by the test")
+
+    return block
+
+
+socket.getaddrinfo = _blocked("lookup")
+socket.socket.connect = _blocked("connect")
+"""
+
+
+class OfflineRun(NamedTuple):
+    """An sqb command run with the network blocked, and every network attempt it made."""
+
+    result: subprocess.CompletedProcess[str]
+    network_attempts: list[str]
+
+
+def run_sqb_offline(*, command: tuple[str, ...], project_dir: Path, tmp_path: Path) -> OfflineRun:
+    """Run sqb with each host lookup and socket connection logged and refused."""
+
+    hook: Path = tmp_path / "network_tripwire"
+    hook.mkdir()
+    _ = (hook / "sitecustomize.py").write_text(_NETWORK_TRIPWIRE, encoding="utf-8")
+    log: Path = tmp_path / "network_attempts.log"
+    log.touch()
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=command,
+        project_dir=project_dir,
+        env={
+            "PYTHONPATH": os.pathsep.join(filter(None, (str(hook), os.environ.get("PYTHONPATH")))),
+            "SQB_TEST_NETWORK_LOG": str(log),
+        },
+    )
+    return OfflineRun(
+        result=result,
+        network_attempts=log.read_text(encoding="utf-8").splitlines(),
+    )
+
+
+_CURSOR_WINDOW_MODEL: str = """\
+MODEL (
+  description 'Daily order totals.',
+  materialized incremental,
+  incremental_strategy delete_insert,
+  incremental_mode microbatch,
+  microbatch_strategy watermark,
+  cursor_watermark_mode all,
+  cursor order_day,
+  cursor_type timestamp,
+  cursor_grain day,{cursor_start}
+  batch_size 7d,
+  lookback 1d,
+  cursor_inputs (
+    orders (column ordered_at, roles [filter, watermark]),
+  ),
+);
+SELECT DATE_TRUNC('day', o.ordered_at) AS order_day, COUNT(*) AS orders, SUM(o.amount) AS amount
+FROM __ref("orders") AS o
+GROUP BY DATE_TRUNC('day', o.ordered_at)
+"""
+
+# `{ts}` is the dialect's timestamp type.
+_CURSOR_WINDOW_SCENARIOS: dict[str, str] = {
+    "orders__empty": """\
+SCENARIO (description 'An empty input builds no days.');
+WITH
+__ref__orders AS (
+  SELECT 1 AS order_id, NULL::{ts} AS ordered_at, 1 AS amount WHERE FALSE
+),
+__expected__daily_orders AS (
+  SELECT NULL::{ts} AS order_day, 1 AS orders, 1 AS amount WHERE FALSE
+)
+SELECT 1
+""",
+    # The window starts on the first fixture day, so 2026-01-08 opens the second weekly batch.
+    "orders__batch_boundaries": """\
+SCENARIO (description 'Rows on the first and last days and on day and batch edges count once.');
+WITH
+__ref__orders AS (
+  SELECT 1 AS order_id, '2026-01-01 23:59:59.999'::{ts} AS ordered_at, 1 AS amount
+  UNION ALL SELECT 2, '2026-01-02 00:00:00'::{ts}, 10
+  UNION ALL SELECT 3, '2026-01-08 00:00:00'::{ts}, 100
+  UNION ALL SELECT 4, '2026-01-08 23:59:59'::{ts}, 1000
+  UNION ALL SELECT 5, '2026-01-20 12:00:00'::{ts}, 10000
+),
+__expected__daily_orders AS (
+  SELECT '2026-01-01'::{ts} AS order_day, 1 AS orders, 1 AS amount
+  UNION ALL SELECT '2026-01-02'::{ts}, 1, 10
+  UNION ALL SELECT '2026-01-08'::{ts}, 2, 1100
+  UNION ALL SELECT '2026-01-20'::{ts}, 1, 10000
+)
+SELECT 1
+""",
+    "orders__from_cursor_start": """\
+SCENARIO (description 'Rows before the declared cursor_start stay out.');
+WITH
+__ref__orders AS (
+  SELECT 1 AS order_id, '2026-01-01 23:59:59.999'::{ts} AS ordered_at, 1 AS amount
+  UNION ALL SELECT 2, '2026-01-02 00:00:00'::{ts}, 10
+  UNION ALL SELECT 3, '2026-01-03 08:00:00'::{ts}, 100
+),
+__expected__daily_orders_from_second AS (
+  SELECT '2026-01-02'::{ts} AS order_day, 1 AS orders, 10 AS amount
+  UNION ALL SELECT '2026-01-03'::{ts}, 1, 100
+)
+SELECT 1
+""",
+    # The window ends the day after the row, which a DuckDB timestamp cannot hold.
+    "orders__after_duckdb_range": """\
+SCENARIO (description 'A row on the last day a DuckDB timestamp holds.');
+WITH
+__ref__orders AS (
+  SELECT 1 AS order_id, '2262-04-10 12:00:00'::{ts} AS ordered_at, 1 AS amount
+),
+__expected__daily_orders AS (
+  SELECT '2262-04-10'::{ts} AS order_day, 1 AS orders, 1 AS amount
+)
+SELECT 1
+""",
+    # The plan binds this first build to its whole window; the inputs it reads change nothing.
+    "order_status__far_apart_loads": """\
+SCENARIO (description 'Orders loaded centuries apart all land in the first build.');
+WITH
+__ref__orders AS (
+  SELECT 1 AS order_id, '1900-01-01 00:00:00'::{ts} AS ordered_at, 1 AS amount
+  UNION ALL SELECT 2, '2026-01-02 00:00:00'::{ts}, 10
+  UNION ALL SELECT 3, '2999-12-31 00:00:00'::{ts}, 100
+),
+__expected__order_status AS (
+  SELECT 1 AS order_id, '1900-01-01 00:00:00'::{ts} AS ordered_at, 1 AS amount
+  UNION ALL SELECT 2, '2026-01-02 00:00:00'::{ts}, 10
+  UNION ALL SELECT 3, '2999-12-31 00:00:00'::{ts}, 100
+)
+SELECT 1
+""",
+    # A third of 10 differs from its declared two-decimal value unless the column type holds.
+    "order_totals__declared_type": """\
+SCENARIO (description 'Totals take the declared decimal type.');
+WITH
+__ref__orders AS (
+  SELECT 1 AS order_id, '2026-01-05 00:00:00'::{ts} AS ordered_at, 10 AS amount
+),
+__expected__order_totals AS (
+  SELECT '2026-01-05'::{ts} AS order_day, CAST(3.33 AS DECIMAL(18,2)) AS total
+)
+SELECT 1
+""",
+    "order_status__empty": """\
+SCENARIO (description 'An empty input builds no orders.');
+WITH
+__ref__orders AS (
+  SELECT 1 AS order_id, NULL::{ts} AS ordered_at, 1 AS amount WHERE FALSE
+),
+__expected__order_status AS (
+  SELECT 1 AS order_id, NULL::{ts} AS ordered_at, 1 AS amount WHERE FALSE
+)
+SELECT 1
+""",
+}
+
+_CURSOR_WINDOW_TYPED_MODEL: str = """\
+MODEL (
+  description 'Daily totals with a declared decimal total.',
+  materialized incremental,
+  incremental_strategy delete_insert,
+  incremental_mode microbatch,
+  microbatch_strategy watermark,
+  cursor_watermark_mode all,
+  cursor order_day,
+  cursor_type timestamp,
+  cursor_grain day,
+  batch_size 7d,
+  cursor_inputs (
+    orders (column ordered_at, roles [filter, watermark]),
+  ),
+  columns (order_day (type {ts}), total (type DECIMAL(18,2))),
+);
+SELECT DATE_TRUNC('day', o.ordered_at) AS order_day, SUM(o.amount) / 3 AS total
+FROM __ref("orders") AS o
+GROUP BY DATE_TRUNC('day', o.ordered_at)
+"""
+
+_CURSOR_MERGE_MODEL: str = """\
+MODEL (
+  description 'Each order loaded in the window, merged by order.',
+  materialized incremental,
+  incremental_strategy merge,
+  unique_key [order_id],
+  cursor ordered_at,
+  cursor_type timestamp,
+  cursor_grain second,
+  cursor_inputs (
+    orders ordered_at,
+  ),
+);
+SELECT o.order_id, o.ordered_at, o.amount
+FROM __ref("orders") AS o
+WHERE o.ordered_at >= __cursor_start() AND o.ordered_at < __cursor_end()
+"""
+
+
+def build_cursor_window_project_files(*, project_toml: str, timestamp_type: str) -> dict[str, str]:
+    """Microbatch models whose first-build window comes from their fixtures, and a merge model."""
+
+    return {
+        "sqlbuild_project.toml": project_toml,
+        "sql/models/orders.sql": (
+            "MODEL (description 'Orders.');\n"
+            f"SELECT 1 AS order_id, '2026-01-02 10:00:00'::{timestamp_type} AS ordered_at,"
+            " 5 AS amount\n"
+        ),
+        "sql/models/daily_orders.sql": _CURSOR_WINDOW_MODEL.format(cursor_start=""),
+        "sql/models/daily_orders_from_second.sql": _CURSOR_WINDOW_MODEL.format(
+            cursor_start="\n  cursor_start '2026-01-02',"
+        ),
+        "sql/models/order_totals.sql": _CURSOR_WINDOW_TYPED_MODEL.replace("{ts}", timestamp_type),
+        "sql/models/order_status.sql": _CURSOR_MERGE_MODEL,
+        **{
+            f"tests/scenarios/{name}.sql": scenario.replace("{ts}", timestamp_type)
+            for name, scenario in _CURSOR_WINDOW_SCENARIOS.items()
+        },
+    }
+
+
+def build_cursor_window_snowflake_toml() -> str:
+    """The offline Snowflake config with a password, so the connector tries the network."""
+
+    return build_offline_snowflake_project_toml().replace(
+        'warehouse = "compute"\n', 'warehouse = "compute"\npassword = "example"\n'
+    )

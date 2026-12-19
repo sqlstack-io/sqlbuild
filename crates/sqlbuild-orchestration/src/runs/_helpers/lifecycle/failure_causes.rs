@@ -55,7 +55,7 @@ pub(crate) async fn failure_causes(
         }
         run.failure = failure_cause(
             (run.launched_at.is_none(), run.started_at.is_none()),
-            (0, run.status_reason.as_deref()),
+            (0, run.status_reason.as_deref(), None),
             &recall,
         );
     }

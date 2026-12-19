@@ -7,7 +7,8 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::decide_person_grants::decide_person_grants;
 use crate::authorization::main::decisions::deny_authorization::deny;
-use crate::credentials::models::{Action, AuditContext, PermissionScope};
+use crate::credentials::constants::ANONYMOUS_PRINCIPAL;
+use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
 use crate::runs::models::{RunNodeErrorKey, RunNodeErrorRead};
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit};
@@ -20,7 +21,7 @@ use crate::warehouse_history::constants::MAX_NODE_ERRORS_PER_READ;
 /// Each listed node's error in its run of this target, in the order asked, a refused node refused on its own entry.
 pub async fn read_person_run_node_errors(
     store: &ControlStore,
-    (context, principal_id): (&AuditContext, Uuid),
+    ((context, principal_id), default_role): ((&AuditContext, Uuid), DefaultRole),
     (location_id, target): (Uuid, &str),
     keys: &[RunNodeErrorKey],
 ) -> Result<Vec<RunNodeErrorRead>, ControlError> {
@@ -41,13 +42,17 @@ pub async fn read_person_run_node_errors(
         .map(|key| scope_of([key.node_key.clone()].into()))
         .collect();
     let context = AuditContext {
-        actor: format!("principal:{principal_id}"),
+        actor: if principal_id == ANONYMOUS_PRINCIPAL {
+            context.actor.clone()
+        } else {
+            format!("principal:{principal_id}")
+        },
         granting_role: "none".into(),
         ..context.clone()
     };
     let transaction = begin(store, TransactionMode::Read).await?;
     let (transaction, grants) =
-        decide_person_grants(transaction, principal_id, (target, &scopes)).await?;
+        decide_person_grants(transaction, (principal_id, default_role), (target, &scopes)).await?;
     let Some(grants) = grants else {
         let asked = scope_of(keys.iter().map(|key| key.node_key.clone()).collect());
         return deny(

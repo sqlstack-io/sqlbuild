@@ -157,7 +157,7 @@ class SelfManagedCursorWindowE2ETestCase:
 
 @dataclass(frozen=True)
 class LoaderCursorWindowRefusalE2ETestCase:
-    """A window flag on a selection with a loader that declares no cursor_column."""
+    """A window flag on a selection with a loader without cursor_column, or with no cursor."""
 
     description: str
     repo_files: dict[str, str]
@@ -165,6 +165,31 @@ class LoaderCursorWindowRefusalE2ETestCase:
     expected_return_code: int
     expected_error_fragment: str
     expected_loaded_tables: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class MixedCursorBuildE2ETestCase:
+    """Two builds of a loader without a cursor, a cursor loader and a cursor model, then a load."""
+
+    description: str
+    first_order_ids: tuple[int, int, int]
+    second_order_ids: tuple[int, int, int]
+    window: tuple[str, ...]
+    expected_plan_fragment: str
+    expected_orders: tuple[tuple[object, ...], ...]
+    expected_daily_orders: tuple[tuple[object, ...], ...]
+    expected_windows: tuple[str, ...]
+    expected_load_error_fragment: str
+
+
+@dataclass(frozen=True)
+class SqlStageUnboundedLoaderE2ETestCase:
+    """A windowed build of a SQL-stage loader without a cursor and a self-managed cursor loader."""
+
+    description: str
+    command: tuple[str, ...]
+    expected_scores: tuple[tuple[object, ...], ...]
+    expected_event_windows: tuple[tuple[object, ...], ...]
 
 
 @dataclass(frozen=True)
@@ -230,3 +255,14 @@ class LoaderTableNamingE2ETestCase:
     expected_return_code: int
     expected_fragment: str
     expected_tables: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RerunLoadE2ETestCase:
+    """A load over cursor window 2..5 with `--vars '{"batch": "b7"}'` that fails, then `sqb load`
+    with `arguments`, `{run}` standing for the failed run: the loader's calls and the rows."""
+
+    description: str
+    arguments: tuple[str, ...]
+    expected_calls: tuple[str, ...]
+    expected_rows: tuple[tuple[object, ...], ...]

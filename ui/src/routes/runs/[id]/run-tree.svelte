@@ -19,6 +19,7 @@
 	// pan change two CSS variables, not the rows.
 	import { nodeActionLabel, nodeWaitTechnical, shortRunId, waitText } from '$lib/operate/labels';
 	import { to } from '$lib/paths';
+	import { runStatusLabel } from '$lib/status';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import MinusIcon from '@lucide/svelte/icons/minus';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -34,7 +35,7 @@
 	import { attemptFailure } from '$lib/run/failure';
 	import SuggestMenu, { menuItems, type MenuGroup, type MenuItem } from './suggest-menu.svelte';
 	import { suggestTerms, type RunTerm, type TermKind } from './utils/run-terms';
-	import { stateNamed, countsText, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, timesOf, UPSTREAM_FOLD, visibleRows, type QueueFold, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
+	import { stateNamed, countsText, HELD_FOLD, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, timesOf, UPSTREAM_FOLD, visibleRows, type QueueFold, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './utils/run-tree';
 	import type { NodeWait, Run, RunNode } from '$lib/api';
 	import { preparingSpan, type Preparation, type PreparingSpan } from './utils/preparing';
 	import type { QueuedJob } from './utils/members';
@@ -67,6 +68,7 @@
 		marks = [],
 		blockers = new Map(),
 		queued = null,
+		previous = new Map(),
 		picked = false,
 		preparing: prep = null,
 		prepared = null,
@@ -115,6 +117,8 @@
 		blockers?: ReadonlyMap<string, string>;
 		/** What holds back each queued job, by run ID; null while unread. */
 		queued?: ReadonlyMap<string, QueuedJob> | null;
+		/** A retried job's attempt before its latest, by the latest's run ID, for its note to name and link to. */
+		previous?: ReadonlyMap<string, Run | null>;
 		/** The tree holds only the jobs a header figure picked: none of them fold away. */
 		picked?: boolean;
 		/** A single job's run: its worker's preparation before its first node, drawn as the timeline's first line. */
@@ -255,7 +259,7 @@
 		return [...tree].sort((a, b) => (at.get(a.id) ?? Infinity) - (at.get(b.id) ?? Infinity));
 	});
 	/** Which jobs have a Preparing line and how many steps it opens to: the lines change with these, not with each event the jobs' preparations are read from. */
-	const prepShape = $derived(mode === 'timeline' && prepared ? [...prepared].map(([id, p]) => `${id}:${p.parts.length}`).join(' ') : '');
+	const prepShape = $derived(mode === 'timeline' && prepared ? [...prepared].map(([id, p]) => `${id}:${p.parts.length}${p.under && p.firstStart === null && !p.ended ? '+' : ''}`).join(' ') : '');
 	const lines = $derived.by(() => {
 		const shaped = prepShape ? untrack(() => prepared) : null;
 		return visibleRows(ordered, { open: ui.open, closed: ui.closed, state: stateFilter, search: ui.search.trim().toLowerCase(), tagsOf, selected: ticking ? null : selectedKeys, queued, picked, prepared: shaped });
@@ -348,9 +352,9 @@
 	/** The Preparing line's ID among the lines opened; it opens to a line per step it reported. */
 	const PREP = 'preparing';
 	const prepOpen = $derived(!!prep?.parts.length && ui.open.has(PREP));
-	/** Closed, a Preparing line names the last step done while it prepares, and how many steps it took once done. */
+	/** Closed, a Preparing line names the step under way, or the last step done, while it prepares, and how many steps it took once done. */
 	const prepLabel = (p: PreparingSpan, open: boolean) =>
-		open ? 'Preparing' : p.live ? `Preparing · ${p.parts.at(-1)?.done ?? 'starting'}…` : p.parts.length ? `Preparing · ${plural(p.parts.length, 'step')}` : 'Preparing';
+		open ? 'Preparing' : p.live ? `Preparing · ${p.under ?? p.parts.at(-1)?.done ?? 'starting'}…` : p.parts.length ? `Preparing · ${plural(p.parts.length, 'step')}` : 'Preparing';
 	/**
 	 * A group run's job's preparation as it stands now, for its lines in view: only those read the clock. `lines` has a
 	 * job's Preparing line only while `prepShape` names it, so `prepared` has it whenever one is drawn.
@@ -374,10 +378,15 @@
 	const sec = (ms: number | null) => (ms === null ? null : (ms - origin) / 1000);
 	const nowSec = $derived((now - origin) / 1000);
 	const ends = $derived(Math.max(60, prep ? sec(prep.end)! : 0, ...tree.map((r) => (r.start === null ? 0 : (sec(r.end) ?? nowSec)))));
-	const fullSpan = $derived(ends + Math.max(60, ends * 0.2));
-	const span = $derived(ui.vspan || fullSpan);
 	let axisBox = $state<DOMRectReadOnly>();
 	const trackWidth = $derived(axisBox?.width ?? 800);
+	/** The window: the run so far and a margin after it. While the run goes, a building node's bar ends at now, so the
+	 * margin holds its words, rows so far and time, up to half the track: a phone's narrow track would cut them short. */
+	const fullSpan = $derived.by(() => {
+		const words = live ? Math.min(LIVE_WORDS * CHAR_PX + 12, trackWidth / 2) : 0;
+		return ends + Math.max(60, ends * 0.2, (ends * words) / (trackWidth - words));
+	});
+	const span = $derived(ui.vspan || fullSpan);
 	const step = $derived(tickStep(span, Math.max(2, Math.floor(trackWidth / 110))));
 	/** A label is centred on its tick, so one within half a label of either end would be cut in half there;
 	 * only 0 is drawn from its tick rightwards. None are drawn until the axis is measured: ticks placed for the
@@ -413,6 +422,8 @@
 	const countsOf = (c: RowCounts) => countsText(c, live, done);
 	/** About how wide a character of a bar's words is, in pixels. */
 	const CHAR_PX = 6.5;
+	/** About how many characters a building node's words take, such as `12,345 rows · 1m 07s so far`. */
+	const LIVE_WORDS = 26;
 	/** A finished row's words: the clock no longer changes them, so a tick doesn't work them out again. */
 	const finishedWords = new WeakMap<TreeRow, { label: string; title: string }>();
 	/** A row's bar: a node's from its start to its end; a job's or folder's as its nodes' busy stretches, joined by a faint line across the gaps. */
@@ -428,9 +439,10 @@
 		if (!words) {
 			// A job still preparing has no node work yet: its time since its worker started.
 			const length = formatSpan(Math.max(0, timing && timing.start !== null ? ((r.end === null && live ? now : timing.end!) - timing.start) / 1000 : e - s));
-			// A building node's rows so far ride on its bar.
+			// A building node's rows so far ride on its bar, ahead of its time: where its words are cut short, as on a
+			// phone's narrow track, the count is what stays.
 			const rows = r.node?.status === 'running' ? rowsText(r.node) : null;
-			const time = r.end === null ? `${length} so far${rows ? ` · ${rows.replace(/ so far$/, '')}` : ''}` : length;
+			const time = r.end === null ? [rows?.replace(/ so far$/, ''), `${length} so far`].filter(Boolean).join(' · ') : length;
 			const action = r.node?.action ? nodeActionLabel[r.node.action] : null;
 			const lead = (r.kind === 'node' ? [action] : [r.run && attemptFailure(r.run), r.kind === 'job' && blockers.get(r.runId), preparing(r) && 'preparing', r.finishing !== undefined && 'finishing…', countsOf(r.counts)]).filter(Boolean).join(' · ');
 			const label = [lead, time].filter(Boolean).join(' · ');
@@ -442,7 +454,8 @@
 		// The words go after the bar where they fit, else before it, else on the side with more room, cut short there.
 		const after = (1 - (e - ui.v0) / span) * trackWidth - 6;
 		const ahead = ((s - ui.v0) / span) * trackWidth - 6;
-		const need = words.label.length * CHAR_PX;
+		// Only a retried job's note starts with its attempt: the clock's redraw of every other row skips the call.
+		const need = ((r.kind === 'job' && r.run?.memberAttempt ? attemptWords(r.run) : '') + words.label).length * CHAR_PX;
 		const before = after < need && (ahead >= need || ahead > after);
 		// A job with no node work yet, such as one still preparing, keeps a plain bar from its worker's start.
 		let segments: [number, number][] | null = null;
@@ -452,6 +465,11 @@
 		}
 		return { s, e, label: words.label, title: words.title, before, room: Math.max(0, before ? ahead : after), segments };
 	}
+	/** What a retried job's note starts with, as its `attempt` snippet writes it, for the note's width. */
+	const attemptWords = (run: Run) => {
+		const before = previous.get(run.id);
+		return `attempt ${run.memberAttempt} of ${run.memberAttempt}${before ? ` · previous: ${runStatusLabel[before.status].toLowerCase()}` : ''} · `;
+	};
 	/** A row's mark: a finishing job's says whether a node inside it failed or didn't run, as its run will end failed. */
 	const markOf = (r: TreeRow) => (r.finishing === undefined ? r.worst : r.counts.failed + r.counts.not_run ? 'finishing_failed' : 'finishing');
 	/** A running job none of whose nodes has started: its worker is discovering and compiling the project. */
@@ -461,6 +479,7 @@
 	const FOLDS: Record<QueueFold, { label: (jobs: number) => string; why: string }> = {
 		[QUEUED_FOLD]: { label: (jobs) => `${jobs} jobs queued`, why: 'waiting for a slot or their upstream jobs' },
 		[NEXT_FOLD]: { label: (jobs) => `Next to start (${jobs})`, why: 'no upstream job holds these back; a row says what else does' },
+		[HELD_FOLD]: { label: (jobs) => `Waiting until a set time (${jobs})`, why: 'held on purpose by not_before; each starts at its time' },
 		[UPSTREAM_FOLD]: { label: (jobs) => `Waiting on upstream jobs (${jobs})`, why: 'each starts once the jobs it reads from have finished' }
 	};
 	/** A retry's last attempt, from its start to its end, then its wait in the queue until now. */
@@ -515,6 +534,12 @@
 {/snippet}
 
 <!-- A ready job's place and what holds it back, each run it names a link. -->
+<!-- A retried job's attempt, ahead of what its note says: the attempt before it links to its own run. -->
+{#snippet attempt(run: Run | null | undefined)}
+	{@const before = run && previous.get(run.id)}
+	{#if run?.memberAttempt}<span data-testid="job-attempt">attempt {run.memberAttempt} of {run.memberAttempt}{#if before}{' · '}<a href={to(`/runs/${before.id}`)} title="Open attempt {before.memberAttempt ?? 1}, run {shortRunId(before.id)}">previous: {runStatusLabel[before.status].toLowerCase()}</a>{/if}{' · '}</span>{/if}
+{/snippet}
+
 {#snippet queueLine(q: QueuedJob, run: Run)}{#each queueParts(q, run, now) as part, i (i)}{#if part.href}<a href={to(part.href)}>{part.text}</a>{:else}{part.text}{/if}{/each}{/snippet}
 
 <div class="run-tree" class:filter={mode === 'filter'} data-testid="run-tree" style:--v0={ui.v0} style:--vspan={span} style:--name={mode === 'timeline' ? `${nameW}px` : undefined} bind:contentRect={treeBox}>
@@ -693,7 +718,7 @@
 										{@const rb = retryBar(q, r.run!)}
 										{#if rb.from !== null}<span class="span attempt-failed" style:--s={rb.from} style:--e={rb.to} title={rb.failed}></span>{/if}
 										<span class="span queued-wait" style:--s={rb.queuedAt} style:--e={nowSec} title={rb.queued}></span>
-										<span class="note" style:--s={rb.queuedAt} style:--e={nowSec} style:max-width="{rb.room}px" title={rb.queued}>{@render queueLine(q, r.run!)} · {countsOf(r.counts)}</span>
+										<span class="note" style:--s={rb.queuedAt} style:--e={nowSec} style:max-width="{rb.room}px" title={rb.queued}>{@render attempt(r.run)}{@render queueLine(q, r.run!)} · {countsOf(r.counts)}</span>
 									{:else if bar}
 										{#if bar.segments}
 											<span class="gaps" style:--s={bar.s} style:--e={bar.e} title={bar.title}></span>
@@ -703,7 +728,7 @@
 										{/if}
 										<!-- After its last node, until its run ends: the worker finishing the run. -->
 										{#if r.finishing !== undefined}<span class="span finish-bar" style:--s={sec(r.finishing)} style:--e={nowSec} title="Every node has ended; the worker is finishing the run"></span>{/if}
-										<span class="note" class:before={bar.before} style:--s={bar.s} style:--e={bar.e} style:max-width="{bar.room}px" title={bar.title}>{bar.label}</span>
+										<span class="note" class:before={bar.before} style:--s={bar.s} style:--e={bar.e} style:max-width="{bar.room}px" title={bar.title}>{@render attempt(r.kind === 'job' ? r.run : null)}{bar.label}</span>
 									{:else if r.kind === 'node' && r.worst === 'waiting' && claims.has(r.id)}
 										{@const wait = claims.get(r.id)!}
 										{@const holder = wait.runId}
@@ -714,9 +739,9 @@
 									{:else if r.kind === 'node' && note}
 										<span class="note waiting">{note(r.node!)}</span>
 									{:else if q && !q.upstream}
-										<span class="note waiting" title={queueNote(q, r.run!, now)}>{@render queueLine(q, r.run!)} · {countsOf(r.counts)}</span>
+										<span class="note waiting" title={queueNote(q, r.run!, now)}>{@render attempt(r.kind === 'job' ? r.run : null)}{@render queueLine(q, r.run!)} · {countsOf(r.counts)}</span>
 									{:else if r.kind !== 'node'}
-										<span class="note waiting">{[r.run && attemptFailure(r.run), r.kind === 'job' && blockers.get(r.runId), r.kind === 'job' && r.worst === 'running' && 'starting', countsOf(r.counts)].filter(Boolean).join(' · ')}</span>
+										<span class="note waiting">{@render attempt(r.kind === 'job' ? r.run : null)}{[r.run && attemptFailure(r.run), r.kind === 'job' && blockers.get(r.runId), r.kind === 'job' && r.worst === 'running' && 'starting', countsOf(r.counts)].filter(Boolean).join(' · ')}</span>
 									{/if}
 								</div>
 							{/if}
@@ -724,11 +749,12 @@
 					{/if}
 				{/each}
 			</div>
+			<!-- Inside the rows' full height, not the scroller's view, so the lines reach every row, scrolled or not. -->
+			{#if mode === 'timeline'}
+				<span class="now" style:--t={nowSec} aria-hidden="true"></span>
+				{#each shownMarks as m (m.label)}<span class="mark" style:--t={sec(m.at)} aria-hidden="true"></span>{/each}
+			{/if}
 		</div>
-		{#if mode === 'timeline'}
-			<span class="now" style:--t={nowSec} aria-hidden="true"></span>
-			{#each shownMarks as m (m.label)}<span class="mark" style:--t={sec(m.at)} aria-hidden="true"></span>{/each}
-		{/if}
 	</div>
 </div>
 
@@ -893,6 +919,9 @@
 		flex: 1;
 		overflow: auto;
 		contain: strict;
+	}
+	.space {
+		position: relative;
 	}
 	.line {
 		height: 27px;

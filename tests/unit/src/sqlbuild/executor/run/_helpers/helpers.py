@@ -1,14 +1,20 @@
+import itertools
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
+
+import duckdb
 
 from sqlbuild._native import (
     AuditPlanEntry,
     CompiledObjectKey,
     CompiledRelationLocation,
     CompiledResourceType,
+    CursorBounds,
+    CursorType,
     DiscoveredHookFunction,
+    FutureCursorAction,
     MaterializationType,
     ModelPlanEntry,
     OnSchemaChange,
@@ -17,14 +23,17 @@ from sqlbuild._native import (
     PythonHookEntry,
     SchemaDynamicColumnFamily,
     SourceEntry,
+    StartCursorsConfig,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.models import ColumnInfo
 from sqlbuild.adapters.bigquery.classes.bigquery_adapter import BigQueryAdapter
+from sqlbuild.adapters.databricks.classes.databricks_adapter import DatabricksAdapter
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
 from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter
+from sqlbuild.adapters.sqlserver.classes.sqlserver_adapter import SqlServerAdapter
 from sqlbuild.compiler.auditing.types import (
     AuditAttachmentKind,
     AuditOutcome,
@@ -36,10 +45,20 @@ from sqlbuild.executor.auditing.models import AuditExecutionResult
 from sqlbuild.executor.run._helpers.execution.hooks import execute_hooks
 from sqlbuild.executor.run._helpers.materializations.incremental import _apply_schema_change
 from sqlbuild.executor.run._helpers.validation.configured_columns import require_quoted_spelling
-from sqlbuild.executor.run.models import HookContext, HookRelationLookup, HookRunContext
+from sqlbuild.executor.run._helpers.validation.cursor_bounds import resolve_runtime_cursor_bounds
+from sqlbuild.executor.run.models import (
+    HookContext,
+    HookRelationLookup,
+    HookRunContext,
+    RuntimeCursorInputRelation,
+    RuntimeCursorSpec,
+)
 from sqlbuild.executor.run.types import HookPhase
 from sqlbuild.python_nodes.models import SqlResourceRef
-from tests.unit.src.sqlbuild.executor.run._helpers._test_types import UntypedSchemaChangeTestCase
+from tests.unit.src.sqlbuild.executor.run._helpers._test_types import (
+    RuntimeStartGrainTestCase,
+    UntypedSchemaChangeTestCase,
+)
 
 
 def insert_snapshot_hook_log(ctx: HookContext, phase: str) -> None:
@@ -304,6 +323,42 @@ class RecordingConnection:
         return []
 
 
+type Answer = Callable[[], list[tuple[object, ...]]]
+
+
+class AnsweringConnection(RecordingConnection):
+    """Answers each statement with its next queued answer; any other statement gets no rows."""
+
+    def __init__(self, *, answers: dict[str, tuple[Answer, ...]]) -> None:
+        super().__init__()
+        self._answers: dict[str, Iterator[Answer]] = {
+            sql: iter(queued) for sql, queued in answers.items()
+        }
+        self._rows: list[tuple[object, ...]] = []
+
+    def execute(self, sql: str) -> "AnsweringConnection":
+        self.executed.append(sql)
+        self._rows = next(self._answers.get(sql, iter(())), list)()
+        return self
+
+    def fetchall(self) -> list[tuple[object, ...]]:
+        return self._rows
+
+    def fetchone(self) -> tuple[object, ...]:
+        return self._rows[0]
+
+
+def rows(*answered: tuple[object, ...]) -> Answer:
+    return lambda: list(answered)
+
+
+def refused(message: str) -> Answer:
+    def refuse() -> list[tuple[object, ...]]:
+        raise PermissionError(message)
+
+    return refuse
+
+
 class RecordingSnowflakeAdapter(SnowflakeAdapter):
     def _execute(self, *, connection: Any, sql: str) -> Any:
         return connection.execute(sql)
@@ -370,14 +425,24 @@ class RecordingDuckDbAdapter(DuckDbAdapter):
         return connection.execute(sql)
 
 
-def build_recording_adapter(
-    adapter_name: str,
-) -> RecordingSnowflakeAdapter | RecordingPostgresAdapter | RecordingDuckDbAdapter:
+def build_recording_adapter(adapter_name: str) -> BaseAdapter:
     return {
         "snowflake": RecordingSnowflakeAdapter,
         "postgres": RecordingPostgresAdapter,
         "duckdb": RecordingDuckDbAdapter,
+        "databricks": DatabricksAdapter,
+        "sqlserver": SqlServerAdapter,
     }[adapter_name]()
+
+
+def writes(executed: list[str]) -> tuple[str, ...]:
+    """The statements that changed something, without the reads between them."""
+
+    return tuple(
+        itertools.filterfalse(
+            lambda sql: sql.startswith(("SELECT ", "DESCRIBE ", "SHOW ")), executed
+        )
+    )
 
 
 def run_python_hook_with_relations(
@@ -454,6 +519,7 @@ def applied_untyped_schema_change(test_case: UntypedSchemaChangeTestCase) -> tup
     adapter.sql_analysis_dialect_name = "sqlite"
     adapter.untyped_column_type = test_case.untyped_column_type
     statements: tuple[str, ...] = _apply_schema_change(
+        context=Mock(),
         adapter=adapter,
         connection=object(),
         target_qualified="analytics.daily_revenue",
@@ -461,6 +527,42 @@ def applied_untyped_schema_change(test_case: UntypedSchemaChangeTestCase) -> tup
         delta_columns=(ColumnInfo(name="order_day", type=test_case.delta_type),),
         on_schema_change=OnSchemaChange.APPEND_NEW_COLUMNS,
         statement_recorder=StatementRecorder(),
+        declared_columns=(),
     )
     adapter.add_columns.assert_not_called()
     return statements
+
+
+def resolve_start_grain_bounds(test_case: RuntimeStartGrainTestCase) -> CursorBounds | None:
+    """Resolve a DuckDB target and input holding the case's rows under a zero-day start horizon."""
+
+    connection: duckdb.DuckDBPyConnection = duckdb.connect(":memory:")
+    table: str
+    row: str
+    for table in ("target_data", "upstream_data"):
+        connection.execute(f"CREATE TABLE {table} (cursor_value {test_case.column_type})")
+        for row in test_case.target_rows:
+            connection.execute(f"INSERT INTO {table} VALUES ('{row}')")
+    return resolve_runtime_cursor_bounds(
+        adapter=DuckDbAdapter(),
+        connection=connection,
+        target_relation="target_data",
+        target_database=None,
+        target_schema=None,
+        target_name="target_data",
+        spec=RuntimeCursorSpec(
+            cursor_column="cursor_value",
+            cursor_type=CursorType.TIMESTAMP,
+            cursor_grain=test_case.cursor_grain,
+            cursor_start=None,
+            cursor_input_relations=(
+                RuntimeCursorInputRelation(relation="upstream_data", cursor_column="cursor_value"),
+            ),
+            incremental_strategy="delete_insert",
+            lookback=test_case.lookback,
+            start_cursor_config=StartCursorsConfig(
+                max_ahead="0d", action=FutureCursorAction(test_case.action)
+            ),
+            invocation_time=test_case.invocation_time,
+        ),
+    )

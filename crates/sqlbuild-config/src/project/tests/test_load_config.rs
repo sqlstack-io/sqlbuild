@@ -27,6 +27,46 @@ fn given_project_files_when_loading_then_rejections_match_python_loader() {
             expected_failure: None,
         },
         ProjectFailureTestCase {
+            description: "cancel_grace takes a fixed duration in settings and a target's limits",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[settings]\ncancel_grace = '2m'\n\
+                      [targets.dev.execution_limits]\ncancel_grace = '30s'\n",
+            local: "",
+            expected_failure: None,
+        },
+        ProjectFailureTestCase {
+            description: "a zero cancel_grace is refused",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[settings]\ncancel_grace = '0s'\n",
+            local: "",
+            expected_failure: failure_at(
+                ConfigFile::Project,
+                "settings.cancel_grace must be a positive fixed duration such as '60s' or '5m'",
+                None,
+            ),
+        },
+        ProjectFailureTestCase {
+            description: "a target's calendar cancel_grace is refused in the local file",
+            project: PROJECT,
+            local: "[targets.dev.execution_limits]\ncancel_grace = '1 month'\n",
+            expected_failure: failure_at(
+                ConfigFile::Local,
+                "targets.dev.execution_limits.cancel_grace must be a positive fixed duration \
+                 such as '60s' or '5m'",
+                None,
+            ),
+        },
+        ProjectFailureTestCase {
+            description: "a test timeout that is neither a duration nor disabled is refused",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[targets.dev.execution_limits]\n\
+                      test_timeout = 'soon'\n",
+            local: "",
+            expected_failure: failure_at(
+                ConfigFile::Project,
+                "targets.dev.execution_limits.test_timeout must be a positive fixed duration such \
+                 as '30s' or '10m', or 'disabled'",
+                None,
+            ),
+        },
+        ProjectFailureTestCase {
             description: "a blank catalog connection is rejected",
             project: "name = 'orders'\nadapter = 'duckdb'\n[targets.dev]\ncatalog_connection = ' '\n",
             local: "",
@@ -480,6 +520,7 @@ fn given_control_section_when_reading_then_returns_its_values_and_interval_secon
         location: Some("orders-warehouse".to_owned()),
         sync_at_least_every_seconds: sync.parse().ok(),
         sync_retry_after_seconds: None,
+        plan_slots: None,
     };
     let test_cases = [
         ControlConfigTestCase {
@@ -527,6 +568,22 @@ fn given_control_section_when_reading_then_returns_its_values_and_interval_secon
             },
         },
         ControlConfigTestCase {
+            description: "one plan at a time",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[control]\nplan_slots = 1\n",
+            expected_config: ControlConfig {
+                plan_slots: Some(1),
+                ..ControlConfig::default()
+            },
+        },
+        ControlConfigTestCase {
+            description: "the most plans at once",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[control]\nplan_slots = 32\n",
+            expected_config: ControlConfig {
+                plan_slots: Some(32),
+                ..ControlConfig::default()
+            },
+        },
+        ControlConfigTestCase {
             description: "no control section",
             project: PROJECT,
             expected_config: ControlConfig::default(),
@@ -549,6 +606,7 @@ fn given_control_section_when_reading_then_returns_its_values_and_interval_secon
 fn given_invalid_control_section_when_loading_then_project_loading_rejects_it() {
     let interval = "control.sync_at_least_every must be a duration of at least '1m'";
     let retry = "control.sync_retry_after must be a duration of at least '1s' such as '30s'";
+    let slots = "control.plan_slots must be a whole number from 1 to 32";
     let test_cases = [
         ReviewConfigErrorTestCase {
             description: "an interval one second under the minimum",
@@ -594,6 +652,21 @@ fn given_invalid_control_section_when_loading_then_project_loading_rejects_it() 
             description: "an integer retry wait",
             project: "name = 'orders'\nadapter = 'duckdb'\n[control]\nsync_retry_after = 30\n",
             expected_fragment: retry,
+        },
+        ReviewConfigErrorTestCase {
+            description: "no plan slots",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[control]\nplan_slots = 0\n",
+            expected_fragment: slots,
+        },
+        ReviewConfigErrorTestCase {
+            description: "one plan slot over the most",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[control]\nplan_slots = 33\n",
+            expected_fragment: slots,
+        },
+        ReviewConfigErrorTestCase {
+            description: "plan slots as text",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[control]\nplan_slots = '4'\n",
+            expected_fragment: slots,
         },
         ReviewConfigErrorTestCase {
             description: "a misspelt control key",

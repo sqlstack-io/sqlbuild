@@ -1,6 +1,6 @@
 //! Relations, typed state values and column types of migration state events.
 
-use sqlbuild_cursor::algebra::models::LocalDateTime;
+use dagnet_cursor::algebra::models::LocalDateTime;
 
 /// A relation named by a migration event; only the name is required.
 #[derive(Clone, Debug, PartialEq, Eq)]

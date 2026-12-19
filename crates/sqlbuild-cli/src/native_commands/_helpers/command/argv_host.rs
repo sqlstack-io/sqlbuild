@@ -1,8 +1,8 @@
 //! The parse's interpreter side without an interpreter: Python's `int`, `repr` and the version.
 
-use sqlbuild_core::text::main::decimal_digit_value::decimal_digit_value;
-use sqlbuild_core::text::main::python_isspace::python_isspace;
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
+use dagnet_core::text::main::decimal_digit_value::decimal_digit_value;
+use dagnet_core::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 
 use crate::argv::models::{TypeFailure, Value};
 use crate::argv::types::ArgvHost;

@@ -3,11 +3,12 @@
 use std::collections::BTreeMap;
 
 use crate::graph::_helpers::selectors::{Keys, is_function, resolve, tokens};
-use crate::graph::constants::{
-    EXPANSION_MARKER, INTERSECTION_SEPARATOR, PATH_SEPARATOR, UNKNOWN_NAME_CODE, UNMAPPED_KIND_CODE,
-};
-use crate::graph::errors::SelectorError;
+use crate::graph::constants::{UNKNOWN_NAME_CODE, UNMAPPED_KIND_CODE};
 use crate::graph::models::{JobSelection, ProjectGraph};
+use dagnet_selector_syntax::selector::constants::{
+    EXPANSION_MARKER, INTERSECTION_SEPARATOR, PATH_SEPARATOR,
+};
+use dagnet_selector_syntax::selector::errors::SelectorError;
 
 /// Resolve every job on the graph without jobs attached, as publication does, then attach them.
 pub(crate) fn attach(graph: ProjectGraph, catalog: BTreeMap<String, JobSelection>) -> ProjectGraph {

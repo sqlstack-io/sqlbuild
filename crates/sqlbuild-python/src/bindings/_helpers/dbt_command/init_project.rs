@@ -3,33 +3,33 @@
 use crate::bindings::_helpers::dbt_interop::profile_connection::profile_error;
 use std::io;
 
+use dagnet_core::text::main::python_strip::python_strip;
 use pyo3::exceptions::PyRuntimeError;
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple};
-use pyo3::{IntoPyObjectExt, pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
+use pyo3::{IntoPyObjectExt, pyfunction};
 use sqlbuild_core::dbt_process::main::run_dbt_process::run_dbt_process;
 use sqlbuild_core::dbt_process::models::DbtProcessOutput;
-use sqlbuild_core::text::main::python_strip::python_strip;
 
 use sqlbuild_host::entries::models::ThirdPartyHost;
 
-use crate::bindings::_helpers::dbt_interop::profile::build_dbt_init_project_toml;
 use crate::bindings::_helpers::dbt_interop::profile::normalize_dbt_profile_connection;
 use crate::bindings::_helpers::dbt_interop::profile_load::load_dbt_project_metadata;
 use crate::bindings::_helpers::dbt_interop::profile_load::load_selected_dbt_profile_output;
 use crate::bindings::_helpers::dbt_interop::runner::launch_os_error;
+use sqlbuild_config::dbt_profile::main::dbt_init_project_toml::dbt_init_project_toml;
+use sqlbuild_config::dbt_profile::models::DbtInitConfig;
 use sqlbuild_config::dbt_profile::models::DbtProjectMetadata;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::types::CompilerDetach;
 
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME as PROJECT_FILE;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 const DEFAULT_OUTPUT_DIR: &str = "sqlbuild_project";
 const PROFILES_FILE: &str = "profiles.yml";
@@ -103,33 +103,21 @@ pub(crate) fn build_dbt_init_project<'py>(
     )?;
     let project_name: String = metadata.project_name.replace('-', "_");
     let target_name: Bound<'py, PyAny> = native_field(&selected, "target_name")?;
-    let toml: Bound<'py, PyAny> = build_dbt_init_project_toml(
+    let toml: Bound<'py, PyAny> = PyString::new(
         py,
-        Some(keywords(
-            py,
-            &[
-                ("project_name", project_name.clone().into_bound_py_any(py)?),
-                ("adapter", native_field(&normalized, "adapter")?),
-                ("target_name", target_name.clone()),
-                ("profile_name", profile_name.clone()),
-                (
-                    "dbt_project_dir",
-                    display_path(&paths.dbt_project_dir, &output_dir)?,
-                ),
-                (
-                    "profiles_dir",
-                    display_path(&paths.profiles_dir, &output_dir)?,
-                ),
-                ("target_path", display_path(&target_path, &output_dir)?),
-                ("target_schema", native_field(&normalized, "target_schema")?),
-                (
-                    "target_database",
-                    native_field(&normalized, "target_database")?,
-                ),
-            ],
-        )?),
+        &dbt_init_project_toml(&DbtInitConfig {
+            project_name: project_name.clone(),
+            adapter: native_field(&normalized, "adapter")?.extract()?,
+            target_name: target_name.extract()?,
+            profile_name: profile_name.extract()?,
+            dbt_project_dir: display_path(&paths.dbt_project_dir, &output_dir)?.extract()?,
+            profiles_dir: display_path(&paths.profiles_dir, &output_dir)?.extract()?,
+            target_path: display_path(&target_path, &output_dir)?.extract()?,
+            target_schema: native_field(&normalized, "target_schema")?.extract()?,
+            target_database: native_field(&normalized, "target_database")?.extract()?,
+        }),
     )
-    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
+    .into_any();
     progress(&callbacks, "complete", "Rendered dbt profile connection.")?;
     let mut warnings: Vec<Bound<'py, PyAny>> = native_field(&normalized, "warnings")?
         .try_iter()?
@@ -349,6 +337,12 @@ fn is_value_error(py: Python<'_>, error: &PyErr) -> bool {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(build_dbt_init_project, module)?)?;
-    module.add_function(wrap_pyfunction!(validate_dbt_init_project, module)?)
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(build_dbt_init_project, module)?,
+            wrap_pyfunction!(validate_dbt_init_project, module)?,
+        ],
+    )?;
+    Ok(())
 }

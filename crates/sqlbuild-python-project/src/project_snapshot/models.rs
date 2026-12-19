@@ -54,6 +54,7 @@ use sqlbuild_orchestration::run_output::main::finish_output_upload::finish_outpu
 use sqlbuild_orchestration::run_output::main::start_output_upload::start_output_upload;
 use sqlbuild_orchestration::run_output::models::NodeLogSender;
 use sqlbuild_orchestration::run_output::types::NodeLogReport;
+use sqlbuild_orchestration::runs::constants::EXTERNAL_WORK_ERROR_CODE;
 use sqlbuild_orchestration::runs::constants::LOST_RUN_STATEMENTS_ERROR_CODE;
 use sqlbuild_orchestration::runs::constants::WAREHOUSE_DEADLINE_KEY;
 use sqlbuild_orchestration::runs::constants::WAREHOUSE_USER_KEY;
@@ -79,6 +80,7 @@ use sqlbuild_orchestration::worker::main::start_worker::start_worker;
 use sqlbuild_python_base::event_exporting::main::take_closed_export::take_closed_export;
 use sqlbuild_python_base::invocation_phases::constants::MATCHED_PHASE;
 use sqlbuild_python_base::invocation_phases::main::phase_since::phase_since;
+use sqlbuild_python_base::invocation_phases::main::start_phase::start_phase;
 use sqlbuild_python_base::native_host::main::publish_invocation_phase::publish_invocation_phase;
 use sqlbuild_python_base::native_host::types::ReadResult;
 use sqlbuild_python_base::records::main::fields::field::field;
@@ -249,6 +251,8 @@ pub struct WorkerBuild {
     returned: Mutex<Option<i32>>,
     /// Why the worker refused the run before executing anything, reported as the run's status reason.
     refusal: Mutex<Option<String>>,
+    /// Why the command failed outside any node and what its error advised, once it returned a failing exit code instead of raising.
+    command_failure: Mutex<Option<(String, Option<String>)>>,
     /// Error-severity audit failures the build let through, reported before the run finishes.
     ignored_audit_failures: AtomicU32,
     /// The build's cost finalization, collected once the run has reported its outcome.
@@ -293,6 +297,7 @@ impl WorkerBuild {
             returned: Mutex::default(),
             ignored_audit_failures: AtomicU32::new(0),
             refusal: Mutex::default(),
+            command_failure: Mutex::default(),
             deferred_cost: DeferredCost::default(),
             progress: Mutex::default(),
             released: Mutex::default(),
@@ -474,6 +479,17 @@ impl WorkerBuild {
             .lock()
             .map_err(|_| poisoned())?
             .get_or_insert_with(|| reason.to_owned());
+        Ok(())
+    }
+
+    /// Record why the command failed outside any node and what its error advised, redacted as warehouse error text and the message on one line, as a refusal's is; a failed run with no failed node reports them as its status reason and help.
+    pub fn command_failed(&self, message: &str, help: Option<&str>) -> PyResult<()> {
+        let message: String = redact_error_text(message)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        *self.command_failure.lock().map_err(|_| poisoned())? =
+            Some((message, help.map(redact_error_text)));
         Ok(())
     }
 
@@ -862,6 +878,30 @@ impl WorkerBuild {
         self.finish_key(py, &format!("asset:{name}"), NodeOutcome::Cancelled)
     }
 
+    /// The asset `name` ended cancelled, but `note` says why external work it started may still be running: its cleanup failed or overran its grace.
+    pub fn cancel_asset_unconfirmed(&self, py: Python<'_>, name: &str, note: &str) -> PyResult<()> {
+        let mut completion = Completion::of(NodeOutcome::Cancelled);
+        completion.error_code = Some(EXTERNAL_WORK_ERROR_CODE.into());
+        completion.error_message = Some(format!("external work may still be running: {note}"));
+        self.complete(py, &format!("asset:{name}"), completion)
+    }
+
+    /// The asset `name` is running its cancel callbacks and may take `grace_seconds` to stop; the supervisor waits that long, within the server's cap, before it kills the worker.
+    pub fn asset_stopping(&self, py: Python<'_>, name: &str, grace_seconds: u32) -> PyResult<()> {
+        let key: String = format!("asset:{name}");
+        if !self.in_run(&key)? {
+            return Ok(());
+        }
+        self.worker.bind(py).get().change(
+            py,
+            &format!("node-stopping/{key}"),
+            RunChange::NodeStopping {
+                node_key: key.clone(),
+                grace_seconds,
+            },
+        )
+    }
+
     /// `start_key` without the cancellation check; a node outside the frozen selection, such as a managed source a build loads for the models it selects, is not one of the run's nodes, though a lost run may still be writing it.
     fn record_start(&self, py: Python<'_>, key: &str) -> PyResult<()> {
         if self
@@ -1229,6 +1269,10 @@ impl WorkerBuild {
         }
         if self.execution.claim.request.selection.contains(key) {
             let status: String = field(result, "status")?.str()?.extract()?;
+            let build_stopped: bool = match result.getattr_opt("build_stopped")? {
+                Some(value) => value.is_truthy()?,
+                None => false,
+            };
             let outcome = match status.as_str() {
                 "success" => {
                     if result.hasattr("warning_messages")?
@@ -1251,6 +1295,7 @@ impl WorkerBuild {
                         NodeOutcome::Failed
                     }
                 }
+                "skipped" if build_stopped => NodeOutcome::NotRun,
                 "skipped" => NodeOutcome::Skipped,
                 _ => {
                     return Err(PyValueError::new_err(format!(
@@ -1293,7 +1338,9 @@ impl WorkerBuild {
                     }
                 };
                 let message: Option<String> = match said("error_message")? {
-                    None if outcome == NodeOutcome::Skipped => said("skip_reason")?,
+                    None if matches!(outcome, NodeOutcome::Skipped | NodeOutcome::NotRun) => {
+                        said("skip_reason")?
+                    }
                     message => message,
                 };
                 (error, None, message)
@@ -1451,16 +1498,27 @@ impl WorkerBuild {
         Ok(outcome)
     }
 
-    /// Why a run failed, never empty: its first failed node with its message, else what the node facts name, else the command's exit code.
-    fn failure_reason(&self, exit_code: i32) -> PyResult<String> {
+    /// Why a run failed and what to do about it, never empty: its first failed node with its message, else the command's own failure with its help, else what the node facts name, else the command's exit code. A command that exited nonzero never names a node that didn't start as the cause: such a node stays in the verdict as a skip it never names, so what it held back still reads as held back by it.
+    fn failure_reason(&self, exit_code: i32) -> PyResult<(String, Option<String>)> {
         if let Some(failure) = self.first_failure.lock().map_err(|_| poisoned())?.clone() {
+            return Ok((failure, None));
+        }
+        if let Some(failure) = self.command_failure.lock().map_err(|_| poisoned())?.clone() {
             return Ok(failure);
         }
-        let (_, reason) = run_verdict(
-            &*self.completed.lock().map_err(|_| poisoned())?,
-            &intended_roots(&self.execution.upstream_outcomes),
-        );
-        Ok(reason.unwrap_or_else(|| format!("the command exited with code {exit_code}")))
+        let completed = self.completed.lock().map_err(|_| poisoned())?;
+        let started: BTreeMap<String, (NodeOutcome, Option<String>)> = completed
+            .iter()
+            .map(|(key, (outcome, cause))| match outcome {
+                NodeOutcome::NotRun if exit_code != 0 => {
+                    (key.clone(), (NodeOutcome::Skipped, None))
+                }
+                _ => (key.clone(), (*outcome, cause.clone())),
+            })
+            .collect();
+        let (_, reason) = run_verdict(&started, &intended_roots(&self.execution.upstream_outcomes));
+        let reason = reason.unwrap_or_else(|| format!("the command exited with code {exit_code}"));
+        Ok((reason, None))
     }
 
     /// Terminal publication follows executor teardown and the invocation's bounded Recall drain. `None` once the worker has lost its control server, after saying why on stderr: that is the run's failure.
@@ -1524,10 +1582,13 @@ impl WorkerBuild {
             RunOutcome::Failed => Some(RunReasonCode::CommandFailed),
             _ => None,
         };
-        let reason: String = match (refusal.or(lost), outcome) {
-            (Some(reason), _) => reason,
+        let (reason, help): (String, Option<String>) = match (refusal.or(lost), outcome) {
+            (Some(reason), _) => (reason, None),
             (None, RunOutcome::Failed) => self.failure_reason(exit_code)?,
-            (None, _) => "worker executor completed and closed its connections".into(),
+            (None, _) => (
+                "worker executor completed and closed its connections".into(),
+                None,
+            ),
         };
         py.detach(|| self.logs.close());
         let summary = py.detach(|| finish_output_upload(UPLOAD_CLOSE_BUDGET));
@@ -1565,6 +1626,7 @@ impl WorkerBuild {
                 reason,
                 reason_code,
                 exit_code: Some(i64::from(returned.unwrap_or(exit_code))),
+                help,
             },
         )?;
         Ok(outcome)
@@ -1685,6 +1747,16 @@ impl NativeOrchestrationWorker {
         })
     }
 
+    /// The most cancel grace, in seconds, a Python step gets once the worker lost its server; `None` while the server hears from it.
+    pub fn lost_control_grace(&self, py: Python<'_>) -> PyResult<Option<f64>> {
+        self.with_owner(py, |owner| {
+            Ok(owner
+                .session
+                .lost_control_grace()
+                .map(|grace| grace.as_secs_f64()))
+        })
+    }
+
     /// Why the worker stopped on its own after losing its control server, if it did; that is a failure, not a cancellation.
     pub fn lost_control(&self, py: Python<'_>) -> PyResult<Option<String>> {
         self.with_owner(py, |owner| Ok(owner.session.lost_control()))
@@ -1730,6 +1802,7 @@ impl NativeOrchestrationWorker {
             ),
             reason_code: Some(RunReasonCode::ReportsRefused),
             exit_code: Some(exit_code),
+            help: None,
         };
         let event_id = Uuid::new_v5(&owner.session.execution.claim.claim_id, b"worker-refused");
         owner
@@ -1778,7 +1851,7 @@ impl NativeOrchestrationWorker {
             Uuid::parse_str(&run_id).map_err(|error| PyValueError::new_err(error.to_string()))?,
             Uuid::parse_str(&claim_id).map_err(|error| PyValueError::new_err(error.to_string()))?,
         );
-        let started: Instant = Instant::now();
+        let started: Instant = start_phase(py, MATCHED_PHASE)?;
         let worker: NativeOrchestrationWorker = py.detach(|| {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()

@@ -1,6 +1,8 @@
 //! Bounds on what one sensor tick reads, requests and waits for.
 
 pub(crate) const EXECUTION_NODE_BATCH_SIZE: usize = 500;
+/// Snapshot reads bind one variable per source plus the snapshot ID, below SQLite's 32,766 limit.
+pub(crate) const SOURCE_BASELINE_BATCH_SIZE: usize = 8192;
 pub(crate) const SENSOR_RESULT_RECHECK_SECONDS: i64 = 1;
 /// Runs, nodes, checks or sources one tick reads while it looks for an event.
 pub(crate) const EVENT_PAGE_SIZE: usize = 100;

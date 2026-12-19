@@ -1,7 +1,10 @@
 //! Byte offset port of the Python macro call scanner, with the errors Python's scan raises.
 
-use sqlbuild_core::text::main::is_letter::is_letter;
+use dagnet_core::text::main::is_letter::is_letter;
+use sqlbuild_sqltext::sql_scan::main::comment_end::comment_end;
 use sqlbuild_sqltext::sql_scan::main::dialect_non_code_end::dialect_non_code_end;
+use sqlbuild_sqltext::sql_scan::main::dollar_quote_end::dollar_quote_end;
+use sqlbuild_sqltext::sql_scan::main::matching_paren_with::matching_paren_with;
 use sqlbuild_sqltext::sql_scan::models::{LexicalSyntax, Unclosed};
 
 use crate::macro_calls::errors::ScanError;
@@ -345,26 +348,10 @@ fn matching_paren(
     open: usize,
     syntax: Option<&LexicalSyntax>,
 ) -> Result<usize, ScanError> {
-    let mut depth = 1usize;
-    let mut index = open + 1;
-    while index < bytes.len() {
-        if let Some(end) = non_code_end(bytes, index, syntax)? {
-            index = end;
-            continue;
-        }
-        match bytes[index] {
-            b'(' => depth += 1,
-            b')' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Ok(index);
-                }
-            }
-            _ => {}
-        }
-        index += 1;
-    }
-    Err(ScanError::UnclosedParenthesis)
+    matching_paren_with(bytes, open, |bytes, index| {
+        non_code_end(bytes, index, syntax)
+    })
+    .map_err(ScanError::from)
 }
 
 /// The end of the comment or quoted text at `index`, under `syntax` or the generic rules.
@@ -372,24 +359,20 @@ fn non_code_end(
     bytes: &[u8],
     index: usize,
     syntax: Option<&LexicalSyntax>,
-) -> Result<Option<usize>, ScanError> {
+) -> Result<Option<usize>, Unclosed> {
     if let Some(syntax) = syntax {
-        return dialect_non_code_end(bytes, index, syntax).map_err(|unclosed| match unclosed {
-            Unclosed::BlockComment => ScanError::UnclosedComment,
-            Unclosed::Quote => ScanError::UnclosedQuote,
-            Unclosed::Parenthesis => ScanError::UnclosedParenthesis,
-        });
+        return dialect_non_code_end(bytes, index, syntax);
     }
     match bytes[index] {
         b'\'' | b'"' | b'`' => quote_end(bytes, index).map(Some),
         b'$' => dollar_quote_end(bytes, index),
-        b'-' if bytes.get(index + 1) == Some(&b'-') => Ok(Some(line_comment_end(bytes, index))),
-        b'/' if bytes.get(index + 1) == Some(&b'*') => block_comment_end(bytes, index).map(Some),
+        b'-' | b'/' => comment_end(bytes, index),
         _ => Ok(None),
     }
 }
 
-fn quote_end(bytes: &[u8], start: usize) -> Result<usize, ScanError> {
+/// The end of quoted text; a doubled quote escapes only inside `'` and `"` text.
+fn quote_end(bytes: &[u8], start: usize) -> Result<usize, Unclosed> {
     let quote = bytes[start];
     let doubled_escapes = quote == b'\'' || quote == b'"';
     let mut index = start + 1;
@@ -397,7 +380,7 @@ fn quote_end(bytes: &[u8], start: usize) -> Result<usize, ScanError> {
         let offset = bytes[index.min(bytes.len())..]
             .iter()
             .position(|byte| *byte == quote)
-            .ok_or(ScanError::UnclosedQuote)?;
+            .ok_or(Unclosed::Quote)?;
         index += offset;
         if doubled_escapes && bytes.get(index + 1) == Some(&quote) {
             index += 2;
@@ -405,46 +388,4 @@ fn quote_end(bytes: &[u8], start: usize) -> Result<usize, ScanError> {
         }
         return Ok(index + 1);
     }
-}
-
-fn dollar_quote_end(bytes: &[u8], start: usize) -> Result<Option<usize>, ScanError> {
-    if start
-        .checked_sub(1)
-        .is_some_and(|previous| continues_dollar_word(bytes[previous]))
-    {
-        return Ok(None);
-    }
-    let tag_end = bytes[start + 1..]
-        .iter()
-        .position(|byte| !(byte.is_ascii_alphanumeric() || *byte == b'_'))
-        .map_or(bytes.len(), |offset| start + 1 + offset);
-    let tag = &bytes[start + 1..tag_end];
-    if bytes.get(tag_end) != Some(&b'$') || tag.first().is_some_and(u8::is_ascii_digit) {
-        return Ok(None);
-    }
-    let delimiter = &bytes[start..=tag_end];
-    bytes[tag_end + 1..]
-        .windows(delimiter.len())
-        .position(|window| window == delimiter)
-        .map(|offset| Some(tag_end + 1 + offset + delimiter.len()))
-        .ok_or(ScanError::UnclosedQuote)
-}
-
-fn continues_dollar_word(byte: u8) -> bool {
-    !byte.is_ascii() || byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$')
-}
-
-fn line_comment_end(bytes: &[u8], start: usize) -> usize {
-    bytes[start..]
-        .iter()
-        .position(|byte| *byte == b'\n')
-        .map_or(bytes.len(), |offset| start + offset + 1)
-}
-
-fn block_comment_end(bytes: &[u8], start: usize) -> Result<usize, ScanError> {
-    bytes[start + 2..]
-        .windows(2)
-        .position(|pair| pair == b"*/")
-        .map(|offset| start + 2 + offset + 2)
-        .ok_or(ScanError::UnclosedComment)
 }

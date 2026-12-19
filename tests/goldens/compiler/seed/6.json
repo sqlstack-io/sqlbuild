@@ -1595,8 +1595,8 @@
           "channel": "café ☕ counter"
          },
          "relative_path": "sql/models/features/_sqlbuild/_hooks/python/notify.py",
-         "definition_hash": "4669f6863eaccfebdb6aa5286a58eb944d8b0142ea2bc8e6678cce4efb35bf7e",
-         "version_hash": "80b0b3a25244f0def68efcbecd29182bfa91d76b9272c4d2147d08ae88260fa2"
+         "definition_hash": "c02cd623f0741f2edcc1baadb34fbb62d2d63d1412766b252aadad9ba6fec54b",
+         "version_hash": "3a151295f86bb1cba2b2eaffef1da3a612db452d8a9e884a9036ea1cd66eb0c5"
         }
        ]
       }

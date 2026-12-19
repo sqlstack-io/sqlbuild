@@ -1,5 +1,5 @@
 use crate::events::errors::StateSqlError;
-use sqlbuild_cursor::algebra::models::LocalDateTime;
+use dagnet_cursor::algebra::models::LocalDateTime;
 
 use crate::events::models::{
     ColumnEventKey, EventOrder, EventRelation, FingerprintKey, MoveEventKey, OldNameFactKey,

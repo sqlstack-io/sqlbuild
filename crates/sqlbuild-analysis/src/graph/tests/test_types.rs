@@ -1,5 +1,5 @@
-use crate::graph::models::ParsedSelector;
 use crate::graph::tests::helpers::ResourceSpec;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 
 pub(super) struct SelectorTestCase {
     pub(super) description: &'static str,

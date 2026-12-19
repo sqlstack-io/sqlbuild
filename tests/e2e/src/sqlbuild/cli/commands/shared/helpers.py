@@ -19,6 +19,10 @@ from pathlib import Path
 from shutil import copytree
 from typing import Any, cast
 
+from tests.e2e.src.sqlbuild.cli.commands.shared._test_types import (
+    DeclaredNullabilityE2ETestCase,
+)
+
 REPO_ROOT: Path = Path(__file__).resolve().parents[7]
 WAFFLE_SHOP_DIR: Path = REPO_ROOT / "tests" / "e2e" / "fixtures" / "waffle_shop"
 SPINNER_GLYPHS: tuple[str, ...] = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
@@ -177,20 +181,25 @@ def assert_dbt_profile_lifecycle(
         env=env,
     )
     assert plain_result.returncode == 0, plain_result.stdout + plain_result.stderr
-    assert "added for SQLBuild dependencies: 1 dbt resources" in plain_result.stdout, (
+    assert "dbt (0 selected, 1 required)" in plain_result.stdout, (
+        plain_result.stdout + plain_result.stderr
+    )
+    assert "model.analytics.dbt_orders" in plain_result.stdout, (
         plain_result.stdout + plain_result.stderr
     )
     assert fetch_rows(dbt_orders_sql) == ((1,),)
     assert fetch_rows(downstream_orders_sql) == ((1,),)
 
-    noop_result: subprocess.CompletedProcess[str] = run_sqb(
+    repeat_result: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "dbt", "build", "--select", "+downstream_orders"),
         project_dir=sqlbuild_project_dir,
         env=env,
     )
-    assert noop_result.returncode == 0, noop_result.stdout + noop_result.stderr
-    assert "Skipping dbt" in noop_result.stdout, noop_result.stdout + noop_result.stderr
-    assert "Skipping SQLBuild" in noop_result.stdout, noop_result.stdout + noop_result.stderr
+    assert repeat_result.returncode == 0, repeat_result.stdout + repeat_result.stderr
+    assert "dbt execution" in repeat_result.stdout, repeat_result.stdout + repeat_result.stderr
+    assert "SQLBuild execution" in repeat_result.stdout, repeat_result.stdout + repeat_result.stderr
+    assert fetch_rows(dbt_orders_sql) == ((1,),)
+    assert fetch_rows(downstream_orders_sql) == ((1,),)
 
     write_dbt_profile_orders_model(workspace=workspace, order_id=2)
     changed_result: subprocess.CompletedProcess[str] = run_sqb(
@@ -887,3 +896,146 @@ def snapshot_versions_sql(relation: str) -> str:
         "ON later.customer_id = earlier.customer_id AND later.valid_from = earlier.valid_to), "
         f"CAST(CAST(MIN(valid_from) AS DATE) AS VARCHAR) FROM {relation}"
     )
+
+
+_DECLARED_ORDER_COLUMNS: str = (
+    "id (type {int}), qty (type {big}), order_ref (type {text}, nullable false), "
+    "amount (type {big}, nullable false)"
+)
+_NULLABLE_ORDER_COLUMNS: str = (
+    "id (type {int}), qty (type {big}), order_ref (type {text}), amount (type {big})"
+)
+_ORDER_VALUES: str = "CAST(7 AS {int}) AS id, 2 AS qty, 'O-1' AS order_ref, {amount} AS amount"
+_FIRST_ORDER: tuple[str, str] = (_DECLARED_ORDER_COLUMNS, _ORDER_VALUES.replace("{amount}", "5"))
+_SECOND_ORDER: tuple[str, str] = (_DECLARED_ORDER_COLUMNS, _ORDER_VALUES.replace("{amount}", "6"))
+_NULL_ORDER: tuple[str, str] = (
+    _DECLARED_ORDER_COLUMNS,
+    _ORDER_VALUES.replace("{amount}", "CAST(NULL AS {big})"),
+)
+_NULLABLE_FIRST_ORDER: tuple[str, str] = (
+    _NULLABLE_ORDER_COLUMNS,
+    _ORDER_VALUES.replace("{amount}", "5"),
+)
+_ALL_NULLABLE: tuple[tuple[str, bool], ...] = (
+    ("amount", True),
+    ("id", True),
+    ("order_ref", True),
+    ("qty", True),
+)
+_NULLABLE_DEFAULTS: tuple[tuple[str, bool], ...] = (
+    ("amount", False),
+    ("id", True),
+    ("order_ref", False),
+    ("qty", True),
+)
+_APPEND: str = "incremental, incremental_strategy append"
+DECLARED_NULLABILITY_CASES: tuple[DeclaredNullabilityE2ETestCase, ...] = (
+    DeclaredNullabilityE2ETestCase(
+        description="declared columns are nullable unless nullable false, without a contract",
+        materialized="table",
+        contract="",
+        builds=(_FIRST_ORDER,),
+        expected_exit_code=0,
+        expected_fragments=(),
+        expected_nullable=_NULLABLE_DEFAULTS,
+    ),
+    DeclaredNullabilityE2ETestCase(
+        description="declared columns are nullable unless nullable false, under a contract",
+        materialized="table",
+        contract=", contract enforced",
+        builds=(_FIRST_ORDER,),
+        expected_exit_code=0,
+        expected_fragments=(),
+        expected_nullable=_NULLABLE_DEFAULTS,
+    ),
+    DeclaredNullabilityE2ETestCase(
+        description="a NULL in a nullable false column fails the build and writes no table",
+        materialized="table",
+        contract=", contract none",
+        builds=(_NULL_ORDER,),
+        expected_exit_code=1,
+        expected_fragments=(
+            "R017",
+            "produced NULL in columns declared nullable false (amount in 1 rows)",
+        ),
+        expected_nullable=(),
+    ),
+    DeclaredNullabilityE2ETestCase(
+        description="an incremental model's first build stores the declared nullability",
+        materialized=_APPEND,
+        contract="",
+        builds=(_FIRST_ORDER,),
+        expected_exit_code=0,
+        expected_fragments=(),
+        expected_nullable=_NULLABLE_DEFAULTS,
+    ),
+    DeclaredNullabilityE2ETestCase(
+        description="a later incremental run keeps the declared nullability",
+        materialized=_APPEND,
+        contract="",
+        builds=(_FIRST_ORDER, _SECOND_ORDER),
+        expected_exit_code=0,
+        expected_fragments=(),
+        expected_nullable=_NULLABLE_DEFAULTS,
+    ),
+    DeclaredNullabilityE2ETestCase(
+        description="a later incremental run with a NULL in a nullable false column fails",
+        materialized=_APPEND,
+        contract=", contract none",
+        builds=(_FIRST_ORDER, _NULL_ORDER),
+        expected_exit_code=1,
+        expected_fragments=("R017", "amount in 1 rows"),
+        expected_nullable=_NULLABLE_DEFAULTS,
+    ),
+    DeclaredNullabilityE2ETestCase(
+        description="an existing nullable table keeps its nullability after nullable false",
+        materialized=_APPEND,
+        contract="",
+        builds=(_NULLABLE_FIRST_ORDER, _SECOND_ORDER),
+        expected_exit_code=0,
+        expected_fragments=(),
+        expected_nullable=_ALL_NULLABLE,
+    ),
+    DeclaredNullabilityE2ETestCase(
+        description="an existing nullable table keeps its nullability under a contract",
+        materialized=_APPEND,
+        contract=", contract enforced",
+        builds=(_NULLABLE_FIRST_ORDER, _SECOND_ORDER),
+        expected_exit_code=0,
+        expected_fragments=(),
+        expected_nullable=_ALL_NULLABLE,
+    ),
+)
+
+
+def run_declared_nullability_builds(
+    *,
+    materialized: str,
+    contract: str,
+    builds: tuple[tuple[str, str], ...],
+    project_toml: str,
+    types: Mapping[str, str],
+    tmp_path: Path,
+) -> subprocess.CompletedProcess[str]:
+    """Build an `orders` model once per (columns, select) step and return the last build."""
+
+    results: list[subprocess.CompletedProcess[str]] = []
+    columns: str
+    select_sql: str
+    for columns, select_sql in builds:
+        project_dir: Path = prepare_inline_project(
+            tmp_path=tmp_path,
+            project_name="declared_nullability",
+            repo_files={
+                "sqlbuild_project.toml": project_toml,
+                "sql/models/orders.sql": 'MODEL (description "One order.", materialized '
+                f"{materialized}{contract}, columns ({columns}));\n\n"
+                f"SELECT {select_sql}\n".format(**types),
+            },
+        )
+        results.append(run_sqb(command=("--no-color", "build"), project_dir=project_dir))
+    *earlier, last = results
+    build: subprocess.CompletedProcess[str]
+    for build in earlier:
+        assert build.returncode == 0, build.stdout + build.stderr
+    return last

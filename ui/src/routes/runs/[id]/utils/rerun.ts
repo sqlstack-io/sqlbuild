@@ -8,7 +8,7 @@ import { plural } from '$lib/format/plural';
 
 export function rerunChoices(detail: RunDetail, selected: readonly string[], can: (c: Capability) => boolean): RerunChoice[] {
 	const { run } = detail;
-	// A rerun opens the plan page on a plain build, which run.rerun covers within the run and run.adhoc covers whole.
+	// A rerun is a plain build, from the Rerun menu or the plan page, which run.rerun covers within the run and run.adhoc covers whole.
 	const common = isActiveRun(run.status)
 		? 'Wait for the run to finish, or cancel it first'
 		: !can('run.rerun') && !can('run.adhoc')

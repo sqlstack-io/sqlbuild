@@ -2,8 +2,8 @@
 
 use sqlbuild_python_base::positional_record;
 
+use dagnet_selector_syntax::selector::errors::SelectorError;
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
-use sqlbuild_analysis::graph::errors::SelectorError;
 
 type Edges = Vec<(ObjectKey, Vec<ObjectKey>)>;
 positional_record! {

@@ -71,7 +71,7 @@ fn given_a_failed_run_when_it_finishes_then_its_run_failed_event_says_why_where_
             },
         },
         RunFailureEventTestCase {
-            description: "SQLite: a run that failed before any node says where and why",
+            description: "SQLite: a run that failed before any node says where, why and what to do, with secrets redacted",
             backend: Backend::Sqlite,
             nodes: &[],
             failed_end_audits: &[],
@@ -84,6 +84,10 @@ fn given_a_failed_run_when_it_finishes_then_its_run_failed_event_says_why_where_
                 error: Some((
                     RunFailurePhase::Load,
                     Some("project could not be loaded".into()),
+                    Some(
+                        "Check the target's URL postgres://orders:[REDACTED]@warehouse.example.test/orders"
+                            .into(),
+                    ),
                 )),
             },
         },
@@ -130,7 +134,7 @@ fn given_a_failed_run_when_it_finishes_then_its_run_failed_event_says_why_where_
             },
         },
         RunFailureEventTestCase {
-            description: "PostgreSQL: a run that failed before any node says where and why",
+            description: "PostgreSQL: a run that failed before any node says where, why and what to do, with secrets redacted",
             backend: Backend::Postgres,
             nodes: &[],
             failed_end_audits: &[],
@@ -143,6 +147,10 @@ fn given_a_failed_run_when_it_finishes_then_its_run_failed_event_says_why_where_
                 error: Some((
                     RunFailurePhase::Load,
                     Some("project could not be loaded".into()),
+                    Some(
+                        "Check the target's URL postgres://orders:[REDACTED]@warehouse.example.test/orders"
+                            .into(),
+                    ),
                 )),
             },
         },

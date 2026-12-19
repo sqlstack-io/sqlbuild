@@ -1,7 +1,7 @@
 //! A parsed dynamic column family's fact, keyed by its casefolded name.
 
+use dagnet_core::text::main::python_casefold::python_casefold;
 use sqlbuild_analysis::compiled_project::models::DynamicFamilyFact;
-use sqlbuild_core::text::main::python_casefold::python_casefold;
 use sqlbuild_model_config::header_metadata::models::DynamicFamily;
 
 /// A parsed dynamic column family's fact, keyed by its casefolded name.

@@ -12,6 +12,23 @@ test('a running run’s nodes that haven’t started read as waiting', async ({ 
 	await expect(page.locator('[data-testid="run-tree"] .line.node .note', { hasText: /Pending|Not run/ })).toHaveCount(0);
 });
 
+// A command that failed before any node started: its own error and advice lead, its code and the nodes it left are the
+// supporting facts, and no node that never ran is named as the cause. A server that sends only the code, or an older one
+// whose reason only names a node that never ran, still says where the run stopped and points to its output.
+test('a run whose command failed before any node started leads with its error and how to fix it', async ({ page }) => {
+	await page.goto('/runs/run-f1a9?mock&stopped');
+	const banner = page.getByTestId('run-banner-failed');
+	await expect(banner).toContainText('The run stopped before any node ran. The cursor window would not apply to loaders without cursor_column: raw_orders', { timeout: 20_000 });
+	await expect(banner.getByTestId('banner-help')).toHaveText('Fix: declare cursor_column on the raw_orders loader, or exclude it from the selection');
+	await expect(banner.getByTestId('banner-facts')).toHaveText("X000 · 1 selected node didn't start");
+	for (const older of ['code', 'old']) {
+		await page.goto(`/runs/run-f1a9?mock&stopped=${older}`);
+		await expect(banner, older).toContainText('The run stopped before any node ran. Failed with X000. Its output has the details.', { timeout: 20_000 });
+		await expect(banner, older).not.toContainText('never ran');
+		await expect(banner.getByTestId('banner-help'), older).toHaveCount(0);
+	}
+});
+
 // A row is painted only within its own box, so a duration that would run past it reads on its bar's left.
 for (const width of [760, 1000]) {
 	test(`no node's duration runs past its row at ${width}px`, async ({ page }) => {

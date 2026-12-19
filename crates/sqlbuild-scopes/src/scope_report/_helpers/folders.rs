@@ -20,10 +20,10 @@ use crate::scope_report::models::{
     BrowseResult, DeclarationReport, DiagnosticFacts, FolderRequest, ListResult, QueryTarget,
     ReportDiagnostic, ReportFailure, ReportFilters, ReportSource, ScopeFolder, ScopeSection,
 };
-use sqlbuild_core::posix_path::main::posix_join::posix_join;
-use sqlbuild_core::posix_path::main::posix_name::posix_name;
-use sqlbuild_core::posix_path::main::posix_parent::posix_parent;
-use sqlbuild_core::posix_path::main::posix_parts::posix_parts;
+use dagnet_core::posix_path::main::posix_join::posix_join;
+use dagnet_core::posix_path::main::posix_name::posix_name;
+use dagnet_core::posix_path::main::posix_parent::posix_parent;
+use dagnet_core::posix_path::main::posix_parts::posix_parts;
 use std::collections::{BTreeMap, HashSet};
 
 /// `_target_used_identities`: what the target uses, its diagnostics, and usage completeness.

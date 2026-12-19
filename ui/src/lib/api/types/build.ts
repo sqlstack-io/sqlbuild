@@ -7,7 +7,7 @@
 // joined to the scheduler's run nodes, so builds made outside the scheduler
 // (CLI, CI) show too.
 
-import type { Iso, PlatformEvent, Principal } from '../types';
+import type { Iso, PlatformEvent } from '../types';
 import type { NodeKind, NodeWait, QueueWait, Run, RunStatus, SensorFailing } from './operate';
 import type { MigrationEvent, OldNameView, RelationName } from './platform';
 
@@ -41,7 +41,8 @@ export type NodeBuild = {
 
 /** The latest `_sqlbuild_source_freshness` result for a source. */
 export type SourceFreshness = {
-	status: 'pass' | 'warn' | 'error';
+	/** The data's age when observed against the age policy; null without a policy or a timestamp to judge. */
+	status: 'pass' | 'warn' | 'error' | null;
 	/** Newest loaded-at value observed in the source. */
 	loadedAt: Iso | null;
 	checkedAt: Iso;
@@ -124,6 +125,8 @@ export type NodeState = {
 	status: NodeBuildStatus | null;
 	/** When the status was reached: the last build, or the last run for a node without a table. */
 	statusAt: Iso | null;
+	/** A source's newest freshness observation; null for other nodes, before one, and from an older server. */
+	sourceFreshness: SourceFreshness | null;
 };
 
 /** Where a node stands, as the server works it out once for every page. */
@@ -176,20 +179,15 @@ export type CostUnit = 'credits';
 /** Cost rollup for the node; null where the adapter reports no cost. */
 export type NodeCost = { last24h: number; perBuild: number; unit: CostUnit };
 
-export type WarehouseColumnState = 'match' | 'type_differs' | 'missing' | 'undeclared';
 
 /** The synced information-schema object and its sampled statistics. */
 export type WarehouseObject = {
 	relation: RelationName;
 	/** As the warehouse names it, such as `table` or `view`. */
 	objectType: string;
-	/** Null where the sync does not record creation or alteration times. */
-	createdAt: Iso | null;
-	lastAlteredAt: Iso | null;
 	rows: number | null;
 	bytes: number | null;
-	/** `state` is null when declared types are not known, so nothing is compared. */
-	columns: { name: string; declaredType: string | null; actualType: string | null; state: WarehouseColumnState | null }[];
+	columns: { name: string; actualType: string | null }[];
 	/** Sampled series, oldest first. */
 	stats: { at: Iso; rows: number; bytes: number | null }[];
 	syncedAt: Iso;
@@ -218,18 +216,18 @@ export type MicrobatchCoverage = {
 	batchesTruncated: boolean;
 };
 
+export type NodeJob = { key: string; kind: 'job' | 'job_group'; triggerIds: string[] };
+
+/** The detail read reports build state, so its staleness and check counts are never unknown. */
+/** An audit as the node listing names it: its key, and its name and column as their own fields, since either may hold the `:` its key joins them with. */
+export type ListedAudit = { key: string; name: string; column: string | null };
+
 /** Renames and moves recorded in `_sqlbuild_migrations`, with any old-name views. */
 export type NodeHistory = {
 	formerNames: string[];
 	migrations: MigrationEvent[];
 	oldNameViews: OldNameView[];
 };
-
-export type NodeJob = { key: string; kind: 'job' | 'job_group'; triggerIds: string[] };
-
-/** The detail read reports build state, so its staleness and check counts are never unknown. */
-/** An audit as the node listing names it: its key, and its name and column as their own fields, since either may hold the `:` its key joins them with. */
-export type ListedAudit = { key: string; name: string; column: string | null };
 
 export type CatalogNodeDetail = Omit<CatalogNode, 'stale' | 'checks'> & {
 	stale: StaleReason[];
@@ -270,8 +268,8 @@ export type ColumnLineage = {
 	/** `model.column` pairs from upstream to downstream, with an optional label naming the transform, such as `Cast`. */
 	edges: [string, string, ColumnLens, string?][];
 	sql: Record<string, string>;
-	/** The defining expression of each column, per model. */
-	expressions: Record<string, Record<string, string>>;
+	/** The defining expression of each column, per model, and where it starts in the model's `sql`, in characters. */
+	expressions: Record<string, Record<string, { text: string; at: number }>>;
 };
 
 // ---- checks (`_sqlbuild_audit_results`) ----
@@ -280,7 +278,6 @@ export type CheckOutcome = 'pass' | 'warn' | 'fail' | 'error' | 'insufficient' |
 export type CheckSeverity = 'warn' | 'error';
 export type RunScopePhase = 'delta_and_final' | 'final';
 export type EvaluationMode = 'violations' | 'measurement';
-export type CheckKind = 'audit' | 'python_check' | 'sql_test';
 /** What the check is attached to; `end` checks run at the end of a run. */
 export type CheckAttachment = 'model' | 'source' | 'seed' | 'end';
 
@@ -293,7 +290,6 @@ export type CheckThreshold = {
 export type CheckEvaluation = {
 	/** Audit result event ID. */
 	id: string;
-	runId: string | null;
 	fingerprintRunId: string;
 	evaluatedAt: Iso;
 	outcome: CheckOutcome;
@@ -311,8 +307,6 @@ export type Check = {
 	name: string;
 	/** The audit definition, e.g. `not_null`; null for custom checks. */
 	definition: string | null;
-	/** Null where the server does not report it. */
-	kind: CheckKind | null;
 	attachment: CheckAttachment;
 	node: string | null;
 	column: string | null;
@@ -368,31 +362,16 @@ export type NodeChange = {
 	columns: { name: string; op: ChangeOp; detail: string }[];
 };
 
-export type OrchestrationChange = {
-	kind: 'job' | 'job_group' | 'trigger' | 'sensor';
-	key: string;
-	/** Triggers and sensors: the trigger ID, while it still exists. */
-	triggerId: string | null;
-	op: ChangeOp;
-	detail: string;
-};
-
 export type RoleChange = {
 	role: string;
 	op: ChangeOp;
-	detail: string;
-	/** Nodes the role's grants cover before and after. */
-	coverage: { before: number; after: number } | null;
 };
 
 /** The environment fingerprint (lock file, Python and `sqb` versions) changed. */
 export type EnvironmentChange = { before: string; after: string; detail: string };
 
-/** Average cost per run of a job before and after the deploy, from cost rollups. */
-export type CostChange = { jobKey: string; before: number; after: number; unit: CostUnit; runsAfter: number };
-
-/** When a snapshot was published, and by whom when known. */
-export type Publication = Pick<SnapshotChange, 'generation' | 'publishedAt' | 'publishedBy'>;
+/** When a snapshot was published. */
+export type Publication = Pick<SnapshotChange, 'generation' | 'publishedAt'>;
 
 export type SnapshotChange = {
 	snapshotId: string;
@@ -403,16 +382,11 @@ export type SnapshotChange = {
 	gitDirty: boolean;
 	gitAuthor: string | null;
 	publishedAt: Iso;
-	/** Null when the server does not record who published. */
-	publishedBy: Principal | null;
 	nodes: NodeChange[];
-	orchestration: OrchestrationChange[];
 	roles: RoleChange[];
 	environment: EnvironmentChange | null;
 	/** The first runs after the deploy, oldest first. */
 	followingRuns: Pick<Run, 'id' | 'jobKey' | 'kind' | 'status' | 'startedAt' | 'queuedAt'>[];
-	/** Null when the adapter has no cost data. */
-	costChanges: CostChange[] | null;
 };
 
 // ---- overview ----
@@ -455,7 +429,6 @@ export type AttentionItem =
 	/** A started run waiting to write nodes other runs hold. */
 	| { kind: 'run_waiting'; run: AttentionRun; waitingFor: NodeWait[]; condition?: AttentionCondition }
 	| { kind: 'queue_blocked'; runId: string; jobKey: string | null; queuedAt: Iso; waits: QueueWait[]; condition?: AttentionCondition }
-	| { kind: 'calendar_low'; triggerId: string; triggerName: string; detail: string; condition?: AttentionCondition }
 	/** A sensor whose latest ticks failed; it leaves the list with the next good tick. */
 	| { kind: 'sensor_failing'; triggerId: string; triggerName: string; failing: SensorFailing; condition?: AttentionCondition };
 

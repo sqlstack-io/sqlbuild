@@ -2,9 +2,8 @@
 
 use uuid::Uuid;
 
-use crate::authorization::_helpers::custom_roles::denial_reason;
 use crate::authorization::_helpers::person_grants::{
-    GrantDecision, decide_grant, person_role_rows,
+    GrantDecision, decide_grant, person_role_rows, refusal,
 };
 use crate::credentials::models::{DefaultRole, PermissionScope};
 use crate::store::errors::ControlError;
@@ -13,7 +12,7 @@ use crate::store::models::ControlTransaction;
 /// Each scope's granting role, or its audited and shown refusal; `None` overall for an inactive person.
 pub(crate) async fn decide_person_grants(
     transaction: ControlTransaction,
-    principal_id: Uuid,
+    (principal_id, default_role): (Uuid, DefaultRole),
     (target, scopes): (&str, &[PermissionScope]),
 ) -> Result<
     (
@@ -22,16 +21,21 @@ pub(crate) async fn decide_person_grants(
     ),
     ControlError,
 > {
-    let (transaction, rows) =
+    let (mut transaction, rows) =
         person_role_rows(transaction, principal_id, Some(target.into())).await?;
     let Some(rows) = rows else {
         return Ok((transaction, None));
     };
     let mut grants: Vec<Result<String, (String, String)>> = Vec::with_capacity(scopes.len());
     for scope in scopes {
-        grants.push(match decide_grant(&rows, scope, DefaultRole::None) {
+        grants.push(match decide_grant(&rows, scope, default_role) {
             GrantDecision::Granted(role) => Ok(role),
-            GrantDecision::Denied(missing) => Err(denial_reason(scope.action, &missing)?),
+            GrantDecision::Denied(missing) => {
+                let reasons;
+                (transaction, reasons) =
+                    refusal(transaction, (&rows, default_role), scope, &missing).await?;
+                Err(reasons)
+            }
         });
     }
     Ok((transaction, Some(grants)))

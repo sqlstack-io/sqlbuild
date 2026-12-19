@@ -198,6 +198,7 @@ class PostgresOldNameGrantsE2ETestCase:
     expected_grants: tuple[str, ...]
     expected_new_table_error: str
     expected_plan_fragment: str
+    schema_prefix: str = "sqlbuild_old_name_grants"
 
 
 @dataclass(frozen=True)
@@ -325,6 +326,7 @@ class PostgresSeedFileMockE2ETestCase:
 class PostgresLoaderConnectionE2ETestCase:
     description: str
     loader_connection: str
+    loader_keys: str = ""
     loader_setup: str = ""
     admin_setup: str = ""
     expected_owner_roles: dict[tuple[int, str], int] = field(default_factory=dict)
@@ -340,3 +342,87 @@ class PostgresWarehouseCommentsE2ETestCase:
     edited_description: str
     expected_created: dict[str, object]
     expected_edited: dict[str, object]
+
+
+@dataclass(frozen=True)
+class PostgresKeptGrantsE2ETestCase:
+    """Access set up on a built table, the rebuild, and the access the rebuilt table has."""
+
+    description: str
+    materialized: str
+    grant_sql: tuple[str, ...]
+    rebuild_command: tuple[str, ...]
+    expected_owner: str
+    expected_grants: tuple[str, ...]
+    rebuilt_columns: str = "order_id, order_date, amount_cents"
+    extra_config: str = ""
+    schema_prefix: str = "sqlbuild_kept_grants"
+
+
+@dataclass(frozen=True)
+class PostgresMigrationKeptGrantsE2ETestCase:
+    """Access set up on a table a forced migration then replaces, and the access it keeps."""
+
+    description: str
+    materialized: str
+    grant_sql: tuple[str, ...]
+    expected_owner: str
+    expected_grants: tuple[str, ...]
+    expected_reader_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class DeclaredNullabilityTestCase:
+    description: str
+    materialized: str
+    contract: str
+    builds: tuple[tuple[str, str], ...]
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_nullable: tuple[tuple[str, bool], ...]
+
+
+@dataclass(frozen=True)
+class PostgresDeclaredNameTestCase:
+    description: str
+    contract: str
+    columns: str
+    select: str
+    expected_nullable: tuple[tuple[str, bool], ...]
+
+
+@dataclass(frozen=True)
+class PostgresMixedCaseSchemaE2ETestCase:
+    """A model built twice in a target schema whose configured name has capitals."""
+
+    description: str
+    materialized: str
+    rebuilt_columns: str
+    expected_rows: tuple[tuple[object, ...], ...]
+    schema_prefix: str = "SqlbuildMixedCase"
+    # Objects created first in a quoted schema of the configured name, which SQLBuild never uses.
+    quoted_schema_objects: str = ""
+
+
+@dataclass(frozen=True)
+class PostgresRoleOwnerE2ETestCase:
+    description: str
+    # Keys added to the login's connection, such as its `role`.
+    connection_keys: dict[str, object]
+    expected_owner: str
+
+
+@dataclass(frozen=True)
+class PostgresRoleCaseE2ETestCase:
+    description: str
+    role: str
+    expected_error: tuple[str, str]
+
+
+@dataclass(frozen=True)
+class PostgresRoleCancelE2ETestCase:
+    description: str
+    connection_keys: dict[str, object]
+    # Run as the admin before cancelling, such as a login default for the role.
+    login_setup_sql: str
+    expected_outcome: tuple[bool, int, tuple[str, ...]]

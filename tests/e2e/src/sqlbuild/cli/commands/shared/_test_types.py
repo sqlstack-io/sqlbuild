@@ -22,3 +22,16 @@ class FinishedCommandTestCase:
     script: str
     input_text: str | None
     expected_result: tuple[int, str, str]
+
+
+@dataclass(frozen=True)
+class DeclaredNullabilityE2ETestCase:
+    """Builds of a model with declared columns, and the nullability the warehouse stores."""
+
+    description: str
+    materialized: str
+    contract: str
+    builds: tuple[tuple[str, str], ...]
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_nullable: tuple[tuple[str, bool], ...]

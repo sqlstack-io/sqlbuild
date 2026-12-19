@@ -1,6 +1,6 @@
 //! Why the planner refuses selectors.
 
-use sqlbuild_analysis::graph::errors::SelectorError;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 
 /// A selector `sqb` refuses, or a refusal of the selection as a whole.
 #[derive(Clone, Debug, PartialEq, Eq)]

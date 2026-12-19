@@ -1,10 +1,11 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { expect, test, type Page } from '@playwright/test';
 import type { components } from '$control/schema.d.ts';
 
 // A real `sqb server` with a local location on a copy of ./project, and this checkout's built UI in front
@@ -17,6 +18,8 @@ import type { components } from '$control/schema.d.ts';
 const PROJECT = fileURLToPath(new URL('./project', import.meta.url));
 const UI_DIR = fileURLToPath(new URL('../..', import.meta.url));
 const SQB = process.env.SQB || 'sqb';
+/** Where every server's whole log is kept, one file per server named after its spec, for CI to keep when a spec fails. */
+const LOG_DIR = join(UI_DIR, 'test-results', 'real-server-logs');
 const LOCATION = 'shop';
 const TARGET = 'dev';
 const USER = 'tester';
@@ -35,6 +38,7 @@ export type RunRecord = {
 	failure?: { phase: string; code?: string | null; message?: string | null } | null;
 	snapshot_generation: number | null;
 	queued_at: string;
+	priority: number;
 };
 /** The scheduler's lease while a server holds it: which server process, and which term. */
 export type Lease = { holder: string; epoch: number };
@@ -132,6 +136,19 @@ export type RealServerOptions = {
 	uiUser?: 'tester' | 'colleague';
 };
 
+/** The first bytes waiting on process `pid`'s standard input pipe, copied with `tee` so the process still reads them. */
+function waiting(pid: number): string {
+	const script =
+		'import ctypes,os,sys\nfd=os.open(f"/proc/{sys.argv[1]}/fd/0",os.O_RDONLY|os.O_NONBLOCK)\nr,w=os.pipe()\n' +
+		'n=ctypes.CDLL(None,use_errno=True).tee(fd,w,ctypes.c_size_t(16),ctypes.c_uint(2))\nsys.stdout.write(os.read(r,n).decode("utf-8","replace") if n>0 else "")';
+	return spawnSync('python3', ['-I', '-c', script, String(pid)], { encoding: 'utf8' }).stdout;
+}
+
+/** Whether a plan request waits unread for runtime `pid`; the location's other runtimes, such as recall delivery's, wait on other requests. */
+function waitingPlan(pid: number): boolean {
+	return waiting(pid).startsWith('{"plan":');
+}
+
 export class RealServer {
 	/** The project's copy; the location publishes whatever is in it, so nothing else goes there. */
 	readonly dir: string;
@@ -142,6 +159,8 @@ export class RealServer {
 	private locationId = '';
 	private children: ChildProcess[] = [];
 	private logs: string[] = [];
+	/** The whole log of this server, location and preview; `logs` keeps only the last lines. */
+	private readonly logFile: string;
 	/**
 	 * The control database's name on the PostgreSQL server, and the role that owns it and that the server and
 	 * location log in as. The server reaches it through `gate`; `control` is its URL through the gate.
@@ -174,6 +193,8 @@ export class RealServer {
 		this.postgres = postgres;
 		this.uiUser = uiUser;
 		this.root = mkdtempSync(join(tmpdir(), 'sqb-real-ui-'));
+		mkdirSync(LOG_DIR, { recursive: true });
+		this.logFile = join(LOG_DIR, `${basename(test.info().file, '.spec.ts')}-${basename(this.root)}.log`);
 		this.dir = join(this.root, 'project');
 		this.gate = join(this.root, 'release-hold');
 		cpSync(PROJECT, this.dir, { recursive: true });
@@ -213,7 +234,9 @@ export class RealServer {
 	private start(name: string, command: string, args: string[], cwd: string, env: Record<string, string>): ChildProcess {
 		const child = spawn(command, args, { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
 		const keep = (chunk: Buffer) => {
-			this.logs.push(...chunk.toString().split('\n').filter(Boolean).map((l) => `[${name}] ${l}`));
+			const lines = chunk.toString().split('\n').filter(Boolean).map((l) => `[${name}] ${l}`);
+			appendFileSync(this.logFile, lines.map((l) => `${l}\n`).join(''));
+			this.logs.push(...lines);
 			this.logs.splice(0, Math.max(0, this.logs.length - 400));
 		};
 		child.stdout!.on('data', keep);
@@ -388,6 +411,100 @@ export class RealServer {
 		this.locationChild!.kill('SIGCONT');
 	}
 
+	/** The location's `sqb location runtime` processes, oldest first, so the compiler's comes first. */
+	private runtimes(): number[] {
+		const rows = spawnSync('ps', ['-eo', 'pid=,ppid=,etimes=,args='], { encoding: 'utf8' })
+			.stdout.split('\n')
+			.map((line) => line.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/))
+			.filter((match) => match !== null)
+			.map(([, pid, ppid, age, args]) => ({ pid: Number(pid), ppid: Number(ppid), age: Number(age), args }));
+		const descendants = new Set([this.locationChild!.pid!]);
+		for (let grew = true; grew; ) {
+			grew = false;
+			for (const row of rows)
+				if (descendants.has(row.ppid) && !descendants.has(row.pid)) {
+					descendants.add(row.pid);
+					grew = true;
+				}
+		}
+		return rows
+			.filter((row) => descendants.has(row.pid) && / location runtime /.test(row.args))
+			.sort((a, b) => b.age - a.age || a.pid - b.pid)
+			.map((row) => row.pid);
+	}
+
+	/**
+	 * Holds the `count` plans `queue` asks for unfinished, wherever the location plans them. Pauses each of its runtimes,
+	 * and each one it starts, and keeps paused those whose unread input is a plan request. Recall delivery and other
+	 * location work run in runtimes of their own, so input waiting on a runtime is a plan only when it reads as one. The
+	 * compiler's holds one when a plan waits on it once every plan is claimed and the others hold all but one; it is let
+	 * go within five seconds otherwise, before the location's sink check gives up on it, since a sync it holds keeps the
+	 * server from handing out plans. A runtime started for a held plan may read it before it is paused, so a slot should
+	 * have planned once before its plans are held. Returns the paused runtimes for `thawRuntimes`.
+	 */
+	async holdPlans(count: number, queue: () => Promise<string[]>): Promise<number[]> {
+		const compiler = this.runtimes()[0];
+		const paused = new Set<number>();
+		let compilerPaused = true;
+		const pause = () => {
+			for (const pid of this.runtimes())
+				if (!paused.has(pid) && (pid !== compiler || compilerPaused)) {
+					process.kill(pid, 'SIGSTOP');
+					paused.add(pid);
+				}
+		};
+		const started = Date.now();
+		pause();
+		const pausing = setInterval(pause, 50);
+		let holding: number[] = [];
+		try {
+			const plans = await queue();
+			const claimed = () =>
+				Number(this.query(`SELECT count(*) FROM sqb_location_work WHERE claim_id IS NOT NULL AND request_id IN (${plans.map((id) => `'${id}'`).join(', ')})`).trim());
+			let seen = '';
+			let since = Date.now();
+			await this.until(
+				`${count} runtimes to hold an unread plan`,
+				async () => {
+					const others = [...paused].filter((pid) => pid !== compiler && waitingPlan(pid));
+					const withCompiler = compilerPaused && waitingPlan(compiler) && others.length === count - 1 && claimed() === count;
+					holding = withCompiler ? [compiler, ...others] : others;
+					if (holding.join() !== seen) [seen, since] = [holding.join(), Date.now()];
+					if (holding.length >= count && Date.now() - since >= 1_000) return true;
+					if (compilerPaused && !withCompiler && Date.now() - started >= 5_000) {
+						compilerPaused = false;
+						paused.delete(compiler);
+						this.thawRuntimes([compiler]);
+					}
+					return false;
+				},
+				60_000
+			);
+		} catch (error) {
+			this.thawRuntimes([...paused]);
+			throw error;
+		} finally {
+			clearInterval(pausing);
+		}
+		this.thawRuntimes([...paused].filter((pid) => !holding.includes(pid)));
+		return holding;
+	}
+
+	/** Lets runtimes `holdPlans` paused carry on; one the location stopped meanwhile needs nothing. */
+	thawRuntimes(pids: number[]): void {
+		for (const pid of pids)
+			try {
+				process.kill(pid, 'SIGCONT');
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+			}
+	}
+
+	/** The API path of `path` on the location's target, such as `/plans`. */
+	targetPath(path: string): string {
+		return `/api/control/locations/${this.locationId}/targets/${TARGET}${path}`;
+	}
+
 	/** Stops `sqb server` alone; `startServerAgain` brings it back. */
 	async stopServer(): Promise<void> {
 		await this.stop(this.serverChild);
@@ -403,6 +520,24 @@ export class RealServer {
 	/** Whether `sqb server` is still running. */
 	serverRunning(): boolean {
 		return this.serverChild !== null && alive(this.serverChild);
+	}
+
+	/** Linux memory accounting for the control server alone, excluding its location and workers. */
+	serverMemoryKiB(): { peak: number; anonymous: number } {
+		const status = readFileSync(`/proc/${this.serverChild!.pid}/status`, 'utf8');
+		return { peak: Number(status.match(/^VmHWM:\s+(\d+)/m)?.[1]), anonymous: Number(status.match(/^RssAnon:\s+(\d+)/m)?.[1]) };
+	}
+
+	/** Request a full copy as the registered location, without sending a cached version. */
+	async previewCopy(): Promise<Response> {
+		const session_id = this.query(`SELECT instance_id FROM sqb_location_instances WHERE location_id='${this.locationId}' AND target='${TARGET}'`).trim();
+		const version = spawnSync(SQB, ['--version'], { encoding: 'utf8' }).stdout.match(/\d+\.\d+\.\d+\S*/)?.[0];
+		if (!version) throw new Error('No SQLBuild version');
+		return fetch(`${this.apiBase}/api/locations/${this.locationId}/targets/${TARGET}/metadata/preview-copy`, {
+			method: 'POST',
+			headers: { authorization: `Bearer ${this.locationArgs!.token}`, 'x-sqlbuild-version': version, 'content-type': 'application/json' },
+			body: JSON.stringify({ session_id, generation: await this.generation() })
+		});
 	}
 
 	async startServerAgain(): Promise<void> {
@@ -460,8 +595,10 @@ export class RealServer {
 		this.serverArgs = { config, env };
 		this.locationArgs = { serverUrl, token, env };
 		this.startServer();
-		this.startLocation();
 		this.startUi(serverUrl);
+		// The location checks in once as it starts, and again 30 s later if the server wasn't serving yet.
+		await this.until('the server to serve', async () => (await fetch(`${serverUrl}/api/health`).catch(() => null))?.ok === true);
+		this.startLocation();
 		await this.until('the first version to publish', async () => (await this.generation()) === 1);
 		// The location reports in a moment after it publishes, and a plan is refused until it has.
 		await this.until('the location to report in', async () => this.psql(`SELECT count(*) FROM sqb_location_instances WHERE target = '${TARGET}'`, this.control).trim() !== '0');
@@ -566,9 +703,9 @@ export class RealServer {
 		return (await this.runs()).find((r) => r.run_id === runId)?.status;
 	}
 
-	startGroupRun(group: string): string {
+	startGroupRun(group: string, priority?: number): string {
 		const runId = randomUUID();
-		this.admin('request-run', this.locationId, group, '--target', TARGET, '--run-id', runId, '--reason', 'Real-server UI test');
+		this.admin('request-run', this.locationId, group, '--target', TARGET, '--run-id', runId, '--reason', 'Real-server UI test', ...(priority === undefined ? [] : ['--priority', String(priority)]));
 		return runId;
 	}
 
@@ -630,6 +767,11 @@ export class RealServer {
 		writeFileSync(this.gate, '');
 	}
 
+	/** Holds the next run of the `hold` asset until `release` again, as before the first release. */
+	hold(): void {
+		rmSync(this.gate, { force: true });
+	}
+
 	/**
 	 * Records `count` finished ad-hoc runs of the current version, queued after every run so far and selecting
 	 * no node, straight into the control database: a location's history, without running each one.
@@ -662,4 +804,18 @@ export class RealServer {
 		const result = spawnSync('pkill', [`-${signal}`, '-f', `run-id ${runId}`]);
 		if (result.status !== 0) throw new Error(`no worker process for run ${runId} to signal ${signal} (pkill exit ${result.status})`);
 	}
+}
+
+/**
+ * On the run page `page` has open, picks `row` from the Rerun menu, or presses the plain Rerun when `row` is null,
+ * confirms, and returns the new run's ID once its page is open.
+ */
+export async function confirmRerun(page: Page, row: RegExp | null): Promise<string> {
+	const from = page.url();
+	await page.getByTestId('rerun-menu').click({ timeout: 30_000 });
+	if (row) await page.getByRole('menuitem', { name: row }).click();
+	await page.getByTestId('confirm-dialog').getByRole('button', { name: 'Rerun', exact: true }).click();
+	await expect(page).not.toHaveURL(from, { timeout: 30_000 });
+	await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/);
+	return page.url().match(/\/runs\/([0-9a-f-]{36})$/)![1];
 }

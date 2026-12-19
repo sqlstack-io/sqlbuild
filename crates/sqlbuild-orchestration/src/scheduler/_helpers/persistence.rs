@@ -2,7 +2,7 @@
 
 use crate::runs::main::requests::frozen_job_inputs::frozen_job_inputs;
 use crate::runs::main::requests::queue_run::queue_run;
-use crate::runs::models::{RunKind, RunOrigin, RunRequest};
+use crate::runs::models::{RunOrigin, RunRequest};
 use crate::scheduler::models::{DueTrigger, SchedulerLease, TickDecision, TickPlan};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
@@ -15,8 +15,12 @@ pub(crate) async fn persist_ticks(
     plan: &TickPlan,
 ) -> Result<ControlTransaction, ControlError> {
     let now = transaction.now;
-    let (mut transaction, inputs) =
-        frozen_job_inputs(transaction, trigger.snapshot_id, &trigger.job_json).await?;
+    let (mut transaction, inputs) = frozen_job_inputs(
+        transaction,
+        trigger.snapshot_id,
+        (trigger.run_kind, &trigger.job_json),
+    )
+    .await?;
     for action in &plan.actions {
         let (outcome, run, covered, active) = match action.decision {
             TickDecision::Requested { run_id } => ("requested", Some(run_id), None, None),
@@ -61,11 +65,7 @@ pub(crate) async fn persist_ticks(
                 requested_by: "system:scheduler".into(),
                 priority: 0,
                 selection: trigger.job_json.selection.clone(),
-                write_set: if trigger.run_kind == RunKind::JobGroup {
-                    Default::default()
-                } else {
-                    inputs.write_set.clone()
-                },
+                write_set: inputs.write_set.clone(),
                 settings: inputs.settings.clone(),
                 window: None,
                 pools: trigger.job_json.pools.clone(),
@@ -78,6 +78,8 @@ pub(crate) async fn persist_ticks(
                 stale_reads: Vec::new(),
                 adhoc_group: None,
                 member_audits: Default::default(),
+                load: false,
+                inherited_window: false,
             };
             transaction = queue_run(transaction, &request).await?;
         }

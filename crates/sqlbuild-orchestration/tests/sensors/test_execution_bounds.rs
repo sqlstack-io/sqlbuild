@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
-use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::change_run::change_run,
     execution::claim_next_run::claim_next_run, requests::request_job_run::request_job_run,
@@ -146,6 +146,7 @@ fn given_a_wide_group_when_only_the_last_node_has_not_started_then_all_chunks_mu
                         reason: "All logical nodes succeed".into(),
                         reason_code: None,
                         exit_code: None,
+                        help: None,
                     }))
                     .collect::<Vec<_>>();
                 for change in &changes {

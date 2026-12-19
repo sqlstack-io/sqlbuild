@@ -1,6 +1,6 @@
 //! `write_cached_scope_index`'s envelope of one full scope index.
 
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 use crate::scope_cache::_helpers::json::{canonical_json, integer, object, sha256_hex, text};
 use crate::scope_cache::_helpers::payload::{Unwritable, index_payload};

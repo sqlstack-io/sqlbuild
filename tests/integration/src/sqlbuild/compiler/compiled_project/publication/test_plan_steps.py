@@ -1,15 +1,20 @@
 """A location's runtime names each step of a plan as it starts, for every kind of plan, before it replies, and plans nothing more once its server stops waiting."""
 
+import re
 from pathlib import Path
 
 import pytest
 
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_types import (
+    RuntimeGroupCompileTestCase,
+    RuntimeGroupFreshnessTestCase,
     RuntimeGroupStopTestCase,
     RuntimePlanStepsTestCase,
     RuntimePlanStopTestCase,
+    RuntimeRefusedPlanTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    runtime_plan_document,
     runtime_plan_member,
     runtime_plan_project,
     runtime_plan_replies,
@@ -37,6 +42,44 @@ _EMPTY_COPY: dict[str, object] = {
     "latest_runs": [],
     "observations": [],
     "version": "v1",
+}
+
+
+_HELD_STEPS: list[dict[str, object]] = [
+    {"step": "Reading warehouse state"},
+    {"step": "Detecting changes"},
+    {"step": "Checking source freshness"},
+    {"step": "Building plan entries"},
+    {"step": "Preparing test fixtures"},
+    {"step": "Assembling the plan"},
+    {"step": "Writing the plan"},
+]
+
+
+_REFUSED: str = (
+    "the location published a newer version than version 7 while this plan waited; plan again"
+)
+
+
+_FRESHNESS_FILES: dict[str, str] = {
+    **_PROJECT_FILES,
+    "sql/sources/raw.yml": (
+        "sources:\n"
+        + "".join(
+            f"  - name: raw_{name}\n    description: Synthetic {name}.\n    schema: raw\n"
+            f"    table: {name}\n    freshness:\n      strategy: column\n"
+            "      column: load_id\n      type: integer\n"
+            for name in ("orders", "refunds")
+        )
+    ),
+    "sql/models/staged_orders.sql": (
+        "MODEL (description 'Staged orders.', materialized table);\n"
+        'SELECT load_id FROM __source("raw_orders")\n'
+    ),
+    "sql/models/staged_refunds.sql": (
+        "MODEL (description 'Staged refunds.', materialized table);\n"
+        'SELECT load_id FROM __source("raw_refunds")\n'
+    ),
 }
 
 
@@ -180,3 +223,130 @@ def test_given_a_group_whose_server_stopped_waiting_when_the_location_runtime_pl
     progress, reply, stderr = runtime_plan_replies(project, request)
 
     assert (progress, reply) == (test_case.expected_progress, test_case.expected_reply), stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RuntimeGroupCompileTestCase(
+            description="one member",
+            jobs=["orders_job"],
+            expected_progress=[
+                {"member": 1, "of": 1, "job": "orders_job"},
+                {"step": "Loading the synced warehouse state"},
+                *_HELD_STEPS,
+            ],
+        ),
+        RuntimeGroupCompileTestCase(
+            description="two members, the second reusing the first's synced state",
+            jobs=["orders_job", "refunds_job"],
+            expected_progress=[
+                {"member": 1, "of": 2, "job": "orders_job"},
+                {"step": "Loading the synced warehouse state"},
+                *_HELD_STEPS,
+                {"member": 2, "of": 2, "job": "refunds_job"},
+                *_HELD_STEPS,
+            ],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_group_in_a_runtime_holding_no_project_when_it_plans_then_it_compiles_once_and_each_member_plans_as_it_would_alone(
+    test_case: RuntimeGroupCompileTestCase, tmp_path: Path
+) -> None:
+    project: Path = runtime_plan_project(tmp_path, _PROJECT_FILES, _EMPTY_COPY)
+    build: list[str] = ["plan", "--target", "development", "--json", "--no-color"]
+    alone: dict[str, object] = {
+        "plan": {**runtime_plan_shared(project), **runtime_plan_member(project, build)}
+    }
+    # A location sends a group its published version and the sets that version discovered.
+    group: dict[str, object] = {
+        "group_plan": {
+            **runtime_plan_shared(project),
+            "generation": 1,
+            "discovered": {},
+            "members": [
+                {"job": job, **runtime_plan_member(project, build)} for job in test_case.jobs
+            ],
+        }
+    }
+    _, planned_alone, alone_stderr = runtime_plan_replies(project, alone)
+    progress, planned_group, group_stderr = runtime_plan_replies(project, group)
+    members: list[tuple[object, dict[str, object]]] = [
+        runtime_plan_document(member) for member in planned_group["members"]
+    ]
+
+    assert (progress, members) == (
+        test_case.expected_progress,
+        [runtime_plan_document(planned_alone)] * len(test_case.jobs),
+    ), f"{alone_stderr}\n{group_stderr}"
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RuntimeRefusedPlanTestCase(
+            description="one plan",
+            kind="plan",
+            jobs=[],
+            expected_reply=(None, _REFUSED),
+        ),
+        RuntimeRefusedPlanTestCase(
+            description="a group of two",
+            kind="group_plan",
+            jobs=["orders_job", "refunds_job"],
+            expected_reply=([], _REFUSED),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_plan_on_a_version_the_runtime_never_compiled_and_without_its_sets_when_it_plans_then_it_replies_the_refusal(
+    test_case: RuntimeRefusedPlanTestCase, tmp_path: Path
+) -> None:
+    project: Path = runtime_plan_project(tmp_path, _PROJECT_FILES, _EMPTY_COPY)
+    build: list[str] = ["plan", "--target", "development", "--json", "--no-color"]
+    shared: dict[str, object] = {**runtime_plan_shared(project), "generation": 7}
+    member: dict[str, object] = runtime_plan_member(project, build)
+    planned: dict[str, dict[str, object]] = {
+        "plan": {**shared, **member},
+        "group_plan": {**shared, "members": [{"job": job, **member} for job in test_case.jobs]},
+    }
+    _, reply, stderr = runtime_plan_replies(project, {test_case.kind: planned[test_case.kind]})
+
+    assert (reply.get("members"), reply.get("failed", {}).get("message")) == (
+        test_case.expected_reply
+    ), stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RuntimeGroupFreshnessTestCase(
+            description="three members, each checking both sources",
+            jobs=["orders_job", "refunds_job", "returns_job"],
+            expected_lines=[
+                "Source freshness  6 checks of 2 sources for 3 group members, 6 unknown"
+            ],
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_group_whose_members_check_source_freshness_when_the_runtime_plans_it_then_it_logs_one_line_for_the_group(
+    test_case: RuntimeGroupFreshnessTestCase, tmp_path: Path
+) -> None:
+    project: Path = runtime_plan_project(tmp_path, _FRESHNESS_FILES, _EMPTY_COPY)
+    build: list[str] = ["plan", "--target", "development", "--json", "--no-color"]
+    group: dict[str, object] = {
+        "group_plan": {
+            **runtime_plan_shared(project),
+            "generation": 1,
+            "discovered": {},
+            "members": [
+                {"job": job, **runtime_plan_member(project, build)} for job in test_case.jobs
+            ],
+        }
+    }
+    _, reply, stderr = runtime_plan_replies(project, group)
+    lines: list[str] = re.findall(r"^.*reshness.*$", stderr, flags=re.MULTILINE)
+
+    assert (len(reply["members"]), lines) == (len(test_case.jobs), test_case.expected_lines), stderr

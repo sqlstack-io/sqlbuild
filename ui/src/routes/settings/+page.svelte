@@ -2,7 +2,6 @@
 	import PageBody from '$lib/components/page-body.svelte';
 	import Loading from '$lib/components/loading.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
-	import AccessChecker from '$lib/components/admin/access-checker.svelte';
 	import PermissionName from '$lib/components/admin/permission-name.svelte';
 	import KeyValues from '$lib/components/platform/key-values.svelte';
 	import Panel from '$lib/components/platform/panel.svelte';
@@ -102,11 +101,6 @@
 					</table>
 				{/if}
 			</Panel>
-			{#if app.client.supports('explainAccess')}
-				<Panel title="Check access" help="Paste a denial ID from an error, or pick an action.">
-					<AccessChecker sampleDecision="dec-5r2w9j" />
-				</Panel>
-			{/if}
 		</div>
 	</div>
 </PageBody>

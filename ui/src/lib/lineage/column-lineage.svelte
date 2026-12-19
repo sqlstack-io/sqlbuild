@@ -36,7 +36,7 @@
 		/** per-model SQL: modelId -> SQL text */
 		modelSql?: Record<string, string>;
 		/** per-model column expressions: modelId -> { colName -> defining substring } */
-		modelColExpr?: Record<string, Record<string, string>>;
+		modelColExpr?: Record<string, Record<string, { text: string; at: number }>>;
 	} = $props();
 
 	const nodeTypes = { colcell: ColCellNode };
@@ -98,8 +98,10 @@
 		const text = modelSql?.[mid];
 		if (!text) return null;
 		const model = nameOf(mid);
-		const expr = modelColExpr?.[mid]?.[colOf(activeNode)];
-		const i = expr ? text.indexOf(expr) : -1;
+		// The server says where the expression starts; searching for its text would find a passthrough `id` inside `paid_at`.
+		const found = modelColExpr?.[mid]?.[colOf(activeNode)];
+		const expr = found?.text;
+		const i = found && text.slice(found.at, found.at + found.text.length) === found.text ? found.at : -1;
 		const hl = (s: string) => (s ? highlightSqlbuild(s) : '');
 		if (i < 0) return { model, col: colOf(activeNode), before: hl(text), match: '', after: '' };
 		return {
@@ -193,7 +195,7 @@
 				model: nameOf(modelOf(cid)),
 				col: colOf(cid),
 				lens: incomingLens.get(cid) ?? ('raw' as Lens),
-				expr: modelColExpr?.[modelOf(cid)]?.[colOf(cid)]?.replace(/\s{2,}/g, ' ')
+				expr: modelColExpr?.[modelOf(cid)]?.[colOf(cid)]?.text.replace(/\s{2,}/g, ' ')
 			}));
 	});
 	const hops = $derived(steps.filter((st) => st.depth <= 0));

@@ -27,9 +27,11 @@ from sqlbuild._native import (
 )
 from sqlbuild.adapter.contract.classes.audit_results import AuditResultsMixin
 from sqlbuild.adapter.contract.classes.base_adapter import (
+    _DATETIME_SQL_VALUE_KINDS,
     BaseAdapter,
     _encode_typed_json,
     _render_ansi_typed_scalar,
+    _render_typed_datetime,
     _render_typed_value_list,
 )
 from sqlbuild.adapter.contract.classes.comment_on import CommentOnMixin
@@ -52,6 +54,7 @@ from sqlbuild.adapter.contract.classes.unkeyed_diff import UnkeyedDiffMixin
 from sqlbuild.adapter.contract.constants import (
     DIFF_LEFT_SIDE,
     DIFF_RIGHT_SIDE,
+    OWNER_PRIVILEGE,
 )
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.contract.main.column_name_key import column_name_key
@@ -146,19 +149,23 @@ from sqlbuild.adapter.type_system.main.conditional_result_nullability import (
 )
 from sqlbuild.adapter.type_system.main.first_arg_nullability import first_arg_nullability
 from sqlbuild.adapter.type_system.main.normalize_numeric_family import normalize_numeric_family
+from sqlbuild.adapter.type_system.main.normalize_type import normalize_type
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.adapters.snowflake._helpers.column_names import logical_column_name
 from sqlbuild.adapters.snowflake._helpers.cost import cost_failure_cause, resolve_credit_price
 from sqlbuild.adapters.snowflake._helpers.grants import (
     catalog_name,
+    ddl_attachments,
     has_secondary_roles,
     load_catalog,
     load_catalog_queries,
     load_privilege_verdict,
+    render_snowflake_table_grants,
     render_snowflake_view_grants,
     render_snowflake_view_revokes,
     show_grants_object_kind,
     snowflake_relation_grants,
+    snowflake_table_grants,
 )
 from sqlbuild.adapters.snowflake._helpers.metadata_types import (
     information_schema_type,
@@ -170,6 +177,7 @@ from sqlbuild.adapters.snowflake._helpers.show_metadata import (
     is_missing_object_error,
     listed_relation_from_show_table,
     listed_relation_from_show_view,
+    show_like_exact_pattern,
     show_like_pattern,
 )
 from sqlbuild.adapters.snowflake._helpers.state_table_retention import (
@@ -197,8 +205,10 @@ from sqlbuild.adapters.snowflake.constants import (
     OAUTH_AUTHORIZATION_CODE_AUTHENTICATOR,
     PLATFORM_DETECTION_DISABLED,
     PLATFORM_DETECTION_VARIABLE,
+    PRIVATE_KEY_PASSPHRASE_KEY,
     PYTHON_TABLE_FUNCTION_HANDLER,
     QUERY_TAG_PARAMETER,
+    ROLE_GRANTEE_TYPE,
     RUN_QUERIES_SQL,
     SECONDARY_ROLES_ALL,
     SECONDARY_ROLES_NONE,
@@ -207,6 +217,7 @@ from sqlbuild.adapters.snowflake.constants import (
     SESSION_PARAMETERS_KEY,
     SHOW_LIKE_ESCAPE_CHARACTER,
     SHOW_OBJECTS_TABLE_KIND,
+    SNOWFLAKE_DATETIME_FORMS,
     STATUS_COLUMN_NAME,
     SUCCESS_STATUS_TOKENS,
     TEMPORARY_FUNCTION_PREFIX,
@@ -1196,7 +1207,11 @@ class SnowflakeAdapter(
         schema: str | None,
         statement_recorder: StatementRecorder,
     ) -> None:
-        if schema is None:
+        """Create only a missing schema; CREATE SCHEMA needs the grant even when it exists."""
+
+        if schema is None or self.schema_exists(
+            connection=connection, database=database, schema=schema
+        ):
             return
         statements: tuple[str, ...] = self.render_create_schema(
             database=database,
@@ -1496,6 +1511,30 @@ class SnowflakeAdapter(
         statement_recorder.record(statement)
         self.execute(connection=connection, sql=statement)
 
+    def alters_column_types_in_place(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        changes: tuple[tuple[ColumnInfo, ColumnInfo], ...],
+    ) -> bool:
+        """ALTER only raises a number's precision; a new scale needs the table rebuilt."""
+
+        del connection, destination
+        return all(
+            normalize_type(type_sql=stored.type, dialect=self.sql_analysis_dialect_name).scale
+            == normalize_type(type_sql=column.type, dialect=self.sql_analysis_dialect_name).scale
+            for stored, column in changes
+        )
+
+    def table_rebuild_losses(self, *, connection: Any, live: str) -> tuple[str, ...]:
+        """The policies and tags set on the table or its columns, which a rebuild leaves behind."""
+
+        ddl: object = self.execute(
+            connection=connection, sql=f"SELECT GET_DDL('TABLE', {self._quote_sql_string(live)})"
+        ).fetchone()[0]
+        return ddl_attachments(str(ddl))
+
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str
     ) -> int | None:
@@ -1507,6 +1546,53 @@ class SnowflakeAdapter(
 
     def create_table_as_replaces(self) -> bool:
         return True
+
+    def read_kept_table_grants(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> tuple[RelationGrant, ...]:
+        """Every grant on the live table; its OWNERSHIP only when that is not the build's role."""
+
+        relation: str | None = self.render_qualified_name(
+            database=database, schema=schema, name=name
+        )
+        try:
+            rows: list[tuple[Any, ...]] = self.execute(
+                connection=connection, sql=f"SHOW GRANTS ON TABLE {relation}"
+            ).fetchall()
+        except Exception as error:
+            if is_missing_object_error(error):
+                return ()
+            raise
+        grants: tuple[RelationGrant, ...] = snowflake_table_grants(rows)
+        role_owners: tuple[RelationGrant, ...] = tuple(
+            grant
+            for grant in grants
+            if grant.privilege == OWNER_PRIVILEGE and grant.grantee_kind == ROLE_GRANTEE_TYPE
+        )
+        if not role_owners:
+            return grants
+        role: str = str(
+            self.execute(connection=connection, sql="SELECT CURRENT_ROLE()").fetchone()[0]
+        )
+        return tuple(grant for grant in grants if grant not in role_owners or grant.grantee != role)
+
+    def render_kept_table_grants(
+        self, *, connection: Any, grants: tuple[RelationGrant, ...], destination: str
+    ) -> tuple[str, ...]:
+        """Grants the rebuild lacks; a managed access schema refuses repeating its future grants."""
+
+        if not grants:
+            return ()
+        held: frozenset[RelationGrant] = frozenset(
+            snowflake_table_grants(
+                self.execute(
+                    connection=connection, sql=f"SHOW GRANTS ON TABLE {destination}"
+                ).fetchall()
+            )
+        )
+        return render_snowflake_table_grants(
+            grants=tuple(grant for grant in grants if grant not in held), destination=destination
+        )
 
     def list_relations_with_prefix(
         self, *, connection: Any, database: str | None, schemas: tuple[str, ...], prefix: str
@@ -1826,6 +1912,8 @@ class SnowflakeAdapter(
                 return "VARIANT"
 
     def render_typed_scalar(self, *, value: SqlValue) -> str:
+        if value.kind in _DATETIME_SQL_VALUE_KINDS:
+            return _render_typed_datetime(value=value, forms=SNOWFLAKE_DATETIME_FORMS)
         return _render_ansi_typed_scalar(value=value)
 
     def render_typed_value_list(self, *, value: SqlValue) -> str:
@@ -2155,6 +2243,9 @@ class SnowflakeAdapter(
         connect_config: dict[str, Any] = dict(config)
         for routing_key in self.connection_routing_keys:
             connect_config.pop(routing_key, None)
+        passphrase: object | None = connect_config.get(PRIVATE_KEY_PASSPHRASE_KEY)
+        if isinstance(passphrase, str):
+            connect_config[PRIVATE_KEY_PASSPHRASE_KEY] = passphrase.encode()
         if SESSION_KEEP_ALIVE_KEY.upper() not in {
             str(name).upper() for name in connect_config.get(SESSION_PARAMETERS_KEY) or {}
         }:
@@ -4062,6 +4153,25 @@ class SnowflakeAdapter(
                 return row
         return None
 
+    def apply_declared_nullability(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        columns: tuple[str, ...],
+        not_null: frozenset[str],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Store a new table's declared ``columns`` NOT NULL when in ``not_null``, else nullable."""
+
+        self._set_declared_not_null(
+            connection=connection,
+            destination=destination,
+            columns=columns,
+            not_null=not_null,
+            statement_recorder=statement_recorder,
+        )
+
     def widen_target_nullability(
         self,
         *,
@@ -4788,8 +4898,9 @@ class SnowflakeAdapter(
         database: str | None,
         schema: str,
     ) -> bool:
-        """Check with SHOW SCHEMAS, which needs no running warehouse, where the name allows."""
+        """Check with SHOW SCHEMAS where the name allows, matching the name exactly as stored."""
 
+        stored_schema: str = catalog_name(schema)
         show_database: str | None = (
             database if database is not None else self._current_database(connection=connection)
         )
@@ -4798,7 +4909,7 @@ class SnowflakeAdapter(
                 rows: list[dict[str, object]] = self._fetch_show_rows(
                     connection=connection,
                     query=(
-                        f"SHOW SCHEMAS LIKE '{show_like_pattern(schema.upper())}' "
+                        f"SHOW SCHEMAS LIKE '{show_like_exact_pattern(stored_schema)}' "
                         f"IN DATABASE {self.render_identifier(show_database)}"
                     ),
                 )
@@ -4806,11 +4917,9 @@ class SnowflakeAdapter(
                 if not is_missing_object_error(error):
                     raise
                 return False
-            return any(str(row.get("name")).upper() == schema.upper() for row in rows)
-        query: str = (
-            "SELECT 1 FROM information_schema.schemata WHERE UPPER(schema_name) = UPPER(%s)"
-        )
-        params: list[str] = [schema]
+            return any(str(row.get("name")) == stored_schema for row in rows)
+        query: str = "SELECT 1 FROM information_schema.schemata WHERE schema_name = %s"
+        params: list[str] = [stored_schema]
         if database is not None:
             query += " AND UPPER(catalog_name) = UPPER(%s)"
             params.append(database)

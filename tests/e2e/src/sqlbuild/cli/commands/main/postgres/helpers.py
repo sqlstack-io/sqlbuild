@@ -564,6 +564,7 @@ def write_migration_project(
     raw_schema_name: str,
     config: dict[str, object],
     models: dict[str, str],
+    extra_config: str = "",
 ) -> Path:
     """Write a Postgres project whose sources live outside the managed schema."""
 
@@ -571,7 +572,8 @@ def write_migration_project(
         "sqlbuild_project.toml": build_postgres_project_toml(
             project_name="postgres_model_migrations", schema_name=schema_name, config=config
         )
-        + _JANITOR_CONFIG,
+        + _JANITOR_CONFIG
+        + extra_config,
         "sql/sources/raw.yml": (
             "sources:\n  - name: raw_orders\n    description: Test source raw_orders.\n"
             f"    schema: {raw_schema_name}\n"
@@ -752,6 +754,7 @@ def create_unwritable_column_migration_table(
 
 _OLD_NAME_HEADERS: dict[str, str] = {
     "table": "  materialized table,\n",
+    "view": "  materialized view,\n",
     "incremental": (
         "  materialized incremental,\n"
         "  incremental_strategy delete_insert,\n"
@@ -779,10 +782,12 @@ def old_name_model_sql(
     materialized: str,
     migrate_from: str = "",
     columns: str = "order_id, order_date, amount_cents",
+    migrate_force: bool = False,
 ) -> str:
     """Return a table or incremental orders model with an optional migrate_from header."""
 
     migration: str = {"": ""}.get(migrate_from, f"  migrate_from {migrate_from},\n")
+    migration += {False: "", True: "  migrate_force true,\n"}[migrate_force]
     return (
         f"MODEL (description 'Test model.',\n{_OLD_NAME_HEADERS[materialized]}{migration});\n\n"
         f'SELECT {columns} FROM __source("raw_orders")\n'
@@ -1075,10 +1080,11 @@ def build_loader_roles_project_files(
     roles: tuple[str, str],
     loader_connection: str,
     landing: Path,
+    loader_keys: str = "",
 ) -> dict[str, str]:
     """A Postgres project building into `schemas[0]` as `roles[1]` and loading into `schemas[1]`:
     a SQLLoad loader, a self-managed loader, a files load from `landing` and a model reading
-    the loaders."""
+    the loaders; the loader's connection also sets `loader_keys`."""
 
     loader, transformer = roles
 
@@ -1093,7 +1099,7 @@ def build_loader_roles_project_files(
             'name = "loader_roles"\nadapter = "postgres"\ndefault_target = "dev"\n'
             'extra_paths = ["landing"]\n\n'
             f"[connections.transformer]\n{connection(transformer)}\n"
-            f"[connections.loader]\n{connection(loader)}\n"
+            f"[connections.loader]\n{connection(loader)}{loader_keys}\n"
             f'[connections.landing]\nkind = "filesystem"\nroot = "{landing.as_posix()}"\n\n'
             f'[targets.dev]\nconnection = "transformer"\n{loader_connection}'
             f'schema = "{schemas[0]}"\nloader_schema = "{schemas[1]}"\n\n'
@@ -1231,3 +1237,99 @@ def postgres_relation_comments(*, schema_name: str, config: dict[str, object]) -
         config=config,
     )
     return {str(row[0]): row[1] for row in rows}
+
+
+def postgres_table_access(
+    *, schema_name: str, name: str, config: dict[str, object]
+) -> tuple[str, tuple[tuple[object, ...], ...]]:
+    """A table's owner and its other grants as (privilege, grantee, column) rows."""
+
+    relation: str = (
+        "FROM pg_class AS relation "
+        "JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace "
+    )
+    grantee: str = "CASE WHEN acl.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(acl.grantee) END"
+    where: str = (
+        f"WHERE namespace.nspname = '{schema_name}' AND relation.relname = '{name}' "
+        "AND acl.grantee <> relation.relowner"
+    )
+    owner: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
+        sql=f"SELECT tableowner FROM pg_tables WHERE schemaname = '{schema_name}' "
+        f"AND tablename = '{name}'",
+        config=config,
+    )
+    grants: tuple[tuple[object, ...], ...] = fetch_postgres_rows(
+        sql=(
+            f"SELECT acl.privilege_type, {grantee}, '' {relation}"
+            f"CROSS JOIN LATERAL aclexplode(relation.relacl) AS acl {where} "
+            f"UNION ALL SELECT acl.privilege_type, {grantee}, attribute.attname {relation}"
+            "JOIN pg_attribute AS attribute ON attribute.attrelid = relation.oid "
+            f"CROSS JOIN LATERAL aclexplode(attribute.attacl) AS acl {where} "
+            "ORDER BY 1, 2, 3"
+        ),
+        config=config,
+    )
+    return str(owner[0][0]), grants
+
+
+def role_schema(*, login: str, role: str, config: dict[str, object]) -> str:
+    """A fresh schema owned by `role`, a NOLOGIN role granted to the login role `login`."""
+
+    schema: str = build_unique_schema_name(prefix="role")
+    create_login_role(role=login, config=config)
+    execute_postgres_sql(
+        sql=(
+            f'DO $$ BEGIN CREATE ROLE "{role}" NOLOGIN; '
+            "EXCEPTION WHEN duplicate_object THEN NULL; END $$; "
+            f'GRANT "{role}" TO {login}; '
+            f'CREATE SCHEMA {schema} AUTHORIZATION "{role}"'
+        ),
+        config=config,
+    )
+    return schema
+
+
+def cancel_role_run(
+    *, login: dict[str, object], config: dict[str, object], role: str, run_id: str
+) -> tuple[bool, int, tuple[str, ...]]:
+    """Whether cancelling run `run_id` through `config` stopped a sleep it ran as `role`.
+
+    The sleep signs in as `login` and acts as `role`; the result is whether the cancel was
+    confirmed, how many statements it cancelled, and how the sleep ended.
+    """
+
+    import threading
+    import time
+
+    import psycopg
+    from psycopg import sql
+    from psycopg.conninfo import make_conninfo
+
+    from sqlbuild.adapter.contract.models import RunStatementsCancellation
+
+    outcome: list[str] = []
+    keys: dict[str, Any] = dict(login)
+
+    def sleep() -> None:
+        conninfo: str = make_conninfo(**keys, application_name=f"sqlbuild-{run_id}")
+        with psycopg.connect(conninfo, autocommit=True) as connection:
+            connection.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(role)))
+            try:
+                connection.execute("SELECT pg_sleep(60)")
+                outcome.append("finished")
+            except psycopg.errors.QueryCanceled:
+                outcome.append("cancelled")
+
+    sleeper: threading.Thread = threading.Thread(target=sleep)
+    sleeper.start()
+    time.sleep(2)
+    adapter: PostgresAdapter = PostgresAdapter()
+    connection: Any = adapter.connect(dict(config))
+    try:
+        result: RunStatementsCancellation = adapter.cancel_run_statements(
+            connection=connection, run_id=run_id, principal=None, untagged_statements=0
+        )
+    finally:
+        adapter.close(connection)
+    sleeper.join(timeout=30)
+    return result.confirmed, result.cancelled, tuple(outcome)

@@ -2,7 +2,7 @@
 
 use crate::cost_report::_helpers::payloads::output;
 use crate::cost_report::models::CostRun;
-use crate::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 /// The run's output document, keys in emission order.
 #[must_use]

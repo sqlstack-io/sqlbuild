@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { Run, RunNode } from '$lib/api';
-import { groupRetryRows, restartableJobs, unstartedAttempts } from './group-retry-rows';
+import { groupRetryRows, restartableJobs, retryVersion, unstartedAttempts } from './group-retry-rows';
 
 const job = (id: string, jobKey: string, status: Run['status'], memberAttempt: number | null = null, extra: Partial<Run> = {}) =>
-	({ id, jobKey, status, memberAttempt, launchedAt: status === 'queued' ? null : '2026-11-29T02:00:00Z', rerunOfRunId: null, requestedBy: { kind: 'person', name: 'ada', displayName: 'Ada' }, ...extra }) as unknown as Run;
+	({ id, jobKey, status, memberAttempt, launchedAt: status === 'queued' ? null : '2026-11-29T02:00:00Z', rerunOfRunId: null, requestedBy: { kind: 'person', name: 'ada', displayName: 'Ada' }, settings: {}, ...extra }) as unknown as Run;
 // As the client reads `system:retry` on a group a schedule started: named by its trigger.
 const RETRY = { kind: 'system', name: 'nightly_schedule', displayName: 'nightly_schedule' } as Run['requestedBy'];
-const node = (runId: string, name: string, status: RunNode['status']) => ({ runId, nodeKey: `model:${name}`, status }) as RunNode;
+const node = (runId: string, name: string, status: RunNode['status']) => ({ runId, nodeKey: `model:${name}`, status, skippedBecauseOf: null }) as RunNode;
+// A node a failure in its own attempt held back, as the server records it.
+const blocked = (runId: string, name: string, by: string) => ({ ...node(runId, name, 'skipped'), skippedBecauseOf: { nodeKey: `model:${by}`, runId, jobKey: null } }) as RunNode;
 
 describe('the Rerun rows of a group run under way', () => {
 	it("offers nothing once a failed job's retry is under way, and reads only the latest attempt's nodes", () => {
 		const first = job('a1', 'core', 'failed');
-		const nodes = [node('a1', 'orders', 'failed'), node('a1', 'revenue', 'skipped')];
+		const nodes = [node('a1', 'orders', 'failed'), blocked('a1', 'revenue', 'orders')];
 		// A person's retry queued: the server refuses another until it has run.
 		expect(groupRetryRows([first, job('a2', 'core', 'queued', 2, { rerunOfRunId: 'a1' })], nodes)).toEqual([]);
 
@@ -30,7 +32,7 @@ describe('the Rerun rows of a group run under way', () => {
 			['Rerun failed job', 'Every node again, including those that built', '3 nodes']
 		]);
 
-		const two = groupRetryRows([job('x', 'core', 'failed'), job('y', 'finance', 'failed')], [node('x', 'orders', 'failed'), node('x', 'revenue', 'skipped'), node('y', 'ledger', 'failed'), node('y', 'close', 'success')]);
+		const two = groupRetryRows([job('x', 'core', 'failed'), job('y', 'finance', 'failed')], [node('x', 'orders', 'failed'), blocked('x', 'revenue', 'orders'), node('y', 'ledger', 'failed'), node('y', 'close', 'success')]);
 		expect(two.map((r) => [r.label, r.description, r.count, r.jobs])).toEqual([
 			['Rerun failed nodes', 'Failed nodes and what they blocked', '3 nodes', ['core', 'finance']],
 			['Rerun failed jobs', 'Every node again, including those that built', '4 nodes', ['core', 'finance']]
@@ -54,9 +56,25 @@ describe('the Rerun rows of a group run under way', () => {
 		]);
 	});
 
+	it("leaves a node that skipped itself, and what it held back, out of the failed nodes", () => {
+		// sync skipped itself (nothing new upstream), so feed waited on it by design; only ledger failed.
+		const nodes = [node('a1', 'sync', 'skipped'), blocked('a1', 'feed', 'sync'), node('a1', 'ledger', 'failed'), blocked('a1', 'close', 'ledger')];
+		expect(groupRetryRows([job('a1', 'core', 'failed')], nodes).map((r) => [r.scope, r.count])).toEqual([
+			['unfinished_nodes', '2 nodes'],
+			['whole_job', '4 nodes']
+		]);
+		// A fail-fast build that stopped at ledger records refunds, which it never reached, as not run: that is left to do,
+		// while sync's own skip stays finished.
+		const stopped = [...nodes, node('a1', 'refunds', 'not_run')];
+		expect(groupRetryRows([job('a1', 'core', 'failed', null, { settings: { fail_fast: true } })], stopped).map((r) => [r.scope, r.count])).toEqual([
+			['unfinished_nodes', '3 nodes'],
+			['whole_job', '5 nodes']
+		]);
+	});
+
 	it("offers a job whose automatic retry waits out its delay, by what its failed attempt left, and counts a full rerun by the job's first attempt", () => {
 		const first = job('a1', 'core', 'failed');
-		const nodes = [node('a1', 'orders', 'success'), node('a1', 'revenue', 'failed'), node('a1', 'margin', 'skipped')];
+		const nodes = [node('a1', 'orders', 'success'), node('a1', 'revenue', 'failed'), blocked('a1', 'margin', 'revenue')];
 		const waiting = job('a2', 'core', 'queued', 2, { rerunOfRunId: 'a1', requestedBy: RETRY });
 		const rows = groupRetryRows([first, waiting], [...nodes, node('a2', 'revenue', 'pending'), node('a2', 'margin', 'pending')]);
 		expect(rows.map((r) => [r.scope, r.description, r.count, r.jobs])).toEqual([
@@ -133,5 +151,20 @@ describe('the running jobs a retry stops first', () => {
 			job('s', 'stage', 'success')
 		];
 		expect(restartableJobs(children).map((r) => r.id).sort()).toEqual(['a2', 'l', 'u']);
+	});
+});
+
+describe("a retry's version line", () => {
+	const on = (generation: number | null, id = 'l1') => job(id, 'load_job', 'failed', null, { snapshotGeneration: generation });
+	it('names the version the job last ran on, and the one its retry uses when that is known', () => {
+		expect(retryVersion([on(1)], 'newest', 2)).toBe('Current: v1. Uses v2 if compatible.');
+		expect(retryVersion([on(2)], 'newest', 2)).toBe('Current: v2, the newest version.');
+		expect(retryVersion([on(1)], 'pinned', 3)).toBe('Current: v1. Stays on v1 (pinned).');
+		// Jobs on different versions: each named, and the newest only when it is newer than all of them.
+		expect(retryVersion([on(2, 'a'), on(1, 'b')], 'newest', 3)).toBe('Current: v1 and v2. Uses v3 if compatible.');
+		expect(retryVersion([on(2, 'a'), on(1, 'b')], 'pinned', 3)).toBe('Current: v1 and v2.');
+		// The newest isn't known yet: only where it ran. Nothing known: no line.
+		expect(retryVersion([on(1)], 'newest', null)).toBe('Current: v1.');
+		expect(retryVersion([on(null)], 'newest', 2)).toBeNull();
 	});
 });

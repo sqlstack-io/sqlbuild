@@ -72,8 +72,17 @@ one whose file or loading behavior changed.
 
 ### Python nodes
 
-Loaders, assets, checks, and Python hooks have identities derived from project-owned source,
-transitive project dependencies, and decorator configuration. Python hook identities also
+Loaders, assets, checks, and Python hooks have identities derived from their decorator
+configuration and the whole source of every project module they reach. A module is reached when
+it holds the node or code the node calls, or when a reached module imports it. Module-level
+values count as much as functions: changing a constant, a dict of column types or an
+import-time statement in a reached module marks the node `changed`. Comments, docstrings and
+formatting do not count. Installed packages are left out, since a library upgrade already shows
+as an environment change. Data files a node reads at runtime are not part of the identity.
+
+A module shared by many nodes marks each of them `changed` when it changes. For each changed node,
+the plan names the modules that changed it, for example
+`changed: imported module python/nodes/helpers/constants.py`. Python hook identities also
 participate in the identity of models that invoke them.
 
 For standalone Python nodes, this identity is primarily planning evidence. SQLBuild cannot observe

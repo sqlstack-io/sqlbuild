@@ -37,6 +37,7 @@ from scripts.compile_performance_ratio.constants import (
     FRESH_SEED_SHARE,
     FRESH_SOURCE_SHARE,
     FRESH_TEST_SHARE,
+    FULL_COMPILE_REASON_KEY,
     HEAD_LABEL,
     MODE_TITLES,
     PYTHONPATH_KEY,
@@ -333,6 +334,7 @@ def _compile_once(
         )
     payload: dict[str, object] = json.loads(completed.stdout)
     timings: object = payload.pop(COMPILE_TIMINGS_KEY, {})
+    _ = payload.pop(FULL_COMPILE_REASON_KEY, None)
     numeric: dict[str, int] = {
         str(name): int(value)
         for name, value in (timings.items() if isinstance(timings, dict) else ())

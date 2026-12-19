@@ -515,6 +515,9 @@ def test_given_maximum_start_capping_when_projecting_live_model_then_dagster_mat
         )
     )
     assert safety is not None
+    # Integration records leave out whether the cap warns, as the build's records do.
+    record_safety: dict[str, object] = dict(safety)
+    del record_safety["warn_after"], record_safety["warns"]
     envelope: IntegrationResultEnvelope = IntegrationResultEnvelope.from_json(
         json.dumps(
             integration_result_payload(
@@ -523,7 +526,7 @@ def test_given_maximum_start_capping_when_projecting_live_model_then_dagster_mat
                     "kind": "model",
                     "name": "orders",
                     "status": "success",
-                    "maximum_start_safety": safety,
+                    "maximum_start_safety": record_safety,
                 },
             )
         )
@@ -538,7 +541,7 @@ def test_given_maximum_start_capping_when_projecting_live_model_then_dagster_mat
         emitted_asset_paths={("raw", "orders"), ("analytics", "normalize_email")},
     )
 
-    assert results[0].metadata["maximum_start_safety"] == safety
+    assert results[0].metadata["maximum_start_safety"] == record_safety
     assert results[0].metadata["maximum_start_safety"]["action"] == test_case.expected_action
 
 

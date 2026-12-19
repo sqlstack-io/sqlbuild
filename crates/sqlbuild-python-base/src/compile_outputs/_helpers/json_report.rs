@@ -1,20 +1,22 @@
 //! Emit a command's JSON report as orjson would, or as `json.dumps` does when orjson rejects it.
 
 use crate::boundary::main::utf16_units::utf16_units;
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{
+    JsonDialect, JsonInteger, JsonValue, OrjsonOptions, StdlibJsonOptions,
+};
 use pyo3::exceptions::{PyRecursionError, PyTypeError};
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyResult};
+use pyo3::pyfunction;
 use pyo3::types::{
     PyBool, PyBoolMethods, PyDict, PyDictMethods, PyFloat, PyInt, PyList, PyString,
     PyStringMethods, PyTuple, PyTypeMethods,
 };
-use pyo3::{pyfunction, wrap_pyfunction};
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{
-    JsonDialect, JsonInteger, JsonValue, OrjsonOptions, StdlibJsonOptions,
-};
+use pyo3::wrap_pyfunction;
 
 use crate::boundary::main::compiler_guard::compiler_guard;
 use crate::boundary::main::native_compiler_error::native_compiler_error;
+use crate::records::main::registry::add_functions::add_functions;
 
 const ORJSON_SURROGATE: &str = "str is not valid UTF-8: surrogates not allowed";
 const ORJSON_WIDE_INTEGER: &str = "Integer exceeds 64-bit range";
@@ -275,6 +277,12 @@ pub(crate) fn float_key(key: &Bound<'_, PyAny>) -> PyResult<String> {
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(emit_orjson_report, module)?)?;
-    module.add_function(wrap_pyfunction!(emit_json_report, module)?)
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(emit_orjson_report, module)?,
+            wrap_pyfunction!(emit_json_report, module)?,
+        ],
+    )?;
+    Ok(())
 }

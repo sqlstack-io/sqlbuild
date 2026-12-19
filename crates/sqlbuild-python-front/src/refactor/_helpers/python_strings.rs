@@ -3,12 +3,10 @@
 use std::path::PathBuf;
 
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
 use sqlbuild_pysource::string_literals::main::string_literal_locations::string_literal_locations;
 use sqlbuild_pysource::string_literals::models::StringQuery;
 
-use sqlbuild_python_base::boundary::models::Request;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
@@ -55,23 +53,17 @@ fn read_text(path: PathBuf) -> Option<String> {
 }
 
 /// Flag Python strings that name a model or column; with context, only SQL naming it too.
-#[pyfunction]
-#[pyo3(signature = (**request))]
 pub(crate) fn find_python_string_locations<'py>(
-    request: Option<&Bound<'py, PyDict>>,
+    (project_dir, discovered): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    names: Vec<String>,
+    reason: Bound<'py, PyAny>,
+    context: Option<String>,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let request = Request::new("find_python_string_locations", request)?;
-    let py: Python<'py> = request.py();
-    let project_dir: PathBuf = request.get("project_dir")?.extract()?;
-    let names: Vec<String> = request.get("names")?.extract()?;
-    let reason: Bound<'py, PyAny> = request.get("reason")?;
-    let context: Option<String> = match request.optional("context")? {
-        Some(context) => context.extract()?,
-        None => None,
-    };
+    let py: Python<'py> = reason.py();
+    let project_dir: PathBuf = project_dir.extract()?;
     let version = py.version_info();
     let mut locations: Vec<Bound<'py, PyAny>> = Vec::new();
-    for (_, relative_path) in python_paths(&request.get("discovered")?)? {
+    for (_, relative_path) in python_paths(discovered)? {
         let relative: PathBuf = relative_path.extract()?;
         let Some(contents) = read_text(project_dir.join(relative)) else {
             continue;

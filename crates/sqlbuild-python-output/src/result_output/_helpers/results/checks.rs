@@ -1,8 +1,8 @@
 //! The `checks` and `scenarios` entries of execution-result documents.
 
+use dagnet_core::json::models::JsonValue;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods, PyTuple};
-use sqlbuild_core::json::models::JsonValue;
 use sqlbuild_host::models::{
     AuditEvaluationMode, AuditExecutionResult, AuditOutcome, ExecutionStatus, MeasuredValue,
     ScenarioRunResult, SqlTestDifferenceSample, SqlTestExecutionResult, SqlTestOutcome, StepResult,
@@ -23,7 +23,16 @@ use sqlbuild_python_planner::plan_output::main::items::items;
 use sqlbuild_python_planner::plan_output::main::text::text;
 
 const DECIMAL_KIND: &str = "decimal";
-const SCALAR_KINDS: [&str; 5] = ["string", "integer", "boolean", "float", "null"];
+const SCALAR_KINDS: [&str; 8] = [
+    "string",
+    "integer",
+    "boolean",
+    "float",
+    "null",
+    "date",
+    "timestamp",
+    "timestamptz",
+];
 const COLLECTION_KINDS: [&str; 2] = ["list", "set"];
 const COMPARISON_COMPLETED: &str = "completed";
 const COMPARISON_NOT_RUN: &str = "not_run";

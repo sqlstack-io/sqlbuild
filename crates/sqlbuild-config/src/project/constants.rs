@@ -60,6 +60,8 @@ pub(crate) const TEST_TIMEOUT_KEY: &str = "test_timeout";
 pub(crate) const DELTA_COMPILE_KEY: &str = "delta_compile";
 pub(crate) const ALLOW_MISSING_SECRETS_KEY: &str = "allow_missing_secrets";
 pub(crate) const SCENARIO_TIMEOUT_KEY: &str = "scenario_timeout";
+/// How long a cancelled Python step's `ctx.on_cancel` callbacks may run, unless the step sets its own; `[settings]` and each target's `execution_limits` may set it.
+pub(crate) const CANCEL_GRACE_KEY: &str = "cancel_grace";
 /// Whether a failing audit holds nothing back; `[settings]` and each target may set it.
 pub(crate) const IGNORE_AUDIT_FAILURES_KEY: &str = "ignore_audit_failures";
 /// Whether a build runs SQL unit tests before their models; `[settings]` and each target may set it.
@@ -84,7 +86,7 @@ pub(crate) const SCENARIO_RUN_ON_KEY: &str = "scenario_run_on";
 /// The places a test or scenario may run; `auto` picks per test.
 pub(crate) const RUN_ON_CHOICES: [&str; 3] = ["auto", "local", "warehouse"];
 pub(crate) const DEFAULT_RUN_ON: &str = "auto";
-pub(crate) const SETTINGS_KEYS: [&str; 25] = [
+pub(crate) const SETTINGS_KEYS: [&str; 26] = [
     "sql_analysis",
     "require_sql_analysis",
     "query_change_tracking",
@@ -99,6 +101,7 @@ pub(crate) const SETTINGS_KEYS: [&str; 25] = [
     "unit_test_max_real_models",
     "test_timeout",
     "scenario_timeout",
+    CANCEL_GRACE_KEY,
     "delta_compile",
     "allow_missing_secrets",
     "allow_warehouse_round_trips",
@@ -111,17 +114,20 @@ pub(crate) const SETTINGS_KEYS: [&str; 25] = [
     WAREHOUSE_COMMENTS_KEY,
     REQUIRE_DESCRIPTIONS_KEY,
 ];
-pub(crate) const DEFAULTS_KEYS: [&str; 34] = [
+pub(crate) const DEFAULTS_KEYS: [&str; 37] = [
     "append_cursor_inclusive",
     "batch_concurrency",
     "batch_size",
     "contract",
     "cursor_end",
+    "cursor_format",
     "cursor_future_action",
     "cursor_future_max_distance",
+    "cursor_future_warn_after",
     "cursor_start",
     "cursor_start_max_action",
     "cursor_start_max_ahead",
+    "cursor_start_warn_after",
     "cursor_watermark_mode",
     "database",
     "full_refresh",
@@ -148,7 +154,7 @@ pub(crate) const DEFAULTS_KEYS: [&str; 34] = [
     "unaccounted_partition_policy",
 ];
 /// The MODEL header keys, which `[path_defaults]` entries may set.
-pub(crate) const MODEL_HEADER_KEYS: [&str; 74] = [
+pub(crate) const MODEL_HEADER_KEYS: [&str; 78] = [
     "alias",
     "append_cursor_inclusive",
     "audit_factories",
@@ -164,13 +170,16 @@ pub(crate) const MODEL_HEADER_KEYS: [&str; 74] = [
     "contract",
     "cursor",
     "cursor_end",
+    "cursor_format",
     "cursor_future_action",
     "cursor_future_max_distance",
+    "cursor_future_warn_after",
     "cursor_grain",
     "cursor_inputs",
     "cursor_start",
     "cursor_start_max_action",
     "cursor_start_max_ahead",
+    "cursor_start_warn_after",
     "cursor_type",
     "cursor_watermark_mode",
     "database",
@@ -214,6 +223,7 @@ pub(crate) const MODEL_HEADER_KEYS: [&str; 74] = [
     "snowflake",
     "sql_analysis",
     "sql_validation",
+    "sqlserver",
     "table_type",
     "tags",
     "time_travel_retention",
@@ -271,11 +281,12 @@ pub(crate) const TARGET_KEYS: [&str; 37] = [
     TEST_RUN_ON_KEY,
     SCENARIO_RUN_ON_KEY,
 ];
-pub(crate) const CONTROL_KEYS: [&str; 4] = [
+pub(crate) const CONTROL_KEYS: [&str; 5] = [
     "location",
     "server",
     "sync_at_least_every",
     "sync_retry_after",
+    "plan_slots",
 ];
 pub(crate) const CHANGES_KEYS: [&str; 2] = ["counts", "reach"];
 /// What `[changes] counts` may list, in the order `--changed` prints them.
@@ -306,12 +317,13 @@ pub(crate) const TESTING_KEYS: [&str; 1] = ["local"];
 pub(crate) const TESTING_LOCAL_KEYS: [&str; 1] = ["allow"];
 pub(crate) const REVIEW_DOWNSTREAM_POLICIES: [&str; 3] = ["critical", "all", "none"];
 pub(crate) const CLONE_KEYS: [&str; 2] = ["allow_as_clone_origin", "allow_as_clone_destination"];
-pub(crate) const EXECUTION_LIMIT_KEYS: [&str; 5] = [
+pub(crate) const EXECUTION_LIMIT_KEYS: [&str; 6] = [
     "max_models",
     "max_duration",
     "remediation",
     "test_timeout",
     "scenario_timeout",
+    CANCEL_GRACE_KEY,
 ];
 pub(crate) const SNAPSHOT_KEYS: [&str; 4] = [
     "current_state_full_refresh",
@@ -390,6 +402,9 @@ pub(crate) const RENAMED_SECTIONS: [(&str, &str); 2] = [
     ("event_exporters", "was replaced by event_sinks.lifecycle"),
     ("sinks", "was renamed event_sinks"),
 ];
+
+/// The most plans a location may run at once, each in its own interpreter.
+pub const MAX_PLAN_SLOTS: i64 = 32;
 /// The target key naming the schema SQLBuild keeps its own tables in when `schema = "preserve"`.
 pub(crate) const DEFAULT_SCHEMA_KEY: &str = "default_schema";
 /// The `schema` value that keeps each node's own schema.

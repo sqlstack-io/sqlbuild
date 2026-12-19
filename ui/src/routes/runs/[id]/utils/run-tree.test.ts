@@ -229,9 +229,9 @@ describe('visibleRows', () => {
 		const prior = run('first', 'retry_job', 'failed');
 		// The retry is further back in the queue than the other ready job, and still comes first.
 		const queued = new Map<string, QueuedJob>([
-			['up', { upstream: true, position: 1, retry: null, waits: [] }],
-			['ready', { upstream: false, position: 2, retry: null, waits: [] }],
-			['again', { upstream: false, position: 3, retry: { prior, failed: 2 }, waits: [] }]
+			['up', { upstream: true, notBefore: null, position: 1, retry: null, waits: [] }],
+			['ready', { upstream: false, notBefore: null, position: 2, retry: null, waits: [] }],
+			['again', { upstream: false, notBefore: null, position: 3, retry: { prior, failed: 2 }, waits: [] }]
 		]);
 		const jobTree = runTree(jobs, nodes, new Map());
 		expect(labels(visibleRows(jobTree, view({ queued })))).toEqual(['busy_job', '[fold:next: 2 jobs · 3]', '  retry_job', '  ready_job', 'bad_job', 'done_job', '[fold:upstream: 1 jobs · 1200]']);
@@ -250,32 +250,37 @@ describe('visibleRows', () => {
 		const queuedRun = { queuedAt: new Date('2026-11-28T14:06:00').toISOString() } as Run;
 		const prior = run('first', 'retry_job', 'failed');
 		const holder = '7f3a12bc-0000-4000-8000-000000000001';
-		expect(queueNote({ upstream: false, position: 1, retry: { prior, failed: 12 }, waits: [] }, queuedRun, now)).toBe('retry · 12 failed nodes · #1 · queued 14:06');
-		expect(queueNote({ upstream: false, position: null, retry: { prior, failed: 1 }, waits: [] }, queuedRun, now)).toBe('retry · 1 failed node · queued 14:06');
+		expect(queueNote({ upstream: false, notBefore: null, position: 1, retry: { prior, failed: 12 }, waits: [] }, queuedRun, now)).toBe('retry · 12 failed nodes · #1 · queued 14:06');
+		expect(queueNote({ upstream: false, notBefore: null, position: null, retry: { prior, failed: 1 }, waits: [] }, queuedRun, now)).toBe('retry · 1 failed node · queued 14:06');
 		// Nothing holds it back, so it says no more than its place: it starts as soon as it is claimed.
-		expect(queueNote({ upstream: false, position: 4, retry: null, waits: [] }, queuedRun, now)).toBe('#4 · queued 14:06');
+		expect(queueNote({ upstream: false, notBefore: null, position: 4, retry: null, waits: [] }, queuedRun, now)).toBe('#4 · queued 14:06');
 		// A pool's slots are the reason only when the scheduler says so, with the runs holding them.
-		expect(queueNote({ upstream: false, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'warehouse', holders: [holder] }] }, queuedRun, now)).toBe('warehouse pool full · run 7f3a12bc · #2 · queued 14:06');
-		expect(queueNote({ upstream: false, position: 3, retry: null, waits: [{ kind: 'earlier_run', runId: holder, pool: 'warehouse' }] }, queuedRun, now)).toBe('behind run 7f3a12bc · warehouse pool · #3 · queued 14:06');
-		expect(queueNote({ upstream: false, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'Supplier_API', holders: [holder] }] }, queuedRun, now)).toBe('Supplier_API pool full · run 7f3a12bc · #2 · queued 14:06');
-		expect(queueNote({ upstream: false, position: 5, retry: { prior, failed: 1 }, waits: [{ kind: 'job_running', runId: holder }] }, queuedRun, now)).toBe('retry · 1 failed node · job running · run 7f3a12bc · #5 · queued 14:06');
+		expect(queueNote({ upstream: false, notBefore: null, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'warehouse', holders: [holder] }] }, queuedRun, now)).toBe('warehouse pool full · run 7f3a12bc · #2 · queued 14:06');
+		expect(queueNote({ upstream: false, notBefore: null, position: 3, retry: null, waits: [{ kind: 'earlier_run', runId: holder, pool: 'warehouse' }] }, queuedRun, now)).toBe('behind run 7f3a12bc · warehouse pool · #3 · queued 14:06');
+		expect(queueNote({ upstream: false, notBefore: null, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'Supplier_API', holders: [holder] }] }, queuedRun, now)).toBe('Supplier_API pool full · run 7f3a12bc · #2 · queued 14:06');
+		expect(queueNote({ upstream: false, notBefore: null, position: 5, retry: { prior, failed: 1 }, waits: [{ kind: 'job_running', runId: holder }] }, queuedRun, now)).toBe('retry · 1 failed node · job running · run 7f3a12bc · #5 · queued 14:06');
 	});
 
 	it("links each run a ready job's wait names", () => {
 		const queuedRun = { queuedAt: new Date('2026-11-28T14:06:00').toISOString() } as Run;
 		const holder = '7f3a12bc-0000-4000-8000-000000000001';
-		const parts = queueParts({ upstream: false, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'warehouse', holders: [holder] }] }, queuedRun, Date.parse('2026-11-28T15:00:00'));
+		const parts = queueParts({ upstream: false, notBefore: null, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'warehouse', holders: [holder] }] }, queuedRun, Date.parse('2026-11-28T15:00:00'));
 		expect(parts.filter((p) => p.href)).toEqual([{ text: 'run 7f3a12bc', href: `/runs/${holder}` }]);
 	});
 
 	it("opens a job of a group run on its worker's Preparing line, whose steps open apart, and leaves it out of a narrowed tree", () => {
 		const part = { start: 0, end: 1, name: 'compile', done: 'compiled', label: 'Compiled project' };
-		const prepared = new Map<string, Preparation>([['big', { start: 0, firstStart: null, ended: false, last: 1, steps: ['Compiled project', 'Connected'], timed: [], parts: [part, { ...part, name: 'connect' }] }]]);
+		const prepared = new Map<string, Preparation>([['big', { start: 0, firstStart: null, ended: false, last: 1, steps: ['Compiled project', 'Connected'], timed: [], parts: [part, { ...part, name: 'connect' }], under: null }]]);
 		const open = new Set(['j:big', 'j:small']);
 		// Only the job that launched has the line; the queued one opens straight on its nodes.
 		expect(labels(visibleRows(tree, view({ open, prepared }))).slice(0, 4)).toEqual(['big_job', '  Preparing', '  core/staging', '  core/marts']);
 		expect(labels(visibleRows(tree, view({ open, prepared }))).slice(-4)).toEqual(['small_job', '  a', '  b', '  c']);
 		expect(labels(visibleRows(tree, view({ open: new Set([...open, prepLineId('big')]), prepared }))).slice(0, 5)).toEqual(['big_job', '  Preparing', '    step 0', '    step 1', '  core/staging']);
+		// A step under way while the job prepares opens as a line after those done; once its nodes start, it's gone.
+		const preparing = (firstStart: number | null) => new Map([['big', { ...prepared.get('big')!, firstStart, under: { start: 1, name: 'inspecting warehouse' } }]]);
+		const opened = new Set([...open, prepLineId('big')]);
+		expect(labels(visibleRows(tree, view({ open: opened, prepared: preparing(null) }))).slice(0, 6)).toEqual(['big_job', '  Preparing', '    step 0', '    step 1', '    step 2', '  core/staging']);
+		expect(labels(visibleRows(tree, view({ open: opened, prepared: preparing(2) }))).slice(0, 5)).toEqual(['big_job', '  Preparing', '    step 0', '    step 1', '  core/staging']);
 		// A closed job draws none of it, and a state or search, which narrow to nodes, leaves it out.
 		expect(labels(visibleRows(tree, view({ prepared })))).toEqual(['big_job', 'small_job']);
 		expect(labels(visibleRows(tree, view({ state: 'failed', prepared })))).toEqual(['big_job', '  core/marts', '    mart_failed']);

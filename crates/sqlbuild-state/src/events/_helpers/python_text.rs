@@ -1,7 +1,7 @@
 //! `str()` of a decoded JSON value, as Python prints the value `json.loads` returns.
 
+use dagnet_core::json::main::python_float_repr::python_float_repr;
 use serde_json::Value;
-use sqlbuild_core::json::main::python_float_repr::python_float_repr;
 
 use crate::events::constants::{PYTHON_FALSE, PYTHON_NONE, PYTHON_TRUE};
 

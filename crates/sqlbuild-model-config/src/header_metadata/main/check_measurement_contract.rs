@@ -1,6 +1,6 @@
 //! `MeasurementContract.__post_init__`: the measurement query's named columns and unit.
 
-use sqlbuild_core::text::main::python_strip::python_strip;
+use dagnet_core::text::main::python_strip::python_strip;
 
 /// Whether every named contract field is non-blank, or the measurement audit error text.
 pub fn check_measurement_contract(

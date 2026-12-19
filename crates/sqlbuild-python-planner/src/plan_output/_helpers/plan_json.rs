@@ -10,15 +10,22 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods, PyString};
 
 use crate::plan_output::_helpers::cursor_details::{CursorDetails, cursor_details, owner};
-use crate::plan_output::_helpers::plan_text::audits_not_run;
 use crate::plan_output::_helpers::plan_text::entry_wait_changes;
+use crate::plan_output::_helpers::plan_text::{audit_gates, audits_not_run};
 use crate::plan_output::_helpers::plan_text::{model_config_diff, model_query_diff};
 use crate::plan_output::_helpers::python_identity::{
-    definition_source_text, dependency_source_text,
+    changed_modules, definition_source_text, dependency_source_text,
 };
 use crate::plan_output::_helpers::values::{
     enum_value, iso, list, mapped, optional_enum_value, relation_name,
 };
+use crate::plan_output::constants::CHANGED_KEY;
+use crate::plan_output::main::format_plan_json::format_plan_json;
+use sqlbuild_core::plan_display::constants::SYNCED_COPY_KEY;
+use sqlbuild_core::plan_display::main::diff_line_stats::diff_line_stats;
+use sqlbuild_core::plan_display::models::DiffStats;
+use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_front::cursor::main::scalars::sentinel_to_token::sentinel_to_token;
 
@@ -33,6 +40,11 @@ pub(crate) const IGNORE_AUDIT_FAILURES_KEY: &str = "ignore_audit_failures";
 /// The row action and reason of a model that can't be planned.
 pub(crate) const ERROR_ACTION: &str = "error";
 pub(crate) const PLANNING_ERROR_REASON: &str = "planning_error";
+
+const FORMAT_PLAN_JSON_OPTIONS: (&[&str], &[&str]) = (
+    &["plan"],
+    &["python_plan_entries", SYNCED_COPY_KEY, CHANGED_KEY],
+);
 
 fn token<'py>(bound: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     Ok(PyString::new(bound.py(), &sentinel_to_token(&bound)?).into_any())
@@ -471,38 +483,42 @@ pub(crate) fn unified_diff<'py>(
     Ok(rendered)
 }
 
-fn identity_diff<'py>(entry: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyDict>> {
-    let py: Python<'py> = entry.py();
-    let result: Bound<'py, PyDict> = PyDict::new(py);
+/// The changed identity's line diffs, by part: `source` and `dependency`.
+fn identity_diffs(entry: &Bound<'_, PyAny>) -> PyResult<Vec<(&'static str, Vec<String>)>> {
+    let mut diffs: Vec<(&'static str, Vec<String>)> = Vec::new();
     if !native_field(entry, "identity_status")?.eq(CHANGED_IDENTITY)? {
-        return Ok(result);
+        return Ok(diffs);
     }
     let pairs = [
         (
-            "source_diff",
+            "source",
             definition_source_text(&native_field(entry, "previous_definition_json")?)?,
             definition_source_text(&native_field(entry, "current_definition_json")?)?,
         ),
         (
-            "dependency_diff",
+            "dependency",
             dependency_source_text(&native_field(entry, "previous_metadata_json")?)?,
             dependency_source_text(&native_field(entry, "current_metadata_json")?)?,
         ),
     ];
-    for (key, previous, current) in pairs {
+    for (part, previous, current) in pairs {
         if let (Some(previous), Some(current)) = (previous, current)
             && previous != current
         {
-            let diff: Vec<String> = unified_diff(py, &previous, &current)?;
+            let diff: Vec<String> = unified_diff(entry.py(), &previous, &current)?;
             if !diff.is_empty() {
-                result.set_item(key, diff)?;
+                diffs.push((part, diff));
             }
         }
     }
-    Ok(result)
+    Ok(diffs)
 }
 
-pub(crate) fn python_entry_json<'py>(entry: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+/// A Python node's plan row; with `counts`, as in a location's plan, its identity diffs as line counts, since a shared helper's diff repeats in every node that reaches it.
+pub(crate) fn python_entry_json<'py>(
+    entry: &Bound<'py, PyAny>,
+    counts: bool,
+) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = entry.py();
     let item: Bound<'py, PyDict> = dict(
         py,
@@ -513,9 +529,33 @@ pub(crate) fn python_entry_json<'py>(entry: &Bound<'py, PyAny>) -> PyResult<Boun
             ("identity_status", enum_value(entry, "identity_status")?),
         ],
     )?;
-    let diff: Bound<'py, PyDict> = identity_diff(entry)?;
-    if !diff.is_empty() {
-        item.set_item("identity_diff", diff)?;
+    let diffs: Vec<(&'static str, Vec<String>)> = identity_diffs(entry)?;
+    if !diffs.is_empty() {
+        let parts: Bound<'py, PyDict> = PyDict::new(py);
+        for (part, diff) in diffs {
+            if counts {
+                let stats: DiffStats = diff_line_stats(&diff);
+                let counted: Bound<'py, PyDict> = PyDict::new(py);
+                counted.set_item("added", stats.added)?;
+                counted.set_item("removed", stats.removed)?;
+                counted.set_item("whitespace_only", stats.whitespace_only)?;
+                parts.set_item(part, counted)?;
+            } else {
+                parts.set_item(format!("{part}_diff"), diff)?;
+            }
+        }
+        let key: &str = if counts {
+            "identity_diff_stats"
+        } else {
+            "identity_diff"
+        };
+        item.set_item(key, parts)?;
+    }
+    if native_field(entry, "identity_status")?.eq(CHANGED_IDENTITY)? {
+        let modules: Vec<String> = changed_modules(entry)?;
+        if !modules.is_empty() {
+            item.set_item("changed_modules", modules)?;
+        }
     }
     let changes: Vec<String> =
         entry_wait_changes(entry, &native_field(entry, "name")?.extract::<String>()?)?;
@@ -812,6 +852,18 @@ pub(crate) fn audits_not_run_json<'py>(
     Ok(items.into_any())
 }
 
+/// `{audit: [model, …]}`: each gating end-of-build audit and the models it holds back until it passes.
+pub(crate) fn audit_gates_json<'py>(
+    py: Python<'py>,
+    plan: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let gates = PyDict::new(py);
+    for (audit, gated) in audit_gates(plan)? {
+        gates.set_item(audit, gated)?;
+    }
+    Ok(gates.into_any())
+}
+
 /// The plan's warnings, then the refusal of each load its identity can't write.
 pub(crate) fn plan_findings<'py>(plan: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     let findings: Bound<'py, PyList> = PyList::empty(plan.py());
@@ -829,12 +881,20 @@ pub(crate) fn plan_findings<'py>(plan: &Bound<'py, PyAny>) -> PyResult<Bound<'py
     Ok(findings.into_any())
 }
 
-/// Whether any plan warning has error severity, which `sqb build` refuses (a refused load isn't).
-pub(crate) fn plan_has_errors(plan: &Bound<'_, PyAny>) -> PyResult<bool> {
-    for warning in native_field(plan, "warnings")?.try_iter()? {
-        if native_field(&native_field(&warning?, "severity")?, "value")?.eq("error")? {
-            return Ok(true);
+/// Python entry for `format_plan_json`; options not passed take their defaults.
+#[python_entry("format_plan_json", keywords = FORMAT_PLAN_JSON_OPTIONS)]
+fn format_plan_json_keywords(arguments: KeywordArguments<'_>) -> PyResult<String> {
+    let passed = |name: &str| -> PyResult<Option<Bound<'_, PyAny>>> {
+        if arguments.passed(name)? {
+            arguments.value(name).map(Some)
+        } else {
+            Ok(None)
         }
-    }
-    Ok(false)
+    };
+    format_plan_json(
+        arguments.value("plan")?,
+        passed("python_plan_entries")?,
+        passed(SYNCED_COPY_KEY)?,
+        passed(CHANGED_KEY)?,
+    )
 }

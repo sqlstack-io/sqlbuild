@@ -1,6 +1,6 @@
 //! Secret field names and the replacement diagnostic redaction writes.
 
-pub(crate) const SECRET_FIELD_PARTS: [&str; 11] = [
+pub(crate) const SECRET_FIELD_PARTS: [&str; 12] = [
     "access_key",
     "api_key",
     "authorization",
@@ -11,6 +11,7 @@ pub(crate) const SECRET_FIELD_PARTS: [&str; 11] = [
     "private_key",
     "refresh_token",
     "secret",
+    "service_account_key",
     "token",
 ];
 /// A key may be glued to a prefix, as in `db_password` or `PGPASSWORD`; `pwd` stands alone so `OLDPWD` and `cwd` keep their paths.

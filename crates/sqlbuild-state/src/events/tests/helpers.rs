@@ -1,4 +1,4 @@
-use sqlbuild_cursor::algebra::models::{CivilDate, LocalDateTime};
+use dagnet_cursor::algebra::models::{CivilDate, LocalDateTime};
 
 use crate::events::models::{
     ColumnEventKey, EventOrder, EventRelation, FingerprintKey, FingerprintOrder, MoveEventKey,

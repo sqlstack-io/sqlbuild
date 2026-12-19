@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import sys
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar, Token
@@ -28,6 +29,9 @@ _IGNORED_PATH_PARTS: frozenset[str] = frozenset(
         "__pycache__",
     }
 )
+
+_MODULE_DEPENDENCY_KIND: str = "module"
+_MODULE_QUALNAME: str = "<module>"
 
 _ACTIVE_PASS: ContextVar[IdentityPass | None] = ContextVar("python_identity_pass", default=None)
 
@@ -133,54 +137,55 @@ def _collect_dependencies(
     allowed_roots: tuple[Path, ...],
     memo: IdentityPass,
 ) -> tuple[PythonIdentityDependency, ...]:
-    dependencies: dict[tuple[str, str], PythonIdentityDependency] = {}
+    """One row per first-party module the node reaches through calls and imports, whole."""
+
+    called: set[Path] = _called_files(function=function, allowed_roots=allowed_roots, memo=memo)
+    rows: list[PythonIdentityDependency] = []
+    path: Path
+    for path in sorted(_imported_closure(files=called, allowed_roots=allowed_roots, memo=memo)):
+        source: str = memo.module_source(path)
+        if not source:
+            continue
+        rows.append(
+            PythonIdentityDependency(
+                kind=_MODULE_DEPENDENCY_KIND,
+                module="",
+                qualname=_MODULE_QUALNAME,
+                source_path=_display_path(source_path=path, roots=allowed_roots, memo=memo),
+                source_hash=memo.module_hash(path),
+                source_text=source,
+            )
+        )
+    return tuple(sorted(rows, key=lambda row: row.source_path))
+
+
+def _called_files(
+    *, function: Callable[..., object], allowed_roots: tuple[Path, ...], memo: IdentityPass
+) -> set[Path]:
+    """The first-party files holding `function` and everything it calls, transitively."""
+
+    reached: set[Path] = set()
     visited: set[tuple[str, str]] = set()
-    _visit_object(
-        obj=function,
-        allowed_roots=allowed_roots,
-        memo=memo,
-        visited=visited,
-        dependencies=dependencies,
-        include_current=False,
-    )
-    return tuple(
-        dependencies[key]
-        for key in sorted(
-            dependencies,
-            key=lambda item: (dependencies[item].source_path, dependencies[item].module, item[1]),
-        )
-    )
+    pending: list[object] = [function]
+    while pending:
+        obj: object = pending.pop()
+        source_path: Path | None = memo.source_path(obj)
+        if source_path is None:
+            continue
+        key: tuple[str, str] = (str(memo.resolved(source_path)), _object_qualname(obj))
+        if key in visited:
+            continue
+        visited.add(key)
+        if _is_first_party_source(source_path=source_path, allowed_roots=allowed_roots, memo=memo):
+            reached.add(memo.resolved(source_path))
+        pending.extend(_called_targets(obj=obj, allowed_roots=allowed_roots, memo=memo))
+    return reached
 
 
-def _visit_object(
-    *,
-    obj: object,
-    allowed_roots: tuple[Path, ...],
-    memo: IdentityPass,
-    visited: set[tuple[str, str]],
-    dependencies: dict[tuple[str, str], PythonIdentityDependency],
-    include_current: bool,
-) -> None:
-    source_path: Path | None = memo.source_path(obj)
-    qualname: str = _object_qualname(obj)
-    if source_path is None:
-        return
-    key: tuple[str, str] = (str(memo.resolved(source_path)), qualname)
-    if key in visited:
-        return
-    visited_objects: set[tuple[str, str]] = visited
-    visited_objects.add(key)
-
-    if include_current:
-        dependency: PythonIdentityDependency | None = _dependency_for_object(
-            obj=obj,
-            source_path=source_path,
-            allowed_roots=allowed_roots,
-            memo=memo,
-        )
-        if dependency is not None:
-            collected_dependencies: dict[tuple[str, str], PythonIdentityDependency] = dependencies
-            collected_dependencies[key] = dependency
+def _called_targets(
+    *, obj: object, allowed_roots: tuple[Path, ...], memo: IdentityPass
+) -> list[object]:
+    """The first-party objects `obj`'s source calls by name."""
 
     unwrapped: object = inspect.unwrap(cast(Any, obj))
     globals_map: Mapping[str, object] | None = getattr(
@@ -189,42 +194,42 @@ def _visit_object(
     if globals_map is None:
         module: ModuleType | None = memo.module(obj)
         if module is None:
-            return
+            return []
         globals_map = vars(module)
+    targets: list[object] = []
     for ref in memo.references(obj):
         target: object | None = _resolve_reference(ref=ref, globals_map=globals_map)
         if target is None or target is obj:
             continue
         target_path: Path | None = memo.source_path(target)
-        if target_path is None or not _is_first_party_source(
-            source_path=target_path,
-            allowed_roots=allowed_roots,
-            memo=memo,
+        if target_path is not None and _is_first_party_source(
+            source_path=target_path, allowed_roots=allowed_roots, memo=memo
         ):
-            continue
-        _visit_object(
-            obj=target,
-            allowed_roots=allowed_roots,
-            memo=memo,
-            visited=visited,
-            dependencies=dependencies,
-            include_current=True,
-        )
+            targets.append(target)
+    return targets
 
 
-def _dependency_for_object(
-    *, obj: object, source_path: Path, allowed_roots: tuple[Path, ...], memo: IdentityPass
-) -> PythonIdentityDependency | None:
-    if not _is_first_party_source(source_path=source_path, allowed_roots=allowed_roots, memo=memo):
-        return None
-    return PythonIdentityDependency(
-        kind=_object_kind(obj),
-        module=_object_module(obj),
-        qualname=_object_qualname(obj),
-        source_path=_display_path(source_path=source_path, roots=allowed_roots, memo=memo),
-        source_hash=memo.source_hash(obj),
-        source_text=memo.source(obj),
+def _imported_closure(
+    *, files: set[Path], allowed_roots: tuple[Path, ...], memo: IdentityPass
+) -> set[Path]:
+    """`files` and every first-party file their imports run, transitively."""
+
+    search_roots: tuple[Path, ...] = tuple(
+        dict.fromkeys(memo.resolved(Path(entry or ".")) for entry in (allowed_roots[0], *sys.path))
     )
+    reached: set[Path] = set(files)
+    pending: list[Path] = sorted(files)
+    while pending:
+        path: Path = pending.pop()
+        imported: Path
+        for imported in memo.imported_files(path=path, search_roots=search_roots):
+            resolved: Path = memo.resolved(imported)
+            if resolved not in reached and _is_first_party_source(
+                source_path=resolved, allowed_roots=allowed_roots, memo=memo
+            ):
+                reached.add(resolved)
+                pending.append(resolved)
+    return reached
 
 
 def _resolve_reference(*, ref: tuple[str, ...], globals_map: Mapping[str, object]) -> object | None:
@@ -250,25 +255,9 @@ def _is_first_party_source(
     return any(_is_relative_to(path=resolved, root=root, memo=memo) for root in allowed_roots)
 
 
-def _object_kind(obj: object) -> str:
-    if inspect.ismodule(obj):
-        return "module"
-    if inspect.isclass(obj):
-        return "class"
-    if inspect.isfunction(obj):
-        return "function"
-    return type(obj).__name__
-
-
-def _object_module(obj: object) -> str:
-    if inspect.ismodule(obj):
-        return obj.__name__
-    return str(getattr(obj, "__module__", ""))
-
-
 def _object_qualname(obj: object) -> str:
     if inspect.ismodule(obj):
-        return "<module>"
+        return _MODULE_QUALNAME
     return str(getattr(obj, "__qualname__", getattr(obj, "__name__", type(obj).__name__)))
 
 

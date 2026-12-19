@@ -15,7 +15,7 @@
 	import ChoiceFilter from '$lib/components/list/choice-filter.svelte';
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import RelativeTime from '$lib/components/list/relative-time.svelte';
-	import { planHref } from '$lib/run/command';
+	import { planHref, selectorOf } from '$lib/run/command';
 	import { app } from '$lib/state/app.svelte';
 	import { useChecks } from '$lib/state/checks.svelte';
 	import { formatAgo, formatStamp } from '$lib/format/time';
@@ -100,7 +100,7 @@
 
 <AppTopbar title="Checks">
 	<RefreshButton onclick={() => checks.refresh()} />
-	{#if app.client.supports('launchAdhocRun')}<GatedButton size="bar" requires="run.adhoc" variant="default" onclick={() => goto(to(planHref(filtered.length === all.length ? [] : runSelection, 'audit')))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run checks</GatedButton>{/if}
+	{#if app.client.supports('launchAdhocRun')}<GatedButton size="bar" requires="run.adhoc" variant="default" onclick={() => goto(to(planHref(filtered.length === all.length ? [] : runSelection.map(selectorOf), 'audit')))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run checks</GatedButton>{/if}
 </AppTopbar>
 
 

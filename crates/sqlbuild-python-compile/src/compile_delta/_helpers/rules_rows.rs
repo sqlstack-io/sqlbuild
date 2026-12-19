@@ -1,5 +1,6 @@
 //! A delta compile's built-in rules request: the previous compile's, with the rerun rows fresh.
 
+use sqlbuild_core::full_compile::constants::TEST_COUNT_CHANGED;
 use std::collections::HashMap;
 
 use pyo3::PyResult;
@@ -37,9 +38,7 @@ pub(crate) fn replaced_tests(
     }
     for (path, facts) in grouped {
         if counts.get(path.as_str()).copied().unwrap_or_default() != facts.len() {
-            return Err(delta_unsupported(
-                "a rerun SQL test file changed its test count",
-            ));
+            return Err(delta_unsupported(TEST_COUNT_CHANGED));
         }
         by_file.insert(path, facts.into_iter());
     }

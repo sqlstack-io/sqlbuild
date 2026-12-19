@@ -18,8 +18,10 @@ pub(crate) const SNAPSHOT_CACHE_KEPT: usize = 2;
 /// How often the server logs what the decoded-snapshot cache did, when it did anything.
 pub(crate) const SNAPSHOT_CACHE_SUMMARY_SECONDS: u64 = 300;
 
-/// `{node_key: {column: {"expression_range": [start, end]}}}`; readers skip unknown column keys.
+/// `{node_key: {column: {"expression_range": [start, end], "description": text}}, "descriptions": {node_key: text}}`, each key optional; readers skip unknown column keys.
 pub(crate) const COLUMNS_DOCUMENT: &str = "columns";
+/// The `columns` document key holding each model's own description; node keys have a kind prefix, so none is named this.
+pub const DESCRIPTIONS_KEY: &str = "descriptions";
 /// How long a publication waits for the server, which stores a large snapshot well past 30 s.
 pub(crate) const PUBLISH_TIMEOUT_SECONDS: u64 = 300;
 /// The target's non-secret connection settings, a `ConnectionDetails`.
@@ -28,10 +30,16 @@ pub const CONNECTION_DOCUMENT: &str = "connection";
 pub(crate) const JOBS_DOCUMENT: &str = "jobs";
 /// The janitor's retention days and state-history versions as the project sets them, after defaults.
 pub const JANITOR_DOCUMENT: &str = "janitor";
+/// The project's variables for the target, a `PublishedVariables`.
+pub const VARIABLES_DOCUMENT: &str = "variables";
+/// Each job's, group's and trigger's source as written, a `PublishedDeclarations`.
+pub const DECLARATIONS_DOCUMENT: &str = "declarations";
 /// Snapshot document kinds: per-snapshot metadata that never changes a node hash or node change.
-pub(crate) const SNAPSHOT_DOCUMENT_KINDS: [&str; 11] = [
+pub(crate) const SNAPSHOT_DOCUMENT_KINDS: [&str; 13] = [
     JOBS_DOCUMENT,
     JANITOR_DOCUMENT,
+    VARIABLES_DOCUMENT,
+    DECLARATIONS_DOCUMENT,
     "groups",
     "triggers",
     "roles",

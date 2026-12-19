@@ -248,6 +248,17 @@ class SnapshotExpressionRangeTestCase:
 
 
 @dataclass(frozen=True)
+class SnapshotDescriptionTestCase:
+    """A published model's descriptions, and where each lands."""
+
+    description: str
+    files: dict[str, str]
+    expected_model_descriptions: dict[str, str | None]
+    expected_column_descriptions: dict[str, str]
+    expected_document_descriptions: dict[str, str]
+
+
+@dataclass(frozen=True)
 class SnapshotLineageTestCase:
     description: str
     files: dict[str, str]
@@ -260,6 +271,13 @@ class SnapshotProvidersTestCase:
     files: dict[str, str]
     environment: dict[str, str]
     expected_providers: dict[str, object] | None
+
+
+@dataclass(frozen=True)
+class SnapshotVariablesTestCase:
+    description: str
+    files: dict[str, str]
+    expected_variables: dict[str, object]
 
 
 @dataclass(frozen=True)
@@ -323,6 +341,13 @@ class SnapshotScheduleTestCase:
 
 
 @dataclass(frozen=True)
+class SnapshotDeclarationSourceTestCase:
+    description: str
+    job: str
+    expected_schedule: dict[str, object]
+
+
+@dataclass(frozen=True)
 class SnapshotDeclarationRejectionTestCase:
     description: str
     expected_message: str
@@ -350,6 +375,7 @@ class SnapshotDiscoveryTestCase:
     expected_declared_at: dict[str, dict[str, object] | None] = field(default_factory=dict)
     expected_trigger_declared_at: dict[str, dict[str, object] | None] = field(default_factory=dict)
     expected_start_by: dict[str, dict[str, object] | None] = field(default_factory=dict)
+    expected_member_waits: dict[str, dict[str, object]] = field(default_factory=dict)
     expected_selections: dict[str, tuple[str, ...]] = field(default_factory=dict)
     selected_target: str | None = None
 

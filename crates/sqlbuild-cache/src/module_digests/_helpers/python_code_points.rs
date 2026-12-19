@@ -1,6 +1,6 @@
 //! The code points of a Python `str`, the order Python compares strings in.
 
-use sqlbuild_core::json::models::JsonValue;
+use dagnet_core::json::models::JsonValue;
 
 /// The code points of a JSON string, a lone surrogate as its own value; empty for other values.
 pub(crate) fn python_code_points(value: &JsonValue) -> Vec<u32> {

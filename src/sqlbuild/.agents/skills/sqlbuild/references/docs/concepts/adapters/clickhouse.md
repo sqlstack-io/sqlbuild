@@ -49,11 +49,12 @@ schema = "analytics_dev"
 | Field | Description |
 | --- | --- |
 | `host`, `port` | Hostname (default `localhost`) and HTTP/HTTPS port (`8123`, or `8443` when `secure = true`) |
-| `user`, `password` | Credentials (`user` defaults to `default`; also accepts `username`) |
-| `database` | Default database for unqualified names (default `default`) |
+| `user`, `password` | Credentials (`user` defaults to `default`; also accepts `username`, but setting both fails with `A721`) |
+| `database` | Default database for unqualified names (default: the user's default database) |
 | `secure`, `verify` | Enable HTTPS (default `false`) and TLS certificate verification (default `true`) |
 | `settings` | Extra ClickHouse query settings table |
-| `connect_timeout`, `send_receive_timeout` | Client timeouts in seconds |
+| `connect_timeout`, `send_receive_timeout` | Client timeouts in seconds (`connect_timeout` defaults to `15`) |
+| `dsn` | A URL such as `clickhouse://user:password@host:8443/database` that gives the host, port, user, password and database the connection doesn't set. Its password goes only with its own user (`A721` otherwise). `clickhouses://`, or port 443 or 8443, means HTTPS. Its query may set only `secure`, `verify`, `connect_timeout` and `send_receive_timeout`; others fail with `A722`, as SQLLoad reads a dsn the same way. Keys the connection sets win over the dsn. |
 
 Unknown keys fail with `A702`.
 
@@ -141,7 +142,11 @@ sources:
   renders that name). Python functions (`A707`) and SQL table functions (`A708`) are not deployed.
 - **Clones:** `sqb clone` creates the table and attaches partitions via `ATTACH PARTITION ALL FROM`
   (zero-copy hard-linked parts, independent after origin drop).
-- **Nullable columns:** When an incremental run introduces `NULL` into a non-nullable column:
+- **Declared columns:** A declared column is stored as `Nullable(T)`, and a `nullable false` column
+  as `T`. Sorting, partition and primary key columns keep the type the model's query produces,
+  because ClickHouse can't change a key column's type. See [Declaring nullability](../models/schemas.md#declaring-nullability).
+- **Nullable columns:** When an incremental run introduces `NULL` into a non-nullable column that
+  isn't `nullable false`:
   `append_new_columns` and `sync_all_columns` alter the column to `Nullable` (unless it is in a key
   without `allow_nullable_key`, which fails with `A712`), `fail` aborts the schema change, and
   `ignore` fails with `A713` rather than substituting ClickHouse defaults (`0`, `''`, epoch).
@@ -162,6 +167,23 @@ SQLBuild sets these per-query settings for standard SQL semantics; overriding th
 
 Wrap `lag`/`lead` arguments in `toNullable(...)` in custom models when you expect `NULL` at window
 edges.
+
+Loads also run with the settings SQLLoad sets, over any the server's settings profile gives the
+connection the loads write through (the target's `loader_connection`, else its `connection`):
+
+| Setting | Value | Purpose |
+| --- | --- | --- |
+| `async_insert` | `0` | Rows are written when the insert returns |
+| `session_timezone` | `UTC` | Timestamps without a time zone read as UTC |
+| `wait_end_of_query` | `1` | Errors come back with the response |
+| `input_format_null_as_default` | `0` | `NULL` never becomes a column default |
+| `max_partitions_per_insert_block` | `0` | One insert may fill any number of partitions |
+
+If that connection's `settings` sets one of them to another value, `sqb build` and `sqb plan` stop
+with `A723` before anything builds or loads. Remove it from the connection's `settings`, or give
+loads a separate connection with `loader_connection`. A connection only models use keeps its
+settings. A server that locks one of these settings at another value for the load connection's
+user stops the run with `A724`, naming the setting, before anything builds or loads.
 
 ## SQL differences and limits
 

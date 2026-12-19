@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use sqlbuild_core::graph_walk::main::depth_first_postorder::depth_first_postorder;
+use dagnet_discovery::graph::main::depth_first_postorder::depth_first_postorder;
 
 use rustc_hash::FxHashSet;
 

@@ -1,6 +1,6 @@
 //! How many terminal cells a styled row covers.
 
-use crate::text::main::cell_len::cell_len;
+use dagnet_core::text::main::cell_len::cell_len;
 
 /// The cells `row` covers once its colour and hyperlink escapes are left out.
 #[must_use]

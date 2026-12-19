@@ -41,7 +41,17 @@ export type TargetState = {
 };
 
 /** A published job or group: its key, kind, own `concurrency` setting and the limit its runs get; a group's members are the target's jobs. With `models`, the job builds that many models of its own, named after it. */
-export type FakeJob = { key: string; kind: 'job' | 'job_group'; concurrency: number | null; limit: number; waitsFor?: string[]; models?: number };
+export type FakeJob = {
+	key: string;
+	kind: 'job' | 'job_group';
+	concurrency: number | null;
+	limit: number;
+	waitsFor?: string[];
+	models?: number;
+	/** As a group member: the upstream members it doesn't wait for, and the time of day it doesn't start before. */
+	notWaitedFor?: string[];
+	notBefore?: { time: string; timezone: string };
+};
 
 /** A job run of a live group run: its event cursor, and its nodes' states, which `advance` moves on. */
 export type FakeMemberRun = {
@@ -66,8 +76,8 @@ export type FakeMemberRun = {
 	cancelRequestedAt?: string;
 	/** The job run has ended cancelled; `forced` when a person forced the cancel. */
 	cancelled?: { forced: boolean };
-	/** The job run has ended blocked, held back by this job's failed run; the server lists it under that job's root failures. */
-	blockedBy?: string;
+	/** The job run has ended blocked, held back by these jobs' failed runs; as the server does, only the first one's root failures list it. */
+	blockedBy?: string | string[];
 	/** Nodes it read that an earlier job built on an older version and that changed since, as the server sends them. */
 	staleReads?: { node_key: string; built_on_generation: number; changed_in_generation: number; built_by_run_id: string }[];
 	/** Rows a running node has written so far, as the server reports them, by node key. */
@@ -76,6 +86,8 @@ export type FakeMemberRun = {
 	waitingFor?: { node_key: string; run_id: string | null; job_key?: string | null }[];
 	/** While queued: what it waits on in the location's queue read, as the server sends it; nothing when unset. */
 	waits?: Record<string, unknown>[];
+	/** Its excluded upstream members as they stood when it started, as the server sends them. */
+	notWaitedFor?: { job_key: string; run_id?: string | null; status?: string | null }[];
 };
 /** A group run under way on `shop`, with one job run per job. */
 export type FakeGroupRun = {
@@ -127,12 +139,16 @@ export class FakeControl {
 	readonly requested: string[] = [];
 	/** A group run under way on `shop`, from `startGroupRun`. */
 	groupRun: FakeGroupRun | null = null;
+	/** The instant a group run's times count back from, for a test on a fixed clock; each read's own by default. */
+	clock: () => number = Date.now;
 	/** Where a large group run's own model `i` is declared and what it reads; by default two shared directories and no reads. */
 	ownModels: { path: (i: number) => string; reads: (i: number) => number[] } | null = null;
 	/** What the signed-in person may do on every location; all of it unless a test takes some away. */
 	actions: string[] = [...ACTIONS];
 	/** The next member retry is refused with this message, as the server refuses one it can't take. */
 	retryRefusal: string | null = null;
+	/** A run's cost rows as the server lists them, by run ID: a group run's carry each job run's ID. */
+	readonly runCost: Record<string, Record<string, unknown>[]> = {};
 	/** Extra events of a run, as the server lists them, by run ID; each read answers those after its cursor. */
 	readonly runEvents: Record<string, Record<string, unknown>[]> = {};
 	/** The rows a run kept of a check result, by `<run ID>/<result ID>`, as the server returns them. */
@@ -319,7 +335,7 @@ export class FakeControl {
 		if (rest === 'jobs') return json(route, target.jobs.map((job) => this.#job(job)));
 		const job = rest.startsWith('jobs/') ? target.jobs.find((j) => `jobs/${j.key}` === rest) : undefined;
 		// A group's members are the target's jobs, all starting together.
-		const members = job?.kind === 'job_group' ? target.jobs.filter((j) => j.kind === 'job').map((j) => ({ job_key: j.key, waits_for: j.waitsFor ?? [], reasons: [] })) : [];
+		const members = job?.kind === 'job_group' ? target.jobs.filter((j) => j.kind === 'job').map((j) => ({ job_key: j.key, waits_for: j.waitsFor ?? [], reasons: (j.notWaitedFor ?? []).map((up) => ({ upstream_job: up, from_node: `model:${MODELS[0]}`, to_node: `model:${MODELS[1]}` })), not_waited_for: j.notWaitedFor ?? [], not_before: j.notBefore ?? null })) : [];
 		if (job) return json(route, { ...this.#job(job), member_of: [], members, settings: job.concurrency === null ? {} : { concurrency: job.concurrency }, targets: [] });
 		if (rest === 'triggers' || rest === 'checks' || rest === 'acknowledgements') return json(route, []);
 		if (rest.startsWith('cost')) return json(route, { since: '2026-11-01T00:00:00Z', credits: 0, usd: null, runs: 0, incomplete_runs: 0, by_job: [], by_warehouse_size: [], by_node: [] });
@@ -369,6 +385,7 @@ export class FakeControl {
 			const underWay = (r: (typeof family)[number]) => ['launched', 'running', 'unresponsive'].includes(r.status) || (r.kind === 'job_group' && r.status === 'queued');
 			return { version, full, run_ids: family.map((r) => r.run_id), runs: full ? family : family.filter((r) => r.last_event_storage_id > since || underWay(r)) };
 		}
+		if (part === 'cost') return this.runCost[run.id] ?? [];
 		// No lineage between the fake's nodes.
 		if (part === 'edges') return [];
 		// As the server: each failed job run's failed nodes, or the job alone when none failed; the fake's skips name no cause, so nothing is held back.
@@ -377,7 +394,7 @@ export class FakeControl {
 				.filter((m) => m.failed && !m.replaced)
 				.flatMap((m) => {
 					const failed = Object.keys(m.nodes).filter((key) => m.nodes[key] === 'failed').sort();
-					const blocked_jobs = live.members.filter((b) => b.blockedBy === m.jobKey).map((b) => b.jobKey);
+					const blocked_jobs = live.members.filter((b) => [b.blockedBy].flat()[0] === m.jobKey).map((b) => b.jobKey);
 					return (failed.length ? failed : [null]).map((node_key) => ({ job_key: m.jobKey, node_key, blocked_jobs, blocked_nodes: [], blocked_node_count: 0 }));
 				})
 				.sort((a, b) => a.job_key.localeCompare(b.job_key) || (a.node_key ?? '').localeCompare(b.node_key ?? ''));
@@ -392,8 +409,10 @@ export class FakeControl {
 		}
 		if (part === 'nodes') {
 			if (!('nodes' in run)) return [];
-			const at = run.nodesAt ?? Date.now();
-			return Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, started_at: status === 'running' || status === 'success' || status === 'failed' ? new Date(at - (run.nodesStartedAgoMs ?? 60_000)).toISOString() : null, ended_at: status === 'pending' || status === 'running' ? null : new Date(at).toISOString(), rows_so_far: status === 'running' ? (run.rowsSoFar?.[node_key] ?? null) : null }));
+			const at = run.nodesAt ?? this.clock();
+			// As a build records it, a node skipped beside a failure in its own run names that failure.
+			const failure = Object.entries(run.nodes).find(([, status]) => status === 'failed')?.[0] ?? null;
+			return Object.entries(run.nodes).map(([node_key, status]) => ({ node_key, status, skipped_because_of: status === 'skipped' ? failure : null, started_at: status === 'running' || status === 'success' || status === 'failed' ? new Date(at - (run.nodesStartedAgoMs ?? 60_000)).toISOString() : null, ended_at: status === 'pending' || status === 'running' ? null : new Date(at).toISOString(), rows_so_far: status === 'running' ? (run.rowsSoFar?.[node_key] ?? null) : null }));
 		}
 		const output = this.#outputRead(this.outputs[`${run.id}/${query.get('node')}`], part, query);
 		if (output !== undefined) return output;
@@ -454,7 +473,7 @@ export class FakeControl {
 	}
 
 	#liveRunRecord(live: FakeGroupRun, run: FakeGroupRun | FakeMemberRun) {
-		const at = new Date(Date.now() - 120_000).toISOString();
+		const at = new Date(this.clock() - 120_000).toISOString();
 		const member = 'nodes' in run;
 		// A job run still queued has neither launched nor started.
 		const queued = member && !!run.queued;
@@ -467,7 +486,8 @@ export class FakeControl {
 			queued_at: at, launched_at: queued ? null : at, started_at: queued ? null : at, ended_at: run.failed || (member && (run.blockedBy || run.cancelled)) ? at : null, cancel_requested_at: member ? (run.cancelRequestedAt ?? null) : (live.cancelRequestedAt ?? null), node_counts_json: counts,
 			ignored_audit_failures: 0, last_event_storage_id: member ? run.cursor : 1, narrowing: null, member_attempt: (member && run.retry?.attempt) || null,
 			version_policy: member ? null : (live.versionPolicy ?? 'newest'), skipped_versions: member ? [] : (live.skippedVersions ?? []), stale_reads: (member && run.staleReads) || [],
-			waiting_for: (member && run.waitingFor) || []
+			waiting_for: (member && run.waitingFor) || [],
+			not_waited_for: (member && run.notWaitedFor) || []
 		};
 	}
 
@@ -612,5 +632,5 @@ export class FakeControl {
 
 /** The server's verdict and sync on the health read: no connection check reported. */
 function serverSync(running: object | null) {
-	return { verdict: { fact: 'not_tested', tier: 'needs_attention' }, warehouse_sync: { failing: false, requested: null, running } };
+	return { verdict: { fact: 'not_tested', tier: 'needs_attention' }, warehouse_sync: { failing: false, requested: null, running, completed_at: null } };
 }

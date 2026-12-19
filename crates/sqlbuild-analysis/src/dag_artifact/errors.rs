@@ -1,6 +1,6 @@
 //! Why the DAG artifact could not be built, named after the Python error each reproduces.
 
-use sqlbuild_core::json::errors::JsonEmitError;
+use dagnet_core::json::errors::JsonEmitError;
 
 /// A failure building or encoding the DAG artifact.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,7 +19,7 @@ pub enum DagArtifactError {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DagSelectionError {
     /// The selector token did not parse.
-    Selector(crate::graph::errors::SelectorError),
+    Selector(dagnet_selector_syntax::selector::errors::SelectorError),
     /// A `test:` selector, which only `sqb test` and `sqb build` run.
     UnitTest(String),
     /// `DagsterDagInputError` with this message.

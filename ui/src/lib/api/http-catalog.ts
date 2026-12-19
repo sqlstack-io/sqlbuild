@@ -2,8 +2,9 @@ import type { components } from '$control/schema.d.ts';
 import { shortName } from '$lib/build-area/labels';
 import { cardStatus } from '$lib/lineage/catalog-graph';
 import { withBehind } from './node-states';
-import type { CatalogNode, CatalogNodeDetail, Check, CheckCounts, ColumnLens, ColumnLineage, ListedAudit, MicrobatchCoverage, NodeJob, NodeOutcome, NodeRunEntry, NodeState, NodeStates, NodeStatusDelta, WarehouseObject } from './types/build';
-import type { NodeKind } from './types/operate';
+import type { CatalogNode, CatalogNodeDetail, Check, CheckCounts, ColumnDef, ColumnLens, ColumnLineage, ListedAudit, MicrobatchCoverage, NodeCost, NodeJob, NodeOutcome, NodeRunEntry, NodeState, NodeStates, NodeStatusDelta, WarehouseObject } from './types/build';
+import type { NodeBuildCost, NodeKind } from './types/operate';
+import type { MaintenanceHistory } from './types/platform';
 
 type Wire = components['schemas'];
 
@@ -49,7 +50,7 @@ export function toCatalogNode(wire: Wire['CatalogNodeRecord']): CatalogNode | nu
 			state.definitionChanged && state.lastBuild
 				? [{ reason: 'changed', change: 'definition', detail: 'The definition changed since it was last built here.', since: state.lastBuild.builtAt }]
 				: [],
-		sourceFreshness: null,
+		sourceFreshness: state.sourceFreshness,
 		checks: state.checks,
 		// The listing carries no state; the node-states read sets it.
 		status: null,
@@ -57,19 +58,42 @@ export function toCatalogNode(wire: Wire['CatalogNodeRecord']): CatalogNode | nu
 	};
 }
 
-/** A node's build state, from its listing record or the node-states map, which carry the same fields. */
+/**
+ * A node's build state, from its listing record or the node-states map, which carry the same fields. The last build's
+ * scheduler run and job are the newest attempt's when that attempt succeeded at or after the build; a build outside the
+ * scheduler, or one older than a later attempt, names none.
+ */
 export function toNodeState(wire: Wire['NodeState']): NodeState {
 	const outcome = wire.last_outcome?.status;
+	const build = wire.last_build;
+	const attempt = wire.last_outcome;
+	const byAttempt = !!build && !!attempt?.run_id && (outcome === 'success' || outcome === 'warn') && Date.parse(attempt.at) >= Date.parse(build.observed_at);
+	const freshness = 'source_freshness' in wire ? wire.source_freshness : null;
 	return {
-		lastBuild: wire.last_build
-			? { fingerprintRunId: wire.last_build.run_id, runId: null, jobKey: null, builtAt: wire.last_build.observed_at, fingerprint: wire.last_build.version_hash }
+		lastBuild: build
+			? {
+					fingerprintRunId: build.run_id,
+					runId: byAttempt ? (attempt?.run_id ?? null) : null,
+					jobKey: byAttempt ? (attempt?.job_key ?? null) : null,
+					builtAt: build.observed_at,
+					fingerprint: build.version_hash
+				}
 			: null,
 		lastOutcome: outcome === 'success' || outcome === 'warn' || outcome === 'failed' ? outcome : null,
 		definitionChanged: wire.definition_changed,
 		// A recording from an older server, such as the static demo's, has no counts: unknown, not zero.
 		checks: wire.checks ?? null,
 		status: 'status' in wire ? (wire.status ?? null) : null,
-		statusAt: 'status_at' in wire ? (wire.status_at ?? null) : null
+		statusAt: 'status_at' in wire ? (wire.status_at ?? null) : null,
+		sourceFreshness: freshness
+			? {
+					status: freshness.status ?? null,
+					loadedAt: freshness.loaded_at ?? null,
+					checkedAt: freshness.checked_at,
+					warnAfterSeconds: freshness.warn_after_seconds ?? null,
+					errorAfterSeconds: freshness.error_after_seconds ?? null
+				}
+			: null
 	};
 }
 
@@ -186,11 +210,7 @@ export function toNodeRuns(wire: Wire['NodeRunRecord'][]): NodeRunEntry[] {
 	});
 }
 
-/**
- * The node's relation as last synced, with its sampled row counts. The sync records neither
- * declared types nor creation times, so columns are not compared and those times stay null.
- * Null until a sync has observed the relation.
- */
+/** The node's relation as last synced, with its sampled row counts; null until a sync has observed the relation. */
 export function warehouseOf(node: CatalogNode, status: Wire['NodeStatus'] | null, statistics: Wire['WarehouseStatisticsRecord'][]): WarehouseObject | null {
 	if (!node.relation || status?.physical.status !== 'observed') return null;
 	const { observed_at, record } = status.physical.observation;
@@ -199,11 +219,9 @@ export function warehouseOf(node: CatalogNode, status: Wire['NodeStatus'] | null
 	return {
 		relation: node.relation,
 		objectType: record.relation_type.toLowerCase().replace(/^base table$/, 'table'),
-		createdAt: null,
-		lastAlteredAt: null,
 		rows: newest?.row_count ?? null,
 		bytes: newest?.byte_count ?? null,
-		columns: record.columns.map((c) => ({ name: c.name, declaredType: null, actualType: c.data_type, state: null })),
+		columns: record.columns.map((c) => ({ name: c.name, actualType: c.data_type })),
 		stats,
 		syncedAt: observed_at
 	};
@@ -224,10 +242,24 @@ export function toMicrobatchCoverage(wire: Wire['MicrobatchCoverage']): Microbat
 }
 
 /**
- * A listed node with its status, SQL, run history, jobs, checks and synced warehouse object. The
- * server keeps no cost or migrations per node, so those stay empty or null and the pages hide
- * them. `sql` is null when the person may not see SQL; `runs` and `jobs` are null when their
- * reads failed.
+ * The synced relation's columns, or before a sync has observed it the ones the snapshot declares, each with its declared
+ * description and the audits attached to it. Warehouses may fold a declared name's case, so names match ignoring it.
+ */
+function columnsOf(physical: { name: string; data_type?: string | null }[] | null, declared: Wire['DeclaredColumn'][], audits: ListedAudit[]): ColumnDef[] {
+	const same = (a: string | null, b: string) => a?.toLowerCase() === b.toLowerCase();
+	const listed = physical ?? declared;
+	return listed.map((c) => ({
+		name: c.name,
+		type: c.data_type ?? null,
+		description: declared.find((d) => same(d.name, c.name))?.description ?? '',
+		audits: audits.filter((a) => same(a.column, c.name)).map((a) => a.name)
+	}));
+}
+
+/**
+ * A listed node with its status, SQL or Python source, run history, jobs, checks, build costs, synced warehouse
+ * object, and the renames and moves into it (`moves`). `sql` and `code` are null when the person may not see
+ * source; `runs`, `jobs` and `history` are null when their reads failed.
  */
 export function nodeDetailOf(
 	nodes: CatalogNode[],
@@ -235,7 +267,7 @@ export function nodeDetailOf(
 	status: Wire['NodeStatus'] | null,
 	sql: Wire['NodeSql'] | null,
 	checks: Check[] | null,
-	{ runs = null, jobs = null, statistics = [], microbatch = null }: { runs?: NodeRunEntry[] | null; jobs?: NodeJob[] | null; statistics?: Wire['WarehouseStatisticsRecord'][]; microbatch?: MicrobatchCoverage | null } = {}
+	{ runs = null, jobs = null, statistics = [], microbatch = null, costs = null, now = Date.now(), moves = null }: { runs?: NodeRunEntry[] | null; jobs?: NodeJob[] | null; statistics?: Wire['WarehouseStatisticsRecord'][]; microbatch?: MicrobatchCoverage | null; costs?: NodeBuildCost[] | null; now?: number; moves?: MaintenanceHistory | null } = {}
 ): CatalogNodeDetail {
 	// Checks name their node without its kind, so the attachment tells a source from a model of the same name. A
 	// singular audit's result may name no node, or only one of those it reads, so the listing's audits match it by key.
@@ -249,17 +281,19 @@ export function nodeDetailOf(
 	const physical = status?.physical.status === 'observed' ? status.physical.observation.record : null;
 	return {
 		...node,
+		// A model's own description comes with its status, kept out of its definition so it changes no hash.
+		description: node.description || status?.description || '',
 		stale: node.stale ?? [],
 		checks: checkCountsOf(own),
 		downstream: nodes.filter((n) => n.upstream.includes(node.key)).map((n) => n.key),
 		recentOutcomes: (runs ?? []).slice(0, 40).map((r) => r.outcome).reverse(),
 		lastRows: statistics.at(-1)?.row_count ?? null,
-		rowsDelta: null,
+		rowsDelta: rowsDeltaOf(statistics),
 		lastDurationMs: runs?.find((r) => r.durationMs !== null)?.durationMs ?? null,
-		cost: null,
-		columns: (physical?.columns ?? []).map((c) => ({ name: c.name, type: c.data_type, description: '', audits: [] })),
+		cost: nodeCostOf(costs ?? [], now),
+		columns: columnsOf(physical?.columns ?? null, status?.declared_columns ?? [], audits),
 		sql: sql?.raw_sql ? { raw: sql.raw_sql, compiled: sql.compiled_sql ?? sql.raw_sql } : null,
-		code: null,
+		code: sql?.python_source ? { file: sql.path ?? '', source: sql.python_source } : null,
 		builds: [],
 		jobs,
 		runs,
@@ -267,8 +301,35 @@ export function nodeDetailOf(
 		uncheckedAudits: checks === null ? [] : audits.filter((a) => !evaluated.has(a.key)),
 		warehouse: warehouseOf(node, status, statistics),
 		microbatch,
-		history: null
+		history: moves && {
+			// A move found in the warehouse names only its old table; one between schemas keeps the model's table name, which an alias makes differ from the model's.
+			formerNames: [
+				...new Set(
+					moves.migrations.flatMap((m) => {
+						const name = m.originModel ?? m.origin.name.toLowerCase();
+						return name === m.destinationModel || (!m.originModel && name === m.destination.name.toLowerCase()) ? [] : [name];
+					})
+				)
+			],
+			migrations: moves.migrations,
+			oldNameViews: moves.oldNameViews
+		}
 	};
+}
+
+/** The newest costed build's credits, and the sum over builds started in the 24 hours before `now`; null before any build is costed. */
+function nodeCostOf(costs: NodeBuildCost[], now: number): NodeCost | null {
+	const costed = costs.filter((c) => c.status === 'complete' || c.status === 'partial').sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+	if (!costed.length) return null;
+	const last24h = costed.filter((c) => now - Date.parse(c.startedAt) <= 86_400_000).reduce((sum, c) => sum + c.credits, 0);
+	return { perBuild: costed[0].credits, last24h, unit: 'credits' };
+}
+
+/** How the row count moved between the warehouse's two newest samples that counted rows; null until there are two, or when the newest counted none. */
+function rowsDeltaOf(statistics: Wire['WarehouseStatisticsRecord'][]): number | null {
+	if (statistics.at(-1)?.row_count == null) return null;
+	const counted = statistics.flatMap((s) => (s.row_count == null ? [] : [s.row_count]));
+	return counted.length >= 2 ? counted[counted.length - 1] - counted[counted.length - 2] : null;
 }
 
 /** A kept name through `direct` or `star` is a passthrough, a new name a rename; every other transform changes the value. */
@@ -284,10 +345,11 @@ function transformLabel(edge: Wire['ColumnLineageEdge']): string | undefined {
 }
 
 /**
- * Column lineage around one node, named and coloured from the catalog listing. The read carries no
- * SQL or expressions, so those stay empty; null before a snapshot publishes lineage for the node.
+ * Column lineage around one node, named and coloured from the catalog listing, with the compiled SQL
+ * of each model whose SQL was read (`sqls`) and each column's defining expression in it; null before
+ * a snapshot publishes lineage for the node.
  */
-export function toColumnLineage(read: Wire['ColumnLineageRead'], nodes: CatalogNode[]): ColumnLineage | null {
+export function toColumnLineage(read: Wire['ColumnLineageRead'], nodes: CatalogNode[], sqls: Wire['NodeSql'][] = []): ColumnLineage | null {
 	if (!read.edges.length) return null;
 	const listed = new Map(nodes.map((n) => [n.key, n]));
 	return {
@@ -297,7 +359,17 @@ export function toColumnLineage(read: Wire['ColumnLineageRead'], nodes: CatalogN
 			return node ? [{ id: n.node_key, name: shortName(n.node_key), kind: node.kind, status: cardStatus(node), columns }] : [];
 		}),
 		edges: read.edges.map((e) => [`${e.source_key}.${e.source_column}`, `${e.target_key}.${e.target_column}`, lensOf(e), transformLabel(e)]),
-		sql: {},
-		expressions: {}
+		sql: Object.fromEntries(sqls.flatMap((q) => (q.compiled_sql ? [[q.node_key, q.compiled_sql]] : []))),
+		expressions: Object.fromEntries(sqls.flatMap((q) => (q.compiled_sql ? [[q.node_key, expressionsOf(q.compiled_sql, q.expression_ranges ?? {})]] : [])))
 	};
+}
+
+/** Each column's defining expression, cut from the compiled SQL by the server's `[start, end)` UTF-8 byte ranges. */
+function expressionsOf(sql: string, ranges: Record<string, number[]>): Record<string, { text: string; at: number }> {
+	const bytes = new TextEncoder().encode(sql);
+	const text = new TextDecoder();
+	// The ranges count UTF-8 bytes; the UI slices the SQL by character, so the start is counted again in characters.
+	return Object.fromEntries(
+		Object.entries(ranges).flatMap(([column, [start, end]]) => (end > start && end <= bytes.length ? [[column, { text: text.decode(bytes.subarray(start, end)), at: text.decode(bytes.subarray(0, start)).length }]] : []))
+	);
 }

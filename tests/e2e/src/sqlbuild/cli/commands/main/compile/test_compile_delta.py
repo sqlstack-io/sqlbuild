@@ -83,6 +83,141 @@ _PATH_DEFAULT_EDIT: tuple[str, str, str] = (
     "[defaults]",
 )
 _REUSE_ROOT: str = "target/cache/compiler-native-v1/project-reuse-v3"
+_LATEST_VERSION_MACRO: tuple[str, str] = (
+    f"{_SMALL_MODEL_ROOT}/batch00009/_macros/sql/latest_version.sql",
+    """MACRO (
+  description "Latest version of each key in a change log.",
+  arguments (src RELATION (_seq INTEGER, key COLUMNS)),
+);
+
+WITH versions AS (
+  SELECT *
+  FROM @src
+  QUALIFY ROW_NUMBER() OVER (PARTITION BY @src.key ORDER BY _seq DESC) = 1
+)
+""",
+)
+_LATEST_ORDERS: tuple[str, str] = (
+    f"{_SMALL_MODEL_ROOT}/batch00009/latest_orders.sql",
+    """MODEL (description "Latest version of each order.");
+
+WITH src AS (
+  SELECT CAST(b.id AS INTEGER) AS order_id, 1 AS _seq
+  FROM __ref("sales000__int_clean__orders_00001") AS b
+),
+
+@sql.latest_version(src, src.key := (order_id))
+
+final AS (
+  SELECT order_id
+  FROM versions
+)
+
+SELECT order_id
+FROM final
+""",
+)
+_ORDERS_FEED_ASSET: tuple[str, str] = (
+    "python/nodes/exports/orders_feed/asset.py",
+    '''"""Export of orders."""
+
+from sqlbuild.assets import AssetContext, asset
+from sqlbuild.refs import model
+
+
+@asset(depends_on=model("sales000__int_clean__orders_00001"))
+def orders_feed(ctx: AssetContext):
+    """Send orders to the partner feed."""
+    return ctx.result(materialized=True)
+''',
+)
+_ORDERS_JOB: tuple[str, str] = (
+    "orchestration/jobs/orders_job.toml",
+    """name = "orders_job"
+description = "Refresh the first cleaned orders."
+select = "sales000__int_clean__orders_00001"
+""",
+)
+_AUDIT_REMOVED: tuple[str, str, str] = (
+    _SMALL_EDITED_MODEL,
+    'amount (type DOUBLE, nullable false, description "Order quantity measure", audits [not_null])',
+    'amount (type DOUBLE, nullable false, description "Order quantity measure")',
+)
+_NIGHTLY_JOB: tuple[str, str] = (
+    "orchestration/jobs/nightly_job.toml",
+    """name = "nightly_job"
+description = "Refresh the nightly orders."
+select = "tag:nightly"
+""",
+)
+_DELTA_OFF_SETTING: tuple[str, str, str] = (
+    "sqlbuild_project.toml",
+    "[defaults]",
+    "[settings]\ndelta_compile = false\n\n[defaults]",
+)
+_NIGHTLY_TAG: tuple[str, str, str] = (
+    _SMALL_EDITED_MODEL,
+    'MODEL (description "Generated dense model.",',
+    'MODEL (description "Generated dense model.", tags [nightly],',
+)
+_NIGHTLY_TAG_REMOVED: tuple[str, str, str] = (_SMALL_EDITED_MODEL, " tags [nightly],", "")
+_DELTA_OFF: str = "Full compile: delta compiles are off"
+_AUDITS_JOBS_SELECT: str = (
+    "Full compile: a model's audits changed in a project whose jobs or sensors select nodes"
+)
+_SAMPLED_TEST_PATH: str = (
+    "tests/unit/sales000/intermediate/clean/batch00000/"
+    "test_sales000_int_clean_orders_00002__preserves_order_id.sql"
+)
+# The fixture samples one row without an order and from an inline query, two Rule findings.
+_SAMPLED_TEST_FIXTURE: tuple[str, str, str] = (
+    _SAMPLED_TEST_PATH,
+    "AS (SELECT CAST(1 AS INTEGER) AS id, CAST(1 AS DOUBLE) AS amount)",
+    "AS (SELECT CAST(s.x AS INTEGER) AS id, CAST(1 AS DOUBLE) AS amount "
+    "FROM (SELECT 1 AS x) AS s LIMIT 1)",
+)
+_SAMPLED_TEST_EXCEPTIONS: tuple[str, str, str] = (
+    "sqlbuild_project.toml",
+    'domains = ["sales000"]',
+    f"""domains = ["sales000"]
+
+[[rules.rule_exceptions]]
+rule = "SQLCLEAN004"
+path = "{_SAMPLED_TEST_PATH}"
+reason = "The fixture needs one sample row."
+
+[[rules.rule_exceptions]]
+rule = "SQLCLEAN039"
+path = "{_SAMPLED_TEST_PATH}"
+reason = "The fixture needs one sample row."
+""",
+)
+_SQL_RULES_CACHE: str = "target/rules-cache-native-v1/bulk/sql.json"
+_UNCACHED_MODEL_FINDINGS: str = (
+    "Full compile: the Rules cache holds no findings for an unchanged model"
+)
+_RANKING_RULE_ONLY: tuple[str, str, str] = (
+    "sqlbuild_project.toml",
+    'select = ["SQBR", "SQLCLEAN", "XSQBR"]',
+    'select = ["SQLCLEAN018"]',
+)
+# The ranking rule's finding is excepted both in the macro's own body and at its one call site.
+_MACRO_RULE_EXCEPTIONS: tuple[str, str, str] = (
+    "sqlbuild_project.toml",
+    'domains = ["sales000"]',
+    f"""domains = ["sales000"]
+
+[[rules.rule_exceptions]]
+rule = "SQLCLEAN018"
+path = "{_LATEST_VERSION_MACRO[0]}"
+reason = "The macro cannot see its callers' keys; each call site is checked."
+
+[[rules.rule_exceptions]]
+rule = "SQLCLEAN018"
+path = "{_LATEST_ORDERS[0]}"
+reason = "One version per order."
+""",
+)
 _PIVOT_ROOT: str = f"{_SMALL_MODEL_ROOT}/batch00009"
 _CATEGORY_AMOUNTS: tuple[str, str] = (
     f"{_PIVOT_ROOT}/order_category_amounts.sql",
@@ -209,7 +344,7 @@ _BUILT_IN_RULES_OFF: tuple[str, str, str] = (
     'select = ["SQBR", "SQLCLEAN", "XSQBR"]',
     'select = ["XSQBR"]',
 )
-_RULE_READ_MORE: str = "delta compile fell back: a custom rule read more than the changed models"
+_RULE_READ_MORE: str = "Full compile: a custom rule read more than the changed models"
 _PERFORMANCE_RULES_ON: tuple[str, str, str] = (
     "sqlbuild_project.toml",
     'select = ["SQBR", "SQLCLEAN", "XSQBR"]',
@@ -221,14 +356,12 @@ _SNOWFLAKE_ADAPTER: tuple[str, str, str] = (
     'adapter = "snowflake"',
 )
 _JSON_GRAINS_READ_ACROSS: str = (
-    "delta compile fell back: SQBRPERFORMANCE102 compares keys and readers across models"
+    "Full compile: SQBRPERFORMANCE102 compares keys and readers across models"
 )
 _FAMILY_TYPE_EDIT: tuple[str, str, str] = (_CATEGORY_PIVOT_PATH, "type DOUBLE", "type VARCHAR")
-_FAMILIES_CHANGED: str = "delta compile fell back: a model's dynamic column families changed"
+_FAMILIES_CHANGED: str = "Full compile: a model's dynamic column families changed"
 _EXAMPLE_TRACKED_VARIABLE: str = "SQLBUILD_ORDERS_EXAMPLE"
-_TRACKED_VARIABLE_ADDED: str = (
-    "delta compile fell back: the set of tracked environment variables changed"
-)
+_TRACKED_VARIABLE_ADDED: str = "Full compile: the set of tracked environment variables changed"
 _EDITED_MODEL: str = (
     "sql/models/sales000/intermediate/clean/batch00000/sales000__int_clean__orders_00003.sql"
 )
@@ -539,6 +672,64 @@ def test_given_project_shape_when_compiling_an_edit_then_it_prints_what_a_full_c
             expected_stderr_line=DELTA_VERIFIED_LINE,
         ),
         DeltaCompileVerifyTestCase(
+            description="a rule exception on a macro's own body keeps the delta",
+            files=(_LATEST_VERSION_MACRO, _LATEST_ORDERS),
+            stored_edits=(_RANKING_RULE_ONLY, _MACRO_RULE_EXCEPTIONS),
+            edits=(_BODY_EDIT,),
+            env={DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
+            expected_stderr_line=DELTA_VERIFIED_LINE,
+        ),
+        DeltaCompileVerifyTestCase(
+            description="a Python asset depending on a model keeps the delta",
+            files=(_ORDERS_FEED_ASSET,),
+            stored_edits=(_BUILT_IN_RULES_OFF,),
+            edits=(_BODY_EDIT,),
+            env={DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
+            expected_stderr_line=DELTA_VERIFIED_LINE,
+        ),
+        DeltaCompileVerifyTestCase(
+            description="a job selecting a model the edit leaves alone keeps the delta",
+            files=(_ORDERS_JOB,),
+            stored_edits=(_BUILT_IN_RULES_OFF,),
+            edits=(_BODY_EDIT,),
+            env={DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
+            expected_stderr_line=DELTA_VERIFIED_LINE,
+        ),
+        DeltaCompileVerifyTestCase(
+            description="an audit edit in a project with jobs names why it fell back",
+            files=(_ORDERS_JOB,),
+            stored_edits=(_BUILT_IN_RULES_OFF,),
+            edits=(_AUDIT_REMOVED,),
+            env={DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
+            expected_stderr_line=_AUDITS_JOBS_SELECT,
+        ),
+        DeltaCompileVerifyTestCase(
+            description="a full compile that refuses the edit still says why it ran in full",
+            files=(_NIGHTLY_JOB,),
+            stored_edits=(_DELTA_OFF_SETTING, _NIGHTLY_TAG),
+            edits=(_NIGHTLY_TAG_REMOVED,),
+            env={},
+            expected_stderr_line=_DELTA_OFF,
+        ),
+        DeltaCompileVerifyTestCase(
+            description="a test missing from the SQL Rules cache keeps the delta and its exceptions",
+            files=(),
+            stored_edits=(_SAMPLED_TEST_FIXTURE, _SAMPLED_TEST_EXCEPTIONS),
+            edits=(_BODY_EDIT,),
+            env={DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
+            expected_stderr_line=DELTA_VERIFIED_LINE,
+            evicted_rule_entries=(_SAMPLED_TEST_PATH,),
+        ),
+        DeltaCompileVerifyTestCase(
+            description="a deleted SQL Rules cache names why it fell back",
+            files=(),
+            stored_edits=(_SAMPLED_TEST_FIXTURE, _SAMPLED_TEST_EXCEPTIONS),
+            edits=(_BODY_EDIT,),
+            env={DELTA_COMPILE_VERIFY_ENV_VAR: "1"},
+            expected_stderr_line=_UNCACHED_MODEL_FINDINGS,
+            removed=(_SQL_RULES_CACHE,),
+        ),
+        DeltaCompileVerifyTestCase(
             description="an edit to dynamic column families names why it fell back",
             files=(_CATEGORY_AMOUNTS, _CATEGORY_PIVOT),
             stored_edits=(_BUILT_IN_RULES_OFF,),
@@ -587,6 +778,12 @@ def test_given_verified_edit_when_compiling_then_it_verifies_or_names_why_it_fel
     store_shaped_project(
         project_dir=project_dir, files=test_case.files, stored_edits=test_case.stored_edits
     )
+    for relative_path in test_case.evicted_rule_entries:
+        stored: dict[str, Any] = json.loads((project_dir / _SQL_RULES_CACHE).read_text())
+        del stored["entries"][relative_path]
+        _ = (project_dir / _SQL_RULES_CACHE).write_text(json.dumps(stored))
+    for relative_path in test_case.removed:
+        (project_dir / relative_path).unlink()
     for relative_path, old, new in test_case.edits:
         replace_project_text(project_dir, relative_path, old, new)
 

@@ -1,16 +1,18 @@
 //! Secret-safe diagnostic text and structured logging field values.
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::{
     PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyList, PyString, PyStringMethods, PyTuple,
     PyTypeMethods,
 };
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
 use sqlbuild_core::redaction::main::redact_text::redact_text;
 use sqlbuild_core::redaction::main::secret_field_name::secret_field_name;
 
 use crate::boundary::main::imported::imported;
 use crate::records::main::fields::mapping_items::mapping_items;
+use crate::records::main::registry::add_functions::add_functions;
 
 const REDACTED: &str = "[REDACTED]";
 
@@ -82,7 +84,12 @@ fn redact_diagnostic_value<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(redact_diagnostic_text, module)?)?;
-    module.add_function(wrap_pyfunction!(redact_diagnostic_value, module)?)?;
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(redact_diagnostic_text, module)?,
+            wrap_pyfunction!(redact_diagnostic_value, module)?,
+        ],
+    )?;
     Ok(())
 }

@@ -1,5 +1,8 @@
 //! The text plan: planner objects read by attribute into the native plan report.
 
+use std::collections::BTreeSet;
+
+use crate::plan_output::_helpers::window_use::window_use;
 use crate::plan_output::main::cursor_bound_display::cursor_bound_display;
 use crate::plan_output::main::inclusive_cursor_end::inclusive_cursor_end;
 use crate::plan_output::main::items::items;
@@ -25,11 +28,15 @@ use crate::plan_output::_helpers::display::model_materialization_label;
 use crate::plan_output::_helpers::migrations::pre_build_lines;
 use crate::plan_output::_helpers::plan_json::unified_diff;
 use crate::plan_output::_helpers::plan_json::{ERROR_ACTION, PLANNING_ERROR_REASON};
+use crate::plan_output::_helpers::python_identity::changed_modules;
 use crate::plan_output::_helpers::python_identity::definition_source_text;
 use crate::plan_output::_helpers::python_identity::dependency_source_text;
 use crate::plan_output::_helpers::values::optional_text;
 use crate::plan_output::_helpers::values::texts;
+use crate::plan_output::main::format_plan::format_plan;
+use crate::plan_output::models::PlanTextFlags;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
@@ -336,8 +343,12 @@ fn function_text(entry: &Bound<'_, PyAny>) -> PyResult<FunctionPlanText> {
     })
 }
 
-fn source_load_text(entry: &Bound<'_, PyAny>) -> PyResult<SourceLoadPlanText> {
+fn source_load_text(
+    entry: &Bound<'_, PyAny>,
+    unbounded: &BTreeSet<String>,
+) -> PyResult<SourceLoadPlanText> {
     let strategy: Bound<'_, PyAny> = native_field(entry, "write_strategy")?;
+    let loader: Option<String> = native_field(entry, "loader")?.extract()?;
     Ok(SourceLoadPlanText {
         name: text(&native_field(entry, "name")?)?,
         resource_kind: text(&native_field(
@@ -352,6 +363,7 @@ fn source_load_text(entry: &Bound<'_, PyAny>) -> PyResult<SourceLoadPlanText> {
         },
         cursor_column: optional_text(&native_field(entry, "cursor_column")?)?,
         unique_key: texts(&native_field(entry, "unique_key")?)?,
+        unbounded: loader.is_some_and(|loader| unbounded.contains(&loader)),
     })
 }
 
@@ -362,6 +374,7 @@ fn load_text(entry: &Bound<'_, PyAny>) -> PyResult<LoadPlanText> {
         sources: texts(&native_field(entry, "sources")?)?,
         is_reload: native_field(entry, "is_reload")?.is_truthy()?,
         lines: texts(&native_field(entry, "plan_lines")?)?,
+        ready: native_field(entry, "plan_ready")?.is_truthy()?,
     })
 }
 
@@ -379,7 +392,9 @@ fn python_text(entry: &Bound<'_, PyAny>) -> PyResult<PythonPlanText> {
         "value",
     )?)?;
     let mut diffs: [Vec<String>; 2] = [Vec::new(), Vec::new()];
+    let mut modules: Vec<String> = Vec::new();
     if identity_status == CHANGED_IDENTITY {
+        modules = changed_modules(entry)?;
         let sources = [
             (
                 definition_source_text(&native_field(entry, "previous_definition_json")?)?,
@@ -412,6 +427,7 @@ fn python_text(entry: &Bound<'_, PyAny>) -> PyResult<PythonPlanText> {
         identity_status,
         source_diff,
         dependency_diff,
+        changed_modules: modules,
         skip_reason: native_field(entry, "skip_reason")?.extract()?,
     })
 }
@@ -524,39 +540,31 @@ pub(crate) fn display_limit(options: &Bound<'_, PyAny>) -> PyResult<DisplayLimit
     })
 }
 
-pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextReport> {
-    let py: Python<'_> = arguments.value("plan")?.py();
-    let plan: Bound<'_, PyAny> = arguments.value("plan")?;
-    let display_options: Bound<'_, PyAny> = {
-        let given: Bound<'_, PyAny> = arguments.value("display_options")?;
-        if given.is_none() {
-            new_record(py, RecordId::DisplayOptions, (), None)?
-        } else {
-            given
-        }
+pub(crate) fn report(
+    plan: &Bound<'_, PyAny>,
+    (display_options, python_plan_entries): (Option<Bound<'_, PyAny>>, Option<Bound<'_, PyAny>>),
+    options: &PlanTextFlags,
+) -> PyResult<PlanTextReport> {
+    let py: Python<'_> = plan.py();
+    let display_options: Bound<'_, PyAny> = match display_options {
+        Some(given) if !given.is_none() => given,
+        _ => new_record(py, RecordId::DisplayOptions, (), None)?,
     };
-    let python_entries: Vec<Bound<'_, PyAny>> = if arguments.passed("python_plan_entries")? {
-        items(&arguments.value("python_plan_entries")?)?
-    } else {
-        Vec::new()
+    let python_entries: Vec<Bound<'_, PyAny>> = match &python_plan_entries {
+        Some(entries) => items(entries)?,
+        None => Vec::new(),
     };
-    let flag_or = |name: &str, default: bool| -> PyResult<bool> {
-        if arguments.passed(name)? {
-            arguments.flag(name)
-        } else {
-            Ok(default)
-        }
-    };
-    let metadata: Bound<'_, PyAny> = native_field(&plan, "metadata")?;
+    let metadata: Bound<'_, PyAny> = native_field(plan, "metadata")?;
+    let unbounded: BTreeSet<String> = window_use(plan)?.unzip().0.unwrap_or_default();
     let mut warnings: Vec<PlanWarningText> = Vec::new();
     let mut planning_errors: Vec<Bound<'_, PyAny>> = Vec::new();
-    for entry in items(&native_field(&plan, "model_entries")?)? {
+    for entry in items(&native_field(plan, "model_entries")?)? {
         let planning_error: Bound<'_, PyAny> = native_field(&entry, "planning_error")?;
         if !planning_error.is_none() {
             planning_errors.push(planning_error);
         }
     }
-    for warning in items(&native_field(&plan, "warnings")?)? {
+    for warning in items(&native_field(plan, "warnings")?)? {
         if planning_errors.iter().any(|error| error.is(&warning)) {
             warnings.push(planning_error_text(&warning)?);
             continue;
@@ -572,7 +580,7 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
         });
     }
     for entries in ["source_load_entries", "load_entries"] {
-        for entry in items(&native_field(&plan, entries)?)? {
+        for entry in items(&native_field(plan, entries)?)? {
             let refusal: Bound<'_, PyAny> = native_field(&entry, "privilege_refusal")?;
             if !refusal.is_none() {
                 warnings.push(planning_error_text(&refusal)?);
@@ -580,38 +588,38 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
         }
     }
     let mut seeds: Vec<SeedPlanText> = Vec::new();
-    for seed in items(&native_field(&plan, "seed_entries")?)? {
+    for seed in items(&native_field(plan, "seed_entries")?)? {
         seeds.push(SeedPlanText {
             name: text(&native_field(&seed, "name")?)?,
             reason: text(&native_field(&seed, "reason")?)?,
         });
     }
-    let pre_build: Vec<String> = pre_build_lines(Vec::new(), &plan, &display_options)?;
+    let pre_build: Vec<String> = pre_build_lines(Vec::new(), plan, &display_options)?;
     Ok(PlanTextReport {
-        use_color: flag_or("use_color", true)?,
-        include_header: flag_or("include_header", true)?,
-        full_refresh: arguments.flag("full_refresh")?,
+        use_color: options.use_color,
+        include_header: options.include_header,
+        full_refresh: options.full_refresh,
         display: display_limit(&display_options)?,
-        include_freshness_diagnostics: flag_or("include_direct_freshness_diagnostics", true)?,
+        include_freshness_diagnostics: options.include_direct_freshness_diagnostics,
         selection_diagnostics: selection_diagnostics(&metadata)?,
-        models: items(&native_field(&plan, "model_entries")?)?
+        models: items(&native_field(plan, "model_entries")?)?
             .iter()
             .map(model_text)
             .collect::<PyResult<_>>()?,
-        functions: items(&native_field(&plan, "function_entries")?)?
+        functions: items(&native_field(plan, "function_entries")?)?
             .iter()
             .map(function_text)
             .collect::<PyResult<_>>()?,
         seeds,
-        source_loads: items(&native_field(&plan, "source_load_entries")?)?
+        source_loads: items(&native_field(plan, "source_load_entries")?)?
             .iter()
-            .map(source_load_text)
+            .map(|entry| source_load_text(entry, &unbounded))
             .collect::<PyResult<_>>()?,
-        loads: items(&native_field(&plan, "load_entries")?)?
+        loads: items(&native_field(plan, "load_entries")?)?
             .iter()
             .map(load_text)
             .collect::<PyResult<_>>()?,
-        provider_usages: provider_usages(&plan, &python_entries)?,
+        provider_usages: provider_usages(plan, &python_entries)?,
         python_entries: python_entries
             .iter()
             .map(python_text)
@@ -624,7 +632,7 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
         )?))?,
         pruned_models: pruned_models(&metadata)?,
         pre_build_lines: pre_build,
-        ignore_audit_failures: native_field(&plan, "ignore_audit_failures")?.is_truthy()?,
+        ignore_audit_failures: native_field(plan, "ignore_audit_failures")?.is_truthy()?,
         ignore_audit_failure_jobs: metadata_names(Some(mapping_get(
             &metadata,
             JOB_IGNORED_AUDIT_FAILURES_KEY,
@@ -633,9 +641,10 @@ pub(crate) fn report(arguments: &KeywordArguments<'_>) -> PyResult<PlanTextRepor
         build_functions_sources: switch_sources(&metadata, BUILD_FUNCTIONS_SOURCES_KEY)?,
         job_warehouses: named_warehouses(&metadata, JOB_WAREHOUSES_KEY)?,
         model_warehouses: named_warehouses(&metadata, MODEL_WAREHOUSES_KEY)?,
-        audits: native_field(&plan, "selected_audit_names")?.extract()?,
-        audits_not_run: audits_not_run(&plan)?,
-        connection_functions: connection_function_names(&plan)?,
+        audits: native_field(plan, "selected_audit_names")?.extract()?,
+        audits_not_run: audits_not_run(plan)?,
+        audit_gates: audit_gates(plan)?,
+        connection_functions: connection_function_names(plan)?,
     })
 }
 
@@ -649,6 +658,34 @@ pub(crate) fn audits_not_run(plan: &Bound<'_, PyAny>) -> PyResult<Vec<(String, V
     Ok(not_run)
 }
 
+/// The plan's gating end-of-build audits whose failures count, sorted by name, each with the names of the models it holds back in build order.
+pub(crate) fn audit_gates(plan: &Bound<'_, PyAny>) -> PyResult<Vec<(String, Vec<String>)>> {
+    let mut ignored: Vec<String> = Vec::new();
+    for entry in native_field(plan, "audit_entries")?.try_iter()? {
+        let entry: Bound<'_, PyAny> = entry?;
+        if native_field(&entry, "ignore_failure")?.is_truthy()? {
+            ignored.push(native_field(&entry, "name")?.extract()?);
+        }
+    }
+    let mut gates: Vec<(String, Vec<String>)> = Vec::new();
+    for (audit, gated) in native_field(plan, "audit_gates")?
+        .cast_into::<PyDict>()?
+        .iter()
+    {
+        let audit: String = audit.extract()?;
+        if ignored.contains(&audit) {
+            continue;
+        }
+        let names: Vec<String> = gated
+            .try_iter()?
+            .map(|key| native_field(&key?, "name")?.extract())
+            .collect::<PyResult<_>>()?;
+        gates.push((audit, names));
+    }
+    gates.sort();
+    Ok(gates)
+}
+
 /// The names of the Python functions the build registers on each connection, sorted.
 pub(crate) fn connection_function_names(plan: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
     let mut names: Vec<String> = native_field(plan, "connection_functions")?
@@ -657,4 +694,43 @@ pub(crate) fn connection_function_names(plan: &Bound<'_, PyAny>) -> PyResult<Vec
         .collect::<PyResult<_>>()?;
     names.sort();
     Ok(names)
+}
+
+/// Python entry for `format_plan`; options not passed take their defaults.
+#[python_entry("format_plan", keywords = PLAN_OPTIONS)]
+fn format_plan_entry(arguments: KeywordArguments<'_>) -> PyResult<String> {
+    let flag_or = |name: &str, default: bool| -> PyResult<bool> {
+        if arguments.passed(name)? {
+            arguments.flag(name)
+        } else {
+            Ok(default)
+        }
+    };
+    let passed = |name: &str| -> PyResult<Option<Bound<'_, pyo3::PyAny>>> {
+        if arguments.passed(name)? {
+            arguments.value(name).map(Some)
+        } else {
+            Ok(None)
+        }
+    };
+    format_plan(
+        arguments.value("plan")?,
+        (
+            Some(arguments.value("display_options")?),
+            passed("python_plan_entries")?,
+        ),
+        &PlanTextFlags {
+            full_refresh: arguments.flag("full_refresh")?,
+            use_color: flag_or("use_color", true)?,
+            include_header: flag_or("include_header", true)?,
+            include_direct_freshness_diagnostics: flag_or(
+                "include_direct_freshness_diagnostics",
+                true,
+            )?,
+            include_completion: arguments.flag("include_completion")?,
+            changed_sections: passed("changed_sections")?
+                .map(|sections| sections.extract())
+                .transpose()?,
+        },
+    )
 }

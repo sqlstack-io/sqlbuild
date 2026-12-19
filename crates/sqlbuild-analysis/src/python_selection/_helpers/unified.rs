@@ -2,18 +2,14 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use sqlbuild_core::text::main::glob_match::glob_match;
+use dagnet_core::text::main::glob_match::glob_match;
 
 use crate::assembly::project::types::ObjectKey;
 use crate::definition_changes::constants::PYTHON_NODE_KINDS;
-use crate::graph::constants::{AUDIT_KIND, RUN_SELECTOR_KINDS};
-use crate::graph::constants::{JOB_GROUP_KIND, JOBPATH_KIND};
-use crate::graph::errors::SelectorError;
 use crate::graph::main::build_resources::build_resources;
-use crate::graph::main::parse_selector::parse_selector;
 use crate::graph::main::reachable_graph_keys::reachable_graph_keys;
 use crate::graph::main::resolve_selector_tokens::resolve_selector_tokens;
-use crate::graph::models::{BuildResources, EdgeDirection, ParsedSelector};
+use crate::graph::models::{BuildResources, EdgeDirection};
 use crate::python_selection::_helpers::nodes::{
     Names, error, folder_root, select_nodes, selector_folder, unit_test_error,
 };
@@ -27,6 +23,11 @@ use crate::python_selection::constants::{
     TEST_KIND, UNKNOWN_NAME_CODE, UNKNOWN_TAG_CODE,
 };
 use crate::python_selection::models::{Atom, PythonSelectionNode, RunSelection, SelectionContext};
+use dagnet_selector_syntax::selector::constants::{AUDIT_KIND, RUN_SELECTOR_KINDS};
+use dagnet_selector_syntax::selector::constants::{JOB_GROUP_KIND, JOBPATH_KIND};
+use dagnet_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 use sqlbuild_core::constants::PYTHON_NODE_ROOT as PYTHON_NODE_PATH_ROOT;
 
 type Atoms = BTreeSet<Atom>;

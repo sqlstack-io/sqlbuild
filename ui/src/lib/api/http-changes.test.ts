@@ -54,8 +54,21 @@ describe('change feed mapping', () => {
 		expect(first.followingRuns.map((r) => r.id)).toEqual(['r-old']);
 	});
 
+	it("shows what changed in a changed node: a compiled-only change, its source or config, and its columns", () => {
+		const changed = { ...snapshot('s-3', 3, 'env-bbbbbbbbbbbbbbbb', []), changes: [
+			{ change_kind: 'changed', subject_key: 'model:orders', compiled_only: true, detail: null, columns: [] },
+			{ change_kind: 'changed', subject_key: 'model:customers', compiled_only: false, detail: 'SQL changed', columns: [{ name: 'email', change_kind: 'added', detail: 'VARCHAR' }, { name: 'id', change_kind: 'changed', detail: 'INTEGER → BIGINT' }] }
+		] };
+		const [deploy] = toSnapshotChanges([changed], []);
+		expect(deploy.nodes.map((n) => [n.key, n.compiledOnly, n.detail, n.columns])).toEqual([
+			['model:orders', true, '', []],
+			['model:customers', false, 'SQL changed', [{ name: 'email', op: 'added', detail: 'VARCHAR' }, { name: 'id', op: 'changed', detail: 'INTEGER → BIGINT' }]]
+		]);
+		expect(second.nodes.every((n) => !n.compiledOnly && n.detail === '' && n.columns.length === 0)).toBe(true);
+	});
+
 	it('keeps missing git facts empty instead of inventing them', () => {
 		expect([second.gitRevision, second.gitAuthor, second.gitDirty]).toEqual(['a1b2c3d', 'Avery Example', true]);
-		expect([first.gitRevision, first.gitAuthor, first.publishedBy]).toEqual([null, null, null]);
+		expect([first.gitRevision, first.gitAuthor]).toEqual([null, null]);
 	});
 });

@@ -2,9 +2,9 @@
 
 use std::rc::Rc;
 
+use dagnet_core::text::main::python_casefold::python_casefold;
 use polyglot_sql::Expression;
 use serde_json::{Map, Value};
-use sqlbuild_core::text::main::python_casefold::python_casefold;
 
 use crate::required_columns::_helpers::payload::{
     arg, column_refs_in_payload, payload_name, plain_value, without_lambda_parameters,

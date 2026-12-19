@@ -1,9 +1,11 @@
 //! Which required destination tables a plan leaves out, and the plan lines SQLBuild shows.
 
+use std::collections::HashMap;
+
 use sqlbuild_load::loads::main::load_message::load_message;
 use sqlload::adapters::dispatch::main::dialect::sql_adapter::sql_adapter;
 use sqlload::column_types::models::Warehouse;
-use sqlload::loader::models::{ProjectPlan, TablePlan};
+use sqlload::loader::models::{ProjectPlan, TableOutcome, TablePlan};
 use sqlload::project::models::ProjectConfig;
 
 use crate::runs::constants::{NO_OUTCOME, PLAN_SUMMARY_MARKS, SQLLOAD_COMMAND};
@@ -23,6 +25,29 @@ pub(crate) fn planned_tables(plan: &ProjectPlan) -> Vec<String> {
                 .to_owned()
         }))
         .collect()
+}
+
+/// `outcome` as SQLBuild records it, its error naming the project's `load` as SQLBuild's `load:` does.
+pub(crate) fn loaded_table(load: Option<&str>, outcome: &TableOutcome) -> LoadedTable {
+    let (loaded, changes, warnings) = match &outcome.loaded {
+        Ok(loaded) => (
+            Ok(loaded.rows),
+            loaded.changes.clone(),
+            loaded.warnings.clone(),
+        ),
+        Err(error) => (
+            Err(load.map_or_else(|| error.clone(), |load| load_message(load, error))),
+            Vec::new(),
+            Vec::new(),
+        ),
+    };
+    LoadedTable {
+        table: outcome.table.clone(),
+        loaded,
+        changes,
+        warnings,
+        retryable: outcome.retryable,
+    }
 }
 
 /// A failure for each table `plan` loads that `loaded` holds no outcome for: a blocked table with why SQLLoad blocked it, so a load that never ran is never a success.
@@ -68,6 +93,31 @@ pub(crate) fn missing_tables(
     required
         .iter()
         .filter(|table| !is_planned(planned, warehouse, table))
+        .cloned()
+        .collect()
+}
+
+/// The names in `required` each table `plan` loads is, by the name its outcome is reported under, matched as [`missing_tables`] matches them.
+pub(crate) fn required_by_outcome(
+    plan: &ProjectPlan,
+    required: &[String],
+    warehouse: Option<Warehouse>,
+) -> HashMap<String, Vec<String>> {
+    plan.tables
+        .iter()
+        .map(|table| {
+            let names: Vec<String> =
+                required_names(required, warehouse, &table.spec.destination.table);
+            (table.outcome_name(), names)
+        })
+        .collect()
+}
+
+/// The names in `required` that are `table` on `warehouse` (see [`same_table`]).
+fn required_names(required: &[String], warehouse: Option<Warehouse>, table: &str) -> Vec<String> {
+    required
+        .iter()
+        .filter(|name| same_table(warehouse, name, table))
         .cloned()
         .collect()
 }

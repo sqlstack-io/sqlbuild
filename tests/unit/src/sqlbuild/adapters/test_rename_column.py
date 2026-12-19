@@ -147,8 +147,8 @@ def test_given_adapter_when_rendering_column_rename_then_uses_the_engine_stateme
             description="sql server guards the create with an existence check",
             adapter=SqlServerAdapter(),
             expected_fragments=(
-                "IF NOT EXISTS (SELECT 1 FROM information_schema.tables",
-                "table_name = '_sqlbuild_column_migrations'",
+                "IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.TABLES",
+                "TABLE_NAME = '_sqlbuild_column_migrations'",
                 "CREATE TABLE main._sqlbuild_column_migrations (",
                 "created_at DATETIME2",
             ),

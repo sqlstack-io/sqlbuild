@@ -116,7 +116,7 @@ from tests.unit.src.sqlbuild.integrations.dbt.profile._test_types import (
             expected_target_database="main",
         ),
         DbtProfileNormalizeTestCase(
-            description="sqlserver sql auth aliases map to pymssql config",
+            description="sqlserver sql auth aliases preserve TLS settings",
             output={
                 "type": "sqlserver",
                 "server": "localhost",
@@ -126,6 +126,8 @@ from tests.unit.src.sqlbuild.integrations.dbt.profile._test_types import (
                 "database": "warehouse",
                 "schema": "dbo",
                 "authentication": "sql",
+                "encrypt": True,
+                "trust_cert": True,
             },
             expected_adapter="sqlserver",
             expected_connection={
@@ -134,6 +136,8 @@ from tests.unit.src.sqlbuild.integrations.dbt.profile._test_types import (
                 "user": "sa",
                 "password": "secret",
                 "database": "warehouse",
+                "encrypt": True,
+                "trust_server_certificate": True,
             },
             expected_target_schema="dbo",
             expected_target_database=None,

@@ -3,15 +3,18 @@ from __future__ import annotations
 import base64
 import json
 import re
+import threading
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
 
 import sqlbuild.executor.build._helpers.load_node as load_node_module
+import sqlbuild.executor.build.classes.build_scheduler as build_scheduler_module
 import sqlbuild.executor.loads.main.plan_loads as plan_loads_module
-from sqlbuild._native import COMPILE_REUSE_DISABLE_ENV_VAR, DELTA_COMPILE_VERIFY_ENV_VAR
+from sqlbuild._native import COMPILE_REUSE_DISABLE_ENV_VAR, DELTA_COMPILE_VERIFY_ENV_VAR, run_cli
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
+from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter
 from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
     AssetDependencyBuildTestCase,
@@ -19,11 +22,14 @@ from tests.integration.src.sqlbuild.cli.commands.main.loads._test_types import (
     DependsOnEdgeTestCase,
     DependsOnRefusalTestCase,
     InPlaceRouteTestCase,
+    InterruptedLoadTestCase,
     LoadBuildTestCase,
     LoadPlanTestCase,
     MissingTableTestCase,
     PhysicalTableTestCase,
     RaisedAfterCommitTestCase,
+    StageConnectionTestCase,
+    TableReadersTestCase,
     TargetConnectionTestCase,
     UnmatchedTableTestCase,
 )
@@ -36,6 +42,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.loads.helpers import (
 )
 from tests.unit.src.sqlbuild.executor.load_sessions.main.helpers import (
     RecordingSnowflake,
+    signing_stub_bucket,
     stub_bucket,
 )
 
@@ -149,6 +156,41 @@ select {value} as id
 _DEPENDS_ON_FIXTURE: Path = (
     Path(__file__).resolve().parents[8] / "benchmarks/duckshop/edge_cases/loads/depends_on"
 )
+# A Snowflake project loading the lake through stage DB.RAW.LAKE_STAGE over the bucket that
+# connection stage_bucket reaches; ENDPOINT and STAGE_KEYS are filled in by the test.
+_SNOWFLAKE_STAGE_PROJECT: str = """name = "lake_project"
+adapter = "snowflake"
+
+[connection]
+account = "example"
+user = "builder"
+database = "DB"
+schema = "RAW"
+load_method = { type = "external_stage", url = "s3://lake-bucket/", name = "DB.RAW.LAKE_STAGE", \
+region = "us-east-1", endpoint = "ENDPOINT", connection = "stage_bucket" }
+
+[connections.lake]
+kind = "s3"
+bucket = "lake-bucket"
+region = "us-east-1"
+endpoint = "ENDPOINT"
+access_key_id = "lake-key"
+secret_access_key = "lake-secret"
+
+[connections.stage_bucket]
+kind = "s3"
+bucket = "lake-bucket"
+region = "us-east-1"
+endpoint = "ENDPOINT"
+STAGE_KEYS
+"""
+
+
+class _ClosableConnection:
+    """A Snowflake connection the plan opens and closes but never queries: SQLLoad's session records."""
+
+    def close(self) -> None:
+        pass
 
 
 @pytest.mark.parametrize(
@@ -193,9 +235,11 @@ def test_given_a_load_when_planning_then_the_plan_shows_sqlloads_plan_of_it(
     [
         InPlaceRouteTestCase(
             description="no load_method: no stage covers the bucket, so the plan prints "
-            "SQLLoad's refusal and its fix",
+            "SQLLoad's refusal and its fix, and exits 1",
             connection_config={},
             expected_line_fragment="no external stage covers it",
+            expected_exit_code=1,
+            expected_completion="Plan failed with errors",
         ),
         InPlaceRouteTestCase(
             description="an existing stage over the bucket: the plan prints the in-place route "
@@ -210,6 +254,8 @@ def test_given_a_load_when_planning_then_the_plan_shows_sqlloads_plan_of_it(
                 }
             },
             expected_line_fragment="Snowflake COPYs directly from s3://lake-bucket/src/",
+            expected_exit_code=0,
+            expected_completion="Plan complete",
         ),
     ],
     ids=lambda case: case.description,
@@ -252,12 +298,91 @@ def test_given_files_snowflake_reads_in_place_when_planning_then_the_plan_shows_
         run: CliRun = run_sqb(
             project_dir=project_dir, args=("plan", "--json", "load:lake"), capsys=capsys
         )
+        text: CliRun = run_sqb(project_dir=project_dir, args=("plan", "load:lake"), capsys=capsys)
 
     lines: list[str] = json.loads(run.stdout)["loads"][0]["plan"]
+    completion: str = text.stdout.rstrip().splitlines()[-1]
     sent: str = re.sub(r"(?m)^.*/sqlload/probe/.*$", "", "\n".join(snowflake.sent))
-    assert run.exit_code == 0, run.output
+    assert run.exit_code == test_case.expected_exit_code, run.output
+    assert (text.exit_code, test_case.expected_completion in completion) == (
+        test_case.expected_exit_code,
+        True,
+    ), text.output
     assert any(test_case.expected_line_fragment in line for line in lines), lines
     assert ("COPY INTO" in sent, "PUT 'file://" in sent) == (False, False), sent
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        StageConnectionTestCase(
+            description="the stage connection's own keys sign SQLLoad's check of the stage, the lake's its reads",
+            stage_keys='access_key_id = "stage-key"\nsecret_access_key = "stage-secret"',
+            expected_signer="stage-key",
+        ),
+        StageConnectionTestCase(
+            description="a stage connection without keys checks the stage with the ambient ones",
+            stage_keys="",
+            expected_signer="ambient-key",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_snowflake_load_method_naming_a_stage_connection_when_planning_then_sqlload_uses_it(
+    test_case: StageConnectionTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "ambient-key")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "ambient-secret")
+    monkeypatch.setattr(
+        SnowflakeAdapter, "connect", lambda _adapter, _config: _ClosableConnection()
+    )
+    snowflake: RecordingSnowflake = RecordingSnowflake()
+
+    def snowflake_sessions(
+        *,
+        session: str,
+        loads: str,
+        connection_config: dict[str, object],
+        table: str | None = None,
+        **_: Any,
+    ) -> dict[str, dict[str, object]]:
+        return load_sessions(
+            session=session,
+            adapter=cast(BaseAdapter, snowflake),
+            connection_config=connection_config,
+            base_connection=None,
+            database="DB",
+            loads=loads,
+            table=table,
+        )
+
+    monkeypatch.setattr(plan_loads_module, "load_sessions", snowflake_sessions)
+    signers: list[str] = []
+    with signing_stub_bucket(
+        "lake-bucket", {"src/1.csv": "id,amount\n1,10\n"}, signers
+    ) as endpoint:
+        project_dir: Path = tmp_path / "project"
+        (project_dir / "sql" / "sources").mkdir(parents=True)
+        _ = (project_dir / "sql" / "sources" / "lake.yml").write_text(_LAKE_LOAD, encoding="utf-8")
+        _ = (project_dir / "sqlbuild_project.toml").write_text(
+            _SNOWFLAKE_STAGE_PROJECT.replace("ENDPOINT", endpoint).replace(
+                "STAGE_KEYS", test_case.stage_keys
+            ),
+            encoding="utf-8",
+        )
+        run: CliRun = run_sqb(
+            project_dir=project_dir, args=("plan", "--json", "load:lake"), capsys=capsys
+        )
+
+    lines: list[str] = json.loads(run.stdout)["loads"][0]["plan"]
+    assert run.exit_code == 0, run.output
+    assert any("Snowflake COPYs directly from s3://lake-bucket/src/" in line for line in lines), (
+        lines
+    )
+    assert set(signers) == {"lake-key", test_case.expected_signer}, signers
 
 
 @pytest.mark.parametrize(
@@ -695,8 +820,7 @@ def test_given_a_load_depending_on_an_asset_when_building_then_the_asset_runs_fi
             description="a tag entry, whose end nodes need the whole project, falls back",
             depends_on="[tag:nightly]",
             expected_line=(
-                "delta compile fell back: a load's job: or tag: depends_on needs the whole "
-                "project's nodes"
+                "Full compile: a load's job: or tag: depends_on needs the whole project's nodes"
             ),
         ),
     ],
@@ -774,3 +898,105 @@ def test_given_a_load_raising_after_rows_committed_when_building_then_it_reports
     assert [
         (status, json.loads(base64.b64decode(metadata))["rows_loaded"]) for status, metadata in rows
     ] == [("failed", test_case.expected_rows_loaded)], run.output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        TableReadersTestCase(
+            description="a table's reader starts before its load ends and builds when it fails",
+            args=("--concurrency", "2"),
+            reader_wait_seconds=20.0,
+            expected_started_early=True,
+        ),
+        TableReadersTestCase(
+            description="one node at a time, a table's reader still builds when its load fails",
+            args=("--concurrency", "1"),
+            reader_wait_seconds=0.0,
+            expected_started_early=False,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_load_failing_after_its_table_loaded_when_building_then_the_tables_reader_builds(
+    test_case: TableReadersTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    project_dir: Path = write_project(
+        root=tmp_path, sources_yml=_SOURCES, models={"order_names": _ORDER_NAMES}
+    )
+    land_file(root=tmp_path, name="a.csv", text="id,name\n1,a\n")
+    reader_started: threading.Event = threading.Event()
+    started_early: list[bool] = []
+    loaded: Any = load_node_module.run_load
+    built: Any = build_scheduler_module.BuildScheduler._execute_model_node
+
+    def raising_after_load(**arguments: Any) -> Any:
+        _ = loaded(**arguments)
+        started_early.append(reader_started.wait(timeout=test_case.reader_wait_seconds))
+        raise RuntimeError("connection lost after the commit")
+
+    def reader(self: Any, **arguments: Any) -> Any:
+        reader_started.set()
+        return built(self, **arguments)
+
+    monkeypatch.setattr(load_node_module, "run_load", raising_after_load)
+    monkeypatch.setattr(build_scheduler_module.BuildScheduler, "_execute_model_node", reader)
+
+    run: CliRun = run_sqb(project_dir=project_dir, args=("build", *test_case.args), capsys=capsys)
+    rows: list[tuple[Any, ...]] = query(
+        project_dir=project_dir, sql="SELECT id, name FROM dev.order_names ORDER BY id"
+    )
+    results: list[tuple[Any, ...]] = query(
+        project_dir=project_dir,
+        sql="SELECT node_name, status FROM raw._sqlbuild_node_results WHERE node_type = 'load'",
+    )
+
+    assert run.exit_code == 1, run.output
+    assert started_early == [test_case.expected_started_early], run.output
+    assert rows == [(1, "a")], run.output
+    assert results == [("shop", "failed")], run.output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        InterruptedLoadTestCase(
+            description="one node at a time, no reader starts after the interrupt",
+            expected_readers=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_ctrl_c_after_a_load_finished_its_table_when_building_then_its_reader_never_starts(
+    test_case: InterruptedLoadTestCase,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    project_dir: Path = write_project(
+        root=tmp_path, sources_yml=_SOURCES, models={"order_names": _ORDER_NAMES}
+    )
+    land_file(root=tmp_path, name="a.csv", text="id,name\n1,a\n")
+    readers: list[str] = []
+    loaded: Any = load_node_module.run_load
+    built: Any = build_scheduler_module.BuildScheduler._execute_model_node
+
+    def interrupted_after_load(**arguments: Any) -> Any:
+        _ = loaded(**arguments)
+        raise KeyboardInterrupt
+
+    def reader(self: Any, **arguments: Any) -> Any:
+        readers.append("order_names")
+        return built(self, **arguments)
+
+    monkeypatch.setattr(load_node_module, "run_load", interrupted_after_load)
+    monkeypatch.setattr(build_scheduler_module.BuildScheduler, "_execute_model_node", reader)
+
+    with pytest.raises(KeyboardInterrupt):
+        _ = run_cli(
+            ["--project-dir", str(project_dir), "--no-color", "build", "--concurrency", "1"]
+        )
+
+    assert tuple(readers) == test_case.expected_readers

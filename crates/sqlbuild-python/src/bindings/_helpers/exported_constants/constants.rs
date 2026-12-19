@@ -1,5 +1,8 @@
 //! Native constants that stay-Python callers read from `sqlbuild._native`, each defined once in Rust.
 
+use dagnet_history::execution_history::constants::{
+    DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, SCHEMA_VERSION,
+};
 use fensu_policy::lifecycle::constants::CUSTOM_HOST_PROTOCOL_VERSION;
 use sqlbuild_analysis::contracts::constants::CONTRACT_ENFORCED;
 use sqlbuild_analysis::fingerprint_storage::constants::{
@@ -25,9 +28,9 @@ use sqlbuild_core::command_output::constants::{
     INVOCATION_CONTEXT_ENV,
 };
 use sqlbuild_core::constants::{
-    ADAPTER_FILE_PATH, ADAPTERS_PATH, AUDIT_RESULTS_TABLE_NAME, COLUMN_MIGRATION_TABLE_NAME,
-    CONSUMPTION_TABLE_NAME, DYNAMIC_PAUSES_TABLE_NAME, DYNAMIC_RESUME_SECONDS, EVENT_SINKS_PATH,
-    FINGERPRINT_TABLE_NAME, JANITOR_EVENTS_TABLE_NAME, MICROBATCH_TABLE_NAME, MIGRATION_TABLE_NAME,
+    ADAPTERS_PATH, AUDIT_RESULTS_TABLE_NAME, COLUMN_MIGRATION_TABLE_NAME, CONSUMPTION_TABLE_NAME,
+    DYNAMIC_PAUSES_TABLE_NAME, DYNAMIC_RESUME_SECONDS, EVENT_SINKS_PATH, FINGERPRINT_TABLE_NAME,
+    JANITOR_EVENTS_TABLE_NAME, MICROBATCH_TABLE_NAME, MIGRATION_TABLE_NAME,
     NODE_RESULTS_TABLE_NAME, OBSERVATIONS_TABLE_NAME, OLD_NAME_VIEW_TABLE_NAME,
     PROJECT_CONFIG_FILENAME, PYTHON_DIRECTORY, PYTHON_INIT_MODULE_STEM, PYTHON_NODE_ROOT,
     RUNS_TABLE_NAME, SETTINGS_SECTION, SOURCE_FRESHNESS_TABLE_NAME, STAGED_PROMOTION_MODE,
@@ -42,9 +45,6 @@ use sqlbuild_core::fingerprint_identity::constants::{
 use sqlbuild_host::entries::constants::CUSTOM_HOST_LAUNCH_MODULE;
 use sqlbuild_rules::constants::MIN_CUSTOM_RULE_TEST_CASES_KEY;
 use sqlbuild_rules::custom_host_pool::constants::CUSTOM_RULE_PROJECT_SUBJECT;
-use sqlbuild_state::execution_history::constants::{
-    DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, SCHEMA_VERSION,
-};
 use sqlbuild_state::microbatches::constants::PENDING_GENERATION_PREFIX;
 
 use sqlbuild_python_compile::compile_command::constants::REUSE_DISABLE_ENV_VAR;
@@ -79,7 +79,6 @@ pub(crate) const EXPORTED_TEXTS: &[(&str, &str)] = &[
     ("PYTHON_PACKAGE_NAME", PYTHON_DIRECTORY),
     ("EVENT_SINKS_PATH", EVENT_SINKS_PATH),
     ("ADAPTERS_PATH", ADAPTERS_PATH),
-    ("ADAPTER_FILE_PATH", ADAPTER_FILE_PATH),
     ("SETTINGS_SECTION", SETTINGS_SECTION),
     (
         "TABLE_PROMOTION_MODE_SETTING_KEY",

@@ -271,6 +271,22 @@ pub(crate) fn catalogue() -> Vec<RuleMetadata> {
             "Declare the threshold as a CONSTANT and compare through @const(\"<name>\"); only -1, 0, and 1 are self-explanatory.",
         ),
         rule!(
+            "SQBRDECLARATION103",
+            RuleScope::Model,
+            "declarations",
+            "named-string-decisions",
+            "string comparisons must use named values",
+            "Compare through @enum(\"<enum>\").<MEMBER> when the column has a fixed set of values, or declare the value as a CONSTANT and compare through @const(\"<name>\"), for example status = @enum(\"order_status\").OPEN.",
+        ),
+        rule!(
+            "SQBRDECLARATION104",
+            RuleScope::Model,
+            "declarations",
+            "named-date-decisions",
+            "fixed date comparisons must use typed constants",
+            "Declare the date as a CONSTANT with type date, timestamp or timestamptz and compare through @const(\"<name>\"); compare a computed date, such as CURRENT_DATE - INTERVAL '7 days', when the date should move.",
+        ),
+        rule!(
             "SQBRDECLARATION201",
             RuleScope::Project,
             "declarations",

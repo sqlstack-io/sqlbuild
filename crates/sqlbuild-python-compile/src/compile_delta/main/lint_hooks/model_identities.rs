@@ -1,6 +1,8 @@
 //! Each model file's lint key, recorded for the image or, in a delta, patched for reruns.
 
 use pyo3::PyResult;
+use sqlbuild_core::full_compile::constants::LINT_KEY_MISSING;
+use sqlbuild_core::full_compile::constants::LINT_KEYS_NOT_RECORDED;
 use sqlbuild_python_base::compile_context::main::delta::capture::capture;
 use sqlbuild_python_base::compile_context::main::delta::capturing::capturing;
 use sqlbuild_python_base::compile_context::main::delta::delta_unsupported::delta_unsupported;
@@ -18,7 +20,10 @@ pub fn model_identities(fresh: Vec<(String, String)>) -> PyResult<Vec<(String, S
     };
     let Some(stored) = injection.lint_model_keys.as_ref() else {
         return Err(delta_unsupported(
-            "the lint keys of the models were not recorded",
+            sqlbuild_core::full_compile::models::FullCompile {
+                reason: LINT_KEYS_NOT_RECORDED,
+                detail: Some("models".to_owned()),
+            },
         ));
     };
     let mut fresh: HashMap<String, String> = fresh.into_iter().collect();
@@ -31,7 +36,10 @@ pub fn model_identities(fresh: Vec<(String, String)>) -> PyResult<Vec<(String, S
         .collect();
     if !fresh.is_empty() {
         return Err(delta_unsupported(
-            "a recompiled model has no recorded lint key",
+            sqlbuild_core::full_compile::models::FullCompile {
+                reason: LINT_KEY_MISSING,
+                detail: Some("a recompiled model".to_owned()),
+            },
         ));
     }
     capture(|capture| capture.lint_model_keys = Some(whole.clone()));

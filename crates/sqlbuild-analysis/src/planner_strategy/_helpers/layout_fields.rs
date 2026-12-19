@@ -83,14 +83,19 @@ pub(crate) fn layout_block_note(
     })
 }
 
-/// The warning of an incremental table the plan keeps whose applied layout block changed.
+/// The warning of an incremental or snapshot table the plan keeps whose applied layout block changed.
 pub(crate) fn physical_layout_warning(
     model_name: &str,
     (materialization, table_recreated): (MaterializationType, bool),
     applied_block: Option<&str>,
     (previous_metadata_json, current_metadata_json): (Option<&str>, Option<&str>),
 ) -> Option<WarningRow> {
-    if materialization != MaterializationType::Incremental || table_recreated {
+    let loss: &str = match materialization {
+        MaterializationType::Incremental => "drops rows its sources no longer hold",
+        MaterializationType::Snapshot => "loses the history it recorded",
+        _ => return None,
+    };
+    if table_recreated {
         return None;
     }
     let block: &str = applied_block?;
@@ -105,7 +110,7 @@ pub(crate) fn physical_layout_warning(
         message: format!(
             "{model_name}: {} changed, but the existing table keeps its old physical layout; \
              a full refresh (`sqb build {model_name} --full-refresh`) applies the new layout by \
-             rebuilding it from the model's query, which drops rows its sources no longer hold",
+             rebuilding it from the model's query, which {loss}",
             changed.join(", ")
         ),
         code: Some(PHYSICAL_LAYOUT_PENDING_WARNING_CODE),

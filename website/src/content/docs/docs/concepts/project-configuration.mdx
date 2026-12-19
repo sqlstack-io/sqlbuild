@@ -91,13 +91,13 @@ A connection's use decides whether it is a warehouse connection or a SQLLoad sou
 | Connection | Role | Settings |
 | --- | --- | --- |
 | Referenced by a target (`connection`/`catalog_connection`/`loader_connection`), `[recall]`, or top-level `[connection]`, or any connection without `kind` | Warehouse connection | Adapter-specific settings ([Adapters](/docs/concepts/adapters)); optional `kind` must match `adapter` |
-| Any other connection with `kind` | Source connection (for loads and `@loader`) | SQLLoad settings for `kind` (`postgres`, `s3`, `gcs`, `filesystem`, `sftp`, `odbc`, `google_sheets`, `http`, `duckdb`, `motherduck`, `clickhouse`, `snowflake`, `databricks`, `bigquery`), checked with SQLLoad's own rules when the project compiles |
+| Any other connection with `kind` | Source connection (for loads and `@loader`) | SQLLoad settings for `kind` (`postgres`, `s3`, `gcs`, `filesystem`, `sftp`, `google_sheets`, `http`, `duckdb`, `motherduck`, `clickhouse`, `snowflake`, `databricks`, `bigquery`). SQLBuild checks these settings at compile time and rejects `kind = "odbc"`. |
 
 ```toml
 [connections.shop_db]
 kind = "postgres"
 host = "shop.internal"
-database = "shop"
+dbname = "shop"
 user = "${ENV:SHOP_USER}"
 password = "${ENV:SHOP_PASSWORD}"
 
@@ -228,7 +228,7 @@ remediation = "Review the plan and confirm scope before raising this limit."
 | --- | --- |
 | `max_models` | Max models per `sqb build` (checked before execution; does not block `sqb plan`) |
 | `max_duration` | Max build wall time (cancels active statements at deadline; see [Limits](/docs/cli/build#limits)) |
-| `test_timeout`, `scenario_timeout` | Per-test / per-scenario timeout or `"disabled"` (overrides `[settings]`) |
+| `test_timeout`, `scenario_timeout`, `cancel_grace` | Per-test / per-scenario timeout or `"disabled"`, and the Python cancel grace (overrides `[settings]`) |
 | `remediation` | Message appended to limit errors |
 
 ### Diff limits
@@ -293,7 +293,7 @@ or `MODEL()`. Unknown keys fail compilation (`D001`):
 - **Incremental:** `incremental_strategy`, `incremental_mode`, `merge_exclude_columns`,
   `append_cursor_inclusive`, `lookback`, `unaccounted_partition_policy`
 - **Cursors:** `cursor_start`, `cursor_end`, `cursor_watermark_mode`, `cursor_future_action`,
-  `cursor_future_max_distance`, `cursor_start_max_action`, `cursor_start_max_ahead`
+  `cursor_future_max_distance`, `cursor_future_warn_after`, `cursor_start_max_action`, `cursor_start_max_ahead`, `cursor_start_warn_after`
 - **Microbatch:** `microbatch_strategy`, `batch_size`, `batch_concurrency`, `max_microbatches`
 - **Row diff:** `row_diff_exclude_columns`, `row_diff_tolerances`, `row_diff_sample_rows`,
   `row_diff_sample_seed`
@@ -355,7 +355,7 @@ Global feature toggles under `[settings]`:
 | `default_audit_severity` | `"error"` | `"warn"` or `"error"` |
 | `default_audit_run_scope` | `"delta_and_final"` | `"final"` or `"delta_and_final"` |
 | `unit_test_max_real_models` | `10` | Max unmocked models per SQL unit test |
-| `test_timeout` | `"30s"` | Per-unit-test timeout or `"disabled"` |
+| `test_timeout`, `cancel_grace` | `"30s"`, `"5s"` | Per-unit-test timeout or `"disabled"`; how long a cancelled Python node's cancel callbacks may run ([Stopping on cancel](/docs/concepts/python-nodes/overview#stopping-on-cancel)) |
 | `scenario_timeout` | none | Per-scenario timeout or `"disabled"` |
 | `test_run_on`, `scenario_run_on` | `"auto"` | `"auto"` (local DuckDB via SQLBabel when supported), `"local"`, or `"warehouse"` |
 | `delta_compile` | `true` | Incrementally recompile edited model/test SQL ([Compiling after an edit](/docs/cli/compile#compiling-after-an-edit)) |
@@ -414,13 +414,14 @@ project relation names in Python SQL fail (`P008` at compile time, warning at ru
 ```toml
 [vars]
 schema_prefix = "analytics"
+lookback_days = { default = 7, allowed = [7, 14, 30] }
 
 [targets.prod.vars]
 schema_prefix = "prod_analytics"
 ```
 
-Substituted in SQL via `@@name`; target vars override project vars. See
-[Variables and placeholders](/docs/concepts/interpolation).
+Use `@@name` in SQL. Target variables override project variables. Both a plain project value and a
+table's `default` fix the variable's type. See [Declaring a variable](/docs/concepts/interpolation#declaring-a-variable).
 
 ## Janitor
 
@@ -596,5 +597,4 @@ concurrency = 4
 debug_mode = "true"
 ```
 
-Supports `target`, `adapter`, `[connections.<name>]`, `[targets.<name>]`, `[settings]`, and
-`[vars]`.
+Supports `target`, `adapter`, `[connections.<name>]`, `[targets.<name>]`, `[settings]` and `[vars]`.

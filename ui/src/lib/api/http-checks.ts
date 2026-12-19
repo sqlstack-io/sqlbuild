@@ -17,14 +17,10 @@ export function thresholdsOf(json: string | null | undefined): CheckThreshold[] 
 	});
 }
 
-/**
- * One stored result. Its `run_id` is the `sqb` run that evaluated it; the server does not
- * report which scheduler run, if any, that was, so `runId` stays null.
- */
+/** One stored result. Its `run_id` is the `sqb` run that evaluated it. */
 export function toEvaluation(wire: Wire['CheckResult']): CheckEvaluation {
 	return {
 		id: wire.event_id,
-		runId: null,
 		fingerprintRunId: wire.run_id,
 		evaluatedAt: wire.occurred_at,
 		outcome: wire.outcome as CheckOutcome,
@@ -36,13 +32,12 @@ export function toEvaluation(wire: Wire['CheckResult']): CheckEvaluation {
 	};
 }
 
-/** A check from its newest result. The server stores no check kind or recent outcomes with the listing. */
+/** A check from its newest result, with the outcomes of its recent results the check list sends. */
 export function toCheck(wire: Wire['CheckResult']): Check {
 	return {
 		id: wire.binding_key,
 		name: wire.audit_name,
 		definition: wire.audit_definition_name,
-		kind: null,
 		attachment: wire.attachment_kind as CheckAttachment,
 		node: wire.attached_target_name ?? null,
 		column: wire.attached_column_name ?? null,
@@ -52,7 +47,7 @@ export function toCheck(wire: Wire['CheckResult']): Check {
 		thresholds: thresholdsOf(wire.thresholds_json),
 		description: wire.audit_description ?? null,
 		latest: toEvaluation(wire),
-		recentOutcomes: null
+		recentOutcomes: (wire.recent_outcomes as CheckOutcome[] | null | undefined) ?? null
 	};
 }
 

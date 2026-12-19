@@ -4,9 +4,10 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyString, PyTuple, PyTupleMethods};
-use pyo3::{IntoPyObject, pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
+use pyo3::{IntoPyObject, pyfunction};
 use sqlbuild_analysis::definition_changes::models::{ExecutedItem, SelectedItem};
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::progress::main::statement_summary_delta::statement_summary_delta;
@@ -16,6 +17,7 @@ use sqlbuild_core::run_on::main::local_refusal_report::local_refusal_report;
 use sqlbuild_core::run_on::main::read_run_on_decisions::read_run_on_decisions;
 use sqlbuild_core::run_on::main::refusal_causes::refusal_causes;
 use sqlbuild_core::run_on::main::render_refusal_report::render_refusal_report;
+use sqlbuild_core::run_on::main::render_run_on_inspection::render_run_on_inspection;
 use sqlbuild_core::run_on::main::run_on_header::run_on_header;
 use sqlbuild_core::run_on::main::with_run_on_json::with_run_on_json;
 use sqlbuild_core::run_on::models::{RunOn, RunOnDecision};
@@ -32,6 +34,7 @@ use sqlbuild_core::scenario_command::main::validate_scenario_test_flags::validat
 use sqlbuild_core::scenario_command::models::{
     CodedText, ScenarioNamespace, ScenarioResultRow, ScenarioTestFlags,
 };
+use sqlbuild_core::test_command::main::render_scenario_inspection_json::render_scenario_inspection_json;
 use sqlbuild_core::test_command::main::test_exit_code::test_exit_code;
 use sqlbuild_core::test_command::main::test_failure_entry::test_failure_entry;
 use sqlbuild_core::test_command::main::test_name_width::test_name_width;
@@ -72,6 +75,7 @@ use sqlbuild_python_base::build_progress::main::progress::current_projector::cur
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::types::ReadResult;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_front::command_runtime::main::resolve_concurrency::resolve_concurrency;
 use sqlbuild_python_front::command_runtime::main::resolve_run_on::resolve_run_on;
 use sqlbuild_python_output::result_output::main::results::format_scenario_execution_json_with::format_scenario_execution_json_with;
@@ -137,6 +141,8 @@ fn prepare<'py>(
         let memory: Bound<'py, PyDict> = PyDict::new(py);
         memory.set_item("database", ":memory:")?;
         memory.into_any()
+    } else if flag(request, "inspect")? {
+        offline_project_connection_config(&project)?
     } else {
         project_connection_config(&project)?
     };
@@ -393,13 +399,19 @@ fn finish(
         Some(statements) => statements.with_section(&payload)?,
         None => payload,
     };
+    write_json(request, &payload)?;
+    Ok(exit_code)
+}
+
+/// Write `payload` to stdout or the requested JSON output file, as `request` asks.
+fn write_json(request: &Bound<'_, PyAny>, payload: &str) -> PyResult<()> {
+    let py: Python<'_> = request.py();
     write_execution_json_output(
         py,
-        PyString::new(py, &payload).into_any(),
+        PyString::new(py, payload).into_any(),
         request.getattr("json_output")?.extract()?,
         request.getattr("json_output_path")?,
-    )?;
-    Ok(exit_code)
+    )
 }
 
 /// Run `scenarios` locally on run-scoped DuckDB or on the warehouse, as `run` is set up.
@@ -651,6 +663,28 @@ fn named<'py>(scenarios: &Bound<'py, PyTuple>, names: &[&str]) -> PyResult<Bound
     PyTuple::new(scenarios.py(), kept)
 }
 
+/// Write where each selected scenario would run and why, without connecting; returns the exit code.
+fn inspect(
+    request: &Bound<'_, PyAny>,
+    run: &TestRun<'_>,
+    decisions: &[RunOnDecision],
+    mode: RunOn,
+) -> PyResult<i32> {
+    let (payload, code) = render_scenario_inspection_json(decisions, mode);
+    write_json(request, &payload)?;
+    if !flag(request, "json_output")? {
+        let columns: usize = terminal_columns(request.py())?;
+        let text: String = render_run_on_inspection(
+            decisions,
+            mode,
+            ("Scenarios", SCENARIO_NOUNS),
+            (columns, run.style),
+        );
+        write(&run.stream, &text)?;
+    }
+    Ok(code)
+}
+
 /// Run one `sqb scenario test` request.
 #[pyfunction]
 #[pyo3(signature = (*, request))]
@@ -676,6 +710,10 @@ pub(crate) fn run_scenario_test_command(
     let base: Option<BaseComparison> = since_base(request, &run)?;
     let (pipeline, scenarios, since_json) = compiled(request, &run, &planning, base)?;
     run.since_json = since_json;
+    if flag(request, "inspect")? {
+        let (decisions, _) = decide(&run, (&pipeline, &scenarios), mode)?;
+        return inspect(request, &run, &decisions, mode);
+    }
     let (mut decisions, probed): (Vec<RunOnDecision>, StatementSummary) = if run.local {
         decide(&run, (&pipeline, &scenarios), mode)?
     } else {
@@ -852,7 +890,10 @@ pub(crate) fn run_scenario_test_command(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_scenario_test_command, module)?)?;
+    add_functions(
+        module,
+        [wrap_pyfunction!(run_scenario_test_command, module)?],
+    )?;
     Ok(())
 }
 

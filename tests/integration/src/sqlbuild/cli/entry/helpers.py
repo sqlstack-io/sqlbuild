@@ -15,6 +15,8 @@ from sqlbuild._native import CostRunRecord, ResourceCost, write_cost_run
 from sqlbuild.cost.models import RunCostSummary
 from sqlbuild.cost.types import CostStatus
 
+_FULL_COMPILE_REASON: str = "full_compile_reason"
+
 type LauncherRun = tuple[int, bytes, bytes]
 
 _ELAPSED_SECONDS: re.Pattern[bytes] = re.compile(rb"\(\d+\.\d s\)")
@@ -100,10 +102,11 @@ def compile_timings(stdout: bytes) -> dict[str, int]:
 
 
 def without_compile_timings(stdout: bytes) -> dict[str, object]:
-    """Compare full reports while allowing invocation timings to differ."""
+    """Compare full reports while allowing timings and the full compile reason to differ."""
 
     payload: dict[str, object] = json.loads(stdout)
     _ = payload.pop("compile_timings")
+    _ = payload.pop(_FULL_COMPILE_REASON, None)
     return payload
 
 

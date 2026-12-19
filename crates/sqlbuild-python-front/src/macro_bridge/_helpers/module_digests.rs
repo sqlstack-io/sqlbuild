@@ -8,8 +8,8 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyBytes, PyDict, PyDictMethods, PyList, PyListMethods, PyString};
 
+use dagnet_core::json::models::JsonValue;
 use sqlbuild_cache::module_digests::main::module_digests_metadata::module_digests_metadata as metadata_text;
-use sqlbuild_core::json::models::JsonValue;
 
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::cache::main::digest_files::digest_files;

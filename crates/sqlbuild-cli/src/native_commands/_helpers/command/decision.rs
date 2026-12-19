@@ -18,7 +18,8 @@ use serde_json::json;
 use sqlbuild_orchestration::acknowledgements::models::AttentionSnooze;
 use sqlbuild_orchestration::api::models::{ApiAuthentication, HumanLogin, ServerFacts};
 use sqlbuild_orchestration::credentials::models::{
-    AnonymousRepublish, AuditRetention, BuiltinRole, CredentialScope, NewServiceAccount,
+    AnonymousRepublish, AnonymousRunReads, AuditRetention, BuiltinRole, CredentialScope,
+    NewServiceAccount,
 };
 use sqlbuild_orchestration::declarations::models::TriggerChange;
 use sqlbuild_orchestration::lost_runs::models::StaleClaimTimeout;
@@ -47,7 +48,9 @@ use crate::native_commands::models::{
     ControlAdmin, CostOptions, NativeCommand, NativeInvocation, RulesAction, RulesOptions,
     ServiceAccountAdmin, SkillsOptions, TokenAdmin,
 };
-use crate::server_config::models::{ServerConfig, ServerSection};
+use crate::server_config::models::{
+    AnonymousRunReadsSection, RunReadPermission, ServerConfig, ServerSection,
+};
 use sqlbuild_core::cost_command::constants::DESCENDING_ORDER;
 use sqlbuild_orchestration::health::models::{
     ServerHealth, ServerRequestRetention, ServerRequestThreshold, SlowRequestLimit,
@@ -403,6 +406,7 @@ pub(crate) fn control_api_settings(
                 allowed: config.server.allow_anonymous_republish.unwrap_or(false),
                 locations: config.server.anonymous_republish_locations.clone(),
             },
+            anonymous_run_reads: anonymous_run_reads(&config.server.anonymous_run_reads)?,
             health: ServerHealth::new(
                 env!("CARGO_PKG_VERSION"),
                 scheduler_enabled(namespace, standalone, &config.server),
@@ -808,4 +812,23 @@ fn byte_count(text: &str, key: &str) -> Result<u64, ControlError> {
         .map(|(_, scale)| *scale)
         .ok_or_else(invalid)?;
     count.checked_mul(scale).ok_or_else(invalid)
+}
+
+/// `[server.anonymous_run_reads]` as the server applies it; enabled without `view.runs` is refused, as it would open nothing.
+fn anonymous_run_reads(
+    section: &AnonymousRunReadsSection,
+) -> Result<AnonymousRunReads, ControlError> {
+    if section.enabled && !section.permissions.contains(&RunReadPermission::ViewRuns) {
+        return Err(ControlError::Invalid(
+            "[server.anonymous_run_reads] permissions must include \"view.runs\" when enabled"
+                .into(),
+        ));
+    }
+    Ok(AnonymousRunReads {
+        enabled: section.enabled,
+        evidence: section.enabled
+            && section
+                .permissions
+                .contains(&RunReadPermission::ViewEvidence),
+    })
 }

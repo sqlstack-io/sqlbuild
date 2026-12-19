@@ -6,7 +6,7 @@ use pyo3::prelude::PyAny;
 use sqlbuild_core::cli_text::models::{NamedWarehouseText, WarehousePlacement};
 
 /// One compile's outcome, input reads and artifact writes, before it is stored and printed.
-pub type PhasesOutcome<'py> = (CommandOutcome<'py>, Bound<'py, PyAny>, Bound<'py, PyAny>);
+pub type PhasesOutcome<'py> = (CommandOutcome, Bound<'py, PyAny>, Bound<'py, PyAny>);
 
 /// Pipeline result fields by name.
 pub type PipelineFields<'py> = Vec<(&'static str, pyo3::Bound<'py, pyo3::PyAny>)>;

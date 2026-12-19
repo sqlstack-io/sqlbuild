@@ -89,6 +89,8 @@ const R_EXECUTION_LIMITS_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("test_timeout_seconds", FieldDefault::None),
         FieldSpec::new("scenario_timeout", FieldDefault::None),
         FieldSpec::new("scenario_timeout_seconds", FieldDefault::None),
+        FieldSpec::new("cancel_grace", FieldDefault::None),
+        FieldSpec::new("cancel_grace_seconds", FieldDefault::None),
     ],
 };
 const R_TARGET_DIFF_CONFIG: RecordSpec = RecordSpec {
@@ -247,6 +249,8 @@ const R_SETTINGS_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("test_timeout_seconds", FieldDefault::Int(30)),
         FieldSpec::new("scenario_timeout", FieldDefault::None),
         FieldSpec::new("scenario_timeout_seconds", FieldDefault::None),
+        FieldSpec::new("cancel_grace", FieldDefault::None),
+        FieldSpec::new("cancel_grace_seconds", FieldDefault::None),
         FieldSpec::new("delta_compile", FieldDefault::True),
         FieldSpec::new("allow_missing_secrets", FieldDefault::False),
         FieldSpec::new("allow_warehouse_round_trips", FieldDefault::False),
@@ -298,6 +302,7 @@ const R_FUTURE_CURSORS_CONFIG: RecordSpec = RecordSpec {
             "action",
             FieldDefault::NativeMember(RecordId::FutureCursorAction, "ERROR"),
         ),
+        FieldSpec::new("warn_after", FieldDefault::None),
     ],
 };
 const R_START_CURSORS_CONFIG: RecordSpec = RecordSpec {
@@ -309,6 +314,7 @@ const R_START_CURSORS_CONFIG: RecordSpec = RecordSpec {
             "action",
             FieldDefault::NativeMember(RecordId::FutureCursorAction, "ERROR"),
         ),
+        FieldSpec::new("warn_after", FieldDefault::None),
     ],
 };
 const R_CURSORS_CONFIG: RecordSpec = RecordSpec {
@@ -360,6 +366,7 @@ const R_DEFAULTS_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("incremental_mode", FieldDefault::None),
         FieldSpec::new("microbatch_strategy", FieldDefault::None),
         FieldSpec::new("cursor_watermark_mode", FieldDefault::None),
+        FieldSpec::new("cursor_format", FieldDefault::None),
         FieldSpec::new("merge_exclude_columns", FieldDefault::EmptyTuple),
         FieldSpec::new("full_refresh", FieldDefault::None),
         FieldSpec::new("append_cursor_inclusive", FieldDefault::None),
@@ -369,6 +376,8 @@ const R_DEFAULTS_CONFIG: RecordSpec = RecordSpec {
         FieldSpec::new("cursor_start_max_action", FieldDefault::None),
         FieldSpec::new("cursor_future_max_distance", FieldDefault::None),
         FieldSpec::new("cursor_future_action", FieldDefault::None),
+        FieldSpec::new("cursor_start_warn_after", FieldDefault::None),
+        FieldSpec::new("cursor_future_warn_after", FieldDefault::None),
         FieldSpec::new("lookback", FieldDefault::None),
         FieldSpec::new("batch_size", FieldDefault::None),
         FieldSpec::new("batch_concurrency", FieldDefault::None),
@@ -523,6 +532,7 @@ const R_PROJECT_CONFIG: RecordSpec = RecordSpec {
         ),
         FieldSpec::new("path_defaults", FieldDefault::EmptyDict),
         FieldSpec::new("vars", FieldDefault::EmptyDict),
+        FieldSpec::new("var_declarations", FieldDefault::EmptyDict),
         FieldSpec::new("local_test_allow", FieldDefault::EmptyDict),
         FieldSpec::new("targets", FieldDefault::EmptyDict),
         FieldSpec::new("janitor", FieldDefault::NativeCall(RecordId::JanitorConfig)),

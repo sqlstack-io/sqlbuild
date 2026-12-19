@@ -197,6 +197,7 @@ class ModelExecutionResult:
     skip_mode: SkipMode | None = None
     skip_reason: str | None = None
     skipped_because_of: str | None = None
+    build_stopped: bool = False
     error_code: str | None = None
     error_help: str | None = None
     error_message: str | None = None
@@ -418,6 +419,7 @@ class RuntimeCursorSpec:
     cursor_start: CursorScalar | None
     cursor_input_relations: tuple[RuntimeCursorInputRelation, ...]
     cursor_end: CursorScalar | None = None
+    cursor_format: str | None = None
     cursor_watermark_mode: RuntimeCursorWatermarkMode = RuntimeCursorWatermarkMode.ALL
     microbatch_strategy: str | None = None
     incremental_strategy: str | None = None
@@ -434,6 +436,7 @@ class RuntimeCursorSpec:
     def __init__(self, **values: Any) -> None:
         defaults: dict[str, object] = {
             "cursor_end": None,
+            "cursor_format": None,
             "cursor_watermark_mode": RuntimeCursorWatermarkMode.ALL,
             "microbatch_strategy": None,
             "incremental_strategy": None,

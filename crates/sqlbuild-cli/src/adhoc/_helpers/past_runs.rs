@@ -4,8 +4,8 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
+use dagnet_selector_syntax::selector::constants::AUDIT_KIND;
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
-use sqlbuild_analysis::graph::constants::AUDIT_KIND;
 use sqlbuild_analysis::graph::main::attach_audits_and_runs::attach_audits_and_runs;
 use sqlbuild_analysis::graph::models::{ProjectGraph, RunResults};
 use sqlbuild_core::thread_scope::main::with_thread_value::with_thread_value;
@@ -14,6 +14,7 @@ use sqlbuild_orchestration::runs::types::PastRuns;
 
 use crate::adhoc::_helpers::publication::{IndexedPublication, python_kind};
 use crate::run_selectors::main::names_audits_or_runs::names_audits_or_runs;
+use crate::run_selectors::main::without_attached_audits::without_attached_audits;
 
 thread_local! {
     /// The past runs of the plan or evaluation running on this thread.
@@ -56,8 +57,7 @@ fn graph_results(results: &PastRunResults, include_python: bool) -> RunResults {
 }
 
 fn graph_keys(nodes: &BTreeSet<String>, include_python: bool) -> BTreeSet<ObjectKey> {
-    nodes
-        .iter()
+    without_attached_audits(nodes)
         .filter_map(|node| run_key(node, include_python))
         .collect()
 }

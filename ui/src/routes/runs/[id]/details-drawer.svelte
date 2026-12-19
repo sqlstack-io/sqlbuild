@@ -1,11 +1,11 @@
 <script lang="ts">
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
 	import CopyButton from '$lib/components/copy-button.svelte';
+	import CommandText from '$lib/run/command-text.svelte';
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
 	import Button from '$lib/components/ui/button/button.svelte';
 	import type { Run } from '$lib/api';
-	import { formatAgo, formatDuration, formatStamp } from '$lib/format/time';
+	import VariableValues from '$lib/components/operate/variable-values.svelte';
+	import { formatAgo, formatStamp } from '$lib/format/time';
 	import { shortRunId } from '$lib/operate/labels';
 	import { to } from '$lib/paths';
 	import { shortImage } from '$lib/platform/labels';
@@ -35,12 +35,6 @@
 	const selection = $derived(p?.selection.length ? p.selection : (d?.selection ?? []));
 	/** The settings the run applied, its job's included, in name order. */
 	const settings = $derived(Object.entries(d?.run.settings ?? {}).sort(([a], [b]) => a.localeCompare(b)));
-	const invocationColumns: TableColumn[] = [
-		{ id: 'invocation', label: 'Invocation', minWidth: 160 },
-		{ id: 'attempt', label: 'Attempt', width: '70px' },
-		{ id: 'started', label: 'Started', width: '150px' },
-		{ id: 'exit', label: 'Exit', width: '50px' }
-	];
 </script>
 
 {#snippet copyable(value: string, label: string, shown: string = value)}
@@ -56,7 +50,7 @@
 
 		<InspectorSection title="What ran">
 			<dl>
-				{#if p?.command}<dt>Command</dt><dd>{@render copyable(p.command, 'Copy command')}</dd>{/if}
+				{#if p?.command}<dt>Command</dt><dd><span class="copyable"><code title={p.command}><CommandText text={p.command} /></code><CopyButton value={p.command} label="Copy command" showValue={false} /></span></dd>{/if}
 				{#if selection.length}
 					<dt>Selection</dt>
 					<dd>
@@ -69,6 +63,10 @@
 					<dd data-testid="run-settings">
 						{#each settings as [name, value] (name)}<div><code>{name} = {typeof value === 'string' ? value : JSON.stringify(value)}</code></div>{/each}
 					</dd>
+				{/if}
+				{#if d?.run.variables.length}
+					<dt>Variables</dt>
+					<dd><VariableValues variables={d.run.variables} testid="run-variables" /></dd>
 				{/if}
 				{#if p}
 					<dt>Project</dt>
@@ -85,25 +83,7 @@
 				{#if d.run.lastHeartbeatAt}<dt>Worker</dt><dd>Last heartbeat {formatAgo(d.run.lastHeartbeatAt, app.now)}</dd>{/if}
 				<RunWarehouses runId={d.run.id} members={d.children.map((c) => c.id).join(',')} />
 				{#if p}<dt>{p.imageId ? 'Image' : 'sqb'}</dt><dd>{#if p.imageId}{@render copyable(p.imageId, 'Copy image', shortImage(p.imageId))}<div class="muted">sqb {p.sqbVersion}</div>{:else}{p.sqbVersion}{/if}</dd>{/if}
-				{#if d.invocations.length === 1}
-					{@const inv = d.invocations[0]}
-					<dt>Invocation</dt>
-					<dd>{@render copyable(inv.invocationId, 'Copy invocation ID')}<div class="muted">{formatDuration(inv.startedAt, inv.endedAt, app.now)}{inv.exitCode != null ? ` · exit ${inv.exitCode}` : ''}</div></dd>
-				{/if}
 			</dl>
-			{#if d.invocations.length > 1}
-				<!-- Several attempts: one row each. -->
-				<DataTable class="static compact" embedded columns={invocationColumns} rows={d.invocations} key={(inv) => inv.invocationId} empty="No invocations.">
-					{#snippet row(inv)}
-						<tr>
-							<td><span class="copyable"><code>{inv.invocationId}</code><CopyButton value={inv.invocationId} label="Copy invocation ID" showValue={false} /></span></td>
-							<td>{inv.attempt}</td>
-							<td class="muted">{formatStamp(inv.startedAt)}</td>
-							<td>{inv.exitCode ?? '—'}</td>
-						</tr>
-					{/snippet}
-				</DataTable>
-			{/if}
 		</InspectorSection>
 
 		<InspectorSection title="Cost & queue">
@@ -113,7 +93,6 @@
 				<dt>Rebuilds history</dt><dd title={d.run.rewriteHistory ? 'Full refresh or a set window; rerunning needs run.rewrite_history' : undefined}>{d.run.rewriteHistory ? 'Yes' : 'No'}</dd>
 				<dt>Queued</dt><dd>{formatStamp(d.run.queuedAt)}</dd>
 				{#if d.run.tickScheduledFor}<dt>Scheduled for</dt><dd>{formatStamp(d.run.tickScheduledFor)}</dd>{/if}
-				{#if d.run.runKey}<dt>Sensor run key</dt><dd>{@render copyable(d.run.runKey, 'Copy run key')}</dd>{/if}
 				{#if related.length}
 					<dt>Related runs</dt>
 					<dd>

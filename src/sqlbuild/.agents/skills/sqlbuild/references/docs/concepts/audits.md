@@ -22,8 +22,8 @@ rows; **measurement audits** return one metric (and optional sample count) evalu
 thresholds (`pass`, `warn`, `fail`, or `insufficient`).
 
 For `error`-severity audits:
-- **Table builds:** Run against the staging table before promotion; any failure preserves staging
-  and leaves production untouched.
+- **Table builds and seeds:** Run against the staging table before promotion; any failure
+  preserves staging and leaves production untouched.
 - **Incremental models:** Delta-phase audits validate each batch before DML is applied.
 
 `warn`-severity failures are reported without blocking the build.
@@ -162,8 +162,9 @@ On warn/fail, violation audits keep failing rows and measurement audits run `EVI
 ## Audits that read other resources
 
 An attached audit can query other models, sources, seeds, or table functions (such as a lookup
-seed via `__seed("order_statuses")`). It waits for any selected read resources, gates its target
-like any other audit, and blocks the target if an upstream read fails. Reading a resource
+seed via `__seed("order_statuses")`). It waits for any selected read resources, including ones
+it reads through unselected models, gates its target like any other audit, and blocks the target
+if an upstream read fails. Reading a resource
 downstream of its own target fails compilation (`P005`—use a singular audit instead). In partial
 builds, unselected reads use existing tables (failing `S301` if missing; see
 [Missing upstream dependencies](../cli/plan.md#missing-upstream-dependencies)).
@@ -184,10 +185,20 @@ LEFT JOIN __ref("stg_payments") p ON o.order_id = p.order_id
 WHERE p.payment_id IS NULL AND o.order_status = 'completed'
 ```
 
-If one referenced model is downstream of all others in the build, the audit gates that model;
-otherwise it runs at the end of the build. When an implicitly selected singular audit references a
-relation missing from the target, it is skipped as `NOT RUN` without failing the build; selecting
-it explicitly (`audit:...`) fails planning with `S301`.
+If one referenced model is downstream of all others in the build, the audit gates that model.
+Otherwise it runs as soon as every relation it references that the build rebuilds is done; a
+relation the build doesn't rebuild is read as it stands in the target.
+
+A failing `error` audit of this kind holds back only the models built from **all** the relations it
+references, and the build fails. For an audit over `orders` and `customers`, a model that joins
+the two is skipped, while models built from only one of them still publish. A `warn` audit holds
+nothing back. `sqb plan` lists each such audit under `Audit gates` with the models it gates,
+and `sqb plan --json` reports them under `audit_gates`. An audit that gates nothing runs at the end
+of the build.
+
+When an implicitly selected singular audit references a relation missing from the target, it is
+skipped as `NOT RUN` without failing the build; selecting it explicitly (`audit:...`) fails
+planning with `S301`.
 
 ## Source and seed audits
 
@@ -210,8 +221,11 @@ sources:
   Unreferenced sources are audited only when selected by name or when loading is disabled.
 ### Seed audits
 
-Seed audits use the same YAML syntax (`seeds:` instead of `sources:`) and run after the seed loads
-and before dependent models build; `error` failures block downstream models.
+Seed audits use the same YAML syntax (`seeds:` instead of `sources:`). During `sqb build` a seed
+loads into a staging table and is audited there before it replaces its table, as a table model is,
+so an `error` failure keeps the previous rows and blocks downstream models. With
+`table_promotion_mode = "immediate"`, the seed loads into its table and is audited afterwards.
+`sqb seed` loads seeds without auditing them.
 
 ## Severity and run scope
 

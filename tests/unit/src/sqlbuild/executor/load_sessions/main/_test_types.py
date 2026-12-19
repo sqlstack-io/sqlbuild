@@ -26,6 +26,17 @@ class CommittedRowsTestCase:
 
 
 @dataclass(frozen=True)
+class TableDoneTestCase:
+    description: str
+    # Each source's one CSV file, as (source name, file text).
+    sources: tuple[tuple[str, str], ...]
+    # The warehouse's SQL run before the load, such as a table a source's types clash with.
+    setup: str
+    # What `on_table` hears for each table, by destination table: (rows, failed).
+    expected_outcomes: dict[str, tuple[int | None, bool]]
+
+
+@dataclass(frozen=True)
 class LoadSessionTagsTestCase:
     description: str
     # The tags every statement SQLLoad's threads send names.
@@ -60,3 +71,22 @@ class DatabricksVolumeTestCase:
     expected_plan: str
     # Text of the error planning fails with; empty when it plans.
     expected_error: str
+
+
+@dataclass(frozen=True)
+class LoadSettingClashTestCase:
+    description: str
+    adapter_name: str
+    settings: dict[str, object]
+    connection: str | None
+    target: str | None
+    expected_message: str | None
+    expected_code: str | None
+
+
+@dataclass(frozen=True)
+class LoadSettingsTestCase:
+    description: str
+    adapter_name: str
+    settings: dict[str, object]
+    expected_settings: dict[str, object]

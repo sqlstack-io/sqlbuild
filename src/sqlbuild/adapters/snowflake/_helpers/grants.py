@@ -1,10 +1,13 @@
-"""Read Snowflake grants: replayed onto a compatibility view, and judged for loads."""
+"""Read Snowflake grants and governance: what a view or rebuilt table keeps, and loads."""
 
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
+from sqlbuild.adapter.contract.constants import OWNER_PRIVILEGE
+from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapter.contract.main.is_quoted_identifier import is_quoted_identifier
 from sqlbuild.adapter.contract.models import LoadDestination, LoadPrivilegeVerdict, RelationGrant
 from sqlbuild.adapter.contract.types import LoadPrivilege, RelationType
@@ -16,6 +19,10 @@ _VIEW_PRIVILEGES: frozenset[str] = frozenset({"SELECT", "REFERENCES"})
 _GRANTEE_KEYWORDS: dict[str, str] = {"ROLE": "ROLE", "DATABASE_ROLE": "DATABASE ROLE"}
 _PRIVILEGE_COLUMN: int = 1
 _GRANTED_TO_COLUMN: int = 4
+_POLICY: re.Pattern[str] = re.compile(r"WITH ([A-Z]+(?: [A-Z]+)*?) POLICY (\S+?)(?=[\s,;)]|$)")
+_TAG: re.Pattern[str] = re.compile(r"WITH TAG \(((?:[^)']|'(?:[^']|'')*')*)\)")
+_HIDDEN_POLICY: str = "#unknown_policy"
+_HIDDEN_TAG: str = "#UNKNOWN_TAG"
 _GRANTEE_COLUMN: int = 5
 _GRANT_OPTION_COLUMN: int = 6
 _GRANT_OPTIONS: dict[str, bool] = {"true": True}
@@ -26,22 +33,11 @@ _CREATES_TABLES: frozenset[str] = frozenset({"CREATE TABLE", "OWNERSHIP"})
 def snowflake_relation_grants(rows: list[tuple[Any, ...]]) -> tuple[RelationGrant, ...]:
     """Keep SHOW GRANTS rows that apply to a view, skipping OWNERSHIP and shares."""
 
-    grants: list[RelationGrant] = []
-    row: tuple[Any, ...]
-    for row in rows:
-        privilege: str = str(row[_PRIVILEGE_COLUMN]).upper()
-        keyword: str | None = _GRANTEE_KEYWORDS.get(str(row[_GRANTED_TO_COLUMN]).upper())
-        if privilege not in _VIEW_PRIVILEGES or keyword is None:
-            continue
-        grants.append(
-            RelationGrant(
-                privilege=privilege,
-                grantee=str(row[_GRANTEE_COLUMN]),
-                grantable=_GRANT_OPTIONS.get(str(row[_GRANT_OPTION_COLUMN]).lower(), False),
-                grantee_kind=keyword,
-            )
-        )
-    return tuple(grants)
+    return tuple(
+        _row_grant(row=row, privilege=privilege, grantee_kind=keyword)
+        for row, privilege, keyword in _decoded_rows(rows)
+        if privilege in _VIEW_PRIVILEGES and keyword is not None
+    )
 
 
 def render_snowflake_view_grants(
@@ -54,6 +50,70 @@ def render_snowflake_view_grants(
         + _quoted_grantee(grant.grantee or "")
         + (" WITH GRANT OPTION" if grant.grantable else "")
         for grant in grants
+    )
+
+
+def snowflake_table_grants(rows: list[tuple[Any, ...]]) -> tuple[RelationGrant, ...]:
+    """Every privilege SHOW GRANTS lists on a table, OWNERSHIP included, granted to roles only."""
+
+    refused: tuple[str, ...] = tuple(
+        f"{privilege} is granted to {row[_GRANTED_TO_COLUMN]} {row[_GRANTEE_COLUMN]}"
+        for row, privilege, keyword in _decoded_rows(rows)
+        if keyword is None
+    )
+    if refused:
+        raise AdapterUserError(
+            message=f"{refused[0]}, which SQLBuild can only give back to a role or database role"
+        )
+    return tuple(
+        _row_grant(row=row, privilege=privilege, grantee_kind=str(keyword))
+        for row, privilege, keyword in _decoded_rows(rows)
+    )
+
+
+def _decoded_rows(
+    rows: list[tuple[Any, ...]],
+) -> tuple[tuple[tuple[Any, ...], str, str | None], ...]:
+    """Each SHOW GRANTS row with its privilege and grantee keyword, None for non-role grantees."""
+
+    return tuple(
+        (
+            row,
+            str(row[_PRIVILEGE_COLUMN]).upper(),
+            _GRANTEE_KEYWORDS.get(str(row[_GRANTED_TO_COLUMN]).upper()),
+        )
+        for row in rows
+    )
+
+
+def _row_grant(*, row: tuple[Any, ...], privilege: str, grantee_kind: str) -> RelationGrant:
+    """One SHOW GRANTS row as a grant to a role or database role."""
+
+    return RelationGrant(
+        privilege=privilege,
+        grantee=str(row[_GRANTEE_COLUMN]),
+        grantable=_GRANT_OPTIONS.get(str(row[_GRANT_OPTION_COLUMN]).lower(), False),
+        grantee_kind=grantee_kind,
+    )
+
+
+def render_snowflake_table_grants(
+    *, grants: tuple[RelationGrant, ...], destination: str
+) -> tuple[str, ...]:
+    """Grant ``destination`` each privilege, then hand it to its owner keeping those grants."""
+
+    return tuple(
+        f"GRANT {grant.privilege} ON TABLE {destination} TO {grant.grantee_kind} "
+        + _quoted_grantee(grant.grantee or "")
+        + (" WITH GRANT OPTION" if grant.grantable else "")
+        for grant in grants
+        if grant.privilege != OWNER_PRIVILEGE
+    ) + tuple(
+        f"GRANT OWNERSHIP ON TABLE {destination} TO {grant.grantee_kind} "
+        + _quoted_grantee(grant.grantee or "")
+        + " COPY CURRENT GRANTS"
+        for grant in grants
+        if grant.privilege == OWNER_PRIVILEGE
     )
 
 
@@ -172,3 +232,37 @@ def has_secondary_roles(*, value: object) -> bool:
     except ValueError:
         return True
     return not isinstance(parsed, dict) or bool(parsed.get("roles") or parsed.get("value"))
+
+
+def ddl_attachments(ddl: str) -> tuple[str, ...]:
+    """Each policy and tag GET_DDL lists on the table or its columns, hidden ones included."""
+
+    found: list[str] = []
+    line: str
+    for line in ddl.splitlines():
+        where: str = f" on column {_column_name(line)}" if line.startswith("\t") else ""
+        kind: str
+        name: str
+        for kind, name in _POLICY.findall(line):
+            found.append(
+                f"a {kind.lower()} policy{where} this role cannot see"
+                if name.lower() == _HIDDEN_POLICY
+                else f"{kind.lower()} policy {name}{where}"
+            )
+        tags: str
+        for tags in _TAG.findall(line):
+            found.append(
+                f"tags{where} this role cannot see"
+                if _HIDDEN_TAG in tags
+                else f"tags ({tags}){where}"
+            )
+    return tuple(found)
+
+
+def _column_name(line: str) -> str:
+    """The column a GET_DDL column line defines, as it spells it."""
+
+    text: str = line.strip()
+    if text.startswith('"'):
+        return text[: text.index('"', 1) + 1]
+    return text.split(maxsplit=1)[0]

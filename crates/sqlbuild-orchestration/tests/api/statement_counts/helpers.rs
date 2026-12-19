@@ -19,8 +19,8 @@ use crate::acknowledgements::models::{
 use crate::api::tests::warehouse_history_helpers::{batch, cost_observations, fixture};
 use crate::credentials::main::audit::append_audit::append_audit;
 use crate::credentials::models::{AuditContext, DefaultRole};
-use crate::declarations::main::list_person_jobs::list_person_jobs;
-use crate::declarations::main::list_person_triggers::list_person_triggers;
+use crate::declarations::main::jobs::list_person_jobs::list_person_jobs;
+use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
 use crate::declarations::models::ServerPoolCaps;
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::listings::list_person_node_changes::list_person_node_changes;
@@ -640,41 +640,43 @@ pub(crate) async fn seed_acknowledgements(
         actor: format!("principal:{principal}"),
         ..context.clone()
     };
-    let mut transaction = begin(store, TransactionMode::Write).await.expect("begin");
-    for (index, run_id) in runs.iter().enumerate() {
-        let request = AcknowledgementRequest {
-            event_id: Uuid::now_v7(),
-            run_id: *run_id,
-            acknowledged: true,
-        };
-        transaction = append_audit(
-            transaction,
-            &actor,
-            (request.event_id, RUN_EVENTS.acknowledged),
-            (
-                json!({"location_id": location, "target": target, "run_id": run_id, "request": request}),
-                json!({"acknowledged": false}),
-                json!({"acknowledged": true}),
-            ),
-        )
-        .await
-        .expect("run acknowledgement");
-        let request = condition(index);
-        transaction = append_audit(
-            transaction,
-            &actor,
-            (request.event_id, ATTENTION_EVENTS.acknowledged),
-            (
-                json!({"location_id": location, "target": target, "key": request.key, "shape": request.shape,
-                    "reason": null, "request": request}),
-                json!({"acknowledged": false, "shape": null}),
-                json!({"acknowledged": true, "shape": request.shape}),
-            ),
-        )
-        .await
-        .expect("condition acknowledgement");
+    for batch in runs.iter().enumerate().collect::<Vec<_>>().chunks(20) {
+        let mut transaction = begin(store, TransactionMode::Write).await.expect("begin");
+        for &(index, run_id) in batch {
+            let request = AcknowledgementRequest {
+                event_id: Uuid::now_v7(),
+                run_id: *run_id,
+                acknowledged: true,
+            };
+            transaction = append_audit(
+                transaction,
+                &actor,
+                (request.event_id, RUN_EVENTS.acknowledged),
+                (
+                    json!({"location_id": location, "target": target, "run_id": run_id, "request": request}),
+                    json!({"acknowledged": false}),
+                    json!({"acknowledged": true}),
+                ),
+            )
+            .await
+            .expect("run acknowledgement");
+            let request = condition(index);
+            transaction = append_audit(
+                transaction,
+                &actor,
+                (request.event_id, ATTENTION_EVENTS.acknowledged),
+                (
+                    json!({"location_id": location, "target": target, "key": request.key, "shape": request.shape,
+                        "reason": null, "request": request}),
+                    json!({"acknowledged": false, "shape": null}),
+                    json!({"acknowledged": true, "shape": request.shape}),
+                ),
+            )
+            .await
+            .expect("condition acknowledgement");
+        }
+        commit(transaction).await.expect("commit acknowledgements");
     }
-    commit(transaction).await.expect("commit acknowledgements");
 }
 
 /// `TICKS` recorded ticks a minute apart for every schedule of the target; returns the newest tick's time.

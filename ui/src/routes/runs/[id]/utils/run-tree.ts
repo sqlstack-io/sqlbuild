@@ -10,7 +10,7 @@ import { describeWait, nodeActionLabel, nodeLabel, type WaitPart } from '$lib/op
 import { canSelectByPath } from '$lib/project-layout';
 import { latestAttempts, type QueuedJob } from './members';
 import { groupedCount, plural } from '$lib/format/plural';
-import { formatClock } from '$lib/format/time';
+import { formatClock, formatIn } from '$lib/format/time';
 import { nodeTimes, nodesTimes, sumTimes, type RowTimes } from './run-timing';
 import type { Preparation } from './preparing';
 
@@ -504,15 +504,17 @@ export function attentionKeys(nodes: readonly RunNode[], edges: readonly RunEdge
 
 /**
  * A ready job's words beside its row, each run they name linked: a retry and how many of its last attempt's nodes
- * failed, what the scheduler says holds it back, its place in the queue, and since when.
+ * failed, the time it is held until and how soon that is, what the scheduler says holds it back, its place in the
+ * queue, and since when.
  */
 export function queueParts(q: QueuedJob, run: Run, now: number): WaitPart[] {
 	// Mid-line, a wait's leading word is lower-case; a pool's name leads its wait and keeps its case.
-	const waits = q.waits.map((w) => {
+	const waits = [...(q.notBefore ? [q.notBefore] : []), ...q.waits].map((w) => {
 		const [first, ...rest] = describeWait(w);
 		return w.kind === 'pool_full' ? [first, ...rest] : [{ ...first, text: first.text.charAt(0).toLowerCase() + first.text.slice(1) }, ...rest];
 	});
-	const facts: WaitPart[][] = [...(q.retry ? [[{ text: `retry · ${plural(q.retry.failed, 'failed node')}` }]] : []), ...waits, ...(q.position !== null ? [[{ text: `#${q.position}` }]] : []), [{ text: `queued ${formatClock(run.queuedAt, now)}` }]];
+	const soon = q.notBefore ? [[{ text: formatIn(q.notBefore.dueAt, now) }]] : [];
+	const facts: WaitPart[][] = [...(q.retry ? [[{ text: `retry · ${plural(q.retry.failed, 'failed node')}` }]] : []), ...waits.slice(0, q.notBefore ? 1 : 0), ...soon, ...waits.slice(q.notBefore ? 1 : 0), ...(q.position !== null ? [[{ text: `#${q.position}` }]] : []), [{ text: `queued ${formatClock(run.queuedAt, now)}` }]];
 	return facts.flatMap((parts, i) => (i ? [{ text: ' · ' }, ...parts] : parts));
 }
 
@@ -541,9 +543,11 @@ export const prepLineId = (runId: string) => `p:${runId}`;
 export const QUEUED_FOLD = 'fold:queued';
 /** The section of jobs ready to start, under the running ones; open unless the reader closed it. */
 export const NEXT_FOLD = 'fold:next';
+/** The section of jobs held on purpose until their `not_before` time, their upstream jobs done; open unless the reader closed it. */
+export const HELD_FOLD = 'fold:held';
 /** The section of jobs waiting on upstream jobs, last; closed unless the reader opened it. */
 export const UPSTREAM_FOLD = 'fold:upstream';
-export type QueueFold = typeof QUEUED_FOLD | typeof NEXT_FOLD | typeof UPSTREAM_FOLD;
+export type QueueFold = typeof QUEUED_FOLD | typeof NEXT_FOLD | typeof HELD_FOLD | typeof UPSTREAM_FOLD;
 
 export type TreeView = {
 	/** Rows the reader opened. */
@@ -625,9 +629,11 @@ export function visibleRows(rows: readonly TreeRow[], view: TreeView): VisibleRo
 		const prep = r.kind === 'job' && !narrowed && !view.selected ? view.prepared?.get(r.runId) : undefined;
 		if (prep) {
 			const id = prepLineId(r.runId);
-			const stepsOpen = !!prep.parts.length && view.open.has(id);
+			// A step under way while the job still prepares is a line of its own after those done.
+			const steps = prep.parts.length + (prep.under && prep.firstStart === null && !prep.ended ? 1 : 0);
+			const stepsOpen = !!steps && view.open.has(id);
 			out.push({ kind: 'prep', id, runId: r.runId, depth: depth + 1, open: stepsOpen });
-			if (stepsOpen) for (let i = 0; i < prep.parts.length; i++) out.push({ kind: 'step', id: `${id}:${i}`, runId: r.runId, index: i, depth: depth + 2 });
+			if (stepsOpen) for (let i = 0; i < steps; i++) out.push({ kind: 'step', id: `${id}:${i}`, runId: r.runId, index: i, depth: depth + 2 });
 		}
 		const inner = under || named(r, view);
 		for (const c of r.children) if (matches(c, inner)) walk(c, depth + 1, inner);
@@ -649,11 +655,14 @@ export function visibleRows(rows: readonly TreeRow[], view: TreeView): VisibleRo
 		return out;
 	}
 	// Then the jobs ready to start come right under the running ones, retries first, then by their place in the
-	// queue; the jobs waiting on upstream jobs fold into a section at the end.
+	// queue; the jobs held until their `not_before` time, soonest first, and the jobs waiting on upstream jobs fold
+	// into sections at the end.
 	const info = view.queued;
-	const next = queued.filter((r) => info.get(r.runId)?.upstream === false);
+	const next = queued.filter((r) => info.get(r.runId)?.upstream === false && !info.get(r.runId)!.notBefore);
+	const held = queued.filter((r) => info.get(r.runId)?.upstream === false && !!info.get(r.runId)!.notBefore);
+	held.sort((a, b) => info.get(a.runId)!.notBefore!.dueAt.localeCompare(info.get(b.runId)!.notBefore!.dueAt));
 	next.sort((a, b) => Number(!!info.get(b.runId)!.retry) - Number(!!info.get(a.runId)!.retry) || (info.get(a.runId)!.position ?? Infinity) - (info.get(b.runId)!.position ?? Infinity));
-	const upstream = queued.filter((r) => !next.includes(r));
+	const upstream = queued.filter((r) => !next.includes(r) && !held.includes(r));
 	let nextShown = !next.length;
 	for (const r of rows) {
 		if (queued.includes(r)) continue;
@@ -664,6 +673,7 @@ export function visibleRows(rows: readonly TreeRow[], view: TreeView): VisibleRo
 		if (matches(r, false)) walk(r, 0);
 	}
 	if (!nextShown) section(NEXT_FOLD, next, !view.closed.has(NEXT_FOLD));
+	if (held.length) section(HELD_FOLD, held, !view.closed.has(HELD_FOLD));
 	if (upstream.length) section(UPSTREAM_FOLD, upstream, view.open.has(UPSTREAM_FOLD));
 	return out;
 }

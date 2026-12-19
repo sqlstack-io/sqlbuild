@@ -11,7 +11,7 @@ use crate::api::tests::helpers::{start_api, stop_api};
 use crate::credentials::main::tokens::issue_token::issue_token;
 use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::credentials::tests::location_helpers::create_location;
-use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::work::connect_location_work::connect_location_work;
 use crate::platform::models::{
@@ -96,6 +96,7 @@ fn given_custom_sensor_work_when_results_retry_then_cursor_runs_and_outcome_comm
                 session_id: Uuid::now_v7(),
                 target: "development".into(),
                 scope: LocationWorkScope::All,
+                held: Vec::new(),
             };
             report_location_health(
                 store,

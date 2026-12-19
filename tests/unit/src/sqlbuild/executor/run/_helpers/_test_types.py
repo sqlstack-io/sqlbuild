@@ -1,4 +1,6 @@
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from sqlbuild._native import PlanReason, SchemaDynamicColumnFamily
 from sqlbuild.adapter.contract.models import ColumnInfo, LifeCycleEvent
@@ -226,6 +228,22 @@ class RuntimeCursorPolicyTestCase:
 
 
 @dataclass(frozen=True)
+class RuntimeStartGrainTestCase:
+    """A target cursor MAX against the automatic-start horizon at the cursor's grain."""
+
+    description: str
+    column_type: str
+    cursor_grain: str
+    target_rows: tuple[str, ...]
+    invocation_time: datetime
+    lookback: str | None
+    expected_start: str | None
+    expected_capped: bool
+    action: str = "cap"
+    expected_error_fragment: str | None = None
+
+
+@dataclass(frozen=True)
 class RuntimeCursorFailureTestCase:
     description: str
     fast_input_setup_sql: str
@@ -448,6 +466,20 @@ class StagedPromotionTestCase:
 
 
 @dataclass(frozen=True)
+class KeptAccessPromotionTestCase:
+    """A live table another principal owns, promoted over by the stage the build created."""
+
+    description: str
+    adapter_name: str
+    target: tuple[str | None, str, str]
+    # The target, the stage and the displaced table, as the adapter quotes them.
+    qualified: tuple[str, str, str]
+    # Each statement's answers in the order it runs; an answer returns rows or raises.
+    answers: dict[str, tuple[Callable[[], list[tuple[object, ...]]], ...]]
+    expected_writes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class FullRefreshPromotionTestCase:
     description: str
     adapter_name: str
@@ -549,3 +581,32 @@ class SnowflakeColumnCommentsTestCase:
     listed_columns: tuple[str, ...]
     comments_changed: bool
     expected_statements: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class WidenedRebuildFailureTestCase:
+    """Whether a failed promotion of a widened copy dropped the live table, and what remains."""
+
+    description: str
+    promotion_sql: str
+    expected_tables: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DecimalWideningSplitTestCase:
+    """A stored ClickHouse decimal, the incoming one, and the type it widens to, if any."""
+
+    description: str
+    stored_type: str
+    incoming_type: str
+    expected_widened_types: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class WidenedRebuildLossTestCase:
+    """A loss read from the live table alone or from its copy, and whether a copy was made."""
+
+    description: str
+    live_losses: tuple[str, ...]
+    compared_losses: tuple[str, ...]
+    expected_copies: int

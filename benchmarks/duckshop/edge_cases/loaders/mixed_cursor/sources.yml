@@ -1,0 +1,7 @@
+sources:
+  - name: raw_orders
+    description: Orders.
+    managed: true
+  - name: raw_payments
+    description: Payments.
+    managed: true

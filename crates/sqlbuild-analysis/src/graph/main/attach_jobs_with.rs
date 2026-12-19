@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::assembly::project::types::ObjectKey;
-use crate::graph::errors::SelectorError;
 use crate::graph::models::{JobSelection, ProjectGraph};
+use dagnet_selector_syntax::selector::errors::SelectorError;
 
 /// [`super::attach_jobs::attach_jobs`] with each job's selectors resolved by `resolve_job`.
 pub fn attach_jobs_with(

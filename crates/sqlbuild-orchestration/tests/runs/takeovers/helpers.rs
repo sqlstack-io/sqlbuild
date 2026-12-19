@@ -113,6 +113,7 @@ fn cancelled() -> RunChange {
         reason: "cancelled".into(),
         reason_code: Some(RunReasonCode::Cancelled),
         exit_code: None,
+        help: None,
     }
 }
 
@@ -128,11 +129,23 @@ pub(crate) fn lost_worker(claim: &RunClaim) -> (Vec<RunChange>, Vec<(&'static st
         reason: "worker lost".into(),
         reason_code: Some(RunReasonCode::WorkerLost),
         exit_code: Some(137),
+        help: None,
     };
     (
         Vec::new(),
         vec![("worker-lost", lost), (UNREPORTED_END_KEYS[0], failed)],
     )
+}
+
+/// Its worker vanished while `orders` ran its cancel callbacks; the scheduler failed it as lost and ended the run.
+pub(crate) fn lost_while_stopping(
+    claim: &RunClaim,
+) -> (Vec<RunChange>, Vec<(&'static str, RunChange)>) {
+    let stopping = RunChange::NodeStopping {
+        node_key: "orders".into(),
+        grace_seconds: 60,
+    };
+    (vec![stopping], lost_worker(claim).1)
 }
 
 /// Its cancelled worker was killed for not stopping; the scheduler ended it cancelled.
@@ -205,6 +218,7 @@ pub(crate) async fn rebuild(
                 reason: String::new(),
                 reason_code: None,
                 exit_code: Some(0),
+                help: None,
             },
         ] {
             report(store, &rebuild, change).await;
@@ -239,6 +253,7 @@ pub(crate) async fn failed_for_lost_run(
             reason: "orders wasn't written".into(),
             reason_code: Some(RunReasonCode::RunRefused),
             exit_code: Some(1),
+            help: None,
         },
     ] {
         report(store, &blocked, change).await;

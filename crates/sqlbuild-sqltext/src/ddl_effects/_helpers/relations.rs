@@ -2,8 +2,8 @@
 
 use std::collections::BTreeSet;
 
-use sqlbuild_core::text::main::python_isspace::python_isspace;
-use sqlbuild_core::text::main::python_strip::python_strip;
+use dagnet_core::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_strip::python_strip;
 
 use crate::ddl_effects::_helpers::matching::{
     bounded_phrase, only_whitespace, phrase, phrase_then_whitespace, repeated_modifiers,

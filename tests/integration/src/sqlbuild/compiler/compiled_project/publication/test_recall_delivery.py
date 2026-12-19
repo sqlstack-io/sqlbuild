@@ -11,10 +11,14 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     RecallDeliveryTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helpers import (
+    orphaned_delivery,
     recall_delivery_invocations,
     recall_delivery_reports,
+    recall_headers,
     recall_table_rows,
     recall_view_rows,
+    request_job_run,
+    restore_recall_header,
     scheduled_worker,
     stop_before_invocations_rows,
     target_recall_copies,
@@ -247,3 +251,95 @@ def test_given_a_copy_stopped_before_its_invocations_row_when_a_later_pass_compl
         )
         assert target_recall_copies(worker.project, listed) == dict.fromkeys(listed, 1)
         assert recall_table_rows(store, listed) == recall_table_rows(worker.control_store, listed)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RecallDeliveryTestCase(
+            "a worker invocation whose header never reached the server",
+            "SELECT 17 AS amount",
+            "SELECT amount FROM orders",
+            "success",
+            [(17,)],
+            files={"sqlbuild_project.toml": RECALL_PROJECT},
+            heartbeat_seconds="0.5",
+            expected_incomplete=1,
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_invocation_without_its_header_when_its_heartbeats_go_stale_then_the_store_holds_it_marked_incomplete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_case: RecallDeliveryTestCase
+) -> None:
+    monkeypatch.setenv("SQLBUILD_RECALL_DELIVERY_SECONDS", "2")
+    monkeypatch.setenv("SQLBUILD_RECALL_HEARTBEAT_SECONDS", test_case.heartbeat_seconds)
+    with scheduled_worker(tmp_path, monkeypatch, test_case, serve_location=True) as worker:
+        store, listed, orphan, header, blocked = orphaned_delivery(worker, test_case.blocked_mode)
+        assert blocked[-1]["delivered"] == 0, blocked
+        drained: list[dict[str, Any]] = wait_for_recall_delivery(
+            worker, len(blocked), lambda report: report["missing"] == 0 and report["delivered"] > 0
+        )
+        # The stand-in names the command and subcommand the first heartbeat recorded.
+        expected: dict[str, tuple[Any, ...]] = recall_headers(worker.control_store, listed) | {
+            orphan: (header["command"], header["subcommand"], 1)
+        }
+        assert recall_headers(store, listed) == expected
+        assert sum(report.get("incomplete", 0) for report in drained) == (
+            test_case.expected_incomplete
+        ), drained
+        assert target_recall_copies(worker.project, listed) == dict.fromkeys(listed, 1)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RecallDeliveryTestCase(
+            "a worker invocation whose header reaches the server late",
+            "SELECT 17 AS amount",
+            "SELECT amount FROM orders",
+            "success",
+            [(17,)],
+            files={"sqlbuild_project.toml": RECALL_PROJECT},
+            heartbeat_seconds="30",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_invocation_waiting_for_its_header_when_the_header_arrives_then_the_store_holds_its_own(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_case: RecallDeliveryTestCase
+) -> None:
+    monkeypatch.setenv("SQLBUILD_RECALL_DELIVERY_SECONDS", "2")
+    monkeypatch.setenv("SQLBUILD_RECALL_HEARTBEAT_SECONDS", test_case.heartbeat_seconds)
+    with scheduled_worker(tmp_path, monkeypatch, test_case, serve_location=True) as worker:
+        store, listed, orphan, header, blocked = orphaned_delivery(worker, test_case.blocked_mode)
+        # Its last heartbeat stays fresh for 90 seconds, so it waits while the rest of the run copies.
+        waiting: list[dict[str, Any]] = wait_for_recall_delivery(
+            worker, len(blocked), lambda report: report["missing"] == 1 and not report.get("error")
+        )
+        assert sum(report["delivered"] for report in waiting[len(blocked) :]) == len(listed) - 1
+        # A later run of the job still delivers in full while the orphan waits.
+        later: dict[str, Any] = request_job_run(worker, "annual_orders_job")
+        assert later["status"] == "success", worker.log.read_text()
+        unrelated: set[str] = recall_delivery_invocations(worker) - listed
+        assert unrelated, worker.log.read_text()
+        later_passes: int = len(waiting)
+        waiting = wait_for_recall_delivery(
+            worker, later_passes, lambda report: report["missing"] == 1 and report["delivered"] > 0
+        )
+        assert sum(report["delivered"] for report in waiting[later_passes:]) == len(unrelated)
+        assert target_recall_copies(worker.project, unrelated) == dict.fromkeys(unrelated, 1)
+        assert orphan not in recall_headers(store, listed)
+        restore_recall_header(worker.control_store, header)
+        settled: list[dict[str, Any]] = wait_for_recall_delivery(
+            worker, len(waiting), lambda report: report["missing"] == 0 and report["delivered"] > 0
+        )
+        assert recall_headers(store, listed) == recall_headers(worker.control_store, listed)
+        assert sum(report.get("incomplete", 0) for report in settled) == (
+            test_case.expected_incomplete
+        ), settled
+        assert target_recall_copies(worker.project, listed) == dict.fromkeys(listed, 1)
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-vv"])

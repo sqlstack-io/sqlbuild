@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use sqlbuild_config::models::ConfigValue;
+use dagnet_discovery::models::ConfigValue;
 
 use crate::settings::main::resolve_recall_settings::resolve_recall_settings;
 use crate::settings::models::{
@@ -77,6 +77,7 @@ pub(crate) fn defaults() -> RecallSettings {
         destination_database: None,
         destination_schema: None,
         audit_evidence: AuditEvidence::WarnAndError,
+        record_settings: true,
     }
 }
 

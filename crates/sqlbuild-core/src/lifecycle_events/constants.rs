@@ -205,7 +205,8 @@ pub(crate) const BOOLEAN_PAYLOAD_FIELDS: [&str; 2] = ["evidence_truncated", "reu
 
 pub(crate) const JSON_PAYLOAD_FIELDS: [&str; 3] = ["audit_meta", "evidence", "thresholds"];
 
-pub const RESOURCE_SKIP_CODES: [&str; 4] = ["dependency", "explicit", "fan_in", "scheduler"];
+pub const RESOURCE_SKIP_CODES: [&str; 5] =
+    ["dependency", "explicit", "fan_in", "scheduler", "stopped"];
 
 pub const RESOURCE_SKIP_MODES: [&str; 2] = ["hard", "soft"];
 
@@ -694,7 +695,7 @@ pub(crate) const LIFECYCLE_EVENT_CATALOG_V1: [EventDefinition; 20] = [
 ];
 
 /// The schema version 2 catalogue in declaration order.
-pub(crate) const LIFECYCLE_EVENT_CATALOG_V2: [EventDefinition; 24] = [
+pub(crate) const LIFECYCLE_EVENT_CATALOG_V2: [EventDefinition; 25] = [
     EventDefinition {
         event_type: "invocation_started",
         required_correlations: &[],
@@ -730,6 +731,13 @@ pub(crate) const LIFECYCLE_EVENT_CATALOG_V2: [EventDefinition; 24] = [
         required_correlations: &[],
         required_payload: &["phase"],
         allowed_payload: &["count", "detail", "duration_ms", "name", "phase"],
+        terminal: false,
+    },
+    EventDefinition {
+        event_type: "invocation_phase_started",
+        required_correlations: &[],
+        required_payload: &["phase"],
+        allowed_payload: &["phase"],
         terminal: false,
     },
     EventDefinition {

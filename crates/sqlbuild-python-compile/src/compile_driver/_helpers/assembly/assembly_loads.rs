@@ -1,12 +1,13 @@
 //! The loads a project compiles, one per sources file that declares one.
 
+use sqlbuild_core::full_compile::constants::LOAD_READS_PROJECT;
 use std::collections::HashSet;
 
+use dagnet_selector_syntax::selector::errors::SelectorError;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
-use sqlbuild_analysis::graph::errors::SelectorError;
 use sqlbuild_analysis::node_set_dependencies::models::{GraphNode, NodeSetDependency};
 use sqlbuild_discovery::constants::LOAD_DEPENDS_ON_KEY;
 use sqlbuild_load::loads::main::load_fingerprint::load_fingerprint;
@@ -187,9 +188,7 @@ pub(crate) fn compiled_loads<'py>(
         .collect();
     let mut set_ends = if set_loads.iter().any(|(_, sets)| !sets.is_empty()) {
         if injection().is_some() {
-            return Err(delta_unsupported(
-                "a load's job: or tag: depends_on needs the whole project's nodes",
-            ));
+            return Err(delta_unsupported(LOAD_READS_PROJECT));
         }
         resolve_load_sets((discovered, fields), &set_loads)?
     } else {

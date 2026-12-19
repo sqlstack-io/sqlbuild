@@ -54,6 +54,40 @@ pub(crate) async fn ask(
     .applied)
 }
 
+/// Plans of `build products` by `count` more viewers of the location's `development` target, each viewer with their plan's request ID, oldest first, so its queue holds that many more plans.
+pub(crate) async fn queue_plans(
+    store: &ControlStore,
+    (context, admin): (&AuditContext, Uuid),
+    location: Uuid,
+    count: i64,
+) -> Vec<(Uuid, Uuid)> {
+    let mut queued = Vec::new();
+    for index in 0..count {
+        let viewer = create_principal(store, context, &format!("orders-queued-{index}"))
+            .await
+            .expect("person");
+        assign_builtin_role(
+            store,
+            (context, admin),
+            &RoleAssignmentRequest {
+                principal_id: viewer,
+                role: BuiltinRole::Viewer.into(),
+                location_id: Some(location),
+                target: Some("development".into()),
+                revoke: false,
+            },
+        )
+        .await
+        .expect("assign");
+        let request = plan_request(&["build", "products"]);
+        ask(store, (context, viewer), location, &request)
+            .await
+            .expect("queue has room");
+        queued.push((viewer, request.request_id));
+    }
+    queued
+}
+
 /// A principal with a password and, when given, a built-in role on the location's `development` target.
 pub(crate) async fn person(
     store: &ControlStore,
@@ -95,6 +129,7 @@ pub(crate) async fn register_instance(store: &ControlStore, location: Uuid) -> L
         session_id: Uuid::now_v7(),
         target: "development".into(),
         scope: LocationWorkScope::All,
+        held: Vec::new(),
     };
     report_location_health(
         store,

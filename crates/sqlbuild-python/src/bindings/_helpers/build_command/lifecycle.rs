@@ -18,7 +18,6 @@ use sqlbuild_orchestration::runs::models::NodeLogLevel;
 
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::build_command::main::boolean::boolean;
 use sqlbuild_python_base::build_command::main::emit::emit;
 use sqlbuild_python_base::build_command::main::frozenset::frozenset;
@@ -47,6 +46,7 @@ use sqlbuild_python_project::planner_scope::main::build_intermediate_source_map:
 use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
 
 use crate::bindings::_helpers::build_command::verdicts::{BuildVerdicts, LoaderGates, NodeOutcome};
+use crate::bindings::_helpers::sql_test_command::timeouts::resolve_cancel_grace;
 
 /// The cursor window and output settings the Python lifecycle runs with.
 pub(crate) struct LifecycleInputs<'py> {
@@ -114,11 +114,34 @@ impl PythonNodeReporter {
             .map_or(Ok(()), |worker| worker.start_asset(py, name))
     }
 
-    /// A worker records an item that was running when the run was cancelled as cancelled.
-    fn cancelled(&self, py: Python<'_>, name: &str) -> PyResult<()> {
+    /// A worker records an item that was running when the run was cancelled as cancelled, and with `external_work` why work it started may still be running.
+    #[pyo3(signature = (name, external_work=None))]
+    fn cancelled(&self, py: Python<'_>, name: &str, external_work: Option<&str>) -> PyResult<()> {
         self.worker
             .as_ref()
-            .map_or(Ok(()), |worker| worker.cancel_asset(py, name))
+            .map_or(Ok(()), |worker| match external_work {
+                Some(note) => worker.cancel_asset_unconfirmed(py, name, note),
+                None => worker.cancel_asset(py, name),
+            })
+    }
+
+    /// A worker records that the running steps `names` are running their cancel callbacks for up to `grace_seconds`.
+    fn stopping(&self, py: Python<'_>, names: Vec<String>, grace_seconds: f64) -> PyResult<()> {
+        let Some(worker) = &self.worker else {
+            return Ok(());
+        };
+        let seconds: u32 = grace_seconds.ceil().clamp(0.0, f64::from(u32::MAX)) as u32;
+        for name in names {
+            worker.asset_stopping(py, &name, seconds)?;
+        }
+        Ok(())
+    }
+
+    /// The most grace a step gets once the worker lost its server; `None` otherwise, and outside a worker.
+    fn grace_limit(&self, py: Python<'_>) -> PyResult<Option<f64>> {
+        self.worker.as_ref().map_or(Ok(None), |worker| {
+            worker.worker.bind(py).get().lost_control_grace(py)
+        })
     }
 
     /// A line the running asset `name` logged with `ctx.log`: printed now, and queued for a worker's server.
@@ -293,15 +316,28 @@ struct RuntimeParts<'a, 'py> {
     root_run_id: Option<String>,
     /// The most nodes the build runs at once, which ingress loaders run within.
     concurrency: i64,
+    /// The run's default `cancel_grace` in seconds, when the project or target sets one.
+    cancel_grace: Option<u64>,
 }
 
 fn node_runtime<'py>(
     parts: &RuntimeParts<'_, 'py>,
-    (connection, on_log): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (connection, reports): (&Bound<'py, PyAny>, &StepReports<'py>),
     (loader_projects, load_refusals): (&Bound<'py, PyDict>, &Bound<'py, PyDict>),
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = connection.py();
     let [start_ts, end_ts, start_int, end_int] = &parts.inputs.cursors;
+    let (on_log, on_stopping, grace_limit) = reports;
+    let mut grace: Vec<(&str, Bound<'py, PyAny>)> = vec![
+        ("on_stopping", on_stopping.clone()),
+        ("cancel_grace_limit", grace_limit.clone()),
+    ];
+    if let Some(seconds) = parts.cancel_grace {
+        grace.push((
+            "cancel_grace_seconds",
+            pyo3::IntoPyObjectExt::into_bound_py_any(seconds as f64, py)?,
+        ));
+    }
     call_with(
         &host_entry(py, ExecutorHost::PythonNodeRuntime)?,
         &[
@@ -351,9 +387,15 @@ fn node_runtime<'py>(
             ),
             ("on_log", on_log.clone()),
             ("load_refusals", load_refusals.clone().into_any()),
-        ],
+        ]
+        .into_iter()
+        .chain(grace)
+        .collect::<Vec<_>>(),
     )
 }
+
+/// The reporter's `logged`, `stopping` and `grace_limit`, which every Python step's runtime takes.
+type StepReports<'py> = (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>);
 
 /// Lifecycle plan, graph and source map shared by ingress and read-side execution.
 struct LifecyclePlan<'py> {
@@ -490,30 +532,12 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
             )?,
         )],
     )?;
-    let relation_targets: Bound<'py, PyAny> = build_python_relation_targets(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("adapter", adapter.clone()),
-                ("project", project.clone()),
-                ("plan_output", plan_output.clone()),
-                ("required_refs", required),
-            ],
-        )?),
-    )
-    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
-    let project_relations: Bound<'py, PyAny> = build_project_relation_targets(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("adapter", adapter.clone()),
-                ("plan_output", plan_output.clone()),
-            ],
-        )?),
-    )
-    .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
+    let relation_targets: Bound<'py, PyAny> =
+        build_python_relation_targets(&adapter, &project, &plan_output, &required)
+            .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
+    let project_relations: Bound<'py, PyAny> =
+        build_project_relation_targets(&adapter, &plan_output)
+            .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?;
     let target_config: TargetSettingsValues =
         project_target_settings(&discovered, &project, (&connection_config, &adapter))?;
     let defaults = target_config.node_locations(&adapter)?;
@@ -529,6 +553,10 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
                 .1
                 .extract::<Option<String>>()?
                 .as_deref(),
+        ),
+        (
+            &connection_config,
+            &context.get("loader_connection_config")?,
         ),
     )?;
     let refusals: Bound<'py, PyDict> = load_refusals(&plan_output)?;
@@ -547,6 +575,7 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
             .as_ref()
             .map(|worker| worker.root_run_id().to_string()),
         concurrency: context.concurrency()?.limit,
+        cancel_grace: resolve_cancel_grace((&project, &discovered))?,
     };
     let reporter: Bound<'py, PythonNodeReporter> = Bound::new(
         py,
@@ -560,7 +589,11 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
     )?;
     let report = |method: &str| reporter.getattr(method);
     let (on_asset_start, on_node_cancelled) = (report("started")?, report("cancelled")?);
-    let on_log: Bound<'py, PyAny> = report("logged")?;
+    let reports: StepReports<'py> = (
+        report("logged")?,
+        report("stopping")?,
+        report("grace_limit")?,
+    );
     let mut ingress_python: Bound<'py, PyAny> = tuple(py, &[])?;
     let mut ingress_loads: Bound<'py, PyAny> = tuple(py, &[])?;
     if ingress_names.is_truthy()? {
@@ -604,7 +637,7 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
                         "runtime",
                         node_runtime(
                             &parts,
-                            (&connection, &on_log),
+                            (&connection, &reports),
                             (&loader_projects, &refusals),
                         )?,
                     ),
@@ -641,7 +674,7 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
                 ("selected_python_names", names_set(py, &read_side)?),
                 (
                     "runtime",
-                    node_runtime(&parts, (&none(py), &on_log), (&loader_projects, &refusals))?,
+                    node_runtime(&parts, (&none(py), &reports), (&loader_projects, &refusals))?,
                 ),
                 ("verdicts", verdicts.clone().into_any()),
                 ("on_node_complete", reporter.clone().into_any()),
@@ -667,7 +700,7 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
     Ok(prepared)
 }
 
-/// `plan` with each read-side Python asset as a node of it, after the planned SQL it reads and its read-side upstream, and before the source loads it gates.
+/// `plan` with each read-side Python asset as a node of it, after the SQL it reads, planned or left out so it waits through it, and its read-side upstream, and before the source loads it gates.
 fn scheduler_plan<'py>(
     plan: &Bound<'py, PyAny>,
     lifecycle: &LifecyclePlan<'py>,
@@ -697,6 +730,13 @@ fn scheduler_plan<'py>(
         planned.insert(object_key(&key, "resource_type")?, key.clone());
         order.push(key);
     }
+    let mut graph: HashMap<ObjectKey, Bound<'py, PyAny>> = planned.clone();
+    for key in native_field(plan, "upstream_deps")?
+        .cast_into::<PyDict>()?
+        .keys()
+    {
+        graph.insert(object_key(&key, "resource_type")?, key);
+    }
     let mut edges: Vec<(Bound<'py, PyAny>, Bound<'py, PyAny>)> = Vec::new();
     let nodes: Bound<'py, PyDict> = native_field(&lifecycle.graph, "nodes_by_name")?.cast_into()?;
     let upstream_nodes: Bound<'py, PyDict> =
@@ -705,7 +745,7 @@ fn scheduler_plan<'py>(
         let key: &Bound<'py, PyAny> = &python_keys[name.as_str()];
         if let Some(node) = nodes.get_item(name)? {
             for reference in native_field(&node, "sql_deps")?.try_iter()? {
-                if let Some(read) = planned.get(&object_key(&reference?, "kind")?) {
+                if let Some(read) = graph.get(&object_key(&reference?, "kind")?) {
                     edges.push((read.clone(), key.clone()));
                 }
             }

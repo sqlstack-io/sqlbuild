@@ -27,7 +27,7 @@ pub(crate) fn stored_output(record: &LaunchRecord, rules: &ReuseRules) -> Option
         project_dir: PathBuf::from(&record.project_dir),
         store_path,
         identity: host_identity(record),
-        bypass_requested: false,
+        bypass_requested: None,
         json_output: record.json_output,
         rules,
     });

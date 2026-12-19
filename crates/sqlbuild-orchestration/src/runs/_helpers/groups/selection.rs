@@ -6,13 +6,15 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::declarations::models::DependencyFailure;
-use crate::group_outcomes::models::{EndedNode, UpstreamOutcome};
+use crate::group_outcomes::models::{EndedNode, NotWaitedFor, UpstreamOutcome};
 use crate::runs::_helpers::groups::context::{held_group, load_group};
 use crate::runs::_helpers::groups::decisions::upstream_seeds;
 use crate::runs::models::{JobGroupContext, JobGroupMember, QueueWait, RunRequest, RunStatus};
 use crate::store::errors::ControlError;
+use crate::store::main::decode_row::decode_row;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
+use crate::store::types::Row;
 
 /// `groups`, holding `request`'s group when it has one, and whether nothing holds `request` back, its group read once into `groups`, so a claim reads each group once however many of its members it passes over. A caller that changes a member's status in the same transaction drops its read of that member's group first.
 pub(crate) async fn child_ready(
@@ -29,7 +31,7 @@ pub(crate) async fn child_ready(
     Ok((transaction, (groups, waits.is_empty())))
 }
 
-/// What holds `request`, a child of `group`, back at `now`, from the group already loaded: past its `start_by` deadline, only the group not running.
+/// What holds `request`, a child of `group`, back at `now`, from the group already loaded: past its `start_by` deadline, only the group not running; before its `not_before` time, that time too.
 pub(crate) fn group_child_waits(
     group: &JobGroupContext,
     request: &RunRequest,
@@ -54,7 +56,7 @@ pub(crate) fn group_child_waits(
     if past_start_by(group, (request, name), now)? {
         return Ok(Vec::new());
     }
-    let waits: Vec<QueueWait> = group
+    let mut waits: Vec<QueueWait> = group
         .members()
         .filter(|member| dependencies.contains(member.job_key) && !member.status.is_terminal())
         .map(|member| QueueWait::UpstreamJob {
@@ -63,7 +65,36 @@ pub(crate) fn group_child_waits(
             attempt: member.attempt,
         })
         .collect();
+    waits.extend(not_before_wait(group, (request, name), now, &dependencies)?);
     Ok(waits)
+}
+
+/// Member `name`'s wait for its `not_before` time in `group`'s run, while `now` is before it; none in a run or a member retry a person started, and none once a member it runs after ended without success, so its `on_failure` applies at once.
+fn not_before_wait(
+    group: &JobGroupContext,
+    (request, name): (&RunRequest, &str),
+    now: DateTime<Utc>,
+    dependencies: &BTreeSet<&str>,
+) -> Result<Option<QueueWait>, ControlError> {
+    let (Some(declaration), Some(started_for)) = (group.declaration(), group.started_for) else {
+        return Ok(None);
+    };
+    let Some(not_before) = declaration.not_before.get(name) else {
+        return Ok(None);
+    };
+    if group.started_by_person.contains(&request.run_id)
+        || failed_upstream(group, dependencies).is_some()
+    {
+        return Ok(None);
+    }
+    let Some(due_at) = declaration.member_floor(name, started_for)? else {
+        return Ok(None);
+    };
+    Ok((now < due_at).then(|| QueueWait::NotBefore {
+        time: not_before.time.clone(),
+        timezone: not_before.timezone.clone(),
+        due_at,
+    }))
 }
 
 /// Whether the deadline of `request`, member `name` of `group`'s run, has passed at `now`, so it no longer waits for the members it runs after; never in a run or a member retry a person started.
@@ -83,6 +114,41 @@ pub(crate) fn past_start_by(
         .transpose()?
         .flatten();
     Ok(deadline.is_some_and(|deadline| deadline <= now))
+}
+
+/// Each upstream member `request`, a group member, reads without waiting for, with its latest attempt and that attempt's status now; empty outside a group or when it excludes none.
+pub(crate) async fn not_waited_for(
+    transaction: ControlTransaction,
+    request: &RunRequest,
+) -> Result<(ControlTransaction, Vec<NotWaitedFor>), ControlError> {
+    let (Some(parent_id), Some(name)) = (request.parent_run_id, request.job_key.as_deref()) else {
+        return Ok((transaction, Vec::new()));
+    };
+    let (transaction, group) = load_group(transaction, parent_id).await?;
+    let Some(excluded) = group
+        .declaration()
+        .and_then(|declaration| declaration.not_waited_for.get(name))
+    else {
+        return Ok((transaction, Vec::new()));
+    };
+    let latest: BTreeMap<&str, JobGroupMember<'_>> = group
+        .members()
+        .map(|member| (member.job_key, member))
+        .collect();
+    let facts: Vec<NotWaitedFor> = excluded
+        .iter()
+        .map(|job| not_waited_fact(job, latest.get(job.as_str())))
+        .collect();
+    Ok((transaction, facts))
+}
+
+/// What a member read without waiting for `job`: its latest attempt `member`, when it has one.
+fn not_waited_fact(job: &str, member: Option<&JobGroupMember<'_>>) -> NotWaitedFor {
+    NotWaitedFor {
+        job_key: job.to_owned(),
+        run_id: member.map(|member| member.run_id),
+        status: member.map(|member| member.status),
+    }
 }
 
 /// The upstream member, of `dependencies`, that ended without success, the root cause first: one that failed, then one that was cancelled, before one only skipped or blocked because of them; none while any still runs.
@@ -120,62 +186,122 @@ pub(crate) async fn upstream_outcomes(
     transaction: ControlTransaction,
     request: &RunRequest,
 ) -> Result<(ControlTransaction, Vec<UpstreamOutcome>), ControlError> {
-    let (Some(parent_id), Some(name)) = (request.parent_run_id, request.job_key.as_deref()) else {
+    let (Some(parent_id), Some(_)) = (request.parent_run_id, request.job_key.as_deref()) else {
         return Ok((transaction, Vec::new()));
     };
     let (transaction, group) = load_group(transaction, parent_id).await?;
+    let (transaction, mut outcomes) =
+        group_upstream_outcomes(transaction, &group, &[request]).await?;
+    Ok((
+        transaction,
+        outcomes.remove(&request.run_id).unwrap_or_default(),
+    ))
+}
+
+#[derive(serde::Deserialize)]
+struct Attempt {
+    run_id: Uuid,
+    job_key: Option<String>,
+    status: RunStatus,
+    claimed_at: Option<DateTime<Utc>>,
+    ended_at: Option<DateTime<Utc>>,
+    rerun_of_run_id: Option<Uuid>,
+}
+
+/// Read each upstream attempt's nodes once, even when several workers saw the same failure.
+pub(crate) async fn group_upstream_outcomes(
+    transaction: ControlTransaction,
+    group: &JobGroupContext,
+    requests: &[&RunRequest],
+) -> Result<(ControlTransaction, BTreeMap<Uuid, Vec<UpstreamOutcome>>), ControlError> {
     let members: BTreeSet<&str> = group.members().map(|member| member.job_key).collect();
-    let upstream: BTreeSet<&str> = member_dependencies(&group, name)
-        .into_iter()
-        .filter(|job| members.contains(job))
-        .collect();
-    if upstream.is_empty() {
-        return Ok((transaction, Vec::new()));
+    let mut needed: Vec<(&RunRequest, &str, BTreeSet<&str>)> = Vec::new();
+    for &request in requests {
+        let Some(name) = request.job_key.as_deref() else {
+            continue;
+        };
+        let upstream: BTreeSet<_> = member_dependencies(group, name)
+            .intersection(&members)
+            .copied()
+            .collect();
+        if !upstream.is_empty() {
+            needed.push((request, name, upstream));
+        }
     }
+    let mut outcomes: BTreeMap<Uuid, Vec<UpstreamOutcome>> = BTreeMap::new();
+    if needed.is_empty() {
+        return Ok((transaction, outcomes));
+    }
+    let (mut transaction, rows) = query(transaction,
+        "SELECT run_id, job_key, status, claimed_at, ended_at, rerun_of_run_id FROM sqb_runs WHERE parent_run_id=$1 ORDER BY ended_at, run_id",
+        vec![Parameter::Id(group.parent.request_json.run_id)]).await?;
+    let history: Vec<Attempt> = rows.into_iter().map(decode_row).collect::<Result<_, _>>()?;
+    let previous: BTreeMap<_, _> = history
+        .iter()
+        .filter_map(|run| Some((run.run_id, run.rerun_of_run_id?)))
+        .collect();
+    let mut ids: BTreeSet<Uuid> = BTreeSet::new();
+    let mut visible: Vec<_> = Vec::new();
+    for (request, name, upstream) in needed {
+        let cutoff = history
+            .iter()
+            .find(|run| run.run_id == request.run_id)
+            .and_then(|run| run.claimed_at)
+            .unwrap_or(transaction.now);
+        let attempts: Vec<_> = history
+            .iter()
+            .filter_map(|run| {
+                let job = run.job_key.as_deref()?;
+                if !upstream.contains(job) || run.ended_at? > cutoff {
+                    return None;
+                }
+                ids.insert(run.run_id);
+                Some((job.to_owned(), run.run_id, run.status))
+            })
+            .collect();
+        visible.push(((request, name, upstream), attempts));
+    }
+    let mut nodes: BTreeMap<Uuid, Vec<Row>> = BTreeMap::new();
+    if !ids.is_empty() {
+        let rows;
+        (transaction, rows) = query(
+            transaction,
+            &format!(
+                "SELECT n.run_id, n.node_key, n.status, n.skipped_because_of, e.payload \
+             FROM sqb_run_nodes n LEFT JOIN recall_events e ON e.storage_id=n.finished_storage_id \
+             WHERE n.run_id IN ({}) AND n.kind='node'",
+                Parameter::placeholders(1..=ids.len())
+            ),
+            ids.into_iter().map(Parameter::Id).collect(),
+        )
+        .await?;
+        for row in rows {
+            let id = serde_json::from_value(row["run_id"].clone())
+                .map_err(|error| ControlError::Invalid(error.to_string()))?;
+            nodes.entry(id).or_default().push(row);
+        }
+    }
+    for ((request, name, upstream), attempts) in visible {
+        let seeds = visible_outcomes(
+            (group, transaction.now),
+            (request, name, upstream),
+            attempts,
+            (&previous, &nodes),
+        )?;
+        outcomes.insert(request.run_id, seeds);
+    }
+    Ok((transaction, outcomes))
+}
+
+fn visible_outcomes(
+    (group, now): (&JobGroupContext, DateTime<Utc>),
+    (request, name, upstream): (&RunRequest, &str, BTreeSet<&str>),
+    mut attempts: Vec<(String, Uuid, RunStatus)>,
+    (previous, nodes): (&BTreeMap<Uuid, Uuid>, &BTreeMap<Uuid, Vec<Row>>),
+) -> Result<Vec<UpstreamOutcome>, ControlError> {
     let runs_regardless = group.declaration().is_some_and(|declaration| {
         declaration.member_dependency_failure(name) == DependencyFailure::Run
     });
-    let now = transaction.now;
-    let (mut transaction, rows) = query(
-        transaction,
-        "SELECT r.run_id, r.job_key, r.status FROM sqb_runs r JOIN sqb_runs m ON m.run_id=$2 \
-         WHERE r.parent_run_id=$1 AND r.job_key IS NOT NULL AND r.ended_at IS NOT NULL \
-         AND r.ended_at <= COALESCE(m.claimed_at, $3) ORDER BY r.ended_at, r.run_id",
-        vec![
-            Parameter::Id(parent_id),
-            Parameter::Id(request.run_id),
-            Parameter::Time(now),
-        ],
-    )
-    .await?;
-    let mut attempts: Vec<(String, Uuid, RunStatus)> = Vec::new();
-    for row in rows {
-        let Some(job) = row["job_key"].as_str().filter(|job| upstream.contains(job)) else {
-            continue;
-        };
-        let status: RunStatus = serde_json::from_value(row["status"].clone())
-            .map_err(|error| ControlError::Invalid(error.to_string()))?;
-        let run_id: Uuid = serde_json::from_value(row["run_id"].clone())
-            .map_err(|error| ControlError::Invalid(error.to_string()))?;
-        attempts.push((job.to_owned(), run_id, status));
-    }
-    let links;
-    (transaction, links) = query(
-        transaction,
-        "SELECT run_id, rerun_of_run_id FROM sqb_runs WHERE parent_run_id=$1 AND rerun_of_run_id IS NOT NULL",
-        vec![Parameter::Id(parent_id)],
-    )
-    .await?;
-    let previous: BTreeMap<Uuid, Uuid> = links
-        .iter()
-        .map(|row| {
-            Ok((
-                serde_json::from_value(row["run_id"].clone())?,
-                serde_json::from_value(row["rerun_of_run_id"].clone())?,
-            ))
-        })
-        .collect::<Result<_, serde_json::Error>>()
-        .map_err(|error| ControlError::Invalid(error.to_string()))?;
     let ended_order: BTreeMap<Uuid, usize> = attempts
         .iter()
         .enumerate()
@@ -191,7 +317,7 @@ pub(crate) async fn upstream_outcomes(
     };
     attempts.sort_by_key(|(_, run_id, _)| chain_order(run_id));
     let ran: BTreeSet<&str> = attempts.iter().map(|(job, _, _)| job.as_str()).collect();
-    let past_deadline = past_start_by(&group, (request, name), now)?;
+    let past_deadline = past_start_by(group, (request, name), now)?;
     if let Some(job) = upstream
         .iter()
         .find(|job| !ran.contains(**job))
@@ -203,16 +329,7 @@ pub(crate) async fn upstream_outcomes(
     }
     let mut ended: BTreeMap<String, EndedNode> = BTreeMap::new();
     for (job, run_id, member) in attempts {
-        let rows;
-        (transaction, rows) = query(
-            transaction,
-            "SELECT n.node_key, n.status, n.skipped_because_of, e.payload \
-             FROM sqb_run_nodes n LEFT JOIN recall_events e ON e.storage_id=n.finished_storage_id \
-             WHERE n.run_id=$1 AND n.kind='node'",
-            vec![Parameter::Id(run_id)],
-        )
-        .await?;
-        ended.extend(rows.into_iter().filter_map(|row| {
+        ended.extend(nodes.get(&run_id).into_iter().flatten().filter_map(|row| {
             let key: String = row.get("node_key")?.as_str()?.to_owned();
             Some((
                 key.clone(),
@@ -229,7 +346,7 @@ pub(crate) async fn upstream_outcomes(
         }));
     }
     let ended: Vec<EndedNode> = ended.into_values().collect();
-    Ok((transaction, upstream_seeds(&ended, runs_regardless)))
+    Ok(upstream_seeds(&ended, runs_regardless))
 }
 
 /// Completed jobs omitted from a retry do not sever explicit ordering between retained jobs.

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -73,9 +74,46 @@ def committed_totals(
             }
         },
         plan=([], [], False),
-        on_rows=on_rows,
+        callbacks=(on_rows, None),
     )
     return totals, threads
+
+
+def table_outcomes(
+    *, project: str, adapter: BaseAdapter, base_connection: Any
+) -> tuple[list[tuple[str, int | None, str | None]], list[tuple[str, int | None, str | None]]]:
+    """Load `project`: each outcome `on_table` heard, in order, and each table the run's report
+    records, both as (table, rows, error)."""
+
+    heard: list[tuple[str, int | None, str | None]] = []
+
+    def on_table(*, table: str, rows: int | None, error: str | None, required: list[str]) -> None:
+        del required
+        heard.append((table, rows, error))
+
+    def opener() -> LoadSession:
+        return open_load_session(
+            adapter=adapter, connection_config={}, base_connection=base_connection
+        )
+
+    report: dict[str, Any] = json.loads(
+        run_sqlload_project(
+            project=project,
+            sessions={
+                "warehouse": {
+                    "adapter": "duckdb",
+                    "database": None,
+                    "opener": opener,
+                    "description": "a DuckDB file",
+                    "supports": ["execute_bound"],
+                    "options": "{}",
+                }
+            },
+            plan=([], [], False),
+            callbacks=(None, on_table),
+        )
+    )
+    return heard, [(table["table"], table["rows"], table["error"]) for table in report["tables"]]
 
 
 class RecordingSnowflake:
@@ -125,6 +163,10 @@ _LAKE_STAGE_ROWS: QueryResult = QueryResult(
 )
 
 
+# The access key id in an AWS signature's Authorization header.
+_ACCESS_KEY: re.Pattern[str] = re.compile(r"Credential=([^/]+)/")
+
+
 class _Autocommit:
     def autocommit(self, on: bool) -> None:
         pass
@@ -133,6 +175,14 @@ class _Autocommit:
 @contextmanager
 def stub_bucket(bucket: str, files: dict[str, str]) -> Iterator[str]:
     """An S3 endpoint listing and serving `files` (key to text) in `bucket`: its URL."""
+
+    with signing_stub_bucket(bucket, files, []) as endpoint:
+        yield endpoint
+
+
+@contextmanager
+def signing_stub_bucket(bucket: str, files: dict[str, str], signers: list[str]) -> Iterator[str]:
+    """`stub_bucket`, appending the access key id that signed each request to `signers`."""
 
     listed: str = "".join(
         f"<Contents><Key>{name}</Key><LastModified>2026-01-03T00:00:00.000Z"
@@ -150,6 +200,7 @@ def stub_bucket(bucket: str, files: dict[str, str]) -> Iterator[str]:
             pass
 
         def do_GET(self) -> None:
+            signers.extend(_ACCESS_KEY.findall(self.headers.get("Authorization", ""))[:1])
             body: bytes = replies[unquote(urlparse(self.path).path)].encode()
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))

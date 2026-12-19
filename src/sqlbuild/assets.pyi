@@ -33,5 +33,6 @@ def asset(
     retry: RetryPolicy | None = None,
     for_each: Callable[..., object] | None = None,
     targets: Sequence[str] = (),
+    cancel_grace: str | None = None,
 ) -> Callable[[Callable[..., object]], Callable[..., object]]: ...
 def get_asset_definition(function: Callable[..., object]) -> AssetDefinition | None: ...

@@ -3,7 +3,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
-use crate::declarations::main::change_trigger::change_trigger;
+use crate::declarations::main::triggers::change_trigger::change_trigger;
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
 use crate::platform::models::PlatformEvent;
 use crate::platform::models::{LocationWorkOutcome, LocationWorkResult};
@@ -22,7 +22,6 @@ use crate::sensors::models::{
     SensorResume,
 };
 use crate::snapshots::models::SnapshotInput;
-use crate::store::main::append_control_event::append_control_event;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::main::query::query;
@@ -60,7 +59,7 @@ pub(crate) async fn append_events(
     indices: std::ops::Range<u128>,
     occurred_at: DateTime<Utc>,
 ) {
-    let mut transaction = begin(store, TransactionMode::Write)
+    let transaction = begin(store, TransactionMode::Write)
         .await
         .expect("event transaction");
     let payloads = [
@@ -97,10 +96,9 @@ pub(crate) async fn append_events(
             version: None,
         },
     ];
-    for index in indices {
-        let platform = &payloads[(index % 6) as usize];
-        let (next, appended) = append_control_event(
-            transaction,
+    let events = indices
+        .map(|index| {
+            let platform = &payloads[(index % 6) as usize];
             ControlEvent {
                 event_id: Uuid::from_u128(1000 + index),
                 invocation_id: "platform/test-health".into(),
@@ -109,13 +107,13 @@ pub(crate) async fn append_events(
                 occurred_at,
                 run_id: None,
                 payload: json!({"platform": platform}),
-            },
-        )
+            }
+        })
+        .collect();
+    let (transaction, _) = transaction
+        .append_control_events(("platform/test-health", events))
         .await
         .expect("append platform observation");
-        assert!(appended.inserted);
-        transaction = next;
-    }
     commit(transaction).await.expect("commit observations");
 }
 
@@ -376,6 +374,7 @@ async fn finish_checked_run(
             reason: "Terminal outcome fixture".into(),
             reason_code: (outcome == RunOutcome::Failed).then_some(RunReasonCode::CommandFailed),
             exit_code: None,
+            help: None,
         },
     };
     assert!(
@@ -627,7 +626,7 @@ pub(crate) async fn member_sensor_change(
     trigger_id: Uuid,
     change: TriggerChange,
 ) -> Result<bool, String> {
-    crate::declarations::main::change_person_trigger::change_person_trigger(
+    crate::declarations::main::triggers::change_person_trigger::change_person_trigger(
         store,
         who,
         &TriggerChangeRequest {
@@ -834,10 +833,13 @@ pub(crate) async fn completed_events(store: &ControlStore) -> Vec<String> {
 
 /// Each trigger's status in the location's development target, in name order.
 pub(crate) async fn statuses(store: &ControlStore, location_id: Uuid) -> Vec<&'static str> {
-    let mut triggers =
-        crate::declarations::main::list_triggers::list_triggers(store, location_id, "development")
-            .await
-            .expect("triggers");
+    let mut triggers = crate::declarations::main::triggers::list_triggers::list_triggers(
+        store,
+        location_id,
+        "development",
+    )
+    .await
+    .expect("triggers");
     triggers.sort_by(|left, right| left.name.cmp(&right.name));
     triggers
         .iter()

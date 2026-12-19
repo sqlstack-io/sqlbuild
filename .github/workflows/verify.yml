@@ -221,17 +221,18 @@ jobs:
                 ;;
             esac
             case "${path}" in
-              ui/*|clients/typescript/*|.github/workflows/verify.yml|.github/actions/setup-playwright/*|website/src/assets/logo-light.png|website/src/assets/logo-dark.png|website/public/favicon.png|crates/sqlbuild-cli/src/argv/command_table.json|crates/sqlbuild-cli/src/adhoc/constants.rs|crates/sqlbuild-orchestration/src/runs/_helpers/requests/permissions.rs)
+              ui/*|crates/dagnet-selector-syntax/*|clients/typescript/*|.github/workflows/verify.yml|.github/actions/setup-playwright/*|website/src/assets/logo-light.png|website/src/assets/logo-dark.png|website/public/favicon.png|crates/sqlbuild-cli/src/argv/command_table.json|crates/sqlbuild-cli/src/adhoc/constants.rs|crates/sqlbuild-orchestration/src/runs/_helpers/requests/permissions.rs)
                 # The web UI's own checks and unit tests; the wheels embed its build. It compiles
                 # against the generated control client, so client changes run them too, and it
                 # imports the website's logos and favicon, so moving them fails its build. Its
                 # command table is generated from the CLI's parsers, the ad-hoc allowlist and the
-                # permission gates, so changing those checks the table is current.
+                # permission gates, so changing those checks the table is current. It runs sqb's
+                # selector parser as WebAssembly, so changing the parser checks the committed build.
                 ui=true
                 ;;
             esac
             case "${path}" in
-              crates/sqlbuild-orchestration/*|crates/sqlbuild-process-ownership/*|crates/sqlbuild-cli/*|Cargo.toml|Cargo.lock|.github/workflows/verify.yml)
+              crates/sqlbuild-orchestration/*|crates/dagnet-process/*|crates/sqlbuild-cli/*|Cargo.toml|Cargo.lock|.github/workflows/verify.yml)
                 recovery=true
                 ;;
             esac
@@ -239,9 +240,11 @@ jobs:
               # The UI's flows on a real server (ui/e2e/real/): the UI, and the server code its pages
               # and runs go through: group runs and retries, the run, retry, snapshot and change
               # handlers, publication, the control store and the worker supervisor; the scheduler and
-              # sensors; location and server health; and the selection, plan and trigger reads. Every
-              # crate path here also selects the wheels the job installs.
-              ui/*|.github/workflows/verify.yml|crates/sqlbuild-cli/src/workers/*|crates/sqlbuild-orchestration/src/runs/*|crates/sqlbuild-orchestration/src/snapshots/*|crates/sqlbuild-orchestration/src/store/*|crates/sqlbuild-orchestration/src/store_migrations/*|crates/sqlbuild-orchestration/src/scheduler/*|crates/sqlbuild-orchestration/src/sensors/*|crates/sqlbuild-orchestration/src/health/*|crates/sqlbuild-orchestration/src/api/_helpers/resources/runs.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/run_reads.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_operations.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/snapshots.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_selection.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_plans.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/trigger_reads.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/location_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/server_health.rs)
+              # sensors; location and server health; the selection, plan and trigger reads; and the
+              # CLI's ad-hoc planner and command parser, whose refusals the UI's recorded ones must
+              # match; and the plan display, whose warning groups the UI's recorded ones must match.
+              # Every crate path here also selects the wheels the job installs.
+              ui/*|.github/workflows/verify.yml|crates/sqlbuild-core/src/plan_display/*|crates/sqlbuild-cli/src/workers/*|crates/sqlbuild-cli/src/adhoc/*|crates/sqlbuild-cli/src/argv/*|crates/sqlbuild-orchestration/src/runs/*|crates/sqlbuild-orchestration/src/snapshots/*|crates/sqlbuild-orchestration/src/store/*|crates/sqlbuild-orchestration/src/store_migrations/*|crates/sqlbuild-orchestration/src/scheduler/*|crates/sqlbuild-orchestration/src/sensors/*|crates/sqlbuild-orchestration/src/health/*|crates/sqlbuild-orchestration/src/api/_helpers/resources/runs.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/run_reads.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_operations.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/snapshots.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/changes.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_selection.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/person_plans.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/trigger_reads.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/location_health.rs|crates/sqlbuild-orchestration/src/api/_helpers/resources/server_health.rs)
                 ui_real=true
                 ;;
             esac
@@ -418,11 +421,11 @@ jobs:
           fi >> "${GITHUB_OUTPUT}"
 
       # Pull requests run the fast Linux core: static checks, unit and integration tests, native
-      # workspace checks and the UI checks, and, when their change selects them, the UI's flows on a
-      # real server with the Linux wheel they install. The rest of the matrix (the other wheels,
-      # Compose, Windows, macOS, DuckDB E2E, warehouse, compiler-golden and timing jobs) runs only
-      # once a pull request is labelled `full-verify` and is not a draft, and always on merge
-      # groups and manual runs.
+      # workspace checks and the UI checks, and, when their change selects them, the compiler golden
+      # outputs and the UI's flows on a real server with the Linux wheel they install. The rest of
+      # the matrix (the other wheels, Compose, Windows, macOS, DuckDB E2E, warehouse, other compiler
+      # and timing jobs) runs only once a pull request is labelled `full-verify` and is not a draft,
+      # and always on merge groups and manual runs.
       # A run that leaves out suites its change needs reports under another name, so the required
       # Verify stays missing and blocks the merge until the full matrix has passed. When the
       # repository variable SQLBUILD_MERGE_QUEUE is true, the merge queue runs the full matrix on
@@ -655,6 +658,8 @@ jobs:
           - name: core
             target: test-shard-core
             workers: "4"
+            # A test still running after 10 minutes prints every thread's stack; it keeps running.
+            pytest_options: "-o faulthandler_timeout=600"
           - name: publication
             target: test-shard-publication
             workers: "2"
@@ -666,6 +671,7 @@ jobs:
       PYTEST_XDIST_AUTO_NUM_WORKERS: ${{ matrix.workers }}
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/docker-hub-mirror
       - uses: ./.github/actions/setup-uv
         with:
           version: "0.12.3"
@@ -687,6 +693,7 @@ jobs:
       - name: Run unit and integration tests
         env:
           SQLBUILD_REQUIRE_DOCKER_TESTS: "1"
+          PYTEST_ADDOPTS: ${{ matrix.pytest_options }}
         run: make ${{ matrix.target }}
 
   native_checks:
@@ -697,6 +704,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/docker-hub-mirror
       - uses: ./.github/actions/setup-uv
         with:
           version: "0.12.3"
@@ -719,6 +727,9 @@ jobs:
         env:
           UV_NO_SYNC: "1"
           PYO3_PYTHON: ${{ github.workspace }}/.venv/bin/python
+          # Leave CPU time for PostgreSQL during timed writer turns. This limits independent
+          # tests, not the concurrent workers or connections each test starts.
+          RUST_TEST_THREADS: "2"
         run: make rust-check
 
   e2e_shards:
@@ -790,7 +801,7 @@ jobs:
   compiler_differential:
     name: Compiler golden outputs
     needs: [changes, lockfile]
-    if: needs.changes.outputs.compiler_differential == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.compiler_differential == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -893,8 +904,8 @@ jobs:
         with:
           shared-key: verify-windows
           save-if: false
-      - name: Test the native discovery crate (walk, junctions, ordering, read errors)
-        run: cargo test --locked -p sqlbuild-discovery
+      - name: Test the native discovery crates (walk, junctions, ordering, read errors)
+        run: cargo test --locked -p dagnet-discovery -p sqlbuild-discovery
       - name: Install Python
         run: uv python install 3.12
       - name: Install SQLBuild and pytest
@@ -966,7 +977,7 @@ jobs:
           "${bin}/pg_ctl" -D "${data}" -o "-p 5433 -c listen_addresses=127.0.0.1" \
             -l "${RUNNER_TEMP}/postgres.log" -w start
       - name: Worker claim ownership, recovery and stop
-        run: cargo test --locked -p sqlbuild-process-ownership
+        run: cargo test --locked -p dagnet-process
       - name: sqlbuild forwarder arguments, exit codes, streams, signals and missing sqb
         run: cargo test --locked -p sqlbuild-cli --test launcher
       - name: Control store, scheduler and recovery contracts on SQLite and PostgreSQL
@@ -1408,6 +1419,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/docker-hub-mirror
       - uses: ./.github/actions/setup-uv
         with:
           version: "0.12.3"
@@ -1445,6 +1457,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/docker-hub-mirror
       - uses: ./.github/actions/setup-uv
         with:
           version: "0.12.3"
@@ -1473,6 +1486,50 @@ jobs:
           uv run pytest tests
           -m "real_warehouse and clickhouse"
           -vv --color=yes -n auto --dist loadfile
+
+  sqlserver:
+    name: SQL Server integration and E2E tests
+    needs: native_build
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      UV_NO_SYNC: "1"
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Sqlbuild!2026
+        ports:
+          - 127.0.0.1:1433:1433
+        options: >-
+          --health-cmd "SQLCMDPASSWORD=$MSSQL_SA_PASSWORD /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -Q 'SELECT 1' -b"
+          --health-interval 5s --health-timeout 5s --health-retries 24
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-uv
+        with:
+          version: "0.12.3"
+          enable-cache: true
+      - name: Install the ODBC driver for dbt-sqlserver
+        run: |
+          curl -fsSLo packages-microsoft-prod.deb https://packages.microsoft.com/config/ubuntu/24.04/packages-microsoft-prod.deb
+          sudo dpkg -i packages-microsoft-prod.deb
+          sudo apt-get update
+          sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18
+      - name: Install dependencies without building the packages
+        run: uv sync --python 3.12 --locked --all-groups --all-extras --no-install-package sqlbuild --no-install-package sqlbuild-cli
+      - uses: actions/download-artifact@v4
+        with:
+          name: verify-native-wheels
+          path: dist
+      - name: Install the prebuilt extension and CLI
+        run: uv pip install --no-deps dist/*.whl
+      - name: Run SQL Server tests
+        run: >-
+          uv run --no-sync pytest tests/integration/src/sqlbuild/adapters/sqlserver
+          tests/e2e/src/sqlbuild/cli/commands/main/sqlserver -vv --color=yes
 
   wheels:
     name: Wheels
@@ -1504,6 +1561,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/docker-hub-mirror
       - uses: ./.github/actions/setup-uv
         with:
           version: "0.12.3"
@@ -1584,6 +1642,14 @@ jobs:
         env:
           SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=${{ matrix.project }} ${{ matrix.shard }} --reporter=line
+      - name: Keep the server logs and failure context of a failed spec
+        # A job that runs out of time is cancelled, not failed, and its logs matter most.
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-real-server-logs-${{ strategy.job-index }}-${{ github.run_attempt }}
+          path: ui/test-results/
+          retention-days: 14
 
 
   ui_faults:
@@ -1633,6 +1699,14 @@ jobs:
         env:
           SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=faults --reporter=line
+      - name: Keep the server logs and failure context of a failed spec
+        # A job that runs out of time is cancelled, not failed, and its logs matter most.
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-faults-server-logs-${{ github.run_attempt }}
+          path: ui/test-results/
+          retention-days: 14
   podman:
     name: Packaged Compose lifecycle on Podman
     needs: [changes, lockfile, wheels]
@@ -1647,6 +1721,9 @@ jobs:
       DOCKER_BUILDKIT: "0"
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/docker-hub-mirror
+        with:
+          engine: podman
       - uses: ./.github/actions/setup-uv
         with:
           version: "0.12.3"
@@ -1690,6 +1767,12 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       - name: Install dependencies
         run: npm ci
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+      - name: The selector parser's WebAssembly shim builds (unit tests check the committed build against sqb's corpus)
+        run: cargo build --release --locked --target wasm32-unknown-unknown --manifest-path wasm/selector-syntax/Cargo.toml --target-dir ../target/selector-wasm
       - name: Command table matches the CLI and the ad-hoc allowlist
         run: npm run check:command-table
       - name: Type-check
@@ -1891,6 +1974,7 @@ jobs:
         rules_performance,
         postgres,
         clickhouse,
+        sqlserver,
         wheels,
         compose,
         podman,
@@ -1926,6 +2010,7 @@ jobs:
           RULES_PERFORMANCE_RESULT: ${{ needs.rules_performance.result }}
           POSTGRES_RESULT: ${{ needs.postgres.result }}
           CLICKHOUSE_RESULT: ${{ needs.clickhouse.result }}
+          SQLSERVER_RESULT: ${{ needs.sqlserver.result }}
           WHEELS_RESULT: ${{ needs.wheels.result }}
           COMPOSE_RESULT: ${{ needs.compose.result }}
           PODMAN_RESULT: ${{ needs.podman.result }}
@@ -1962,6 +2047,10 @@ jobs:
           fi
           if [[ "${CHANGES_RESULT}" != "success" || "${LOCKFILE_RESULT}" != "success" ]]; then
             echo "Required classification or lockfile checks did not pass" >&2
+            exit 1
+          fi
+          if [[ ( "$GITHUB_EVENT_NAME" == schedule || "$GITHUB_EVENT_NAME" == workflow_dispatch ) && "$SQLSERVER_RESULT" != success ]]; then
+            echo "SQL Server tests did not pass: ${SQLSERVER_RESULT}" >&2
             exit 1
           fi
           for result in "${NATIVE_BUILD_RESULT}" "${CHECKS_RESULT}" "${TESTS_RESULT}" "${NATIVE_CHECKS_RESULT}"; do
@@ -2031,6 +2120,11 @@ jobs:
             echo "The UI's real outages did not run to success: ${UI_FAULTS_RESULT}" >&2
             exit 1
           fi
+          # The compiler golden outputs run whenever the change selects them, fast core or full.
+          if [[ "${COMPILER_DIFFERENTIAL_SELECTED}" == "true" && "${COMPILER_DIFFERENTIAL_RESULT}" != "success" ]]; then
+            echo "The compiler golden outputs did not run to success: ${COMPILER_DIFFERENTIAL_RESULT}" >&2
+            exit 1
+          fi
           # The control store load gate runs whenever the change selects it, fast core or full.
           if [[ "${LOAD_GATE_SELECTED}" == "true" && "${LOAD_GATE_RESULT}" != "success" ]]; then
             echo "The control store load gate did not run to success: ${LOAD_GATE_RESULT}" >&2
@@ -2096,8 +2190,15 @@ jobs:
           WORKFLOW_GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          TARGET_REF: ${{ github.event.merge_group.base_ref }}
           RELEASE_FREEZE_MINUTES: ${{ vars.RELEASE_FREEZE_MINUTES }}
-        run: scripts/release_freeze.sh hold "${BASE_SHA}" "${HEAD_SHA}"
+          # Holding a group under checks left waiting past the cap starts the build.
+          RELEASE_WAIT_MINUTES: ${{ vars.RELEASE_WAIT_MINUTES }}
+        # The group's base can be the commit queued just ahead of it, so the pull requests queued
+        # ahead of a release are read from the target branch's tip. Without it, they stay queued.
+        run: |
+          target="$(git fetch --quiet --no-tags origin "${TARGET_REF}" && git rev-parse FETCH_HEAD)" || target=""
+          scripts/release_freeze.sh hold "${BASE_SHA}" "${HEAD_SHA}" "${target}"
 
   report_nightly:
     name: Report nightly failure

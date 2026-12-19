@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
 use crate::credentials::tests::role_helpers::{credentials, role_fixture};
-use crate::declarations::main::read_person_job::read_person_job;
+use crate::declarations::main::jobs::read_person_job::read_person_job;
 use crate::declarations::models::ServerPoolCaps;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::claim_next_run::claim_next_run,
@@ -693,6 +693,7 @@ fn given_a_running_member_when_its_group_snapshot_becomes_unreadable_then_the_gr
                     reason: "cancelled".into(),
                     reason_code: None,
                     exit_code: Some(143),
+                    help: None,
                 }],
             )
             .await;

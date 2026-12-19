@@ -285,7 +285,7 @@ GENERATOR_ANALYSIS_FOLDER: str = "sql/models/analysis"
 GENERATOR_ANALYSIS_TEST_FOLDER: str = "tests/unit/analysis"
 GENERATOR_OPEN_SOURCE: str = "open_events"
 GENERATOR_DIALECT_CONNECTIONS: dict[str, tuple[str, ...]] = {
-    "postgres": ('host = "localhost"', 'database = "generated"'),
+    "postgres": ('host = "localhost"', 'dbname = "generated"'),
     "snowflake": ('account = "example"', 'user = "builder"', 'database = "GENERATED"'),
 }
 GENERATOR_DIALECT_TARGETS: dict[str, tuple[str, ...]] = {"snowflake": ('database = "GENERATED"',)}

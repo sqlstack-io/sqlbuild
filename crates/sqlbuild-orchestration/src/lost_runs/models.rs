@@ -76,7 +76,7 @@ impl StaleClaimTimeout {
                 "stale_claim_timeout must be a duration of at least 15m, such as \"30m\" or \"2h\", not {text:?}"
             ))
         };
-        let digits = sqlbuild_cursor::algebra::main::parse_duration::parse_duration(text)
+        let digits = dagnet_cursor::algebra::main::parse_duration::parse_duration(text)
             .ok_or_else(invalid)?;
         if digits.years.parse::<i64>().map_err(|_| invalid())? != 0
             || digits.months.parse::<i64>().map_err(|_| invalid())? != 0

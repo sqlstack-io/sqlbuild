@@ -1,6 +1,4 @@
 <script lang="ts">
-	import DataTable from '$lib/components/list/data-table.svelte';
-	import type { TableColumn } from '$lib/components/list/table-columns';
 	import { to } from '$lib/paths';
 	import type { Run } from '$lib/api';
 	import CopyButton from '$lib/components/copy-button.svelte';
@@ -26,14 +24,6 @@
 			...d.children.map((run) => ({ role: 'Job run', run }))
 		];
 	});
-	const invocationColumns: TableColumn[] = [
-		{ id: 'invocation', label: 'sqb invocation', minWidth: 200 },
-		{ id: 'run', label: 'Run', width: '110px' },
-		{ id: 'attempt', label: 'Attempt', width: '80px' },
-		{ id: 'started', label: 'Started', width: '170px' },
-		{ id: 'ended', label: 'Ended', width: '170px' },
-		{ id: 'exit', label: 'Exit code', width: '90px' }
-	];
 </script>
 
 {#if d}
@@ -92,24 +82,9 @@
 				<div><dt>Rebuilds history</dt><dd title={d.run.rewriteHistory ? 'Full refresh or set window; rerun needs run.rewrite_history' : undefined}>{d.run.rewriteHistory ? 'Yes' : 'No'}</dd></div>
 				<div><dt>Priority</dt><dd>{d.run.priority}</dd></div>
 				<div><dt>Run ID</dt><dd><code>{d.run.id}</code> <CopyButton value={d.run.id} label="Copy run ID" /></dd></div>
-				{#if d.run.runKey}<div><dt>Sensor run key</dt><dd><code>{d.run.runKey}</code></dd></div>{/if}
 				{#if d.run.tickScheduledFor}<div><dt>Scheduled for</dt><dd>{formatStamp(d.run.tickScheduledFor)} <span class="faint">· tick <code>{d.run.tickId}</code></span></dd></div>{/if}
 				{#if d.run.lastHeartbeatAt}<div><dt>Worker</dt><dd>Last heartbeat {formatAgo(d.run.lastHeartbeatAt, app.now)}</dd></div>{/if}
 			</dl>
-			{#if d.invocations.length}
-				<DataTable class="static compact" embedded columns={invocationColumns} rows={d.invocations} key={(inv) => inv.invocationId} empty="No sqb invocations.">
-					{#snippet row(inv)}
-							<tr>
-								<td class="mono">{inv.invocationId}</td>
-								<td class="mono"><a href={to(`/runs/${inv.runId}`)}>{shortRunId(inv.runId)}</a></td>
-								<td>{inv.attempt}</td>
-								<td>{formatStamp(inv.startedAt)}</td>
-								<td>{inv.endedAt ? formatStamp(inv.endedAt) : '—'}</td>
-								<td>{inv.exitCode ?? '—'}</td>
-							</tr>
-					{/snippet}
-				</DataTable>
-			{/if}
 		</div>
 	{/if}
 {/if}

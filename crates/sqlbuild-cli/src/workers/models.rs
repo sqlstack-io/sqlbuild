@@ -14,7 +14,7 @@ use uuid::Uuid;
 #[derive(Debug)]
 pub(super) enum WorkerChild {
     Local(Child),
-    RecoveredLocal(sqlbuild_process_ownership::ownership::models::RecoveredOwnership),
+    RecoveredLocal(dagnet_process::ownership::models::RecoveredOwnership),
     Docker(DockerWorker),
 }
 
@@ -22,7 +22,7 @@ pub(super) enum WorkerChild {
 #[derive(Debug)]
 pub(super) struct LocalSpawn {
     pub(super) command: tokio::process::Command,
-    pub(super) ownership: sqlbuild_process_ownership::ownership::models::PendingOwnership,
+    pub(super) ownership: dagnet_process::ownership::models::PendingOwnership,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -167,13 +167,15 @@ pub(super) struct DockerWorker {
 pub(super) struct ClaimedWorker {
     pub(super) claim: RunClaim,
     pub(super) child: Option<WorkerChild>,
-    pub(super) stopping: Option<Instant>,
+    pub(super) stopping: Option<(Instant, &'static str)>,
     pub(super) exit: Option<WorkerExit>,
     pub(super) launch_failure: Option<&'static str>,
     /// Supervision resumed after a scheduler restart rather than from this scheduler's launch.
     pub(super) recovered: bool,
     /// The worker was killed because a person forced its cancel, rather than after the grace period.
     pub(super) forced: bool,
+    /// The server sent the worker SIGKILL, so a later poll waiting for its exit doesn't record it again.
+    pub(super) killed: bool,
     /// The process group a local worker this scheduler started leads, registered with the stop switch until its exit is seen, so a forced stop kills it on every Unix and never a reused group.
     pub(super) group: Option<u32>,
     /// The launch waits for the container API; no container started yet.
@@ -191,4 +193,6 @@ pub(crate) struct Workers {
     pub(super) recovered_epoch: Option<i64>,
     /// Days a local location keeps an older snapshot's file copy, and when this owner last pruned them.
     pub(super) snapshot_files: (u16, Option<std::time::Instant>),
+    /// `[server] max_cancel_grace`: the latest a stopping worker is killed, whatever grace its steps report.
+    pub(super) max_cancel_grace: std::time::Duration,
 }

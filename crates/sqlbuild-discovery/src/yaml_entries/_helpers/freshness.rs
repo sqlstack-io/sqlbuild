@@ -1,12 +1,12 @@
 //! Source freshness: strategy inference, value kinds from declared types, and duration checks.
 
-use sqlbuild_core::text::main::decimal_digit_value::decimal_digit_value;
-use sqlbuild_core::text::main::is_decimal_digit::is_decimal_digit;
-use sqlbuild_core::text::main::python_casefold::python_casefold;
-use sqlbuild_core::text::main::python_isalnum::python_isalnum;
-use sqlbuild_core::text::main::python_isdigit::python_isdigit;
-use sqlbuild_core::text::main::python_isspace::python_isspace;
-use sqlbuild_core::text::main::python_strip::python_strip;
+use dagnet_core::text::main::decimal_digit_value::decimal_digit_value;
+use dagnet_core::text::main::is_decimal_digit::is_decimal_digit;
+use dagnet_core::text::main::python_casefold::python_casefold;
+use dagnet_core::text::main::python_isalnum::python_isalnum;
+use dagnet_core::text::main::python_isdigit::python_isdigit;
+use dagnet_core::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_strip::python_strip;
 use sqlbuild_model_config::errors::ConfigError;
 use sqlbuild_model_config::types::{AuthoredNode, NodeKind};
 

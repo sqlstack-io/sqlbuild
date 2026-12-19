@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 
-use crate::models::ConfigValue;
 use crate::project::_helpers::durations::parse_duration;
 use crate::project::_helpers::fields::{
     bool_or_none, coerce_mapping, get, has, key_name, keyed, member, object, object_mapping,
@@ -14,10 +13,11 @@ use crate::project::_helpers::targets::seconds_value;
 use crate::project::_helpers::values::{int_below, python_equal};
 use crate::project::constants::{
     ALLOW_MISSING_SECRETS_KEY, ALLOW_WAREHOUSE_ROUND_TRIPS_KEY, BUILD_FUNCTIONS_KEY,
-    DEFAULT_RUN_ON, DEFAULT_TEST_TIMEOUT, DEFAULT_UNIT_TEST_MAX_REAL_MODELS, DELTA_COMPILE_KEY,
-    DISABLED_VALUE, IGNORE_AUDIT_FAILURES_KEY, RECORD_RUN_HOST_KEY, REQUIRE_DESCRIPTIONS_KEY,
-    RUN_ON_CHOICES, RUN_TESTS_KEY, SCENARIO_RUN_ON_KEY, SCENARIO_TIMEOUT_KEY, TEST_RUN_ON_KEY,
-    TEST_TIMEOUT_KEY, UNIT_TEST_MAX_REAL_MODELS_KEY, WAREHOUSE_COMMENTS_KEY,
+    CANCEL_GRACE_KEY, DEFAULT_RUN_ON, DEFAULT_TEST_TIMEOUT, DEFAULT_UNIT_TEST_MAX_REAL_MODELS,
+    DELTA_COMPILE_KEY, DISABLED_VALUE, IGNORE_AUDIT_FAILURES_KEY, RECORD_RUN_HOST_KEY,
+    REQUIRE_DESCRIPTIONS_KEY, RUN_ON_CHOICES, RUN_TESTS_KEY, SCENARIO_RUN_ON_KEY,
+    SCENARIO_TIMEOUT_KEY, TEST_RUN_ON_KEY, TEST_TIMEOUT_KEY, UNIT_TEST_MAX_REAL_MODELS_KEY,
+    WAREHOUSE_COMMENTS_KEY,
 };
 use crate::project::constants::{
     AUDIT_SEVERITIES, CHECK_DECLARED_COLUMNS_KEY, COLLECTION_RENDERINGS, COLUMN_CONTRACT_MODES,
@@ -33,7 +33,7 @@ use crate::project::constants::{
     ZERO_FLOAT,
 };
 use crate::project::constants::{
-    CHANGE_COUNTS, CHANGE_REACHES, CHANGES_KEYS, CONTROL_KEYS, MAX_POOL_LIMIT,
+    CHANGE_COUNTS, CHANGE_REACHES, CHANGES_KEYS, CONTROL_KEYS, MAX_PLAN_SLOTS, MAX_POOL_LIMIT,
     MIN_SYNC_INTERVAL_SECONDS, MIN_SYNC_RETRY_SECONDS, SYNC_INTERVAL_HELP, SYNC_INTERVAL_OFF,
     SYNC_RETRY_HELP,
 };
@@ -43,7 +43,17 @@ use crate::project::models::{
     Built, ChangesConfig, ConfigFile, ControlConfig, DynamicConfig, GitConfig, ReviewConfig,
 };
 use crate::project::types::{Entries, Fields, Loaded};
+use dagnet_discovery::models::ConfigValue;
 use sqlbuild_core::constants::ZERO_DAY_DURATION;
+
+/// A duration setting that is unset: no text and no seconds.
+const UNSET_DURATION: (Built, Built) = (
+    Built::Value(ConfigValue::Null),
+    Built::Value(ConfigValue::Null),
+);
+
+/// The `[cursors.start]` and `[cursors.future]` key that sets how far past the cap a capped bound only notes.
+const WARN_AFTER_KEY: &str = "warn_after";
 
 fn place(file: ConfigFile, label: &str) -> Place<'_> {
     Place { file, label }
@@ -59,6 +69,24 @@ pub(crate) fn fixed_duration_seconds(value: &str, allow_zero: bool) -> Loaded<Op
         .map(|duration| duration.fixed_seconds().decimal()))
 }
 
+/// `cancel_grace`: its text and whole seconds, both `None` when unset; only a positive fixed duration.
+pub(crate) fn cancel_grace(
+    mapping: &Entries,
+    (label, file): (&str, ConfigFile),
+) -> Loaded<(Built, Built)> {
+    let Some(text) = optional_str(mapping, CANCEL_GRACE_KEY)? else {
+        return Ok(UNSET_DURATION);
+    };
+    duration_with_seconds(text, || {
+        ConfigFailure::at(
+            file,
+            format!(
+                "{label}.{CANCEL_GRACE_KEY} must be a positive fixed duration such as '60s' or '5m'"
+            ),
+        )
+    })
+}
+
 /// A per-item execution timeout: its text and whole seconds, `None` seconds when disabled.
 pub(crate) fn item_timeout(
     mapping: &Entries,
@@ -67,10 +95,7 @@ pub(crate) fn item_timeout(
     default: Option<&str>,
 ) -> Loaded<(Built, Built)> {
     let Some(text) = optional_str(mapping, key)?.or_else(|| default.map(str::to_owned)) else {
-        return Ok((
-            Built::Value(ConfigValue::Null),
-            Built::Value(ConfigValue::Null),
-        ));
+        return Ok(UNSET_DURATION);
     };
     if text == DISABLED_VALUE {
         return Ok((
@@ -78,19 +103,27 @@ pub(crate) fn item_timeout(
             Built::Value(ConfigValue::Null),
         ));
     }
-    match fixed_duration_seconds(&text, false)? {
-        Some(seconds) => Ok((
-            Built::Value(ConfigValue::String(text)),
-            Built::Value(seconds_value(&seconds)),
-        )),
-        None => Err(ConfigFailure::at(
+    duration_with_seconds(text, || {
+        ConfigFailure::at(
             file,
             format!(
                 "{label}.{key} must be a positive fixed duration such as '30s' or '10m', or \
                  'disabled'"
             ),
-        )),
-    }
+        )
+    })
+}
+
+/// A positive fixed duration's text and whole seconds, or `refusal` when `text` is not one.
+fn duration_with_seconds(
+    text: String,
+    refusal: impl FnOnce() -> ConfigFailure,
+) -> Loaded<(Built, Built)> {
+    let seconds: String = fixed_duration_seconds(&text, false)?.ok_or_else(refusal)?;
+    Ok((
+        Built::Value(ConfigValue::String(text)),
+        Built::Value(seconds_value(&seconds)),
+    ))
 }
 
 fn real_model_limit(mapping: &Entries) -> Loaded<ConfigValue> {
@@ -375,6 +408,9 @@ pub(crate) fn load_settings(payload: Option<&ConfigValue>, file: ConfigFile) -> 
         fields.push((key, text));
         fields.push((seconds_key, seconds));
     }
+    let (text, seconds) = cancel_grace(mapping, ("settings", file))?;
+    fields.push((CANCEL_GRACE_KEY, text));
+    fields.push(("cancel_grace_seconds", seconds));
     Ok(object("SettingsConfig", fields))
 }
 
@@ -396,22 +432,27 @@ pub(crate) fn setting_overrides(mapping: &Entries) -> Vec<String> {
     overrides
 }
 
-fn cursor_limit(
-    mapping: &Entries,
-    keys: (&str, &str),
-    label: &str,
-) -> Loaded<(Option<String>, Built)> {
-    let limit = optional_str(mapping, keys.0)?;
+/// The duration at `key`, or `None` when it is absent; anything else is refused.
+fn cursor_duration(mapping: &Entries, key: &str, label: &str) -> Loaded<Option<String>> {
+    let limit = optional_str(mapping, key)?;
     let invalid = match limit.as_deref() {
         Some(text) if text != ZERO_DAY_DURATION => parse_duration(text)?.is_none(),
         _ => false,
     };
     if invalid {
         return Err(ConfigFailure::plain(format!(
-            "{label}.{} must be a duration like 0d, 7d, 12h, or 1mo",
-            keys.0
+            "{label}.{key} must be a duration like 0d, 7d, 12h, or 1mo"
         )));
     }
+    Ok(limit)
+}
+
+fn cursor_limit(
+    mapping: &Entries,
+    keys: (&str, &str),
+    label: &str,
+) -> Loaded<(Option<String>, Built)> {
+    let limit = cursor_duration(mapping, keys.0, label)?;
     let action = optional_str(mapping, keys.1)?;
     let action = action.as_deref().unwrap_or("error");
     if !FUTURE_CURSOR_ACTIONS.contains(&action) {
@@ -422,6 +463,32 @@ fn cursor_limit(
     Ok((limit, member("FutureCursorAction", action)))
 }
 
+/// Refuses a capping policy whose `warn_after` is shorter than its cap distance, which would note no cap.
+fn refuse_short_warn_after(
+    mapping: &Entries,
+    (label, distance_key): (&str, &str),
+    distance: &Option<String>,
+    warn_after: &Option<String>,
+) -> Loaded<()> {
+    let (Some(distance), Some(warn_after)) = (distance, warn_after) else {
+        return Ok(());
+    };
+    if optional_str(mapping, "action")?.as_deref() != Some("cap") {
+        return Ok(());
+    }
+    let shorter = match (parse_duration(warn_after)?, parse_duration(distance)?) {
+        (Some(warn), Some(cap)) => warn.is_shorter_than(&cap),
+        (None, cap) => cap.is_some(),
+        (Some(_), None) => false,
+    };
+    if shorter {
+        return Err(ConfigFailure::plain(format!(
+            "{label}.{WARN_AFTER_KEY} '{warn_after}' must be at least {label}.{distance_key} '{distance}'"
+        )));
+    }
+    Ok(())
+}
+
 /// `_load_cursors`.
 pub(crate) fn load_cursors(payload: Option<&ConfigValue>, file: ConfigFile) -> Loaded<Built> {
     let mapping = coerce_mapping(payload, place(file, "cursors"))?;
@@ -429,18 +496,38 @@ pub(crate) fn load_cursors(payload: Option<&ConfigValue>, file: ConfigFile) -> L
     let future = coerce_mapping(get(mapping, "future"), place(file, "cursors.future"))?;
     validate_allowed_keys(
         future,
-        &["max_distance", "action"],
+        &["max_distance", "action", WARN_AFTER_KEY],
         place(file, "cursors.future"),
     )?;
     let (max_distance, action) =
         cursor_limit(future, ("max_distance", "action"), "cursors.future")?;
+    let future_warn_after = cursor_duration(future, WARN_AFTER_KEY, "cursors.future")?;
     let start = coerce_mapping(get(mapping, "start"), place(file, "cursors.start"))?;
     validate_allowed_keys(
         start,
-        &["max_ahead", "action"],
+        &["max_ahead", "action", WARN_AFTER_KEY],
         place(file, "cursors.start"),
     )?;
     let (max_ahead, start_action) = cursor_limit(start, ("max_ahead", "action"), "cursors.start")?;
+    let start_warn_after = cursor_duration(start, WARN_AFTER_KEY, "cursors.start")?;
+    for (mapping, label, distance_key, distance, warn_after) in [
+        (
+            future,
+            "cursors.future",
+            "max_distance",
+            &max_distance,
+            &future_warn_after,
+        ),
+        (
+            start,
+            "cursors.start",
+            "max_ahead",
+            &max_ahead,
+            &start_warn_after,
+        ),
+    ] {
+        refuse_short_warn_after(mapping, (label, distance_key), distance, warn_after)?;
+    }
     Ok(object(
         "CursorsConfig",
         vec![
@@ -451,6 +538,7 @@ pub(crate) fn load_cursors(payload: Option<&ConfigValue>, file: ConfigFile) -> L
                     vec![
                         ("max_distance", text_or_none(max_distance)),
                         ("action", action),
+                        (WARN_AFTER_KEY, text_or_none(future_warn_after)),
                     ],
                 ),
             ),
@@ -461,6 +549,7 @@ pub(crate) fn load_cursors(payload: Option<&ConfigValue>, file: ConfigFile) -> L
                     vec![
                         ("max_ahead", text_or_none(max_ahead)),
                         ("action", start_action),
+                        (WARN_AFTER_KEY, text_or_none(start_warn_after)),
                     ],
                 ),
             ),
@@ -761,7 +850,7 @@ fn grace_failure(file: ConfigFile) -> ConfigFailure {
     )
 }
 
-/// `[control]`: where a signed-in build asks for a sync, and how often a location syncs anyway.
+/// `[control]`: where a signed-in build asks for a sync, how often a location syncs anyway, and how many plans it runs at once.
 pub(crate) fn load_control(
     payload: Option<&ConfigValue>,
     file: ConfigFile,
@@ -799,11 +888,25 @@ pub(crate) fn load_control(
             .map_err(|help| ConfigFailure::at(file, format!("control.sync_retry_after {help}")))?,
         ),
     };
+    let slots_failure = || {
+        ConfigFailure::at(
+            file,
+            format!("control.plan_slots must be a whole number from 1 to {MAX_PLAN_SLOTS}"),
+        )
+    };
+    let plan_slots = match get(mapping, "plan_slots") {
+        None => None,
+        Some(ConfigValue::Integer(slots)) if (1..=MAX_PLAN_SLOTS).contains(slots) => {
+            Some(u32::try_from(*slots).map_err(|_| slots_failure())?)
+        }
+        Some(_) => return Err(slots_failure()),
+    };
     Ok(ControlConfig {
         server,
         location,
         sync_at_least_every_seconds,
         sync_retry_after_seconds,
+        plan_slots,
     })
 }
 

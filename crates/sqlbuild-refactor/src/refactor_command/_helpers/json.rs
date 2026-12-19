@@ -1,6 +1,6 @@
 //! JSON values of refactoring plans.
 
-use sqlbuild_core::json::models::{JsonInteger, JsonValue};
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 
 use crate::refactor_command::_helpers::output_text::sorted_edits;
 use crate::refactor_command::models::RefactorDiagnostic;

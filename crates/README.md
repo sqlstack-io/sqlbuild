@@ -9,16 +9,21 @@ tested and benchmarked with `cargo test` alone.
 |---|---|
 | `sqlbuild-build-features` | No code. Enables, in the `sqb` build, the dependency features the extension build resolves, so Cargo compiles the crates both builds share (polyglot-sql, `sqlbuild-analysis`, `sqlbuild-rules` and the rest) once. `make check-build-features` (part of `make check-ci`) fails when the two builds resolve a shared crate differently and names the features to add. |
 | `sqlbuild-build-identity` | The content identity of the native build: a hash of every workspace crate's sources, manifest and lockfile, behind one accessor. It rebuilds after any source edit, so only the top-level crates (`sqlbuild-python` and `sqlbuild-cli`) depend on it; they install the identity into `sqlbuild-rules` at startup, so the crates in between keep their incremental builds. |
-| `sqlbuild-core` | Constants shared by several crates, the panic boundary that turns an unwinding native failure into a named compiler error, passive identity, diagnostic and SQL value types, text positions, a JSON emitter whose output matches Python's `json.dumps` and `orjson` byte for byte, and run-cost allocation with exact Python `decimal` default-context arithmetic and Snowflake query-history SQL. |
-| `sqlbuild-cursor` | Microbatch cursor algebra: typed cursor values, grain flooring and stepping, half-open interval clamping, merging and batch splitting, timestamp text normalization and calendar durations, with Python `datetime` results and errors. Zones other than fixed offsets are resolved through a caller-supplied lookup. |
-| `sqlbuild-process-ownership` | Proof that a live process owns a scheduler worker claim, and the only way to stop one: an inherited claim lock on Linux and macOS, checked through `/proc` and a pidfd or through libproc with a start-time recheck, and a private named Job object on Windows. It is the only crate allowed unsafe code, for those platform calls. |
-| `sqlbuild-state` | Append-only warehouse state rows: content-addressed migration event IDs, typed event SQL literals and statements, and source freshness data-version normalization, hashing, equivalence, age policy and latest-state read SQL, byte-compatible with the rows Python wrote. It also owns execution history: lifecycle event batch digests and conflicts, run projection, event and run cursors, filter and page validation, and the SQLite and PostgreSQL statements the native history backends run. |
-| `sqlbuild-pysource` | Static reading of project Python source with the ruff parser: macro module structure, literal SQL arguments, definition locations and string-literal edits. It never imports or runs user code; CPython stays the authority on whether a file is valid Python. |
+| `sqlbuild-core` | Constants shared by several crates, the panic boundary that turns an unwinding native failure into a named compiler error, passive identity, diagnostic and SQL value types, text positions, and run-cost allocation with exact Python `decimal` default-context arithmetic and Snowflake query-history SQL. |
+| `dagnet-core` | Domain-agnostic foundations every other crate may use: Python-compatible text helpers, a JSON emitter whose output matches Python's `json.dumps` and `orjson` byte for byte, and POSIX path handling. It has no dependencies. |
+| `dagnet-discovery` | The project walk discovery shares: Python's `rglob`, `iterdir` and sort semantics over one cached listing per directory, names that are not valid UTF-8 kept distinct and shown as Python shows them, listings interrupted part way, and authored files read as Python's `read_text` reads them, with its `OSError` and `UnicodeDecodeError` fields on every platform. Also the graph walks over what discovery finds, generic over node keys and fallible neighbour lookups: reachability, directed paths, shortest paths, topological orders and the first cycle; and the static read of Python orchestration modules with the ruff parser: the calendars and sensors a module declares, the jobs they name and the conditions they select, imported from the authoring module its host names; the shape of Python node modules (top-level statements, imports, `main` delegation and `depends_on` uses) and where decorated definitions sit. It also reads TOML and YAML 1.2 (core schema and merge keys) into Python's value domain; errors carry their kind and position, and YAML outside the supported subset is an `Unsupported` error. |
+| `dagnet-planner` | Stage 1 planning over a graph a host hands it by node index: the nodes a change invalidates downstream, through selected and unselected nodes alike, and the waves the selected nodes run in, each after the selected nodes upstream of it through unselected ones, or the nodes a cycle leaves over. Hosts call these pure helpers instead of walking the graph themselves. |
+| `dagnet-selector-syntax` | The selector syntax `sqb` reads, parsed into kinds, values, `+` expansion and `a~b` paths or refused with its S-code. It has no dependencies, so the web UI runs the same parser as WebAssembly (`make ui-selector-wasm`). |
+| `dagnet-cursor` | Microbatch cursor algebra: typed cursor values, grain flooring and stepping, half-open interval clamping, merging and batch splitting, timestamp text normalization and calendar durations, with Python `datetime` results and errors. Zones other than fixed offsets are resolved through a caller-supplied lookup. |
+| `dagnet-process` | Proof that a live process owns a scheduler worker claim, and the only way to stop one: an inherited claim lock on Linux and macOS, checked through `/proc` and a pidfd or through libproc with a start-time recheck, and a private named Job object on Windows. It is the only crate allowed unsafe code, for those platform calls. |
+| `sqlbuild-state` | Append-only warehouse state rows: content-addressed migration event IDs, typed event SQL literals and statements, and source freshness data-version normalization, hashing, equivalence, age policy and latest-state read SQL, byte-compatible with the rows Python wrote. |
+| `dagnet-history` | Execution history: lifecycle event batch digests and conflicts, run projection, event and run cursors, filter and page validation, and the SQLite and PostgreSQL statements a host's history backends run. The host supplies its table prefix and state directory name through `HistoryNames`; SQLBuild's are `sqlbuild_` and `.sqlbuild`. |
+| `sqlbuild-pysource` | Static reading of project Python source with the ruff parser: macro module structure, literal SQL arguments and string-literal edits. It never imports or runs user code; CPython stays the authority on whether a file is valid Python. |
 | `sqlbuild-cache` | The shared native store every native cache uses (one atomically replaced, checksummed file per cache kind, keyed by content digests) and the one fingerprinting scheme for cache keys: the content digest and the project file fingerprint. |
 | `sqlbuild-sqltext` | Lexical SQL text without polyglot: comment, quote and parenthesis scanning, the rules quote policy, model header tokenization and matching, static variable substitution, static reference extraction, and the general reference scan with table-function call arguments under each adapter's lexical rules. |
-| `sqlbuild-config` | Configuration file reading without Python: TOML, YAML 1.2 with the core schema and merge keys, and typed project and local config readers for the fields discovery needs. It also writes the workspace files `sqb playground` and `sqb skills` create from packaged templates and skills. Errors carry their kind and position; YAML outside the supported subset is an `Unsupported` error. |
+| `sqlbuild-config` | Typed project and local config readers for the fields discovery needs, over `dagnet-discovery`'s TOML and YAML readers. It also writes the workspace files `sqb playground` and `sqb skills` create from packaged templates and skills. |
 | `sqlbuild-host` | The contract of the permanent Python edges as plain Rust: the catalogue of `sqlbuild._native_host` entries and the trait that resolves them, the per-thread compile timing collector with its process clock, the compile diagnostic sink, and the executor result types the Python result dataclasses and enums mirror. `sqlbuild-python` implements the traits. |
-| `sqlbuild-discovery` | Native project discovery and the only implementation of the model, SQL test, scenario, source and schema file collections and the declaration layout: the shared directory walk with Python's glob and sort semantics, file reading with Python's newline handling and read errors, and parsing of authored files with Python's exact discovery messages. Results are plain data the Python discovery facade materialises. |
+| `sqlbuild-discovery` | Native project discovery and the only implementation of the model, SQL test, scenario, source and schema file collections and the declaration layout, on top of `dagnet-discovery`'s project walk and file reading: parsing of authored files with Python's exact discovery messages. Results are plain data the Python discovery facade materialises. |
 | `sqlbuild-scopes` | Declaration scopes, visibility, relationship grants, placement, report queries and the offline scope cache, including dialect-aware SQL-test and scenario scans. |
 | `sqlbuild-model-config` | MODEL configuration, columns and audits, template expansion over caller values, and dynamic-column name patterns using Rust regex syntax. |
 | `sqlbuild-render` | Macro call scanning, argument evaluation, expansion, splicing, memoisation and persistent call-store keys. Python executes user macro bodies at the extension boundary. |
@@ -46,15 +51,17 @@ Dependencies point one way, from the top of this graph to the bottom:
 sqlbuild-python -> sqlbuild-python-output -> sqlbuild-python-compile -> sqlbuild-python-planner -> sqlbuild-python-project -> sqlbuild-python-front -> sqlbuild-python-base
   -> sqlbuild-project -> sqlbuild-refactor -> sqlbuild-rules -> sqlbuild-analysis -> sqlbuild-attachments
   -> sqlbuild-model-config -> sqlbuild-scopes -> sqlbuild-render -> sqlbuild-discovery -> sqlbuild-host
-  -> sqlbuild-config -> sqlbuild-sqltext -> sqlbuild-cache -> sqlbuild-pysource -> sqlbuild-state -> sqlbuild-cursor -> sqlbuild-core
-sqlbuild-cli -> sqlbuild-cache, sqlbuild-core, sqlbuild-build-features, sqlbuild-process-ownership
+  -> sqlbuild-config -> sqlbuild-sqltext -> sqlbuild-cache -> sqlbuild-pysource -> sqlbuild-state -> sqlbuild-core
+  -> dagnet-planner -> dagnet-discovery -> dagnet-history -> dagnet-cursor -> dagnet-process -> dagnet-selector-syntax -> dagnet-core
+sqlbuild-cli -> sqlbuild-cache, sqlbuild-core, sqlbuild-build-features, dagnet-process
 sqlbuild-python, sqlbuild-cli -> sqlbuild-build-identity
+sqlbuild-analysis -> dagnet-selector-syntax
 ```
 
 `sqlbuild-scopes` reuses the macro scanner in `sqlbuild-render`; render itself depends only on
 `sqlbuild-cache` and `sqlbuild-core`. Their place in the order fixes which crates may
 use them. The JSON emitter
-lives in `sqlbuild-core` so that any layer can produce text that must equal Python's
+lives in `dagnet-core` so that any layer can produce text that must equal Python's
 `json.dumps` output.
 
 Each crate may depend only on crates below it, and may also skip layers. The order is declared
@@ -64,7 +71,10 @@ in `[workspace.metadata.native-layers]` in the workspace `Cargo.toml`, and
 - a crate depends on a crate that is not in an earlier layer, or a workspace crate is missing
   from the order;
 - a crate not listed in `python-boundary` reaches `pyo3`, directly or through another package;
-- a crate below `sqlbuild-analysis` reaches polyglot.
+- a crate below `sqlbuild-analysis` reaches polyglot;
+- a `core-prefix` crate (`dagnet-*`) reaches a `product-prefix` crate (`sqlbuild-*`), directly,
+  as a dev or build dependency, or through another package, or names a `sqlbuild` feature in its
+  manifest or in a `cfg(feature = ...)`.
 
 The same check fails when the `sqlbuild-cli` and `sqlbuild-python` versions, the `pyproject.toml`
 version and `.release-please-manifest.json` disagree, or when a workspace crate's `Cargo.lock`
@@ -81,6 +91,42 @@ crates (`front`), the compiled project (`project`), planning and compilation as 
 (`registry`). A module may import only from lower layers; `plan` and `compile` may not import each
 other. `module_layers` in `fensu.toml` assigns every helper module a layer. `pending_budgets` is
 empty: every import points down, and a new upward import fails the check.
+
+## Dagnet core
+
+The `dagnet-*` crates will hold the domain-agnostic orchestration core: graph and planning,
+execution, the control-plane store, the API and the operational CLI. None exists yet; this section
+sets the rules they are built to, and the layering check already enforces the first one. SQLBuild is one host built on them; the
+core knows nothing about SQL models, warehouses or SQLBuild names. Dependencies point one way:
+`sqlbuild-*` crates may use `dagnet-*` crates, and `make check-native-layering` refuses the
+reverse, including through a feature flag.
+
+A host plugs into the core through one `Domain` value and the registries it fills. Everything
+product-specific crosses that seam; nothing in a `dagnet-*` crate tests which product it runs in.
+
+| Host contribution | What the host supplies | SQLBuild's values |
+|---|---|---|
+| Product identity | Binary name, environment variable prefix, project directory, control store path and the `{prefix}` of every control-plane table and NOTIFY channel | `sqb`, `SQLBUILD_`, `.sqlbuild/`, `.sqlbuild/control.sqlite3`, `sqb_` (tables such as `sqb_runs`; channels `sqb_changes_<schema hash>` and `sqb_changes_probe_<schema hash>`) |
+| Node, source and document kinds | The kinds its discovery emits into the shared graph, with their display names | SQL models, loaders, hooks, SQL tests and seeds under the kind names SQLBuild already stores, beside the core's assets and checks |
+| Node runners | One `NodeRunner` per node kind it owns, registered before execution starts; the core's execution loop dispatches by `node_kind` | The SQL model, loader, hook, SQL test and seed runners |
+| Store migrations | Its own migration component, versioned and checksummed separately from the core's components | The `sqb_` schema and its migrations |
+| API routes | Extra `axum` routes merged into the core router, under the core's authentication and authorization | Catalog, cost and SQL routes |
+
+The core's defaults never leak into a host: with SQLBuild as host, tables, channels, paths,
+environment variables and CLI names stay exactly as they are.
+
+### Python boundary
+
+`dagnet._native` exposes coarse stage entry points, such as discover, plan and run, plus the
+explicit runtime callbacks those stages make into Python (user functions, providers, hooks and
+streams). It does not export per-record reads or per-step helpers.
+
+When a slice of SQLBuild moves behind a Dagnet stage entry point, the same pull request deletes
+the fine-grained `sqlbuild-python-*` bindings it replaces; no compatibility shim keeps an old
+binding alive. `native_functions` in `python-boundary.toml` holds the number of functions
+`sqlbuild._native` exports, and `make check-native-stub` fails when the module exports more or
+fewer: a migration lowers it, and new behaviour reaches Python through an existing entry point
+rather than a new binding unless the pull request states why.
 
 ## Python module paths
 

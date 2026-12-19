@@ -3,7 +3,7 @@
 use crate::planner_identity::_helpers::metadata::execution_signature;
 use crate::planner_identity::_helpers::metadata::version_identity_metadata_json;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::types::{PyDict, PyDictMethods};
+use pyo3::types::{PyDict, PyDictMethods, PyString, PyStringMethods};
 use sqlbuild_analysis::planner_identity::constants::{TABLE_FN_RESOURCE, UDF_RESOURCE};
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
@@ -23,9 +23,8 @@ pub fn model_version_identity_metadata_json<'py>(
     if let Some(function_hashes) = function_local_hashes.filter(|hashes| !hashes.is_none()) {
         for upstream_key in deps(model)?.try_iter()? {
             let upstream_key: Bound<'py, PyAny> = upstream_key?;
-            let kind: String = native_field(&upstream_key, "resource_type")?
-                .str()?
-                .extract()?;
+            let kind: Bound<'py, PyString> = native_field(&upstream_key, "resource_type")?.str()?;
+            let kind: &str = kind.to_str()?;
             if kind != UDF_RESOURCE && kind != TABLE_FN_RESOURCE {
                 continue;
             }

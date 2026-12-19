@@ -1,11 +1,14 @@
 //! Typed reads of configuration fields with the Python loader's defaults and type checks.
 
-use crate::models::ConfigValue;
-use crate::project::_helpers::keys::Place;
+use crate::project::_helpers::keys::{Place, validate_allowed_keys};
 use crate::project::_helpers::values::{int_below, is_int};
 use crate::project::errors::ConfigFailure;
 use crate::project::models::{Built, ConfigFile};
 use crate::project::types::{Entries, Loaded};
+use dagnet_discovery::models::ConfigValue;
+
+/// The keys a `[vars.<name>]` declaration may hold.
+const DECLARATION_KEYS: [&str; 3] = ["default", "description", "allowed"];
 
 /// `mapping.get(key)`.
 pub(crate) fn get<'a>(mapping: &'a Entries, key: &str) -> Option<&'a ConfigValue> {
@@ -264,8 +267,8 @@ pub(crate) fn string_sequence(
         .collect()
 }
 
-/// `_load_string_mapping`: string values by key.
-pub(crate) fn string_mapping(payload: Option<&ConfigValue>, file: ConfigFile) -> Loaded<Built> {
+/// Variable values by name: text, numbers, booleans, lists and tables, but no dates or times.
+pub(crate) fn variable_values(payload: Option<&ConfigValue>, file: ConfigFile) -> Loaded<Built> {
     let mapping = coerce_mapping(
         payload,
         Place {
@@ -275,15 +278,32 @@ pub(crate) fn string_mapping(payload: Option<&ConfigValue>, file: ConfigFile) ->
     )?;
     mapping
         .iter()
-        .map(|(key, value)| match value {
-            ConfigValue::String(_) => Ok((key_name(key).to_owned(), Built::Value(value.clone()))),
-            _ => Err(ConfigFailure::at(
-                file,
-                format!("expected string value for '{}'", key_name(key)),
-            )),
+        .map(|(key, value)| {
+            let name: &str = key_name(key);
+            undated(name, value, file)?;
+            Ok((name.to_owned(), Built::Value(value.clone())))
         })
         .collect::<Loaded<Vec<_>>>()
         .map(Built::Dict)
+}
+
+/// A variable's value holds no TOML date or time, which no other layer can set.
+fn undated(name: &str, value: &ConfigValue, file: ConfigFile) -> Loaded<()> {
+    match value {
+        ConfigValue::Date(_) | ConfigValue::DateTime(_) | ConfigValue::Time(_) => {
+            Err(ConfigFailure::at(
+                file,
+                format!(
+                    "variable '{name}' can't be a date or time; write it as text, such as \"2026-12-14\""
+                ),
+            ))
+        }
+        ConfigValue::List(items) => items.iter().try_for_each(|item| undated(name, item, file)),
+        ConfigValue::Map(entries) => entries
+            .iter()
+            .try_for_each(|(_, item)| undated(name, item, file)),
+        _ => Ok(()),
+    }
 }
 
 /// `_load_object_mapping`: the authored mapping, or an empty one.
@@ -311,4 +331,161 @@ pub(crate) fn member(class: &'static str, value: &str) -> Built {
 /// A loaded value paired with its key.
 pub(crate) fn keyed<K, T>(key: K, loaded: Loaded<T>) -> Loaded<(K, T)> {
     loaded.map(|value| (key, value))
+}
+
+/// The values the project sets, by name, and the variables it declares.
+pub(crate) struct ProjectVariables {
+    pub(crate) values: Built,
+    pub(crate) declarations: Built,
+}
+
+/// A plain value is shorthand for a declaration with only a `default`.
+pub(crate) fn project_variables(
+    payload: Option<&ConfigValue>,
+    file: ConfigFile,
+) -> Loaded<ProjectVariables> {
+    let mapping = coerce_mapping(
+        payload,
+        Place {
+            file,
+            label: "mapping",
+        },
+    )?;
+    let mut values: Vec<(String, Built)> = Vec::new();
+    let mut declarations: Vec<(String, Built)> = Vec::new();
+    for (key, value) in mapping {
+        let name: &str = key_name(key);
+        let (default, declaration) = declaration(name, value, file)?;
+        if let Some(default) = default {
+            values.push((name.to_owned(), Built::Value(default)));
+        }
+        declarations.push((name.to_owned(), declaration));
+    }
+    Ok(ProjectVariables {
+        values: Built::Dict(values),
+        declarations: Built::Dict(declarations),
+    })
+}
+
+fn optional_text(
+    fields: &Entries,
+    key: &str,
+    label: &str,
+    file: ConfigFile,
+) -> Loaded<Option<String>> {
+    match get(fields, key) {
+        None => Ok(None),
+        Some(ConfigValue::String(text)) => Ok(Some(text.clone())),
+        Some(_) => Err(ConfigFailure::at(
+            file,
+            format!("{label} {key} must be a string"),
+        )),
+    }
+}
+
+/// `allowed`: a non-empty list of text, numbers or booleans.
+fn allowed_values(
+    fields: &Entries,
+    label: &str,
+    file: ConfigFile,
+) -> Loaded<Option<Vec<ConfigValue>>> {
+    let scalars = |items: &[ConfigValue]| {
+        items.iter().all(|item| {
+            matches!(
+                item,
+                ConfigValue::String(_)
+                    | ConfigValue::Integer(_)
+                    | ConfigValue::BigInteger(_)
+                    | ConfigValue::Float(_)
+                    | ConfigValue::Bool(_)
+            )
+        })
+    };
+    match get(fields, "allowed") {
+        None => Ok(None),
+        Some(ConfigValue::List(items)) if items.is_empty() => Err(ConfigFailure::at(
+            file,
+            format!("{label} allowed must list at least one value"),
+        )),
+        Some(ConfigValue::List(items)) if scalars(items) => Ok(Some(items.clone())),
+        Some(_) => Err(ConfigFailure::at(
+            file,
+            format!("{label} allowed must be a list of text, numbers or booleans"),
+        )),
+    }
+}
+
+/// The declared default, and the declaration's default, description and allowed values.
+fn declaration(
+    name: &str,
+    value: &ConfigValue,
+    file: ConfigFile,
+) -> Loaded<(Option<ConfigValue>, Built)> {
+    let ConfigValue::Map(fields) = value else {
+        undated(name, value, file)?;
+        let declared = Built::Dict(vec![("default".to_owned(), Built::Value(value.clone()))]);
+        return Ok((Some(value.clone()), declared));
+    };
+    let label: String = format!("[vars.{name}]");
+    validate_allowed_keys(
+        fields,
+        &DECLARATION_KEYS,
+        Place {
+            file,
+            label: &label,
+        },
+    )?;
+    let default: Option<ConfigValue> = get(fields, "default").cloned();
+    if let Some(default) = &default {
+        undated(name, default, file)?;
+    }
+    let description: Option<String> = optional_text(fields, "description", &label, file)?;
+    let allowed: Option<Vec<ConfigValue>> = allowed_values(fields, &label, file)?;
+    if let (Some(default), Some(allowed)) = (&default, &allowed)
+        && !allowed.iter().any(|item| admits(item, default))
+    {
+        return Err(ConfigFailure::at(
+            file,
+            format!(
+                "{label} default {} is not one of its allowed values: {}",
+                shown(default),
+                allowed.iter().map(shown).collect::<Vec<_>>().join(", ")
+            ),
+        ));
+    }
+    let declared: Built = Built::Dict(vec![
+        (
+            "default".to_owned(),
+            Built::Value(default.clone().unwrap_or(ConfigValue::Null)),
+        ),
+        (
+            "description".to_owned(),
+            Built::Value(description.map_or(ConfigValue::Null, ConfigValue::String)),
+        ),
+        (
+            "allowed".to_owned(),
+            Built::Value(allowed.map_or(ConfigValue::Null, ConfigValue::List)),
+        ),
+    ]);
+    Ok((default, declared))
+}
+
+/// The compile's rule: equal values, or a decimal allowed value equal to an integer.
+fn admits(allowed: &ConfigValue, value: &ConfigValue) -> bool {
+    match (allowed, value) {
+        (ConfigValue::Float(decimal), ConfigValue::Integer(integer)) => *decimal == *integer as f64,
+        _ => allowed == value,
+    }
+}
+
+/// `'7'` for text, `7`, `7.0` or `true` for a number or boolean.
+fn shown(value: &ConfigValue) -> String {
+    match value {
+        ConfigValue::String(text) => format!("'{text}'"),
+        ConfigValue::Integer(number) => number.to_string(),
+        ConfigValue::BigInteger(digits) => digits.clone(),
+        ConfigValue::Float(number) => format!("{number:?}"),
+        ConfigValue::Bool(flag) => flag.to_string(),
+        _ => "a list or table".to_owned(),
+    }
 }

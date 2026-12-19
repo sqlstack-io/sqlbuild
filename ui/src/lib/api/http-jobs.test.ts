@@ -58,16 +58,21 @@ describe('trigger mapping', () => {
 		expect(toTrigger(onInventory, runs, null).lastRun).toBeNull();
 	});
 
-	it('shows where a trigger is declared and the targets it is limited to, and nothing for an older snapshot', () => {
-		const declared = trigger('t-cal', 'fulfillment_calendar', 'orders', {
-			...onInventory.definition_json,
-			targets: ['production'],
-			declared_at: { path: 'orchestration/orders.py', line: 8 }
-		} as W['SensorDefinition']);
+	it('shows where a trigger is declared, its code and the targets it is limited to, and nothing for an older snapshot', () => {
+		const code = "@sensor(description='Restock')\ndef restock(context):\n    return []";
+		const declared = {
+			...trigger('t-cal', 'fulfillment_calendar', 'orders', {
+				...onInventory.definition_json,
+				targets: ['production'],
+				declared_at: { path: 'orchestration/orders.py', line: 8 }
+			} as W['SensorDefinition']),
+			declaration: { source_file: 'orchestration/orders.py', line: 8, code }
+		};
 		const detail = triggerDetailOf(toTrigger(declared, [], null), declared, [], []);
 		expect([detail.sourceFile, detail.targets]).toEqual(['orchestration/orders.py:8', ['production']]);
+		expect(detail.declaration).toEqual({ sourceFile: 'orchestration/orders.py', line: 8, code });
 		const older = triggerDetailOf(toTrigger(daily, [], null), daily, [], []);
-		expect([older.sourceFile, older.targets]).toEqual([null, null]);
+		expect([older.sourceFile, older.targets, older.declaration]).toEqual([null, null, null]);
 	});
 
 	it('links a group trigger to its group run, not a child listed before it', () => {
@@ -92,7 +97,9 @@ describe('trigger mapping', () => {
 		const skipped = toTick({ tick_id: 'k2', trigger_id: 't-daily', epoch: 1, scheduled_for: '2026-11-07T07:00:00Z', evaluated_at: '2026-11-07T07:00:01Z', outcome: 'skipped', active_run_id: 'r-busy' });
 		expect([skipped.outcome, skipped.runId, skipped.activeRunId]).toEqual(['skipped', null, 'r-busy']);
 		const detail = triggerDetailOf(toTrigger(onInventory, [], tick), onInventory, [tick], []);
-		expect(detail.sensor).toMatchObject({ minimumIntervalSeconds: 60, cursorKnown: false });
+		expect(detail.sensor).toMatchObject({ minimumIntervalSeconds: 60, cursorKnown: false, nodeConditions: [] });
+		const afterOrders = trigger('t-orders', 'orders_built', null, { ...onInventory.definition_json, when: { kind: 'run_event', job_key: 'orders_job', kinds: ['succeeded' as never], executed_successfully: ['model:daily_revenue', 'model:fct_orders'] } } as W['SensorDefinition']);
+		expect(triggerDetailOf(toTrigger(afterOrders, [], null), afterOrders, [], []).sensor?.nodeConditions).toEqual(['daily_revenue executed successfully in that run', 'fct_orders executed successfully in that run']);
 		expect([detail.declaration, detail.upcoming, detail.catchUp, detail.evaluations, detail.stateHistory]).toEqual([null, null, null, null, []]);
 		const schedule = triggerDetailOf(toTrigger(daily, [], null), daily, [], []);
 		expect([schedule.sensor, schedule.upcoming, schedule.catchUp]).toEqual([null, ['2026-11-07T06:00:00Z', '2026-11-08T06:00:00Z'], { mode: 'latest', max: 1 }]);
@@ -169,24 +176,29 @@ describe('job mapping', () => {
 		};
 		const triggers = [toTrigger(daily, [], null), toTrigger(onInventory, [], null)];
 		const job = toJob(wire, triggers, [run('r-inv', 'inventory', null), run('r-ord', 'orders', null)]);
-		expect(job).toMatchObject({ key: 'orders', kind: 'job', nodeCount: 2, triggerIds: ['t-daily'], concurrency: 4, select: '+orders', sourceFile: 'orchestration/jobs.py:12', owner: 'Orders team', overlap: 'skip', onFailure: { retries: 2, retryDelaySeconds: 300 }, priority: null });
+		expect(job).toMatchObject({ key: 'orders', kind: 'job', nodeCount: 2, triggerIds: ['t-daily'], concurrency: 4, select: '+orders', sourceFile: 'orchestration/jobs.py:12', owner: 'Orders team', overlap: 'skip', onFailure: { retries: 2, retryDelaySeconds: 300 } });
 		expect(toJob({ ...wire, owner: ' ', overlap: 'queue', on_failure: null }, triggers, [])).toMatchObject({ owner: null, overlap: 'queue', onFailure: null });
 		expect(job.lastRun?.id).toBe('r-ord');
 		expect(job.pools).toEqual([{ pool: 'warehouse_heavy', amount: 3, limit: 4, cap: 2, serverLimit: 2, clamped: true, sharedWith: ['nightly'] }]);
 		expect(job.resolvedConcurrency).toEqual({ limit: 4 });
 		expect(toJob({ ...wire, resolved_concurrency: null }, triggers, []).resolvedConcurrency).toBeNull();
 		expect(toJob({ ...wire, concurrency: null }, triggers, []).concurrency).toBeNull();
-		const detail = jobDetailOf(job, { ...wire, settings: { vars: '[REDACTED]', concurrency: 4, empty_ok: true, models: ['a', 'b'] }, members: [], member_of: ['nightly'], exclude: ' stg_orders  audit_orders', targets: ['production'], cursor_type: 'integer' });
+		const code = 'name = "orders"\nselect = "+orders"';
+		const declaration = { source_file: 'orchestration/jobs/orders.toml', line: 1, code };
+		const detail = jobDetailOf(job, { ...wire, settings: { concurrency: 4, empty_ok: true, models: ['a', 'b'] }, variables: [{ name: 'region', value: 'eu' }, { name: 'secret' }], members: [], member_of: ['nightly'], exclude: ' stg_orders  audit_orders', targets: ['production'], cursor_type: 'integer', declaration } as Parameters<typeof jobDetailOf>[1]);
 		expect(detail.resolvedNodes).toEqual(['model:customers', 'model:orders']);
-		expect(detail.settings).toEqual({ vars: '[REDACTED]', concurrency: '4', empty_ok: true, models: '["a","b"]' });
+		expect(detail.settings).toEqual({ concurrency: '4', empty_ok: true, models: '["a","b"]' });
+		expect(detail.variables, 'a value only where the server sent one').toEqual([{ name: 'region', value: 'eu' }, { name: 'secret' }]);
 		expect([detail.groupMembers, detail.members, detail.memberOf]).toEqual([null, null, ['nightly']]);
 		expect([detail.exclude, detail.targets, detail.cursorType]).toEqual([['stg_orders', 'audit_orders'], ['production'], 'integer']);
-		expect([detail.poolHolders, detail.declaration]).toEqual([null, null]);
+		expect(detail.declaration).toEqual({ sourceFile: 'orchestration/jobs/orders.toml', line: 1, code });
 		expect(toJob({ ...wire, job_key: 'nightly', kind: 'job_group' }, triggers, []).kind).toBe('job_group');
 	});
 
 	it("steps a group's members by what they wait for, in the server's run order rather than by name", () => {
 		const wire: W['JobDetailRecord'] = {
+			// Spread, so the record fits the client before and after it carries a job's variables.
+			...{ variables: [] },
 			job_key: 'nightly',
 			kind: 'job_group',
 			work: { command: 'build', clone_from: null },
@@ -203,10 +215,10 @@ describe('job mapping', () => {
 			cursor_type: null,
 			overlap: 'queue',
 			members: [
-				{ job_key: 'stock', waits_for: [], reasons: [] },
-				{ job_key: 'orders', waits_for: [], reasons: [] },
-				{ job_key: 'customers', waits_for: ['orders'], reasons: [{ upstream_job: 'orders', from_node: 'model:orders', to_node: 'model:customers' }] },
-				{ job_key: 'audit', waits_for: ['customers', 'stock'], reasons: [], start_by: { time: '06:00', timezone: 'Europe/London' } }
+				{ job_key: 'stock', waits_for: [], not_waited_for: [], reasons: [] },
+				{ job_key: 'orders', waits_for: [], not_waited_for: [], reasons: [] },
+				{ job_key: 'customers', waits_for: ['orders'], not_waited_for: [], reasons: [{ upstream_job: 'orders', from_node: 'model:orders', to_node: 'model:customers' }] },
+				{ job_key: 'audit', waits_for: ['customers', 'stock'], not_waited_for: [], reasons: [], start_by: { time: '06:00', timezone: 'Europe/London' } }
 			]
 		};
 		const detail = jobDetailOf(toJob(wire, [], []), wire);
@@ -249,7 +261,7 @@ describe('schedule due times', () => {
 
 	it('reports the last stored calendar time, the next refresh, and whether it is running out of dates', () => {
 		const at = (now: string) => triggerDetailOf(toTrigger(calendar, [], null), calendar, [], [], null, Date.parse(now)).calendar;
-		expect(at('2026-11-08T12:00:00Z')).toMatchObject({ storedUntil: '2026-11-10T09:00:00.000Z', nextRefreshAt: '2026-11-08T00:00:00Z', horizon: null, low: false });
+		expect(at('2026-11-08T12:00:00Z')).toMatchObject({ storedUntil: '2026-11-10T09:00:00.000Z', nextRefreshAt: '2026-11-08T00:00:00Z', low: false });
 		// The last date is 23 hours away: under the server's one-day warning.
 		expect(at('2026-11-09T10:00:00Z')).toMatchObject({ low: true, lowHorizonWarningBelow: '1 day of dates' });
 		// The server warns only about running calendars.

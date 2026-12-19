@@ -29,7 +29,7 @@ pub fn deliver_server_recall(
     }) {
         Ok(settings) if !settings.enabled => return None,
         Ok(settings) => settings,
-        Err(error) => return Some(stopped((0, None, 0), &error.message)),
+        Err(error) => return Some(stopped((0, None), (0, 0), &error.message)),
     };
     let since: DateTime<Utc> = Utc::now() - TimeDelta::days(i64::from(settings.retention_days));
     Some(
@@ -56,6 +56,7 @@ fn delivery_pass(
             missing: 0,
             oldest_missing_at: None,
             delivered: 0,
+            incomplete: 0,
             error: None,
         });
     }

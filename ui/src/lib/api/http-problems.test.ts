@@ -262,10 +262,8 @@ describe('toPlatformHealth', () => {
 					{ instanceId: 'server-b', version: '1.2.0', schedulerEnabled: true, lastSeenAt: '2026-11-08T12:00:00Z' },
 					{ instanceId: 'server-a', version: null, schedulerEnabled: null, lastSeenAt: '2026-11-08T11:59:30Z' }
 				]
-			},
-			heartbeat: null
+			}
 		});
-		expect('sink' in leading).toBe(false);
 	});
 
 	it('has no lease once the last one ran out, even though its expiry is still reported', () => {

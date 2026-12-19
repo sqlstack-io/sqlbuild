@@ -3,16 +3,16 @@
 use crate::cursor::main::scalars::as_scalar::as_scalar;
 use std::cmp::Ordering;
 
+use dagnet_cursor::algebra::main::cap_from_end::cap_from_end;
+use dagnet_cursor::algebra::main::cap_from_start::cap_from_start;
+use dagnet_cursor::algebra::main::clamp::clamp;
+use dagnet_cursor::algebra::main::compare::compare;
+use dagnet_cursor::algebra::main::merge::merge;
+use dagnet_cursor::algebra::main::split_into_batches::split_into_batches;
+use dagnet_cursor::algebra::models::{Interval, Scalar};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PySlice, PyTuple};
-use sqlbuild_cursor::algebra::main::cap_from_end::cap_from_end;
-use sqlbuild_cursor::algebra::main::cap_from_start::cap_from_start;
-use sqlbuild_cursor::algebra::main::clamp::clamp;
-use sqlbuild_cursor::algebra::main::compare::compare;
-use sqlbuild_cursor::algebra::main::merge::merge;
-use sqlbuild_cursor::algebra::main::split_into_batches::split_into_batches;
-use sqlbuild_cursor::algebra::models::{Interval, Scalar};
 use sqlbuild_host::entries::models::ExecutorHost;
 
 use crate::cursor::models::CursorSession;

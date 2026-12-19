@@ -2,7 +2,8 @@
 
 use crate::declaration_files::types::Collection;
 use crate::declarations::models::{DeclarationKind, DeclarationLayout};
-use crate::models::{DiscoveredFile, DiscoveryFailure, LineColumnSpan, ProjectRoot, StageFailure};
+use crate::models::{DiscoveredFile, DiscoveryFailure, LineColumnSpan};
+use dagnet_discovery::tree::models::{ProjectRoot, StageFailure};
 use sqlbuild_sqltext::compiler::models::AuthoredValue;
 use std::sync::{Arc, Mutex};
 

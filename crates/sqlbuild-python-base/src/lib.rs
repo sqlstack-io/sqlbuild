@@ -2,6 +2,8 @@
 
 #![forbid(unsafe_code)]
 
+pub use sqlbuild_python_entry::python_entry;
+
 pub mod boundary;
 pub mod build_command;
 pub mod build_progress;

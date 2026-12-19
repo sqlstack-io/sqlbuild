@@ -1,6 +1,6 @@
 //! Callback and alias types shared by refactoring planning and its bindings.
 
-use sqlbuild_core::text::errors::TextDecodeError;
+use dagnet_core::text::errors::TextDecodeError;
 
 use crate::refactoring::errors::RefactorError;
 use crate::refactoring::models::DeclarationPlacement;

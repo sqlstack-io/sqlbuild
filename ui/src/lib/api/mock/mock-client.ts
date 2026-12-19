@@ -1,6 +1,7 @@
 import { recordPlanRows } from './plan-rows-log';
 import { jobDef, jobNodes } from './operate';
 import { clonePlanOf } from './clone-plan';
+import CURSOR_WARNINGS from './cursor-warnings.json';
 import type { ApiClient } from '../client';
 import { ApiError } from '../client';
 import { LocalChangeBus, type ConnectionState } from '../signals';
@@ -14,6 +15,7 @@ import type {
 	ConditionShape,
 	SelectionEvaluation,
 	SelectionRequest,
+	SelectionVariables,
 	SelectionVocabulary,
 	PlanJob,
 	PlanOptions,
@@ -95,6 +97,11 @@ export type MockOptions = {
 	/** Job graphs start drawn by folder (`?folders`), as for a person who turned Folders on. */
 	jobGraphFolders?: boolean;
 };
+
+/** A real server's warnings for `command` (cursor-warnings.json, recorded by e2e/real/plan-cursor-warnings.spec.ts), which the mock plans as a whole plan. */
+function recordedPlan(command: string[]) {
+	return Object.values(CURSOR_WARNINGS).find((r) => r.command.join(' ') === command.join(' '));
+}
 
 /** In-memory `ApiClient` with neutral example data. Mutations persist per page load. */
 export class MockApiClient implements ApiClient {
@@ -269,7 +276,7 @@ export class MockApiClient implements ApiClient {
 	}
 
 	async listPublications(scope: Scope, query: { limit: number }): Promise<Publication[]> {
-		return (await this.listSnapshotChanges(scope, query)).map(({ generation, publishedAt, publishedBy }) => ({ generation, publishedAt, publishedBy }));
+		return (await this.listSnapshotChanges(scope, query)).map(({ generation, publishedAt }) => ({ generation, publishedAt }));
 	}
 
 	// ---- end BUILD ----
@@ -472,7 +479,9 @@ export class MockApiClient implements ApiClient {
 
 	async listSnapshotNodes(scope: Scope): Promise<SnapshotNode[]> {
 		this.#location(scope);
-		return this.#operate.listSnapshotNodes(scope);
+		// A test can give some nodes integer cursors, which the mock's catalog doesn't have.
+		const integer = (globalThis as { __sqbIntegerCursors?: string[] }).__sqbIntegerCursors ?? [];
+		return (await this.#operate.listSnapshotNodes(scope)).map((n) => (integer.includes(n.key) ? { ...n, cursor: 'integer' as const } : n));
 	}
 
 	async evaluateSelection(scope: Scope, request: SelectionRequest): Promise<SelectionEvaluation> {
@@ -485,8 +494,17 @@ export class MockApiClient implements ApiClient {
 		return this.#operate.selectionVocabulary(scope);
 	}
 
+	async selectionVariables(scope: Scope): Promise<SelectionVariables> {
+		this.#location(scope);
+		return this.#operate.selectionVariables(scope);
+	}
+
 	async checkAdhocRun(scope: Scope, request: AdhocRunRequest): Promise<AdhocRunCheck> {
 		this.#location(scope);
+		await (globalThis as { __sqbHoldCheck?: Promise<void> }).__sqbHoldCheck;
+		// A recorded command selects the recorded project's models, which the mock's catalog doesn't have.
+		const models = recordedPlan(request.command)?.warnings.map((w) => w.model_name);
+		if (models) return { ...(await this.#operate.checkAdhocRun(scope, { ...request, command: ['build'] })), selection: models, writeSet: models };
 		return this.#operate.checkAdhocRun(scope, request);
 	}
 
@@ -508,6 +526,11 @@ export class MockApiClient implements ApiClient {
 			if (jobDef(key)?.work?.command !== 'clone') return { plan: null, error: `The mock has no janitor job ${key} to plan` };
 			const selected = new Set(jobNodes(key));
 			return { plan: null, work: clonePlanOf((await this.#build.listCatalogNodes(scope)).filter((n) => selected.has(n.key)), 'prod'), error: null };
+		}
+		const recorded = recordedPlan(command);
+		if (recorded) {
+			const empty = { models: [], seeds: [], source_loads: [], functions: [], python_nodes: [], migrations: [], column_migrations: [], table_type_conversions: [], retention: [] };
+			return { plan: { ...empty, selected_count: recorded.warnings.length, warnings: recorded.warnings, synced_copy: null, changed: null }, error: null };
 		}
 		// `--changed` starts from the nodes whose own definition changed, as the catalog marks them.
 		const changed = command.some((t) => t === '--changed' || t.startsWith('--changed='))
@@ -694,17 +717,8 @@ export class MockApiClient implements ApiClient {
 	listAuditEntries(...args: Parameters<PlatformApi['listAuditEntries']>) {
 		return this.#platform.listAuditEntries(...args);
 	}
-	explainAccess(...args: Parameters<PlatformApi['explainAccess']>) {
-		return this.#platform.explainAccess(...args);
-	}
 	getRole(...args: Parameters<PlatformApi['getRole']>) {
 		return this.#platform.getRole(...args);
-	}
-	lookupDecision(...args: Parameters<PlatformApi['lookupDecision']>) {
-		return this.#platform.lookupDecision(...args);
-	}
-	effectiveAccess(...args: Parameters<PlatformApi['effectiveAccess']>) {
-		return this.#platform.effectiveAccess(...args);
 	}
 	serverSettings(...args: Parameters<PlatformApi['serverSettings']>) {
 		return this.#platform.serverSettings(...args);

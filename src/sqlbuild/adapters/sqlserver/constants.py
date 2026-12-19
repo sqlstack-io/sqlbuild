@@ -1,8 +1,16 @@
 """SQL Server adapter constants."""
 
 BOOLEAN_RETURN_TYPE: str = "BIT"
+DBNAME_KEY: str = "dbname"
 LOGIN_TIMEOUT_KEY: str = "login_timeout"
 DEFAULT_LOGIN_TIMEOUT_SECONDS: int = 30
+LOCAL_SERVER_NAMES: frozenset[str] = frozenset({".", "(local)", "localhost"})
+LOOPBACK_ADDRESS: str = "127.0.0.1"
+INSTANCE_SEPARATOR: str = "\\"
+LOCALHOST: str = "localhost"
+CERTIFICATE_ERROR: str = "certificate"
+DRIVER_BOOLEANS: dict[str, str] = {"true": "yes", "false": "no"}
+ENCRYPTION_MODES: dict[str, str] = {**DRIVER_BOOLEANS, "on": "yes", "off": "no", "required": "yes"}
 TABLE_FUNCTION_RETURN_TYPE: str = "TABLE"
 DIFF_CHARACTER_LENGTH_TYPES: frozenset[str] = frozenset(
     {"binary", "char", "nchar", "nvarchar", "varbinary", "varchar"}
@@ -16,8 +24,9 @@ INFORMATION_SCHEMA_NULLABLE_VALUE: str = "YES"
 INTEGER_TYPE_TOKEN: str = "INT"
 USER_TABLE_OBJECT_TYPE: str = "U"
 ISO8601_CONVERT_STYLE: int = 126
-PROGRAM_NAME_CHARACTERS: int = 128
-RUN_SESSION_PREFIX: str = "sqlbuild-"
+DRIVER_PREFIX: str = "MSSQL-Python|"
+PROGRAM_NAME_CHARACTERS: int = 128 - len(DRIVER_PREFIX)
+RUN_SESSION_PREFIX: str = f"{DRIVER_PREFIX}sqlbuild-"
 SEES_ALL_SESSIONS_SQL: str = (
     "SELECT CASE WHEN HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW SERVER STATE') = 1 THEN 1 "
     "WHEN SERVERPROPERTY('EngineEdition') = 5 "
@@ -38,3 +47,17 @@ CREATE_RACE_CONFLICTS: tuple[str, ...] = (
     "there is already an object named",
     "an index or statistics with name",
 )
+INDEX_FIELD: str = "index"
+TABLE_INDEX_KEY: str = "table_index"
+HEAP_INDEX: str = "heap"
+COLUMNSTORE_INDEX: str = "clustered_columnstore"
+COLUMNSTORE_INDEX_NAME: str = "sqb_columnstore"
+COLUMNSTORE_REFUSAL_CODE: str = "A720"
+COLUMNSTORE_REFUSAL_ERRORS: frozenset[int] = frozenset({35315, 35338, 35343, 35464, 40536})
+SCHEMA_AND_NAME_PARTS: int = 2
+
+SQLSERVER_DATETIME_FORMS: dict[str, str] = {
+    "date": "CAST(N{} AS DATE)",
+    "timestamp": "CAST(N{} AS DATETIME2(6))",
+    "timestamptz": "CAST(N{} AS DATETIMEOFFSET(6))",
+}

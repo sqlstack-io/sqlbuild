@@ -119,12 +119,12 @@ def test_given_planner_owned_microbatch_with_cursor_end_when_planning_then_senti
     "test_case",
     [
         PlanEntryCursorOverrideTestCase(
-            description="explicit overrides advance the inclusive end to an exclusive bound",
+            description="explicit overrides end at the end cursor's time, not included",
             start_cursor_override="2026-01-02T00:00:00",
             end_cursor_override="2026-01-04T00:00:00",
             expected_bounds=CursorBounds(
                 start="2026-01-02T00:00:00",
-                end="2026-01-04T00:00:01",
+                end="2026-01-04T00:00:00",
             ),
         )
     ],
@@ -180,7 +180,7 @@ def test_given_explicit_cursor_overrides_without_snapshot_when_planning_then_use
             batch_size="1h",
             start_override="2026-01-02T10:00:00",
             end_override="2026-01-02T12:00:00",
-            expected_bounds=CursorBounds(start="2026-01-02T10:00:00", end="2026-01-02T13:00:00"),
+            expected_bounds=CursorBounds(start="2026-01-02T10:00:00", end="2026-01-02T12:00:00"),
         ),
         AuthoritativeCursorOverrideTestCase(
             description="plain date day override controls normal and microbatch ranges",

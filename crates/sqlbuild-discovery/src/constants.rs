@@ -58,7 +58,7 @@ pub const LOCAL_AUDIT_ROLE_DIRECTORY: &str = "_audits";
 /// The singular audit directory below an audit role.
 pub const SINGULAR_AUDIT_DIRECTORY: &str = "singular";
 /// Header keys a `MODEL` statement accepts, sorted by code point.
-pub const SQL_MODEL_HEADER_KEYS: [&str; 81] = [
+pub const SQL_MODEL_HEADER_KEYS: [&str; 85] = [
     "alias",
     "append_cursor_inclusive",
     "audit_factories",
@@ -75,13 +75,16 @@ pub const SQL_MODEL_HEADER_KEYS: [&str; 81] = [
     "critical",
     "cursor",
     "cursor_end",
+    "cursor_format",
     "cursor_future_action",
     "cursor_future_max_distance",
+    "cursor_future_warn_after",
     "cursor_grain",
     "cursor_inputs",
     "cursor_start",
     "cursor_start_max_action",
     "cursor_start_max_ahead",
+    "cursor_start_warn_after",
     "cursor_type",
     "cursor_watermark_mode",
     "database",
@@ -131,6 +134,7 @@ pub const SQL_MODEL_HEADER_KEYS: [&str; 81] = [
     "snowflake",
     "sql_analysis",
     "sql_validation",
+    "sqlserver",
     "table_type",
     "tags",
     "time_travel_retention",

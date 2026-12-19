@@ -74,7 +74,10 @@ pub enum PlanPageSection {
     HeldBack,
     /// `--changed` nodes that run only when something they read changed.
     Unchanged,
+    /// Plan warnings of `warning` or `error` severity.
     Warnings,
+    /// Plan warnings of `info` severity, which inform rather than warn.
+    Notes,
 }
 
 /// One page of a plan section's rows matching a name filter, with what its models need beside them.

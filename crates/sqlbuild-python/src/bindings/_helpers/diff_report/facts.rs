@@ -1,5 +1,7 @@
 //! Python diff results read as plain diff facts.
 
+use dagnet_core::json::main::python_float_repr::python_float_repr;
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{
     PyBool, PyBoolMethods, PyDict, PyDictMethods, PyFloat, PyInt, PyList, PyString,
@@ -10,8 +12,6 @@ use sqlbuild_cli::diff_report::models::{
     DiffSampleRow, DiffValue,
 };
 use sqlbuild_cli::diff_report::types::DiffNamedValue;
-use sqlbuild_core::json::main::python_float_repr::python_float_repr;
-use sqlbuild_core::json::models::{JsonInteger, JsonValue};
 
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;

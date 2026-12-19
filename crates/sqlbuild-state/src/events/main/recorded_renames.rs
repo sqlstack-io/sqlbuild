@@ -1,6 +1,6 @@
 //! `recorded_renames`: the renames recorded on one relation since a point in time.
 
-use sqlbuild_cursor::algebra::models::LocalDateTime;
+use dagnet_cursor::algebra::models::LocalDateTime;
 
 use crate::events::_helpers::relations::relations_match;
 use crate::events::models::{EventRelation, RecordedRenameKey};

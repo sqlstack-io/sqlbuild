@@ -1,12 +1,13 @@
 //! SQL model files discovered natively and built as Python discovery records.
 
+use dagnet_discovery::tree::models::StageFailure;
 use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyString;
 use sqlbuild_discovery::model_files::main::discover_model_files::discover_model_files as discover_models;
 use sqlbuild_discovery::model_files::main::model_file_stem::model_file_stem;
 use sqlbuild_discovery::model_files::models::{DiscoveredModelFile, ModelFileOptions};
-use sqlbuild_discovery::models::{DiscoveredFile, FileOutcome, StageFailure};
+use sqlbuild_discovery::models::{DiscoveredFile, FileOutcome};
 use std::path::Path;
 
 use crate::discovery::_helpers::failures::raised::{failure_error, read_error, stage_error};

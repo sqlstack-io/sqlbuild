@@ -11,6 +11,7 @@ VIEW_RELATION_TYPE_NAMES: frozenset[str] = frozenset({"view", "base view"})
 DIFF_LEFT_SIDE: str = "left"
 DIFF_RIGHT_SIDE: str = "right"
 QUALIFIED_NAME_SEPARATOR: str = "."
+OWNER_PRIVILEGE: str = "OWNERSHIP"
 PYTHON_INIT_FILE_NAME: str = "__init__.py"
 PYTHON_IDENTIFIER_REPLACEMENT: str = "_"
 
@@ -68,3 +69,9 @@ CREATE_RACE_ATTEMPTS: int = 4
 CREATE_RACE_PAUSE_SECONDS: float = 0.1
 DUCKDB_CREATE_RACE_CONFLICTS: tuple[str, ...] = ("write-write conflict",)
 STATEMENT_SEPARATOR: str = ";"
+
+ANSI_DATETIME_FORMS: dict[str, str] = {
+    "date": "DATE {}",
+    "timestamp": "TIMESTAMP {}",
+    "timestamptz": "TIMESTAMP WITH TIME ZONE {}",
+}

@@ -40,6 +40,9 @@ pub struct CheckResult {
     /// An error-severity failure its build let through instead of holding anything back.
     #[serde(default)]
     pub ignored: bool,
+    /// The check list's outcomes of the check's newest results, oldest first, ending with this one; absent from a check's history.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recent_outcomes: Option<Vec<String>>,
 }
 
 impl CheckResult {
@@ -71,6 +74,7 @@ impl CheckResult {
             evidence_truncated: record.evidence_truncated,
             reused: record.reused,
             ignored,
+            recent_outcomes: None,
         }
     }
 }
@@ -372,4 +376,30 @@ pub struct RunStatementRecord {
 pub struct RunStatementSql {
     pub statement_id: String,
     pub sql: Option<String>,
+}
+
+/// Captured output and error text of a run's invocations; both can quote warehouse data.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunOutput {
+    /// The newest captured lines per invocation, oldest first.
+    pub lines: Vec<RunOutputLine>,
+    /// Invocation failures and error diagnostics, oldest first.
+    pub errors: Vec<RunErrorText>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunOutputLine {
+    pub invocation_id: String,
+    pub sequence: i64,
+    pub stream: String,
+    pub occurred_at: String,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunErrorText {
+    pub invocation_id: String,
+    pub occurred_at: Option<String>,
+    pub error_type: Option<String>,
+    pub message: String,
 }

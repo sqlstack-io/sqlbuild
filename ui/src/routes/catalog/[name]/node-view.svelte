@@ -17,7 +17,7 @@
 	import StaleBadges from '$lib/components/build-area/stale-badges.svelte';
 	import ScopedLineage from '$lib/lineage/scoped-lineage.svelte';
 	import ColumnLineage from '$lib/lineage/column-lineage.svelte';
-	import { planHref } from '$lib/run/command';
+	import { planHref, selectorOf } from '$lib/run/command';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { useCatalogNodes } from '$lib/state/catalog.svelte';
@@ -139,7 +139,7 @@
 
 	const canRun = app.client.supports('launchAdhocRun');
 	function execute(selection: string[]) {
-		void goto(to(planHref(selection)));
+		void goto(to(planHref(selection.map(selectorOf))));
 	}
 	const Glyph = $derived(n ? (nodeIcon[nodeIconKey(n)] ?? nodeIcon.table) : nodeIcon.table);
 	const columnColumns: TableColumn[] = [

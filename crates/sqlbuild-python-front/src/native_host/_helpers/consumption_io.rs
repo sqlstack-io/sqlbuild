@@ -13,6 +13,7 @@ use std::collections::BTreeSet;
 
 use crate::native_host::_helpers::consumption_state::{EXECUTION_ID_BATCH, read_row, row_cells};
 use crate::native_host::constants::ROWS_PER_STATEMENT;
+use crate::native_host::main::ensure_schema::ensure_schema;
 use crate::native_host::main::state_table_name::state_table_name;
 use crate::native_host::models::Location;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
@@ -65,11 +66,7 @@ pub(crate) fn ensure_table(
 ) -> PyResult<()> {
     let py: Python<'_> = adapter.py();
     let keywords = location.keywords(py);
-    for statement in
-        call_with(&native_field(adapter, "render_create_schema")?, &keywords)?.try_iter()?
-    {
-        execute(adapter, connection, &statement?.extract::<String>()?)?;
-    }
+    ensure_schema(adapter, connection, location)?;
     let create: String = call_with(
         &native_field(adapter, "render_create_consumption_table_sql")?,
         &keywords,

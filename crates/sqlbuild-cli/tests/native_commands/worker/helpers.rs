@@ -374,6 +374,7 @@ pub(crate) fn start_recovery_scheduler(
         .arg(configuration)
         .current_dir(directory.path())
         .env("PATH", "")
+        .env("RUST_MIN_STACK", SCHEDULER_TEST_STACK.to_string())
         .env(
             "SQLBUILD_RECOVERY_TEST_STORE",
             control.directory.path().join(".sqlbuild/control.sqlite3"),
@@ -415,6 +416,10 @@ pub(crate) async fn wait_for_worker_log(control: &mut TestControl, expected: &st
 
 /// Permits enough that a gate never holds a request in a test.
 pub(crate) const UNHELD: usize = 1 << 20;
+
+/// The scheduler's worker stack in these tests, a quarter of what it runs with.
+// A launch path that grows toward the real limit overflows here first.
+const SCHEDULER_TEST_STACK: usize = 2 << 20;
 
 /// The full sha256 image ID the run's snapshot pins.
 const IMAGE_ID: &str = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -466,6 +471,7 @@ pub(crate) fn launched_run(
     let harness = LaunchHarness {
         runtime,
         control,
+        scheduler_log: scheduler.stderr.clone(),
         url,
         connection,
         docker,
@@ -681,6 +687,7 @@ pub(crate) fn finish_while_cancel_ends_launch(harness: &LaunchHarness) {
                     reason: "the worker saw the cancel".into(),
                     reason_code: Some(RunReasonCode::Cancelled),
                     exit_code: None,
+                    help: None,
                 },
             )
             .await
@@ -727,7 +734,8 @@ pub(crate) fn give_up_while_stop_fails(harness: &LaunchHarness) {
     }
     assert!(
         wait_until(harness, |harness| run_status(harness) == "failed"),
-        "the launch never gave up"
+        "the launch never gave up; the scheduler logged:\n{}",
+        std::fs::read_to_string(&harness.scheduler_log).unwrap_or_default()
     );
     std::thread::sleep(Duration::from_secs(3));
     let inspected: usize = {
@@ -888,6 +896,7 @@ async fn finish_as_worker(
                 reason: "the orders build completed".into(),
                 reason_code: None,
                 exit_code: Some(0),
+                help: None,
             },
         )
         .await

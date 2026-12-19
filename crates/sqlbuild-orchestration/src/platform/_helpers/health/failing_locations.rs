@@ -6,6 +6,7 @@ use uuid::Uuid;
 use crate::discovered_sets::models::DiscoveredSetStatus;
 use crate::platform::_helpers::health::failing_syncs::{failing_sync, stalled_sync};
 use crate::platform::_helpers::health::recent_health::recent_health;
+use crate::platform::_helpers::health::sync_completions::sync_completed_at;
 use crate::platform::constants::LOCATION_SILENCE_SECONDS;
 use crate::platform::models::{
     DiscoveryHealth, FailingLocation, FailingSync, LocationFact, LocationFailures, LocationHealth,
@@ -47,10 +48,13 @@ pub(crate) async fn failing_locations(
         let target: &str = &target;
         let observations;
         (transaction, observations) = recent_health(transaction, location_id, Some(target)).await?;
-        syncs.extend(failing_sync(
-            &observations,
-            (location_id, &location_name, target),
-        ));
+        if let Some(mut sync) = failing_sync(&observations, (location_id, &location_name, target)) {
+            if sync.last_success_at.is_none() {
+                (transaction, sync.last_success_at) =
+                    sync_completed_at(transaction, (location_id, target)).await?;
+            }
+            syncs.push(sync);
+        }
         stalled.extend(stalled_sync(
             &observations,
             (location_id, &location_name, target),

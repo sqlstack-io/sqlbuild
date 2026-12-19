@@ -4,12 +4,13 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
+use dagnet_selector_syntax::selector::constants::JOBPATH_KIND;
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 use pyo3::IntoPyObject;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{PyResult, Python};
-use sqlbuild_analysis::graph::constants::JOBPATH_KIND;
-use sqlbuild_analysis::graph::main::parse_selector::parse_selector;
-use sqlbuild_analysis::graph::models::{JobSelection, ParsedSelector};
+use sqlbuild_analysis::graph::models::JobSelection;
 use sqlbuild_analysis::job_settings::main::declared_runs::declared_runs;
 use sqlbuild_analysis::job_settings::main::in_job_folder::in_job_folder;
 use sqlbuild_analysis::job_settings::models::DeclaredRun;

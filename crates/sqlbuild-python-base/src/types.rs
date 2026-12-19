@@ -21,5 +21,5 @@ pub trait IntoPositional {
 /// Each Python node's resolved job and tag dependencies, or why they did not resolve.
 pub type NodeSetOutcome = Result<
     Vec<sqlbuild_analysis::node_set_dependencies::models::ResolvedNode>,
-    sqlbuild_analysis::graph::errors::SelectorError,
+    dagnet_selector_syntax::selector::errors::SelectorError,
 >;

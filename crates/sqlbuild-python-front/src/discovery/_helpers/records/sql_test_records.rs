@@ -1,16 +1,17 @@
 //! SQL unit-test and scenario files discovered natively and built as Python discovery records.
 
+use dagnet_discovery::tree::models::ProjectTree;
+use dagnet_discovery::tree::models::StageFailure;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{
     PyDict, PyDictMethods, PyList, PyListMethods, PyString, PyStringMethods, PyTuple,
 };
 use pyo3::{IntoPyObjectExt, pyfunction};
-use sqlbuild_discovery::models::{DiscoveredFile, DiscoveryFailure, FileOutcome, StageFailure};
+use sqlbuild_discovery::models::{DiscoveredFile, DiscoveryFailure, FileOutcome};
 use sqlbuild_discovery::sql_tests::main::parse_scenario_text::parse_scenario_text;
 use sqlbuild_discovery::sql_tests::models::{
     DiscoveredScenarioFile, DiscoveredSqlTestFile, SqlTestBlock, SqlTestFileOptions,
 };
-use sqlbuild_discovery::tree::models::ProjectTree;
 use sqlbuild_model_config::execution_limits::main::parse_execution_limit::parse_execution_limit;
 
 use crate::discovery::_helpers::failures::faults::{FileFaults, record_tuple};
@@ -40,7 +41,7 @@ const TIMEOUT_KEY: &str = "timeout";
 
 /// A native discoverer of one kind of SQL test file.
 type Discoverer<T> = fn(
-    &sqlbuild_discovery::models::ProjectRoot,
+    &dagnet_discovery::tree::models::ProjectRoot,
     &ProjectTree,
     &SqlTestFileOptions,
 ) -> Result<Vec<DiscoveredFile<T>>, StageFailure>;

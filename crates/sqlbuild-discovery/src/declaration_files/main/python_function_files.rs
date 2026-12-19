@@ -4,9 +4,10 @@ use crate::declaration_files::_helpers::listing::collections::{
     ListedFile, matches_python_glob, read_files,
 };
 use crate::declaration_files::constants::PYTHON_FUNCTIONS_ROOT;
-use crate::models::{DiscoveredFile, ProjectRoot, StageFailure};
-use crate::tree::main::rglob::rglob;
-use crate::tree::models::ProjectTree;
+use crate::models::DiscoveredFile;
+use dagnet_discovery::tree::main::rglob::rglob;
+use dagnet_discovery::tree::models::ProjectTree;
+use dagnet_discovery::tree::models::{ProjectRoot, StageFailure};
 
 /// Every Python function file in sorted path order, with its text or read failure.
 pub fn python_function_files(

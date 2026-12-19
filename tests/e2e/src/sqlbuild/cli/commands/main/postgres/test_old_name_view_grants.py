@@ -44,7 +44,16 @@ _SIX: tuple[tuple[object, ...], ...] = (*_FIVE, (6,))
             expected_grants=('GRANT SELECT ON {view} TO "orders_reader"',),
             expected_new_table_error="permission denied for table daily_revenue",
             expected_plan_fragment="        ├── grants  1 copied from the old table\n",
-        )
+        ),
+        PostgresOldNameGrantsE2ETestCase(
+            description="select-only reader of the old table in a mixed-case target schema",
+            reader_role="orders_reader",
+            expected_reader_ids=_SIX,
+            expected_grants=('GRANT SELECT ON {view} TO "orders_reader"',),
+            expected_new_table_error="permission denied for table daily_revenue",
+            expected_plan_fragment="        ├── grants  1 copied from the old table\n",
+            schema_prefix="SqlbuildOldNameGrants",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -55,7 +64,7 @@ def test_given_reader_of_old_table_when_model_is_renamed_then_reader_keeps_acces
 ) -> None:
     """The view copies the archived table's privileges and grants nothing new."""
 
-    schema_name: str = build_unique_schema_name(prefix="sqlbuild_old_name_grants")
+    schema_name: str = build_unique_schema_name(prefix=test_case.schema_prefix)
     raw_schema_name: str = f"{schema_name}_raw"
     role: str = test_case.reader_role
     view: str = f"{schema_name}.revenue"

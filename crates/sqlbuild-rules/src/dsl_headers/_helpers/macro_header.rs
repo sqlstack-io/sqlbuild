@@ -1,8 +1,8 @@
 //! The canonical layout of a SQL macro's `MACRO (...)` header, and whether a layout kept its meaning.
 
+use dagnet_core::text::main::python_isspace::python_isspace;
 use sqlbuild_analysis::sql_macros::main::parse_sql_macro::parse_sql_macro;
 use sqlbuild_analysis::sql_macros::models::SqlMacroDefinition;
-use sqlbuild_core::text::main::python_isspace::python_isspace;
 
 use crate::dsl_headers::_helpers::quoted::quoted_value_end;
 use crate::dsl_headers::_helpers::text::{slice, string, tail};

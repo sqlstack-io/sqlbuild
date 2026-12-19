@@ -2,16 +2,16 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use sqlbuild_core::graph_walk::main::find_cycle::find_cycle;
+use dagnet_discovery::graph::main::find_cycle::find_cycle;
 
 use crate::assembly::project::types::ObjectKey;
-use crate::graph::errors::SelectorError;
 use crate::graph::models::{JobSelection, ProjectGraph};
 use crate::node_set_dependencies::_helpers::combined::Combined;
 use crate::node_set_dependencies::_helpers::labels::{listed, node_label};
 use crate::node_set_dependencies::_helpers::sets::{SetMembers, failure};
 use crate::node_set_dependencies::constants::JOB_SET;
 use crate::node_set_dependencies::models::GraphNode;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 
 /// Each member job and the nodes it selects.
 type Members = Vec<(String, HashSet<GraphNode>)>;

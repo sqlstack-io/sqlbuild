@@ -44,13 +44,36 @@ def hash_text(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
-def called_references(source: str) -> tuple[tuple[str, ...], ...]:
-    """The dotted names `source` calls, sorted."""
+def parse_source(source: str) -> ast.Module | None:
+    """`source`'s syntax tree, or `None` when it does not parse."""
 
     try:
-        tree: ast.AST = ast.parse(source)
+        return ast.parse(source)
     except SyntaxError:
-        return ()
+        return None
+
+
+def normalized_code(tree: ast.Module) -> str:
+    """`tree`'s code without comments, docstrings or formatting; drops its docstrings in place."""
+
+    node: ast.AST
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
+            continue
+        first: ast.stmt | None = node.body[0] if node.body else None
+        if (
+            isinstance(first, ast.Expr)
+            and isinstance(first.value, ast.Constant)
+            and isinstance(first.value.value, str)
+        ):
+            placeholder: list[ast.stmt] = [ast.Pass()]
+            node.body = node.body[1:] or placeholder
+    return ast.unparse(tree)
+
+
+def called_references(tree: ast.Module) -> tuple[tuple[str, ...], ...]:
+    """The dotted names `tree` calls, sorted."""
+
     refs: set[tuple[str, ...]] = set()
     node: ast.AST
     for node in ast.walk(tree):
@@ -94,10 +117,10 @@ def _reference_parts(node: ast.AST) -> tuple[str, ...] | None:
     return None
 
 
-def parse_class_starts(lines: list[str]) -> dict[str, int]:
+def class_starts(tree: ast.Module) -> dict[str, int]:
     """Each class qualname's first decorator or `class` line index, as `inspect` finds it."""
 
-    return _class_starts(ast.parse("".join(lines)))
+    return _class_starts(tree)
 
 
 def _class_location(

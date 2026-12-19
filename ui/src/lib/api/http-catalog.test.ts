@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from '$control/schema.d.ts';
-import { findNode, nodeDetailOf, nodeJobsOf, toCatalogNodes, toColumnLineage, toMicrobatchCoverage, toNodeRuns, toNodeStates } from './http-catalog';
+import { findNode, nodeDetailOf, nodeJobsOf, toCatalogNodes, toColumnLineage, toMicrobatchCoverage, toNodeRuns, toNodeState, toNodeStates } from './http-catalog';
 import { toCheck } from './http-checks';
+import type { NodeBuildCost } from './types/operate';
+import type { MigrationEvent } from './types/platform';
 
 type W = components['schemas'];
 
@@ -207,11 +209,31 @@ describe('catalog node detail', () => {
 		expect([matched.stale, matched.columns]).toEqual([[], []]);
 	});
 
+	it('describes each column as declared, ignoring the case a warehouse folds, and lists the audits on it', () => {
+		const listing = toCatalogNodes([node('model:orders', { materialization: 'table' }), auditOf('unique_id', ['model', 'orders', 'ORDER_ID'], ['model:orders']), auditOf('rows', ['model', 'orders'], ['model:orders'])]);
+		const declared = { ...status({ status: 'matched', local_hash: 'a' }, observed), declared_columns: [{ name: 'ORDER_ID', data_type: null, description: 'The order' }] };
+		expect(nodeDetailOf(listing, listing[0], declared, null, []).columns).toEqual([{ name: 'order_id', type: 'INTEGER', description: 'The order', audits: ['unique_id'] }]);
+		// Before a sync observes the relation, the declared columns are the ones listed.
+		const unsynced = { ...declared, physical: { status: 'unavailable', reason: 'no catalog' } } as const;
+		expect(nodeDetailOf(listing, listing[0], unsynced, null, []).columns).toEqual([{ name: 'ORDER_ID', type: null, description: 'The order', audits: ['unique_id'] }]);
+	});
+
+	it("describes a model with the description its status carries, and a source with its listing's", () => {
+		const [model, source] = toCatalogNodes([node('model:orders', { materialization: 'table' }), node('source:raw_orders', { description: 'Orders as loaded' })]);
+		const described = { ...status({ status: 'matched', local_hash: 'a' }, observed), description: 'One row per order' };
+		expect([nodeDetailOf([model, source], model, described, null, []).description, nodeDetailOf([model, source], source, { ...described, description: null }, null, []).description, nodeDetailOf([model, source], model, null, null, []).description]).toEqual(['One row per order', 'Orders as loaded', '']);
+	});
+
 	it('leaves refused SQL out and unreported history unknown rather than empty', () => {
 		const refused = nodeDetailOf(nodes, nodes[0], null, null, []);
 		expect([refused.sql, refused.runs, refused.jobs, refused.history]).toEqual([null, null, null, null]);
 		const withSql = nodeDetailOf(nodes, nodes[0], null, { node_key: 'model:orders', snapshot_id: 'snap', raw_sql: 'select {{ x }}', compiled_sql: null }, []);
 		expect(withSql.sql).toEqual({ raw: 'select {{ x }}', compiled: 'select {{ x }}' });
+	});
+
+	it("shows a Python node's file as its code", () => {
+		const python = nodeDetailOf(nodes, nodes[0], null, { node_key: 'asset:scores', snapshot_id: 'snap', raw_sql: null, compiled_sql: null, python_source: 'def scores(): ...', path: 'assets/scores.py' }, []);
+		expect([python.code, python.sql]).toEqual([{ file: 'assets/scores.py', source: 'def scores(): ...' }, null]);
 	});
 
 	it('builds the warehouse object from the synced relation and its newest sample, and counts coverage holes', () => {
@@ -232,19 +254,33 @@ describe('catalog node detail', () => {
 		expect(d.warehouse).toEqual({
 			relation: { database: null, schema: 'main', name: 'orders' },
 			objectType: 'table',
-			createdAt: null,
-			lastAlteredAt: null,
 			rows: 12,
 			bytes: null,
-			columns: [{ name: 'order_id', declaredType: null, actualType: 'INTEGER', state: null }],
+			columns: [{ name: 'order_id', actualType: 'INTEGER' }],
 			stats: [
 				{ at: '2026-11-07T01:00:00Z', rows: 10, bytes: 4096 },
 				{ at: '2026-11-07T03:00:00Z', rows: 12, bytes: null }
 			],
 			syncedAt: '2026-11-07T06:00:00Z'
 		});
-		expect(d.lastRows).toBe(12);
+		expect([d.lastRows, d.rowsDelta]).toEqual([12, 2]);
+		expect(nodeDetailOf([stored], stored, null, null, [], { statistics: statistics.slice(-1) }).rowsDelta).toBeNull();
+		// A newest sample that counted no rows shows no count, so no change beside it either.
+		expect(nodeDetailOf([stored], stored, null, null, [], { statistics: [...statistics, sample('2026-11-07T04:00:00Z', null, 8192)] }).rowsDelta).toBeNull();
 		expect([d.microbatch?.knownGaps, d.microbatch?.batches.map((b) => b.runId)]).toEqual([2, ['r1', null, null]]);
+		// Listed out of order: the newest costed build sets the per-build cost, a pending one counts for nothing, a build over a day old only for that.
+		const cost = (startedAt: string, credits: number, status: NodeBuildCost['status'] = 'complete'): NodeBuildCost => ({ buildRunId: startedAt, runId: null, startedAt, status, credits, usd: null, priceSource: null, seconds: 1, queryCount: 1 });
+		const costs = [cost('2026-11-06T12:00:00Z', 1), cost('2026-11-07T20:00:00Z', 0.4), cost('2026-11-07T22:00:00Z', 9, 'pending'), cost('2026-11-07T10:00:00Z', 0.25, 'partial')];
+		const now = Date.parse('2026-11-08T00:00:00Z');
+		expect(nodeDetailOf([stored], stored, null, null, [], { costs, now }).cost).toEqual({ perBuild: 0.4, last24h: 0.65, unit: 'credits' });
+		expect(nodeDetailOf([stored], stored, null, null, [], { costs: [cost('2026-11-07T22:00:00Z', 9, 'pending')], now }).cost).toBeNull();
+		// A declared rename names its old model; a move found in the warehouse only its old table, and a move within the model's own name, or its aliased table's, is no former name.
+		const rel = (schema: string, name: string) => ({ database: null, schema, name });
+		const move = (eventId: string, originModel: string | null, origin: string, schema = 'main', table = 'orders'): MigrationEvent => ({ eventId, targetName: 'development', originModel, origin: rel(schema, origin), destinationModel: 'orders', destination: rel('main', table), discovery: 'manual', decision: 'renamed', runId: 'r1', createdAt: '2026-11-07T01:00:00Z' });
+		const moves = [move('m1', 'sales_orders', 'sales_orders'), move('m2', null, 'ORDERS_V1'), move('m3', null, 'orders', 'staging'), move('m4', 'sales_orders', 'sales_orders'), move('m5', null, 'SHOP_ORDERS', 'staging', 'shop_orders')];
+		const history = nodeDetailOf([stored], stored, null, null, [], { moves: { migrations: moves, oldNameViews: [], janitorEvents: [] } }).history;
+		expect([history?.formerNames, history?.migrations.map((m) => m.eventId)]).toEqual([['sales_orders', 'orders_v1'], ['m1', 'm2', 'm3', 'm4', 'm5']]);
+		expect(nodeDetailOf([stored], stored, null, null, []).history).toBeNull();
 		const unsynced = nodeDetailOf([stored], stored, status({ status: 'matched', local_hash: 'a' }, { status: 'unavailable', reason: 'no catalog' }), null, [], { statistics });
 		expect([unsynced.warehouse, unsynced.microbatch]).toEqual([null, null]);
 	});
@@ -317,6 +353,17 @@ describe('column lineage mapping', () => {
 		expect([lineage?.sql, lineage?.expressions]).toEqual([{}, {}]);
 	});
 
+	it("shows each read model's compiled SQL, and each column's expression cut from it by byte range", () => {
+		// The comment before the expressions holds a two-byte character, so a cut by characters would land a character late.
+		const compiled = "select /* café */ amount * 100 as amount_cents, id from raw_orders";
+		const bytes = (text: string) => new TextEncoder().encode(text).length;
+		const start = bytes(compiled.slice(0, compiled.indexOf('amount *')));
+		const sql: W['NodeSql'] = { node_key: 'model:orders', snapshot_id: 's', raw_sql: '{{ x }}', compiled_sql: compiled, expression_ranges: { amount_cents: [start, start + bytes('amount * 100')], id: [9999, 10_000] } };
+		const read = { snapshot_id: 's', nodes: [{ node_key: 'model:orders', kind: 'model', columns: [] }], edges: [edge('amount', 'amount_cents', 'arithmetic')] };
+		const lineage = toColumnLineage(read, nodes, [sql, { node_key: 'model:raw_orders', snapshot_id: 's', compiled_sql: null }]);
+		expect([lineage?.sql, lineage?.expressions]).toEqual([{ 'model:orders': compiled }, { 'model:orders': { amount_cents: { text: 'amount * 100', at: 18 } } }]);
+	});
+
 	it('has nothing to show when no lineage reaches the node', () => {
 		expect(toColumnLineage({ snapshot_id: 's', nodes: [], edges: [] }, nodes)).toBeNull();
 	});
@@ -332,5 +379,22 @@ describe('node states mapping', () => {
 		const failed = { ...build, changed: [], downstream: [], failing: 'Model orders cannot plan a full rebuild' };
 		expect(toNodeStates({ ...record, changed_build: failed }).changedBuild?.failing).toBe('Model orders cannot plan a full rebuild');
 		expect(toNodeStates(record).changedBuild).toBeNull();
+	});
+
+	it("judges a source's newest freshness observation, and leaves other nodes without one", () => {
+		const source_freshness = { status: 'warn', loaded_at: '2026-11-07T01:00:00Z', checked_at: '2026-11-07T06:00:00Z', warn_after_seconds: 7200, error_after_seconds: null } as const;
+		const checks = { total: 0, passing: 0, warning: 0, failing: 0 };
+		const { states } = toNodeStates({ snapshot_id: 'snap-1', version: 1, states: { 'source:raw_orders': { definition_changed: false, checks, source_freshness }, 'model:orders': { definition_changed: false, checks } } });
+		expect(states['source:raw_orders'].sourceFreshness).toEqual({ status: 'warn', loadedAt: '2026-11-07T01:00:00Z', checkedAt: '2026-11-07T06:00:00Z', warnAfterSeconds: 7200, errorAfterSeconds: null });
+		expect(states['model:orders'].sourceFreshness).toBeNull();
+	});
+
+	it('names the scheduler run and job of the attempt that made the last build, and none for a build it did not make', () => {
+		const last_build = { observed_at: '2026-11-07T06:00:00Z', run_id: 'sqb-run-1', version_hash: 'v1' };
+		const built = (status: string, at: string) => toNodeState({ definition_changed: false, checks: { total: 0, passing: 0, warning: 0, failing: 0 }, last_build, last_outcome: { status, at, run_id: 'run-9', job_key: 'nightly' } }).lastBuild;
+		expect(built('success', '2026-11-07T06:00:05Z')).toMatchObject({ fingerprintRunId: 'sqb-run-1', runId: 'run-9', jobKey: 'nightly' });
+		// A failed attempt built nothing, and an attempt older than the build is not the one that made it.
+		expect(built('failed', '2026-11-07T07:00:00Z')).toMatchObject({ runId: null, jobKey: null });
+		expect(built('success', '2026-11-07T05:00:00Z')).toMatchObject({ runId: null, jobKey: null });
 	});
 });

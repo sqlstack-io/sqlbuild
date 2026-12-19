@@ -84,6 +84,8 @@ export type WarehouseSync = {
 	stalled: boolean;
 	/** The newest completed sync among recent reports; null when none completed in them. */
 	completed?: { at: Iso; kinds: number; rows: number; elapsedMs: number } | null;
+	/** When the server received the newest completed sync, however long ago; null until one completes. */
+	completedAt?: Iso | null;
 	/** While the newest report is a failure: since when, why, and how it retries; null while the sync works. */
 	failing?: { since: Iso; reason: string; halted: boolean; unreachable: boolean; retrySeconds: number | null; retryAt: Iso | null } | null;
 };
@@ -103,9 +105,6 @@ export type Location = {
 	/** Opaque server-generated UUID; the name is a mutable label. */
 	id: string;
 	name: string;
-	/** Null when the server does not report health yet. */
-	health: LocationHealth | null;
-	lastSeenAt: Iso | null;
 	target: LocationTarget;
 	/** Null when nothing is deployed; absent when the server does not report it here. */
 	snapshot?: Snapshot | null;

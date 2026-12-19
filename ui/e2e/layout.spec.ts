@@ -11,7 +11,6 @@ const MAX_ROWS = 400;
 const PAGES = [
 	'/',
 	'/settings/audit',
-	'/settings/check-access',
 	'/settings/people',
 	'/settings/roles',
 	'/catalog',
@@ -457,21 +456,45 @@ for (const width of WIDTHS) {
 	});
 }
 
-// The Plan page's command box grows to show a long command whole, at a laptop's width and a phone's.
+// The Plan page's command box stays one line and scrolls a long command sideways, so no option splits across lines,
+// at a laptop's width and a phone's.
 for (const width of [1440, 390]) {
-	test(`${width}px: the Plan page shows a long command whole, and its option chips in full contrast`, async ({ page }) => {
+	test(`${width}px: the Plan page keeps a long command on one line, and its option chips in full contrast`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 900 });
 		const command = 'sqb build stg_orders+ --exclude stg_payments --vars \'{"day":7,"region":"eu","note":"late"}\' --max-microbatches 4 --warehouse WH_LARGE --fail-fast --no-audits';
 		await page.goto(`/plan?mock&cmd=${encodeURIComponent(command)}`);
 		await settle(page);
 		const box = page.getByRole('textbox', { name: 'Command' });
-		const size = await box.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, sh: el.scrollHeight, ch: el.clientHeight }));
-		expect(size.sw, 'no sideways scroll').toBeLessThanOrEqual(size.cw + 1);
+		const size = await box.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, sh: el.scrollHeight, ch: el.clientHeight, line: parseFloat(getComputedStyle(el).lineHeight) }));
+		expect(size.sw, 'the long command scrolls sideways').toBeGreaterThan(size.cw + 1);
 		expect(size.sh, 'no hidden lines').toBeLessThanOrEqual(size.ch + 1);
+		expect(size.ch, 'one line tall').toBeLessThan(2 * size.line);
 		const chip = page.locator('.summary .sb-tag').first();
 		await expect(chip).toBeVisible();
 		const [chipColour, textColour] = await Promise.all([chip.evaluate((el) => getComputedStyle(el).color), box.evaluate((el) => getComputedStyle(el).color)]);
 		expect(chipColour, 'chips read in the text colour').toBe(textColour);
+	});
+}
+
+// A run's command wraps between its words, each option with its value whole, and a piece wider than the line
+// breaks inside rather than running out of the panel.
+for (const width of [1440, 390]) {
+	test(`${width}px: a run's command wraps only between whole options, and a too-long one still fits`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 900 });
+		const long = `region=${'x'.repeat(120)}`;
+		await page.goto(`/plan?mock&cmd=${encodeURIComponent(`sqb build -s dim_customers --full-refresh --max-microbatches 4 --warehouse WH_LARGE --fail-fast --vars ${long}`)}`);
+		const run = page.getByRole('button', { name: 'Run', exact: true });
+		await expect(run).toBeEnabled({ timeout: 20_000 });
+		await run.click();
+		await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+		await page.getByRole('button', { name: 'Details' }).click();
+		const command = page.getByTestId('details-drawer').locator('dd code').first();
+		await expect(command).toContainText('--warehouse WH_LARGE');
+		const pieces = await command.locator('.unit').evaluateAll((units) => units.map((u) => ({ text: u.textContent!, lines: Math.round(u.getBoundingClientRect().height / parseFloat(getComputedStyle(u).lineHeight)) })));
+		const broken = pieces.filter((p) => p.lines > 1).map((p) => p.text);
+		expect(broken, 'only the piece wider than the line breaks inside').toEqual([expect.stringMatching(/^--vars .*x{120}/)]);
+		const [code, panel] = await Promise.all([command.boundingBox(), page.getByTestId('details-drawer').boundingBox()]);
+		expect(code!.x + code!.width, 'the command stays inside the panel').toBeLessThanOrEqual(panel!.x + panel!.width);
 	});
 }
 

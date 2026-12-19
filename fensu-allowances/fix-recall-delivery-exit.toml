@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 8
+reason = "The CLI ends its process through the native host's exit edge while a Recall delivery thread outlived its shutdown budget."

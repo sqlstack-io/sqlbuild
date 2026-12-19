@@ -8,7 +8,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::credentials::tests::location_helpers::create_location;
-use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::models::{LocationHealth, LocationHealthReport};
 use crate::runs::main::listings::list_runs::list_runs;
@@ -315,6 +315,32 @@ fn given_imported_source_versions_when_consuming_then_late_facts_queue_once_and_
                 "{}",
                 test_case.description
             );
+            let mut sensor = input.documents["triggers"]["orders_changed"].clone();
+            for status in ["paused", "running"] {
+                input.generation += 1;
+                sensor["default_status"] = json!(status);
+                let mut triggers = json!({});
+                for index in 0..16 {
+                    triggers[format!("orders_{index}")] = sensor.clone();
+                }
+                input.documents.insert("triggers".into(), triggers);
+                publish_snapshot(store, &input)
+                    .await
+                    .expect("deploy source sensors together");
+            }
+            let sensors = list_triggers(store, location, "development")
+                .await
+                .expect("resumed sensors");
+            assert_eq!(sensors.len(), 16);
+            for sensor in sensors {
+                assert!(
+                    begin_sensor_evaluation(store, &lease, (sensor.trigger_id, None))
+                        .await
+                        .expect("check the single selected source")
+                        .is_none(),
+                    "every sensor skips the current source version"
+                );
+            }
             close_test_store(fixture).await;
         });
     }

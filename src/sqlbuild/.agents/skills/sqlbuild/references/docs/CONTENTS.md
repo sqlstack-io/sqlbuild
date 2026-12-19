@@ -77,6 +77,7 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 - [Python Rules](concepts/rules/python-rules.md) (`concepts/rules/python-rules`) - Check the project's Python for annotations, imports, function shape and the layout of python/nodes/.
 - [Orchestration Rules](concepts/rules/orchestration-rules.md) (`concepts/rules/orchestration-rules`) - Keep job and sensor selections from listing nodes one by one.
 - [Performance Rules](concepts/rules/performance-rules.md) (`concepts/rules/performance-rules`) - Catch semi-structured payloads that repeat on every row and multiply storage and scan cost.
+- [Named-decision Rules](concepts/rules/named-decision-rules.md) (`concepts/rules/named-decision-rules`) - Require enums and constants instead of bare strings, numbers and dates in comparisons.
 - [Execution and caching](concepts/rules/execution-and-caching.md) (`concepts/rules/execution-and-caching`) - Understand Rule enforcement order, focused runs, and dependency-aware reuse.
 - [Custom Rules](concepts/rules/custom-rules/overview.md) (`concepts/rules/custom-rules/overview`) - Define repository-owned checks with one typed Python API.
 - [RuleContext and compiler facts](concepts/rules/custom-rules/rule-context.md) (`concepts/rules/custom-rules/rule-context`) - Inspect stable compiler-owned facts and opt into lazy SQL AST access.
@@ -191,4 +192,5 @@ Bundled copies of every page on the SQLBuild documentation site, matching the in
 - [sqb location](cli/location.md) (`cli/location`) - Run a code location that publishes a project to the server, and check its health.
 - [sqb dev](cli/dev.md) (`cli/dev`) - Run the server, scheduler and a reloading code location for one project on your machine.
 - [sqb login and logout](cli/login.md) (`cli/login`) - Authorize a bounded CLI session through your server's browser sign-in.
+- [sqb runs and logs](cli/runs.md) (`cli/runs`) - Find a server run, see what failed, and read or follow its output from the terminal.
 - [sqb sensor try](cli/sensor.md) (`cli/sensor`) - Call a sensor's function from your local code with a real event, without starting runs.

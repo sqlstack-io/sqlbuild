@@ -1,7 +1,9 @@
 //! Fixture-column inference: columns plus explicitly untyped NULL projections.
 
+use sqlbuild_python_base::python_entry;
 use std::collections::HashMap;
 
+use dagnet_core::text::main::python_casefold::python_casefold;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::sync::PyOnceLock;
@@ -9,7 +11,6 @@ use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyTuple};
 use sqlbuild_analysis::assembly::analysis_session::main::projection_facts::projection_facts;
 use sqlbuild_analysis::assembly::analysis_session::models::ProjectionFacts;
 use sqlbuild_core::panics::main::native_failure::native_failure;
-use sqlbuild_core::text::main::python_casefold::python_casefold;
 
 use crate::analysis_session::_helpers::stage_functions::query_column_rows;
 use crate::analysis_session::models::FixtureInferenceCount;
@@ -29,16 +30,25 @@ const LEGACY_MODE: &str = "legacy";
 static INFERENCES: PyOnceLock<Py<FixtureInferenceCount>> = PyOnceLock::new();
 
 /// `infer_fixture_column_facts(*, query_sql, inference_profile)`: a `FixtureColumnInference`.
-#[pyfunction]
-#[pyo3(signature = (**request))]
-pub(crate) fn infer_fixture_column_facts<'py>(
-    request: Option<&Bound<'py, PyDict>>,
+#[python_entry("infer_fixture_column_facts", request)]
+pub(crate) fn infer_fixture_column_facts_keywords<'py>(
+    request: Request<'_, 'py>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let request = Request::new("infer_fixture_column_facts", request)?;
-    let py: Python<'py> = request.py();
+    infer_fixture_column_facts(
+        &request.get("query_sql")?,
+        &request.get("inference_profile")?,
+    )
+}
+
+/// `infer_fixture_column_facts(*, query_sql, inference_profile)`: a `FixtureColumnInference`.
+pub(crate) fn infer_fixture_column_facts<'py>(
+    query_sql: &Bound<'py, PyAny>,
+    inference_profile: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py: Python<'py> = query_sql.py();
     inference_count(py)?.borrow_mut().computed += 1;
-    let query_sql: String = request.get("query_sql")?.extract()?;
-    let profile: Bound<'py, PyAny> = request.get("inference_profile")?;
+    let query_sql: String = query_sql.clone().extract()?;
+    let profile: Bound<'py, PyAny> = inference_profile.clone();
     let query: Bound<'py, PyDict> = PyDict::new(py);
     query.set_item("sql", &query_sql)?;
     query.set_item("mode", LEGACY_MODE)?;

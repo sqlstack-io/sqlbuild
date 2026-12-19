@@ -128,6 +128,14 @@ class FailingStderrTestCase:
 
 
 @dataclass(frozen=True)
+class SlowInterpreterExitTestCase:
+    description: str
+    orders_model: str
+    expected_exit_code: int
+    expected_last_line: str
+
+
+@dataclass(frozen=True)
 class CorruptStoreRaceTestCase:
     description: str
     targets: tuple[str, ...]
@@ -393,6 +401,7 @@ class TerminatedCommandTestCase:
     interrupts: signal.Handlers = signal.SIG_DFL
     program: Path = PYTHON_CLI
     site_customize: str = ""
+    abandoned: bool = False
 
 
 @dataclass(frozen=True)
@@ -444,3 +453,13 @@ class MissingEnvFileTestCase:
     expected_stdout_fragments: tuple[str, ...]
     expected_stderr_fragments: tuple[str, ...]
     unexpected_stderr_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ByteDifferenceTestCase:
+    description: str
+    actual: bytes
+    expected: bytes
+    expected_difference: str
+    expected_actual_context: bytes
+    expected_expected_context: bytes

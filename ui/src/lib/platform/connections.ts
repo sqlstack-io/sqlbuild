@@ -52,10 +52,14 @@ export function formatCount(n: number): string {
 	return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
 }
 
-/** When every table last synced cleanly: the oldest table's last clean sync; null while any table never has. */
-export function lastFullSync(tables: WarehouseConnection['tables']): string | null {
-	if (!tables.length || tables.some((t) => !t.lastSyncedAt)) return null;
-	return tables.map((t) => t.lastSyncedAt!).reduce((a, b) => (Date.parse(a) <= Date.parse(b) ? a : b));
+/**
+ * When every table last synced cleanly: the later of the oldest table's last clean sync among recent
+ * reports and the server's newest completed sync; null while neither is known.
+ */
+export function lastFullSync({ tables, completedAt }: Pick<WarehouseConnection, 'tables' | 'completedAt'>): string | null {
+	const reported = tables.length && tables.every((t) => t.lastSyncedAt) ? tables.map((t) => t.lastSyncedAt!).reduce((a, b) => (Date.parse(a) <= Date.parse(b) ? a : b)) : null;
+	if (!reported || !completedAt) return reported ?? completedAt;
+	return Date.parse(reported) >= Date.parse(completedAt) ? reported : completedAt;
 }
 
 /**
@@ -63,9 +67,9 @@ export function lastFullSync(tables: WarehouseConnection['tables']): string | nu
  * mirrored · next in 17m"; facts the server does not report are left out. A sync that failed reads
  * stopped says so, and when it resumes.
  */
-export function syncSummary(c: Pick<WarehouseConnection, 'tables' | 'nextSyncAt' | 'halted'>, now: number): string {
+export function syncSummary(c: Pick<WarehouseConnection, 'tables' | 'nextSyncAt' | 'halted' | 'completedAt'>, now: number): string {
 	const parts = [`${plural(c.tables.length, 'table')}`];
-	const full = lastFullSync(c.tables);
+	const full = lastFullSync(c);
 	parts.push(full ? `last full sync ${formatAgo(full, now)}` : 'no full sync yet');
 	if (c.tables.length && c.tables.every((t) => t.mirroredTotal !== null)) {
 		parts.push(`${formatCount(c.tables.reduce((sum, t) => sum + t.mirroredTotal!, 0))} records mirrored`);

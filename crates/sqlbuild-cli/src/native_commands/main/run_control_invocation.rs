@@ -5,6 +5,7 @@ use sqlbuild_orchestration::api::main::openapi_document::openapi_document;
 use crate::argv::models::{Namespace, Stream};
 use crate::native_commands::_helpers::admin::delivery::deliver_admin_result;
 use crate::native_commands::_helpers::command::decision::{flag, text};
+use crate::native_commands::_helpers::command::runtime::scheduler_runtime;
 use crate::native_commands::_helpers::command::store_migration::run_store_migration;
 use crate::native_commands::_helpers::command::terminal::{finish_lost_stdout, write_output};
 use crate::native_commands::_helpers::location::execution::run_control_action;
@@ -34,10 +35,11 @@ pub(crate) fn run_control_invocation(namespace: &Namespace) -> Option<i32> {
             }
         });
     }
-    let runtime = match tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-    {
+    let migrate = text(namespace, "server_command").as_deref() == Some("migrate");
+    if command == SERVER_COMMAND && !migrate {
+        dagnet_process::allocator::main::limit_server_arenas::limit_server_arenas();
+    }
+    let runtime = match scheduler_runtime() {
         Ok(runtime) => runtime,
         Err(error) => {
             drop(write_output(&[(
@@ -47,7 +49,7 @@ pub(crate) fn run_control_invocation(namespace: &Namespace) -> Option<i32> {
             return Some(1);
         }
     };
-    if text(namespace, "server_command").as_deref() == Some("migrate") {
+    if migrate {
         return Some(run_store_migration(namespace, &runtime));
     }
     let admin = command == ADMIN_COMMAND;

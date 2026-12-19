@@ -1,8 +1,8 @@
 //! Expression payloads as the Polyglot wheel's `args` exposed them, and walks over them.
 
+use dagnet_core::text::main::python_casefold::python_casefold;
 use polyglot_sql::{Expression, ast_json};
 use serde_json::{Map, Value};
-use sqlbuild_core::text::main::python_casefold::python_casefold;
 
 use crate::required_columns::_helpers::tree::payload;
 use crate::required_columns::constants::{

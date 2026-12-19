@@ -22,7 +22,7 @@ pub(crate) struct ServerConfig {
     pub(crate) launchers: Launchers,
 }
 
-/// The listener, control database variable and pool size, password sign-in, default role, scheduler, attention snooze, stale-claim timeout, slow-request limit, Recall request threshold, snapshot cache size and anonymous republish.
+/// The listener, control database variable and pool size, password sign-in, default role, scheduler, attention snooze, stale-claim timeout, cancel grace cap, slow-request limit, Recall request threshold, snapshot cache size, anonymous republish and anonymous run reads.
 #[derive(Debug, Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ServerSection {
@@ -37,6 +37,8 @@ pub(crate) struct ServerSection {
     pub(crate) attention_snooze: Option<String>,
     /// How long a lost run blocks the nodes it may still write, such as `30m`.
     pub(crate) stale_claim_timeout: Option<String>,
+    /// The longest a stopping worker's Python steps get to run their cancel callbacks, whatever grace they report, such as `10m`.
+    pub(crate) max_cancel_grace: Option<String>,
     /// Milliseconds an API request takes before the server logs where its time went.
     pub(crate) slow_request_ms: Option<u32>,
     /// Milliseconds an API request takes before the server records it in Recall's `server_requests`.
@@ -48,6 +50,28 @@ pub(crate) struct ServerSection {
     /// Each listed location's own answer, by location ID, overriding `allow_anonymous_republish`.
     #[serde(default)]
     pub(crate) anonymous_republish_locations: std::collections::BTreeMap<uuid::Uuid, bool>,
+    /// Whether run lists, run details and run logs take requests without credentials.
+    #[serde(default)]
+    pub(crate) anonymous_run_reads: AnonymousRunReadsSection,
+}
+
+/// `[server.anonymous_run_reads]`: off unless `enabled`; `permissions` must hold `view.runs`, and `view.evidence` adds output and error text.
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct AnonymousRunReadsSection {
+    #[serde(default)]
+    pub(crate) enabled: bool,
+    #[serde(default)]
+    pub(crate) permissions: Vec<RunReadPermission>,
+}
+
+/// A permission `[server.anonymous_run_reads]` can give requests without credentials.
+#[derive(Debug, PartialEq, Eq, serde::Deserialize)]
+pub(crate) enum RunReadPermission {
+    #[serde(rename = "view.runs")]
+    ViewRuns,
+    #[serde(rename = "view.evidence")]
+    ViewEvidence,
 }
 
 /// How long the server keeps statistics, audit records, snapshots, run logs, state history, snapshot file copies and recorded requests.

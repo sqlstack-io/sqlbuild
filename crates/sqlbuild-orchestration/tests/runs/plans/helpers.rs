@@ -44,6 +44,7 @@ pub(crate) async fn plan_while_running(
         session_id: Uuid::now_v7(),
         target: TARGET.into(),
         scope: LocationWorkScope::All,
+        held: Vec::new(),
     };
     client
         .report_health(&check_in(&poll))

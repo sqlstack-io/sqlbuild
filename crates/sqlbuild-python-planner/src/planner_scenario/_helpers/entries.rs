@@ -10,7 +10,6 @@ use crate::planner_strategy::main::model_entries::extract_seed_columns::extract_
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::PyString;
 use pyo3::types::{PyDictMethods, PyTuple};
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::native_host::types::Syntax;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::by_attribute::by_attribute;
@@ -83,32 +82,17 @@ pub(crate) fn function_entry<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = function.py();
     let body = resolve_function_sql(
-        py,
-        Some(keywords(
-            py,
-            &[
-                ("dialect", context.dialect.clone().into_any()),
-                ("function", function.clone()),
-                (
-                    "model_locations",
-                    native_field(&context.relations, "model_locations")?,
-                ),
-                (
-                    "seed_locations",
-                    native_field(&context.relations, "seed_locations")?,
-                ),
-                ("function_locations", locations.clone()),
-                (
-                    "source_map",
-                    native_field(&context.relations, "source_map")?,
-                ),
-                ("source_warehouse_columns", warehouse_columns.clone()),
-                (
-                    "star_exclude_keyword",
-                    context.dialect.syntax("star_exclude_keyword")?.call0()?,
-                ),
-            ],
-        )?),
+        (&context.dialect.clone().into_any(), function),
+        (
+            &native_field(&context.relations, "model_locations")?,
+            &native_field(&context.relations, "seed_locations")?,
+            locations,
+        ),
+        (
+            &native_field(&context.relations, "source_map")?,
+            warehouse_columns,
+            &context.dialect.syntax("star_exclude_keyword")?.call0()?,
+        ),
     )?;
     let mut fields: Vec<(&str, Bound<'py, PyAny>)> = Vec::new();
     for name in [

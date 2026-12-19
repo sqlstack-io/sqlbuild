@@ -1,7 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::assembly::project::types::ObjectKey;
-use crate::graph::errors::SelectorError;
 use crate::graph::main::build_project_graph::build_project_graph;
 use crate::graph::models::{GraphResource, JobSelection, ProjectGraph};
 use crate::node_set_dependencies::_helpers::labels::node_label;
@@ -12,6 +11,7 @@ use crate::python_selection::main::python_node_graph_indexes::python_node_graph_
 use crate::python_selection::models::{
     InventoryIndexes, InventoryNode, PythonSelectionGraph, PythonSelectionNode, SqlSelectionGraph,
 };
+use dagnet_selector_syntax::selector::errors::SelectorError;
 
 /// `(name, kind, tags, upstream nodes, sql deps)`.
 type NodeSpec = (

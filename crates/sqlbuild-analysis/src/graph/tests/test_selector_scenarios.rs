@@ -1,4 +1,3 @@
-use crate::graph::main::parse_selector::parse_selector;
 use crate::graph::tests::helpers::{
     CALLED_FUNCTIONS_PROJECT, DIAMOND_PROJECT, FOLDER_PROJECT, FUNCTIONS_PROJECT,
     TABLE_FUNCTION_PROJECT, failure, kind, names, path, resolved_names,
@@ -7,6 +6,7 @@ use crate::graph::tests::test_types::{
     ParseSelectorErrorTestCase, ParseSelectorTestCase, ProjectSelectorErrorTestCase,
     SelectedNamesTestCase,
 };
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
 
 #[test]
 fn given_raw_selector_when_parsing_then_returns_kind_value_and_expansion() {

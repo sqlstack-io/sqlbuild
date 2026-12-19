@@ -140,7 +140,7 @@ def test_given_sqlserver_adapter_when_rendering_state_ddl_then_uses_supported_gu
         database="warehouse", schema="analytics"
     )
 
-    assert sql.startswith("IF NOT EXISTS (SELECT 1 FROM information_schema.tables")
+    assert sql.startswith("IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.TABLES")
     assert "CREATE TABLE warehouse.analytics._sqlbuild_microbatches" in sql
     assert "CREATE TABLE IF NOT EXISTS" not in sql
     assert len((sql,)) == test_case.expected_statement_count

@@ -184,6 +184,7 @@ fn given_finished_runs_past_age_or_count_when_logs_are_pruned_then_whole_logs_go
                             oldest_missing_at: oldest_hours
                                 .map(|hours| now - TimeDelta::hours(hours) - TimeDelta::minutes(1)),
                             delivered: 0,
+                            incomplete: 0,
                             error: error.map(str::to_owned),
                         },
                     },

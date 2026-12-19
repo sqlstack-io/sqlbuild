@@ -5,12 +5,17 @@
 # 1 = executor or adapter runtime and the shapes it consumes; 2 = thin shim that invokes user
 # Python; 3 = public facade (facade only); 4 = glue around a Python-only third-party library.
 # Native failures must surface as errors; `handled_native_errors` lists the reviewed exceptions.
+# `native_functions` must equal the number of functions `sqlbuild._native` exports
+# (`make check-native-stub`). A PR that moves a slice behind a Dagnet stage entry point deletes
+# the fine-grained bindings it replaces in the same PR and lowers this count; no compatibility
+# shim keeps an old binding alive. Raising it needs a stated reason and explicit approval.
 # Zero movable Python lines does not mean zero Python objects at the native boundary. Public
 # records and callback-based graph APIs retain Python values, hashing and equality; caller-authored
 # scopes are imported at entry. Adapter/executor requests and results, user code and opaque config
 # leaves also cross intentionally. Native-owned graph walks and model lookups use retained scope
 # data instead of projecting those public containers and immediately reading them back.
 remaining_lines = 0
+native_functions = 884
 
 [[stays]]
 path = "orchestration.py"
@@ -230,7 +235,7 @@ note = "Documented observability API used throughout the executor: lifecycle emi
 [[stays]]
 path = "runtime/execution_history/__init__.py"
 rule = 3
-note = "Package marker of the public execution history shapes below; storage, projection and validation are native (sqlbuild-state execution_history)."
+note = "Package marker of the public execution history shapes below; storage, projection and validation are native (dagnet-history execution_history)."
 
 [[stays]]
 path = "runtime/execution_history/models.py"

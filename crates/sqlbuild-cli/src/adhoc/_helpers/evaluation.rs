@@ -2,23 +2,28 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use sqlbuild_analysis::graph::main::parse_selector::parse_selector;
-use sqlbuild_analysis::graph::models::ParsedSelector;
+use dagnet_core::text::main::close_matches::close_matches;
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 use sqlbuild_analysis::job_settings::main::job_folder::job_folder;
 use sqlbuild_core::constants::{MODELS_PATH, PYTHON_NODE_ROOT};
-use sqlbuild_core::text::main::close_matches::close_matches;
 use sqlbuild_orchestration::runs::models::{
-    SelectionField, SelectionLocation, SelectionProblem, SelectionRefusal, SelectionVocabulary,
-    VocabularyEntry,
+    CommandLocation, SelectionField, SelectionLocation, SelectionProblem, SelectionRefusal,
+    SelectionVocabulary, VocabularyEntry,
 };
 
-use crate::adhoc::_helpers::planner::resolve_with_tests;
+use crate::adhoc::_helpers::planner::{command_parts, resolve_with_tests};
 use crate::adhoc::_helpers::publication::{IndexedPublication, is_audit, is_sql_test, name_of};
 use crate::adhoc::constants::{
-    BUILD_VERB, FUNCTION_KIND_ALIAS, FUNCTION_KINDS, GLOB_CHARACTERS, GLOB_SELECTOR, NAME_SELECTOR,
-    PROJECT_FOLDER, SUGGESTION_CUTOFF, SUGGESTION_LIMIT,
+    ARGUMENT_ERROR, BUILD_VERB, FUNCTION_KIND_ALIAS, FUNCTION_KINDS, GLOB_CHARACTERS,
+    GLOB_SELECTOR, MEMBER_REFUSAL_SEPARATOR, NAME_SELECTOR, PARSER_ERROR, PARSER_ERROR_END,
+    PROJECT_FOLDER, SUGGESTION_CUTOFF, SUGGESTION_LIMIT, UNRECOGNIZED_ARGUMENTS,
 };
 use crate::adhoc::models::Refusal;
+use crate::argv::constants::{LONG_OPTION_PREFIX, OPTIONS_TERMINATOR};
+use crate::argv::main::option_value_words::option_value_words;
+use crate::argv::main::reads_no_next_word::reads_no_next_word;
+use dagnet_selector_syntax::selector::main::token_spans::token_spans;
 
 /// The sorted keys `sqb build --select <select> --exclude <exclude>` selects, or why and where it refuses them.
 pub(crate) fn evaluate(
@@ -28,6 +33,153 @@ pub(crate) fn evaluate(
     built(publication, &tokens(select), &tokens(exclude))
         .map(|keys| keys.into_iter().collect())
         .map_err(|refusal| Box::new(problem(publication, (select, exclude), refusal)))
+}
+
+/// The word of `command` a plan refusal comes from, a named job's member refusal read without its job's name: the flag it names, or a selector refused alone exactly as the command was, narrowed to its refused comma part; `None` for any other refusal.
+pub(crate) fn refused_word(
+    publication: &IndexedPublication,
+    command: &[String],
+    refusal: &str,
+) -> Option<CommandLocation> {
+    command.first()?;
+    let refusal: &str = refusal
+        .split_once(MEMBER_REFUSAL_SEPARATOR)
+        .filter(|(job, _)| publication.jobs.selections.contains_key(*job))
+        .map_or(refusal, |(_, member)| member);
+    let options: Vec<(usize, &String)> = command
+        .iter()
+        .enumerate()
+        .skip(1)
+        .take_while(|(_, word)| word.as_str() != OPTIONS_TERMINATOR)
+        .collect();
+    let flags: Vec<&str> = named_flags(refusal);
+    if flags.is_empty() {
+        refused_selector(publication, command, &options, refusal)
+    } else {
+        refused_flag(command, &options, &flags, refusal)
+    }
+}
+
+/// The occurrence of a named flag the refusal comes from: the first whose command, cut after its value, is refused alike, else the last one typed.
+fn refused_flag(
+    command: &[String],
+    options: &[(usize, &String)],
+    flags: &[&str],
+    refusal: &str,
+) -> Option<CommandLocation> {
+    let named: Vec<&(usize, &String)> = options
+        .iter()
+        .filter(|(_, word)| names_flag(word, flags) || abbreviates_flag(word, flags))
+        .collect();
+    let (index, word) = named
+        .iter()
+        .find(|(index, _)| refused_alike(command, *index, refusal))
+        .copied()
+        .or_else(|| {
+            named
+                .iter()
+                .rev()
+                .find(|(_, word)| names_flag(word, flags))
+                .copied()
+        })
+        .or_else(|| named.last().copied())?;
+    Some(command_location(*index, word, (0, option_of(word).len())))
+}
+
+/// Whether `command` cut after the word at `index` and any value it reads from the next word is refused with `refusal`, as the parser refuses the first bad occurrence.
+fn refused_alike(command: &[String], index: usize, refusal: &str) -> bool {
+    let read: usize = if reads_no_next_word(command, index) {
+        1
+    } else {
+        2
+    };
+    let end: usize = (index + read).min(command.len());
+    command_parts(&command[..end]).err().as_deref() == Some(refusal)
+}
+
+/// The first selector word, never an option's own value, that is refused alone exactly as the command was.
+fn refused_selector(
+    publication: &IndexedPublication,
+    command: &[String],
+    options: &[(usize, &String)],
+    refusal: &str,
+) -> Option<CommandLocation> {
+    let verb: &str = command.first()?;
+    let values: BTreeSet<usize> = option_value_words(command);
+    options
+        .iter()
+        .filter(|(index, word)| !word.starts_with('-') && !values.contains(index))
+        .find_map(|(index, word)| {
+            let alone: Refusal =
+                resolve_with_tests((verb, true), publication, &[(*word).clone()], &[]).err()?;
+            let selector: bool = matches!(alone, Refusal::Selector(_));
+            (selector && String::from(alone) == refusal)
+                .then(|| command_location(*index, word, refused_range(publication, word)))
+        })
+}
+
+/// The flags a refusal names first, as in `--target is not available`, `argument -s/--select: ...` or `unrecognized arguments: --everything`.
+fn named_flags(refusal: &str) -> Vec<&str> {
+    let refusal: &str = refusal
+        .split_once(PARSER_ERROR)
+        .and_then(|(_, coded)| coded.split_once(PARSER_ERROR_END))
+        .map_or(refusal, |(_, message)| message);
+    let named: &str = refusal
+        .strip_prefix(UNRECOGNIZED_ARGUMENTS)
+        .or_else(|| refusal.strip_prefix(ARGUMENT_ERROR))
+        .unwrap_or(refusal);
+    named
+        .split([' ', ':', ','])
+        .next()
+        .unwrap_or_default()
+        .split('/')
+        .filter(|flag| flag.len() > 1 && flag.starts_with('-'))
+        .collect()
+}
+
+/// The option part of a command word, without a value attached with `=`.
+fn option_of(word: &str) -> &str {
+    word.split_once('=').map_or(word, |(option, _)| option)
+}
+
+/// Whether `word`'s option is one of `flags` as written.
+fn names_flag(word: &str, flags: &[&str]) -> bool {
+    flags.contains(&option_of(word))
+}
+
+/// Whether `word` abbreviates one of the long `flags`, as the command parser accepts.
+fn abbreviates_flag(word: &str, flags: &[&str]) -> bool {
+    flags.iter().any(|flag| abbreviates(word, flag))
+}
+
+/// Whether `word` is an abbreviation of the long `flag`, which the command parser accepts.
+fn abbreviates(word: &str, flag: &str) -> bool {
+    let option: &str = option_of(word);
+    flag.starts_with(LONG_OPTION_PREFIX)
+        && option.len() > LONG_OPTION_PREFIX.len()
+        && flag.starts_with(option)
+}
+
+/// The byte range of `token`'s first comma part refused on its own, or the whole token.
+fn refused_range(publication: &IndexedPublication, token: &str) -> (usize, usize) {
+    let Some((index, part)) = refused_part(publication, token) else {
+        return (0, token.len());
+    };
+    let start: usize = token
+        .split(',')
+        .take(index)
+        .map(|earlier| earlier.len() + 1)
+        .sum();
+    (start, start + part.len())
+}
+
+fn command_location(index: usize, word: &str, (start, end): (usize, usize)) -> CommandLocation {
+    CommandLocation {
+        word: u32::try_from(index).unwrap_or(u32::MAX),
+        token: word.to_owned(),
+        start: utf16_offset(word, start),
+        end: utf16_offset(word, end),
+    }
 }
 
 /// Tags, folders, jobs, job groups, sources, seeds and kinds, each with the number of nodes it selects.
@@ -166,7 +318,7 @@ fn locate(
         (SelectionField::Select, select),
         (SelectionField::Exclude, exclude),
     ] {
-        for (start, end, token) in spans(text) {
+        for (start, end, token) in token_spans(text) {
             let alone: Option<Refusal> = built(publication, &[token.to_owned()], &[]).err();
             if alone.as_ref() == Some(refusal) {
                 return Some(SelectionLocation {
@@ -179,23 +331,6 @@ fn locate(
         }
     }
     None
-}
-
-/// Each whitespace-separated token with its byte range.
-fn spans(text: &str) -> Vec<(usize, usize, &str)> {
-    let mut spans: Vec<(usize, usize, &str)> = Vec::new();
-    let mut start: Option<usize> = None;
-    for (index, character) in text.char_indices().chain([(text.len(), ' ')]) {
-        match (start, character.is_whitespace()) {
-            (None, false) => start = Some(index),
-            (Some(begin), true) => {
-                spans.push((begin, index, &text[begin..index]));
-                start = None;
-            }
-            _ => {}
-        }
-    }
-    spans
 }
 
 fn utf16_offset(text: &str, byte: usize) -> u32 {

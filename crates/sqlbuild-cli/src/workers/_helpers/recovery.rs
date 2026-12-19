@@ -9,7 +9,7 @@ use sqlbuild_orchestration::scheduler::models::SchedulerLease;
 use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::store::models::ControlStore;
 
-use sqlbuild_process_ownership::ownership::main::recover_worker::recover_worker;
+use dagnet_process::ownership::main::recover_worker::recover_worker;
 
 use crate::workers::models::{ClaimedWorker, DockerWorker, Launcher, WorkerChild, Workers};
 
@@ -31,6 +31,11 @@ impl Workers {
             let scope = location.scope();
             let mut after = None;
             loop {
+                sqlbuild_orchestration::scheduler::types::RunLauncher::entering(
+                    self,
+                    "recovering a page of workers",
+                    Some(lease),
+                );
                 renew_lease(store, lease).await?;
                 let claims =
                     list_run_claims(store, (scope.location_id, scope.target), after).await?;
@@ -68,6 +73,7 @@ impl Workers {
                         launch_failure: rejected.then_some("docker_configuration_rejected"),
                         recovered: true,
                         forced: false,
+                        killed: false,
                         group: None,
                         relaunch: None,
                         relaunched_at: None,

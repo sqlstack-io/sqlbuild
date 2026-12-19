@@ -111,7 +111,7 @@ test('turning a schedule on in the UI fires a real run, and resetting it to code
 
 	await page.getByLabel('Reason for the change').fill('Real-server schedule test');
 	await page.getByRole('button', { name: 'Turn on' }).click();
-	const head = page.locator('.head');
+	const head = page.locator('.head', { has: page.locator('.sb-status') });
 	const state = head.locator('.sb-status');
 	await expect(state).toHaveText('on');
 	await expect(head).toContainText('Set in UI');
@@ -152,7 +152,7 @@ test('a schedule turned on in the UI stays on across a republish of its job, and
 	await row.getByRole('link', { name: 'overnight_orders_job' }).first().click();
 	await page.getByLabel('Reason for the change').fill('On until the backfill is done');
 	await page.getByRole('button', { name: 'Turn on' }).click();
-	const head = page.locator('.head');
+	const head = page.locator('.head', { has: page.locator('.sb-status') });
 	const state = head.locator('.sb-status');
 	await expect(state).toHaveText('on');
 	await expect(head).toContainText('Set in UI');
@@ -222,7 +222,7 @@ test('a sensor watching many checks counts them in one line, lists them on its p
 	await page.screenshot({ path: test.info().outputPath('wide-sensor-list.png') });
 
 	await row.getByRole('link', { name: 'all_checks_sensor' }).click();
-	await expect(page.getByText('Posts every failed or warned check to the team')).toBeVisible({ timeout: 30_000 });
+	await expect(page.getByText('Posts every failed or warned check to the team', { exact: true })).toBeVisible({ timeout: 30_000 });
 	const all = page.locator('details', { has: page.getByText(`All ${count} checks`) });
 	// Collapsed until asked for.
 	await expect(all.locator('li')).toHaveCount(count);
@@ -329,7 +329,7 @@ test("a trigger's page draws from the list at once and keeps waiting only where 
 	await page.getByRole('row').filter({ hasText: name }).getByRole('link', { name }).first().click();
 
 	await expect(page).toHaveTitle(`${name} · Trigger · SQLBuild`, { timeout: 30_000 });
-	await expect(page.locator('.head')).toContainText(name);
+	await expect(page.locator('.head', { has: page.locator('.sb-status') })).toContainText(name);
 	await expect(page.locator('.head .sb-status')).toHaveText('paused');
 	const rail = page.locator('aside.rail');
 	await expect(rail).toContainText('0 6 * * 1');

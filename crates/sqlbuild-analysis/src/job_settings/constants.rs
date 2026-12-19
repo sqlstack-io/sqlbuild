@@ -6,6 +6,10 @@ use crate::job_settings::models::{CommandLineValues, JobSettingSpec, NodeConsume
 
 /// The warehouse the job's nodes run on.
 pub const WAREHOUSE_SETTING: &str = "warehouse";
+/// The variables a build reads, which the command line gives one by one.
+pub const VARS_SETTING: &str = "vars";
+/// How the settings a command gives name one of its variables: this, then the variable's name.
+pub const GIVEN_VARIABLE_PREFIX: &str = "vars.";
 /// The help of two named jobs giving one node different `[retry]` tables, which no flag overrides.
 pub const RETRY_CONFLICT_HELP: &str =
     "make the jobs agree, set [retry] in only one of them, or build with --no-job-settings";
@@ -14,7 +18,7 @@ pub const JOB_SETTING_CONFLICT_CODE: &str = "S027";
 /// How a conflict names a job's `[retry]` table.
 pub const RETRY_SETTING: &str = "[retry]";
 /// Every option of `sqb build`, in the parser's order, as a job setting.
-pub const JOB_SETTINGS: [JobSettingSpec; 59] = [
+pub const JOB_SETTINGS: [JobSettingSpec; 60] = [
     JobSettingSpec {
         name: "help",
         options: &["-h", "--help"],
@@ -514,6 +518,16 @@ pub const JOB_SETTINGS: [JobSettingSpec; 59] = [
         command_line: CommandLineValues::Any,
         consumer: None,
         group: EachBuild,
+    },
+    JobSettingSpec {
+        name: "inherit",
+        options: &["--no-inherit"],
+        scope: RunRequest,
+        python_nodes: false,
+        whole_run: false,
+        command_line: CommandLineValues::OnlyFalse,
+        consumer: None,
+        group: OneBuild,
     },
     JobSettingSpec {
         name: "dbt_project_dir",

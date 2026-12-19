@@ -5,14 +5,13 @@ use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
 use pyo3::exceptions::{PyException, PyKeyboardInterrupt, PySystemExit};
-use pyo3::prelude::{
-    Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::types::{
     PyBool, PyCFunction, PyDateTime, PyDict, PyDictMethods, PyInt, PyList, PyString,
     PyStringMethods, PyTuple, PyTypeMethods, PyTzInfo,
 };
-use pyo3::{IntoPyObjectExt, pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
+use pyo3::{IntoPyObjectExt, pyfunction};
 use sqlbuild_cli::dispatch::main::failure_report::failure_report;
 use sqlbuild_cli::dispatch::main::invocation_policy::invocation_policy;
 use sqlbuild_cli::dispatch::models::{CommandFacts, CommandFailure, InvocationPolicy};
@@ -25,10 +24,17 @@ use sqlbuild_orchestration::runs::models::RunOutcome;
 use sqlbuild_python_base::build_progress::main::transient_lines::shared_transient_line_coordinator::shared_transient_line_coordinator;
 use crate::bindings::_helpers::cli::argv::parse_cli_invocation;
 use crate::bindings::_helpers::cli::dispatch::{command_facts, dispatch_command};
-use crate::bindings::_helpers::cli::failure_cause::take_failure_cause;
+use crate::bindings::_helpers::cli::failure_cause::{
+    FailureCause, failure_cause, report_failure_cause, take_failure_cause,
+};
 use sqlbuild_python_base::cli::main::offer_launch_record::offer_launch_record;
 use crate::bindings::_helpers::cli::machine_output::take_machine_output_written;
+use sqlbuild_analysis::graph::constants::PLANNER_DEFAULT_CODE;
+use sqlbuild_cli::adhoc::main::recorded_settings::recorded_settings;
 use sqlbuild_python_project::job_settings::main::job_settings_argv::job_settings_argv;
+use sqlbuild_python_project::planner_selection::main::inherited_command_argv::inherited_command_argv;
+use sqlbuild_cli::run_selectors::main::inherited_window::inherited_window;
+use crate::bindings::_helpers::cli::inherited_window::with_inherited_window;
 use sqlbuild_python_project::job_settings::main::with_given_settings::with_given_settings;
 use crate::bindings::_helpers::cli::observability::{
     CliObservabilityScope, cli_observability_scope,
@@ -65,7 +71,6 @@ use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::failure_reason::failure_reason;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::main::redirect_stdout_to_stderr::redirect_stdout_to_stderr;
@@ -75,6 +80,7 @@ use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 
 const NO_COLOR_OPTION: &str = "--no-color";
 const CLI_LOGGER: &str = "sqlbuild.cli";
@@ -102,6 +108,8 @@ struct Invocation<'py> {
     use_color: bool,
     facts: CommandFacts,
     recall: InvocationRecall,
+    /// Why the command can't start from the past run it selects from, reported as its failure.
+    refusal: Option<String>,
 }
 
 impl<'py> Invocation<'py> {
@@ -302,9 +310,10 @@ fn write_machine_error(
 
 fn render_diff_error<'py>(
     py: Python<'py>,
-    fields: &[(&str, Bound<'py, PyAny>)],
+    status_code_message: (Bound<'py, PyAny>, Bound<'py, PyAny>, Bound<'py, PyAny>),
+    (help_text, size_guard): (Option<Bound<'py, PyAny>>, Option<Bound<'py, PyAny>>),
 ) -> PyResult<Bound<'py, PyAny>> {
-    render_diff_error_json(py, Some(keywords(py, fields)?))
+    render_diff_error_json(status_code_message, help_text, size_guard)
         .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))
 }
 
@@ -331,13 +340,12 @@ fn write_diff_machine_error<'py>(
         .unwrap_or_else(|| py.None().into_bound(py));
     let payload: Bound<'py, PyAny> = render_diff_error(
         py,
-        &[
-            ("status", status),
-            ("code", native_field(error, "code")?),
-            ("message", native_field(error, "message")?),
-            ("help_text", native_field(error, "help")?),
-            ("size_guard", size_guard),
-        ],
+        (
+            status,
+            native_field(error, "code")?,
+            native_field(error, "message")?,
+        ),
+        (Some(native_field(error, "help")?), Some(size_guard)),
     )?;
     if !json_path.is_none() {
         let published: PyResult<()> = (|| {
@@ -371,11 +379,12 @@ fn write_diff_machine_error<'py>(
             if json_stdout {
                 let document: Bound<'py, PyAny> = render_diff_error(
                     py,
-                    &[
-                        ("status", native_field(&publication, "status")?),
-                        ("code", native_field(&publication, "code")?),
-                        ("message", native_field(&publication, "message")?),
-                    ],
+                    (
+                        native_field(&publication, "status")?,
+                        native_field(&publication, "code")?,
+                        native_field(&publication, "message")?,
+                    ),
+                    (None, None),
                 )?;
                 print_object(&document, None, None)?;
             }
@@ -450,6 +459,13 @@ fn report_failure<'py>(
     };
     write_compile_machine_error(invocation, &effective, fallback_code)?;
     write_machine_error(invocation, &effective, fallback_code)?;
+    let (code, message, help) = error_parts(&effective, fallback_code)?;
+    report_failure_cause(FailureCause {
+        error_type: effective.get_type().name()?.to_string(),
+        error_code: code.extract()?,
+        message: message.extract()?,
+        help: help.extract()?,
+    });
     if effective.is_instance(&error_class(py, ErrorId::QueryDiffOutcome)?)? {
         let line: Bound<'py, PyAny> = PyString::new(py, DIFF_OUTCOME_PREFIX)
             .into_any()
@@ -678,7 +694,7 @@ fn observed_dispatch<'py>(
                 let terminal: &str = if exit_code.eq(0)? {
                     "invocation_completed"
                 } else {
-                    if let Some(cause) = take_failure_cause() {
+                    if let Some(cause) = failure_cause() {
                         payload.set_item("error_type", cause.error_type)?;
                         payload.set_item("error_code", cause.error_code)?;
                         payload.set_item("error_message", short_message(&cause.message))?;
@@ -763,15 +779,22 @@ fn report_dispatch<'py>(invocation: &Invocation<'py>) -> PyResult<Bound<'py, PyA
     let py: Python<'py> = invocation.py();
     let policy: InvocationPolicy = invocation_policy(&invocation.facts);
     report_skill_freshness(invocation, policy)?;
-    let dispatched: PyResult<Bound<'py, PyAny>> = match &invocation.recall.configuration_error {
-        Some(message) => Err(new_error(
-            py,
-            ErrorId::CliUser,
-            message,
-            (Some(RECALL_SETTINGS_CODE), None),
-        )),
-        None => observed_dispatch(invocation, policy),
-    };
+    let dispatched: PyResult<Bound<'py, PyAny>> =
+        match (&invocation.refusal, &invocation.recall.configuration_error) {
+            (Some(refusal), _) => Err(new_error(
+                py,
+                ErrorId::CliUser,
+                refusal,
+                (Some(PLANNER_DEFAULT_CODE), None),
+            )),
+            (None, Some(message)) => Err(new_error(
+                py,
+                ErrorId::CliUser,
+                message,
+                (Some(RECALL_SETTINGS_CODE), None),
+            )),
+            (None, None) => observed_dispatch(invocation, policy),
+        };
     shared_transient_line_coordinator(py)
         .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?
         .call_method0("clear_active")?;
@@ -830,7 +853,37 @@ fn parsed_invocation<'py>(
         };
     }
     let mut namespace: Bound<'py, PyDict> = namespace_of(&args)?;
-    let (given, job_argv) = job_settings_argv(argv, &namespace)?;
+    let mut argv: Bound<'py, PyAny> = argv.clone();
+    let typed: Option<Vec<String>> = match argv.extract() {
+        Ok(typed) => Some(typed),
+        Err(undecodable) if undecodable.is_instance_of::<pyo3::exceptions::PyUnicodeError>(py) => {
+            None
+        }
+        Err(error) => return Err(error),
+    };
+    let (inherited, refusal): (Option<Vec<String>>, Option<String>) = match &typed {
+        Some(typed) => match inherited_command_argv(&args, typed)? {
+            Ok(inherited) => (inherited, None),
+            Err(refusal) => (None, Some(refusal)),
+        },
+        None => (None, None),
+    };
+    if let Some(inherited) = &inherited {
+        argv = PyList::new(py, inherited)?.into_any();
+        args = native_field(
+            &parse_cli_invocation(py, argv.extract()?, use_color)?,
+            "args",
+        )?;
+        if args.is_none() {
+            return exit(py, 1);
+        }
+        namespace = namespace_of(&args)?;
+    }
+    let window: bool = matches!((&typed, &inherited), (Some(typed), Some(inherited)) if inherited_window(typed, inherited));
+    let run_settings: Option<String> = inherited
+        .or(typed)
+        .and_then(|command| recorded_run_settings(&command));
+    let (given, job_argv) = job_settings_argv(&argv, &namespace)?;
     if let Some(job_argv) = job_argv {
         args = native_field(&parse_cli_invocation(py, job_argv, use_color)?, "args")?;
         if args.is_none() {
@@ -867,13 +920,25 @@ fn parsed_invocation<'py>(
     }
     if command.as_deref() == Some("location") && location_command.as_deref() == Some("runtime") {
         return within(&redirect_stdout_to_stderr(py)?, |_| {
-            execute_parsed_invocation(args, handlers, identity, use_color)
+            execute_parsed_invocation(args, handlers, identity, (use_color, run_settings, refusal))
         });
     }
     let _adapters: CommandAdapterScope = CommandAdapterScope::open();
     with_given_settings(given, || {
-        execute_parsed_invocation(args, handlers, identity, use_color)
+        with_inherited_window(window, || {
+            execute_parsed_invocation(args, handlers, identity, (use_color, run_settings, refusal))
+        })
     })
+}
+
+/// The JSON object of the run settings `command` gives, for Recall to record, empty for a command without run settings; none for one whose flags only the CLI's own grammar reads, such as `--vars` holding NaN.
+fn recorded_run_settings(command: &[String]) -> Option<String> {
+    match recorded_settings(command) {
+        Ok(settings) => {
+            Some(serde_json::Value::from_iter(settings.unwrap_or_default()).to_string())
+        }
+        Err(_) => None,
+    }
 }
 
 /// Runtime stream routing must cover extension discovery, invocation scopes and their teardown.
@@ -881,13 +946,17 @@ fn execute_parsed_invocation<'py>(
     args: Bound<'py, PyAny>,
     handlers: Option<Bound<'py, PyAny>>,
     identity: &Bound<'py, PyAny>,
-    use_color: bool,
+    (use_color, run_settings, refusal): (bool, Option<String>, Option<String>),
 ) -> PyResult<Bound<'py, PyAny>> {
     let py = args.py();
     let facts: CommandFacts = command_facts(&args)?;
     let policy: InvocationPolicy = invocation_policy(&facts);
-    let recall: InvocationRecall = if policy.recalled {
-        start_invocation_recall(py, (&args, identity, &facts), env!("CARGO_PKG_VERSION"))?
+    let recall: InvocationRecall = if policy.recalled && refusal.is_none() {
+        start_invocation_recall(
+            py,
+            (&args, identity, &facts),
+            (env!("CARGO_PKG_VERSION"), run_settings.as_deref()),
+        )?
     } else {
         InvocationRecall::default()
     };
@@ -924,6 +993,7 @@ fn execute_parsed_invocation<'py>(
                 use_color,
                 facts: facts.clone(),
                 recall: closure_recall.clone(),
+                refusal: refusal.clone(),
             };
             Ok(handled_dispatch(&invocation)?.unbind())
         },
@@ -985,6 +1055,7 @@ fn execute_parsed_invocation<'py>(
         ),
         Err(_) => None,
     };
+    let cause: Option<FailureCause> = take_failure_cause();
     let finished: PyResult<()> =
         finish_invocation_recall(py, &recall, exit_status, env!("CARGO_PKG_VERSION"));
     let worker = recall
@@ -1009,6 +1080,8 @@ fn execute_parsed_invocation<'py>(
         if let Some((what, error)) = failed {
             write_stderr(py, &format!("{what}: {}\n", failure_reason(error)))?;
             worker.refuse(&format!("{what}: {}", failure_reason(error)))?;
+        } else if let Some(cause) = cause.filter(|_| exit_status.is_some_and(|code| code != 0)) {
+            worker.command_failed(&cause.message, cause.help.as_deref())?;
         }
         let code = match &finished {
             Ok(()) => exit_status.unwrap_or(1),
@@ -1114,5 +1187,6 @@ fn invoke<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_cli, module)?)
+    add_functions(module, [wrap_pyfunction!(run_cli, module)?])?;
+    Ok(())
 }

@@ -56,6 +56,7 @@ fn given_job_files_when_reading_then_types_every_field_and_keeps_positions() {
                 timezone: written("Europe/London", 9, 61),
                 starts_at: None,
                 default_status: InitialStatus::Paused,
+                lines: (9, 9),
             }),
             expected_cpus: Some(serde_json::json!(1.5)),
             expected_settings: BTreeMap::from([
@@ -91,6 +92,29 @@ fn given_job_files_when_reading_then_types_every_field_and_keeps_positions() {
                 delay_seconds: 900,
             }),
             expected_schedule: None,
+            expected_cpus: None,
+            expected_settings: BTreeMap::new(),
+        },
+        JobReadTestCase {
+            description: "a schedule table is written from its header through its last key, spanned or not",
+            text: "name = \"a_job\"\ndescription = \"d\"\nselect = \"orders\"\n\n[schedule]\ncron = \"0 5 * * *\"\ntimezone = \"UTC\"\ndefault_status = \"paused\"\n\n[retry]\nattempts = 3\n",
+            expected_name: written("a_job", 1, 8),
+            expected_work: JobWorkFile::Build,
+            expected_select: Some(written("orders", 3, 10)),
+            expected_exclude: None,
+            expected_overlap: Overlap::Queue,
+            expected_pools: &[],
+            expected_retry: Some(RetryPolicy {
+                attempts: 3,
+                delay_seconds: 0,
+            }),
+            expected_schedule: Some(ScheduleFile {
+                source: ScheduleSource::Cron(written("0 5 * * *", 6, 8)),
+                timezone: written("UTC", 7, 12),
+                starts_at: None,
+                default_status: InitialStatus::Paused,
+                lines: (5, 8),
+            }),
             expected_cpus: None,
             expected_settings: BTreeMap::new(),
         },
@@ -438,6 +462,8 @@ fn given_group_dependencies_when_reading_then_types_defaults_and_member_override
                     wait_for: Some(WaitFor::Job),
                     on_failure: Some(DependencyFailure::Run),
                     start_by: None,
+                    not_before: None,
+                    exclude: Vec::new(),
                 },
                 members: [(
                     "partner_export_job".to_owned(),
@@ -445,6 +471,8 @@ fn given_group_dependencies_when_reading_then_types_defaults_and_member_override
                         wait_for: None,
                         on_failure: Some(DependencyFailure::Skip),
                         start_by: None,
+                        not_before: None,
+                        exclude: Vec::new(),
                     },
                 )]
                 .into(),
@@ -458,6 +486,8 @@ fn given_group_dependencies_when_reading_then_types_defaults_and_member_override
                     wait_for: None,
                     on_failure: Some(DependencyFailure::Partial),
                     start_by: None,
+                    not_before: None,
+                    exclude: Vec::new(),
                 },
                 members: [].into(),
             }),
@@ -482,7 +512,7 @@ fn given_group_dependencies_when_reading_then_types_defaults_and_member_override
             description: "an unknown override key",
             dependencies: "[dependencies.orders_job]\nretries = 2\n",
             expected_dependencies: Err((
-                "unknown dependencies.orders_job key 'retries'; expected `wait_for`, `on_failure` or `start_by`",
+                "unknown dependencies.orders_job key 'retries'; expected `wait_for`, `on_failure`, `start_by` or `not_before`",
                 at(6, 1),
             )),
         },
@@ -504,6 +534,8 @@ fn given_group_dependencies_when_reading_then_types_defaults_and_member_override
                             },
                             position: at(7, 12),
                         }),
+                        not_before: None,
+                        exclude: Vec::new(),
                     },
                 )]
                 .into(),
@@ -517,6 +549,8 @@ fn given_group_dependencies_when_reading_then_types_defaults_and_member_override
                     wait_for: None,
                     on_failure: Some(DependencyFailure::Run),
                     start_by: None,
+                    not_before: None,
+                    exclude: Vec::new(),
                 },
                 members: [(
                     "orders_job".to_owned(),
@@ -529,6 +563,8 @@ fn given_group_dependencies_when_reading_then_types_defaults_and_member_override
                             },
                             position: at(6, 12),
                         }),
+                        not_before: None,
+                        exclude: Vec::new(),
                         ..DependencySettings::default()
                     },
                 )]
@@ -597,6 +633,71 @@ fn given_group_dependencies_when_reading_then_types_defaults_and_member_override
             expected_dependencies: Err((
                 "start_by must be a time of day, such as \"06:00\" or \"06:00 Europe/London\"; only clock times are supported",
                 at(7, 12),
+            )),
+        },
+        GroupDependenciesTestCase {
+            description: "not_before takes a time of day and its zone under any failure policy",
+            dependencies: "[dependencies.orders_job]\nnot_before = \"23:00 America/New_York\"\n",
+            expected_dependencies: Ok(JobGroupDependencies {
+                defaults: DependencySettings::default(),
+                members: [(
+                    "orders_job".to_owned(),
+                    DependencySettings {
+                        not_before: Some(Positioned {
+                            value: StartBy {
+                                hour: 23,
+                                minute: 0,
+                                timezone: Some("America/New_York".to_owned()),
+                            },
+                            position: at(6, 14),
+                        }),
+                        ..DependencySettings::default()
+                    },
+                )]
+                .into(),
+            }),
+        },
+        GroupDependenciesTestCase {
+            description: "not_before is a clock time, not a duration",
+            dependencies: "[dependencies.orders_job]\nnot_before = \"2h\"\n",
+            expected_dependencies: Err((
+                "not_before must be a time of day, such as \"06:00\" or \"06:00 Europe/London\"; only clock times are supported",
+                at(6, 14),
+            )),
+        },
+        GroupDependenciesTestCase {
+            description: "a member reads another member's last output without waiting for it",
+            dependencies: "[dependencies.orders_job]\nwait_for = { exclude = [\"partner_export_job\"] }\n",
+            expected_dependencies: Ok(JobGroupDependencies {
+                defaults: DependencySettings::default(),
+                members: [(
+                    "orders_job".to_owned(),
+                    DependencySettings {
+                        wait_for: Some(WaitFor::Job),
+                        exclude: vec![Positioned {
+                            value: "partner_export_job".to_owned(),
+                            position: at(6, 25),
+                        }],
+                        ..DependencySettings::default()
+                    },
+                )]
+                .into(),
+            }),
+        },
+        GroupDependenciesTestCase {
+            description: "a member can't exclude itself",
+            dependencies: "[dependencies.orders_job]\nwait_for = { exclude = [\"orders_job\"] }\n",
+            expected_dependencies: Err((
+                "dependencies.orders_job.wait_for.exclude: orders_job can't exclude itself",
+                at(6, 25),
+            )),
+        },
+        GroupDependenciesTestCase {
+            description: "an excluded job must be a member",
+            dependencies: "[dependencies.orders_job]\nwait_for = { exclude = [\"inventory_job\"] }\n",
+            expected_dependencies: Err((
+                "dependencies.orders_job.wait_for.exclude: inventory_job is not a job in `jobs`",
+                at(6, 25),
             )),
         },
         GroupDependenciesTestCase {

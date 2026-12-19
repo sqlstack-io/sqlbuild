@@ -12,6 +12,20 @@ from tests.unit.src.sqlbuild.adapters.databricks.helpers import FakeDatabricksMe
 
 
 @dataclass(frozen=True)
+class DatabricksOAuthTestCase:
+    description: str
+    config: dict[str, str]
+    expected_host: str
+
+
+@dataclass(frozen=True)
+class DatabricksSignInTestCase:
+    description: str
+    config: dict[str, str]
+    expected_error: str
+
+
+@dataclass(frozen=True)
 class DatabricksRetentionTestCase:
     description: str
     desired_days: int
@@ -261,3 +275,40 @@ class DatabricksRebuiltRowsTestCase:
     description: str
     operations: tuple[str, ...]
     expected_rows: int | None
+
+
+@dataclass(frozen=True)
+class DatabricksTypeWideningTestCase:
+    """A table's type widening property and whether its columns widen in place."""
+
+    description: str
+    property_rows: tuple[tuple[object, ...], ...]
+    expected_in_place: bool
+    expected_sql: str
+
+
+@dataclass(frozen=True)
+class DatabricksRebuildLossesTestCase:
+    """What the live table has, what its rebuilt copy has, and the losses a rebuild names."""
+
+    description: str
+    live: str
+    masks: list[tuple[str, str]]
+    filters: list[tuple[str, str]]
+    live_properties: list[tuple[str, str]]
+    rebuilt_properties: list[tuple[str, str]]
+    expected_losses: tuple[str, ...]
+    expected_mask_sql: str
+
+
+@dataclass(frozen=True)
+class DatabricksKeptTableGrantsTestCase:
+    """A live table's DESCRIBE and SHOW GRANTS rows, and what the destination already holds."""
+
+    description: str
+    owner: str
+    grant_rows: tuple[tuple[str, str, str, str], ...]
+    # What the destination holds already: its owner and its own grants.
+    destination_owner: str
+    destination_rows: tuple[tuple[str, str, str, str], ...]
+    expected_statements: tuple[str, ...]

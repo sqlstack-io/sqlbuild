@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::json;
 
 use crate::adhoc_groups::models::{AdhocGroup, AdhocMember, NamedJob};
-use crate::declarations::main::frozen_definitions::frozen_definitions;
+use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::declarations::models::{JobDefinition, JobGroupDefinition};
 use crate::runs::constants::ADHOC_GROUP_LABEL;
 use crate::runs::models::{RunKind, RunRequest};
@@ -54,6 +54,8 @@ pub(crate) async fn named_jobs_run(
         wait_reasons: BTreeMap::new(),
         dependency_failure: BTreeMap::new(),
         start_by: BTreeMap::new(),
+        not_before: BTreeMap::new(),
+        not_waited_for: BTreeMap::new(),
         pin_version: true,
     };
     let frozen: BTreeMap<&str, &RunRequest> = members

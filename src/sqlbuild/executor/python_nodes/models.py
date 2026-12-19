@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -27,6 +28,7 @@ from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.node_results.classes.dependency_result_reader import DependencyResultReader
 from sqlbuild.executor.python_nodes.classes.runtime_relation_guard import RuntimeRelationGuard
 from sqlbuild.executor.python_nodes.constants import (
+    CANCEL_GRACE_SECONDS,
     PYTHON_NODE_RELATION_QUALIFIER_SEPARATOR,
 )
 from sqlbuild.executor.python_nodes.types import (
@@ -42,6 +44,7 @@ from sqlbuild.provider.main.runtime import ProviderContainer, _empty_provider_co
 from sqlbuild.python_nodes.models import SqlResourceRef
 from sqlbuild.python_nodes.types import PythonCheckSeverity
 from sqlbuild.runtime.contracts.types import NodeStartCallback
+from sqlbuild.runtime.execution_limits.classes.cancel_scope import CancelScope
 
 
 @dataclass(frozen=True)
@@ -118,6 +121,7 @@ class PythonNodeExecutionResult:
     skip_mode: SkipMode | None = None
     skip_reason: str | None = None
     skipped_because_of: str | None = None
+    build_stopped: bool = False
     error_message: str | None = None
     warning_messages: tuple[str, ...] = field(default_factory=tuple)
     error_detail: str | None = None
@@ -170,6 +174,9 @@ class PythonNodeRuntime:
     loader_projects: Mapping[str, tuple[str, str]] = field(default_factory=dict)
     max_concurrency: int = 1
     on_log: Callable[[str, LogLevel, str], None] | None = None
+    cancel_grace_seconds: float = CANCEL_GRACE_SECONDS
+    cancel_grace_limit: Callable[[], float | None] | None = None
+    on_stopping: Callable[[tuple[str, ...], float], None] | None = None
     load_refusals: Mapping[str, PlanWarning] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -208,7 +215,7 @@ class IngressCallbacks:
     on_node_start: NodeStartCallback | None = None
     on_asset_start: Callable[[str], None] | None = None
     on_node_complete: Callable[[object], None] | None = None
-    on_node_cancelled: Callable[[str], None] | None = None
+    on_node_cancelled: Callable[..., None] | None = None
     on_rows_written: Callable[[str, int], None] | None = None
     identity_recorder: PythonIdentityRecorder | None = None
 
@@ -240,6 +247,22 @@ class BasePythonNodeContext(DependencyResultReader):
     end_cursor_ts: datetime | None = None
     start_cursor_int: int | None = None
     end_cursor_int: int | None = None
+    cancel_scope: CancelScope = field(
+        default_factory=lambda: CancelScope(node="", grace_seconds=0.0), repr=False
+    )
+
+    @property
+    def cancelled(self) -> bool:
+        """`ctx.cancelled`: whether the run stopped this step, for steps that poll in a loop."""
+
+        return self.cancel_scope.cancelled
+
+    @contextmanager
+    def on_cancel(self, callback: Callable[[], object]) -> Iterator[None]:
+        """`with ctx.on_cancel(stop):` calls `stop` from another thread if the step is cancelled."""
+
+        with self.cancel_scope.on_cancel(callback):
+            yield
 
     def execute_sql(self, sql: str) -> Any:
         if self.relation_guard is not None:
@@ -428,5 +451,6 @@ class DiscoveredItemCallbacks:
     upstream_results: Callable[[str], tuple[PythonNodeExecutionResult, ...]]
     complete: OwnedResultCallback
     started: Callable[[str], None] | None = None
-    cancelled: Callable[[str], None] | None = None
+    cancelled: Callable[..., None] | None = None
+    """Called with a node's name, and with why its external work may still run when it may."""
     run: Callable[..., PythonNodeExecutionResult] | None = None

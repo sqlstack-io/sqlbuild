@@ -438,3 +438,10 @@ impl Drop for DiscardedReportsScope {
         REPORTS_DISCARDED.set(self.previous);
     }
 }
+
+/// The build JSON document's command name (`build` when not given) and whether execution succeeded.
+#[derive(Debug)]
+pub struct BuildJsonOptions {
+    pub command: Option<String>,
+    pub execution_succeeded: bool,
+}

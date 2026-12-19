@@ -10,9 +10,11 @@ use crate::runs::_helpers::groups::versions::{skipped_versions, version_policies
 use crate::runs::_helpers::lifecycle::cancellations::with_cancellations;
 use crate::runs::_helpers::lifecycle::failure_causes::failure_causes;
 use crate::runs::_helpers::lifecycle::missing_secrets::with_missing_secrets;
-use crate::runs::_helpers::lifecycle::reason_codes::reason_codes;
+use crate::runs::_helpers::lifecycle::reason_codes::{reason_codes, scheduler_events};
+use crate::runs::_helpers::lifecycle::started_exclusions::started_exclusions;
 use crate::runs::_helpers::lifecycle::unreadable::decode_failure;
 use crate::runs::_helpers::lifecycle::waits::{node_waits, queue_states};
+use crate::runs::_helpers::lifecycle::worker_stops::worker_stops;
 
 use crate::runs::constants::LOADER_KEY_PREFIX;
 use crate::runs::models::{
@@ -212,9 +214,12 @@ async fn describe_runs(
     queue: bool,
 ) -> Result<(ControlTransaction, Vec<RunRecord>), ControlError> {
     let transaction = version_policies(transaction, &mut runs).await?;
-    let transaction = skipped_versions(transaction, &mut runs).await?;
     let transaction = failure_causes(transaction, &mut runs).await?;
-    let transaction = reason_codes(transaction, &mut runs).await?;
+    let (transaction, events) = scheduler_events(transaction, &runs).await?;
+    skipped_versions(&mut runs, &events)?;
+    reason_codes(&mut runs, &events);
+    started_exclusions(&mut runs, &events);
+    worker_stops(&mut runs, &events);
     let transaction = with_cancellations(transaction, &mut runs).await?;
     let transaction = live_group_counts(transaction, &mut runs).await?;
     let transaction = if queue {

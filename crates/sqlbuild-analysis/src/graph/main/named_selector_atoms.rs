@@ -1,7 +1,7 @@
-use crate::graph::constants::{
+use dagnet_selector_syntax::selector::constants::{
     INTERSECTION_SEPARATOR, JOB_GROUP_KIND, JOB_KIND, NODE_KIND_KIND, PATH_KIND, TAG_KIND,
 };
-use crate::graph::models::ParsedSelector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 
 /// The atoms of `selection` that name one node: bare or typed names, without `+`, globs, tags, paths, jobs or kinds.
 #[must_use]
@@ -15,7 +15,7 @@ pub fn named_selector_atoms(selection: &str) -> Vec<String> {
 }
 
 fn names_one_node(atom: &str) -> bool {
-    match crate::graph::_helpers::selectors::parse(atom) {
+    match dagnet_selector_syntax::selector::main::parse_selector::parse_selector(atom) {
         Ok(ParsedSelector::Kind {
             kind,
             value,

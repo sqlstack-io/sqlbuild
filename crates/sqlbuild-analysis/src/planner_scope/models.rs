@@ -3,9 +3,9 @@
 use std::collections::HashMap;
 use std::convert::Infallible;
 
-use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
-use sqlbuild_core::graph_walk::models::VisitOrder;
-use sqlbuild_core::graph_walk::types::NodeSet;
+use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
+use dagnet_discovery::graph::models::VisitOrder;
+use dagnet_discovery::graph::types::NodeSet;
 
 use crate::assembly::project::types::ObjectKey;
 use crate::planner_scope::constants::SOURCE;

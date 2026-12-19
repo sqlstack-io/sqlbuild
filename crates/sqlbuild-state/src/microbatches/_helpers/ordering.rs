@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 
-use sqlbuild_cursor::algebra::models::SortKey;
+use dagnet_cursor::algebra::models::SortKey;
 
 use crate::microbatches::models::CursorBound;
 

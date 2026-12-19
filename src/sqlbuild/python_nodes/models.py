@@ -209,6 +209,8 @@ class AssetDefinition:
     retry: RetryPolicy | None = None
     for_each: str | None = None
     targets: tuple[str, ...] = ()
+    cancel_grace: str | None = None
+    cancel_grace_seconds: int | None = None
 
 
 @dataclass(frozen=True)
@@ -223,6 +225,8 @@ class CheckDefinition:
     description: str | None = None
     meta: dict[str, object] | None = None
     targets: tuple[str, ...] = ()
+    cancel_grace: str | None = None
+    cancel_grace_seconds: int | None = None
 
 
 @dataclass(frozen=True, kw_only=True)

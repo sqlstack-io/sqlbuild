@@ -2,15 +2,17 @@
 
 use std::collections::BTreeMap;
 
-use sqlbuild_core::text::main::glob_match::glob_match;
+use dagnet_core::text::main::glob_match::glob_match;
 
-use crate::graph::constants::{
-    INTERSECTION_SEPARATOR, JOB_GROUP_KIND, JOB_KIND, JOBPATH_KIND, NAME_KIND, PATTERN_CHARACTERS,
-};
-use crate::graph::main::parse_selector::parse_selector;
-use crate::graph::models::ParsedSelector;
+use crate::graph::constants::PATTERN_CHARACTERS;
+
 use crate::job_settings::main::in_job_folder::in_job_folder;
 use crate::job_settings::models::DeclaredRun;
+use dagnet_selector_syntax::selector::constants::{
+    INTERSECTION_SEPARATOR, JOB_GROUP_KIND, JOB_KIND, JOBPATH_KIND, NAME_KIND,
+};
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 
 /// The jobs one selector token names, by name, `job:` pattern, group or `jobpath:` folder, each once.
 #[must_use]

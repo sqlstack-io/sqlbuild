@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -35,6 +35,7 @@ from sqlbuild.adapter.contract.classes.snapshot_sql import SnapshotSql
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.classes.strict_adapter import StrictAdapter
 from sqlbuild.adapter.contract.constants import (
+    ANSI_DATETIME_FORMS,
     INTEGER_TYPE_TOKEN,
     KEY_MATCH,
     NULL_SAFE_KEY_MATCH,
@@ -108,7 +109,13 @@ _SCALAR_SQL_VALUE_KINDS: frozenset[SqlValueKind] = frozenset(
         SqlValueKind.FLOAT,
         SqlValueKind.DECIMAL,
         SqlValueKind.NULL,
+        SqlValueKind.DATE,
+        SqlValueKind.TIMESTAMP,
+        SqlValueKind.TIMESTAMPTZ,
     }
+)
+_DATETIME_SQL_VALUE_KINDS: frozenset[SqlValueKind] = frozenset(
+    {SqlValueKind.DATE, SqlValueKind.TIMESTAMP, SqlValueKind.TIMESTAMPTZ}
 )
 _COLLECTION_SQL_VALUE_KINDS: frozenset[SqlValueKind] = frozenset(
     {SqlValueKind.LIST, SqlValueKind.SET}
@@ -138,6 +145,7 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
     comment_columns_read_from_catalog: ClassVar[bool] = False
     state_timestamp_type: ClassVar[str | None] = None
     untyped_column_type: ClassVar[str | None] = None
+    stored_bare_text_type: ClassVar[str | None] = None
     _snapshot_sql_dialect: ClassVar[SnapshotSqlDialect] = SnapshotSqlDialect(
         timestamp_type="TIMESTAMP",
         distinct_condition=render_is_distinct_from,
@@ -1633,6 +1641,46 @@ class BaseAdapter(RetentionAdapterMixin, RunsTableMixin, RunStatementsMixin, Str
     ) -> int | None:
         raise AdapterUserError(message="merge requires an engine-specific implementation")
 
+    def apply_declared_nullability(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        columns: tuple[str, ...],
+        not_null: frozenset[str],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Store a new table's declared ``columns`` NOT NULL when in ``not_null``, else nullable."""
+
+        self._set_declared_not_null(
+            connection=connection,
+            destination=destination,
+            columns=columns,
+            not_null=not_null,
+            statement_recorder=statement_recorder,
+        )
+
+    def _set_declared_not_null(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        columns: tuple[str, ...],
+        not_null: frozenset[str],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Run ANSI ``ALTER COLUMN ... SET NOT NULL`` for each of ``columns`` in ``not_null``."""
+
+        statements: tuple[str, ...] = tuple(
+            f"ALTER TABLE {destination} ALTER COLUMN {self.render_identifier(column)} SET NOT NULL"
+            for column in columns
+            if column_name_key(column) in not_null
+        )
+        statement_recorder.record_many(statements)
+        statement: str
+        for statement in statements:
+            self.execute(connection=connection, sql=statement)
+
     def widen_target_nullability(
         self,
         *,
@@ -2746,7 +2794,12 @@ def _typed_scalar_payload(value: SqlValue) -> str | int | bool | float | Decimal
     payload: object = value.value
     valid: bool
     match value.kind:
-        case SqlValueKind.STRING:
+        case (
+            SqlValueKind.STRING
+            | SqlValueKind.DATE
+            | SqlValueKind.TIMESTAMP
+            | SqlValueKind.TIMESTAMPTZ
+        ):
             valid = isinstance(payload, str)
         case SqlValueKind.INTEGER:
             valid = isinstance(payload, int) and not isinstance(payload, bool)
@@ -2776,8 +2829,17 @@ def _render_ansi_typed_scalar(*, value: SqlValue) -> str:
             return "TRUE" if payload else "FALSE"
         case SqlValueKind.NULL:
             return "NULL"
+        case SqlValueKind.DATE | SqlValueKind.TIMESTAMP | SqlValueKind.TIMESTAMPTZ:
+            return _render_typed_datetime(value=value, forms=ANSI_DATETIME_FORMS)
         case _:
             return str(payload)
+
+
+def _render_typed_datetime(*, value: SqlValue, forms: Mapping[str, str]) -> str:
+    """A date or timestamp constant in its kind's form; `{}` takes the quoted ISO text."""
+    return forms[value.kind.value].format(
+        _quote_sql_string(cast(str, _typed_scalar_payload(value)))
+    )
 
 
 def _render_typed_value_list(*, value: SqlValue, render_scalar: Callable[..., str]) -> str:
@@ -2796,7 +2858,7 @@ def _encode_typed_json(value: SqlValue) -> str:
             return "null"
         if value.kind == SqlValueKind.BOOLEAN:
             return "true" if payload else "false"
-        if value.kind == SqlValueKind.STRING:
+        if value.kind == SqlValueKind.STRING or value.kind in _DATETIME_SQL_VALUE_KINDS:
             return json.dumps(payload, ensure_ascii=True, separators=(",", ":"))
         return str(payload)
     if value.kind in _COLLECTION_SQL_VALUE_KINDS:

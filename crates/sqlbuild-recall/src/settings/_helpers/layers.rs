@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use sqlbuild_config::models::ConfigValue;
+use dagnet_discovery::models::ConfigValue;
 use sqlbuild_config::recall::main::recall_section::recall_section;
 use sqlbuild_config::recall::models::RecallSection;
 
@@ -38,6 +38,7 @@ pub(crate) fn overlay(base: RecallSection, layer: RecallSection) -> RecallSectio
             .or(base.diagnostics_min_severity),
         max_output_bytes: layer.max_output_bytes.or(base.max_output_bytes),
         audit_evidence: layer.audit_evidence.or(base.audit_evidence),
+        record_settings: layer.record_settings.or(base.record_settings),
     }
 }
 

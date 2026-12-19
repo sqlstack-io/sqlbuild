@@ -12,7 +12,7 @@
 	import { app } from '$lib/state/app.svelte';
 	import AccountMenu from './account-menu.svelte';
 
-	// A person at a glance beside the list: their roles and enable/disable; their full page keeps effective access.
+	// A person at a glance beside the list: their roles and enable/disable; their full page adds details and recent activity.
 	type Props = { account: Account; assignments: RoleAssignment[]; rolesByLocation: Map<string, RoleDefinition[]>; onchange: () => void; onclose: () => void };
 	let { account, assignments, rolesByLocation, onchange, onclose }: Props = $props();
 
@@ -48,7 +48,7 @@
 			<p class="muted"><LockIcon size={12} class="inline" /> No access (role.assign)</p>
 		{/if}
 	</section>
-	<a class="full" href={to(personHref(account))}>Open their page: effective access and activity →</a>
+	<a class="full" href={to(personHref(account))}>Open their page: details and activity →</a>
 </aside>
 
 <style>

@@ -8,11 +8,10 @@ use std::time::Instant;
 
 use crate::bindings::_helpers::scenario_command::presentation::child_records;
 use pyo3::IntoPyObject;
-use pyo3::prelude::{
-    Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFrozenSet, PyInt, PyString, PyTuple};
-use pyo3::{pyclass, pyfunction, pymethods, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
+use pyo3::{pyclass, pyfunction, pymethods};
 use sqlbuild_analysis::definition_changes::models::{ExecutedItem, SelectedItem};
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::progress::main::statement_summary_delta::statement_summary_delta;
@@ -37,6 +36,7 @@ use sqlbuild_core::run_output::main::render_run_header::render_run_header;
 use sqlbuild_core::run_output::models::{FailureEntry, HeaderCause, RunCounts};
 use sqlbuild_core::test_command::main::expectation_child_rows::expectation_child_rows;
 use sqlbuild_core::test_command::main::render_test_inspection::render_test_inspection;
+use sqlbuild_core::test_command::main::render_test_inspection_json::render_test_inspection_json;
 use sqlbuild_core::test_command::main::test_exit_code::test_exit_code;
 use sqlbuild_core::test_command::main::test_failure_entry::test_failure_entry;
 use sqlbuild_core::test_command::main::test_group_name::test_group_name;
@@ -90,6 +90,7 @@ use sqlbuild_python_base::records::main::construct::new_record_with::new_record_
 use sqlbuild_python_base::records::main::construct::record_class::record_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::ErrorId;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::setup::build_static_pipeline_result::build_static_pipeline_result;
@@ -473,38 +474,27 @@ fn compile_tests<'py>(
             ("external_sql_reference_resolver", resolver),
         ],
     )?;
-    let context: Bound<'py, PyAny> = compile_static_command_context(Some(&keywords(
-        py,
-        &[
-            ("discovered_inputs", discovered),
-            ("adapter", adapter.clone()),
-            ("options", options),
-            (
-                "on_progress",
-                native_field(
-                    &native_field(invocation, "planning_progress")?,
-                    "on_progress",
-                )?,
-            ),
-        ],
-    )?))?;
+    let context: Bound<'py, PyAny> = compile_static_command_context(
+        (discovered, adapter.clone()),
+        options,
+        (None, None),
+        Some(native_field(
+            &native_field(invocation, "planning_progress")?,
+            "on_progress",
+        )?),
+    )?;
     let case_name: Bound<'py, PyAny> = request.getattr("case_name")?;
     let plan_output: Bound<'py, PyAny> = within_phase(
         invocation,
         TEST_PLANNING_PHASE,
         || {
             build_test_command_plan(
-                py,
-                Some(keywords(
-                    py,
-                    &[
-                        ("project", context.getattr("project")?),
-                        ("dialect", Dialect::of(&adapter)?.into_any()),
-                        ("scope", context.getattr("scope")?),
-                        ("relations", context.getattr("relations")?),
-                        ("case_name", case_name.clone()),
-                    ],
-                )?),
+                (
+                    &context.getattr("project")?,
+                    &Dialect::of(&adapter)?.into_any(),
+                ),
+                (&context.getattr("scope")?, &context.getattr("relations")?),
+                &case_name,
             )
         },
         |plan_output| {
@@ -540,13 +530,7 @@ fn compile_tests<'py>(
         ));
     }
     Ok((
-        build_static_pipeline_result(
-            py,
-            Some(keywords(
-                py,
-                &[("context", context), ("plan_output", plan_output)],
-            )?),
-        )?,
+        build_static_pipeline_result(&context, &plan_output)?,
         local_entries,
     ))
 }
@@ -653,6 +637,10 @@ fn inspection_entry(entry: &Bound<'_, PyAny>) -> PyResult<TestInspectionEntry> {
         mocked_table_functions: strings(entry.getattr("mock_table_function_names")?)?,
         real_models,
         expected_models,
+        functions: native_field(entry, "function_deps")?
+            .try_iter()?
+            .map(|key| native_field(&key?, "name")?.extract())
+            .collect::<PyResult<_>>()?,
         selection_reasons: Vec::new(),
         run_on: None,
     })
@@ -662,7 +650,8 @@ fn inspection_entry(entry: &Bound<'_, PyAny>) -> PyResult<TestInspectionEntry> {
 fn inspect(
     stream: &Bound<'_, PyAny>,
     plan_output: &Bound<'_, PyAny>,
-    (reasons, decisions): (&HashMap<String, Vec<String>>, &[RunOnDecision]),
+    (reasons, decisions, mode): (&HashMap<String, Vec<String>>, &[RunOnDecision], RunOn),
+    (request, to_stdout): (&Bound<'_, PyAny>, bool),
 ) -> PyResult<i32> {
     let by_name: HashMap<&str, &RunOnDecision> = decisions
         .iter()
@@ -689,7 +678,14 @@ fn inspect(
             })
         })
         .collect::<PyResult<_>>()?;
+    write_json(
+        request,
+        Some(render_test_inspection_json("test", &entries, &warnings, mode).0),
+    )?;
     let (rendered, code) = render_test_inspection(&entries, &warnings);
+    if to_stdout {
+        return Ok(code);
+    }
     stream.call_method1("write", (rendered,))?;
     stream.call_method0("flush")?;
     Ok(code)
@@ -1522,12 +1518,14 @@ fn run_sql_tests<'py>(
         let style: CliStyle = CliStyle {
             use_color: invocation.getattr("use_color")?.is_truthy()?,
         };
+        let json: bool = native_field(request, "json_output")?.is_truthy()?;
         let code: i32 = inspect(
             &stream,
             &pipeline.getattr("plan_output")?,
-            (&reasons, &decisions),
+            (&reasons, &decisions, mode),
+            (request, json),
         )?;
-        if mode != RunOn::Warehouse {
+        if mode != RunOn::Warehouse && !json {
             emit(
                 &stream,
                 &render_refusal_report(
@@ -1584,18 +1582,14 @@ fn run_sql_tests<'py>(
             )
         ),),
     )?;
-    let header: Bound<'_, PyDict> = PyDict::new(py);
-    header.set_item("stream", &stream)?;
-    header.set_item("command", EXECUTION_COMMAND)?;
-    header.set_item("target", py.None())?;
-    header.set_item("concurrency", concurrency)?;
-    header.set_item("use_color", invocation.getattr("use_color")?)?;
+    let use_color: bool = invocation.getattr("use_color")?.extract()?;
     let adapter_name: String = native_field(invocation, "adapter_name")?.extract()?;
-    header.set_item(
-        "engines",
-        execution_engines(&decisions, mode, &adapter_name),
+    write_execution_header(
+        &stream,
+        CliStyle { use_color },
+        (EXECUTION_COMMAND, None, concurrency),
+        execution_engines(&decisions, mode, &adapter_name).as_deref(),
     )?;
-    write_execution_header(py, Some(header))?;
     let timeout: RunTimeout = resolve_run_timeout(
         (
             &native_field(&pipeline, "project")?,
@@ -1807,10 +1801,15 @@ fn build_test_expectation_rows<'py>(result: &Bound<'py, PyAny>) -> PyResult<Boun
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_test_command, module)?)?;
-    module.add_function(wrap_pyfunction!(format_parameterized_test_label, module)?)?;
-    module.add_function(wrap_pyfunction!(resolve_test_name_width, module)?)?;
-    module.add_function(wrap_pyfunction!(build_test_expectation_rows, module)?)?;
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(run_test_command, module)?,
+            wrap_pyfunction!(format_parameterized_test_label, module)?,
+            wrap_pyfunction!(resolve_test_name_width, module)?,
+            wrap_pyfunction!(build_test_expectation_rows, module)?,
+        ],
+    )?;
     Ok(())
 }
 

@@ -2,7 +2,7 @@
 
 use crate::cli_text::models::{CliDocument, CliStyle};
 use crate::dbt_command::models::DbtInitSummary;
-use crate::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_isspace::python_isspace;
 
 /// A blank line, the preview fields, and the generated configuration.
 #[must_use]

@@ -1,4 +1,4 @@
-use crate::run_on::models::{RunOn, RunOnDecision, RunOnLayers};
+use crate::run_on::models::{LocalRefusal, RunOn, RunOnDecision, RunOnLayers};
 use crate::run_output::models::{ExplainRow, HeaderCause};
 
 pub(super) struct ResolveTestCase {
@@ -48,6 +48,13 @@ pub(super) struct LocalRefusalTestCase {
     pub(super) description: &'static str,
     pub(super) mode: RunOn,
     pub(super) expected_decision: RunOnDecision,
+}
+
+pub(super) struct EarlierRefusalTestCase {
+    pub(super) description: &'static str,
+    pub(super) decisions: Vec<RunOnDecision>,
+    pub(super) during_run: LocalRefusal,
+    pub(super) expected_decisions: Vec<RunOnDecision>,
 }
 
 pub(super) struct HeaderTestCase {

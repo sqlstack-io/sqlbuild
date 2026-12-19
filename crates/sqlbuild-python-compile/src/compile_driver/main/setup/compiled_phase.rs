@@ -7,10 +7,12 @@ use crate::compile_driver::main::setup::build_compiled_project::build_compiled_p
 use crate::compile_driver::main::setup::progress::progress;
 use crate::compile_driver::main::setup::timing_tracker::timing_tracker;
 use crate::compile_driver::main::stages::monotonic::monotonic;
+use crate::compile_driver::models::CompiledProjectRequest;
 use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::build_progress::models::PhaseProgress;
+use sqlbuild_python_base::invocation_phases::constants::COMPILED_PHASE;
+use sqlbuild_python_base::invocation_phases::main::start_phase::start_phase;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -18,6 +20,7 @@ use sqlbuild_python_base::records::main::fields::replaced::replaced;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::compile_attachment::main::build_effective_connection_config::build_effective_connection_config;
 use sqlbuild_python_front::contracts::models::ConnectionRole;
+use sqlbuild_python_front::sqltext::main::optional_record_syntax::optional_record_syntax;
 
 /// `compile_project_phase` with resolved arguments.
 pub fn compiled_phase<'py>(
@@ -43,6 +46,7 @@ pub fn compiled_phase<'py>(
     } else {
         configured
     };
+    start_phase(py, COMPILED_PHASE)?;
     progress(on_progress, PhaseProgress::started(COMPILE_PHASE))?;
     let started: f64 = monotonic(py)?;
     let compiled: PyResult<Bound<'py, PyAny>> = (|| {
@@ -51,35 +55,24 @@ pub fn compiled_phase<'py>(
             Some(hook) => replaced(&selection, &[("on_inputs_ready", hook.clone())])?,
             None => selection,
         };
-        build_compiled_project(
-            py,
-            Some(keywords(
-                py,
-                &[
-                    ("discovered_inputs", discovered.clone()),
-                    ("adapter", adapter.clone()),
-                    (
-                        "selected_target",
-                        native_field(&options, "selected_target")?,
-                    ),
-                    (
-                        "no_sql_validation",
-                        native_field(&options, "no_sql_validation")?,
-                    ),
-                    ("cli_vars", native_field(&options, "cli_vars")?),
-                    (
-                        "external_sql_reference_resolver",
-                        native_field(&options, "external_sql_reference_resolver")?,
-                    ),
-                    ("resolved_connection", connection_config.clone()),
-                    ("analysis_selection", selection),
-                    (
-                        "source_lexical_syntax",
-                        native_field(&options, "source_lexical_syntax")?,
-                    ),
-                ],
-            )?),
-        )
+        let request: CompiledProjectRequest = CompiledProjectRequest {
+            selected_target: native_field(&options, "selected_target")?.extract()?,
+            no_sql_validation: native_field(&options, "no_sql_validation")?.is_truthy()?,
+            cli_vars: native_field(&options, "cli_vars")?.unbind(),
+            external_sql_reference_resolver: native_field(
+                &options,
+                "external_sql_reference_resolver",
+            )?
+            .unbind(),
+            resolved_connection: connection_config.clone().unbind(),
+            analysis_selection: selection.unbind(),
+            source_lexical_syntax: optional_record_syntax(&native_field(
+                &options,
+                "source_lexical_syntax",
+            )?)?,
+            ..CompiledProjectRequest::of(discovered, adapter)?
+        };
+        build_compiled_project(py, request)
     })();
     let compile_seconds: f64 = monotonic(py)? - started;
     let tracker: Bound<'py, PyAny> = timing_tracker(py)?;

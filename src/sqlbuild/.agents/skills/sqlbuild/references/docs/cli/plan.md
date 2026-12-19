@@ -44,6 +44,7 @@ Positional `SELECTOR` arguments work like `--select`.
 | `--timings` | Print per-step planning durations ([Timings](#timings)) |
 | `--json` | Emit structured JSON plan |
 | `--server`, `--location-id`, `--ca-cert` | Resolve [`run:` / `failed:` / `skipped:`](../concepts/selectors.md#selecting-from-a-past-run) selectors against a server |
+| `--no-inherit` | Select a past run's nodes without [starting from its settings](../concepts/selectors.md#starting-from-the-runs-settings) |
 | `--warehouse <name>` | Name of a warehouse of the selected target to run on; overrides the target's `build_warehouse` and the connection warehouse ([Command-group warehouses](../concepts/adapters/snowflake.md#command-group-warehouses)) |
 
 ## Output
@@ -75,7 +76,11 @@ Seeds (1)
   completion line.
 - **JSON (`--json`):** Includes per-model `reason` (`function_changed`, `renamed`,
   `planning_error`, etc.), `query_diff`, `config_diff`, `schema_findings`, `migrations`, `loads`,
-  `audits_not_run`, and `cant_run`.
+  `audits_not_run`, `audit_gates`, and `cant_run`.
+- **Audit gates:** Lists each `error` singular audit over several relations with the models it holds
+  back until it passes, such as `orders_have_customers  gates customer_ltv, ltv_report`
+  ([Singular audits](../concepts/audits.md#singular-audits)). An audit whose failures are ignored
+  gates nothing.
 - **Warehouses:** Names the warehouse of each named job and each model with its own `warehouse`,
   such as `Nodes of job nightly_orders run on warehouse LARGE_WH (large)` and
   `Model orders runs on warehouse LARGE_WH (large)`. `--json` maps each job under `job_warehouses`,
@@ -96,7 +101,8 @@ and writing the plan).
 
 `sqb plan` exits `0` when the plan succeeds (including warnings) and `1` when any error would block
 `sqb build` (such as `M114` name claims, `S203` `full_refresh false` violations, `S302` cursor
-errors, or compile/source errors).
+errors, or compile/source errors), or when SQLLoad's plan of a `load:` lists Errors, such as an
+in-place route Snowflake can't take.
 
 Per-model planning errors do not abort planning for other models—they appear under **Planning
 failed** (`"action": "error"`, `"reason": "planning_error"` in `--json`) while `sqb build` refuses

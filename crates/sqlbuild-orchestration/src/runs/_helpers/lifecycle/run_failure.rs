@@ -12,8 +12,8 @@ use crate::runs::_helpers::groups::versions::group_skipped_versions;
 use crate::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::runs::main::listings::run_root_causes::run_root_causes;
 use crate::runs::models::{
-    RunChangeRequest, RunFailureCause, RunFailurePhase, RunKind, RunNodeFailure, RunOrigin,
-    RunOutcome, RunTrigger, RunTriggerKind, SkippedVersion,
+    RunChange, RunChangeRequest, RunFailureCause, RunFailurePhase, RunKind, RunNodeFailure,
+    RunOrigin, RunOutcome, RunTrigger, RunTriggerKind, SkippedVersion,
 };
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::store::errors::ControlError;
@@ -37,7 +37,7 @@ pub(crate) async fn publish_run_failure(
     let invalid = |error: serde_json::Error| ControlError::Invalid(error.to_string());
     let (transaction, runs) = query(
         transaction,
-        "SELECT r.kind, r.job_key, r.location_id, r.target, r.snapshot_id, r.origin, t.name AS trigger_name, \
+        "SELECT r.node_counts_json, r.kind, r.job_key, r.location_id, r.target, r.snapshot_id, r.origin, t.name AS trigger_name, \
          p.name AS requester_name, s.principal_id AS service_account, r.status_reason, r.launched_at, r.started_at, r.ended_at \
          FROM sqb_runs r LEFT JOIN sqb_triggers t ON t.trigger_id=r.trigger_id \
          LEFT JOIN sqb_principals p ON 'principal:' || CAST(p.principal_id AS TEXT)=r.requested_by \
@@ -49,17 +49,10 @@ pub(crate) async fn publish_run_failure(
         .into_iter()
         .next()
         .ok_or_else(|| ControlError::Invalid("finished run is missing".into()))?;
-    let (transaction, counts) = query(
-        transaction,
-        "SELECT status, COUNT(*) AS count FROM sqb_run_nodes WHERE run_id=$1 AND kind='node' GROUP BY status",
-        vec![Parameter::Id(request.run_id)],
-    )
-    .await?;
     let counted = |statuses: &[&str]| -> i64 {
-        counts
+        statuses
             .iter()
-            .filter(|row| statuses.contains(&row["status"].as_str().unwrap_or_default()))
-            .filter_map(|row| row["count"].as_i64())
+            .filter_map(|status| run["node_counts_json"][*status].as_i64())
             .sum()
     };
     let (failed_order, skipped_order) = (
@@ -134,9 +127,13 @@ pub(crate) async fn publish_run_failure(
         serde_json::from_value(run[column].clone()).map_err(invalid)
     };
     let (started_at, ended_at) = (time("started_at")?, time("ended_at")?);
+    let help = match &request.change {
+        RunChange::Finished { help, .. } => help.as_deref(),
+        _ => None,
+    };
     let error = failure_cause(
         (run["launched_at"].is_null(), started_at.is_none()),
-        (failed_node_count, run["status_reason"].as_str()),
+        (failed_node_count, run["status_reason"].as_str(), help),
         &recall,
     );
     let run_kind: RunKind = serde_json::from_value(run["kind"].clone()).map_err(invalid)?;
@@ -244,10 +241,10 @@ fn percent_encoded(text: &str) -> String {
     encoded
 }
 
-/// Why a failed run failed outside any node; `None` when its failed nodes or audits say why.
+/// Why a failed run failed outside any node, with the help its worker sent, both redacted as warehouse error text; `None` when its failed nodes or audits say why.
 pub(in crate::runs) fn failure_cause(
     never: (bool, bool),
-    (failed_node_count, status_reason): (i64, Option<&str>),
+    (failed_node_count, status_reason, help): (i64, Option<&str>, Option<&str>),
     recall: &RunFailureRecall,
 ) -> Option<RunFailureCause> {
     (failed_node_count == 0 && recall.audit_count == 0).then(|| {
@@ -256,6 +253,7 @@ pub(in crate::runs) fn failure_cause(
             phase: failure_phase(never, &recall.phases),
             code,
             message: message.or_else(|| status_reason.map(redact_error_text)),
+            help: help.map(redact_error_text),
         }
     })
 }

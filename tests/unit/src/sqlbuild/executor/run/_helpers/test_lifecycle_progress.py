@@ -71,6 +71,7 @@ def test_given_schema_drift_when_sync_blocks_then_start_is_already_dispatched(
 
     with dispatcher_scope(dispatcher):
         _apply_schema_change(
+            context=Mock(),
             adapter=adapter,
             connection=object(),
             target_qualified="analytics.orders",
@@ -81,6 +82,7 @@ def test_given_schema_drift_when_sync_blocks_then_start_is_already_dispatched(
             ),
             on_schema_change=OnSchemaChange.SYNC_ALL_COLUMNS,
             statement_recorder=StatementRecorder(),
+            declared_columns=(),
         )
 
     assert tuple(event.event_type for event in events) == test_case.expected_event_types
@@ -158,6 +160,7 @@ def test_given_existing_destination_when_promoting_then_terminal_records_actual_
     adapter: Mock = Mock(adapter_name="snowflake")
     adapter.relation_exists.return_value = True
     adapter.default_promotion_strategy.return_value = PromotionStrategy(test_case.strategy)
+    adapter.read_kept_table_grants.return_value = ()
 
     with dispatcher_scope(dispatcher):
         promote_relation_to_destination(
@@ -237,6 +240,7 @@ def test_given_partial_schema_mutation_when_later_call_fails_then_operation_fail
 
     with dispatcher_scope(dispatcher), pytest.raises(RuntimeError, match="reconciliation failed"):
         _apply_schema_change(
+            context=Mock(),
             adapter=adapter,
             connection=object(),
             target_qualified="analytics.orders",
@@ -250,6 +254,7 @@ def test_given_partial_schema_mutation_when_later_call_fails_then_operation_fail
             ),
             on_schema_change=OnSchemaChange.SYNC_ALL_COLUMNS,
             statement_recorder=StatementRecorder(),
+            declared_columns=(),
         )
 
     adapter.add_columns.assert_called_once()

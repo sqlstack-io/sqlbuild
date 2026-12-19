@@ -659,12 +659,14 @@ async fn work(
         reason: "a slice failed".into(),
         reason_code: None,
         exit_code: Some(1),
+        help: None,
     });
     let cancelled = stopped.then(|| RunChange::Finished {
         outcome: RunOutcome::Cancelled,
         reason: "cancelled before its next slice".into(),
         reason_code: Some(RunReasonCode::Cancelled),
         exit_code: Some(1),
+        help: None,
     });
     let finished = ended_failed
         .or(cancelled)
@@ -673,6 +675,7 @@ async fn work(
             reason: "every slice built".into(),
             reason_code: None,
             exit_code: Some(0),
+            help: None,
         });
     outbox
         .push(change(finished))

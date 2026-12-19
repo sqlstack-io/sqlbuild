@@ -10,7 +10,8 @@
 	import { app } from '$lib/state/app.svelte';
 	import { isActiveRun } from '$lib/status';
 	import type { RunDetailState } from './state.svelte';
-	import { restartableJobs, retriableJobs } from './utils/group-retry-rows';
+	import { restartableJobs, retriableJobs, retryVersion } from './utils/group-retry-rows';
+	import { resumedBy, resumesLine } from './utils/job-outcomes';
 	import { latestAttempts } from './utils/members';
 	import { keysUnder, type TreeRow } from './utils/run-tree';
 	import { carriedFlags, nodeRerunChoices, type NodeRerunChoice } from './utils/selection-rerun';
@@ -36,8 +37,14 @@
 
 	type Menu = { x: number; y: number; label: string; keys: string[]; jobs: string[] };
 	let menu = $state<Menu | null>(null);
-	type Ask = { title: string; body: string; confirm: string; destructive?: boolean; go: () => Promise<unknown> };
+	/** `retrying`: the jobs a retry runs again, whose versions the dialog names; `restarting`: whether it stops them first. */
+	type Ask = { title: string; body: string; retrying?: string[]; restarting?: boolean; confirm: string; destructive?: boolean; go: () => Promise<unknown> };
 	let ask = $state<Ask | null>(null);
+	/** The last question asked, kept while the dialog animates closed so it keeps its words and shape. */
+	let shown = $state<Ask | null>(null);
+	$effect.pre(() => {
+		if (ask) shown = ask;
+	});
 
 	/** What an element names: a tree row (a node, or a job's or folder's nodes), a timeline row or a graph card. */
 	function targetOf(el: Element): { label: string; keys: string[]; row: TreeRow | null; job: string | null } | null {
@@ -142,20 +149,24 @@
 	function retry(jobs: string[], scope: 'unfinished_nodes' | 'whole_job') {
 		ask = {
 			title: `Retry ${names(jobs)}?`,
-			body: `${scope === 'whole_job' ? 'Builds every node of' : "Builds what didn't succeed in"} ${jobs.length === 1 ? 'the job' : 'each job'} again, in this run.`,
+			body: [`${scope === 'whole_job' ? 'Builds every node of' : "Builds what didn't succeed in"} ${jobs.length === 1 ? 'the job' : 'each job'} again, in this run.`, resumesLine(resumedBy(jobs, view.detail?.rootFailures ?? [], view.detail?.children ?? []), jobs.length)].filter(Boolean).join(' '),
+			retrying: jobs,
 			confirm: 'Retry',
 			go: () => view.retryMembers(jobs, scope)
 		};
 	}
 	function restart(jobs: string[]) {
-		const one = jobs.length === 1;
 		ask = {
-			title: `Rerun ${names(jobs)}?`,
-			body: `Stops ${one ? 'it' : 'them'} and builds what ${one ? "it hasn't" : "they haven't"} built again, in this run. The jobs after ${one ? 'it' : 'them'} wait for the new attempt.`,
+			title: `Stop and rerun ${names(jobs)}?`,
+			body: 'Only unfinished nodes will rerun.',
+			retrying: jobs,
+			restarting: true,
 			confirm: 'Rerun',
 			go: () => view.retryMembers(jobs, 'unfinished_nodes')
 		};
 	}
+	// Read from each job's latest attempt while the dialog is open, so a version published meanwhile shows.
+	const versionNote = $derived(shown?.retrying && view.run ? retryVersion(shown.retrying.flatMap((j) => (members.has(j) ? [members.get(j)!] : [])), view.run.versionPolicy, app.snapshot?.generation ?? null) : null);
 	function cancel(jobs: string[], force: boolean) {
 		ask = {
 			title: `${force ? 'Force cancel' : 'Cancel'} ${names(jobs)}?`,
@@ -228,4 +239,4 @@
 	</DropdownMenu.Content>
 </DropdownMenu.Root>
 
-<ConfirmDialog open={ask !== null} title={ask?.title ?? ''} body={ask?.body ?? ''} confirm={ask?.confirm ?? ''} destructive={ask?.destructive} onconfirm={() => ask!.go()} onclose={() => (ask = null)} />
+<ConfirmDialog open={ask !== null} title={shown?.title ?? ''} body={shown?.body ?? ''} note={versionNote} icon={shown?.restarting ? RotateCcwIcon : undefined} confirm={shown?.confirm ?? ''} destructive={shown?.destructive} onconfirm={() => ask!.go()} onclose={() => (ask = null)} />

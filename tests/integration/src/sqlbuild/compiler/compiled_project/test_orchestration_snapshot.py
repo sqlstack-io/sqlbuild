@@ -31,6 +31,8 @@ from tests.integration.src.sqlbuild.compiler.compiled_project._test_types import
     SnapshotCatalogTestCase,
     SnapshotConcurrencyTestCase,
     SnapshotDeclarationRejectionTestCase,
+    SnapshotDeclarationSourceTestCase,
+    SnapshotDescriptionTestCase,
     SnapshotDiscoveryRejectionTestCase,
     SnapshotDiscoveryTestCase,
     SnapshotEnvironmentTestCase,
@@ -42,16 +44,20 @@ from tests.integration.src.sqlbuild.compiler.compiled_project._test_types import
     SnapshotRejectionTestCase,
     SnapshotRetryTestCase,
     SnapshotScheduleTestCase,
+    SnapshotVariablesTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.compiled_project.helpers import (
     FUNCTION_PROJECT_FILES,
     GROUP_CYCLE_MESSAGE,
     GROUP_CYCLE_NODES,
+    HELD_GROUP,
+    HELD_MEMBER_MODELS,
     METADATA,
     PARITY_FILES,
     TYPE_PROOF_FILES,
     duckshop_orchestration,
     edited_duckshop_orchestration,
+    held_group,
     published_texts,
     python_pipeline_snapshot,
 )
@@ -460,6 +466,64 @@ def test_given_a_compiled_project_when_publishing_then_its_column_lineage_is_a_s
 @pytest.mark.parametrize(
     "test_case",
     [
+        SnapshotDescriptionTestCase(
+            description="a model's descriptions stay out of its node, so describing it changes no node hash; they join the columns document",
+            files={
+                "sqlbuild_project.toml": 'name = "orders"\nadapter = "duckdb"\n',
+                "sql/models/orders.sql": (
+                    "MODEL (\n"
+                    '  description "One row per order.",\n'
+                    '  columns (\n    order_id (description "The order."),\n  ),\n'
+                    ");\n\n"
+                    "SELECT 1 AS order_id, 2 AS amount\n"
+                ),
+            },
+            expected_model_descriptions={"model:orders": None},
+            expected_column_descriptions={"order_id": "The order."},
+            expected_document_descriptions={"model:orders": "One row per order."},
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_described_models_when_publishing_then_descriptions_reach_the_snapshot(
+    test_case: SnapshotDescriptionTestCase,
+    tmp_path: Path,
+) -> None:
+    write_files(project_dir=tmp_path, files=test_case.files)
+    discovered: DiscoveredProjectInputs = discover_project_inputs(project_dir=tmp_path)
+    project: CompiledProjectView = build_compiled_project(
+        discovered_inputs=discovered,
+        adapter=DuckDbAdapter(),
+        resolved_connection={"database": "warehouse", "schema": "main"},
+    )
+    publication: dict[str, Any] = json.loads(
+        build_orchestration_snapshot(
+            project, json.dumps(METADATA), tmp_path, discovered_inputs=discovered
+        ).to_json()
+    )
+    nodes: dict[str, Any] = publication["nodes"]
+    described: dict[str, str | None] = {
+        key: nodes[key]["definition"].get("description")
+        for key in test_case.expected_model_descriptions
+    }
+    document: dict[str, Any] = publication["documents"]["columns"]
+    columns: dict[str, Any] = document["model:orders"]
+    assert (
+        described,
+        {name: columns[name].get("description") for name in test_case.expected_column_descriptions},
+        document.get("descriptions"),
+        "The order." in json.dumps(nodes["model:orders"]["definition"]),
+    ) == (
+        test_case.expected_model_descriptions,
+        test_case.expected_column_descriptions,
+        test_case.expected_document_descriptions,
+        False,
+    ), test_case.description
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
         SnapshotProvidersTestCase(
             description="a provider is published with its fields and consumers but no values",
             files=_PROVIDER_PROJECT
@@ -724,6 +788,100 @@ def test_given_project_providers_when_publishing_then_they_are_a_snapshot_docume
     assert json.loads(published)["documents"].get("providers") == test_case.expected_providers
     assert "synthetic-fulfillment-key" not in published
     assert "fulfillment.example.com" not in published
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SnapshotVariablesTestCase(
+            description="the default target's values, declarations and the SQL that reads each",
+            files={
+                "sqlbuild_project.toml": (
+                    'name = "orders"\nadapter = "duckdb"\ndefault_target = "development"\n\n'
+                    '[targets.development]\nschema = "main"\n\n'
+                    '[targets.development.vars]\nregion = "us"\n\n'
+                    '[targets.production]\nschema = "prod"\n\n'
+                    '[targets.production.vars]\nregion = "apac"\n\n'
+                    '[vars]\nregion = "eu"\n\n[vars.lookback_days]\ndefault = 3\n'
+                    'description = "Days of orders to reload."\nallowed = [3, 7]\n'
+                ),
+                "sql/models/orders.sql": (
+                    "MODEL (description 'Orders.');\n\n"
+                    "SELECT '@@region' AS region, @@lookback_days AS lookback_days\n"
+                ),
+                "sql/models/customers.sql": (
+                    "MODEL (description 'Customers.');\n\nSELECT 1 AS customer_id\n"
+                ),
+            },
+            expected_variables={
+                "values": {"lookback_days": 3, "region": "eu"},
+                "declarations": {
+                    "lookback_days": {"description": "Days of orders to reload.", "allowed": [3, 7]}
+                },
+                "target_values": {"region": "us"},
+                "readers": {"lookback_days": ["model:orders"], "region": ["model:orders"]},
+                "python_readers": [],
+            },
+        ),
+        SnapshotVariablesTestCase(
+            description="the location's local vars override its target's, as its runs apply them",
+            files={
+                "sqlbuild_project.toml": (
+                    'name = "orders"\nadapter = "duckdb"\ndefault_target = "development"\n\n'
+                    '[targets.development]\nschema = "main"\n\n'
+                    '[targets.development.vars]\nregion = "us"\n\n[vars]\nregion = "eu"\n'
+                ),
+                "sqlbuild_local.toml": (
+                    '[targets.development.vars]\ntier = "gold"\n\n[vars]\nregion = "uk"\n'
+                ),
+                "sql/models/customers.sql": (
+                    "MODEL (description 'Customers.');\n\nSELECT 1 AS customer_id\n"
+                ),
+            },
+            expected_variables={
+                "values": {"region": "eu"},
+                "declarations": {},
+                "target_values": {"region": "uk", "tier": "gold"},
+                "readers": {},
+                "python_readers": [],
+            },
+        ),
+        SnapshotVariablesTestCase(
+            description="a value JSON cannot hold is published as its text",
+            files={
+                "sqlbuild_project.toml": (
+                    'name = "orders"\nadapter = "duckdb"\n\n[vars]\nmax_rows = inf\nratio = nan\n'
+                ),
+                "sql/models/customers.sql": (
+                    "MODEL (description 'Customers.');\n\nSELECT 1 AS customer_id\n"
+                ),
+            },
+            expected_variables={
+                "values": {"max_rows": "inf", "ratio": "nan"},
+                "declarations": {},
+                "target_values": {},
+                "readers": {},
+                "python_readers": [],
+            },
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_project_variables_when_publishing_then_they_are_a_snapshot_document(
+    test_case: SnapshotVariablesTestCase,
+    tmp_path: Path,
+) -> None:
+    write_files(project_dir=tmp_path, files=test_case.files)
+    discovered: DiscoveredProjectInputs = discover_project_inputs(project_dir=tmp_path)
+    project: CompiledProjectView = build_compiled_project(
+        discovered_inputs=discovered,
+        adapter=DuckDbAdapter(),
+        resolved_connection={"database": "warehouse", "schema": "main"},
+    )
+    published: str = build_orchestration_snapshot(
+        project, json.dumps(METADATA), tmp_path, discovered_inputs=discovered
+    ).to_json()
+    assert json.loads(published)["documents"]["variables"] == test_case.expected_variables
 
 
 @pytest.mark.parametrize(
@@ -1060,6 +1218,92 @@ def test_given_authored_jobs_when_compiling_then_native_snapshots_resolve_select
         "30 3 * * *"
     )
     assert second["nodes"] == first["nodes"]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SnapshotDeclarationSourceTestCase(
+            description="a schedule table, from its header to its last key",
+            job=(
+                'name = "nightly_orders_job"\n'
+                'description = "Refresh order reporting."\n'
+                'select = "+orders"\n'
+                "\n[schedule]\n"
+                'cron = "15 2 * * *"\n'
+                'timezone = "UTC"\n'
+                "\n[settings]\nconcurrency = 4\n"
+            ),
+            expected_schedule={
+                "line": 5,
+                "code": '[schedule]\ncron = "15 2 * * *"\ntimezone = "UTC"',
+            },
+        ),
+        SnapshotDeclarationSourceTestCase(
+            description="an inline schedule, its one line",
+            job=(
+                'name = "nightly_orders_job"\n'
+                'description = "Refresh order reporting."\n'
+                'select = "+orders"\n'
+                'schedule = { cron = "15 2 * * *", timezone = "UTC" }\n'
+            ),
+            expected_schedule={
+                "line": 4,
+                "code": 'schedule = { cron = "15 2 * * *", timezone = "UTC" }',
+            },
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_scheduled_job_and_a_sensor_when_compiling_then_each_declaration_publishes_its_own_source(
+    tmp_path: Path, test_case: SnapshotDeclarationSourceTestCase
+) -> None:
+    write_files(project_dir=tmp_path, files=TYPE_PROOF_FILES)
+    project: CompiledProjectView = build_compiled_project(
+        discovered_inputs=discover_project_inputs(project_dir=tmp_path),
+        adapter=DuckDbAdapter(),
+        resolved_connection={"database": "warehouse", "schema": "main"},
+    )
+    job_path: str = "orchestration/jobs/nightly_orders_job.toml"
+    write_files(
+        project_dir=tmp_path,
+        files={
+            job_path: test_case.job,
+            "orchestration/sensors/stock_sensor.py": (
+                "from sqlbuild.orchestration import sensor\n\n\n"
+                "def unrelated():\n"
+                "    return None\n\n\n"
+                "@sensor(description='Poll stock.')\n"
+                "def stock_sensor(ctx):\n"
+                "    return None\n"
+            ),
+        },
+    )
+    published: dict[str, Any] = json.loads(
+        compile_snapshot(
+            project=project,
+            metadata_json=json.dumps(METADATA),
+            project_dir=tmp_path,
+            discovered_inputs=discover_project_inputs(project_dir=tmp_path),
+        ).to_json()
+    )
+    assert published["documents"]["declarations"] == {
+        "jobs": {
+            "nightly_orders_job": {
+                "source_file": job_path,
+                "line": 1,
+                "code": test_case.job.rstrip(),
+            }
+        },
+        "triggers": {
+            "nightly_orders_job": {"source_file": job_path} | test_case.expected_schedule,
+            "stock_sensor": {
+                "source_file": "orchestration/sensors/stock_sensor.py",
+                "line": 8,
+                "code": "@sensor(description='Poll stock.')\ndef stock_sensor(ctx):\n    return None",
+            },
+        },
+    }
 
 
 @pytest.mark.parametrize(
@@ -1469,6 +1713,9 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
                 "sql/models/int_edge_ticket_tokens.sql": (
                     "MODEL (description 'Ticket tokens.');\nSELECT 1 AS ticket_id\n"
                 ),
+                "sql/models/int_edge_job_variables.sql": (
+                    "MODEL (description 'Job variables.');\nSELECT 1 AS line_id\n"
+                ),
                 "sql/functions/sql/udf__ticket_token.sql": (
                     'FUNCTION (\n  description "Token",\n  arguments (ticket_id INTEGER),\n'
                     "  returns INTEGER,\n);\n\nticket_id + 1\n"
@@ -1481,6 +1728,7 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
             expected_jobs=(
                 "edge_functions_excluded_job",
                 "edge_functions_not_built_job",
+                "edge_job_variables_job",
                 "edge_snapshot_inventory_job",
                 "edge_snapshot_orders_job",
                 "edge_snapshot_products_job",
@@ -1871,6 +2119,56 @@ def test_given_invalid_declarations_when_compiling_then_native_validation_reject
             },
         ),
         SnapshotDiscoveryTestCase(
+            description="DuckShop group member held until a time, excluding a member it reads",
+            files={**duckshop_orchestration("held_member"), **HELD_MEMBER_MODELS},
+            expected_jobs=("inventory_layer_job", "marts_layer_job", "staging_layer_job"),
+            expected_groups={
+                "held_orders_job_group": {
+                    "inventory_layer_job": [],
+                    "marts_layer_job": ["staging_layer_job"],
+                    "staging_layer_job": [],
+                }
+            },
+            expected_schedules=("held_orders_job_group",),
+            expected_member_waits={
+                "held_orders_job_group": {
+                    "not_before": {
+                        "marts_layer_job": {"time": "01:30", "timezone": "Europe/London"}
+                    },
+                    "not_waited_for": {"marts_layer_job": ["inventory_layer_job"]},
+                }
+            },
+        ),
+        SnapshotDiscoveryTestCase(
+            description="a not_before at the schedule's own due time comes before its start_by",
+            files={
+                **duckshop_orchestration("held_member"),
+                **HELD_MEMBER_MODELS,
+                HELD_GROUP: held_group(
+                    '{ cron = "30 1 * * *", timezone = "UTC", starts_at = "2099-01-01T00:00:00Z" }',
+                    'not_before = "01:30"\nstart_by = "02:00"\n',
+                ),
+            },
+            expected_jobs=("inventory_layer_job", "marts_layer_job", "staging_layer_job"),
+            expected_groups={
+                "held_orders_job_group": {
+                    "inventory_layer_job": [],
+                    "marts_layer_job": ["staging_layer_job"],
+                    "staging_layer_job": [],
+                }
+            },
+            expected_schedules=("held_orders_job_group",),
+            expected_start_by={
+                "held_orders_job_group": {"marts_layer_job": {"time": "02:00", "timezone": "UTC"}}
+            },
+            expected_member_waits={
+                "held_orders_job_group": {
+                    "not_before": {"marts_layer_job": {"time": "01:30", "timezone": "UTC"}},
+                    "not_waited_for": {"marts_layer_job": ["inventory_layer_job"]},
+                }
+            },
+        ),
+        SnapshotDiscoveryTestCase(
             description="a deadline member declared for another target leaves no start_by",
             files={
                 **duckshop_orchestration("deadline_member"),
@@ -1927,6 +2225,11 @@ def test_given_declaration_modules_when_compiling_then_native_discovery_collects
         name: publication["documents"]["groups"][name].get("start_by")
         for name in test_case.expected_start_by
     } == test_case.expected_start_by
+    member_waits: dict[str, dict[str, object]] = {}
+    for name in test_case.expected_member_waits:
+        group: dict[str, Any] = publication["documents"]["groups"][name]
+        member_waits[name] = {key: group.get(key) for key in ("not_before", "not_waited_for")}
+    assert member_waits == test_case.expected_member_waits
     assert {
         name: definition["jobs"]
         for name, definition in publication["documents"].get("groups", {}).items()
@@ -1992,6 +2295,90 @@ def test_given_declaration_modules_when_compiling_then_native_discovery_collects
             expected_message=(
                 "sensor 'overdue_sensor' is declared here, but importing the module does not "
                 "define it"
+            ),
+        ),
+        SnapshotDiscoveryRejectionTestCase(
+            description="a member held until after its own deadline cannot publish",
+            files={
+                **edited_duckshop_orchestration(
+                    "held_member",
+                    HELD_GROUP,
+                    'not_before = "01:30"',
+                    'not_before = "03:00"\non_failure = "run"\nstart_by = "02:00"',
+                ),
+                **HELD_MEMBER_MODELS,
+            },
+            expected_error=ValueError,
+            expected_message=re.escape(
+                'dependencies.marts_layer_job.not_before = "03:00" comes after its '
+                'start_by = "02:00"'
+            ),
+        ),
+        SnapshotDiscoveryRejectionTestCase(
+            description="a deadline that falls before the not_before only in summer cannot publish",
+            files={
+                **duckshop_orchestration("held_member"),
+                **HELD_MEMBER_MODELS,
+                HELD_GROUP: held_group(
+                    '{ cron = "0 5 * * *", timezone = "UTC", starts_at = "2099-01-01T00:00:00Z" }',
+                    'not_before = "05:30"\nstart_by = "07:15 Europe/Paris"\n',
+                ),
+            },
+            expected_error=ValueError,
+            expected_message=re.escape(
+                'dependencies.marts_layer_job.not_before = "05:30" comes after its '
+                'start_by = "07:15"'
+            ),
+        ),
+        SnapshotDiscoveryRejectionTestCase(
+            description="a deadline before the not_before of a Saturday-only run cannot publish",
+            files={
+                **duckshop_orchestration("held_member"),
+                **HELD_MEMBER_MODELS,
+                HELD_GROUP: held_group(
+                    '{ cron = "0 22 * * 6", timezone = "UTC", starts_at = "2099-01-01T00:00:00Z" }',
+                    'not_before = "01:30"\nstart_by = "01:00"\n',
+                ),
+            },
+            expected_error=ValueError,
+            expected_message=re.escape(
+                'dependencies.marts_layer_job.not_before = "01:30" comes after its '
+                'start_by = "01:00"'
+            ),
+        ),
+        SnapshotDiscoveryRejectionTestCase(
+            description=(
+                "a deadline before the not_before only while two zones change clocks on "
+                "different dates cannot publish"
+            ),
+            files={
+                **duckshop_orchestration("held_member"),
+                **HELD_MEMBER_MODELS,
+                HELD_GROUP: held_group(
+                    '{ cron = "0 22 * * *", timezone = "UTC", starts_at = "2099-01-01T00:00:00Z" }',
+                    'not_before = "06:00 Europe/London"\nstart_by = "01:30 America/New_York"\n',
+                ),
+            },
+            expected_error=ValueError,
+            expected_message=re.escape(
+                'dependencies.marts_layer_job.not_before = "06:00" comes after its '
+                'start_by = "01:30"'
+            ),
+        ),
+        SnapshotDiscoveryRejectionTestCase(
+            description="a member cannot exclude a member it reads nothing from",
+            files={
+                **duckshop_orchestration("held_member"),
+                **HELD_MEMBER_MODELS,
+                "sql/models/orders.sql": (
+                    "MODEL (description 'Typed orders.', tags [marts]);\n"
+                    'SELECT order_id FROM __ref("stg_orders")\n'
+                ),
+            },
+            expected_error=ValueError,
+            expected_message=re.escape(
+                "group held_orders_job_group: marts_layer_job excludes inventory_layer_job in "
+                "wait_for, but reads nothing inventory_layer_job builds; remove it from the list"
             ),
         ),
         SnapshotDiscoveryRejectionTestCase(

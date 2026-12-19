@@ -1,7 +1,7 @@
 import { shortName } from '$lib/build-area/labels';
 import type { components } from '$control/schema.d.ts';
 import type { Location, LocationHealth, PlatformEvent, Snapshot, WarehouseSync } from './types';
-import type { ConnectionDetails, ConnectionTest, EffectiveWarehouse, LocationDetail, LocationVerdictFact, MissingProviderSecrets, PoolCapWarning, LocationInstance, LocationSummary, WarehouseConnection, WarehouseTableSync } from './types/platform';
+import type { ConnectionDetails, ConnectionTest, EffectiveWarehouse, FailedDeploy, LocationDetail, LocationVerdictFact, MissingProviderSecrets, PoolCapWarning, LocationInstance, LocationSummary, WarehouseConnection, WarehouseTableSync } from './types/platform';
 import { groupedCount } from '$lib/format/plural';
 
 type Wire = components['schemas'];
@@ -133,10 +133,9 @@ export function toLocationSummary(
 	return {
 		id: location.id,
 		name: location.name,
-		target: location.target,
+		target: { ...location.target, connectionSummary: connectionSummaryOf(published) },
 		...known,
-		brokenDeployPolicy: null,
-		failedDeploy: null,
+		failedDeploy: failedDeployOf(read),
 		connectionTest: observations ? connectionTestOf(observations) : null,
 		verdict: read ? verdictOf(read.verdict) : null,
 		activeProblems,
@@ -144,7 +143,7 @@ export function toLocationSummary(
 	};
 }
 
-/** One process per reporting session, newest check-in first; the server keeps no image, commit or start time for them, and its own pool-cap warning is no process. */
+/** One process per reporting session, newest check-in first; the server's own pool-cap warning is no process. */
 export function instancesOf(observations: Wire['LocationHealthObservation'][], now: number): LocationInstance[] {
 	const lastSeen = new Map<string, string>();
 	for (const o of observations) {
@@ -154,7 +153,7 @@ export function instancesOf(observations: Wire['LocationHealthObservation'][], n
 	}
 	return [...lastSeen]
 		.sort(([, a], [, b]) => b.localeCompare(a))
-		.map(([id, lastSeenAt]) => ({ id, imageId: null, gitRevision: null, startedAt: null, lastSeenAt, state: now - Date.parse(lastSeenAt) <= LIVE_WINDOW_MS ? 'live' : 'stale' }));
+		.map(([id, lastSeenAt]) => ({ id, lastSeenAt, state: now - Date.parse(lastSeenAt) <= LIVE_WINDOW_MS ? 'live' : 'stale' }));
 }
 
 /** The server's newest pool-cap warning: each job or group asking a pool for more than this server's cap. */
@@ -162,9 +161,8 @@ export function poolCapWarningsOf(observations: Wire['LocationHealthObservation'
 	return (latestOf(observations, 'pool_capped')?.report.health.jobs ?? []).map((w) => ({ jobKey: w.job_key, kind: w.kind === 'job_group' ? 'job_group' : 'job', pool: w.pool, amount: w.amount, cap: w.cap, message: w.message }));
 }
 
-/** Why the newest load failed: the location's error, or its rule findings as `sqb compile` prints them; null when it isn't falling back. */
-export function loadErrorOf(observations: Wire['LocationHealthObservation'][], health: LocationHealth): string | null {
-	const failed = health === 'falling_back' ? latestOf(observations, 'compile_failed')?.report.health : undefined;
+/** Why a load failed: the location's error, or its rule findings as `sqb compile` prints them. */
+function loadErrorText(failed: { error?: string | null; rules?: Wire['LocationRuleFailure'] | null } | undefined): string | null {
 	const rules = failed?.rules;
 	if (!rules) return failed?.error ?? null;
 	const noun = rules.finding_count === 1 ? 'rule finding' : 'rule findings';
@@ -173,23 +171,33 @@ export function loadErrorOf(observations: Wire['LocationHealthObservation'][], h
 	return [`Compile failed: ${rules.finding_count} ${noun}`, ...lines, ...(more > 0 ? [`… and ${more} more`] : [])].join('\n');
 }
 
+/** Why the newest load failed; null when it isn't falling back. */
+export function loadErrorOf(observations: Wire['LocationHealthObservation'][], health: LocationHealth): string | null {
+	return loadErrorText(health === 'falling_back' ? latestOf(observations, 'compile_failed')?.report.health : undefined);
+}
+
+/** The newest load that failed since the current publication, as the server reports it; null once a later one publishes. */
+function failedDeployOf(read: Wire['PersonLocationHealth'] | null): FailedDeploy | null {
+	const failed = read?.failed_deploy;
+	return failed ? { gitRevision: failed.git_revision ?? null, imageId: failed.image_id ?? null, attemptedAt: failed.attempted_at, error: loadErrorText(failed) ?? '' } : null;
+}
+
 export function toLocationDetail(location: Location, read: Wire['PersonLocationHealth'], published: Wire['PublishedSnapshot'] | null, now: number): LocationDetail {
 	const { observations, state: health } = read;
+	const details = connectionDetailsOf(published);
 	return {
 		id: location.id,
 		name: location.name,
 		health,
-		createdAt: null,
-		brokenDeployPolicy: null,
-		failedDeploy: null,
+		failedDeploy: failedDeployOf(read),
 		lastLoadError: loadErrorOf(observations, health),
 		poolCapWarnings: poolCapWarningsOf(observations),
 		missingSecrets: missingSecretsOf(observations),
 		instances: instancesOf(observations, now),
-		target: location.target,
+		target: { ...location.target, connectionSummary: connectionSummaryOf(published) },
 		snapshot: snapshotOf(published),
-		warehouseConnection: null,
-		warehouses: connectionDetailsOf(published)?.warehouses ?? [],
+		warehouses: details?.warehouses ?? [],
+		warehouseNames: details?.names ?? {},
 		connectionTest: connectionTestOf(observations),
 		verdict: verdictOf(read.verdict),
 		releaseRefusal: read.release_refusal ? { refusedAt: read.release_refusal.refused_at, reason: read.release_refusal.reason } : null
@@ -254,9 +262,17 @@ export function connectionDetailsOf(published: Wire['PublishedSnapshot'] | null)
 				warehouse: c.warehouse ?? null,
 				database: c.database ?? null,
 				authMethod: c.auth_method ?? null,
-				warehouses: (c.warehouses ?? []).map(toEffectiveWarehouse)
+				warehouses: (c.warehouses ?? []).map(toEffectiveWarehouse),
+				names: c.names ?? {}
 			}
 		: null;
+}
+
+/** Where the published connection points, such as `ANALYTICS on acme-eu`: its database on its account or host, whichever it names. */
+function connectionSummaryOf(published: Wire['PublishedSnapshot'] | null): string | null {
+	const c = published?.connection;
+	const where = c?.account ?? c?.host ?? null;
+	return c?.database && where ? `${c.database} on ${where}` : (c?.database ?? where);
 }
 
 /** One effective warehouse as the server sends it. */
@@ -273,6 +289,7 @@ export function toEffectiveWarehouse(w: Wire['EffectiveWarehouse']): EffectiveWa
 export function toWarehouseConnection(
 	location: Location,
 	observations: Wire['LocationHealthObservation'][],
+	server: Wire['WarehouseSyncState'],
 	published: Wire['PublishedSnapshot'] | null = null
 ): WarehouseConnection {
 	const { syncs, newest } = syncsOf(observations);
@@ -300,6 +317,7 @@ export function toWarehouseConnection(
 		// The report that completes a sync names the next safety sync; one still running names none.
 		nextSyncAt: syncs[0]?.report.health.next_sync_at ?? null,
 		halted: syncs[0]?.report.health.progress?.halted ?? false,
+		completedAt: server.completed_at,
 		tables
 	};
 }
@@ -310,19 +328,22 @@ export function warehouseSyncOf(observations: Wire['LocationHealthObservation'][
 	const requested = server.requested ? { at: server.requested.requested_at, by: server.requested.requested_by } : null;
 	const running = server.running;
 	const syncing = running ? { position: running.position, kinds: running.kinds, table: running.table, rows: running.rows, startedAt: running.started_at } : null;
-	if (!syncs.length) return requested ? { lastSyncedAt: null, lastError: null, requested, syncing, stalled: running?.stalled ?? false } : null;
+	const completedAt = server.completed_at;
+	// A completed sync can be older than every report the server still keeps.
+	if (!syncs.length) return requested || completedAt ? { lastSyncedAt: completedAt, lastError: null, requested, syncing, stalled: running?.stalled ?? false, completedAt } : null;
 	const failing = [...newest.values()].flatMap(({ report: { health } }) =>
 		health.failure && health.failure !== 'busy' ? [`${health.table}: failed while ${SYNC_STAGE[health.failure]}${readCauseOf(health)}${health.error ? `: ${health.error}` : ''}`] : []
 	);
 	const done = syncs.find((s) => s.report.health.progress?.completed);
 	return {
-		lastSyncedAt: syncs.find(syncedCleanly)?.received_at ?? null,
+		lastSyncedAt: syncs.find(syncedCleanly)?.received_at ?? completedAt,
 		lastError: failing.length ? failing.sort().join('\n') : null,
 		lastReportedAt: syncs[0].received_at,
 		requested,
 		syncing,
 		stalled: running?.stalled ?? false,
 		completed: done?.report.health.progress ? { at: done.received_at, kinds: done.report.health.progress.kinds, rows: done.report.health.progress.rows, elapsedMs: done.report.health.progress.elapsed_millis } : null,
+		completedAt,
 		failing: failingSyncOf(syncs)
 	};
 }
@@ -351,5 +372,5 @@ export function liveSyncOf(sync: WarehouseSync | null | undefined) {
 
 /** Plans, history and costs read the server's copy of the warehouse; until a first sync completes, it may be missing or partial. */
 export function firstSyncPending(sync: WarehouseSync | null | undefined): boolean {
-	return !!liveSyncOf(sync) && !sync?.completed;
+	return !!liveSyncOf(sync) && !sync?.completed && !sync?.completedAt;
 }

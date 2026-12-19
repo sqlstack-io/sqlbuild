@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import runpy
 import uuid
@@ -15,6 +16,21 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
 
 _WAFFLE_LOADERS_FILE: str = "python/nodes/loaders/waffle_sources/loaders.py"
 
+_TABLE_INDEX_BLOCKS: dict[str, str] = {
+    "default": "",
+    "heap": ",\n  sqlserver (index 'heap')",
+    "clustered": ",\n  sqlserver (index [order_id])",
+}
+_TABLE_INDEX_MODEL_HEADERS: dict[str, str] = {
+    "table": "materialized table",
+    "merge": "materialized incremental,\n  incremental_strategy merge,\n  unique_key [order_id]",
+    "append": "materialized incremental,\n  incremental_strategy append",
+    "snapshot": (
+        "materialized snapshot,\n  unique_key [order_id],\n  snapshot_strategy timestamp,\n"
+        "  updated_at updated_at"
+    ),
+}
+
 
 def build_unique_schema_name(*, prefix: str) -> str:
     suffix: str = uuid.uuid4().hex[:10]
@@ -28,7 +44,13 @@ def build_sqlserver_config() -> dict[str, object]:
         "database": os.environ.get("SQLBUILD_SQLSERVER_DATABASE", "tempdb"),
         "user": os.environ.get("SQLBUILD_SQLSERVER_USER", "sa"),
         "password": os.environ.get("SQLBUILD_SQLSERVER_PASSWORD", "Sqlbuild!2026"),
+        "trust_server_certificate": True,
     }
+
+
+def build_dbt_server() -> str:
+    """dbt's ODBC driver resolves localhost to the machine's own address, so dbt dials loopback."""
+    return os.environ.get("SQLBUILD_SQLSERVER_HOST", "127.0.0.1")
 
 
 def build_sqlserver_project_toml(
@@ -43,6 +65,7 @@ def build_sqlserver_project_toml(
         f"port = {config['port']}\n"
         f'database = "{config["database"]}"\n'
         f'user = "{config["user"]}"\n'
+        "trust_server_certificate = true\n"
         f'password = "{config["password"]}"\n\n'
         "[targets.dev]\n"
         f'schema = "{schema_name}"\n'
@@ -90,6 +113,24 @@ def execute_sqlserver_sql(*, sql: str, config: dict[str, object]) -> None:
         adapter.execute(connection=connection, sql=sql)
     finally:
         adapter.close(connection)
+
+
+def create_sqlserver_database(*, collation: str, config: dict[str, object]) -> dict[str, object]:
+    """Create an empty database with `collation`, and return `config` pointing at it."""
+
+    database: str = build_unique_schema_name(prefix="sqb_collation")
+    execute_sqlserver_sql(sql=f"CREATE DATABASE [{database}] COLLATE {collation}", config=config)
+    return {**config, "database": database}
+
+
+def drop_sqlserver_database(*, database: str, config: dict[str, object]) -> None:
+    execute_sqlserver_sql(
+        sql=(
+            f"ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; "
+            f"DROP DATABASE [{database}]"
+        ),
+        config=config,
+    )
 
 
 def cleanup_sqlserver_schema(*, schema_name: str, config: dict[str, object]) -> None:
@@ -372,3 +413,104 @@ def _rewrite(path: Path, replacement: tuple[str, str]) -> None:
     text: str = path.read_text(encoding="utf-8")
     assert old in text, f"{path} no longer contains {old!r}; update the SQL Server fixture"
     path.write_text(text.replace(old, new), encoding="utf-8")
+
+
+def build_sqlserver_table_index_project_files(
+    *,
+    project_toml: str,
+    schema_name: str,
+    kinds: tuple[str, ...] = tuple(_TABLE_INDEX_MODEL_HEADERS),
+    suffixes: tuple[str, ...] = tuple(_TABLE_INDEX_BLOCKS),
+) -> dict[str, str]:
+    """A model of each kind (table, merge, append, snapshot) per `sqlserver (index ...)` setting."""
+
+    files: dict[str, str] = {
+        "sqlbuild_project.toml": project_toml,
+        "sql/sources/raw.yml": (
+            "sources:\n  - name: raw_orders\n    description: Orders the test writes.\n"
+            f"    schema: {schema_name}\n"
+        ),
+    }
+    for suffix in suffixes:
+        for kind in kinds:
+            files[f"sql/models/{kind}_{suffix}.sql"] = (
+                f"MODEL (description 'Orders as a {kind} with index {suffix}.',\n"
+                f"  {_TABLE_INDEX_MODEL_HEADERS[kind]}{_TABLE_INDEX_BLOCKS[suffix]}\n);\n\n"
+                'SELECT order_id, amount, updated_at FROM __source("raw_orders")\n'
+            )
+    return files
+
+
+def fetch_sqlserver_table_indexes(
+    *, schema_name: str, config: dict[str, object], name_like: str = "%"
+) -> tuple[tuple[str, str], ...]:
+    rows: tuple[tuple[object, ...], ...] = fetch_sqlserver_rows(
+        sql="SELECT t.name, i.type_desc FROM sys.tables t "
+        "JOIN sys.schemas s ON s.schema_id = t.schema_id "
+        "JOIN sys.indexes i ON i.object_id = t.object_id AND i.index_id IN (0, 1) "
+        f"WHERE s.name = '{schema_name}' AND t.name <> 'raw_orders' AND t.name LIKE '{name_like}' "
+        "AND t.name NOT LIKE '[_]sqlbuild%' ORDER BY t.name",
+        config=config,
+    )
+    return tuple((str(name), str(kind)) for name, kind in rows)
+
+
+def fetch_sqlserver_model_rows(
+    *, schema_name: str, names: tuple[str, ...], config: dict[str, object]
+) -> tuple[tuple[str, int, str], ...]:
+    """Each model's row count and amount total, the second as text so decimals compare exactly."""
+
+    union: str = " UNION ALL ".join(
+        f"SELECT '{name}' AS name, COUNT(*) AS row_count, CAST(SUM(amount) AS NVARCHAR(40)) "
+        f"AS total FROM {relation_name(schema_name=schema_name, name=name)}"
+        for name in names
+    )
+    rows: tuple[tuple[object, ...], ...] = fetch_sqlserver_rows(
+        sql=f"SELECT name, row_count, total FROM ({union}) AS counts ORDER BY name", config=config
+    )
+    return tuple((str(name), int(str(count)), str(total)) for name, count, total in rows)
+
+
+def sqlserver_table_access(
+    *, schema_name: str, name: str, config: dict[str, object]
+) -> tuple[object, tuple[tuple[object, ...], ...]]:
+    """A table's explicit owner or '', and its (state, permission, grantee, column) rows."""
+
+    relation: str = f"[{schema_name}].[{name}]"
+    owner: tuple[tuple[object, ...], ...] = fetch_sqlserver_rows(
+        sql=(
+            "SELECT COALESCE(USER_NAME(principal_id), '') FROM sys.objects "
+            f"WHERE object_id = OBJECT_ID(N'{relation}')"
+        ),
+        config=config,
+    )
+    grants: tuple[tuple[object, ...], ...] = fetch_sqlserver_rows(
+        sql=(
+            "SELECT p.state_desc, p.permission_name, USER_NAME(p.grantee_principal_id), "
+            "COALESCE(COL_NAME(p.major_id, NULLIF(p.minor_id, 0)), '') "
+            "FROM sys.database_permissions AS p "
+            f"WHERE p.class = 1 AND p.major_id = OBJECT_ID(N'{relation}') ORDER BY 1, 2, 3, 4"
+        ),
+        config=config,
+    )
+    return owner[0][0], grants
+
+
+def sqlserver_rows_as_user(
+    *, user: str, sql: str, config: dict[str, object]
+) -> tuple[tuple[object, ...], ...]:
+    """Run one query as a database user that holds only the permissions granted to it."""
+
+    return fetch_sqlserver_rows(sql=f"EXECUTE AS USER = N'{user}'; {sql}; REVERT;", config=config)
+
+
+def plan_schema_findings(*, plan_stdout: str) -> tuple[str, ...]:
+    """The kinds of the schema findings `sqb plan --json` reports across its models."""
+
+    kinds: list[str] = []
+    model: dict[str, Any]
+    for model in json.loads(plan_stdout)["models"]:
+        finding: dict[str, Any]
+        for finding in model.get("schema_findings") or ():
+            kinds.append(finding["kind"])
+    return tuple(kinds)

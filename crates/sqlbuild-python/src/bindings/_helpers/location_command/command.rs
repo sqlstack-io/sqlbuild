@@ -9,9 +9,10 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
+use pyo3::pyfunction;
 use pyo3::types::PyDict;
-use pyo3::{pyfunction, wrap_pyfunction};
+use pyo3::wrap_pyfunction;
 use sqlbuild_cli::snapshot_files::main::location_database_files::location_database_files;
 use sqlbuild_cli::snapshot_files::main::published_file_stamps::published_file_stamps;
 use sqlbuild_cli::snapshot_files::main::without_location_databases::without_location_databases;
@@ -48,11 +49,10 @@ use crate::bindings::_helpers::query_command::project::project_adapter;
 use sqlbuild_orchestration::discovered_sets::models::DiscoveryPublishRequest;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::write_console::write_console;
-use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field;
-use sqlbuild_python_base::records::types::RecordId;
-use sqlbuild_python_compile::compile_driver::main::setup::compiled_phase::compiled_phase;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_compile::compile_driver::main::setup::project_target_settings::project_target_settings;
+use sqlbuild_python_compile::compile_driver::main::setup::target_compiled_phase::target_compiled_phase;
 use sqlbuild_python_front::discovered_sets::main::discover_for_publication::discover_for_publication;
 use sqlbuild_python_front::discovered_sets::main::set_discovery_source::set_discovery_source;
 use sqlbuild_python_front::discovered_sets::main::with_set_retries::with_set_retries;
@@ -186,7 +186,7 @@ fn compile_location<'py>(
         (DevPhase::Compile, DevStepState::Started),
     ];
     steps(py, &discovered, None)?;
-    let compiled = compile_snapshot(py, arguments, (input, &project), None)?;
+    let compiled = compile_snapshot(arguments, (input, &project), None)?;
     status(py, "Location snapshot compiled.")?;
     let finished = [(DevPhase::Compile, DevStepState::Finished)];
     steps(py, &finished, Some(compile_summary(&compiled.0.input)))?;
@@ -195,7 +195,6 @@ fn compile_location<'py>(
 
 /// Compile the discovered project into a snapshot, with a run's variables when it carries them.
 pub(super) fn compile_snapshot<'py>(
-    py: Python<'py>,
     arguments: &KeywordArguments<'py>,
     (input, project): (&SnapshotInput, &ProjectAdapter<'py>),
     vars: Option<&Bound<'py, PyAny>>,
@@ -205,17 +204,10 @@ pub(super) fn compile_snapshot<'py>(
         discovered,
         adapter,
     } = project;
-    let mut options: Vec<(&str, Bound<'py, PyAny>)> =
-        vec![("selected_target", arguments.value("selected_target")?)];
-    if let Some(vars) = vars {
-        options.push(("cli_vars", vars.clone()));
-    }
-    let options = new_record_with(py, RecordId::CompilePipelineOptions, &options)?;
-    let compiled = compiled_phase(
+    let compiled = target_compiled_phase(
         (discovered, adapter),
-        &options,
-        &py.None().into_bound(py),
-        None,
+        &arguments.value("selected_target")?,
+        vars,
     )?;
     let project = field(&compiled, "project")?;
     let view = project.cast::<NativeProjectView>()?.borrow();
@@ -551,6 +543,12 @@ pub(crate) fn run_location<'py>(
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(build_orchestration_snapshot, module)?)?;
-    module.add_function(wrap_pyfunction!(run_location_command, module)?)
+    add_functions(
+        module,
+        [
+            wrap_pyfunction!(build_orchestration_snapshot, module)?,
+            wrap_pyfunction!(run_location_command, module)?,
+        ],
+    )?;
+    Ok(())
 }

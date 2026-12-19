@@ -89,6 +89,12 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.helper
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
 
+# A writer secret each adapter's connection can hold, which the independent reader must never resolve.
+_WRITER_SECRET_KEYS: dict[str, str] = {
+    "duckdb": "settings.s3_secret_access_key",
+    "sqlite": "password",
+}
+
 
 @pytest.mark.parametrize(
     "test_case",
@@ -546,6 +552,7 @@ def test_given_independent_catalog_connection_when_reading_history_then_writer_s
         .read_text()
         .replace('adapter = "sqlite"', f'adapter = "{test_case.adapter_name}"')
         .replace("\npath =", f"\n{connection_key} =")
+        .replace("\npassword =", f"\n{_WRITER_SECRET_KEYS[test_case.adapter_name]} =")
     )
     monkeypatch.delenv("SQLBUILD_MISSING_WRITER_PASSWORD", raising=False)
     monkeypatch.setenv("SQLBUILD_CATALOG_DATABASE", "warehouse.db")

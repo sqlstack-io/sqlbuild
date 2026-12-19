@@ -4,6 +4,7 @@ pub mod native_run_lifecycle;
 pub mod project_graph_error;
 pub mod python_node_graph;
 pub mod python_node_names;
+pub mod python_sql_nodes;
 pub mod register_python_lifecycle;
 pub mod register_python_node_graph;
 pub mod register_python_selection;

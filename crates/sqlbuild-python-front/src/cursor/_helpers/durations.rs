@@ -1,7 +1,7 @@
 //! Calendar durations parsed from text and applied to dates and timestamps.
 
+use dagnet_cursor::algebra::models::DurationSpan;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
-use sqlbuild_cursor::algebra::models::DurationSpan;
 
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 

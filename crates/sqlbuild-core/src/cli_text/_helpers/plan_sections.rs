@@ -19,7 +19,9 @@ use crate::cli_text::models::{
     PlanTextReport, PlanWarningText, ProviderUsageText, PythonPlanText, SchemaFindingText,
     SourceFreshnessText, SourceLoadPlanText,
 };
-use crate::constants::TABLE_LAYOUT_NOTE_CODE;
+use crate::constants::{
+    AUTOMATIC_START_CAPPED_CODE, FUTURE_CURSOR_CAPPED_CODE, TABLE_LAYOUT_NOTE_CODE,
+};
 use crate::plan_display::main::plan_summary_parts::plan_summary_parts;
 use crate::plan_display::models::PlanSummaryCounts;
 
@@ -255,6 +257,12 @@ pub(crate) fn python_entry_lines(
                 .iter()
                 .map(|change| STYLE.muted(&format!("    {change}"))),
         );
+        lines.extend(
+            entry
+                .changed_modules
+                .iter()
+                .map(|change| STYLE.muted(&format!("    changed: {change}"))),
+        );
         lines.extend(identity_diff_lines(entry));
         lines
     })
@@ -268,6 +276,9 @@ fn source_load_label(entry: &SourceLoadPlanText) -> String {
     let mut details: Vec<String> = Vec::new();
     if let Some(column) = &entry.cursor_column {
         details.push(format!("cursor: {column}"));
+    }
+    if entry.unbounded {
+        details.push("unbounded: no cursor_column".to_owned());
     }
     if !entry.unique_key.is_empty() {
         details.push(format!("unique_key: {}", entry.unique_key.join(", ")));
@@ -756,6 +767,19 @@ pub(crate) fn not_run_audit_lines(report: &PlanTextReport) -> Vec<String> {
     )
 }
 
+/// `Audit gates (N)`: end-of-build audits that run as soon as what they read is built, each naming the models it holds back until it passes.
+pub(crate) fn audit_gate_lines(report: &PlanTextReport) -> Vec<String> {
+    if report.audit_gates.is_empty() {
+        return Vec::new();
+    }
+    section_lines(
+        "Audit gates",
+        &report.audit_gates,
+        &report.display,
+        |(audit, gated)| vec![format!("  {audit}  gates {}", gated.join(", "))],
+    )
+}
+
 /// `Registered for this connection (N)`: Python functions the adapter keeps per connection, which the build registers on each without creating or claiming them.
 pub(crate) fn connection_function_lines(report: &PlanTextReport) -> Vec<String> {
     name_section_lines(
@@ -885,6 +909,19 @@ pub(crate) fn warning_lines(report: &PlanTextReport) -> Vec<String> {
         .collect();
     lines.extend(diagnostic_section_lines(
         (&layouts, "Table layout", DiagnosticTone::Note),
+        &report.display,
+    ));
+    let caps_within_warn_after: Vec<&PlanWarningText> = report
+        .warnings
+        .iter()
+        .filter(|warning| {
+            warning.severity == INFO_SEVERITY_VALUE
+                && [FUTURE_CURSOR_CAPPED_CODE, AUTOMATIC_START_CAPPED_CODE]
+                    .contains(&warning.code.as_deref().unwrap_or_default())
+        })
+        .collect();
+    lines.extend(diagnostic_section_lines(
+        (&caps_within_warn_after, "Cursor caps", DiagnosticTone::Note),
         &report.display,
     ));
     lines

@@ -11,8 +11,8 @@ use crate::credentials::models::{BuiltinRole, DefaultRole, RoleAssignmentRequest
 use crate::credentials::tests::role_helpers::{
     SUPPORT_ROLE, assign, credentials, orders_grant, role_fixture,
 };
-use crate::declarations::main::list_person_jobs::list_person_jobs;
-use crate::declarations::main::read_person_job::read_person_job;
+use crate::declarations::main::jobs::list_person_jobs::list_person_jobs;
+use crate::declarations::main::jobs::read_person_job::read_person_job;
 use crate::declarations::models::ServerPoolCaps;
 use crate::runs::_helpers::requests::job::frozen_group_children;
 use crate::runs::main::{
@@ -121,15 +121,21 @@ fn given_published_jobs_when_people_read_and_launch_them_then_listing_view_and_r
                 .expect("administrator")
                 .expect("published job");
             assert_eq!(
-                (json!(job.settings), json!(job.member_of), job.members.len()),
                 (
-                    json!({"concurrency": 4, "vars": "[REDACTED]", "defer_to": "[REDACTED]",
+                    json!(job.settings),
+                    json!(job.variables),
+                    json!(job.member_of),
+                    job.members.len()
+                ),
+                (
+                    json!({"concurrency": 4, "defer_to": "[REDACTED]",
                         "defer_sources_to": "production",
                         "warehouse": "postgres://orders:[REDACTED]@warehouse.example.test/orders"}),
+                    json!([{"name": "api_key", "value": "orders-key-123"}]),
                     json!(["orders_group"]),
                     0
                 ),
-                "{}: vars and a deferral path are withheld, a target name shows, URI passwords are redacted",
+                "{}: an administrator sees variables' values, a deferral path is withheld, a target name shows, URI passwords are redacted",
                 test_case.description
             );
             assert_eq!(
@@ -281,6 +287,16 @@ fn given_published_jobs_when_people_read_and_launch_them_then_listing_view_and_r
                 },
             )
             .await;
+            let operator_job = read((&roles.context, operator), "daily_orders")
+                .await
+                .expect("operator")
+                .expect("published job");
+            assert_eq!(
+                json!(operator_job.variables),
+                json!([{"name": "api_key"}]),
+                "{}: without view.sql the job's variables show by name only",
+                test_case.description
+            );
             let launch = |job_key: &str| JobRunRequest {
                 run_id: Uuid::now_v7(),
                 location_id: location,

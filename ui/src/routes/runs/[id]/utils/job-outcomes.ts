@@ -13,6 +13,7 @@ export const JOB_OUTCOMES: { text: string; of: readonly RunStatus[]; tone?: 'err
 	{ text: 'blocked', of: ['blocked'], tone: 'muted' },
 	{ text: 'running', of: ['launched', 'running', 'unresponsive'], tone: 'run', live: true },
 	{ text: 'ready', of: [], tone: 'muted', live: true },
+	{ text: 'waiting until a set time', of: [], tone: 'muted', live: true },
 	{ text: 'waiting on upstream', of: [], tone: 'muted', live: true },
 	{ text: 'queued', of: ['queued'], tone: 'muted', live: true },
 	{ text: 'cancelled', of: ['cancelled'], tone: 'muted' },
@@ -25,7 +26,7 @@ export function memberOutcomes(members: readonly Run[], queued: ReadonlyMap<stri
 	const out = new Map<string, string>();
 	for (const m of latestAttempts(members)) {
 		const q = queued?.get(m.id);
-		const text = q ? (q.upstream ? 'waiting on upstream' : 'ready') : JOB_OUTCOMES.find((o) => o.of.includes(m.status))?.text;
+		const text = q ? (q.upstream ? 'waiting on upstream' : q.notBefore ? 'waiting until a set time' : 'ready') : JOB_OUTCOMES.find((o) => o.of.includes(m.status))?.text;
 		if (text) out.set(m.id, text);
 	}
 	return out;
@@ -84,6 +85,25 @@ export function heldBy(jobKey: string, failures: readonly GroupRootFailure[]): {
 
 /** What failed at a root: its node, with a count of the others that failed in its job. */
 export const rootFailed = (h: { root: GroupRootFailure; moreNodes: number }) => (h.root.nodeKey ? `${nodeLabel(h.root.nodeKey)} failed${h.moreNodes ? ` (+${h.moreNodes})` : ''}` : 'failed');
+
+/**
+ * The jobs a retry of `jobKeys` lets go on, when that is certain: the server files each held-back job under one failed
+ * job only, though it may wait on others, so the page can promise them only when the retry covers every failed job and
+ * no job was cancelled. Otherwise none, as a job named here might still wait.
+ */
+export function resumedBy(jobKeys: readonly string[], failures: readonly GroupRootFailure[], children: readonly Run[]): string[] {
+	if (failures.some((f) => !jobKeys.includes(f.jobKey)) || latestAttempts(children).some((r) => r.status === 'cancelled')) return [];
+	return [...new Set(failures.flatMap((f) => f.blockedJobs))].filter((job) => !jobKeys.includes(job));
+}
+
+/** What a retry's confirmation and button say resumes: two jobs by name, the rest counted. */
+export function resumesLine(jobs: readonly string[], retried = 1): string | null {
+	if (!jobs.length) return null;
+	const named = jobs.length <= 3 ? jobs : jobs.slice(0, 2);
+	const rest = jobs.length - named.length;
+	const list = rest ? `${named.join(', ')} and ${rest} more` : named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named.at(-1)}` : named[0];
+	return `${retried > 1 ? 'If they succeed' : 'If it succeeds'}, ${list} ${jobs.length === 1 ? 'resumes' : 'resume'}.`;
+}
 
 /**
  * Why a blocked job didn't run, for its row: the job that held it back and what failed there, from the server's root

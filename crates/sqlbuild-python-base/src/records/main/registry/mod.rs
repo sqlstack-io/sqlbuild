@@ -1,3 +1,4 @@
+pub mod add_functions;
 pub mod capture;
 pub mod class_of;
 pub mod native_attr;

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from sqlbuild._native import (
     FailureRecord,
@@ -195,3 +196,4 @@ class LocalSql:
 
     sql: str
     macros: tuple[str, ...] = ()
+    python_functions: tuple[Mapping[str, Any], ...] = ()

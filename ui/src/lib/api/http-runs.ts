@@ -1,8 +1,9 @@
 import type { components } from '$control/schema.d.ts';
 import { isActiveRun, isUnfinishedNode, UNFINISHED_NODE_STATUSES } from '$lib/status';
+import { shellQuote } from '$lib/run/command';
 import type { Capability, Principal } from './types';
-import type { AdhocRunCheck, GroupPlanMember, GroupRootFailure, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlannedNode, PlanResult, PlanWarning, WorkPlan, QueueEntry, QueueWait, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRow, RunRowPage, RunRowQuery, RunTabCounts, UnreadableRun, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
-import { RECALL_EVENT_TYPES, SCHEDULER_FACTS } from './types/operate';
+import type { AdhocRunCheck, CancelProgress, GroupPlanMember, GroupPlanWaits, GroupRootFailure, LaunchVerb, NodeCounts, NodeKind, PlanChanged, PlanDocument, PlanPage, PlanPageSection, PlannedNode, PlanResult, PlanWarning, WorkPlan, QueueEntry, QueueWait, Run, RunDetail, RunListQuery, RunNode, RunNodeStatus, RunRow, RunRowPage, RunRowQuery, RunTabCounts, UnreadableRun, RunEvent, RunEventCheck, RunEventLevel, RunOutputLine, RunStatement, RunStatementPage, IgnoredAuditFailure, RunCostRow, CostGroup, CostSummary, PriceSource, NodeBuildCost } from './types/operate';
+import { RECALL_EVENT_TYPES, SCHEDULER_FACTS, variablesOf } from './types/operate';
 
 type Wire = components['schemas'];
 
@@ -21,9 +22,9 @@ const planFailureText = ({ code, message, help }: PlanFailure) => [code, message
  * with its own plan summary or failure; `requestId` is the caller's to add.
  */
 export function planResultOf(outcome: Wire['LocationWorkOutcome']): PlanResult | { plan: null; members: GroupPlanMember[]; error: null } {
-	if (outcome.kind === 'superseded') return { plan: null, error: 'The project changed on the location while it was planning; plan again' };
+	if (outcome.kind === 'superseded') return { plan: null, error: 'A new version was published or the project files changed. Please plan again.' };
 	if (outcome.kind !== 'plan') return { plan: null, error: 'The location answered with something other than a plan' };
-	const document = outcome.document as { error?: PlanFailure; command?: string; members?: { job: string; stage: number; summary?: Partial<PlanDocument>; error?: PlanFailure }[] };
+	const document = outcome.document as { error?: PlanFailure; command?: string; members?: ({ job: string; stage: number; summary?: Partial<PlanDocument>; error?: PlanFailure } & WirePlanWaits)[] };
 	const failure = document.error;
 	if (failure?.replaced_by) {
 		const replaced = failure.replaced_by;
@@ -36,7 +37,8 @@ export function planResultOf(outcome: Wire['LocationWorkOutcome']): PlanResult |
 	if (!document.members) return planOf(document as Partial<PlanDocument>);
 	const members: GroupPlanMember[] = [];
 	for (const member of document.members) {
-		const at = { job: member.job, stage: member.stage };
+		const waits = planWaitsOf(member);
+		const at = { job: member.job, stage: member.stage, ...(waits ? { waits } : {}) };
 		if (member.error) {
 			members.push({ ...at, plan: null, error: planFailureText(member.error) });
 			continue;
@@ -46,6 +48,21 @@ export function planResultOf(outcome: Wire['LocationWorkOutcome']): PlanResult |
 		members.push({ ...at, plan: planned.plan, error: null });
 	}
 	return { plan: null, members, error: null };
+}
+
+/** What a group plan's member waits for, as `PlanMember` names it. */
+type WirePlanWaits = Pick<Wire['PlanMember'], 'waits_for' | 'not_waited_for' | 'reasons' | 'not_before' | 'start_by'>;
+
+/** A planned member's waits; null from a server that doesn't report them. */
+function planWaitsOf(member: WirePlanWaits): GroupPlanWaits | null {
+	if (!member.waits_for) return null;
+	return {
+		waitsFor: member.waits_for,
+		notWaitedFor: member.not_waited_for ?? [],
+		reasons: (member.reasons ?? []).map((r) => ({ upstreamJob: r.upstream_job, fromNode: r.from_node, toNode: r.to_node })),
+		startBy: member.start_by ?? null,
+		notBefore: member.not_before ?? null
+	};
 }
 
 /** A clone or janitor plan as the location answers it: a clone's targets, or `sqb janitor --json`'s report, with the nodes the run would touch. */
@@ -103,6 +120,7 @@ function planOf(document: Partial<PlanDocument>): { plan: PlanDocument; error: n
 			sections: document.sections,
 			migration_steps: document.migration_steps,
 			...(document.warning_groups ? { warning_groups: document.warning_groups } : {}),
+			...(document.note_groups ? { note_groups: document.note_groups } : {}),
 			...(document.timings ? { timings: document.timings } : {})
 		},
 		error: null
@@ -137,7 +155,8 @@ const SECTION_LIST: Record<PlanPageSection, keyof PlanDocument | 'held_back' | '
 	python_nodes: 'python_nodes',
 	held_back: 'held_back',
 	unchanged: 'unchanged',
-	warnings: 'warnings'
+	warnings: 'warnings',
+	notes: 'warnings'
 };
 
 /** A warning once, however many pages bring it. */
@@ -151,7 +170,7 @@ export function mergePlanPage(plan: PlanDocument, section: PlanPageSection, page
 	const pages = { ...plan.pages, [section]: page.section_total ?? page.total };
 	const loaded = { ...plan.loaded, [section]: (plan.loaded?.[section] ?? 0) + page.rows.length };
 	const seen = new Set(plan.warnings.map(warningKey));
-	const extra = [...(page.warnings ?? []), ...(section === 'warnings' ? (page.rows as PlanWarning[]) : [])].filter((w) => !seen.has(warningKey(w)) && (seen.add(warningKey(w)), true));
+	const extra = [...(page.warnings ?? []), ...(section === 'warnings' || section === 'notes' ? (page.rows as PlanWarning[]) : [])].filter((w) => !seen.has(warningKey(w)) && (seen.add(warningKey(w)), true));
 	const starts = page.cursor_window_starts ?? {};
 	const synced_copy = plan.synced_copy && Object.keys(starts).length ? { ...plan.synced_copy, cursor_window_starts: { ...plan.synced_copy.cursor_window_starts, ...starts } } : plan.synced_copy;
 	const runs = plan.changed && page.runs.length ? { ...plan.changed, runs: [...plan.changed.runs, ...page.runs] } : plan.changed;
@@ -167,6 +186,9 @@ export function mergePlanPage(plan: PlanDocument, section: PlanPageSection, page
 	return { ...next, [list]: [...(next[list] as unknown[]), ...page.rows] };
 }
 
+/** The refused word, which servers before it was added don't send. */
+type WithErrorLocation = { error_location?: AdhocRunCheck['errorLocation'] };
+
 /** The server's dry run of an ad-hoc command. */
 export function toAdhocCheck(wire: Wire['AdhocCheck']): AdhocRunCheck {
 	return {
@@ -174,10 +196,39 @@ export function toAdhocCheck(wire: Wire['AdhocCheck']): AdhocRunCheck {
 		selection: wire.selection,
 		writeSet: wire.write_set,
 		settings: wire.settings,
+		variables: variablesOf(wire),
 		permissions: wire.permissions.map((p) => ({ action: p.action as Capability, allowed: p.allowed, reason: p.reason ?? null })),
 		error: wire.error ?? null,
+		errorLocation: (wire as WithErrorLocation).error_location ?? null,
 		launchable: wire.launchable,
 		stillRunning: (wire.still_running ?? []).map((r) => ({ run: r.run, failed: r.failed, skipped: r.skipped }))
+	};
+}
+
+/** The person who asked to cancel a run, by display name and principal ID; other actors aren't named. */
+function cancellerOf(wire: Wire['RunRecord']): Principal | null {
+	if (!wire.cancelled_by?.startsWith(PERSON)) return null;
+	const id = wire.cancelled_by.slice(PERSON.length);
+	return { kind: 'user', name: id, displayName: wire.canceller_name ?? id };
+}
+
+/**
+ * A cancel and how the server stopped the run's worker: the signals it sent, the grace it gave and the exit code it ended
+ * the run with. Kept once a cancelled run has ended, so it says how its cancel went; null for any other ended run.
+ */
+function cancelOf(run: Run, wire: Wire['RunRecord']): CancelProgress | null {
+	const active = isActiveRun(run.status);
+	if (!wire.cancel_requested_at || !(active || (run.status === 'cancelled' && wire.ended_at))) return null;
+	const stop = wire.worker_stop;
+	return {
+		requestedAt: wire.cancel_requested_at,
+		requestedBy: cancellerOf(wire),
+		sigtermAt: stop?.sigterm_at ?? null,
+		graceSeconds: stop?.grace_seconds ?? 0,
+		stoppingUntil: active ? (wire.stopping_until ?? null) : null,
+		sigkillAt: stop?.sigkill_at ?? null,
+		exitCode: stop?.exit_code ?? null,
+		terminatedAt: active ? null : (wire.ended_at ?? null)
 	};
 }
 
@@ -216,7 +267,9 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		statusReason: wire.status_reason ?? null,
 		cancelRequestedAt: isActiveRun(wire.status) ? (wire.cancel_requested_at ?? null) : null,
 		cancelForced: wire.cancel_forced ?? false,
-		failure: wire.failure ? { phase: wire.failure.phase, code: wire.failure.code ?? null, message: wire.failure.message ?? null } : null,
+		// A group's cancel stops each running member as the group, not as the person.
+		...(wire.cancelled_by ? { cancelledBy: { name: wire.canceller_name ?? null, group: wire.cancelled_by === 'system:group', reason: wire.cancel_reason ?? null } } : {}),
+		failure: wire.failure ? { phase: wire.failure.phase, code: wire.failure.code ?? null, message: wire.failure.message ?? null, help: (wire.failure as { help?: string | null }).help ?? null } : null,
 		jobKey: wire.job_key ?? null,
 		parentRunId: wire.parent_run_id ?? null,
 		rootRunId: wire.root_run_id,
@@ -226,11 +279,11 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		triggerName: wire.trigger_name ?? null,
 		tickId: wire.tick_id ?? null,
 		tickScheduledFor: null,
-		runKey: null,
 		rerunOfRunId: wire.rerun_of_run_id ?? null,
 		memberAttempt: wire.member_attempt ?? null,
 		narrowing: wire.narrowing ?? null,
 		settings: wire.settings ?? {},
+		variables: variablesOf(wire),
 		command: wire.command ?? null,
 		adhocJobs: wire.adhoc_jobs ?? [],
 		work: { command: wire.work?.command ?? 'build', cloneFrom: wire.work?.clone_from ?? null },
@@ -249,11 +302,11 @@ export function toRun(wire: Wire['RunRecord'], locationId: string, childRunCount
 		endedAt: wire.ended_at ?? null,
 		lastHeartbeatAt: wire.last_heartbeat_at ?? null,
 		nodeCounts: countsOf(wire),
-		cost: null,
 		ignoredAuditFailures: wire.ignored_audit_failures ?? 0,
 		versionPolicy: wire.version_policy ?? null,
 		skippedVersions: (wire.skipped_versions ?? []).map((s) => ({ generation: s.generation, job: s.job_key ?? '', reason: s.reason_code, message: s.message })),
-		staleReads: (wire.stale_reads ?? []).map((s) => ({ nodeKey: s.node_key, builtOn: s.built_on_generation, changedIn: s.changed_in_generation, builtByRunId: s.built_by_run_id }))
+		staleReads: (wire.stale_reads ?? []).map((s) => ({ nodeKey: s.node_key, builtOn: s.built_on_generation, changedIn: s.changed_in_generation, builtByRunId: s.built_by_run_id })),
+		notWaitedFor: (wire.not_waited_for ?? []).map((n) => ({ jobKey: n.job_key, runId: n.run_id ?? null, status: n.status ?? null }))
 	};
 }
 
@@ -281,6 +334,8 @@ function toQueueWait(wait: Wire['QueueWait']): QueueWait {
 			return { kind: wait.kind, runId: wait.run_id };
 		case 'retry_delay':
 			return { kind: wait.kind, attempt: wait.attempt, dueAt: wait.due_at };
+		case 'not_before':
+			return { kind: wait.kind, time: wait.time, timezone: wait.timezone, dueAt: wait.due_at };
 	}
 }
 
@@ -464,9 +519,7 @@ export function runDetailOf(run: Run, wire: Wire['RunRecord'], listed: Run[], no
 		parent: run.parentRunId ? (byId.get(run.parentRunId) ?? null) : null,
 		children: listed.filter((r) => r.parentRunId === run.id).sort((a, b) => a.queuedAt.localeCompare(b.queuedAt)),
 		nodes,
-		invocations: [],
-		// The server reports when a cancel was requested, not by whom or how far it got; a run that has ended says so itself.
-		cancel: isActiveRun(run.status) && wire.cancel_requested_at ? { requestedAt: wire.cancel_requested_at, requestedBy: null, sigtermAt: null, graceSeconds: 0, sigkillAt: null, exitCode: null, terminatedAt: null } : null,
+		cancel: cancelOf(run, wire),
 		provenance:
 			wire.snapshot_generation != null
 				? {
@@ -477,8 +530,8 @@ export function runDetailOf(run: Run, wire: Wire['RunRecord'], listed: Run[], no
 						imageId: wire.image_id ?? null,
 						sqbVersion: wire.sqb_version ?? '',
 						selection,
-						exclude: [],
-						command: null
+						exclude: wire.narrowing?.exclude ?? [],
+						command: run.command ? `sqb ${run.command.map(shellQuote).join(' ')}` : null
 					}
 				: null,
 		selection,
@@ -578,7 +631,7 @@ export function toRunEvent(wire: Wire['RunEventRecord'], runId: string): RunEven
 	const rows = wire.affected_rows ?? wire.row_count;
 	const failure = [wire.error_type, wire.error_code].filter(Boolean).join(': ');
 	const facts = [durationText(wire.duration_ms), rows === null || rows === undefined ? '' : `${rows} ${rows === 1 ? 'row' : 'rows'}`].filter(Boolean).join(' · ');
-	const message = wire.message ? wire.message : type === 'requested' ? 'Requested' : type === 'cancel_requested' ? 'Cancel requested' : type === 'force_cancel_requested' ? 'Cancel forced' : wire.event_type.endsWith('_failed') ? failure || facts || 'no error code recorded' : type === 'audit_completed' ? (wire.outcome ?? '') : facts;
+	const message = wire.message ? wire.message : type === 'requested' ? 'Requested' : type === 'cancel_requested' ? 'Cancel requested' : type === 'force_cancel_requested' ? 'Cancel forced' : wire.event_type.endsWith('_failed') ? failure || facts || 'no error code recorded' : type === 'audit_completed' ? '' : facts;
 	return {
 		id: wire.event_id,
 		storageId: wire.storage_id,
@@ -595,6 +648,7 @@ export function toRunEvent(wire: Wire['RunEventRecord'], runId: string): RunEven
 		statementId: wire.statement_id ?? null,
 		attempt: null,
 		message,
+		...(wire.error_code ? { errorCode: wire.error_code } : {}),
 		check: type === 'audit_completed' ? checkOf(wire) : null,
 		phase: wire.phase ? { phase: wire.phase, durationMs: wire.duration_ms ?? null, count: wire.phase_count ?? null, name: wire.phase_name ?? null, detail: wire.phase_detail ?? null } : null,
 		...(wire.node_waits ? { nodeWaits: wire.node_waits.map((w) => ({ nodeKey: w.node_key, runId: w.run_id ?? null })) } : {})
@@ -745,6 +799,7 @@ export function toNodeBuildCosts(wire: Wire['NodeCostRecord'][]): NodeBuildCost[
 export function toRunCostRows(wire: Wire['WarehouseResourceCostRecord'][]): RunCostRow[] {
 	return wire.map((r) => ({
 		buildRunId: r.run_id,
+		runId: r.orchestration_run_id ?? null,
 		resourceType: r.resource_type,
 		resourceName: r.resource_name,
 		// Catalog node keys are `kind:name`, and a resource's type is its node kind.

@@ -3,10 +3,10 @@
 use crate::native_host::types::ReadResult;
 use std::path::PathBuf;
 
+use dagnet_core::json::models::JsonInteger;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::PyInt;
-use sqlbuild_core::json::models::JsonInteger;
 use sqlbuild_core::node_failures::models::FailureRecord;
 use sqlbuild_core::scenario_command::models::RetainedRelation;
 use sqlbuild_host::models::{
@@ -184,7 +184,7 @@ record!(ModelExecutionResult<V> {
     cursor_type,
     cursor_grain, empty_cursor_inputs, waiting_on_empty_inputs, future_cursor_safety,
     maximum_start_safety, audit_results, warning_messages, lifecycle_events, hook_results,
-    skip_mode, skip_reason, skipped_because_of, error_code, error_help, error_message, failed_sql,
+    skip_mode, skip_reason, skipped_because_of, build_stopped, error_code, error_help, error_message, failed_sql,
     microbatch_run_type, microbatch_strategy, microbatch_plan_reason,
     microbatch_recovery_batch_count, microbatch_known_gap_count,
     microbatch_unaccounted_interval_count, microbatch_synthetic_completion_count,
@@ -207,6 +207,7 @@ record!(SeedExecutionResult {
     warning_messages,
     skip_reason,
     skipped_because_of,
+    build_stopped,
     failure,
 });
 record!(FunctionExecutionResult {
@@ -221,6 +222,7 @@ record!(FunctionExecutionResult {
     lifecycle_events,
     skip_reason,
     skipped_because_of,
+    build_stopped,
     failure,
 });
 record!(SqlTestDifferenceSample { values });
@@ -391,6 +393,7 @@ impl<'py> ReadResult<'py> for LoadExecutionResult<Bound<'py, PyAny>> {
             skip_mode: ReadResult::read(&field(value, "skip_mode")?)?,
             skip_reason: ReadResult::read(&field(value, "skip_reason")?)?,
             skipped_because_of: ReadResult::read(&field(value, "skipped_because_of")?)?,
+            build_stopped: ReadResult::read(&field(value, "build_stopped")?)?,
             error_message: ReadResult::read(&field(value, "error_message")?)?,
             result_payload: ReadResult::read(&field(value, "result_payload")?)?,
             result_metadata: mapping(&field(value, "result_metadata")?)?,

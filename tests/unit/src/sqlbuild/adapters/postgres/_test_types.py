@@ -194,3 +194,18 @@ class PostgresConnectTimeoutTestCase:
     environment: tuple[tuple[str, str], ...]
     # The connect_timeout passed to psycopg; None when libpq takes it from conninfo or environment.
     expected_connect_timeout: object
+
+
+@dataclass(frozen=True)
+class PostgresRoleTestCase:
+    description: str
+    config: dict[str, object]
+    expected_connect_keys: tuple[str, ...]
+    expected_statements: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class PostgresRefusedKeyTestCase:
+    description: str
+    config: dict[str, object]
+    expected_code: str

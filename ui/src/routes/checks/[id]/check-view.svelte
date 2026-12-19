@@ -15,7 +15,7 @@
 	import Panel from '$lib/components/platform/panel.svelte';
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
-	import { planHref } from '$lib/run/command';
+	import { planHref, selectorOf } from '$lib/run/command';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { formatAgo, formatStamp } from '$lib/format/time';
@@ -79,7 +79,7 @@
 
 <AppTopbar title="Checks" subject="{c?.name ?? id} · Check">
 	{#if c && app.client.supports('launchAdhocRun')}
-		<GatedButton size="bar" requires="run.adhoc" variant="default" onclick={() => goto(to(planHref(c?.node ? [c.node] : [], 'audit')))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run check</GatedButton>
+		<GatedButton size="bar" requires="run.adhoc" variant="default" onclick={() => goto(to(planHref(c?.node ? [selectorOf(c.node)] : [], 'audit')))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run check</GatedButton>
 	{/if}
 </AppTopbar>
 
@@ -113,8 +113,7 @@
 									</td>
 									<td class="num">{checkValue(e, c.evaluationMode)}</td>
 									<td>
-										{#if e.runId}<a class="mono link" href={to(`/runs/${e.runId}`)}>{e.runId}</a>
-										{:else}<span class="faint" title="The sqb run that evaluated it: {e.fingerprintRunId}">sqb run <code>{shortRunId(e.fingerprintRunId)}</code></span>{/if}
+										<span class="faint" title="The sqb run that evaluated it: {e.fingerprintRunId}">sqb run <code>{shortRunId(e.fingerprintRunId)}</code></span>
 									</td>
 									<td>
 										{#if e.evidenceCount && !app.client.supports('getCheckEvidence')}<span class="faint">{e.evidenceCount}{e.evidenceTruncated ? '+' : ''} rows</span>
@@ -183,7 +182,7 @@
 							{ label: 'Outcome', value: checkOutcomeLabel[c.latest.outcome], tone: checkOutcomeTone[c.latest.outcome] },
 							{ label: 'Result', value: checkValue(c.latest, c.evaluationMode) },
 							{ label: 'Last checked', value: `${formatAgo(c.latest.evaluatedAt, app.now)} · ${formatStamp(c.latest.evaluatedAt)}` },
-							{ label: 'Run', value: c.latest.runId ?? `sqb run ${shortRunId(c.latest.fingerprintRunId)}`, title: c.latest.fingerprintRunId, mono: true }
+							{ label: 'Run', value: `sqb run ${shortRunId(c.latest.fingerprintRunId)}`, title: c.latest.fingerprintRunId, mono: true }
 						]}
 					/>
 				{/if}

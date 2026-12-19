@@ -1,6 +1,6 @@
 //! Line-leading parenthesized DSL regions, found past comments and SQL strings.
 
-use sqlbuild_core::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_isspace::python_isspace;
 use sqlbuild_sqltext::header_strings::models::DescriptionKeys;
 
 use crate::dsl_headers::_helpers::text::{find, is_word};

@@ -30,11 +30,13 @@ from sqlbuild._native import (
 )
 from sqlbuild.adapter.contract.classes.audit_results import AuditResultsMixin
 from sqlbuild.adapter.contract.classes.base_adapter import (
+    _DATETIME_SQL_VALUE_KINDS,
     BaseAdapter,
     _encode_typed_json,
     _quote_sql_string,
     _render_ansi_typed_scalar,
     _render_explicit_source_relation_cast_subquery,
+    _render_typed_datetime,
     _render_typed_value_list,
 )
 from sqlbuild.adapter.contract.classes.consumption import ConsumptionMixin
@@ -58,6 +60,7 @@ from sqlbuild.adapter.contract.constants import (
     DIFF_RIGHT_SIDE,
 )
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
+from sqlbuild.adapter.contract.main.column_name_key import column_name_key
 from sqlbuild.adapter.contract.main.estimates_one_at_a_time import estimates_one_at_a_time
 from sqlbuild.adapter.contract.main.normalize_seed_csv_value import normalize_seed_csv_value
 from sqlbuild.adapter.contract.main.run_relation_read_probe import run_relation_read_probe
@@ -144,6 +147,7 @@ from sqlbuild.adapters.sqlite.constants import (
     BOOLEAN_TYPE_MARKER,
     CONNECTION_KEYS,
     CURSOR_TEXT_FUNCTION_NAME,
+    DECLARED_NULLABILITY_SUFFIX,
     DEFAULT_BUSY_TIMEOUT_SECONDS,
     HASH_FUNCTION_NAME,
     INSERT_KEYWORD,
@@ -153,6 +157,7 @@ from sqlbuild.adapters.sqlite.constants import (
     MINIMUM_SQLITE_VERSION,
     MISSING_RELATION_ERROR_FRAGMENT,
     SCHEMA_REGISTRY_TABLE,
+    SQLITE_DATETIME_FORMS,
     SQLITE_TABLE_TYPE,
     TEMPORAL_TYPE_PATTERN,
     UNSUPPORTED_FEATURE_CODE,
@@ -475,7 +480,7 @@ class SqliteAdapter(
     def render_cursor_operand(self, *, expression: str, cursor_type: str | None) -> str:
         """Compare timestamp cursors in canonical UTC text, whatever form the column stores."""
 
-        if str(cursor_type).lower() == CursorKind.INTEGER:
+        if str(cursor_type).lower() in (CursorKind.INTEGER, CursorKind.TEXT):
             return expression
         return f"{CURSOR_TEXT_FUNCTION_NAME}({expression})"
 
@@ -1498,6 +1503,44 @@ class SqliteAdapter(
         del connection, destination
         return None
 
+    def apply_declared_nullability(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        columns: tuple[str, ...],
+        not_null: frozenset[str],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Rebuild the table with NOT NULL columns; SQLite can't alter a column's nullability."""
+
+        if not any(column_name_key(column) in not_null for column in columns):
+            return
+        table: str = destination.strip('"').replace('""', '"')
+        stored: tuple[tuple[str, str], ...] = tuple(
+            (str(row[1]), str(row[2] or ""))
+            for row in self.execute(
+                connection=connection, sql=f"PRAGMA table_xinfo({destination})"
+            ).fetchall()
+        )
+        rebuilt: str = self.render_identifier(f"{table}{DECLARED_NULLABILITY_SUFFIX}")
+        definitions: str = ", ".join(
+            f"{self.render_identifier(name)} {declared}".rstrip()
+            + (" NOT NULL" if column_name_key(name) in not_null else "")
+            for name, declared in stored
+        )
+        names: str = ", ".join(self.render_identifier(name) for name, _ in stored)
+        statements: tuple[str, ...] = (
+            f"CREATE TABLE {rebuilt} ({definitions})",
+            f"INSERT INTO {rebuilt} ({names}) SELECT {names} FROM {destination}",
+            f"DROP TABLE {destination}",
+            f"ALTER TABLE {rebuilt} RENAME TO {destination}",
+        )
+        statement_recorder.record_many(statements)
+        statement: str
+        for statement in statements:
+            self.execute(connection=connection, sql=statement)
+
     def widen_target_nullability(
         self,
         *,
@@ -2330,6 +2373,8 @@ class SqliteAdapter(
                 return "TEXT"
 
     def render_typed_scalar(self, *, value: SqlValue) -> str:
+        if value.kind in _DATETIME_SQL_VALUE_KINDS:
+            return _render_typed_datetime(value=value, forms=SQLITE_DATETIME_FORMS)
         return _render_ansi_typed_scalar(value=value)
 
     def render_typed_value_list(self, *, value: SqlValue) -> str:
@@ -2782,6 +2827,8 @@ class SqliteAdapter(
 
         if str(cursor_type).lower() == CursorKind.INTEGER:
             return value
+        if cursor_type == CursorKind.TEXT:
+            return _quote_sql_string(value)
         if value in {MICROBATCH_START_SENTINEL, MICROBATCH_END_SENTINEL}:
             return f"{CURSOR_TEXT_FUNCTION_NAME}({_quote_sql_string(value)})"
         return _quote_sql_string(canonical_timestamp_text(value))

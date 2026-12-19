@@ -1,6 +1,7 @@
 <script lang="ts">
 	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
 	import SelectionChips from '$lib/components/selection/selection-chips.svelte';
+	import VariableValues from '$lib/components/operate/variable-values.svelte';
 	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
 	import { createSelection } from '$lib/state/selection.svelte';
 	import { pickNode } from '$lib/selection/graph-pick';
@@ -31,11 +32,11 @@
 	import { formatAgo, formatDuration, formatIn, formatStamp } from '$lib/format/time';
 	import { formatNodeCounts, isActiveRun, nodeOutcomeLabel, nodeOutcomeTone, runOriginLabel, runStatusLabel, runStatusTone } from '$lib/status';
 	import { kindLine, shortName } from '$lib/build-area/labels';
-	import { jobSelectionHref, planHref } from '$lib/run/command';
-	import { CONCURRENCY_DOCS, formatCost, narrowingTag, onFailureText, overlapHelp, overlapPlain, poolText, runConcurrencyHelp, shortRunId } from '$lib/operate/labels';
+	import { planHref, selectionHref } from '$lib/run/command';
+	import { CONCURRENCY_DOCS, narrowingTag, onFailureText, overlapHelp, overlapPlain, poolText, runConcurrencyHelp, shortRunId } from '$lib/operate/labels';
 	import ScopeGraph from '$lib/lineage/scope-graph.svelte';
 	import MemberGraph from '$lib/lineage/member-graph.svelte';
-	import { waitLinks, waitReasons, type MemberInfo, type MemberSelection } from '$lib/lineage/member-graph';
+	import { notWaitedLinks, waitLinks, waitReasons, type MemberInfo, type MemberSelection } from '$lib/lineage/member-graph';
 	import InspectorHead from '$lib/components/lineage/inspector-head.svelte';
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
 	import HelpTip from '$lib/components/help-tip.svelte';
@@ -93,7 +94,6 @@
 	// As chosen here, before the server's answer or a fresh read shows it.
 	const jobTriggers = $derived((triggers.data ?? []).filter((t) => def?.triggerIds.includes(t.id)).map((t) => ({ ...t, state: shownState(t) })));
 	readsReplaceChoices(triggers, () => triggers.data ?? []);
-	const showCost = $derived(runs.some((r) => r.cost !== null));
 	const canToggle = $derived(app.can('trigger.toggle'));
 	// A run is always reviewed on the plan page before it starts.
 	function run() {
@@ -115,7 +115,14 @@
 	const memberFacts = $derived(selectedMember ? (memberJobs.data?.get(selectedMember) ?? null) : null);
 	const memberWaits = $derived(selectedMember && def?.groupMembers ? waitReasons(selectedMember, def.groupMembers, links) : []);
 	/** The time of day the selected member stops waiting in a run a schedule or sensor starts, as `start_by` sets it; null when it always waits. */
-	const memberStartBy = $derived(def?.groupMembers?.find((m) => m.jobKey === selectedMember)?.startBy ?? null);
+	const memberDef = $derived(def?.groupMembers?.find((m) => m.jobKey === selectedMember) ?? null);
+	const memberStartBy = $derived(memberDef?.startBy ?? null);
+	/** The time of day the selected member doesn't start before in a run a schedule or sensor starts, as `not_before` sets it. */
+	const memberNotBefore = $derived(memberDef?.notBefore ?? null);
+	/** Upstream members the selected member reads without waiting for, each with the node links it reads through. */
+	const memberNotWaited = $derived(
+		memberDef ? (memberDef.notWaitedFor ?? []).map((upstream) => ({ upstream, reasons: (notWaitedLinks([memberDef]).get(`${upstream}>${memberDef.jobKey}`) ?? []).slice(0, 5) })) : []
+	);
 	const byKey = $derived(new Map((catalog.data ?? []).map((n) => [n.key, n])));
 	const pickedNodes = $derived(picked.map((k) => byKey.get(k)).filter((n) => !!n));
 	const latest = $derived(runs[0] ?? null);
@@ -143,9 +150,7 @@
 	});
 	// Each pool the job takes, as published.
 	const pools = $derived(def?.pools ?? []);
-	/** Runs holding a pool's slots now, where the server reports them. */
-	const holdersOf = (pool: string) => def?.poolHolders?.find((g) => g.pool === pool)?.holders ?? [];
-	const hasSettings = $derived(!!def && (!!def.onFailure || !!def.ignoreAuditFailures || def.priority !== null || !!def.targets || !!(def.settings && Object.keys(def.settings).length)));
+	const hasSettings = $derived(!!def && (!!def.onFailure || !!def.ignoreAuditFailures || !!def.targets || !!(def.settings && Object.keys(def.settings).length) || def.variables.length > 0));
 	// Turning on a paused sensor with missed events asks what to do with them first.
 	const changes = new TriggerChanges(() => triggers.refresh());
 	function toggleTrigger(trigger: Trigger) {
@@ -163,14 +168,13 @@
 		{ id: 'nodes', label: 'Nodes', width: '22%' },
 		{ id: 'took', label: 'Took', width: '90px' },
 		{ id: 'started', label: 'Started', width: '120px' },
-		{ id: 'who', label: 'Who', width: '140px' },
-		...(showCost ? [{ id: 'cost', label: 'Cost', width: '90px', align: 'right' as const }] : [])
+		{ id: 'who', label: 'Who', width: '140px' }
 	]);
 </script>
 
 <AppTopbar title="Jobs" subject="{name} · Job">
 	{#if selection.active && selection.countWithin && !selection.problem}
-		<GatedButton size="bar" requires="job.run" variant="default" disabled={targetBlocked} reason={targetBlocked ? `This job only runs on ${def?.targets?.join(', ')}` : undefined} onclick={() => goto(to(jobSelectionHref(name, selection, def?.kind === 'job_group')))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run {groupedCount(selection.countWithin)} selected</GatedButton>
+		<GatedButton size="bar" requires="job.run" variant="default" disabled={targetBlocked} reason={targetBlocked ? `This job only runs on ${def?.targets?.join(', ')}` : undefined} onclick={() => goto(to(selectionHref(selection, { job: name, jobGroup: def?.kind === 'job_group' })))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run {groupedCount(selection.countWithin)} selected</GatedButton>
 	{:else}
 		<GatedButton
 			size="bar"
@@ -295,10 +299,30 @@
 							{:else}
 								<p class="faint">Doesn't wait for another job in this group.</p>
 							{/if}
+							{#if memberNotBefore !== null}
+								<p class="start-by" data-testid="member-not-before">Doesn't start before {memberNotBefore.time} {memberNotBefore.timezone} in runs a schedule or sensor starts.</p>
+							{/if}
 							{#if memberStartBy !== null}
 								<p class="start-by">Starts by {memberStartBy.time} {memberStartBy.timezone} in runs a schedule or sensor starts, even if these jobs are still running.</p>
 							{/if}
 						</InspectorSection>
+						{#if memberNotWaited.length}
+							<InspectorSection title="Not waited for">
+								<p class="faint">Reads their last output; they never hold it back.</p>
+								{#each memberNotWaited as w (w.upstream)}
+									<div class="wait" data-testid="member-not-waited">
+										<a class="mono" href={to(`/jobs/${w.upstream}`)}>{w.upstream}</a>
+										{#if w.reasons.length}
+											<ul class="reasons">
+												{#each w.reasons as r (`${r.from}>${r.to}`)}
+													<li><a class="mono" href={to(`/catalog/${r.to}`)} title={r.to}>{shortName(r.to)}</a> reads <a class="mono" href={to(`/catalog/${r.from}`)} title={r.from}>{shortName(r.from)}</a></li>
+												{/each}
+											</ul>
+										{/if}
+									</div>
+								{/each}
+							</InspectorSection>
+						{/if}
 						<InspectorSection title="Last run">
 							{#if memberFacts?.lastRun}
 								{@const r = memberFacts.lastRun}
@@ -389,14 +413,10 @@
 									<ul class="pools">
 										{#each pools as use (use.pool)}
 											{@const text = poolText(use)}
-											{@const holders = holdersOf(use.pool)}
 											<li class="pool" class:clamped={text.clamped}>
 												<span
 													>{#if text.clamped}<TriangleAlertIcon size={12} class="inline-icon" />{/if}{text.text}{#if text.detail}&nbsp;<span class:muted={!text.clamped}>({text.detail})</span>{/if}{#if text.shared.length}, shared with {#each text.shared as other, i (other)}{i ? ', ' : ''}<a href={to(`/jobs/${other}`)}>{other}</a>{/each}{#if text.more}&nbsp;+{text.more} more{/if}{/if}</span
 												>
-												{#if holders.length}
-													<span class="muted">Running now: {#each holders as h, i (h)}{i ? ', ' : ''}<a class="mono" href={to(`/runs/${h}`)} title={h}>{shortRunId(h)}</a>{/each}</span>
-												{/if}
 											</li>
 										{/each}
 									</ul>
@@ -415,7 +435,6 @@
 							<InspectorSection title="Settings">
 								<dl>
 									{#if def.onFailure}<div><dt>Retries</dt><dd title="[retry] attempts = {def.onFailure.retries + 1}, delay_seconds = {def.onFailure.retryDelaySeconds}{def.memberOf?.length ? '. Inside a group run, the group retries this job while the jobs that depend on it wait' : ''}">{onFailureText(def.onFailure)}</dd></div>{/if}
-									{#if def.priority !== null}<div><dt>Priority</dt><dd>{def.priority}</dd></div>{/if}
 									{#if def.targets}<div><dt>Targets</dt><dd>{def.targets.join(', ')}</dd></div>{/if}
 								</dl>
 								{#if def.ignoreAuditFailures}<p class="audits" data-testid="job-ignores-audit-failures" title="ignore_audit_failures = true: an error-severity audit that fails is recorded, and the run goes on">Audit failures don't stop runs</p>{/if}
@@ -424,6 +443,10 @@
 									{#each Object.entries(def.settings) as [flag, value] (flag)}
 										<p class="setting"><code>{flag}{value === true ? '' : ` ${value}`}</code></p>
 									{/each}
+								{/if}
+								{#if def.variables.length}
+									<p class="label">Variables</p>
+									<VariableValues variables={def.variables} testid="job-variables" />
 								{/if}
 							</InspectorSection>
 						{/if}
@@ -444,7 +467,6 @@
 						<td class="faint">{r.startedAt ? formatDuration(r.startedAt, r.endedAt, app.now) : '—'}</td>
 						<td class="faint" title={formatStamp(r.queuedAt)}>{formatAgo(r.startedAt ?? r.queuedAt, app.now)}</td>
 						<td class="faint" title={r.requestedBy.name}>{r.requestedBy.displayName}</td>
-						{#if showCost}<td class="faint" title={r.cost ? `Estimated warehouse cost: ${r.cost.source}` : 'No cost reported'}>{formatCost(r.cost)}</td>{/if}
 					</tr>
 				{/snippet}
 			</DataTable>
@@ -563,7 +585,8 @@
 		font-size: 13px;
 		line-height: 1.5;
 	}
-	.wait + .wait {
+	.wait + .wait,
+	.start-by {
 		margin-top: 10px;
 	}
 	.wait.implied + .wait.implied {

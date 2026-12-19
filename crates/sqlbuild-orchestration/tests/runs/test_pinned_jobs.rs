@@ -28,7 +28,7 @@ use crate::store::models::TransactionMode;
 use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::store::tests::store_test_types::Backend;
 
-const JOB_DENIED: &str = "missing job.run permission for this target: applying job nightly_job's settings needs job.run, as running the job does";
+const JOB_DENIED: &str = "missing job.run permission for this target: applying job nightly_job's settings needs job.run, as running the job does; granted by roles: operator, developer, admin";
 
 #[test]
 fn given_an_adhoc_build_that_pinned_jobs_when_rerun_then_the_rerun_keeps_them_narrowed_to_its_nodes()
@@ -169,9 +169,12 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
                 r#"{"start_cursor": "2026-01-01"}"#,
             )],
             job_settings: r#"{"start_cursor": "2026-01-01"}"#,
+            settings: "{}",
             expected_permissions: r#"[["run.adhoc", true, null], ["job.run", true, null],
-                ["run.rewrite_history", false, "missing run.rewrite_history permission for this target"]]"#,
-            expected_launch: Err("missing run.rewrite_history permission for this target"),
+                ["run.rewrite_history", false, "missing run.rewrite_history permission for this target; granted by roles: admin"]]"#,
+            expected_launch: Err(
+                "missing run.rewrite_history permission for this target; granted by roles: admin",
+            ),
         },
         PinnedPermissionTestCase {
             description: "a job's full refresh of its nodes needs run.rewrite_history",
@@ -179,9 +182,12 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
             permissions: &["run.adhoc", "job.run"],
             jobs: &[("nightly_job", &["orders"], r#"{"full_refresh": true}"#)],
             job_settings: "{}",
+            settings: "{}",
             expected_permissions: r#"[["run.adhoc", true, null], ["job.run", true, null],
-                ["run.rewrite_history", false, "missing run.rewrite_history permission for this target"]]"#,
-            expected_launch: Err("missing run.rewrite_history permission for this target"),
+                ["run.rewrite_history", false, "missing run.rewrite_history permission for this target; granted by roles: admin"]]"#,
+            expected_launch: Err(
+                "missing run.rewrite_history permission for this target; granted by roles: admin",
+            ),
         },
         PinnedPermissionTestCase {
             description: "a job's reload needs run.load on the sources it loads",
@@ -189,9 +195,12 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
             permissions: &["run.adhoc", "job.run"],
             jobs: &[("nightly_job", &["orders"], r#"{"reload": true}"#)],
             job_settings: r#"{"reload": true}"#,
+            settings: "{}",
             expected_permissions: r#"[["run.adhoc", true, null], ["job.run", true, null],
-                ["run.load", false, "missing run.load permission for this target"]]"#,
-            expected_launch: Err("missing run.load permission for this target"),
+                ["run.load", false, "missing run.load permission for this target; granted by roles: admin"]]"#,
+            expected_launch: Err(
+                "missing run.load permission for this target; granted by roles: admin",
+            ),
         },
         PinnedPermissionTestCase {
             description: "a job's defer_to, refused when typed, needs job.run",
@@ -199,7 +208,8 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
             permissions: &["run.adhoc"],
             jobs: &[("nightly_job", &["orders"], r#"{"defer_to": "production"}"#)],
             job_settings: r#"{"defer_to": "production"}"#,
-            expected_permissions: r#"[["run.adhoc", true, null], ["job.run", false, "missing job.run permission for this target: applying job nightly_job's settings needs job.run, as running the job does"]]"#,
+            settings: "{}",
+            expected_permissions: r#"[["run.adhoc", true, null], ["job.run", false, "missing job.run permission for this target: applying job nightly_job's settings needs job.run, as running the job does; granted by roles: operator, developer, admin"]]"#,
             expected_launch: Err(JOB_DENIED),
         },
         PinnedPermissionTestCase {
@@ -208,6 +218,7 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
             permissions: &["run.adhoc", "job.run"],
             jobs: &[("nightly_job", &["orders"], r#"{"defer_to": "production"}"#)],
             job_settings: r#"{"defer_to": "production"}"#,
+            settings: "{}",
             expected_permissions: r#"[["run.adhoc", true, null], ["job.run", true, null]]"#,
             expected_launch: Ok(()),
         },
@@ -221,6 +232,7 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
                 r#"{"vars": {"amount": "5"}, "warehouse": "REPORTS_XS"}"#,
             )],
             job_settings: r#"{"vars": {"amount": "5"}, "warehouse": "REPORTS_XS"}"#,
+            settings: "{}",
             expected_permissions: r#"[["run.adhoc", true, null], ["job.run", true, null]]"#,
             expected_launch: Ok(()),
         },
@@ -230,6 +242,7 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
             permissions: &["run.adhoc"],
             jobs: &[("nightly_job", &[], r#"{"full_refresh": true}"#)],
             job_settings: "{}",
+            settings: "{}",
             expected_permissions: r#"[["run.adhoc", true, null]]"#,
             expected_launch: Ok(()),
         },
@@ -239,6 +252,7 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
             permissions: &["run.adhoc"],
             jobs: &[("nightly_job", &["orders"], "{}")],
             job_settings: "{}",
+            settings: "{}",
             expected_permissions: r#"[["run.adhoc", true, null]]"#,
             expected_launch: Ok(()),
         },
@@ -248,8 +262,81 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
             permissions: &["run.adhoc"],
             jobs: &[("nightly_job", &[], r#"{"warehouse": "REPORTS_XS"}"#)],
             job_settings: r#"{"warehouse": "REPORTS_XS"}"#,
-            expected_permissions: r#"[["run.adhoc", true, null], ["job.run", false, "missing job.run permission for this target: applying job nightly_job's settings needs job.run, as running the job does"]]"#,
+            settings: "{}",
+            expected_permissions: r#"[["run.adhoc", true, null], ["job.run", false, "missing job.run permission for this target: applying job nightly_job's settings needs job.run, as running the job does; granted by roles: operator, developer, admin"]]"#,
             expected_launch: Err(JOB_DENIED),
+        },
+        PinnedPermissionTestCase {
+            description: "a job's variables --vars leaves it still need job.run on the whole build",
+            generation: 11,
+            permissions: &["run.adhoc", "run.vars"],
+            jobs: &[(
+                "nightly_job",
+                &[],
+                r#"{"vars": {"amount": "5", "region": "north"}}"#,
+            )],
+            job_settings: r#"{"vars": {"region": "north"}}"#,
+            settings: r#"{"vars": {"amount": "3"}}"#,
+            expected_permissions: r#"[["run.adhoc", true, null], ["job.run", false, "missing job.run permission for this target: applying job nightly_job's settings needs job.run, as running the job does; granted by roles: operator, developer, admin"], ["run.vars", true, null]]"#,
+            expected_launch: Err(JOB_DENIED),
+        },
+        PinnedPermissionTestCase {
+            description: "a job's variables --vars leaves apply with job.run and run.vars",
+            generation: 12,
+            permissions: &["run.adhoc", "run.vars", "job.run"],
+            jobs: &[(
+                "nightly_job",
+                &[],
+                r#"{"vars": {"amount": "5", "region": "north"}}"#,
+            )],
+            job_settings: r#"{"vars": {"region": "north"}}"#,
+            settings: r#"{"vars": {"amount": "3"}}"#,
+            expected_permissions: r#"[["run.adhoc", true, null], ["job.run", true, null], ["run.vars", true, null]]"#,
+            expected_launch: Ok(()),
+        },
+        PinnedPermissionTestCase {
+            description: "job.run does not stand in for run.vars when --vars keeps a job's other variables",
+            generation: 13,
+            permissions: &["run.adhoc", "job.run"],
+            jobs: &[(
+                "nightly_job",
+                &[],
+                r#"{"vars": {"amount": "5", "region": "north"}}"#,
+            )],
+            job_settings: r#"{"vars": {"region": "north"}}"#,
+            settings: r#"{"vars": {"amount": "3"}}"#,
+            expected_permissions: r#"[["run.adhoc", true, null], ["job.run", true, null], ["run.vars", false, "missing run.vars permission for this target; granted by roles: admin"]]"#,
+            expected_launch: Err(
+                "missing run.vars permission for this target; granted by roles: admin",
+            ),
+        },
+        PinnedPermissionTestCase {
+            description: "--vars giving every variable a job without nodes sets needs run.vars and no job.run",
+            generation: 14,
+            permissions: &["run.adhoc", "run.vars"],
+            jobs: &[(
+                "nightly_job",
+                &[],
+                r#"{"vars": {"amount": "5", "region": "north"}}"#,
+            )],
+            job_settings: "{}",
+            settings: r#"{"vars": {"amount": "3", "region": "south"}}"#,
+            expected_permissions: r#"[["run.adhoc", true, null], ["run.vars", true, null]]"#,
+            expected_launch: Ok(()),
+        },
+        PinnedPermissionTestCase {
+            description: "--vars giving every variable a job with nodes sets leaves it applying nothing",
+            generation: 15,
+            permissions: &["run.adhoc", "run.vars"],
+            jobs: &[(
+                "nightly_job",
+                &["orders"],
+                r#"{"vars": {"amount": "5", "region": "north"}}"#,
+            )],
+            job_settings: "{}",
+            settings: r#"{"vars": {"amount": "3", "region": "south"}}"#,
+            expected_permissions: r#"[["run.adhoc", true, null], ["run.vars", true, null]]"#,
+            expected_launch: Ok(()),
         },
     ];
     for backend in [Backend::Sqlite, Backend::Postgres] {
@@ -282,6 +369,7 @@ fn given_an_adhoc_build_that_pinned_jobs_when_launched_then_it_needs_the_permiss
                     .collect();
                 launched.job_settings =
                     serde_json::from_str(test_case.job_settings).expect("job settings");
+                launched.settings = serde_json::from_str(test_case.settings).expect("settings");
                 let transaction = begin(store, TransactionMode::Read).await.expect("begin");
                 let (transaction, decided) = permission_decisions(
                     transaction,

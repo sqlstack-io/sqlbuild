@@ -44,7 +44,7 @@ _SHOP_PROJECT: str = (
     'name = "demo"\nadapter = "duckdb"\n\n'
     '[connections.local]\ndatabase = "demo.duckdb"\n\n'
     '[connections.shop_db]\nkind = "postgres"\nhost = "db"\nuser = "reader"\n'
-    'database = "shop"\npassword = "${ENV:SHOP_PASSWORD_NOT_SET}"\n\n'
+    'dbname = "shop"\npassword = "${ENV:SHOP_PASSWORD_NOT_SET}"\n\n'
     '[targets.dev]\nconnection = "local"\nschema = "dev"\n'
 )
 _SHOP_LOAD: str = """load:
@@ -853,6 +853,85 @@ def test_given_ambiguous_target_connection_when_discovering_then_config_error_is
             ),
         ),
         DiscoverProjectInputsErrorTestCase(
+            description="a load_method on a warehouse whose SQLLoad session takes none",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "demo"\nadapter = "duckdb"\n\n'
+                    '[connections.local]\ndatabase = "demo.duckdb"\n'
+                    'load_method = { type = "local" }\n\n'
+                    '[targets.dev]\nconnection = "local"\nschema = "dev"\n'
+                )
+            },
+            expected_error_fragment=(
+                "connections.local: load_method is only for motherduck and snowflake "
+                "connections; SQLLoad picks each table's route on duckdb itself"
+            ),
+        ),
+        DiscoverProjectInputsErrorTestCase(
+            description="a misspelt key on a target's Postgres connection",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "demo"\nadapter = "postgres"\n\n'
+                    '[connections.pg]\nhost = "db"\ndbnmae = "shop"\n\n'
+                    '[targets.dev]\nconnection = "pg"\nschema = "dev"\n'
+                )
+            },
+            expected_error_fragment=(
+                "connections.pg: dbnmae isn't a postgres connection key; check its spelling"
+            ),
+        ),
+        DiscoverProjectInputsErrorTestCase(
+            description="a misspelt key on the connection of a project with no targets",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "demo"\nadapter = "postgres"\n\n'
+                    '[connection]\nhost = "db"\ndbnmae = "shop"\n'
+                )
+            },
+            expected_error_fragment=(
+                "[connection]: dbnmae isn't a postgres connection key; check its spelling"
+            ),
+        ),
+        DiscoverProjectInputsErrorTestCase(
+            description="a local file's connection adds a leftover key to a project with no targets",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "demo"\nadapter = "duckdb"\n\n[connection]\ndatabase = "shop.duckdb"\n'
+                ),
+                "sqlbuild_local.toml": '[connection]\npath = "mine.duckdb"\n',
+            },
+            expected_error_fragment="[connection]: path isn't a duckdb connection key",
+        ),
+        DiscoverProjectInputsErrorTestCase(
+            description="a misspelt key on a target's loader connection",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "demo"\nadapter = "postgres"\n\n'
+                    '[connections.pg]\nhost = "db"\ndbname = "shop"\n\n'
+                    '[connections.loader]\nhost = "db"\ndbname = "shop"\nsslmdoe = "require"\n\n'
+                    '[targets.dev]\nconnection = "pg"\nloader_connection = "loader"\n'
+                    'schema = "dev"\n'
+                )
+            },
+            expected_error_fragment=(
+                "connections.loader: sslmdoe isn't a postgres connection key; check its spelling"
+            ),
+        ),
+        DiscoverProjectInputsErrorTestCase(
+            description="a key only SQLLoad's own projects use on a target's Postgres connection",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "demo"\nadapter = "postgres"\n\n'
+                    '[connections.pg]\nhost = "db"\nssh = { host = "bastion" }\n\n'
+                    '[targets.dev]\nconnection = "pg"\nschema = "dev"\n'
+                )
+            },
+            expected_error_fragment=(
+                "connections.pg: ssh is a postgres connection key only SQLLoad's own projects "
+                "can use yet"
+            ),
+        ),
+        DiscoverProjectInputsErrorTestCase(
             description="an http setting on the top-level connection",
             repo_files={
                 "sqlbuild_project.toml": (
@@ -1052,12 +1131,12 @@ def test_given_a_load_sqlload_refuses_when_discovering_then_its_file_and_line_ar
                 "sqlbuild_project.toml": (
                     'name = "demo"\nadapter = "duckdb"\n\n'
                     '[connections.erp]\nkind = "postgres"\nhost = "db"\nuser = "reader"\n'
-                    'database = "erp"\n'
+                    'dbname = "erp"\n'
                 ),
-                "sqlbuild_local.toml": '[connections.erp]\nport = "${env:ERP_PORT}"\n',
+                "sqlbuild_local.toml": '[connections.erp]\nkeepalives_count = "${env:ERP_KEEPALIVES}"\n',
             },
             expected_error_fragment=(
-                'invalid type: string "${env:ERP_PORT}", expected u16\nin `connections.erp`'
+                'invalid type: string "${env:ERP_KEEPALIVES}", expected u32\nin `connections.erp`'
             ),
             expected_file="sqlbuild_project.toml",
         ),
@@ -1067,14 +1146,26 @@ def test_given_a_load_sqlload_refuses_when_discovering_then_its_file_and_line_ar
                 "sqlbuild_project.toml": (
                     'name = "demo"\nadapter = "duckdb"\n\n'
                     '[connections.erp]\nkind = "postgres"\nhost = "db"\nuser = "reader"\n'
-                    'database = "erp"\n\n[targets.dev]\nschema = "dev"\n'
+                    'dbname = "erp"\n\n[targets.dev]\nschema = "dev"\n'
                 ),
-                "sqlbuild_local.toml": '[targets.dev.connections.erp]\nport = "${env:ERP_PORT}"\n',
+                "sqlbuild_local.toml": '[targets.dev.connections.erp]\nkeepalives_count = "${env:ERP_KEEPALIVES}"\n',
             },
             expected_error_fragment=(
-                '(target dev) invalid type: string "${env:ERP_PORT}", expected u16'
+                '(target dev) invalid type: string "${env:ERP_KEEPALIVES}", expected u32'
             ),
             expected_file="sqlbuild_local.toml",
+        ),
+        SourceConnectionErrorTestCase(
+            description="a Postgres source connection naming its database as database, not dbname",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "demo"\nadapter = "duckdb"\n\n'
+                    '[connections.erp]\nkind = "postgres"\nhost = "db"\nuser = "reader"\n'
+                    'database = "erp"\n'
+                ),
+            },
+            expected_error_fragment="unknown field `database`, expected one of",
+            expected_file="sqlbuild_project.toml",
         ),
         SourceConnectionErrorTestCase(
             description="a target's values for a connection that isn't a source connection",
@@ -1142,6 +1233,17 @@ def test_given_invalid_source_connection_when_discovering_then_sqlloads_message_
                 )
             },
             expected_target_connection="archive",
+        ),
+        ConnectionRolesTestCase(
+            description="a target's Postgres connection keeps a libpq key SQLLoad can't use yet",
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "demo"\nadapter = "postgres"\n\n'
+                    '[connections.pg]\nhost = "db"\ndbname = "shop"\nkrbsrvname = "postgres"\n\n'
+                    '[targets.dev]\nconnection = "pg"\nschema = "dev"\n'
+                )
+            },
+            expected_target_connection="pg",
         ),
         ConnectionRolesTestCase(
             description="a connection Recall names is not a source connection",

@@ -194,6 +194,7 @@ enabled = false
 | `diagnostics_min_severity` | `"info"` | `trace`, `debug`, `info`, `warning`, `error`, or `critical` |
 | `max_output_bytes` | `2097152` | Max bytes kept per stream (stdout/stderr); `0` keeps all |
 | `audit_evidence` | `"warn-and-error"` | `warn-and-error`, `error`, or `off` |
+| `record_settings` | `true` | Record each command's run settings, including `--vars` values, which a later [`failed:<id>`](/docs/concepts/selectors#starting-from-the-runs-settings) command starts from; `false` records none |
 
 ## Output limit
 
@@ -212,6 +213,11 @@ The server first records each run in the Recall tables of its control database. 
 copies finished runs from there every 5 minutes through the target's `write_connection`.
 The writer needs `SELECT` and `INSERT` on the store: it reads which runs the store already holds
 before it writes the rest. Copies are idempotent and only cover runs within `retention`.
+
+A worker stopped before it recorded its invocation leaves events but no `recall_invocations` row.
+Once its run has ended and no more of its rows can come, the copy writes that row with
+`history_incomplete` set. The row names the command and subcommand when the invocation recorded a
+heartbeat, and leaves them empty otherwise.
 
 The server deletes a finished run's log
 [`run_log_days`](/docs/concepts/orchestration/server#set-retention) after it ends (14 days by

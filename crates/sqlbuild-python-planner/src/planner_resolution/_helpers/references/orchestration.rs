@@ -5,7 +5,8 @@ use crate::planner_resolution::_helpers::cursor::cursor_model::{
     compute_model_cursor_bounds, unbounded,
 };
 use crate::planner_resolution::_helpers::cursor::cursor_ranges::model_cursor_snapshot;
-use crate::planner_resolution::constants::CURSOR_START;
+use crate::planner_resolution::_helpers::references::values::text_literal;
+use crate::planner_resolution::constants::{BOUNDED_BACKFILL, CURSOR_START};
 use crate::planner_resolution::main::references::model_hook_entries::model_hook_entries;
 use crate::planner_resolution::models::Resolution;
 use crate::planner_resolution::models::{CursorFiltering, ModelSqlRequest};
@@ -106,8 +107,12 @@ pub(crate) fn resolve_model_sql<'py>(
         bounds: bounds.clone(),
         filter_inputs: native_field(&roles, "filter_inputs")?,
         cursor_type: cursor_type.clone(),
+        cursor_format: config_text_object(py, &model_values(model)?, "cursor_format")?
+            .map(|value| value.extract())
+            .transpose()?,
         lower_bound_inclusive: append_cursor_inclusive(model)?
             || !starts_at_target_watermark(request)?,
+        keep_null_cursor: creates_table(request)?,
     };
     let mut sql = resolution.resolve(&query_sql(model)?.extract::<String>()?, &filtering)?;
     let (_, uses_intrinsics) = resolve_cursor_intrinsics(py, &sql, None, None)?;
@@ -127,13 +132,13 @@ pub(crate) fn resolve_model_sql<'py>(
                 unbounded(py)?
             }
             _ if cause.is_some() => {
-                sql = full_build_bounds(&sql, model, &cursor_type, &resolution.dialect)?;
+                sql = full_build_bounds(&sql, model, &filtering, &resolution.dialect)?;
                 resolution.assert_resolved(&sql, &format!("Model '{name}'"))?;
                 return Ok(sql);
             }
             _ => return Err(unresolved_bounds_error(py, &name)?),
         };
-        sql = intrinsic_bounds(&sql, &bounds, &cursor_type, &resolution.dialect)?;
+        sql = intrinsic_bounds(&sql, &bounds, &filtering, &resolution.dialect)?;
     }
     resolution.assert_resolved(&sql, &format!("Model '{name}'"))?;
     Ok(sql)
@@ -160,24 +165,53 @@ fn starts_at_target_watermark(request: &ModelSqlRequest<'_>) -> PyResult<bool> {
     Ok(cursor_snapshot.is_none() || !native_field(&cursor_snapshot, "target_max")?.is_none())
 }
 
+/// Whether the build creates the model's table, which then keeps rows whose cursor is NULL; microbatch builds split rows into batches, a keyless delete_insert replaces rows by window and refuses rows without a cursor, and an explicit cursor window or bounded backfill loads only its window.
+fn creates_table(request: &ModelSqlRequest<'_>) -> PyResult<bool> {
+    let model = &request.model;
+    let (start_override, end_override) = &request.cursor_overrides;
+    if !request.replaces_relation
+        || !start_override.is_none()
+        || !end_override.is_none()
+        || native_field(&request.backfill, "action")?.eq(BOUNDED_BACKFILL)?
+    {
+        return Ok(false);
+    }
+    let values = model_values(model)?;
+    let py = model.py();
+    let keyless_delete_insert =
+        config_text_is(py, &values, "incremental_strategy", "delete_insert")?
+            && !has_key(&*config_node_of(&values, "unique_key")?)
+            && !has_key(&*config_node_of(&values, "replace_key")?);
+    Ok(!keyless_delete_insert && !config_text_is(py, &values, "incremental_mode", "microbatch")?)
+}
+
+/// Whether a key setting names at least one column.
+fn has_key<H>(node: &ConfigNode<H>) -> bool {
+    match node {
+        ConfigNode::Str(column) => !column.is_empty(),
+        ConfigNode::List(columns) | ConfigNode::Tuple(columns) => !columns.is_empty(),
+        _ => false,
+    }
+}
+
 /// `__cursor_start()` / `__cursor_end()` replaced with the adapter's typed bound literals.
 fn intrinsic_bounds<'py>(
     sql: &str,
     bounds: &Bound<'py, PyAny>,
-    cursor_type: &Bound<'py, PyAny>,
+    filtering: &CursorFiltering<'py>,
     dialect: &Bound<'py, Dialect>,
 ) -> PyResult<String> {
     let py = dialect.py();
     let literal = |field: &str| -> PyResult<String> {
+        let token = sentinel_to_token(&native_field(bounds, field)?)?;
+        if let Some(format) = &filtering.cursor_format {
+            return text_literal(&token, format);
+        }
         call_with(
             &dialect.syntax("render_cursor_bound_literal")?,
             &[
-                (
-                    "value",
-                    PyString::new(py, &sentinel_to_token(&native_field(bounds, field)?)?)
-                        .into_any(),
-                ),
-                ("cursor_type", cursor_type.clone()),
+                ("value", PyString::new(py, &token).into_any()),
+                ("cursor_type", filtering.cursor_type.clone()),
             ],
         )?
         .extract()
@@ -198,16 +232,20 @@ fn unresolved_bounds_error(py: Python<'_>, name: &str) -> PyResult<PyErr> {
 fn full_build_bounds<'py>(
     sql: &str,
     model: &Bound<'py, PyAny>,
-    cursor_type: &Bound<'py, PyAny>,
+    filtering: &CursorFiltering<'py>,
     dialect: &Bound<'py, Dialect>,
 ) -> PyResult<String> {
     let py = model.py();
+    let cursor_type = &filtering.cursor_type;
     let (lowest, highest): (String, String) = call_with(
         &dialect.syntax("cursor_type_range")?,
         &[("cursor_type", cursor_type.clone())],
     )?
     .extract()?;
     let literal = |value: &str| -> PyResult<String> {
+        if let Some(format) = &filtering.cursor_format {
+            return text_literal(value, format);
+        }
         call_with(
             &dialect.syntax("render_cursor_bound_literal")?,
             &[
@@ -223,9 +261,15 @@ fn full_build_bounds<'py>(
     };
     let start = match floor {
         Some(floor) => literal(&render_value(&floor)?)?,
+        None if filtering.cursor_format.is_some() => format!("'0000' {UNBOUNDED_CURSOR_MARK}"),
         None => format!("{} {UNBOUNDED_CURSOR_MARK}", literal(&lowest)?),
     };
-    let end = format!("{} {UNBOUNDED_CURSOR_MARK}", literal(&highest)?);
+    let ceiling = if filtering.cursor_format.is_some() {
+        "'999999999999999'".to_owned()
+    } else {
+        literal(&highest)?
+    };
+    let end = format!("{ceiling} {UNBOUNDED_CURSOR_MARK}");
     Ok(resolve_cursor_intrinsics(py, sql, Some(&start), Some(&end))?.0)
 }
 

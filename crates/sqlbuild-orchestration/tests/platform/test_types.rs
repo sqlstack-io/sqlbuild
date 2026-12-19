@@ -72,7 +72,16 @@ pub(crate) struct CompileFailureTestCase {
     pub(crate) message_chars: usize,
     /// The load error's length.
     pub(crate) error_chars: usize,
+    /// The reported image's length.
+    pub(crate) image_chars: usize,
     pub(crate) expected_accepted: bool,
+}
+
+pub(crate) struct FailedDeployTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    /// The failed deploy before and after a later generation publishes.
+    pub(crate) expected_failed: serde_json::Value,
 }
 
 pub(crate) struct ProviderSecretsHealthTestCase {
@@ -161,6 +170,13 @@ pub(crate) struct SyncHealthTestCase {
     pub(crate) expected_silent_refusal: &'static str,
     pub(crate) expected_stall_tier: crate::platform::models::ProblemTier,
     pub(crate) expected_connection_tier: crate::platform::models::ProblemTier,
+}
+
+pub(crate) struct SyncCompletionTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Each check of the scenario, by what it checks, and whether it holds.
+    pub(crate) expected_outcomes: &'static [(&'static str, bool)],
 }
 
 pub(crate) struct ProblemVerdictTestCase {
@@ -278,4 +294,12 @@ pub(crate) struct StoredRunKindTestCase {
     ),
     /// The field and value the delivered event carries.
     pub(crate) expected_field: (&'static str, serde_json::Value),
+}
+
+pub(crate) struct WorkWakeTestCase {
+    pub(crate) description: &'static str,
+    /// The change feed's bytes, as the chunks they arrive in.
+    pub(crate) chunks: &'static [&'static [u8]],
+    /// Whether the location wakes after each chunk.
+    pub(crate) expected_wakes: &'static [bool],
 }

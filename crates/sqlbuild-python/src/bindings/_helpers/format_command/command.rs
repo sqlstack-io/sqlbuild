@@ -4,11 +4,8 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use pyo3::exceptions::PyException;
-use pyo3::prelude::{
-    Bound, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
-};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyString};
-use pyo3::{pyfunction, wrap_pyfunction};
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::format_command::main::render_format_status::render_format_status;
 use sqlbuild_core::format_command::main::render_lint_json::render_lint_json;
@@ -24,7 +21,6 @@ use crate::bindings::_helpers::format_command::selection::{LintInputs, resolve_l
 use crate::bindings::_helpers::format_command::stages::quote_fixable_file_count;
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::boundary::main::value_error::value_error;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::build_progress::main::transient_status::status_reporter::status_reporter;
@@ -32,6 +28,7 @@ use sqlbuild_python_base::frontier::main::emit_error::emit_error;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 
 const SQL_ANALYSIS_SETTING_KEY: &str = "sql_analysis";
 const DEFAULT_DIALECT: &str = "generic";
@@ -128,10 +125,7 @@ fn resolve_inputs<'py>(
         }
     }
     if fix {
-        match discover_project_inputs(
-            py,
-            Some(keywords(py, &[("project_dir", project_dir.clone())])?),
-        ) {
+        match discover_project_inputs(py, &DiscoveryRequest::of(project_dir)?) {
             Ok(discovered) => resolved.discovered = Some(discovered),
             Err(error) if error.is_instance_of::<PyException>(py) => {
                 resolved.discovered = None;
@@ -286,8 +280,6 @@ fn run_command(
 }
 
 /// Run one `sqb format` invocation.
-#[pyfunction]
-#[pyo3(signature = (**options))]
 pub(crate) fn run_format_command<'py>(
     py: Python<'py>,
     options: Option<Bound<'py, PyDict>>,
@@ -330,9 +322,4 @@ pub(crate) fn run_format_command<'py>(
     let select: Vec<String> = string_tuple(&arguments.value("select")?)?;
     let exclude: Vec<String> = string_tuple(&arguments.value("exclude")?)?;
     run_command(py, &project_dir, (&select, &exclude), &flags)
-}
-
-pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_format_command, module)?)?;
-    Ok(())
 }

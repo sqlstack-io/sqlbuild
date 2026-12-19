@@ -12,6 +12,8 @@ pub struct InvocationPhase<'a> {
     pub name: Option<String>,
     /// The phase's sub-steps or facts, joined with ` · `.
     pub detail: Option<String>,
+    /// Reported as the phase starts, by its name alone, rather than as it finishes.
+    pub started: bool,
 }
 
 /// A finished phase kept back until its summary is known: how long it took and its facts.

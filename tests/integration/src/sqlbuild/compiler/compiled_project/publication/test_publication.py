@@ -60,6 +60,7 @@ from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
             expected_generation=2,
             expected_nodes=frozenset(
                 {
+                    "model:int_edge_job_variables",
                     "model:int_edge_ticket_tokens",
                     "model:orders",
                     "model:stg_orders",
@@ -73,6 +74,7 @@ from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
             expected_generation=2,
             expected_nodes=frozenset(
                 {
+                    "model:int_edge_job_variables",
                     "model:int_edge_ticket_tokens",
                     "model:orders",
                     "model:stg_orders",
@@ -109,6 +111,10 @@ def test_given_retained_compiler_data_when_publishing_then_http_updates_atomical
             # DuckShop's excluded-functions job names this model and excludes its functions.
             "sql/models/int_edge_ticket_tokens.sql": (
                 "MODEL (description 'Ticket tokens.');\nSELECT 1 AS ticket_id\n"
+            ),
+            # DuckShop's job variables job names this model.
+            "sql/models/int_edge_job_variables.sql": (
+                "MODEL (description 'Job variables.');\nSELECT 1 AS line_id\n"
             ),
             "sql/functions/sql/udf__ticket_token.sql": (
                 'FUNCTION (\n  description "Token",\n  arguments (ticket_id INTEGER),\n'

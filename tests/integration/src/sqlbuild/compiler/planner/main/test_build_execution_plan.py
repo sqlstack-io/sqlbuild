@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -20,6 +21,7 @@ from sqlbuild._native import (
     PlanWarning,
     ProjectConfig,
     ResolvedTableType,
+    StartCursorsConfig,
     TableType,
     TableTypeSource,
     TargetConfig,
@@ -37,6 +39,7 @@ from tests.integration.src.sqlbuild.compiler.planner.main._test_types import (
     FormatPlanIntegrationTestCase,
     FutureCursorPlannerErrorTestCase,
     FutureCursorPlannerTestCase,
+    FutureCursorWarnAfterTestCase,
     PlannerChangeDetectionWorkTestCase,
     SourceCursorInputPlanErrorTestCase,
     TableTypePlanAssemblyTestCase,
@@ -977,6 +980,135 @@ def test_given_future_upstream_when_building_real_plan_then_cap_has_structured_e
     assert bounds.future_safety.inputs[0].relation == test_case.expected_relation
     assert bounds.future_safety.inputs[0].cursor_column == "occurred_at"
     assert bounds.future_safety.determining_relation == "raw.events"
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        FutureCursorWarnAfterTestCase(
+            description="seven days ahead is within warn_after 7d, so the cap is a note",
+            days_ahead=7,
+            project_warn_after="7d",
+            expected_outcome="info",
+        ),
+        FutureCursorWarnAfterTestCase(
+            description="eight days ahead is past warn_after 7d, so the cap warns",
+            days_ahead=8,
+            project_warn_after="7d",
+            expected_outcome="warning",
+        ),
+        FutureCursorWarnAfterTestCase(
+            description="the model's warn_after 14d overrides the project's",
+            days_ahead=8,
+            project_warn_after="7d",
+            expected_outcome="info",
+            model_values={"cursor_future_warn_after": "14d"},
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_warn_after_when_building_real_plan_then_only_caps_past_it_warn(
+    test_case: FutureCursorWarnAfterTestCase,
+    adapter: DuckDbAdapter,
+    connection: Any,
+) -> None:
+    project: CompiledProjectView = build_future_cursor_project(test_case.model_values)
+    ahead: datetime = datetime.now(UTC) + timedelta(days=test_case.days_ahead)
+    connection.execute("CREATE SCHEMA IF NOT EXISTS raw")
+    connection.execute("CREATE SCHEMA IF NOT EXISTS staging")
+    connection.execute("CREATE TABLE raw.events (occurred_at TIMESTAMP)")
+    connection.execute(
+        "INSERT INTO raw.events VALUES (TIMESTAMP '2026-01-01'), (CAST(? AS TIMESTAMP))",
+        [ahead.date().isoformat()],
+    )
+
+    plan: PlanOutput = build_execution_plan_from_kwargs(
+        project=project,
+        adapter=adapter,
+        connection=connection,
+        project_config=ProjectConfig(
+            name="future_cursor",
+            adapter="duckdb",
+            cursors=CursorsConfig(
+                future=FutureCursorsConfig(
+                    "1d", FutureCursorAction(test_case.action), test_case.project_warn_after
+                )
+            ),
+        ),
+    )
+
+    severities: dict[str | None, WarningSeverity] = {
+        warning.code: warning.severity for warning in plan.warnings
+    }
+    assert severities["FUTURE_CURSOR_CAPPED"] == WarningSeverity(test_case.expected_outcome)
+    formatted: str = format_plan(plan=plan, full_refresh=False)
+    assert ("Cursor caps" in formatted) is (test_case.expected_outcome == "info"), formatted
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        FutureCursorWarnAfterTestCase(
+            description="a warn_after below the cap is refused",
+            days_ahead=8,
+            project_warn_after="12h",
+            expected_outcome="cursor_future_warn_after '12h' must be at least",
+        ),
+        FutureCursorWarnAfterTestCase(
+            description="the error action still fails within warn_after",
+            days_ahead=3,
+            project_warn_after="7d",
+            expected_outcome="future cursor safety limit exceeded",
+            action="error",
+        ),
+        FutureCursorWarnAfterTestCase(
+            description="a start warn_after below its cap fails only the model",
+            days_ahead=3,
+            project_warn_after="7d",
+            expected_outcome="cursor_start_warn_after '12h' must be at least",
+            start_max_ahead="1d",
+            start_warn_after="12h",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_warn_after_when_plan_cannot_cap_then_the_model_fails(
+    test_case: FutureCursorWarnAfterTestCase,
+    adapter: DuckDbAdapter,
+    connection: Any,
+) -> None:
+    project: CompiledProjectView = build_future_cursor_project(test_case.model_values)
+    ahead: datetime = datetime.now(UTC) + timedelta(days=test_case.days_ahead)
+    connection.execute("CREATE SCHEMA IF NOT EXISTS raw")
+    connection.execute("CREATE SCHEMA IF NOT EXISTS staging")
+    connection.execute("CREATE TABLE raw.events (occurred_at TIMESTAMP)")
+    connection.execute(
+        "INSERT INTO raw.events VALUES (TIMESTAMP '2026-01-01'), (CAST(? AS TIMESTAMP))",
+        [ahead.date().isoformat()],
+    )
+
+    plan: PlanOutput = build_execution_plan_from_kwargs(
+        project=project,
+        adapter=adapter,
+        connection=connection,
+        project_config=ProjectConfig(
+            name="future_cursor",
+            adapter="duckdb",
+            cursors=CursorsConfig(
+                future=FutureCursorsConfig(
+                    "1d", FutureCursorAction(test_case.action), test_case.project_warn_after
+                ),
+                start=StartCursorsConfig(
+                    test_case.start_max_ahead, FutureCursorAction.CAP, test_case.start_warn_after
+                ),
+            ),
+        ),
+    )
+
+    errors: list[PlanWarning] = list(
+        filter(None, (entry.planning_error for entry in plan.model_entries))
+    )
+    assert test_case.expected_outcome in errors[0].message, errors
 
 
 @pytest.mark.parametrize(

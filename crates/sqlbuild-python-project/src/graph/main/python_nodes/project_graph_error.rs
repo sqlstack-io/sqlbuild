@@ -6,8 +6,8 @@ use crate::graph::_helpers::python_nodes::python_selection::{
 use crate::graph::main::python_nodes::python_node_graph::python_node_graph;
 use crate::graph::main::python_nodes::resolve_node_sets::resolve_node_sets;
 use crate::graph::models::{CompiledProjectGraph, NativeProjectGraph};
+use dagnet_selector_syntax::selector::errors::SelectorError;
 use pyo3::prelude::{Bound, PyAny, PyResult, Python};
-use sqlbuild_analysis::graph::errors::SelectorError;
 use sqlbuild_analysis::python_selection::main::python_sql_graph_error::python_sql_graph_error;
 use sqlbuild_analysis::python_selection::models::{PythonSelectionGraph, SqlSelectionGraph};
 use sqlbuild_python_base::boundary::main::compiler_guard::compiler_guard;

@@ -6,6 +6,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyDictMethods, PyFrozenSet, PyTuple};
 use sqlbuild_core::constants::SOURCE_FRESHNESS_TABLE_NAME;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_state::freshness::constants::{
     REQUIRED_STATE_COLUMNS, SOURCE_FRESHNESS_COLUMN_TYPES, SOURCE_FRESHNESS_EVENT_ID,
     STRING_STATE_VALUE_TYPE,
@@ -29,6 +30,18 @@ use sqlbuild_state::state_tables::main::create_table_sql::create_table_sql as ta
 use sqlbuild_state::state_tables::models::TableColumn;
 
 const MISSING_SCHEMA_MESSAGE: &str = "source freshness table requires a target schema";
+
+const WRITE_SOURCE_FRESHNESS_RECORDS_OPTIONS: (&[&str], &[&str]) = (
+    &[
+        "connection",
+        "execute",
+        "database",
+        "schema",
+        "records",
+        "renderers",
+    ],
+    &[],
+);
 
 /// The qualified state table name the adapter renders for one target schema.
 pub(crate) fn qualified_table_name(
@@ -226,34 +239,19 @@ fn execute_sql(
 }
 
 /// Append source freshness rows, creating the table once if needed.
-#[pyfunction]
-#[pyo3(signature = (**options))]
+#[python_entry("write_source_freshness_records", keywords = WRITE_SOURCE_FRESHNESS_RECORDS_OPTIONS)]
 pub(crate) fn write_source_freshness_records<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    (connection, execute): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (database, schema): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    records: &Bound<'py, PyAny>,
+    renderers: &Bound<'py, PyAny>,
 ) -> PyResult<()> {
-    let arguments: KeywordArguments<'py> = KeywordArguments::read(
-        py,
-        "write_source_freshness_records",
-        options,
-        (
-            &[
-                "connection",
-                "execute",
-                "database",
-                "schema",
-                "records",
-                "renderers",
-            ],
-            &[],
-        ),
-    )?;
-    let connection: &Bound<'py, PyAny> = &arguments.value("connection")?;
-    let execute: &Bound<'py, PyAny> = &arguments.value("execute")?;
-    let database: &Bound<'py, PyAny> = &arguments.value("database")?;
-    let schema: &Bound<'py, PyAny> = &arguments.value("schema")?;
-    let records: &Bound<'py, PyAny> = &arguments.value("records")?;
-    let renderers: &Bound<'py, PyAny> = &arguments.value("renderers")?;
+    let connection: &Bound<'py, PyAny> = connection;
+    let execute: &Bound<'py, PyAny> = execute;
+    let database: &Bound<'py, PyAny> = database;
+    let schema: &Bound<'py, PyAny> = schema;
+    let records: &Bound<'py, PyAny> = records;
+    let renderers: &Bound<'py, PyAny> = renderers;
     if !records.is_truthy()? {
         return Ok(());
     }

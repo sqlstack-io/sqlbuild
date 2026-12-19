@@ -1,47 +1,38 @@
 //! Resolve function sql.
 
+use crate::planner_resolution::constants::RESOLVE_FUNCTION_SQL_OPTIONS;
 use crate::planner_resolution::models::Resolution;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::pyfunction;
-use pyo3::types::{PyDict, PyString};
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use pyo3::types::PyString;
 use sqlbuild_python_base::native_host::models::Dialect;
+use sqlbuild_python_base::python_entry;
 use sqlbuild_python_project::resource_views::main::function_reads::body_sql::body_sql;
 
-#[pyfunction]
-#[pyo3(signature = (**kwargs))]
+#[python_entry("resolve_function_sql", keywords = RESOLVE_FUNCTION_SQL_OPTIONS)]
 pub fn resolve_function_sql<'py>(
-    py: Python<'py>,
-    kwargs: Option<Bound<'py, PyDict>>,
+    (dialect, function): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (model_locations, seed_locations, function_locations): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
+    (source_map, source_warehouse_columns, _star_exclude_keyword): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
 ) -> PyResult<Bound<'py, PyAny>> {
-    let args = KeywordArguments::read(
-        py,
-        "resolve_function_sql",
-        kwargs,
-        (
-            &[
-                "dialect",
-                "function",
-                "model_locations",
-                "seed_locations",
-                "function_locations",
-                "source_map",
-                "source_warehouse_columns",
-                "star_exclude_keyword",
-            ],
-            &[],
-        ),
-    )?;
+    let py: Python<'py> = dialect.py();
     let resolution = Resolution {
-        dialect: Dialect::passed(args.value("dialect")?)?,
+        dialect: Dialect::passed(dialect.clone())?,
         external: py.None().into_bound(py),
-        source_map: args.value("source_map")?,
-        source_warehouse_columns: args.value("source_warehouse_columns")?,
-        model_locations: args.value("model_locations")?,
-        seed_locations: args.value("seed_locations")?,
-        function_locations: args.value("function_locations")?,
+        source_map: source_map.clone(),
+        source_warehouse_columns: source_warehouse_columns.clone(),
+        model_locations: model_locations.clone(),
+        seed_locations: seed_locations.clone(),
+        function_locations: function_locations.clone(),
     };
-    let function = args.value("function")?;
+    let function = function.clone();
     let name: String =
         sqlbuild_python_project::resource_views::main::function_reads::name::name(&function)?
             .extract()?;

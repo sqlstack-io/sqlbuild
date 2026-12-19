@@ -4,6 +4,9 @@ use crate::build_progress::main::build_result_text::build_result_text;
 use crate::build_progress::main::test_result_label::test_result_label;
 use std::collections::HashMap;
 
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::main::python_float_repr::python_float_repr;
+use dagnet_core::json::models::{JsonDialect, StdlibJsonOptions};
 use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
@@ -12,9 +15,6 @@ use sqlbuild_core::build_progress::models::{
     AuditResultText, BuildResultText, ErrorText, HookResultText, LifecycleEventText, LoadRowText,
     ModelResultText, NodeResultText, PythonNodeText, SkipText, TestResultText, TestStepText,
 };
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::main::python_float_repr::python_float_repr;
-use sqlbuild_core::json::models::{JsonDialect, StdlibJsonOptions};
 use sqlbuild_core::progress::main::format_expectation_detail::format_expectation_detail;
 use sqlbuild_core::progress::models::ExpectationStep;
 use sqlbuild_core::test_command::main::parameterized_test_label::parameterized_test_label;
@@ -32,6 +32,7 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::result_output::main::json_value::json_value;
 use sqlbuild_python_planner::plan_output::main::cursor_bound_display::cursor_bound_display;
 use sqlbuild_python_planner::plan_output::main::inclusive_cursor_end::inclusive_cursor_end;
+use sqlbuild_python_planner::planner_resolution::main::cursor::cursor_cap_notes::cursor_cap_notes;
 
 const DECIMAL_KIND: &str = "decimal";
 
@@ -165,6 +166,10 @@ pub(crate) fn model_result_text(
         replay_requirement_state: model.microbatch_replay_requirement_state.clone(),
         audits: audits(&model.audit_results),
         warnings: model.warning_messages.clone(),
+        cap_notes: cursor_cap_notes(
+            model.future_cursor_safety.as_ref(),
+            model.maximum_start_safety.as_ref(),
+        )?,
         events: events(&model.lifecycle_events),
         hooks: model.hook_results.iter().map(hook_text).collect(),
         skip: SkipText {

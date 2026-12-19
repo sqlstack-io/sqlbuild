@@ -29,7 +29,7 @@ serde_ignored.workspace = true
 serde_path_to_error.workspace = true
 serde_json.workspace = true
 sqlbuild-core.workspace = true
-sqlbuild-cursor.workspace = true
+dagnet-cursor.workspace = true
 sqlbuild-model-config.workspace = true
 sqlbuild-recall.workspace = true
 sqlbuild-state.workspace = true
@@ -53,6 +53,7 @@ rcgen.workspace = true
 rusqlite = { workspace = true, features = ["functions"] }
 stacker.workspace = true
 tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

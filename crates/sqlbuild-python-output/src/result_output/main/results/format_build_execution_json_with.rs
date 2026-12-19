@@ -13,11 +13,13 @@ pub fn format_build_execution_json_with<'py>(
     result: &BuildExecutionResult<Bound<'py, PyAny>>,
     options: Option<Bound<'py, PyDict>>,
 ) -> PyResult<String> {
-    let arguments = KeywordArguments::read(
-        py,
-        "format_build_execution_json",
-        options,
-        TYPED_BUILD_OPTIONS,
-    )?;
-    degradable_build_json(py, &arguments, result)
+    degradable_build_json(
+        &KeywordArguments::read(
+            py,
+            "format_build_execution_json",
+            options,
+            TYPED_BUILD_OPTIONS,
+        )?,
+        result,
+    )
 }

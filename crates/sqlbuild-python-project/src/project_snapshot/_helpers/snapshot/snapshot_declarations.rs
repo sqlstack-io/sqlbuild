@@ -14,16 +14,18 @@ use sqlbuild_config::project::main::load_pool_limits::load_pool_limits;
 use sqlbuild_config::project::main::project_config_paths::project_config_paths;
 use sqlbuild_config::project::models::PoolLimits;
 use sqlbuild_discovery::orchestration_files::models::{
-    FilePosition, InitialStatus, JobWorkFile, NamedModule, OrchestrationInventory, RunFile,
-    ScheduleSource,
+    FilePosition, InitialStatus, JobGroupDependencies, JobWorkFile, NamedModule,
+    OrchestrationInventory, RunFile, ScheduleSource,
 };
-use sqlbuild_orchestration::declarations::main::group_dependencies::group_dependencies;
-use sqlbuild_orchestration::declarations::main::group_wait_reasons::group_wait_reasons;
-use sqlbuild_orchestration::declarations::main::snapshot_definitions::snapshot_definitions;
+use sqlbuild_orchestration::declarations::main::definitions::snapshot_definitions::snapshot_definitions;
+use sqlbuild_orchestration::declarations::main::groups::group_dependencies::group_dependencies;
+use sqlbuild_orchestration::declarations::main::groups::group_wait_reasons::group_wait_reasons;
 use sqlbuild_orchestration::declarations::models::{
-    DeclaredAt, Definitions, JanitorOptions, JobDefinition, JobGroupDefinition, JobWork, PoolSlots,
-    ResolvedConcurrency, Schedule, TriggerDeclaration, TriggerDefinition, TriggerStatus,
+    DeclaredAt, Definitions, GroupWaits, JanitorOptions, JobDefinition, JobGroupDefinition,
+    JobWork, PoolSlots, ResolvedConcurrency, Schedule, StartBy, TriggerDeclaration,
+    TriggerDefinition, TriggerStatus,
 };
+use sqlbuild_orchestration::snapshots::constants::DECLARATIONS_DOCUMENT;
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 use sqlbuild_python_front::command_runtime::main::configured_build_functions::configured_build_functions;
 
@@ -33,6 +35,7 @@ use crate::native_host::main::compile_calendars::compile_calendars;
 use crate::native_host::main::compile_sensors::compile_sensors;
 use crate::native_host::main::orchestration_provider_usages::orchestration_provider_usages;
 use crate::native_host::models::CalendarRequest;
+use crate::project_snapshot::_helpers::snapshot::snapshot_declaration_sources::declaration_sources;
 use crate::project_snapshot::_helpers::snapshot::snapshot_providers::with_orchestration_consumers;
 use crate::project_snapshot::types::PublishedSettings;
 use sqlbuild_python_base::orchestration_reads::main::dependency_failures::dependency_failures;
@@ -41,6 +44,7 @@ use sqlbuild_python_base::orchestration_reads::main::run_controls::run_controls;
 use sqlbuild_python_base::orchestration_reads::main::run_resources::run_resources;
 use sqlbuild_python_base::orchestration_reads::models::ImportedDeclarations;
 use sqlbuild_python_front::discovery::main::sources::member_deadlines::member_deadlines;
+use sqlbuild_python_front::discovery::main::sources::member_floors::member_floors;
 use sqlbuild_rules::dsl_headers::main::description_line_count::description_line_count;
 use sqlbuild_rules::lint_text::main::resolve_format_settings::resolve_format_settings;
 use sqlbuild_rules::lint_text::models::FormatSettings;
@@ -180,7 +184,7 @@ fn run_pools(
 }
 
 /// The job's own `build_functions` setting when it has one, otherwise the configured value.
-fn job_builds_functions(settings: &BTreeMap<String, Value>, configured: bool) -> bool {
+pub(crate) fn job_builds_functions(settings: &BTreeMap<String, Value>, configured: bool) -> bool {
     settings
         .get(BUILD_FUNCTIONS_SETTING)
         .and_then(Value::as_bool)
@@ -188,7 +192,10 @@ fn job_builds_functions(settings: &BTreeMap<String, Value>, configured: bool) ->
 }
 
 /// `selection` without its functions when the job does not build them, so it neither writes nor claims them, and waits on the group member that does.
-fn without_unbuilt_functions(selection: BTreeSet<String>, builds: bool) -> BTreeSet<String> {
+pub(crate) fn without_unbuilt_functions(
+    selection: BTreeSet<String>,
+    builds: bool,
+) -> BTreeSet<String> {
     if builds {
         return selection;
     }
@@ -379,8 +386,20 @@ pub(crate) fn compile_declarations(
         if members.is_empty() {
             continue;
         }
-        let dependencies = group_dependencies((name, &input), &jobs, &members)
-            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        let GroupWaits {
+            lineage,
+            waits: dependencies,
+            not_waited_for,
+        } = group_dependencies(
+            (name, &input),
+            &jobs,
+            (&members, &member_exclusions(&group.dependencies, &members)),
+        )
+        .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        let schedule_zone: Option<&str> = run
+            .schedule
+            .as_ref()
+            .map(|schedule| schedule.timezone.value.as_str());
         let selection: BTreeSet<String> = members
             .iter()
             .flat_map(|member| jobs[member].selection.iter().cloned())
@@ -408,22 +427,18 @@ pub(crate) fn compile_declarations(
                     resources: None,
                     work: JobWork::Build,
                 },
-                wait_reasons: group_wait_reasons(&input, &jobs, &dependencies),
+                wait_reasons: group_wait_reasons(&input, &jobs, &lineage),
                 jobs: dependencies,
                 dependency_failure: dependency_failures(&group.dependencies, &members),
-                start_by: member_deadlines(
-                    &group.dependencies,
-                    run.schedule
-                        .as_ref()
-                        .map(|schedule| schedule.timezone.value.as_str()),
-                )
-                .map(|mut deadlines| {
-                    deadlines.retain(|member, _| members.contains(member));
-                    deadlines
-                })
-                .map_err(|(_, message)| {
-                    PyValueError::new_err(format!("job group {name}: {message}"))
-                })?,
+                start_by: member_times(
+                    member_deadlines(&group.dependencies, schedule_zone),
+                    (name, &members),
+                )?,
+                not_before: member_times(
+                    member_floors(&group.dependencies, schedule_zone),
+                    (name, &members),
+                )?,
+                not_waited_for,
                 pin_version: group.pin_version,
             },
         );
@@ -460,6 +475,23 @@ pub(crate) fn compile_declarations(
         )
         .collect();
     for (key, document) in [
+        (
+            DECLARATIONS_DOCUMENT,
+            serde_json::to_value(declaration_sources(
+                (
+                    project_dir,
+                    (py.version_info().major, py.version_info().minor),
+                ),
+                inventory,
+                (
+                    jobs.keys()
+                        .chain(groups.keys())
+                        .map(String::as_str)
+                        .collect(),
+                    &triggers,
+                ),
+            )?),
+        ),
         ("jobs", serde_json::to_value(jobs)),
         ("groups", serde_json::to_value(groups)),
         ("triggers", serde_json::to_value(triggers)),
@@ -471,4 +503,36 @@ pub(crate) fn compile_declarations(
     }
     snapshot_definitions(&input).map_err(|error| PyValueError::new_err(error.to_string()))?;
     Ok(input)
+}
+
+/// Each of `members`' own members `wait_for = { exclude }` names; members declared only for other targets drop out.
+pub(crate) fn member_exclusions(
+    dependencies: &JobGroupDependencies,
+    members: &BTreeSet<String>,
+) -> BTreeMap<String, BTreeSet<String>> {
+    let mut exclusions: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (member, settings) in &dependencies.members {
+        if !members.contains(member) {
+            continue;
+        }
+        let names: BTreeSet<String> = settings
+            .exclude
+            .iter()
+            .filter(|name| members.contains(&name.value))
+            .map(|name| name.value.clone())
+            .collect();
+        exclusions.insert(member.clone(), names);
+    }
+    exclusions
+}
+
+/// The group `name`'s members' times of day read by compile, for its `members` only.
+fn member_times(
+    read: Result<BTreeMap<String, StartBy>, (FilePosition, String)>,
+    (name, members): (&str, &BTreeSet<String>),
+) -> PyResult<BTreeMap<String, StartBy>> {
+    let mut times =
+        read.map_err(|(_, message)| PyValueError::new_err(format!("job group {name}: {message}")))?;
+    times.retain(|member, _| members.contains(member));
+    Ok(times)
 }

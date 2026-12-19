@@ -3,7 +3,17 @@
 
 import type { Run, RunEdge, RunNode } from '$lib/api';
 import { nodeLabel } from '$lib/operate/labels';
-import { attemptFailure } from '$lib/run/failure';
+import { attemptFailure, failureMessage } from '$lib/run/failure';
+
+/**
+ * Why a run's nodes never ran. As on its banner, the server's words lead only with advice on fixing them, which only
+ * the command's own error brings; otherwise where the run stopped and the error's name, else the run's own words.
+ */
+function notRunReason(r: Run): string | null {
+	const advised = r.failure?.help && failureMessage(r.failure);
+	if (advised) return `${r.memberAttempt ? `attempt ${r.memberAttempt}: ` : ''}${advised}`;
+	return attemptFailure(r) ?? r.statusReason;
+}
 
 /**
  * Why a node didn't build, on one line. A node under a failure says that node failed; one under another
@@ -17,7 +27,7 @@ export function skipCauses(nodes: readonly RunNode[], edges: readonly RunEdge[],
 		byKey = new Map(nodes.map((x) => [x.nodeKey, x]));
 		parentsOf = new Map();
 		for (const e of edges) (parentsOf.get(e.to) ?? parentsOf.set(e.to, []).get(e.to)!).push(byKey.get(e.from));
-		reasonOf = new Map(runs.map((r) => [r.id, attemptFailure(r) ?? r.statusReason]));
+		reasonOf = new Map(runs.map((r) => [r.id, notRunReason(r)]));
 		inRun = new Map(nodes.map((x) => [`${x.runId}\u0000${x.nodeKey}`, x]));
 	};
 	return (n) => {

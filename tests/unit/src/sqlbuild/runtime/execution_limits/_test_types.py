@@ -2,6 +2,7 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 
+from sqlbuild.runtime.execution_limits.classes.cancel_scope import CancelScope
 from sqlbuild.runtime.execution_limits.models import ItemTimeoutPolicy
 from sqlbuild.runtime.execution_limits.types import CancellationOutcome, ItemKind
 from tests.unit.src.sqlbuild.runtime.execution_limits.helpers import FakeCancellingAdapter
@@ -116,3 +117,52 @@ class BookkeepingActivityTestCase:
 class BookkeepingDeadlineTestCase:
     description: str
     expected_expired: bool
+
+
+@dataclass(frozen=True)
+class CancelCleanupTestCase:
+    description: str
+    grace_seconds: float
+    callbacks: tuple[Callable[[], object], ...]
+    expected_note_prefix: str | None
+
+
+@dataclass(frozen=True)
+class CancelGraceCapTestCase:
+    description: str
+    grace_seconds: float
+    limit: float | None
+    expected_grace_seconds: float
+
+
+@dataclass(frozen=True)
+class BlockedStepCancelTestCase:
+    description: str
+    expected_called: tuple[str, ...]
+    expected_external_work: str | None
+
+
+@dataclass(frozen=True)
+class ReturnedStepTestCase:
+    description: str
+    expected_result: str
+
+
+@dataclass(frozen=True)
+class StoppingReportTestCase:
+    description: str
+    steps: Callable[[CancelScope], None]
+    expected_nodes: tuple[str, ...]
+    expected_left_seconds: tuple[float, ...]
+
+
+@dataclass(frozen=True)
+class CallbackStatementTestCase:
+    description: str
+    expected_interrupted: bool
+
+
+@dataclass(frozen=True)
+class TerminatedTransactionTestCase:
+    description: str
+    expected_sql: tuple[str, ...]

@@ -1,3 +1,4 @@
+pub mod applied_build_settings;
 pub mod cancel_person_plan;
 pub mod check_adhoc_run;
 pub mod confirm_statements_stopped;
@@ -8,6 +9,7 @@ pub mod leave_person_plan;
 pub mod place_member_audits;
 pub(crate) mod queue_run;
 pub mod read_person_past_runs;
+pub mod read_selection_variables;
 pub mod read_selection_vocabulary;
 pub mod request_job_run;
 pub mod request_member_cancel;
@@ -16,3 +18,4 @@ pub mod request_person_plan;
 pub mod request_person_run;
 pub mod request_rerun;
 pub mod select_viewed_nodes;
+pub mod window_settings;

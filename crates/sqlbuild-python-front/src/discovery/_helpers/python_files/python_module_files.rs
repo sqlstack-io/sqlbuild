@@ -1,10 +1,10 @@
 //! The project Python module files Python imports, listed natively in Python's sorted order.
 
+use dagnet_discovery::tree::models::ProjectTree;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyTuple;
 use sqlbuild_discovery::declaration_files::main::python_module_files::python_module_files;
-use sqlbuild_discovery::tree::models::ProjectTree;
 
 use crate::discovery::_helpers::failures::raised::stage_error;
 use crate::discovery::_helpers::project::project_files::path_object;

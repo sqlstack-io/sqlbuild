@@ -7,7 +7,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
-use crate::declarations::main::frozen_definitions::frozen_definitions;
+use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::declarations::models::OnFailure;
 use crate::runs::_helpers::groups::lifecycle::group_change;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
@@ -741,7 +741,7 @@ async fn queue_member_retry(
     Ok((transaction, QueuedRetry::Member))
 }
 
-/// What a member's next attempt builds of an ended attempt: its failed, cancelled and unreached nodes, and those it skipped because of them rather than because of another member.
+/// What a member's next attempt builds of an ended attempt: its failed, cancelled and unreached nodes, and those it skipped because of them rather than because of another member. A node that skipped itself finished, as did those it held back.
 pub(crate) async fn member_unfinished(
     transaction: ControlTransaction,
     source: &RunRequest,
@@ -755,17 +755,33 @@ pub(crate) async fn member_unfinished(
         vec![Parameter::Id(source.run_id)],
     )
     .await?;
-    let selection: BTreeSet<String> = rows
+    Ok((transaction, unfinished_nodes(source, &rows)))
+}
+
+/// The unfinished nodes that belong to this member rather than a failed upstream member.
+pub(crate) fn unfinished_nodes(
+    source: &RunRequest,
+    rows: &[crate::store::types::Row],
+) -> BTreeSet<String> {
+    let self_skipped: BTreeSet<&str> = rows
         .iter()
         .filter(|row| {
+            row["status"] == SKIPPED_RUN_NODE_STATUS && row["skipped_because_of"].is_null()
+        })
+        .filter_map(|row| row["node_key"].as_str())
+        .collect();
+    rows.iter()
+        .filter(|row| {
             row["status"] == NODE_FAILED
-                || row["skipped_because_of"]
-                    .as_str()
-                    .is_none_or(|cause| source.selection.contains(cause))
+                || match row["skipped_because_of"].as_str() {
+                    None => row["status"] != SKIPPED_RUN_NODE_STATUS,
+                    Some(cause) => {
+                        source.selection.contains(cause) && !self_skipped.contains(cause)
+                    }
+                }
         })
         .filter_map(|row| row["node_key"].as_str().map(str::to_owned))
-        .collect();
-    Ok((transaction, selection))
+        .collect()
 }
 
 /// Record on its group run that a retried member succeeded, and on which attempt.

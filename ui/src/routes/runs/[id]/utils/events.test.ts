@@ -119,8 +119,8 @@ describe('run log', () => {
 				event('w', '2026-11-23T10:00:01Z', { type: 'node_waits', nodeKey: null, nodeWaits: [{ nodeKey: 'dim_customers', runId: 'run-9d21' }, { nodeKey: 'orders', runId: null }] }),
 				event('g', '2026-11-23T10:00:01Z', { type: 'node_waits_cleared', nodeKey: null, nodeWaits: [{ nodeKey: 'dim_customers', runId: 'run-9d21' }, { nodeKey: 'fct_orders', runId: 'run-9d21' }, { nodeKey: 'orders', runId: null }] }),
 				event('r', '2026-11-23T10:00:02Z', { type: 'invocation_started', nodeKey: null }),
-				event('f', '2026-11-23T10:00:03Z', { type: 'invocation_failed', nodeKey: null, level: 'error', message: '1 failed' }),
-				event('t', '2026-11-23T10:00:04Z', { type: 'terminated', nodeKey: null, message: 'Terminated: failed' })
+				event('f', '2026-11-23T10:00:03Z', { type: 'invocation_failed', nodeKey: null, level: 'error', message: '1.0 s' }),
+				event('t', '2026-11-23T10:00:04Z', { type: 'terminated', nodeKey: null, message: '' })
 			],
 			[]
 		);
@@ -130,14 +130,14 @@ describe('run log', () => {
 			['Waiting for dim_customers (run 9d21), orders (a run elsewhere)', 'waiting', true],
 			['Run 9d21 released dim_customers, fct_orders; A run elsewhere released orders', 'waiting', false],
 			['Worker ready', 'ready', true],
-			['sqb finished with failures: 1 failed', 'failed', true],
-			['Finished: failed', 'finished', true]
+			['sqb finished with failures · 1.0 s', 'failed', false],
+			['Finished', 'finished', true]
 		]);
 	});
 
 	it("interleaves a group's events and printed lines by time and keeps each line's run", () => {
 		const entries = logEntries(
-			[event('e2', '2026-11-09T08:17:38Z', { type: 'resource_attempt_failed', level: 'error', message: 'ConversionError: no', runId: 'staging' }), event('e1', '2026-11-09T08:17:35Z', { nodeKey: 'model:orders' })],
+			[event('e2', '2026-11-09T08:17:38Z', { type: 'resource_attempt_failed', level: 'error', message: 'ExecutionFailed: N001', errorCode: 'N001', runId: 'staging' }), event('e1', '2026-11-09T08:17:35Z', { nodeKey: 'model:orders' })],
 			[{ runId: 'orders', invocationId: 'i', stream: 'stderr', at: '2026-11-09T08:17:36Z', text: 'Compiling project...', error: false }]
 		);
 		expect(entries.map((e) => [e.id, e.runId, e.category, e.level])).toEqual([
@@ -145,7 +145,7 @@ describe('run log', () => {
 			['out-orders-0', 'orders', 'output', 'info'],
 			['e2', 'staging', 'nodes', 'error']
 		]);
-		expect(entries[2].text).toBe('Failed: no');
+		expect(entries[2].text).toBe('Failed · N001');
 	});
 
 	it("drops a node's start row once it has an outcome, and leaves query progress to the statements read", () => {
@@ -277,6 +277,31 @@ describe('a live log', () => {
 		// A run that is gone takes its part with it.
 		logParts([], { nodes: [a], skipCause: why('') }, held);
 		expect([...held.keys()]).toEqual(['job_a']);
+	});
+
+	it("gives a refused command's line the command's words and advice once its run's failure arrives, never its error's code", () => {
+		const failed = toRunEvent(
+			{ storage_id: 7, event_id: 'f', invocation_id: 'inv', occurred_at: '2026-11-30T10:00:01Z', event_type: 'invocation_failed', severity: 'error', error_type: 'ExecutorInputError', error_code: 'X000', duration_ms: 1000 },
+			'run'
+		)!;
+		const refusal = "--start-cursor/--end-cursor set a cursor window, but loader 'raw_orders' declares no cursor_column, so the window would not apply to it";
+		const help = 'set cursor_column on the @loader, or leave its source out with --exclude';
+		const read = (failure: RunLog['failure']) => logParts([{ id: 'run', events: [failed], logs: [], output: [], failure }], { nodes: [], skipCause: () => null }, held);
+		const line = (parts: LogEntry[][]) => words(parts)[0].find((e: LogEntry) => e.id === 'f');
+		const held = new Map<string, LogPart>();
+		// The worker's event arrives before the run ends; with only its code, the line names it.
+		expect(line(read(null)).text).toBe('sqb finished with failures · ExecutorInputError: X000');
+		const advised = line(read({ phase: 'build', code: 'ExecutorInputError', message: refusal, help }));
+		expect([advised.text, advised.details, JSON.stringify(advised).includes('X000')]).toEqual([
+			`sqb finished with failures · ${refusal}`,
+			[
+				['Message', refusal],
+				['Fix', help]
+			],
+			false
+		]);
+		// Words without advice may be the worker's own end line, so the code stays, as on the run's banner.
+		expect(line(read({ phase: 'worker_start', code: 'ExecutorInputError', message: 'worker stopped', help: null })).text).toBe('sqb finished with failures · ExecutorInputError: X000');
 	});
 
 	it('orders lines of equal times as the nodes and runs now stand, not as they were first read', () => {

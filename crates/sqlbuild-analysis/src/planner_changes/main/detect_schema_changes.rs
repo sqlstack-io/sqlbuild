@@ -29,6 +29,7 @@ pub fn detect_schema_changes<E>(
         seen: HashSet::new(),
         key,
         findings: Vec::new(),
+        dialect: comparison.dialect,
         types_equal,
     };
     let inferred: &[(String, Option<String>)] = inferred.as_deref().unwrap_or_default();

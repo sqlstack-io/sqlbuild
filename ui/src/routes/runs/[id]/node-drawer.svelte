@@ -51,7 +51,8 @@
 		if (line == null || !codeEl) return;
 		codeEl.querySelector('.hit')?.scrollIntoView({ block: 'center' });
 	});
-	const cost = $derived(key ? (view.cost?.resources.find((r) => r.nodeKey === key) ?? null) : null);
+	// The same job run's cost of it as the rest of the panel shows: two jobs that build the node each have their own.
+	const cost = $derived(key ? (view.cost?.resources.find((r) => r.nodeKey === key && r.runId === n?.runId) ?? null) : null);
 	const output = $derived(key ? view.output.filter((l) => l.nodeKey === key && l.runId === n?.runId) : []);
 	const STATUS: Record<string, string> = { success: 'Built', warn: 'Built, with warnings', failed: 'Failed', skipped: 'Skipped', running: 'Building', pending: 'Waiting', not_run: 'Not run', cancelled: 'Not run (cancelled)' };
 	// Rows only where they are real: added rows, a rebuilt table's count, or what a running node has written so far.

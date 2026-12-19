@@ -8,6 +8,10 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+dagnet-discovery.workspace = true
+dagnet-history.workspace = true
+dagnet-core.workspace = true
+dagnet-selector-syntax.workspace = true
 chrono.workspace = true
 mimalloc.workspace = true
 pyo3.workspace = true
@@ -25,8 +29,12 @@ sqlbuild-discovery.workspace = true
 sqlbuild-host.workspace = true
 sqlbuild-model-config.workspace = true
 sqlbuild-orchestration.workspace = true
+sqlbuild-python-entry.workspace = true
 sqlbuild-rules.workspace = true
 sqlbuild-state.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+nix = { workspace = true, features = ["signal"] }
 
 [lints]
 workspace = true

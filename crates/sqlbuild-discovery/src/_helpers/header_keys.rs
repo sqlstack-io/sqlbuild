@@ -2,7 +2,7 @@
 
 use crate::_helpers::suggestions::unsupported_keys_help;
 use crate::models::{DiscoveryFailure, FailureKind};
-use sqlbuild_core::text::main::is_word_char::is_word_char;
+use dagnet_core::text::main::is_word_char::is_word_char;
 
 /// The facts of one header that declares keys outside its supported set.
 pub(crate) struct UnsupportedKeys<'a> {

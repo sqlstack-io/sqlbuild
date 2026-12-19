@@ -1,6 +1,6 @@
 use crate::assembly::project::types::ObjectKey;
-use crate::graph::errors::SelectorError;
 use crate::graph::models::ProjectGraph;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 
 /// Python's `match_selector_keys`: the keys a `kind:value` selector names before `+` expansion.
 pub fn match_selector(

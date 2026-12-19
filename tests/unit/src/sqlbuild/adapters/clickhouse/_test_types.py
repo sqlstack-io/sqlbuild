@@ -19,6 +19,14 @@ class NullableTypeTestCase:
 
 
 @dataclass(frozen=True)
+class NullabilityOnlyTestCase:
+    description: str
+    target_type: str
+    incoming_type: str
+    expected_equal: bool
+
+
+@dataclass(frozen=True)
 class QuoteStringTestCase:
     description: str
     value: str
@@ -74,6 +82,20 @@ class SessionSettingConflictTestCase:
     description: str
     settings: dict[str, object]
     expected_code: str
+    expected_message: str
+
+
+@dataclass(frozen=True)
+class ConnectionAddressTestCase:
+    description: str
+    config: dict[str, object]
+    expected_address: tuple[str, str, int, str, str | None, int, bool | None]
+
+
+@dataclass(frozen=True)
+class DsnRefusalTestCase:
+    description: str
+    dsn: str
     expected_message: str
 
 
@@ -159,3 +181,11 @@ class ClickHouseInsertTagsTestCase:
     # "csv" or "parquet": which bulk insert runs.
     insert: str
     expected_query_id_prefix: str
+
+
+@dataclass(frozen=True)
+class ClickHouseConnectErrorTestCase:
+    description: str
+    # Raised by each client opened, in order: the first connect, then the reconnect.
+    errors: tuple[Exception, ...]
+    expected_error_match: str

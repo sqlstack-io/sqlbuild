@@ -453,3 +453,59 @@ class ClickHouseRecallWithoutEnvFileTestCase:
     description: str
     command: tuple[str, ...]
     expected_stdout_fragment: str
+
+
+@dataclass(frozen=True)
+class ClickHouseDecimalWideningE2ETestCase:
+    """An appended decimal that needs more room, under a sorting key that may use it."""
+
+    description: str
+    order_by: str
+    expected_return_code: int
+    expected_fragment: str
+    expected_type: str
+    expected_rows: tuple[tuple[str, ...], ...]
+
+
+@dataclass(frozen=True)
+class ClickHouseMicrobatchNullabilityE2ETestCase:
+    description: str
+    first_amount: str
+    expected_types: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class DeclaredNullabilityTestCase:
+    description: str
+    materialized: str
+    contract: str
+    builds: tuple[tuple[str, str], ...]
+    expected_exit_code: int
+    expected_fragments: tuple[str, ...]
+    expected_nullable: tuple[tuple[str, bool], ...]
+
+
+@dataclass(frozen=True)
+class ClickHouseKeyNullabilityE2ETestCase:
+    description: str
+    materialized: str
+    runs: int
+    expected_types: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class ClickHouseLoadSettingClashE2ETestCase:
+    description: str
+    command: tuple[str, ...]
+    loader_profile: str
+    loader_settings: str
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ClickHouseLoadSettingsE2ETestCase:
+    description: str
+    loader_profile: str
+    builder_settings: str
+    expected_load_settings: tuple[tuple[object, ...], ...]
+    expected_model_settings: tuple[tuple[object, ...], ...]

@@ -50,6 +50,7 @@ from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     RUN_RECORD_PROJECT_HEAD,
     ExpansionBoundaryTestCase,
     RepeatedJsonParseTestCase,
+    SharedProjectBuildsTestCase,
 )
 from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
 from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
@@ -187,10 +188,11 @@ def compiled_files(project_dir: Path) -> dict[str, bytes]:
 
 
 def semantic_compile_payload(output: str) -> dict[str, object]:
-    """Return compile JSON without its timings and version, which vary between runs."""
+    """Return compile JSON without its timings, full compile reason and version, which vary."""
 
     payload: dict[str, object] = json.loads(output)
     payload.pop("compile_timings", None)
+    payload.pop("full_compile_reason", None)
     payload.pop("version", None)
     return payload
 
@@ -2267,13 +2269,111 @@ RUN_SELECTOR_PROJECT_FILES: dict[str, str] = {
 }
 
 
-def write_run_selector_project(project_dir: Path) -> None:
+FAIL_FAST_SELECTOR_PROJECT_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": RUN_SELECTOR_PROJECT_FILES["sqlbuild_project.toml"],
+    "sql/models/aaa_broken.sql": RUN_SELECTOR_PROJECT_FILES["sql/models/b.sql"],
+    "sql/models/mmm_reads_broken.sql": (
+        "MODEL (description 'Reads aaa_broken.', materialized table);\n"
+        'SELECT id FROM __ref("aaa_broken")\n'
+    ),
+    "sql/models/zzz_healthy.sql": RUN_SELECTOR_PROJECT_FILES["sql/models/a.sql"],
+}
+
+
+def write_run_selector_project(
+    project_dir: Path, *, files: dict[str, str] = RUN_SELECTOR_PROJECT_FILES
+) -> None:
     """A project whose build fails `b`, fails `c` on an error audit and skips `d`, reading `b`."""
 
-    for relative_path, contents in RUN_SELECTOR_PROJECT_FILES.items():
+    for relative_path, contents in files.items():
         destination: Path = project_dir / relative_path
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(contents, encoding="utf-8")
+
+
+def write_run_settings_project(project_dir: Path, *, recall_toml: str = "") -> None:
+    """One table holding the `day` var, 1 by default; `recall_toml` follows the vars."""
+
+    files: dict[str, str] = {
+        "sqlbuild_project.toml": (
+            'name = "demo"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
+            '[connection]\ndatabase = "demo.duckdb"\n\n[targets.dev]\nschema = "dev"\n\n'
+            f"[vars]\nday = 1\n{recall_toml}"
+        ),
+        "sql/models/days.sql": (
+            "MODEL (description 'Days.', materialized table);\nSELECT @@day AS day\n"
+        ),
+    }
+    for relative_path, contents in files.items():
+        destination: Path = project_dir / relative_path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(contents, encoding="utf-8")
+
+
+_EDGE_ORCHESTRATION: Path = Path("benchmarks/duckshop/edge_cases/orchestration")
+WINDOWED_TOTALS_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": (
+        'name = "demo"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
+        '[connection]\ndatabase = "demo.duckdb"\n\n[targets.dev]\nschema = "dev"\n'
+    ),
+    "sql/sources/raw.yml": (_EDGE_ORCHESTRATION / "backfill_checked_sources.yml").read_text(),
+    "sql/models/orders.sql": (_EDGE_ORCHESTRATION / "backfill_integer.sql").read_text(),
+    "sql/models/order_totals.sql": (
+        _EDGE_ORCHESTRATION / "backfill_checked_totals.sql"
+    ).read_text(),
+}
+
+
+def write_windowed_totals_project(project_dir: Path, *, flag: str) -> None:
+    """Microbatch `orders` and `order_totals`, with no cursor, failing until `flag` is a number."""
+
+    for relative_path, contents in WINDOWED_TOTALS_FILES.items():
+        destination: Path = project_dir / relative_path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(contents, encoding="utf-8")
+    with duckdb.connect(str(project_dir / "demo.duckdb")) as connection:
+        connection.execute(
+            "CREATE OR REPLACE TABLE main.raw_orders AS SELECT * FROM (VALUES (11, 2), (23, 3), "
+            "(37, 6), (41, 7)) t(amount, batch_id)"
+        )
+        connection.execute("CREATE OR REPLACE TABLE main.order_flags AS SELECT ? AS flag", [flag])
+
+
+def backfill_totals(project_dir: Path) -> tuple[int, list[tuple[Any, ...]]]:
+    """The sum of the amounts `orders` holds, and the rows `order_totals` holds."""
+
+    with duckdb.connect(str(project_dir / "demo.duckdb"), read_only=True) as connection:
+        row: tuple[Any, ...] | None = connection.execute(
+            "SELECT sum(amount) FROM dev.orders"
+        ).fetchone()
+        totals: list[tuple[Any, ...]] = connection.execute(
+            "SELECT total, flag FROM dev.order_totals"
+        ).fetchall()
+    assert row is not None
+    return int(row[0]), totals
+
+
+def built_day(project_dir: Path) -> int:
+    """The `day` the last build wrote to the `days` table."""
+
+    with duckdb.connect(str(project_dir / "demo.duckdb"), read_only=True) as connection:
+        row: tuple[Any, ...] | None = connection.execute("SELECT day FROM dev.days").fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+def recorded_build_settings(project_dir: Path, command: str = "build") -> list[str | None]:
+    """The settings each recorded `sqb <command>` invocation holds, oldest first."""
+
+    with sqlite3.connect(
+        f"file:{project_dir / 'logs' / 'recall.sqlite3'}?mode=ro", uri=True
+    ) as store:
+        rows: list[tuple[str | None]] = store.execute(
+            "SELECT settings FROM recall_invocations WHERE command = ? "
+            "ORDER BY invocation_started_at",
+            (command,),
+        ).fetchall()
+    return [row[0] for row in rows]
 
 
 def recalled_run_ids(project_dir: Path) -> list[str]:
@@ -2428,3 +2528,54 @@ def write_memory_shop_project(
             ),
         },
     )
+
+
+_SHARED_PROJECT_MODEL: str = (
+    "MODEL (description '{name} rows.', materialized view);\n\nSELECT {value} AS id\n"
+)
+
+
+def shared_project_files(test_case: SharedProjectBuildsTestCase) -> dict[str, str]:
+    """A DuckDB project with one target, and one warehouse file, per build."""
+    targets: tuple[str, ...] = ("busy", *test_case.together)
+    config: str = 'name = "orders_shop"\nadapter = "duckdb"\n' + "".join(
+        f'\n[targets.{name}]\nschema = "main"\n'
+        f'[targets.{name}.connection]\ndatabase = "{name}.duckdb"\n'
+        for name in targets
+    )
+    busy: dict[str, str] = {
+        f"sql/models/busy/busy_{index}.sql": _SHARED_PROJECT_MODEL.format(
+            name=f"Busy {index}", value=index
+        )
+        for index in range(test_case.stale_models)
+    }
+    small: dict[str, str] = {
+        f"sql/models/{name}/{name}_1.sql": _SHARED_PROJECT_MODEL.format(name=name, value=1)
+        for name in test_case.together
+    }
+    return {"sqlbuild_project.toml": config} | busy | small
+
+
+def _start_build(project: Path, target: str, selection: str) -> subprocess.Popen[str]:
+    return subprocess.Popen(
+        [str(Path(sys.executable).with_name("sqb")), "--no-color", "build"]
+        + ["--target", target, "--select", selection],
+        cwd=project,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+
+
+def concurrent_cleanup_round(
+    project: Path, test_case: SharedProjectBuildsTestCase
+) -> tuple[int, ...]:
+    """Build every busy model, then start the small builds together; their exit codes."""
+    busy: subprocess.Popen[str] = _start_build(project, "busy", "busy_*")
+    _ = busy.communicate(timeout=120)
+    started: list[subprocess.Popen[str]] = [
+        _start_build(project, name, f"{name}_1") for name in test_case.together
+    ]
+    outputs: list[str] = [build.communicate(timeout=120)[0] for build in started]
+    assert not any("FileNotFoundError" in output for output in outputs), outputs
+    return tuple(build.returncode for build in started)

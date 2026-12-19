@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import subprocess
+from itertools import groupby
+from operator import itemgetter
 from pathlib import Path
 from textwrap import dedent
 
@@ -210,10 +212,18 @@ def test_given_command_output_sink_when_compiling_then_multiline_chunks_reconstr
     records: list[dict[str, object]] = [
         json.loads(line) for line in output_path.read_text(encoding="utf-8").splitlines()
     ]
-    stdout_records: list[dict[str, object]] = records
-    assert all(record["stream"] == "stdout" for record in stdout_records)
+    by_stream: dict[str, list[dict[str, object]]] = {
+        str(stream): list(group)
+        for stream, group in groupby(
+            sorted(records, key=itemgetter("stream")), key=itemgetter("stream")
+        )
+    }
+    # A first compile runs in full and names its reason on stderr.
+    assert sorted(by_stream) == ["stderr", "stdout"]
+    stdout_records: list[dict[str, object]] = by_stream["stdout"]
     transcript: str = "".join(str(record["message"]) for record in stdout_records)
     assert result.stdout.endswith(transcript)
+    assert result.stderr.endswith("".join(str(record["message"]) for record in by_stream["stderr"]))
     assert len(stdout_records) < len(result.stdout.splitlines())
     assert any(str(record["message"]).count("\n") > 1 for record in stdout_records)
     assert all(record["external_context"] == test_case.expected_context for record in records)
@@ -647,7 +657,7 @@ def test_given_sink_and_task_sharing_a_provider_when_building_then_it_is_set_up_
     ),
     ids=lambda case: case.description,
 )
-def test_given_snowflake_keys_and_a_sink_provider_when_running_then_warns_once(
+def test_given_snowflake_keys_and_a_sink_provider_when_running_then_refuses_once_with_the_adapter_hint(
     test_case: SnowflakeKeyWarningE2ETestCase,
     tmp_path: Path,
 ) -> None:
@@ -695,11 +705,12 @@ def test_given_snowflake_keys_and_a_sink_provider_when_running_then_warns_once(
         command=("--no-color", *test_case.command), project_dir=project_dir
     )
 
-    assert result.returncode == 0, result.stdout + result.stderr
-    # Startup and the command both resolve the connection; the warning still prints once.
+    assert result.returncode != 0, result.stdout + result.stderr
+    # Startup and the command both resolve the connection; the refusal still prints once.
     assert (result.stdout + result.stderr).count(
-        "Snowflake-like keys: warehouse."
-    ) == test_case.expected_warnings, result.stderr
+        "warehouse isn't a duckdb connection key but a Snowflake one; "
+        'if this is a Snowflake local config, add `adapter = "snowflake"`'
+    ) == test_case.expected_refusals, result.stderr
 
 
 @pytest.mark.parametrize(

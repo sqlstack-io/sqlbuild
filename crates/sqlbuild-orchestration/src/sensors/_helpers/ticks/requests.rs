@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
-use crate::declarations::main::published_job::published_job;
+use crate::declarations::main::jobs::published_job::published_job;
 use crate::declarations::models::Overlap;
 use crate::runs::main::requests::frozen_job_request::frozen_job_request;
 use crate::runs::main::requests::queue_run::queue_run;

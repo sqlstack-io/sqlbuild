@@ -11,9 +11,11 @@ pub(crate) const BUILT_NODE_STATUSES: &str = "'success','warn'";
 pub(crate) const NODES_PER_STATEMENT: usize = 500;
 /// Who requests a run's automatic `[retry]` follow-ups.
 pub(crate) const RETRY_ACTOR: &str = "system:retry";
+/// A busy group must not keep a retry request planning indefinitely.
+pub(crate) const MEMBER_RETRY_PLANS: usize = 3;
 
 /// The most group members one scheduler writer turn cancels or skips. The scheduler takes another turn for the rest, so a large group never holds the writer for a turn that grows with its members.
-pub(crate) const MEMBER_CHANGES_PER_TURN: usize = 10;
+pub(crate) const MEMBER_CHANGES_PER_TURN: usize = 1;
 
 pub(crate) const HEARTBEAT_TIMEOUT_SECONDS: i64 = 45;
 pub(crate) const MONITOR_BATCH_SIZE: usize = 100;
@@ -46,6 +48,9 @@ pub(crate) const RECALL_DELIVERY_CLAIMS_PER_STATEMENT: usize = 50;
 pub(crate) const MANUAL_JOB_AUDIT_TAG: &[u8] = b"manual-job-request";
 pub(crate) const RERUN_AUDIT_TAG: &[u8] = b"rerun-request";
 pub(crate) const MEMBER_RETRY_AUDIT_TAG: &[u8] = b"member-retry-request";
+/// What to do when a group backfill's window bounds none of the nodes its members build.
+pub(crate) const UNUSED_WINDOW_HELP: &str = "select an incremental model, a loader with \
+    cursor_column, or a Python asset or check, or leave out the cursor window";
 
 /// Ad-hoc requests derive their audit event ID from the run ID so retries find the original.
 pub(crate) const ADHOC_AUDIT_TAG: &[u8] = b"adhoc-run-request";
@@ -93,10 +98,16 @@ pub(crate) const RETRY_NARROWED_EVENT: &str = "run_retry_narrowed";
 pub(crate) const CANCEL_REQUESTED_EVENT: &str = "run_cancel_requested";
 /// A person forced a cancel already in progress.
 pub(crate) const FORCE_CANCEL_REQUESTED_EVENT: &str = "run_force_cancel_requested";
+/// A Python step whose cancel callbacks are running, with the grace its worker may take to stop it.
+pub(crate) const NODE_STOPPING_EVENT: &str = "run_node_stopping";
 /// The scheduler's launch fact, which names the container a worker started in, if any.
 pub(crate) const RUN_LAUNCHED_EVENT: &str = "run_launched";
 /// The event a run's end is recorded as, holding its outcome, reason and reason code.
 pub(crate) const RUN_TERMINATED_EVENT: &str = "run_terminated";
+/// The server signalled a run's worker to stop.
+pub(crate) const WORKER_SIGNALLED_EVENT: &str = "run_worker_signalled";
+/// The scheduler's event for a claimed run; a group member's also lists what it read without waiting for.
+pub(crate) const RUN_CLAIMED_EVENT: &str = "run_claimed";
 /// A run's report of what its lifecycle event sinks delivered.
 pub(crate) const SINK_DELIVERIES_EVENT: &str = "run_sink_deliveries";
 /// A worker's report of the warehouse user it connected as.
@@ -127,6 +138,8 @@ pub const UNREPORTED_END_KEYS: [&str; 2] = ["local-exit", "local-shutdown"];
 pub(crate) const MEMBER_RECOVERED_EVENT: &str = "run_member_recovered";
 /// The event a claimed run records for the nodes it waits for, each with the run holding it.
 pub(crate) const NODE_WAITS_EVENT: &str = "run_node_waits";
+/// The key of a group member's `run_claimed` payload listing the upstream members it reads without waiting for.
+pub(crate) const NOT_WAITED_FOR_KEY: &str = "not_waited_for";
 /// The event a waiting run records when a release hands it nodes, with the run that released them.
 pub(crate) const NODE_WAITS_CLEARED_EVENT: &str = "run_node_waits_cleared";
 /// The event a group member's build records for the nodes it holds back because of how nodes of upstream members ended, each with its root and chain.
@@ -156,6 +169,8 @@ pub(crate) const REPEATED_READ_AUDIT: std::time::Duration = std::time::Duration:
 
 /// The code a node fails with when its worker stopped or vanished while building it; the worker's own execution codes are `R001` to `R012`, `R014` and `R015`.
 pub(crate) const WORKER_LOST_ERROR_CODE: &str = "R013";
+/// The code a cancelled Python step ends with when its cleanup failed or overran its grace, or its worker was lost while it ran: external work it started may still be running.
+pub const EXTERNAL_WORK_ERROR_CODE: &str = "R016";
 /// The code a node fails with when a lost run's statements may still write it and the block hasn't reached its age limit.
 pub const LOST_RUN_STATEMENTS_ERROR_CODE: &str = "R015";
 
@@ -180,8 +195,8 @@ pub(crate) const NOT_RUN_STATUS: &str = "not_run";
 pub(crate) const CHECK_KIND: &str = "check";
 /// The most changes a worker sends in one batch; the server refuses a larger one.
 pub(crate) const MAX_RUN_CHANGE_BATCH: usize = 500;
-/// The most of a batch's changes one control-store writer turn applies; the rest take further turns, so a full batch never holds the writer for a turn that grows with its size.
-pub(crate) const RUN_CHANGES_PER_TURN: usize = 25;
+/// Keep a lost worker and its terminal change atomic while leaving room for both changes' projections and notifications.
+pub(crate) const RUN_CHANGES_PER_TURN: usize = 2;
 /// Runs one statement looks up by ID: a full page of runs, well inside every store's bound-parameter limit.
 pub(crate) const RUNS_PER_STATEMENT: usize = 1_000;
 
@@ -194,3 +209,15 @@ pub(crate) const ADHOC_GROUP_LABEL: &str = "ad hoc";
 /// A clone check's note: it lists what the published version selects, not what the origin holds.
 pub(crate) const CLONE_CHECK_NOTE: &str =
     "Planned from the published version; relations missing from the origin show when it runs.";
+/// The cursor settings a frozen run's window replaces.
+pub const WINDOW_CURSOR_SETTINGS: [&str; 6] = [
+    "start_cursor",
+    "end_cursor",
+    "start_cursor_ts",
+    "end_cursor_ts",
+    "start_cursor_int",
+    "end_cursor_int",
+];
+
+/// The kinds of event queuing a run appends, in order; the last one's storage cursor is the run's.
+pub(crate) const QUEUED_EVENT_KINDS: [&str; 2] = ["run_requested", "run_queued"];

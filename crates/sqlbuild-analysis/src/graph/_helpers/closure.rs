@@ -3,8 +3,8 @@
 use std::collections::{BTreeSet, HashSet};
 use std::convert::Infallible;
 
-use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
-use sqlbuild_core::graph_walk::main::directed_path_nodes::directed_path_nodes;
+use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
+use dagnet_discovery::graph::main::directed_path_nodes::directed_path_nodes;
 
 use crate::assembly::project::types::ObjectKey;
 use crate::graph::models::{EdgeDirection as Direction, ProjectGraph};

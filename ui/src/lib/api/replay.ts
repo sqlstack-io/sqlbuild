@@ -112,6 +112,16 @@ export function replayFetch(load: () => Promise<Recording>, now: () => number = 
 			const runs = runsAround(Array.isArray(listed) ? listed : (listed.runs ?? []), around);
 			if (runs.some((r) => r.run_id === around)) return answer({ ...listing!, text: JSON.stringify(familyOf(runs)) });
 		}
+		// A model's moves, as the server filters the target's: those into it, their old-name views, and no janitor events.
+		const node = url.searchParams.get('node');
+		const target = /\/maintenance$/.test(path) && node ? gets.find((r) => !r.parsed.searchParams.has('node')) : undefined;
+		if (target) {
+			const history = JSON.parse(target.text) as { migrations?: { destination_model: string; event_id: string }[]; old_name_views?: { migration_event_id: string }[] };
+			const migrations = (history.migrations ?? []).filter((m) => m.destination_model === node);
+			const moved = new Set(migrations.map((m) => m.event_id));
+			const views = (history.old_name_views ?? []).filter((v) => moved.has(v.migration_event_id));
+			return answer({ ...target, text: JSON.stringify({ ...history, migrations, old_name_views: views, janitor_events: [] }) });
+		}
 		// A refresh asks only for statistics newer than the newest sample the page holds, and the recording has none newer.
 		// A first read, from the nil cursor, still needs its recording.
 		const after = url.searchParams.get('after_event_id');

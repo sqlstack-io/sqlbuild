@@ -174,22 +174,6 @@ const E_OLD_NAME_VIEW_ACTION: EnumSpec = EnumSpec {
         ("NONE", "none"),
     ],
 };
-const E_SELECTOR_KIND: EnumSpec = EnumSpec {
-    name: "SelectorKind",
-    doc: "",
-    members: &[
-        ("NAME", "name"),
-        ("SEED", "seed"),
-        ("SOURCE", "source"),
-        ("ASSET", "asset"),
-        ("LOADER", "loader"),
-        ("CHECK", "check"),
-        ("TAG", "tag"),
-        ("PATH", "path"),
-        ("TEST", "test"),
-        ("JOB", "job"),
-    ],
-};
 const E_PYTHON_RUN_PHASE: EnumSpec = EnumSpec {
     name: "PythonRunPhase",
     doc: "Lifecycle-aware Python execution phase.",
@@ -448,6 +432,9 @@ const E_SQL_VALUE_KIND: EnumSpec = EnumSpec {
         ("LIST", "list"),
         ("SET", "set"),
         ("OBJECT", "object"),
+        ("DATE", "date"),
+        ("TIMESTAMP", "timestamp"),
+        ("TIMESTAMPTZ", "timestamptz"),
     ],
 };
 const E_STATE_SQL_VALUE_TYPE: EnumSpec = EnumSpec {
@@ -742,7 +729,6 @@ pub(crate) const COMPILER_ENUMS: &[EnumSpec] = &[
     E_MIGRATION_DISCOVERY,
     E_MIGRATION_COMPATIBILITY,
     E_OLD_NAME_VIEW_ACTION,
-    E_SELECTOR_KIND,
     E_PYTHON_RUN_PHASE,
     E_PYTHON_IDENTITY_STATUS,
     E_COLLECTION_RENDERING,

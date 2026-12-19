@@ -15,8 +15,8 @@
 	import PermissionName from '$lib/components/admin/permission-name.svelte';
 	import RoleSourceBadge from '$lib/components/admin/role-source-badge.svelte';
 	import SourceChip from '$lib/components/admin/source-chip.svelte';
-	import { CAPABILITIES, type Capability } from '$lib/api';
-	import { builtInLabel, principalHref, roleHref, roleSummary, scopeWords } from '$lib/platform/access';
+	import type { Capability } from '$lib/api';
+	import { principalHref, roleSummary, scopeWords } from '$lib/platform/access';
 	import { PERMISSIONS } from '$lib/platform/permission-catalog';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
@@ -27,18 +27,13 @@
 	const r = $derived(role.data ?? null);
 	const locations = $derived(app.bootstrap?.locations ?? []);
 
-	let compare = $state(false);
 	let open = $state<Record<string, boolean>>({});
 
-	/** Each addition as one action on one selector. */
+	/** Each grant as one action on one selector. */
 	const additions = $derived(r && r.source !== 'built_in' ? r.grants.flatMap((g) => g.nodes.flatMap((selector) => g.permissions.map((action) => ({ action, selector })))) : []);
-	const baseActions = $derived(new Set(r?.baseGrants.flatMap((g) => g.permissions) ?? []));
 	const ownActions = $derived(r?.source === 'built_in' ? (r.grants.flatMap((g) => g.permissions) as Capability[]) : []);
 	const matchOf = (selector: string) => r?.selectors.find((s) => s.selector === selector);
 
-	function addedOn(action: Capability): string[] {
-		return additions.filter((a) => a.action === action).map((a) => (a.selector === '*' ? 'every node' : a.selector));
-	}
 	const additionColumns: TableColumn[] = [
 		{ id: 'action', label: 'Action', minWidth: 220, truncate: false },
 		{ id: 'on', label: 'On', width: '30%' },
@@ -78,43 +73,8 @@
 								</ul>
 							</Panel>
 						{:else}
-							<Panel title="Base role">
-								{#snippet actions()}
-									{#if r.extends}<label class="toggle"><input type="checkbox" class="sb-check" bind:checked={compare} /> Compare with base</label>{/if}
-								{/snippet}
-								{#if r.extends}
-									<p>
-										Starts from <a class="link" href={to(roleHref(r.extends))}>{builtInLabel(r.extends)}</a>: {plural(baseActions.size, 'action')} on every node, then adds the actions below. Roles don't
-										inherit further than one built-in role.
-									</p>
-								{:else}
-									<p class="muted">No built-in base.</p>
-								{/if}
-								{#if compare}
-									<!-- raw-table: a two-column comparison of a role with its base role, not a list -->
-									<table class="compare">
-										<thead>
-											<tr><th>Action</th><th>{r.extends ? builtInLabel(r.extends) : 'Base'}</th><th>{r.name}</th></tr>
-										</thead>
-										<tbody>
-											{#each CAPABILITIES as c (c)}
-												{@const inBase = baseActions.has(c)}
-												{@const added = addedOn(c)}
-												{#if inBase || added.length}
-													<tr class:diff={!inBase}>
-														<td><PermissionName action={c} risk /></td>
-														<td>{inBase ? '✓ everywhere' : '—'}</td>
-														<td>{inBase ? '✓ everywhere' : `✓ ${added.join(', ')}`}</td>
-													</tr>
-												{/if}
-											{/each}
-										</tbody>
-									</table>
-								{/if}
-							</Panel>
-
-							<Panel title="Additions" help="Approved actions on top of the base role.">
-								<DataTable class="static framed" embedded columns={additionColumns} rows={additions} key={(a) => a.action + a.selector} empty="No additions.">
+							<Panel title="Grants" help="Actions on the nodes each selector matches, in the locations it's given.">
+								<DataTable class="static framed" embedded columns={additionColumns} rows={additions} key={(a) => a.action + a.selector} empty="No grants.">
 									{#snippet row(a)}
 											{@const m = matchOf(a.selector)}
 											<tr class:risky={PERMISSIONS[a.action].risk === 'changes_data' || PERMISSIONS[a.action].risk === 'administer'}>
@@ -127,7 +87,7 @@
 													{#if a.selector === '*'}
 														<span class="muted">Every node</span>
 													{:else if m}
-														{plural(m.nodes.length, 'node')}{#if m.newSinceLastWeek.length}<span class="growth">, +{m.newSinceLastWeek.length} since last week</span>{/if}
+														{plural(m.nodes.length, 'node')}
 													{/if}
 												</td>
 											</tr>
@@ -136,18 +96,17 @@
 							</Panel>
 
 							{#if r.selectors.length}
-								<Panel title="Matched nodes" help="Selectors can match more nodes as the project grows, so watch the growth.">
+								<Panel title="Matched nodes" help="Selectors can match more nodes as the project grows.">
 									<ul class="selectors">
 										{#each r.selectors as s (s.selector)}
 											<li>
 												<DisclosureButton tone="default" open={!!open[s.selector]} onclick={() => (open = { ...open, [s.selector]: !open[s.selector] })}>
 													<code>{s.selector}</code> → {plural(s.nodes.length, 'node')}
-													{#if s.newSinceLastWeek.length}<span class="growth">+{s.newSinceLastWeek.length} since last week</span>{/if}
 												</DisclosureButton>
 												{#if open[s.selector]}
 													<div class="nodes">
 														{#each s.nodes as n (n)}
-															<a href={to(`/catalog/${n}`)} class:new={s.newSinceLastWeek.includes(n)} title={s.newSinceLastWeek.includes(n) ? 'Started matching in the last week' : undefined}>{n}</a>
+															<a href={to(`/catalog/${n}`)}>{n}</a>
 														{:else}
 															<span class="muted">Matches nothing today.</span>
 														{/each}
@@ -162,7 +121,7 @@
 
 						{#if r.definition}
 							<Panel title="Definition" help="As the location published it; change it in the project's roles file.">
-								<CodePreview file={r.definedIn ?? 'published roles document'} code={r.definition} language="text" maxLines={24} />
+								<CodePreview file="published roles document" code={r.definition} language="text" maxLines={24} />
 							</Panel>
 						{/if}
 					</div>
@@ -171,7 +130,7 @@
 						<Panel title="Holders" note={plural(r.holders, 'account')}>
 							<ul class="holders">
 								{#each r.assignments as a (a.id)}
-									<li class:stale={a.stale}>
+									<li>
 										{#if a.principal.kind === 'service'}
 											<a class="holder" href={to(principalHref(a.principal))} title="Service account"><BotIcon size={13} strokeWidth={1.75} />{a.principal.displayName}</a>
 											<span class="kind">service account</span>
@@ -241,37 +200,8 @@
 		flex-direction: column;
 		gap: 5px;
 	}
-	.toggle {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		color: var(--muted-foreground);
-		font-size: 12px;
-	}
-	.compare {
-		width: 100%;
-		margin-top: 10px;
-		border-collapse: collapse;
-	}
-	.compare th,
-	.compare td {
-		padding: 4px 10px 4px 0;
-		border-bottom: 1px solid var(--border);
-		text-align: left;
-	}
-	.compare th {
-		color: var(--muted-foreground);
-		font-size: 12px;
-		font-weight: 500;
-	}
-	.compare tr.diff td:last-child {
-		color: var(--sb-success);
-	}
 	tr.risky td:first-child {
 		box-shadow: inset 2px 0 0 var(--sb-warning);
-	}
-	.growth {
-		color: var(--sb-warning);
 	}
 	.selectors {
 		display: flex;
@@ -289,12 +219,6 @@
 		font-family: var(--font-mono);
 		font-size: 12px;
 	}
-	.nodes a.new::after {
-		content: ' new';
-		color: var(--sb-warning);
-		font-family: var(--font-sans);
-		font-size: 11px;
-	}
 	.holders {
 		display: flex;
 		flex-direction: column;
@@ -306,12 +230,8 @@
 		align-items: center;
 		gap: 6px;
 	}
-	.holders a,
-	.link {
+	.holders a {
 		color: var(--primary);
-	}
-	li.stale a {
-		text-decoration: line-through;
 	}
 	.muted {
 		color: var(--muted-foreground);

@@ -14,14 +14,12 @@ use sqlbuild_python_planner::planner_phases::models::PlanTimings;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use pyo3::prelude::{
-    Bound, Py, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python, pyfunction,
-};
-use pyo3::types::{PyBool, PyCFunction, PyDict, PyDictMethods, PyString};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyModule, PyResult, Python, pyfunction};
+use pyo3::types::{PyBool, PyCFunction, PyDict, PyDictMethods};
 use pyo3::wrap_pyfunction;
 use sqlbuild_config::command_connection::errors::CommandConnectionError;
 use sqlbuild_core::plan_display::constants::{
-    SYNCED_COPY_DEFER_HELP, SYNCED_COPY_DEFER_REFUSAL, SYNCED_COPY_KEY, SYNCED_COPY_READING,
+    SYNCED_COPY_DEFER_HELP, SYNCED_COPY_DEFER_REFUSAL, SYNCED_COPY_READING,
 };
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_state::consumption::models::ChangedPolicy;
@@ -47,8 +45,10 @@ use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::presentation_text::main::stdout_supports_color::stdout_supports_color;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_compile::compile_driver::main::stages::discover_project_inputs::discover_project_inputs;
+use sqlbuild_python_compile::compile_driver::models::DiscoveryRequest;
 use sqlbuild_python_compile::provider_check::main::cant_run_json::cant_run_json;
 use sqlbuild_python_compile::provider_check::main::cant_run_text::cant_run_text;
 use sqlbuild_python_compile::provider_check::main::selection_secret_blocks::selection_secret_blocks;
@@ -64,9 +64,10 @@ use sqlbuild_python_planner::consumption::main::policy_line::policy_line;
 use sqlbuild_python_planner::consumption::main::preview_changed::preview_changed;
 use sqlbuild_python_planner::consumption::models::ChangedDecision;
 use sqlbuild_python_planner::live_reads::models::LiveReads;
-use sqlbuild_python_planner::plan_output::constants::CHANGED_KEY;
 use sqlbuild_python_planner::plan_output::main::format_plan::format_plan;
 use sqlbuild_python_planner::plan_output::main::format_plan_json::format_plan_json;
+use sqlbuild_python_planner::plan_output::models::PlanTextFlags;
+use sqlbuild_python_planner::planner_entries::main::plans::plan_has_errors::plan_has_errors;
 use sqlbuild_python_planner::planner_warehouse::models::PlannerReads;
 use sqlbuild_python_planner::planner_warehouse::models::SyncedReads;
 
@@ -80,8 +81,6 @@ const SYNCED_STATE: &str = "synced_state";
 /// `timings.planned_from` for a plan that read the warehouse.
 const LIVE: &str = "live";
 const DEFAULT_SECTION_ENTRIES: i64 = 50;
-/// The `severity` value of a plan finding that blocks a build.
-const ERROR_SEVERITY: &str = "error";
 const CONNECTION_TIMING: [&str; 2] = ["connection_count", "elapsed_seconds"];
 /// Request fields passed to the compile pipeline under the same name.
 const PIPELINE_FIELDS: [&str; 13] = [
@@ -185,15 +184,12 @@ fn resolve_invocation<'py>(
     let discovered: Bound<'py, PyAny> = match project {
         PlanProject::Held { discovered, .. } => discovered.clone(),
         PlanProject::Compiled => timed(DISCOVERING, || {
-            let options: [(&str, Bound<'py, PyAny>); 3] = [
-                ("project_dir", project_dir.clone()),
-                ("extract_output_column_locations", flag(py, false)),
-                (
-                    "secret_policy",
-                    PyString::new(py, SecretPolicy::Defer.name()).into_any(),
-                ),
-            ];
-            discover_project_inputs(py, Some(keywords(py, &options)?))
+            let request: DiscoveryRequest = DiscoveryRequest {
+                extract_output_column_locations: false,
+                secret_policy: SecretPolicy::Defer,
+                ..DiscoveryRequest::of(&project_dir)?
+            };
+            discover_project_inputs(py, &request)
         })?,
     };
     validate_preview_target(
@@ -449,18 +445,18 @@ fn write_output(
     let plan: Bound<'_, PyAny> = native_field(pipeline, "plan_output")?;
     let python_entries: Bound<'_, PyAny> = native_field(pipeline, "python_plan_entries")?;
     if native_field(request, "json_output")?.is_truthy()? {
-        let mut options: Vec<(&str, Bound<'_, PyAny>)> =
-            vec![("plan", plan), ("python_plan_entries", python_entries)];
-        if let Some(facade) = &invocation.preview {
-            options.push((
-                SYNCED_COPY_KEY,
-                synced_copy_json(py, &facade.synced)?.into_any(),
-            ));
-        }
-        if let Some(decision) = changed {
-            options.push((CHANGED_KEY, changed_json(py, decision)?.into_any()));
-        }
-        let mut text: String = format_plan_json(py, Some(keywords(py, &options)?))?;
+        let mut text: String = format_plan_json(
+            plan,
+            Some(python_entries),
+            match &invocation.preview {
+                Some(facade) => Some(synced_copy_json(py, &facade.synced)?.into_any()),
+                None => None,
+            },
+            match changed {
+                Some(decision) => Some(changed_json(py, decision)?.into_any()),
+                None => None,
+            },
+        )?;
         let blocks: Vec<SecretBlock> = cant_run(request, invocation, (pipeline, changed))?;
         if !blocks.is_empty() {
             let project_dir: std::path::PathBuf = invocation.project_dir.extract()?;
@@ -486,27 +482,31 @@ fn write_output(
             Some(DEFAULT_SECTION_ENTRIES)
         },
     )?;
-    let mut options: Vec<(&str, Bound<'_, PyAny>)> = vec![
-        ("plan", plan),
-        ("full_refresh", native_field(request, "full_refresh")?),
-        ("use_color", flag(py, invocation.use_color)),
-        (
-            "display_options",
-            new_record(py, RecordId::DisplayOptions, (), Some(&display))?,
-        ),
-        ("python_plan_entries", python_entries),
-        ("include_direct_freshness_diagnostics", flag(py, false)),
-        ("include_completion", flag(py, true)),
-    ];
+    let mut changed_sections: Option<String> = None;
     if let Some(decision) = changed {
         print_line(py, &policy_line(&decision.policy))?;
-        options.push((
-            "changed_sections",
-            pyo3::types::PyString::new(py, &changed_text(decision, invocation.use_color))
-                .into_any(),
-        ));
+        changed_sections = Some(changed_text(decision, invocation.use_color));
     }
-    let text: String = format_plan(py, Some(keywords(py, &options)?))?;
+    let text: String = format_plan(
+        plan,
+        (
+            Some(new_record(
+                py,
+                RecordId::DisplayOptions,
+                (),
+                Some(&display),
+            )?),
+            Some(python_entries),
+        ),
+        &PlanTextFlags {
+            full_refresh: native_field(request, "full_refresh")?.is_truthy()?,
+            use_color: invocation.use_color,
+            include_header: true,
+            include_direct_freshness_diagnostics: false,
+            include_completion: true,
+            changed_sections,
+        },
+    )?;
     print_line(py, &format!("\n{text}"))?;
     let blocks: Vec<SecretBlock> = cant_run(request, invocation, (pipeline, changed))?;
     if !blocks.is_empty() {
@@ -702,18 +702,7 @@ fn cant_run(
     )
 }
 
-/// Whether any plan finding has error severity, which `sqb build` refuses.
-fn plan_has_errors(plan: &Bound<'_, PyAny>) -> PyResult<bool> {
-    for warning in native_field(plan, "warnings")?.try_iter()? {
-        let severity: Bound<'_, PyAny> =
-            native_field(&native_field(&warning?, "severity")?, "value")?;
-        if severity.extract::<String>()? == ERROR_SEVERITY {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add_function(wrap_pyfunction!(run_plan_command, module)?)
+    add_functions(module, [wrap_pyfunction!(run_plan_command, module)?])?;
+    Ok(())
 }

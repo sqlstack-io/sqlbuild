@@ -124,6 +124,7 @@
 					"docs/concepts/rules/python-rules",
 					"docs/concepts/rules/orchestration-rules",
 					"docs/concepts/rules/performance-rules",
+					"docs/concepts/rules/named-decision-rules",
 					"docs/concepts/rules/execution-and-caching",
 					{
 						"label": "Custom Rules",
@@ -344,6 +345,7 @@
 					"docs/cli/location",
 					"docs/cli/dev",
 					"docs/cli/login",
+					"docs/cli/runs",
 					"docs/cli/sensor"
 				]
 			}

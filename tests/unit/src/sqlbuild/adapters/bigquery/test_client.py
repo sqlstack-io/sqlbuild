@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -44,12 +45,17 @@ from sqlbuild.observability import (
     dispatcher_scope,
     invocation_scope,
 )
+from sqlbuild.runtime.execution_limits.main.cancel_running_statements import (
+    cancel_running_statements,
+)
 from sqlbuild.runtime.query_tags.main.invocation_tags_scope import (
     invocation_tags_scope,
 )
 from sqlbuild.runtime.query_tags.main.user_query_tag_scope import user_query_tag_scope
 from tests.unit.src.sqlbuild.adapters.bigquery._test_types import (
+    BigQueryCancelTestCase,
     BigQueryConnectErrorTestCase,
+    BigQueryCredentialsTestCase,
     BigQueryDmlLifecycleTestCase,
     BigQueryExecutionErrorTestCase,
     BigQueryExpressionInferenceProfileTestCase,
@@ -347,6 +353,47 @@ def test_given_bigquery_rows_when_querying_then_returns_normalized_result(
     assert connection.client.queries == [(test_case.sql, "europe-west2")]
     assert events[-1].event_type == "statement_completed"
     assert events[-1].payload["row_count"] == test_case.expected_row_count
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BigQueryCancelTestCase(
+            description="read",
+            sql="SELECT 1",
+            statement_type="SELECT",
+            expected_cancellations=1,
+        ),
+        BigQueryCancelTestCase(
+            description="write",
+            sql="INSERT INTO orders SELECT 1",
+            statement_type="INSERT",
+            expected_cancellations=1,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_hook_query_when_cancelled_then_only_the_running_job_is_cancelled(
+    test_case: BigQueryCancelTestCase,
+) -> None:
+    client: Mock = Mock()
+    job: Mock = client.query.return_value
+    job.statement_type = test_case.statement_type
+    job.job_id = "job-current"
+    job.num_dml_affected_rows = None
+
+    def result() -> FakeBigQueryRows:
+        cancel_running_statements()
+        return FakeBigQueryRows(columns=(), rows=())
+
+    job.result.side_effect = result
+    connection: _BigQueryConnection = _BigQueryConnection(client=client, location="US")
+
+    _ = BigQueryAdapter().query(connection=connection, sql=test_case.sql, limit=None)
+    assert job.cancel.call_count == test_case.expected_cancellations
+    cancel_running_statements()
+
+    assert job.cancel.call_count == test_case.expected_cancellations
 
 
 @pytest.mark.parametrize(
@@ -675,6 +722,25 @@ def test_given_bigquery_dataset_state_when_checking_schema_exists_then_returns_e
     "test_case",
     [
         BigQueryConnectErrorTestCase(
+            description="rejects conflicting credential sources before reading a file",
+            config={
+                "project": "reports",
+                "credentials_path": "key.json",
+                "service_account_key": "{}",
+            },
+            expected_error_fragment="credentials_path.*service_account_key",
+        ),
+        BigQueryConnectErrorTestCase(
+            description="does not fall back to default credentials for a broken key",
+            config={"project": "reports", "service_account_key": "not JSON"},
+            expected_error_fragment="service_account_key",
+        ),
+        BigQueryConnectErrorTestCase(
+            description="does not run as the source account for a blank target",
+            config={"project": "reports", "impersonate_service_account": " "},
+            expected_error_fragment="impersonate_service_account",
+        ),
+        BigQueryConnectErrorTestCase(
             description="requires explicit connection project",
             config={"location": "europe-west2"},
             expected_error_fragment="BigQuery connection requires non-empty 'project'",
@@ -687,13 +753,49 @@ def test_given_bigquery_dataset_state_when_checking_schema_exists_then_returns_e
     ],
     ids=lambda case: case.description,
 )
-def test_given_missing_bigquery_project_when_connecting_then_raises_clear_error(
+def test_given_invalid_bigquery_config_when_connecting_then_raises_clear_error(
     test_case: BigQueryConnectErrorTestCase,
 ) -> None:
     adapter: BigQueryAdapter = BigQueryAdapter()
 
     with pytest.raises(ValueError, match=test_case.expected_error_fragment):
         adapter.connect(test_case.config)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BigQueryCredentialsTestCase(
+            description="impersonates the requested account using inline credentials",
+            config={
+                "project": "reports",
+                "service_account_key": '{"type":"service_account"}',
+                "impersonate_service_account": "reports@example.com",
+            },
+            expected_target="reports@example.com",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_inline_credentials_when_connecting_then_uses_the_requested_identity(
+    test_case: BigQueryCredentialsTestCase,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client: Mock = Mock()
+    source: Mock = Mock()
+    impersonate: Mock = Mock()
+    monkeypatch.setattr("google.cloud.bigquery.Client", client)
+    monkeypatch.setattr(
+        "google.oauth2.service_account.Credentials.from_service_account_info", source
+    )
+    monkeypatch.setattr("google.auth.impersonated_credentials.Credentials", impersonate)
+
+    BigQueryAdapter().connect(test_case.config)
+
+    source.assert_called_once_with({"type": "service_account"})
+    assert impersonate.call_args.kwargs["source_credentials"] is source.return_value
+    assert impersonate.call_args.kwargs["target_principal"] == test_case.expected_target
+    assert client.call_args.kwargs["credentials"] is impersonate.return_value
 
 
 @pytest.mark.parametrize(

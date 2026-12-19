@@ -1,9 +1,9 @@
 //! The first record Python's `csv.reader` returns for a seed file opened with `newline=""`.
 
-use crate::_helpers::reading::decode_failure;
 use crate::project_validation::errors::HeaderError;
 use crate::project_validation::models::CsvSettings;
-use sqlbuild_core::text::main::decode_text::decode_text;
+use dagnet_core::text::main::decode_text::decode_text;
+use dagnet_discovery::tree::main::decode_failure::decode_failure;
 
 /// The quote character seed loaders use when a seed declares none.
 const DEFAULT_QUOTECHAR: char = '"';

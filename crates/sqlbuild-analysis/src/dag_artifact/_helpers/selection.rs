@@ -3,10 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
 
-use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
-use sqlbuild_core::graph_walk::main::directed_path_nodes::directed_path_nodes;
-use sqlbuild_core::text::main::python_isspace::python_isspace;
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
+use dagnet_core::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_str_repr::python_str_repr;
+use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
+use dagnet_discovery::graph::main::directed_path_nodes::directed_path_nodes;
 
 use crate::dag_artifact::constants::{
     SELECTOR_KIND_CHECK, SELECTOR_KIND_JOB, SELECTOR_KIND_NAME, SELECTOR_KIND_PATH,
@@ -14,8 +14,8 @@ use crate::dag_artifact::constants::{
 };
 use crate::dag_artifact::errors::DagSelectionError;
 use crate::dag_artifact::models::{DagSelectionIndex, DagSelectionNode};
-use crate::graph::main::parse_selector::parse_selector;
-use crate::graph::models::ParsedSelector;
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 
 /// Upstream and downstream neighbours of each node id.
 pub(crate) type Adjacency = BTreeMap<String, BTreeSet<String>>;

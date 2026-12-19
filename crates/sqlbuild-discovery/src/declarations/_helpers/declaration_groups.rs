@@ -8,10 +8,10 @@ use crate::declarations::_helpers::paths::parent;
 use crate::declarations::_helpers::scan::{declaration_failure, shown, shown_list};
 use crate::declarations::errors::ScanError;
 use crate::declarations::models::DeclarationGroup;
-use crate::models::StageFailure;
-use crate::tree::main::children::children;
-use crate::tree::main::rglob::rglob;
-use crate::tree::models::{ProjectTree, TreeEntry};
+use dagnet_discovery::tree::main::children::children;
+use dagnet_discovery::tree::main::rglob::rglob;
+use dagnet_discovery::tree::models::StageFailure;
+use dagnet_discovery::tree::models::{ProjectTree, TreeEntry};
 
 /// Every `_sqlbuild/` directory below a canonical root, root by root, in path order.
 fn all_groups(tree: &ProjectTree) -> Result<Vec<DeclarationGroup>, StageFailure> {

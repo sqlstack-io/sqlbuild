@@ -20,10 +20,13 @@ from tests.e2e.src.sqlbuild.cli.commands.main.sqlserver.helpers import (
     assert_current_sqlserver_snapshot_rows_from_case,
     assert_sqlserver_snapshot_apply_rows,
     assert_sqlserver_snapshot_matrix_rows,
+    build_dbt_server,
     build_sqlserver_config,
     build_sqlserver_project_toml,
     build_unique_schema_name,
     cleanup_sqlserver_schema,
+    create_sqlserver_database,
+    drop_sqlserver_database,
     ensure_sqlserver_schema_ready,
     execute_sqlserver_sql,
     fetch_sqlserver_rows,
@@ -42,6 +45,28 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     build_real_warehouse_snapshot_project_files,
     prepare_inline_project,
     run_sqb,
+)
+
+_SNAPSHOT_APPLY_CURRENT_CHECK_ROWS: tuple[tuple[object, ...], ...] = (
+    ("1", "active", "0"),
+    ("1", "paused", "1"),
+    ("2", "active", "1"),
+)
+_SNAPSHOT_APPLY_CURRENT_DELETE_ROWS: tuple[tuple[object, ...], ...] = (
+    ("1", "basic", "0"),
+    ("1", "pro", "1"),
+    ("2", "trial", "0"),
+)
+_SNAPSHOT_APPLY_HISTORICAL_TIMESTAMP_ROWS: tuple[tuple[object, ...], ...] = (
+    ("1", "basic", "2026-01-01", "2026-01-03"),
+    ("1", "pro", "2026-01-03", None),
+    ("2", "trial", "2026-01-01", "2026-01-04"),
+)
+_SNAPSHOT_APPLY_HISTORICAL_CHECK_ROWS: tuple[tuple[object, ...], ...] = (
+    ("1", "active", "2026-01-01", "2026-01-03"),
+    ("1", "paused", "2026-01-03", None),
+    ("2", "active", "2026-01-01", "2026-01-02"),
+    ("2", "active", "2026-01-03", None),
 )
 
 
@@ -146,6 +171,7 @@ def test_given_sqlserver_targets_when_running_diff_then_all_modes_execute_end_to
                 f"port = {config['port']}\n"
                 f'database = "{config["database"]}"\n'
                 f'user = "{config["user"]}"\n'
+                "trust_server_certificate = true\n"
                 f'password = "{config["password"]}"\n\n'
                 "[targets.prod]\n"
                 f'schema = "{prod_schema}"\n\n'
@@ -225,7 +251,7 @@ def test_given_sqlserver_dbt_profile_when_running_dbt_init_then_builds_profile_l
                 "    dev:\n"
                 "      type: sqlserver\n"
                 "      driver: ODBC Driver 18 for SQL Server\n"
-                f"      server: {config['host']}\n"
+                f"      server: {build_dbt_server()}\n"
                 f"      port: {config['port']}\n"
                 f"      database: {config['database']}\n"
                 f"      user: {config['user']}\n"
@@ -526,28 +552,23 @@ def test_given_snapshot_project_when_building_on_sqlserver_then_scd2_history_is_
     [
         SqlServerSnapshotApplyE2ETestCase(
             description="applies existing-target snapshot changes on SQL Server",
-            expected_current_check_rows=(
-                ("1", "active", "0"),
-                ("1", "paused", "1"),
-                ("2", "active", "1"),
+            database_collation="SQL_Latin1_General_CP1_CI_AS",
+            expected_current_check_rows=_SNAPSHOT_APPLY_CURRENT_CHECK_ROWS,
+            expected_current_delete_rows=_SNAPSHOT_APPLY_CURRENT_DELETE_ROWS,
+            expected_historical_timestamp_rows=_SNAPSHOT_APPLY_HISTORICAL_TIMESTAMP_ROWS,
+            expected_historical_check_rows=_SNAPSHOT_APPLY_HISTORICAL_CHECK_ROWS,
+        ),
+        SqlServerSnapshotApplyE2ETestCase(
+            description=(
+                "builds and rebuilds existing targets in a database with a case-sensitive "
+                "collation, whose catalog views match only their real case"
             ),
-            expected_current_delete_rows=(
-                ("1", "basic", "0"),
-                ("1", "pro", "1"),
-                ("2", "trial", "0"),
-            ),
-            expected_historical_timestamp_rows=(
-                ("1", "basic", "2026-01-01", "2026-01-03"),
-                ("1", "pro", "2026-01-03", None),
-                ("2", "trial", "2026-01-01", "2026-01-04"),
-            ),
-            expected_historical_check_rows=(
-                ("1", "active", "2026-01-01", "2026-01-03"),
-                ("1", "paused", "2026-01-03", None),
-                ("2", "active", "2026-01-01", "2026-01-02"),
-                ("2", "active", "2026-01-03", None),
-            ),
-        )
+            database_collation="Latin1_General_100_CS_AS",
+            expected_current_check_rows=_SNAPSHOT_APPLY_CURRENT_CHECK_ROWS,
+            expected_current_delete_rows=_SNAPSHOT_APPLY_CURRENT_DELETE_ROWS,
+            expected_historical_timestamp_rows=_SNAPSHOT_APPLY_HISTORICAL_TIMESTAMP_ROWS,
+            expected_historical_check_rows=_SNAPSHOT_APPLY_HISTORICAL_CHECK_ROWS,
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -555,24 +576,27 @@ def test_given_existing_snapshot_targets_when_building_on_sqlserver_then_apply_s
     tmp_path: Path,
     test_case: SqlServerSnapshotApplyE2ETestCase,
 ) -> None:
-    config: dict[str, object] = build_sqlserver_config()
-    schema_name: str = build_unique_schema_name(prefix="sqb_snapshot_apply")
-    project_dir: Path = prepare_inline_project(
-        tmp_path=tmp_path,
-        project_name="sqlserver_snapshot_apply_project",
-        repo_files=adapt_sqlserver_project_files(
-            build_real_warehouse_existing_snapshot_project_files(
-                project_toml=build_sqlserver_project_toml(
-                    project_name="sqlserver_snapshot_apply_project",
-                    schema_name=schema_name,
-                    config=config,
-                ),
-            )
-        ),
+    server_config: dict[str, object] = build_sqlserver_config()
+    config: dict[str, object] = create_sqlserver_database(
+        collation=test_case.database_collation, config=server_config
     )
-    ensure_sqlserver_schema_ready(schema_name=schema_name, config=config)
+    schema_name: str = build_unique_schema_name(prefix="sqb_snapshot_apply")
 
     try:
+        project_dir: Path = prepare_inline_project(
+            tmp_path=tmp_path,
+            project_name="sqlserver_snapshot_apply_project",
+            repo_files=adapt_sqlserver_project_files(
+                build_real_warehouse_existing_snapshot_project_files(
+                    project_toml=build_sqlserver_project_toml(
+                        project_name="sqlserver_snapshot_apply_project",
+                        schema_name=schema_name,
+                        config=config,
+                    ),
+                )
+            ),
+        )
+        ensure_sqlserver_schema_ready(schema_name=schema_name, config=config)
         initial_result: subprocess.CompletedProcess[str] = run_sqb(
             command=("--no-color", "build", "--concurrency", "4"),
             project_dir=project_dir,
@@ -609,7 +633,7 @@ def test_given_existing_snapshot_targets_when_building_on_sqlserver_then_apply_s
             expected_historical_check_rows=test_case.expected_historical_check_rows,
         )
     finally:
-        cleanup_sqlserver_schema(schema_name=schema_name, config=config)
+        drop_sqlserver_database(database=str(config["database"]), config=server_config)
 
 
 @pytest.mark.parametrize(

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::declarations::main::group_dependencies::group_dependencies;
+use crate::declarations::main::groups::group_dependencies::group_dependencies;
 use crate::declarations::models::JobDefinition;
 use crate::declarations::tests::test_types::Pairs;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
@@ -106,5 +106,10 @@ pub(crate) fn waits(
 ) -> Result<BTreeMap<String, BTreeSet<String>>, ControlError> {
     let jobs = jobs(selections);
     let members: BTreeSet<String> = jobs.keys().cloned().collect();
-    group_dependencies(("orders_job_group", &input(lineage)), &jobs, &members)
+    group_dependencies(
+        ("orders_job_group", &input(lineage)),
+        &jobs,
+        (&members, &BTreeMap::new()),
+    )
+    .map(|waits| waits.waits)
 }

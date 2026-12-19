@@ -23,10 +23,10 @@ use crate::runs::main::execution::publish_run_output::publish_run_output;
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
 use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::models::{
-    HeartbeatResponse, RunAuthority, RunChangeBatch, RunChangeBatchReceipt, RunChangeRequest,
-    RunExecution,
+    RunAuthority, RunChangeBatch, RunChangeBatchReceipt, RunChangeRequest, RunExecution,
 };
 use crate::store::models::ControlStore;
+use crate::worker::models::HeartbeatResponse;
 
 #[utoipa::path(get, path = "/api/runs/{run_id}/execution", params(("run_id" = Uuid, Path)),
     responses((status = 200, body = RunExecution), (status = 401, description = "Inactive claim or invalid credential"),
@@ -56,7 +56,10 @@ pub(crate) async fn execution(
         (status = 401, description = "Invalid credential"), (status = 403, description = "Run not authorized")),
     security(("bearer" = [])))]
 pub(crate) async fn report(
-    State(store): State<ControlStore>,
+    (State(store), Extension(liveness)): (
+        State<ControlStore>,
+        Extension<crate::liveness::models::Liveness>,
+    ),
     (Extension(identity), Extension(facts)): (Extension<TokenIdentity>, Extension<ServerFacts>),
     Path(run_id): Path<Uuid>,
     JsonBody(request): JsonBody<RunChangeRequest>,
@@ -72,12 +75,18 @@ pub(crate) async fn report(
             cause: None,
         });
     }
-    let applied = change_run_linked(
-        &store,
-        (RunAuthority::Worker { run_id, claim_id }, &request),
-        facts.origin.as_deref(),
-    )
-    .await?;
+    let applied = if matches!(request.change, crate::runs::models::RunChange::Started) {
+        liveness
+            .started((run_id, claim_id), request.event_id)
+            .await?
+    } else {
+        change_run_linked(
+            &store,
+            (RunAuthority::Worker { run_id, claim_id }, &request),
+            facts.origin.as_deref(),
+        )
+        .await?
+    };
     Ok(Json(MutationResponse { applied }))
 }
 
@@ -133,13 +142,13 @@ pub(crate) async fn report_batch(
     responses((status = 200, body = HeartbeatResponse), (status = 401, description = "Invalid credential"),
         (status = 403, description = "Run not authorized")), security(("bearer" = [])))]
 pub(crate) async fn heartbeat(
-    State(store): State<ControlStore>,
+    Extension(store): Extension<crate::liveness::models::Liveness>,
     (Extension(identity), Extension(facts)): (Extension<TokenIdentity>, Extension<ServerFacts>),
     Path(run_id): Path<Uuid>,
 ) -> Result<Json<HeartbeatResponse>, ApiError> {
     let claim_id = require_worker(&identity, run_id)?;
     Ok(Json(
-        heartbeat_run(&store, (run_id, claim_id), facts.stale_claim_timeout).await?,
+        heartbeat_run(store, (run_id, claim_id), facts.stale_claim_timeout).await?,
     ))
 }
 

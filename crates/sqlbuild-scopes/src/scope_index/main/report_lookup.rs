@@ -10,7 +10,7 @@ use crate::scope_index::_helpers::visibility::{VisibilityIndex, checked_owner};
 use crate::scope_index::models::{
     RejectedPath, ReportGroups, ReportLookup, ReportRecords, ScopeIndex, ScopeKind,
 };
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 
 /// Stable `sorted(range(count), key=key)`.
 fn sorted_positions<K: Ord>(count: usize, key: impl Fn(usize) -> K) -> Vec<usize> {

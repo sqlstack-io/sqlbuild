@@ -40,6 +40,18 @@ class InPlaceRouteTestCase:
     description: str
     connection_config: dict[str, object]
     expected_line_fragment: str
+    expected_exit_code: int
+    expected_completion: str
+
+
+@dataclass(frozen=True)
+class StageConnectionTestCase:
+    """`sqb plan` of S3 files through a Snowflake `load_method` naming a stage connection."""
+
+    description: str
+    # TOML lines the stage connection adds to its bucket, region and endpoint.
+    stage_keys: str
+    expected_signer: str
 
 
 @dataclass(frozen=True)
@@ -166,3 +178,22 @@ class RaisedAfterCommitTestCase:
     description: str
     landed: tuple[tuple[str, str], ...]
     expected_rows_loaded: int | None
+
+
+@dataclass(frozen=True)
+class TableReadersTestCase:
+    """A load that raises after its table loaded, the build's flags, and how long its run waits
+    for the table's reader to start: it can only start early when the build runs nodes at once."""
+
+    description: str
+    args: tuple[str, ...]
+    reader_wait_seconds: float
+    expected_started_early: bool
+
+
+@dataclass(frozen=True)
+class InterruptedLoadTestCase:
+    """A Ctrl+C right after a load finished its table, and the readers that start anyway."""
+
+    description: str
+    expected_readers: tuple[str, ...]

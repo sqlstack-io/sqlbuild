@@ -1,7 +1,7 @@
 //! Observe configured and adapter-metadata source freshness through adapter callbacks.
 
 use crate::freshness::main::presumed_utc_datetime::presumed_utc_datetime;
-use crate::freshness::models::Observer;
+use crate::freshness::models::{GroupFreshnessChecks, Observer};
 use crate::planner_warehouse::main::reads::refused_access::refused_access;
 use crate::planner_warehouse::models::PlannerReads;
 use crate::planner_warehouse::models::{AdapterRead, Read};
@@ -11,6 +11,8 @@ use pyo3::types::{PyBool, PyDict, PyDictMethods, PyTuple};
 use sqlbuild_host::entries::models::{AdapterHost, ExecutorHost};
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::native_host::types::Syntax;
+use sqlbuild_python_project::group_plan::main::group_shared::group_shared;
+use sqlbuild_python_project::group_plan::main::in_group_plan::in_group_plan;
 use sqlbuild_state::freshness::main::single_value_problem::single_value_problem;
 use sqlbuild_state::freshness::models::QueryShape;
 
@@ -137,13 +139,29 @@ pub(crate) fn observation<'py>(
     )
 }
 
-/// Observe one source freshness config and return a comparable data version.
+/// Observe one source freshness config and return a comparable data version. Within a group plan the check is counted for the group's one summary line instead of logged on its own.
 pub(crate) fn observe_configured<'py>(
     observer: &Observer<'py>,
     source: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = source.py();
     let strategy: Option<String> = strategy(source)?;
+    if in_group_plan() {
+        let checks = group_shared(
+            |_: &GroupFreshnessChecks| true,
+            || Ok(GroupFreshnessChecks::default()),
+        )?;
+        let observed = observe_configured_inner(observer, source, strategy.as_deref());
+        checks.checks.set(checks.checks.get() + 1);
+        checks
+            .unknown
+            .set(checks.unknown.get() + usize::from(observed.is_err()));
+        checks
+            .sources
+            .borrow_mut()
+            .insert(native_field(source, "name")?.str()?.extract()?);
+        return observed;
+    }
     let operation: &str = if strategy.as_deref() == Some(ADAPTER_STRATEGY) {
         METADATA_OPERATION
     } else {

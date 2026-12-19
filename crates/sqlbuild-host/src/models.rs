@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use sqlbuild_core::json::models::JsonInteger;
+use dagnet_core::json::models::JsonInteger;
 use sqlbuild_core::node_failures::models::FailureRecord;
 
 use crate::types::ResultEnum;
@@ -560,6 +560,8 @@ pub struct ModelExecutionResult<V> {
     pub skip_reason: Option<String>,
     /// The node whose failure or skip held this one back, when one did.
     pub skipped_because_of: Option<String>,
+    /// A failure stopped the build before this node was reached.
+    pub build_stopped: bool,
     pub error_code: Option<String>,
     pub error_help: Option<String>,
     pub error_message: Option<String>,
@@ -604,6 +606,8 @@ pub struct SeedExecutionResult {
     pub skip_reason: Option<String>,
     /// The node whose failure or skip held this one back, when one did.
     pub skipped_because_of: Option<String>,
+    /// A failure stopped the build before this node was reached.
+    pub build_stopped: bool,
     /// Why it failed, as the site that failed it recorded; none unless it failed.
     pub failure: Option<FailureRecord>,
 }
@@ -623,6 +627,8 @@ pub struct FunctionExecutionResult {
     pub skip_reason: Option<String>,
     /// The node whose failure or skip held this one back, when one did.
     pub skipped_because_of: Option<String>,
+    /// A failure stopped the build before this node was reached.
+    pub build_stopped: bool,
     /// Why it failed, as the site that failed it recorded; none unless it failed.
     pub failure: Option<FailureRecord>,
 }
@@ -643,6 +649,8 @@ pub struct LoadExecutionResult<V> {
     pub skip_reason: Option<String>,
     /// The node whose failure or skip held this one back, when one did.
     pub skipped_because_of: Option<String>,
+    /// A failure stopped the build before this node was reached.
+    pub build_stopped: bool,
     pub error_message: Option<String>,
     pub result_payload: Option<V>,
     pub result_metadata: Vec<(String, V)>,

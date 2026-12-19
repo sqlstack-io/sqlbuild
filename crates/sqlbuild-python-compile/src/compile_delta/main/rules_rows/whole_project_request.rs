@@ -3,6 +3,10 @@
 use crate::compile_delta::_helpers::rules_rows::replaced_tests;
 use crate::compile_delta::_helpers::rules_rows::restored;
 use pyo3::PyResult;
+use sqlbuild_core::full_compile::constants::BUILT_IN_RULES_NOT_RUN;
+use sqlbuild_core::full_compile::constants::CROSS_MODEL_RULE;
+use sqlbuild_core::full_compile::constants::RULES_REQUEST_FINDINGS;
+use sqlbuild_core::full_compile::constants::RULES_REQUEST_MODEL_NEW;
 use sqlbuild_python_base::compile_context::main::delta::delta_unsupported::delta_unsupported;
 use sqlbuild_python_base::compile_context::main::delta::injection::injection;
 use sqlbuild_python_base::compile_context::models::BaseRules;
@@ -17,9 +21,7 @@ pub fn whole_project_request(request: EvaluateRequest) -> PyResult<EvaluateReque
         return Ok(request);
     };
     if needs_json_grains(&request).unwrap_or(true) {
-        return Err(delta_unsupported(
-            "SQBRPERFORMANCE102 compares keys and readers across models",
-        ));
+        return Err(delta_unsupported(CROSS_MODEL_RULE));
     }
     let taken: Option<BaseRules> = injection
         .rules
@@ -28,14 +30,10 @@ pub fn whole_project_request(request: EvaluateRequest) -> PyResult<EvaluateReque
         .take()
         .and_then(PendingRules::resolved);
     let Some(base) = taken else {
-        return Err(delta_unsupported(
-            "the previous compile did not run the built-in rules",
-        ));
+        return Err(delta_unsupported(BUILT_IN_RULES_NOT_RUN));
     };
     if !request.initial_findings.is_empty() || !base.request.initial_findings.is_empty() {
-        return Err(delta_unsupported(
-            "the rules request carries initial findings",
-        ));
+        return Err(delta_unsupported(RULES_REQUEST_FINDINGS));
     }
     let mut whole: EvaluateRequest = restored(base);
     let mut fresh: HashMap<String, Model> = request
@@ -49,9 +47,7 @@ pub fn whole_project_request(request: EvaluateRequest) -> PyResult<EvaluateReque
         }
     }
     if !fresh.is_empty() {
-        return Err(delta_unsupported(
-            "a rerun model is new to the rules request",
-        ));
+        return Err(delta_unsupported(RULES_REQUEST_MODEL_NEW));
     }
     whole.sql_tests = replaced_tests(&whole.sql_tests, request.sql_tests)?;
     Ok(whole)

@@ -62,6 +62,7 @@ from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.main.column_name_key import column_name_key
 from sqlbuild.adapter.contract.models import ColumnInfo
+from sqlbuild.adapter.contract.types import CursorKind
 from sqlbuild.adapter.relations.main.cached_relation_exists import cached_relation_exists
 from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
@@ -115,14 +116,25 @@ from sqlbuild.executor.run._helpers.validation.contracts import (
 )
 from sqlbuild.executor.run._helpers.validation.cursor_bounds import (
     build_runtime_cursor_spec,
+    cursor_text,
     empty_input_rebuild_error,
     has_authoritative_cursor_override,
     has_runtime_owned_cursor_watermarks,
+    parse_text_cursor,
     resolve_effective_timestamp_grain,
     resolve_runtime_cursor_bounds,
     substitute_cursor_sentinels,
 )
-from sqlbuild.executor.run._helpers.validation.type_enforcement import enforce_types_staged
+from sqlbuild.executor.run._helpers.validation.declared_nullability import (
+    match_target_nullability,
+    not_null_names,
+    refuse_declared_nulls,
+    store_declared_nullability,
+)
+from sqlbuild.executor.run._helpers.validation.type_enforcement import (
+    enforce_types_staged,
+    stored_declared_columns,
+)
 from sqlbuild.executor.run.exceptions import EmptyCursorInputsError, FingerprintWriteError
 from sqlbuild.executor.run.models import (
     BatchWindow,
@@ -1429,8 +1441,20 @@ def _prepare_microbatch_batch(
     )
     if stage_failure is not None:
         return _MicrobatchBatchPreparation(state, schema_checked, stage_failure)
+    type_failure: ModelExecutionResult | None = _enforce_microbatch_types(
+        context=context,
+        declared_columns=declared_columns,
+        is_full_refresh=is_full_refresh,
+        batch=batch,
+        window_text=window_text,
+        targets=targets,
+        state=state,
+    )
+    if type_failure is not None:
+        return _MicrobatchBatchPreparation(state, schema_checked, type_failure)
     schema_outcome: MicrobatchSchemaPhaseOutcome = _apply_microbatch_schema_change(
         context=context,
+        declared_columns=declared_columns,
         is_full_refresh=is_full_refresh,
         schema_checked=schema_checked,
         window_text=window_text,
@@ -1442,20 +1466,6 @@ def _prepare_microbatch_batch(
             schema_outcome.state,
             schema_outcome.schema_checked,
             schema_outcome.failure,
-        )
-    type_failure: ModelExecutionResult | None = _enforce_microbatch_types(
-        context=context,
-        declared_columns=declared_columns,
-        batch=batch,
-        window_text=window_text,
-        targets=targets,
-        state=schema_outcome.state,
-    )
-    if type_failure is not None:
-        return _MicrobatchBatchPreparation(
-            schema_outcome.state,
-            schema_outcome.schema_checked,
-            type_failure,
         )
     audit_outcome: MicrobatchPhaseOutcome = _run_microbatch_delta_audits(
         context=context,
@@ -2551,9 +2561,10 @@ def _physical_cursor_envelope(
     cursor_column: str | None = context.entry.cursor_column
     if cursor_column is None:
         return None
+    cursor_format: str | None = context.entry.cursor_format
     quoted_cursor: str = context.adapter.render_cursor_operand(
         expression=context.adapter.render_identifier(cursor_column),
-        cursor_type=context.entry.cursor_type,
+        cursor_type=CursorKind.TEXT if cursor_format else context.entry.cursor_type,
     )
     minimum: str = context.adapter.render_cursor_bound(function="MIN", operand=quoted_cursor)
     maximum: str = context.adapter.render_cursor_bound(function="MAX", operand=quoted_cursor)
@@ -2576,8 +2587,12 @@ def _physical_cursor_envelope(
     if row is None or row[0] is None or row[1] is None:
         return None
     return _canonical_destination_envelope(
-        raw_min=row[0],
-        raw_max=row[1],
+        raw_min=parse_text_cursor(value=row[0], cursor_format=cursor_format)
+        if cursor_format
+        else row[0],
+        raw_max=parse_text_cursor(value=row[1], cursor_format=cursor_format)
+        if cursor_format
+        else row[1],
         cursor_type=context.entry.cursor_type,
         cursor_grain=context.entry.cursor_grain,
     )
@@ -2665,9 +2680,11 @@ def _count_unaccounted_intervals(
     targets: MicrobatchTargets,
     intervals: tuple[MicrobatchInterval, ...],
 ) -> dict[tuple[str, str], int] | ModelExecutionResult:
+    cursor_format: str | None = context.entry.cursor_format
+    cursor_type: str | None = CursorKind.TEXT if cursor_format else context.entry.cursor_type
     cursor_column: str = context.adapter.render_cursor_operand(
         expression=context.adapter.render_identifier(context.entry.cursor_column or ""),
-        cursor_type=context.entry.cursor_type,
+        cursor_type=cursor_type,
     )
     counts: dict[tuple[str, str], int] = {}
     chunk_start: int
@@ -2678,10 +2695,12 @@ def _count_unaccounted_intervals(
         expressions: list[str] = []
         for index, interval in enumerate(chunk):
             start_literal: str = context.adapter.render_cursor_bound_literal(
-                value=interval.start, cursor_type=context.entry.cursor_type
+                value=cursor_text(value=interval.start, cursor_format=cursor_format),
+                cursor_type=cursor_type,
             )
             end_literal: str = context.adapter.render_cursor_bound_literal(
-                value=interval.end, cursor_type=context.entry.cursor_type
+                value=cursor_text(value=interval.end, cursor_format=cursor_format),
+                cursor_type=cursor_type,
             )
             expressions.append(
                 f"SUM(CASE WHEN {cursor_column} >= {start_literal} AND "
@@ -2963,6 +2982,7 @@ def _stage_microbatch_delta(
         sqlbuild_window=window_text,
     )
     batch_sql: str = _substitute_sentinels(
+        cursor_format=context.entry.cursor_format,
         sql=context.entry.resolved_sql,
         batch_start=batch.start,
         batch_end=batch.end,
@@ -3012,6 +3032,7 @@ def _stage_microbatch_delta(
 def _apply_microbatch_schema_change(
     *,
     context: ModelMaterializationContext,
+    declared_columns: tuple[ColumnInfo, ...],
     is_full_refresh: bool,
     schema_checked: bool,
     window_text: str,
@@ -3046,11 +3067,25 @@ def _apply_microbatch_schema_change(
                 target_columns=target_columns,
                 incoming_columns=_widenable_columns(
                     on_schema_change=context.entry.on_schema_change or _DEFAULT_ON_SCHEMA_CHANGE,
-                    incoming_columns=delta_columns,
+                    incoming_columns=tuple(
+                        column
+                        for column in delta_columns
+                        if column_name_key(column.name) not in not_null_names(context.entry)
+                    ),
                 ),
                 statement_recorder=state.statement_recorder,
             )
+            delta_columns = match_target_nullability(
+                adapter=context.adapter,
+                connection=context.connection,
+                entry=context.entry,
+                delta_qualified=targets.delta_qualified,
+                delta_columns=delta_columns,
+                target_columns=target_columns,
+                statement_recorder=state.statement_recorder,
+            )
             schema_warnings: tuple[str, ...] = _apply_schema_change(
+                context=context,
                 adapter=context.adapter,
                 connection=context.connection,
                 target_qualified=targets.target_qualified,
@@ -3058,6 +3093,7 @@ def _apply_microbatch_schema_change(
                 delta_columns=delta_columns,
                 on_schema_change=context.entry.on_schema_change or _DEFAULT_ON_SCHEMA_CHANGE,
                 statement_recorder=state.statement_recorder,
+                declared_columns=declared_columns,
                 bound_views=context.bound_views,
             )
     except Exception as exc:
@@ -3084,29 +3120,52 @@ def _enforce_microbatch_types(
     *,
     context: ModelMaterializationContext,
     declared_columns: tuple[ColumnInfo, ...],
+    is_full_refresh: bool,
     batch: BatchWindow,
     window_text: str,
     targets: MicrobatchTargets,
     state: MicrobatchLifecycleState,
 ) -> ModelExecutionResult | None:
-    if not context.entry.type_enforcement or not declared_columns:
-        return None
+    """Cast the delta to declared types, keeping a kept target's stored types, and refuse NULLs."""
+
     try:
         with diagnostics_context(
             sqlbuild_phase="type_enforcement",
             sqlbuild_action_name="rebuild_delta",
             sqlbuild_window=window_text,
         ):
-            enforce_types_staged(
+            if context.entry.type_enforcement and declared_columns:
+                target_columns: tuple[ColumnInfo, ...] = (
+                    ()
+                    if is_full_refresh
+                    else inspect_runtime_relation_schema(
+                        adapter=context.adapter,
+                        connection=context.connection,
+                        database=targets.target_database,
+                        schema=targets.target_schema,
+                        name=targets.target_table,
+                    )
+                )
+                enforce_types_staged(
+                    adapter=context.adapter,
+                    connection=context.connection,
+                    staging_qualified=targets.delta_qualified,
+                    staging_database=targets.target_database,
+                    staging_schema=targets.target_schema,
+                    staging_table=targets.delta_table,
+                    declared_columns=stored_declared_columns(
+                        adapter=context.adapter,
+                        declared_columns=declared_columns,
+                        stored_columns=target_columns,
+                    ),
+                    table_config={"table_type": TableType.TRANSIENT},
+                    statement_recorder=state.statement_recorder,
+                )
+            refuse_declared_nulls(
                 adapter=context.adapter,
                 connection=context.connection,
-                staging_qualified=targets.delta_qualified,
-                staging_database=targets.target_database,
-                staging_schema=targets.target_schema,
-                staging_table=targets.delta_table,
-                declared_columns=declared_columns,
-                table_config={"table_type": TableType.TRANSIENT, "physical_storage": {}},
-                statement_recorder=state.statement_recorder,
+                entry=context.entry,
+                qualified=targets.delta_qualified,
             )
     except Exception as exc:
         return build_failed_result(
@@ -3227,6 +3286,13 @@ def _apply_microbatch_dml(
                         "physical_storage": context.entry.physical_storage,
                         "change_tracking": bool(context.entry.dynamic_readers),
                     },
+                    statement_recorder=state.statement_recorder,
+                )
+                store_declared_nullability(
+                    adapter=context.adapter,
+                    connection=context.connection,
+                    entry=context.entry,
+                    qualified=targets.target_qualified,
                     statement_recorder=state.statement_recorder,
                 )
                 write_model_comments(
@@ -3709,11 +3775,13 @@ def _substitute_sentinels(
     *,
     sql: str,
     batch_start: CursorScalar,
+    cursor_format: str | None,
     batch_end: CursorScalar,
 ) -> str:
     """Replace microbatch cursor sentinels with concrete batch bounds."""
 
     return substitute_cursor_sentinels(
+        cursor_format=cursor_format,
         sql=sql,
         bounds=CursorBounds(start=batch_start, end=batch_end),
     )

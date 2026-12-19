@@ -1,5 +1,4 @@
 use crate::assembly::project::types::ObjectKey;
-use crate::graph::errors::SelectorError;
 use crate::graph::main::build_project_graph::build_project_graph;
 use crate::graph::models::{GraphResource, ProjectGraph};
 use crate::python_selection::main::published_python_graph::published_python_graph;
@@ -13,6 +12,7 @@ use crate::python_selection::models::{
     PythonSelectionNode, RunSelection, SqlSelectionGraph,
 };
 use crate::python_selection::tests::test_types::{ExpectedRun, RoundTripNodeSpec, SelectorFailure};
+use dagnet_selector_syntax::selector::errors::SelectorError;
 
 type OwnedFailure = (String, String);
 type OwnedRun = (Vec<ObjectKey>, Vec<String>);

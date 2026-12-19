@@ -51,6 +51,7 @@ from sqlbuild.adapter.contract.types import (
     StatementSizeLimit,
     TablePromotionMode,
 )
+from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.compiler.compile.types import FunctionLanguage
 
 
@@ -63,6 +64,20 @@ class StrictAdapter(
     """All-abstract adapter interface."""
 
     adapter_name: ClassVar[str]
+    sql_analysis_dialect_name: ClassVar[str | None]
+
+    @abstractmethod
+    def apply_declared_nullability(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        columns: tuple[str, ...],
+        not_null: frozenset[str],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Store a new table's declared ``columns`` NOT NULL when in ``not_null``, else nullable."""
+        ...
 
     @abstractmethod
     def widen_target_nullability(
@@ -196,6 +211,69 @@ class StrictAdapter(
         """Optional: columns of a relation the build knows exists, read as cheaply as it can."""
 
         return self.get_columns(connection=connection, database=database, schema=schema, name=name)
+
+    def read_kept_table_grants(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> tuple[RelationGrant, ...]:
+        """Optional: the live table's grants and a non-build owner, or () when it is no table."""
+
+        del connection, database, schema, name
+        return ()
+
+    def render_kept_table_grants(
+        self, *, connection: Any, grants: tuple[RelationGrant, ...], destination: str
+    ) -> tuple[str, ...]:
+        """Optional: statements giving the existing ``destination`` the live table's grants."""
+
+        del connection, grants, destination
+        return ()
+
+    def render_kept_table_owner(
+        self, *, connection: Any, grants: tuple[RelationGrant, ...], destination: str
+    ) -> tuple[str, ...]:
+        """Optional: the owner hand-over, once ``destination`` is live, when grants leave it out."""
+
+        del connection, grants, destination
+        return ()
+
+    def alters_column_types_in_place(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        changes: tuple[tuple[ColumnInfo, ColumnInfo], ...],
+    ) -> bool:
+        """Optional: whether ALTER gives each column its new type; else the table is rebuilt."""
+
+        del connection, destination, changes
+        return True
+
+    def column_alter_blockers(
+        self, *, connection: Any, destination: str, column_names: tuple[str, ...]
+    ) -> tuple[str, ...]:
+        """Optional: what keeps ALTER from changing these columns' types, such as an index."""
+
+        del connection, destination, column_names
+        return ()
+
+    def table_rebuild_losses(self, *, connection: Any, live: str) -> tuple[str, ...]:
+        """Optional: what any rebuilt copy of `live` drops beyond grants, owner and comments."""
+
+        del connection, live
+        return ()
+
+    def widened_rebuild_losses(
+        self, *, connection: Any, live: str, rebuilt: str
+    ) -> tuple[str, ...]:
+        """Optional: what swapping `live` for `rebuilt` drops that only comparing them shows."""
+
+        del connection, live, rebuilt
+        return ()
+
+    def types_equal_apart_from_nullability(self, *, left: str, right: str) -> bool:
+        """Optional: whether two stored types differ at most in admitting NULL."""
+
+        return types_equal(left=left, right=right, dialect=self.sql_analysis_dialect_name)
 
     def rebuilt_table_row_count(
         self, *, connection: Any, database: str | None, schema: str | None, name: str
@@ -440,6 +518,18 @@ class StrictAdapter(
 
         del destination
         return ()
+
+    def create_table_index(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        layout: dict[str, Any],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Optional: give a new model table the index its layout block or connection sets."""
+
+        del connection, destination, layout, statement_recorder
 
     def supports_declared_keys(self) -> bool:
         """Optional: whether built tables carry the primary and foreign keys models declare."""

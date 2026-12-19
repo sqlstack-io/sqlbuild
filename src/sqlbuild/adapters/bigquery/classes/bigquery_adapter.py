@@ -22,9 +22,11 @@ from sqlbuild._native import (
 from sqlbuild.adapter.contract.classes.audit_results import AuditResultsMixin
 from sqlbuild.adapter.contract.classes.base_adapter import (
     _COLLECTION_SQL_VALUE_KINDS,
+    _DATETIME_SQL_VALUE_KINDS,
     BaseAdapter,
     _encode_typed_json,
     _render_ansi_typed_scalar,
+    _render_typed_datetime,
     _render_typed_value_list,
     _typed_collection_items,
     _typed_scalar_payload,
@@ -130,10 +132,13 @@ from sqlbuild.adapter.type_system.main.first_arg_nullability import first_arg_nu
 from sqlbuild.adapter.type_system.main.normalize_numeric_family import normalize_numeric_family
 from sqlbuild.adapter.type_system.main.types_equal import types_equal
 from sqlbuild.adapters.bigquery._helpers.clone_refusal import is_bigquery_clone_refusal
+from sqlbuild.adapters.bigquery._helpers.credentials import bigquery_credentials
 from sqlbuild.adapters.bigquery._helpers.declared_keys import declared_key_actions
 from sqlbuild.adapters.bigquery._helpers.grants import (
+    bigquery_policy_grants,
     bigquery_relation_grants,
-    render_bigquery_view_grants,
+    refuse_unreplayable_grants,
+    render_bigquery_grants,
     render_bigquery_view_move,
     render_bigquery_view_revokes,
 )
@@ -143,6 +148,7 @@ from sqlbuild.adapters.bigquery._helpers.table_layout import render_table_layout
 from sqlbuild.adapters.bigquery.classes.bigquery_connection import _BigQueryConnection
 from sqlbuild.adapters.bigquery.classes.bigquery_cursor import _BigQueryCursor
 from sqlbuild.adapters.bigquery.constants import (
+    BIGQUERY_DATETIME_FORMS,
     BOOLEAN_METADATA_TYPE_NAME,
     BOOLEAN_WIRE_TYPE_NAME,
     DATASET_METADATA_RATE_LIMIT,
@@ -163,6 +169,7 @@ from sqlbuild.adapters.bigquery.constants import (
     OTHER_PRINCIPAL_JOBS_REMEDY,
     REDACTED_JOB_FIELD,
     SELECT_STATEMENT_TYPE,
+    SET_IAM_POLICY_PERMISSION,
     STRING_LITERAL_ESCAPES,
     TABLE_NAME_WILDCARD,
     TIMESTAMP_TYPE_TOKEN,
@@ -170,6 +177,9 @@ from sqlbuild.adapters.bigquery.constants import (
 )
 from sqlbuild.compiler.compile.types import FunctionLanguage
 from sqlbuild.diagnostics.main.log_sql import log_sql
+from sqlbuild.runtime.execution_limits.main.tracked_statement_connection import (
+    tracked_statement_connection,
+)
 from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from sqlbuild.runtime.query_tags.main.job_labels import job_labels
 from sqlbuild.runtime.query_tags.main.run_job_label import run_job_label
@@ -930,6 +940,19 @@ class BigQueryAdapter(
         del connection, destination
         return None
 
+    def apply_declared_nullability(
+        self,
+        *,
+        connection: Any,
+        destination: str,
+        columns: tuple[str, ...],
+        not_null: frozenset[str],
+        statement_recorder: StatementRecorder,
+    ) -> None:
+        """Keep the columns NULLABLE: BigQuery can't make an existing column REQUIRED."""
+
+        del connection, destination, columns, not_null, statement_recorder
+
     def widen_target_nullability(
         self,
         *,
@@ -1153,6 +1176,8 @@ class BigQueryAdapter(
                 return "JSON"
 
     def render_typed_scalar(self, *, value: SqlValue) -> str:
+        if value.kind in _DATETIME_SQL_VALUE_KINDS:
+            return _render_typed_datetime(value=value, forms=BIGQUERY_DATETIME_FORMS)
         if value.kind == SqlValueKind.DECIMAL:
             return f"NUMERIC {self._quote_sql_string(str(_typed_scalar_payload(value)))}"
         if value.kind == SqlValueKind.STRING:
@@ -1493,7 +1518,7 @@ class BigQueryAdapter(
         self._location: str | None = None
 
     def connect(self, config: dict[str, Any]) -> _BigQueryConnection:
-        """Open a BigQuery client from ADC or an optional service account file."""
+        """Open a BigQuery client with the configured identity and billing project."""
 
         project: object | None = config.get("project")
         if not isinstance(project, str) or not project.strip():
@@ -1518,24 +1543,9 @@ class BigQueryAdapter(
             ) from error
 
         location: object | None = config.get("location")
-        credentials_path: object | None = config.get("credentials_path")
         project_name: str = project.strip()
         location_name: str | None = str(location) if location is not None else None
-        if credentials_path is not None:
-            try:
-                from google.oauth2 import service_account
-            except ImportError as error:
-                raise AdapterUserError(
-                    message=(
-                        "BigQuery credentials_path requires google-auth service account support"
-                    ),
-                    code="A103",
-                ) from error
-            credentials: Any | None = service_account.Credentials.from_service_account_file(
-                str(credentials_path)
-            )
-        else:
-            credentials = None
+        credentials: Any | None = bigquery_credentials(config)
 
         self._location = location_name
         return _BigQueryConnection(
@@ -1583,7 +1593,10 @@ class BigQueryAdapter(
         """Execute SQL and return normalized rows for ad hoc query output."""
 
         log_sql(logger=_LOGGER, sql=sql)
-        with StatementLifecycle(adapter="bigquery", sql=sql, intent="query") as lifecycle:
+        with (
+            tracked_statement_connection(adapter=self, connection=connection),
+            StatementLifecycle(adapter="bigquery", sql=sql, intent="query") as lifecycle,
+        ):
             job: Any = connection.query_job(sql=sql)
             raw_job_id: object | None = getattr(job, "job_id", None)
             job_id: str | None = raw_job_id if isinstance(raw_job_id, str) else None
@@ -1591,10 +1604,10 @@ class BigQueryAdapter(
             try:
                 statement_type: str | None = getattr(job, "statement_type", None)
                 if statement_type is not None and statement_type != SELECT_STATEMENT_TYPE:
-                    job.result()
+                    connection.job_result(job)
                     lifecycle.completed(job_id=job_id, affected_rows=affected_rows(job=job))
                     return QueryResult()
-                cursor: Any = _BigQueryCursor(job.result())
+                cursor: Any = _BigQueryCursor(connection.job_result(job))
                 description: Any | None = getattr(cursor, "description", None)
                 if description is None:
                     lifecycle.completed(job_id=job_id, row_count=0)
@@ -1960,6 +1973,11 @@ class BigQueryAdapter(
     ) -> str:
         """The condition that `column_sql` lies in the cursor window a delete_insert replaces."""
 
+        if cursor_type == CursorKind.TEXT:
+            return (
+                f"{column_sql} >= {self._quote_sql_string(cursor_start)} "
+                f"AND {column_sql} < {self._quote_sql_string(cursor_end)}"
+            )
         return (
             f"{column_sql} >= {self._render_cursor_bound_string(cursor_start)} "
             f"AND {column_sql} < {self._render_cursor_bound_string(cursor_end)}"
@@ -2206,12 +2224,74 @@ class BigQueryAdapter(
         ).fetchall()
         return bigquery_relation_grants(rows)
 
+    def read_kept_table_grants(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> tuple[RelationGrant, ...]:
+        """The live table's IAM bindings, or () when it is no table."""
+
+        if schema is None:
+            return ()
+        return self._kept_table_grants(
+            connection=connection,
+            table_id=self._build_table_id(database=database, schema=schema, name=name),
+        )
+
+    def render_kept_table_grants(
+        self, *, connection: Any, grants: tuple[RelationGrant, ...], destination: str
+    ) -> tuple[str, ...]:
+        """GRANTs for the bindings ``destination`` does not hold yet."""
+
+        held: frozenset[RelationGrant] = frozenset(
+            bigquery_policy_grants(
+                connection.client.get_iam_policy(
+                    self._strip_identifier_quotes(destination)
+                ).bindings
+            )
+        )
+        missing: tuple[RelationGrant, ...] = tuple(grant for grant in grants if grant not in held)
+        refuse_unreplayable_grants(missing)
+        return render_bigquery_grants(
+            grants=missing,
+            destination=self._quote_identifier_path(destination),
+            kind="TABLE",
+        )
+
+    def _kept_table_grants(self, *, connection: Any, table_id: str) -> tuple[RelationGrant, ...]:
+        from google.api_core.exceptions import NotFound
+
+        try:
+            bindings: list[Any] = list(connection.client.get_iam_policy(table_id).bindings)
+            if (
+                not bindings
+                or connection.client.get_table(table_id).table_type != NATIVE_TABLE_TYPE
+            ):
+                return ()
+        except NotFound:
+            return ()
+        return bigquery_policy_grants(bindings)
+
+    def _require_kept_grant_rights(
+        self, *, connection: Any, table_id: str, grants: tuple[RelationGrant, ...]
+    ) -> None:
+        """Refuse, before the table is dropped, bindings the build could not give back."""
+
+        if not grants:
+            return
+        refuse_unreplayable_grants(grants)
+        held: Any = connection.client.test_iam_permissions(table_id, [SET_IAM_POLICY_PERMISSION])
+        if SET_IAM_POLICY_PERMISSION not in held.get("permissions", ()):
+            raise AdapterUserError(
+                message=f"changing the layout of {table_id} drops and recreates it, and the "
+                f"build needs {SET_IAM_POLICY_PERMISSION} to give back its IAM bindings; grant "
+                "it to the build's principal, then build again"
+            )
+
     def render_relation_grants(
         self, *, grants: tuple[RelationGrant, ...], destination: str, columns: tuple[str, ...]
     ) -> tuple[str, ...]:
         del columns
-        return render_bigquery_view_grants(
-            grants=grants, destination=self._quote_identifier_path(destination)
+        return render_bigquery_grants(
+            grants=grants, destination=self._quote_identifier_path(destination), kind="VIEW"
         )
 
     def render_replace_view_keeping_grants(
@@ -2354,9 +2434,14 @@ class BigQueryAdapter(
         )
         try:
             job_config = connection.bounded_by_build_deadline(job_config)
+            kept: tuple[RelationGrant, ...] = ()
             if self._layout_differs(
                 connection=connection, origin=origin_table, destination=destination_table
             ):
+                kept = self._kept_table_grants(connection=connection, table_id=destination_table)
+                self._require_kept_grant_rights(
+                    connection=connection, table_id=destination_table, grants=kept
+                )
                 statement_recorder.record(f"DROP TABLE IF EXISTS {destination}")
                 connection.client.delete_table(destination_table, not_found_ok=True)
             statement_recorder.record(f"COPY WRITE_TRUNCATE {origin} TO {destination}")
@@ -2368,6 +2453,13 @@ class BigQueryAdapter(
                     location=connection.location,
                 )
             )
+            if kept:
+                grants: tuple[str, ...] = self.render_kept_table_grants(
+                    connection=connection, grants=kept, destination=destination
+                )
+                statement_recorder.record_many(grants)
+                for statement in grants:
+                    self.execute(connection=connection, sql=statement)
             self._carry_table_description(
                 connection=connection,
                 origin=origin_table,

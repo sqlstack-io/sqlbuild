@@ -1,14 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::assembly::project::types::ObjectKey;
-use crate::graph::errors::SelectorError;
 use crate::graph::main::attach_audits_and_runs::attach_audits_and_runs;
 use crate::graph::main::attach_jobs::attach_jobs;
 use crate::graph::main::build_project_graph::build_project_graph;
 use crate::graph::main::resolve_selectors::resolve_selectors;
 use crate::graph::main::selectors_need_jobs::selectors_need_jobs;
-use crate::graph::models::{GraphResource, JobSelection, ParsedSelector, ProjectGraph, RunResults};
+use crate::graph::models::{GraphResource, JobSelection, ProjectGraph, RunResults};
 use crate::graph::tests::test_types::SelectorFailure;
+use dagnet_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 
 type OwnedFailure = (String, String, Option<String>);
 

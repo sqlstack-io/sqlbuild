@@ -6,15 +6,21 @@ use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::declarations::main::frozen_definitions::frozen_definitions;
+use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
+use crate::declarations::models::Definitions;
+use crate::runs::_helpers::groups::selection::member_dependencies;
 use crate::runs::_helpers::lifecycle::unreadable::unreadable_run_id;
-use crate::runs::constants::SUPERSEDED_CHILD;
+use crate::runs::constants::{MEMBER_CHANGES_PER_TURN, SUPERSEDED_CHILD};
 use crate::runs::models::{
     JobGroupContext, JobGroupRun, RunOrigin, RunRequest, RunRetry, UnreadableMember,
 };
 use crate::store::errors::ControlError;
 use crate::store::main::{decode_row::decode_row, query::query};
 use crate::store::models::{ControlTransaction, Parameter};
+use crate::store::types::Row;
+
+/// The columns a group run or one of its members is read with.
+const RUN_COLUMNS: &str = "r.request_json, r.queued_at, r.status, r.cancel_requested_at, r.node_counts_json, r.ignored_audit_failures, r.worker_instance";
 
 /// A run that may have started a group run on its own: its request, when it was queued, and the time its schedule tick was due, when it has one.
 #[derive(Debug, Deserialize)]
@@ -54,23 +60,29 @@ pub(crate) async fn held_group(
     Ok((transaction, groups))
 }
 
-pub(crate) async fn load_group(
+/// Group run `parent_id`'s own row, without its members.
+pub(crate) async fn load_parent(
     transaction: ControlTransaction,
     parent_id: Uuid,
-) -> Result<(ControlTransaction, JobGroupContext), ControlError> {
-    let (transaction, rows) = query(transaction,
-        "SELECT r.request_json, r.queued_at, r.status, r.cancel_requested_at, r.node_counts_json, r.ignored_audit_failures, r.worker_instance FROM sqb_runs r \
-         WHERE r.run_id=$1 AND r.kind='group'",
-        vec![Parameter::Id(parent_id)]).await?;
+) -> Result<(ControlTransaction, JobGroupRun), ControlError> {
+    let (transaction, rows) = query(
+        transaction,
+        &format!("SELECT {RUN_COLUMNS} FROM sqb_runs r WHERE r.run_id=$1 AND r.kind='group'"),
+        vec![Parameter::Id(parent_id)],
+    )
+    .await?;
     let parent: JobGroupRun = decode_row(
         rows.into_iter()
             .next()
             .ok_or_else(|| ControlError::Invalid("group run is missing".into()))?,
     )?;
-    let (transaction, rows) = query(transaction,
-        &format!("SELECT r.run_id, r.job_key, r.request_json, r.queued_at, r.status, r.cancel_requested_at, r.node_counts_json, r.ignored_audit_failures, r.worker_instance FROM sqb_runs r \
-         WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} ORDER BY r.run_id"),
-        vec![Parameter::Id(parent_id)]).await?;
+    Ok((transaction, parent))
+}
+
+/// Member rows split into those whose stored request decodes and those whose doesn't.
+fn decode_members(
+    rows: Vec<Row>,
+) -> Result<(Vec<JobGroupRun>, Vec<UnreadableMember>), ControlError> {
     let (mut children, mut unreadable) = (Vec::new(), Vec::new());
     for row in rows {
         match decode_row::<JobGroupRun>(row.clone()) {
@@ -83,14 +95,39 @@ pub(crate) async fn load_group(
             Err(error) => return Err(error),
         }
     }
+    Ok((children, unreadable))
+}
+
+pub(crate) async fn load_group(
+    transaction: ControlTransaction,
+    parent_id: Uuid,
+) -> Result<(ControlTransaction, JobGroupContext), ControlError> {
+    let (transaction, parent) = load_parent(transaction, parent_id).await?;
     let (transaction, mut frozen) =
         frozen_definitions(transaction, [parent.request_json.snapshot_id]).await?;
-    let definitions = frozen.take(parent.request_json.snapshot_id);
-    let definitions = definitions?;
+    let definitions = frozen.take(parent.request_json.snapshot_id)?;
+    with_members(transaction, (parent, definitions)).await
+}
+
+pub(crate) async fn with_members(
+    transaction: ControlTransaction,
+    (parent, definitions): (JobGroupRun, Definitions),
+) -> Result<(ControlTransaction, JobGroupContext), ControlError> {
+    let parent_id = parent.request_json.run_id;
+    let (transaction, rows) = query(
+        transaction,
+        &format!(
+            "SELECT r.run_id, r.job_key, {RUN_COLUMNS} FROM sqb_runs r \
+         WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} ORDER BY r.run_id"
+        ),
+        vec![Parameter::Id(parent_id)],
+    )
+    .await?;
+    let (children, unreadable) = decode_members(rows)?;
     let has_deadlines = parent
         .request_json
         .group_declaration(&definitions)
-        .is_some_and(|group| !group.start_by.is_empty());
+        .is_some_and(|group| !group.start_by.is_empty() || !group.not_before.is_empty());
     let (transaction, started_for) = if has_deadlines {
         started_for(transaction, parent_id).await?
     } else {
@@ -112,6 +149,121 @@ pub(crate) async fn load_group(
             started_by_person,
         },
     ))
+}
+
+/// Skip pages advance by run ID. Cancellation signals workers first and excludes members already notified.
+pub(crate) async fn member_page(
+    transaction: ControlTransaction,
+    (parent_id, after): (Uuid, Option<Uuid>),
+    cancelling: bool,
+) -> Result<(ControlTransaction, Vec<Row>, Option<Uuid>), ControlError> {
+    let (columns, status, order, cursor) = if cancelling {
+        (
+            "r.run_id".to_owned(),
+            "r.status IN ('queued','launched','running','unresponsive')",
+            "r.worker_instance IS NULL, r.run_id",
+            None,
+        )
+    } else {
+        (
+            format!("r.run_id, r.job_key, {RUN_COLUMNS}"),
+            "r.status='queued'",
+            "r.run_id",
+            after,
+        )
+    };
+    let (transaction, mut rows) = query(transaction,
+        &format!("SELECT {columns} FROM sqb_runs r \
+         WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} AND {status} AND r.cancel_requested_at IS NULL \
+         AND ($2 IS NULL OR r.run_id>$2) ORDER BY {order} LIMIT $3"),
+        vec![
+            Parameter::Id(parent_id),
+            Parameter::OptionalId(cursor),
+            Parameter::Integer(MEMBER_CHANGES_PER_TURN as i64 + 1),
+        ]).await?;
+    if rows.len() <= MEMBER_CHANGES_PER_TURN {
+        return Ok((transaction, rows, None));
+    }
+    rows.truncate(MEMBER_CHANGES_PER_TURN);
+    let next = rows
+        .last()
+        .and_then(|row| unreadable_run_id(row, "a group member page ends at it"));
+    Ok((transaction, rows, next))
+}
+
+/// The group as a page of its members needs it to decide which to skip: `parent` with its frozen `definitions`, the `page`, and every member of a job a page member runs after, with the run ids of the page's own members. The rest of the group's members are not read.
+pub(crate) async fn page_context(
+    transaction: ControlTransaction,
+    (parent, definitions): (JobGroupRun, Definitions),
+    page: Vec<Row>,
+) -> Result<(ControlTransaction, JobGroupContext, BTreeSet<Uuid>), ControlError> {
+    let (mut children, mut unreadable) = decode_members(page)?;
+    let paged: BTreeSet<Uuid> = children
+        .iter()
+        .map(|child| child.request_json.run_id)
+        .chain(unreadable.iter().map(|member| member.run_id))
+        .collect();
+    let parent_id = parent.request_json.run_id;
+    let mut group = JobGroupContext {
+        parent,
+        children: Vec::new(),
+        unreadable: Vec::new(),
+        definitions,
+        started_for: None,
+        started_by_person: BTreeSet::new(),
+    };
+    let upstream: BTreeSet<String> = children
+        .iter()
+        .filter_map(|child| child.request_json.job_key.as_deref())
+        .flat_map(|name| member_dependencies(&group, name))
+        .map(str::to_owned)
+        .collect();
+    let mut transaction = transaction;
+    if !upstream.is_empty() {
+        let mut parameters = vec![Parameter::Id(parent_id)];
+        parameters.extend(upstream.into_iter().map(Parameter::Text));
+        let rows;
+        (transaction, rows) = query(
+            transaction,
+            &format!(
+                "SELECT r.run_id, r.job_key, {RUN_COLUMNS} FROM sqb_runs r \
+             WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} AND r.job_key IN ({}) ORDER BY r.run_id",
+                Parameter::placeholders(2..=parameters.len())
+            ),
+            parameters,
+        )
+        .await?;
+        let (upstream_children, upstream_unreadable) = decode_members(rows)?;
+        children.extend(
+            upstream_children
+                .into_iter()
+                .filter(|child| !paged.contains(&child.request_json.run_id)),
+        );
+        unreadable.extend(
+            upstream_unreadable
+                .into_iter()
+                .filter(|member| !paged.contains(&member.run_id)),
+        );
+    }
+    group.children = children;
+    group.unreadable = unreadable;
+    Ok((transaction, group, paged))
+}
+
+/// Whether group run `parent_id` has members and every one has ended, and whether any ended without success, so another may be skipped; read in one row however many members it has.
+pub(crate) async fn member_states(
+    transaction: ControlTransaction,
+    parent_id: Uuid,
+) -> Result<(ControlTransaction, (bool, bool)), ControlError> {
+    let member = format!("FROM sqb_runs r WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD}");
+    let (transaction, rows) = query(transaction,
+        &format!("SELECT CASE WHEN EXISTS(SELECT 1 {member}) AND NOT EXISTS(SELECT 1 {member} \
+         AND r.status IN ('queued','launched','running','unresponsive')) AND NOT EXISTS(SELECT 1 FROM sqb_runs r WHERE r.parent_run_id=$1 AND {SUPERSEDED_CHILD} AND r.status IN ('launched','running','unresponsive')) THEN 1 ELSE 0 END AS settled, \
+         CASE WHEN EXISTS(SELECT 1 {member} AND r.status IN ('failed','cancelled','skipped','blocked')) \
+         THEN 1 ELSE 0 END AS unsuccessful"),
+        vec![Parameter::Id(parent_id)]).await?;
+    let flag = |name: &str| rows.first().and_then(|row| row[name].as_i64()) == Some(1);
+    Ok((transaction, (flag("settled"), flag("unsuccessful"))))
 }
 
 /// The member attempts in group run `parent_id` that a person started: a person's retry, or an automatic retry that goes back to one. Superseded attempts count, as an automatic retry supersedes the attempt it retries; an attempt whose stored request doesn't decode starts nothing.

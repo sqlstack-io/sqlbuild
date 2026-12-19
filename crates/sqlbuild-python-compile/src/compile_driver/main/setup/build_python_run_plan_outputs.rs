@@ -7,9 +7,7 @@ use crate::compile_driver::_helpers::setup::python_plan_entries::plan_entries;
 use crate::compile_driver::_helpers::setup::python_plan_entries::skipped_ingress_warnings;
 use crate::compile_driver::main::setup::publish_plan_summary::publish_plan_summary;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use pyo3::pyfunction;
-use pyo3::types::{PyDict, PyTuple};
-use sqlbuild_python_base::boundary::models::KeywordArguments;
+use pyo3::types::PyTuple;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::replaced::replaced;
@@ -18,29 +16,15 @@ use sqlbuild_python_project::graph::main::python_nodes::build_python_sql_run_lif
 use sqlbuild_python_project::graph::main::python_nodes::load_python_deps::load_python_deps;
 
 /// Attach python-aware selection warnings and plan entries to the plan output.
-#[pyfunction]
-#[pyo3(signature = (**options))]
 pub fn build_python_run_plan_outputs<'py>(
-    py: Python<'py>,
-    options: Option<Bound<'py, PyDict>>,
+    (discovered_inputs, plan_output): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    (run_selection, selected_python_node_names): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    target: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
-    let arguments: KeywordArguments<'py> = KeywordArguments::read(
-        py,
-        "build_python_run_plan_outputs",
-        options,
-        (
-            &[
-                "discovered_inputs",
-                "plan_output",
-                "run_selection",
-                "selected_python_node_names",
-            ],
-            &["target"],
-        ),
-    )?;
-    let plan_output: Bound<'py, PyAny> = arguments.value("plan_output")?;
-    let run_selection: Bound<'py, PyAny> = arguments.value("run_selection")?;
-    let selected: Bound<'py, PyAny> = arguments.value("selected_python_node_names")?;
+    let py: Python<'py> = discovered_inputs.py();
+    let plan_output: Bound<'py, PyAny> = plan_output.clone();
+    let run_selection: Bound<'py, PyAny> = run_selection.clone();
+    let selected: Bound<'py, PyAny> = selected_python_node_names.clone();
     if run_selection.is_none() {
         publish_plan_summary(&plan_output, PyTuple::empty(py).as_any())?;
         return new_record_with(
@@ -53,9 +37,9 @@ pub fn build_python_run_plan_outputs<'py>(
             ],
         );
     }
-    let graph: Bound<'py, PyAny> = node_graph(&arguments.value("discovered_inputs")?)?;
+    let graph: Bound<'py, PyAny> = node_graph(discovered_inputs)?;
     let kinds: NodeKinds<'py> = NodeKinds::load(py)?;
-    let target: Option<String> = arguments.value("target")?.extract()?;
+    let target: Option<String> = target.clone().extract()?;
     let plan_output: Bound<'py, PyAny> = with_ingress_warnings(
         py,
         (&plan_output, &run_selection),

@@ -3,6 +3,7 @@
 use crate::planner_resolution::main::cursor::normalize_cursor_snapshot_grain::normalize_cursor_snapshot_grain;
 use crate::planner_resolution::main::cursor::resolve_effective_timestamp_grain::resolve_effective_timestamp_grain;
 use crate::planner_resolution::main::cursor::resolve_start_cursor_config::resolve_start_cursor_config;
+use crate::planner_resolution::main::cursor::text_bound::text_bound;
 use crate::planner_resolution::main::safety::maximum_allowed_start::maximum_allowed_start;
 use crate::planner_strategy::main::lineage::resolve_lineage_reference::resolve_lineage_reference;
 use crate::planner_warehouse::_helpers::inspection::snapshot::lower;
@@ -18,7 +19,9 @@ use crate::planner_warehouse::models::Read;
 use crate::planner_warehouse::models::SnapshotRequest;
 use crate::planner_warehouse::types::CursorProgress;
 use crate::planner_warehouse::types::WarehouseReads;
+use chrono::{NaiveDate, NaiveDateTime};
 use pyo3::IntoPyObject;
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyCFunction, PyDict, PyDictMethods, PyTuple};
 use sqlbuild_analysis::planner_changes::constants::FORWARD_ONLY_POLICY;
@@ -30,7 +33,6 @@ use sqlbuild_analysis::planner_warehouse::main::cursor_query_sql::cursor_query_s
 use sqlbuild_analysis::planner_warehouse::models::{CursorTagRequest, PhysicalCursorQuery};
 use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::keywords::keywords;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::native_host::types::Syntax;
@@ -104,6 +106,7 @@ struct CursorModel<'py> {
     origin_cursor_column: Option<String>,
     upstreams: Vec<UpstreamCursor<'py>>,
     cursor_type: Option<String>,
+    cursor_format: Option<String>,
     effective_grain: Bound<'py, PyAny>,
     start_cursor_config: Bound<'py, PyAny>,
     has_start_override: bool,
@@ -150,8 +153,26 @@ fn grain<'py>(py: Python<'py>, value: &str) -> PyResult<Bound<'py, PyAny>> {
     native_member(py, RecordId::CursorGrain, value)
 }
 
-fn parse_warehouse_cursor<'py>(value: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+fn parse_warehouse_cursor<'py>(
+    value: &Bound<'py, PyAny>,
+    format: Option<&str>,
+) -> PyResult<Bound<'py, PyAny>> {
     let py = value.py();
+    if let Some(format) = format {
+        let raw: String = value.extract()?;
+        let invalid = || {
+            PyValueError::new_err(format!(
+                "cursor value '{raw}' does not match cursor_format '{format}'"
+            ))
+        };
+        let parsed = NaiveDateTime::parse_from_str(&raw, format)
+            .or_else(|_| NaiveDate::parse_from_str(&raw, format).map(Into::into))
+            .map_err(|_| invalid())?;
+        if parsed.format(format).to_string() != raw {
+            return Err(invalid());
+        }
+        return parse(py, &text(py, &parsed.to_string()), CURSOR_TYPE_TIMESTAMP);
+    }
     match parse(py, value, CURSOR_TYPE_INTEGER) {
         Ok(parsed) => Ok(parsed),
         Err(error)
@@ -543,6 +564,7 @@ fn collect_models<'py>(
             watermark_mode,
             watermark_strategy: strategy.as_deref() == Some("watermark"),
             cursor_type,
+            cursor_format: config_str(&model, "cursor_format")?,
             model_name,
         });
     }
@@ -567,6 +589,7 @@ fn physical_queries(models: &[CursorModel<'_>]) -> Vec<PhysicalCursorQuery> {
                 relation: relation.clone(),
                 cursor_column: info.physical_cursor_column().to_owned(),
                 cursor_type: info.cursor_type.clone(),
+                cursor_format: info.cursor_format.clone(),
                 min_tag: None,
                 max_tag: tag.clone(),
             });
@@ -576,6 +599,7 @@ fn physical_queries(models: &[CursorModel<'_>]) -> Vec<PhysicalCursorQuery> {
                 relation: upstream.relation.clone(),
                 cursor_column: upstream.cursor_column.clone(),
                 cursor_type: info.cursor_type.clone(),
+                cursor_format: info.cursor_format.clone(),
                 min_tag: Some(upstream.tag_min.clone()),
                 max_tag: upstream.tag_max.clone(),
             });
@@ -718,7 +742,10 @@ fn fan_out<'py>(query: &PhysicalCursorQuery, row: &Bound<'py, PyAny>) -> PyResul
         let value = row.get_item(index)?;
         if !value.is_none() {
             for tag in &query.min_tags {
-                values.insert(tag.clone(), parse_warehouse_cursor(&value)?);
+                values.insert(
+                    tag.clone(),
+                    parse_warehouse_cursor(&value, query.cursor_format.as_deref())?,
+                );
             }
         }
         index += 1;
@@ -727,7 +754,10 @@ fn fan_out<'py>(query: &PhysicalCursorQuery, row: &Bound<'py, PyAny>) -> PyResul
         let value = row.get_item(index)?;
         if !value.is_none() {
             for tag in &query.max_tags {
-                values.insert(tag.clone(), parse_warehouse_cursor(&value)?);
+                values.insert(
+                    tag.clone(),
+                    parse_warehouse_cursor(&value, query.cursor_format.as_deref())?,
+                );
             }
         }
     }
@@ -798,16 +828,10 @@ fn eligible_target_maxes<'py>(
         let allowed = text(
             py,
             &maximum_allowed_start(
-                py,
-                Some(keywords(
-                    py,
-                    &[
-                        ("discovered_value", render(target_max)?),
-                        ("cursor_grain", info.effective_grain.clone()),
-                        ("invocation_time", invocation_time.clone()),
-                        ("max_ahead", native_field(config, "max_ahead")?),
-                    ],
-                )?),
+                &render(target_max)?,
+                &info.effective_grain,
+                invocation_time,
+                &native_field(config, "max_ahead")?,
             )?,
         );
         let horizon = parse(py, &allowed, CURSOR_TYPE_TIMESTAMP)?;
@@ -815,6 +839,15 @@ fn eligible_target_maxes<'py>(
         if order <= 0 {
             continue;
         }
+        let maximum = render(&horizon)?;
+        let (maximum, kind) = if let Some(format) = &info.cursor_format {
+            (
+                text(py, &text_bound(&maximum.extract::<String>()?, format)?),
+                Some("text"),
+            )
+        } else {
+            (maximum, info.cursor_type.as_deref())
+        };
         let sql = call_with(
             &request.dialect.syntax("render_max_cursor_at_or_before")?,
             &[
@@ -823,18 +856,15 @@ fn eligible_target_maxes<'py>(
                     optional_text(py, info.target_relation.as_deref()),
                 ),
                 ("cursor_column", text(py, info.physical_cursor_column())),
-                ("maximum_allowed", render(&horizon)?),
-                (
-                    "cursor_type",
-                    optional_text(py, info.cursor_type.as_deref()),
-                ),
+                ("maximum_allowed", maximum),
+                ("cursor_type", optional_text(py, kind)),
                 (
                     "is_date",
-                    horizon
-                        .is_instance(&record_class(py, DATE_VALUE)?)?
-                        .into_pyobject(py)?
-                        .to_owned()
-                        .into_any(),
+                    (info.cursor_format.is_none()
+                        && horizon.is_instance(&record_class(py, DATE_VALUE)?)?)
+                    .into_pyobject(py)?
+                    .to_owned()
+                    .into_any(),
                 ),
             ],
         )?;
@@ -870,7 +900,11 @@ fn eligible_target_maxes<'py>(
             .as_deref()
             .filter(|value| !value.is_empty())
             .unwrap_or(CURSOR_TYPE_TIMESTAMP);
-        let value = parse(py, &first, cursor_type)?;
+        let value = if info.cursor_format.is_some() {
+            parse_warehouse_cursor(&first, info.cursor_format.as_deref())?
+        } else {
+            parse(py, &first, cursor_type)?
+        };
         let normalized = normalize_cursor_snapshot_grain(
             &planner_model(
                 py,
@@ -1084,7 +1118,10 @@ fn synced_values<'py>(
         };
         match (&info.target_tag, observed.as_deref()) {
             (Some(tag), Some(observed)) => {
-                let value = parse_warehouse_cursor(&text(info.effective_grain.py(), observed))?;
+                let value = parse_warehouse_cursor(
+                    &text(info.effective_grain.py(), observed),
+                    info.cursor_format.as_deref(),
+                )?;
                 let lifted = floor_lifts(info, &value)?;
                 values.insert(tag.clone(), value);
                 if reads_inputs && (info.replays || lifted) {
@@ -1193,6 +1230,9 @@ fn adapter_bound_text(
         ],
     )?
     .extract()?;
+    if query.cursor_format.is_some() {
+        return Ok(aggregate);
+    }
     call_with(
         as_text,
         &[

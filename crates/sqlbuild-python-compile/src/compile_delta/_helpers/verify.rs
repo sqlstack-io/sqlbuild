@@ -1,6 +1,7 @@
 //! The hidden check that each delta compile matches the full compile it replaces.
 
 use crate::compile_delta::models::Expected;
+use sqlbuild_core::full_compile::constants::FULL_COMPILE_REASON_KEY;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -48,7 +49,13 @@ pub(crate) fn without_timings(stdout: &str) -> String {
     let Some(length) = stdout[start..].find("\n  },\n") else {
         return stdout.to_owned();
     };
-    format!("{}{}", &stdout[..start], &stdout[start + length + 5..])
+    let rest: &str = &stdout[start + length + 5..];
+    let reason: String = format!("\n  \"{FULL_COMPILE_REASON_KEY}\": ");
+    let rest: &str = match rest.strip_prefix(reason.as_str()) {
+        Some(after) => after.find('\n').map_or("", |end| &after[end..]),
+        None => rest,
+    };
+    format!("{}{rest}", &stdout[..start])
 }
 
 /// Where the files the full compile wrote under `root` differ from what the delta left there.

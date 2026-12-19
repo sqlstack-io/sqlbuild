@@ -6,14 +6,15 @@ use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
+use dagnet_selector_syntax::selector::errors::SelectorError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyFrozenSet;
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
-use sqlbuild_analysis::graph::errors::SelectorError;
 use sqlbuild_analysis::graph::models::ProjectGraph;
 use sqlbuild_analysis::python_selection::main::attach_python_jobs_once::attach_python_jobs_once;
 use sqlbuild_analysis::python_selection::main::python_node_graph_indexes::python_node_graph_indexes as graph_indexes;
+use sqlbuild_analysis::python_selection::main::resolve_python_sql_nodes::resolve_python_sql_nodes;
 use sqlbuild_analysis::python_selection::main::resolve_python_sql_run_selection::resolve_python_sql_run_selection as run_selection;
 use sqlbuild_analysis::python_selection::models::{
     InventoryIndexes, InventoryNode, PythonSelectionGraph, PythonSelectionNode, RunSelection,
@@ -25,7 +26,7 @@ use crate::group_plan::constants::JOB_SELECTION_RESOLUTIONS;
 use crate::group_plan::main::group_job_resolutions::group_job_resolutions;
 use crate::job_settings::main::needed_jobs::needed_jobs;
 use crate::planner_selection::main::graph_with_audits_and_runs::graph_with_audits_and_runs;
-use sqlbuild_analysis::graph::constants::AUDIT_KIND;
+use dagnet_selector_syntax::selector::constants::AUDIT_KIND;
 use sqlbuild_python_base::boundary::main::compiler_guard::compiler_guard;
 use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -263,21 +264,33 @@ impl<'g> PythonAwareSelection<'g> {
         Ok(keys)
     }
 
+    fn sql(&self) -> SqlSelectionGraph<'_> {
+        SqlSelectionGraph {
+            graph: &self.graph,
+            sources: &self.sources,
+            loads: &self.loads,
+            allow_warehouse_round_trips: self.allow_warehouse_round_trips,
+        }
+    }
+
     /// The SQL keys and Python node names `select` minus `exclude` resolve to; audits are left to the planner, which reads them by name.
     pub fn resolve(
         &self,
         select: &[String],
         exclude: &[String],
     ) -> Result<RunSelection, SelectorError> {
-        let sql = SqlSelectionGraph {
-            graph: &self.graph,
-            sources: &self.sources,
-            loads: &self.loads,
-            allow_warehouse_round_trips: self.allow_warehouse_round_trips,
-        };
-        let mut selection = run_selection(sql, &self.nodes, select, exclude)?;
+        let mut selection = run_selection(self.sql(), &self.nodes, select, exclude)?;
         selection.sql_keys.retain(|key| key.0 != AUDIT_KIND);
         Ok(selection)
+    }
+
+    /// The SQL keys, audits included, and Python node names, checks included, that `select` minus `exclude` name; nothing is refused for being unrunnable.
+    pub fn resolve_nodes(
+        &self,
+        select: &[String],
+        exclude: &[String],
+    ) -> Result<RunSelection, SelectorError> {
+        resolve_python_sql_nodes(self.sql(), &self.nodes, select, exclude)
     }
 }
 
@@ -290,15 +303,32 @@ pub(crate) fn resolve_python_sql_run_selection(
     select: Vec<String>,
     exclude: Vec<String>,
 ) -> PyResult<(Vec<ObjectKey>, Vec<String>)> {
+    let selection: RunSelection =
+        resolve_over(project_graph, python_graph, (&select, &exclude), false)?;
+    Ok((selection.sql_keys, selection.python_node_names))
+}
+
+/// What `select` minus `exclude` name over `project_graph` and `python_graph`: every node, audits and checks included, when `nodes`, else what a run builds.
+pub(crate) fn resolve_over(
+    project_graph: &Bound<'_, PyAny>,
+    python_graph: &Bound<'_, PyAny>,
+    (select, exclude): (&[String], &[String]),
+    nodes: bool,
+) -> PyResult<RunSelection> {
     let py: Python<'_> = project_graph.py();
     let project_graph: &Bound<'_, CompiledProjectGraph> = project_graph.cast()?;
     let native: &Bound<'_, NativeProjectGraph> = project_graph.get().native(py);
-    let selectors: Vec<String> = select.iter().chain(&exclude).cloned().collect();
+    let selectors: Vec<String> = select.iter().chain(exclude).cloned().collect();
     let resolution =
         PythonAwareSelection::new((project_graph, native.get()), python_graph, &selectors)?;
-    let selection: RunSelection = compiler_guard(|| Ok(resolution.resolve(&select, &exclude)))?
-        .map_err(|error| planner_error(py, error))?;
-    Ok((selection.sql_keys, selection.python_node_names))
+    compiler_guard(|| {
+        Ok(if nodes {
+            resolution.resolve_nodes(select, exclude)
+        } else {
+            resolution.resolve(select, exclude)
+        })
+    })?
+    .map_err(|error| planner_error(py, error))
 }
 
 /// The dependency edges, adjacency, tag and path indexes of discovered Python nodes.

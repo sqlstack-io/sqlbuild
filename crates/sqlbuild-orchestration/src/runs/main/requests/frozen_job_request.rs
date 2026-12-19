@@ -61,7 +61,8 @@ pub(crate) async fn frozen_job_request(
     )
     .await?;
     definition.selection = selection;
-    let (transaction, inputs) = frozen_job_inputs(transaction, snapshot_id, &definition).await?;
+    let (transaction, inputs) =
+        frozen_job_inputs(transaction, snapshot_id, (kind, &definition)).await?;
     let frozen = RunRequest {
         run_id: request.run_id,
         location_id: request.location_id,
@@ -84,11 +85,7 @@ pub(crate) async fn frozen_job_request(
         requested_by: context.actor.clone(),
         priority: request.priority,
         selection: definition.selection,
-        write_set: if kind == RunKind::JobGroup {
-            Default::default()
-        } else {
-            inputs.write_set
-        },
+        write_set: inputs.write_set,
         settings: inputs.settings,
         window: request.window.clone(),
         pools: definition.pools,
@@ -101,6 +98,8 @@ pub(crate) async fn frozen_job_request(
         stale_reads: Vec::new(),
         adhoc_group: None,
         member_audits,
+        load: false,
+        inherited_window: false,
     };
     link_group_rerun(transaction, source, frozen).await
 }
@@ -122,7 +121,7 @@ fn refuse_build_options(command: RunCommand, request: &JobRunRequest) -> Result<
     Ok(())
 }
 
-/// The request's narrowing, and the job's or group's nodes that `sqb build --select … --exclude …` also selects, so graph operators stop at its edge, with the one past run the selectors name and, for a group, the failed singular audits it reruns in the members that ran them; never a node outside it. A request that narrows nothing keeps every node.
+/// The request's narrowing, and the job's or group's nodes that `sqb build --select … --exclude …` also selects, so graph operators stop at its edge, with the one past run the selectors name, whose nodes it takes but never its settings, and, for a group, the failed singular audits it reruns in the members that ran them; never a node outside it. A request that narrows nothing keeps every node.
 async fn narrowed(
     transaction: ControlTransaction,
     (planner, snapshot_id, kind): (Option<&dyn CommandPlanner>, Uuid, RunKind),
@@ -163,6 +162,7 @@ async fn narrowed(
             command.extend(tokens.iter().cloned());
         }
     }
+    command.push("--no-inherit".into());
     let (transaction, plan) = publication_plan(
         transaction,
         (planner, (request.location_id, &request.target), snapshot_id),

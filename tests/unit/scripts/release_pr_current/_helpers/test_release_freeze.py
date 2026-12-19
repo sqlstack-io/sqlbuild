@@ -12,6 +12,7 @@ from tests.unit.scripts.release_pr_current._helpers._test_types import (
     FreezeSequenceTestCase,
     GroupQueueTimeTestCase,
     HeldGroupTestCase,
+    HiddenWheelChangeTestCase,
     PendingAttemptTestCase,
     QueuedBeforeReleaseTestCase,
     QueueWaitTestCase,
@@ -28,6 +29,7 @@ from tests.unit.scripts.release_pr_current._helpers._test_types import (
 from tests.unit.scripts.release_pr_current._helpers.helpers import (
     FreezeHarness,
     ReleaseReplay,
+    commit_change,
     commit_on,
     freeze_harness,
     freeze_state,
@@ -178,6 +180,44 @@ def test_given_a_releasable_group_when_the_release_is_a_draft_then_main_keeps_me
     assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
     # Letting the group through because GitHub could not tell is not the draft rule.
     assert "Could not tell" not in result.stdout + result.stderr
+    assert tuple(logged(harness, _LABELLED)) == test_case.expected_labelled
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        HiddenWheelChangeTestCase(
+            description="a test commit that changes the package is held",
+            message="test: cover loads in the package (#1770)",
+            path="src/loads_fixture.py",
+            expected_exit_code=1,
+            expected_labelled=("1770",),
+        ),
+        HiddenWheelChangeTestCase(
+            description="a test commit that changes only unit tests keeps merging",
+            message="test: cover loads (#1770)",
+            path="tests/unit/test_loads.py",
+            expected_exit_code=0,
+            expected_labelled=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_change_left_out_of_the_changelog_when_holding_then_it_waits_only_if_a_wheel_reads_it(
+    tmp_path: Path, test_case: HiddenWheelChangeTestCase
+) -> None:
+    harness: FreezeHarness = freeze_harness(tmp_path)
+    base: str = history_sha(harness, "HEAD")
+    head: str = commit_change(harness, test_case.message, test_case.path)
+    result: subprocess.CompletedProcess[str] = run_freeze(
+        harness,
+        state=freeze_state(
+            verify="pending", release_please_runs=((_RELEASE_PLEASE_RUN, "in_progress"),)
+        ),
+        run_id=_REQUEUEING_RUN,
+        arguments=("hold", base, head),
+    )
+    assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
     assert tuple(logged(harness, _LABELLED)) == test_case.expected_labelled
 
 
@@ -640,11 +680,29 @@ if __name__ == "__main__":
         AheadOfReleaseTestCase(
             description="a feat and a perf queued ahead of the release leave the queue",
             ahead=("perf: a load streams its rows (#1985)",),
+            base=0,
+            queued=((1769, 2), (1780, 2), (1985, 2)),
             expected_held=("1769", "1985"),
+        ),
+        AheadOfReleaseTestCase(
+            description="the pull requests ahead leave the queue when the group's base is the release's parent",
+            ahead=("perf: a load streams its rows (#1985)",),
+            base=-1,
+            queued=((1769, 2), (1780, 2), (1985, 2)),
+            expected_held=("1769", "1985"),
+        ),
+        AheadOfReleaseTestCase(
+            description="a pull request that has since left the queue is not held",
+            ahead=("perf: a load streams its rows (#1985)",),
+            base=-1,
+            queued=((1769, 2), (1985, 0)),
+            expected_held=("1769",),
         ),
         AheadOfReleaseTestCase(
             description="a ci commit queued ahead of the release stays queued",
             ahead=("ci: cache builds (#1780)",),
+            base=0,
+            queued=((1769, 2), (1780, 2), (1985, 2)),
             expected_held=("1769",),
         ),
     ],
@@ -656,21 +714,24 @@ def test_given_releasable_pull_requests_queued_ahead_of_the_release_when_its_gro
     harness: FreezeHarness = freeze_harness(tmp_path)
     # The release's merge group: main, then #1769's feat and the pull requests ahead, then the
     # release, whose changelog lists none of them, so "Release PR is current" fails it.
-    base: str = history_sha(harness, "HEAD^")
-    head: str = history_sha(harness, "HEAD")
+    main: str = history_sha(harness, "HEAD^")
+    group: list[str] = [main, history_sha(harness, "HEAD")]
     for message in test_case.ahead:
-        head = commit_on(harness, head, message, branch="main")
-    head = commit_on(harness, head, "chore(main): release 0.282.0 (#1775)", branch="main")
+        group.append(commit_on(harness, group[-1], message, branch="queue"))
+    base: str = group[test_case.base]
+    head: str = commit_on(
+        harness, group[-1], "chore(main): release 0.282.0 (#1775)", branch="queue"
+    )
     held: subprocess.CompletedProcess[str] = run_freeze(
         harness,
         state=freeze_state(
             verify="success",
             release_please_runs=((_RELEASE_PLEASE_RUN, "completed"),),
             release_queued=True,
-            queued=((1769, 1), (1780, 1), (1985, 1)),
+            queued=test_case.queued,
         ),
         run_id=_REQUEUEING_RUN,
-        arguments=("hold", base, head),
+        arguments=("hold", base, head, main),
     )
     assert held.returncode == 0, held.stdout + held.stderr
     assert tuple(sorted(logged(harness, _LABELLED))) == test_case.expected_held
@@ -912,6 +973,59 @@ def test_given_a_waiting_release_when_requeueing_then_nothing_held_returns_until
             expected_decisions=("wait", "wait", "wait", "wait", "build"),
             expected_late_exit_code=1,
         ),
+        ReleaseReplayTestCase(
+            # 13 December: release 0.355.1 opened at 14:31 and its checks waited at 14:36 for the
+            # groups queued before it. #2293 failed at 15:12, so the groups behind it rebuilt and
+            # reached hold only at 16:03, after the 90-minute cap, where every one was held although
+            # nothing had built; #2328, queued at 15:05, is a later arrival.
+            description="the 16:03 cycle: a group queued before the release merges past the cap",
+            queued=((2325, -87), (2316, -47), (2329, -22), (2326, -6), (2330, -2)),
+            steps=(
+                ("at", 5),
+                ("checks", 0),
+                ("at", 34),
+                ("late", 2328),
+                ("at", 92),
+                ("merge", 2326),
+                ("checks", 0),
+                ("merge", 2325),
+            ),
+            expected_merged=(2326,),
+            expected_decisions=("wait", "build"),
+            expected_late_exit_code=1,
+            expected_held=(2328, 2325),
+        ),
+        ReleaseReplayTestCase(
+            description="past the cap, the first later group to reach hold starts the build",
+            queued=((2325, -87), (2316, -47)),
+            steps=(
+                ("at", 5),
+                ("checks", 0),
+                ("at", 95),
+                ("fail", 2325),
+                ("late", 2328),
+                ("checks", 0),
+            ),
+            expected_merged=(),
+            expected_decisions=("wait", "start", "build"),
+            expected_late_exit_code=1,
+            expected_held=(2328,),
+        ),
+        ReleaseReplayTestCase(
+            description="past the cap, groups that fail or keep rebuilding never stall the build",
+            queued=((2325, -87), (2316, -47)),
+            steps=(
+                ("at", 5),
+                ("checks", 0),
+                ("at", 95),
+                ("fail", 2325),
+                ("restart", 0),
+                ("checks", 0),
+            ),
+            expected_merged=(),
+            expected_decisions=("wait", "start", "build"),
+            expected_late_exit_code=1,
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -919,11 +1033,19 @@ def test_given_a_release_cycle_when_replayed_then_groups_queued_before_it_merge_
     tmp_path: Path, test_case: ReleaseReplayTestCase
 ) -> None:
     replay: ReleaseReplay = ReleaseReplay(freeze_harness(tmp_path), test_case.queued)
-    actions: dict[str, Callable[[int], None]] = {"merge": replay.merge, "checks": replay.checks}
+    actions: dict[str, Callable[[int], None]] = {
+        "at": replay.at,
+        "merge": replay.merge,
+        "fail": replay.fail,
+        "late": replay.late,
+        "restart": replay.restart,
+        "checks": replay.checks,
+    }
     for action, number in test_case.steps:
         actions[action](number)
     assert tuple(replay.merged) == test_case.expected_merged, replay.held
     assert tuple(replay.decisions) == test_case.expected_decisions
+    assert tuple(replay.held) == test_case.expected_held
     assert replay.late_hold() == test_case.expected_late_exit_code
 
 

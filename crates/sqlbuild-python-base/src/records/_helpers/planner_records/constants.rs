@@ -6,26 +6,6 @@ use crate::records::_helpers::planner_records::defaults::forward_only_backfill;
 use crate::records::models::{EnumSpec, FieldDefault, FieldSpec, RecordSpec};
 use crate::records::types::RecordId;
 
-const R_PARSED_SELECTOR: RecordSpec = RecordSpec {
-    name: "ParsedSelector",
-    doc: "One parsed selector token before graph resolution.",
-    fields: &[
-        FieldSpec::required("kind"),
-        FieldSpec::required("value"),
-        FieldSpec::new("upstream", FieldDefault::False),
-        FieldSpec::new("downstream", FieldDefault::False),
-    ],
-};
-const R_PATH_SELECTOR: RecordSpec = RecordSpec {
-    name: "PathSelector",
-    doc: "A directed path selector between two model names with optional endpoint expansion.",
-    fields: &[
-        FieldSpec::required("start_name"),
-        FieldSpec::required("end_name"),
-        FieldSpec::new("upstream", FieldDefault::False),
-        FieldSpec::new("downstream", FieldDefault::False),
-    ],
-};
 const R_SQL_TEST_SELECTION: RecordSpec = RecordSpec {
     name: "SqlTestSelection",
     doc: "Unit tests selected or excluded by name, beside the tests of the selected resources.",
@@ -413,6 +393,8 @@ const R_FUTURE_CURSOR_SAFETY_EVIDENCE: RecordSpec = RecordSpec {
         FieldSpec::required("determining_relation"),
         FieldSpec::required("determining_cursor_column"),
         FieldSpec::new("inputs", FieldDefault::EmptyTuple),
+        FieldSpec::new("warn_after", FieldDefault::None),
+        FieldSpec::new("warns", FieldDefault::True),
     ],
 };
 const R_MAXIMUM_START_SAFETY_EVIDENCE: RecordSpec = RecordSpec {
@@ -428,6 +410,8 @@ const R_MAXIMUM_START_SAFETY_EVIDENCE: RecordSpec = RecordSpec {
         FieldSpec::required("maximum_allowed_start"),
         FieldSpec::required("target_relation"),
         FieldSpec::required("cursor_column"),
+        FieldSpec::new("warn_after", FieldDefault::None),
+        FieldSpec::new("warns", FieldDefault::True),
     ],
 };
 const R_CURSOR_INPUT_RELATION: RecordSpec = RecordSpec {
@@ -598,6 +582,7 @@ const R_MODEL_PLAN_ENTRY: RecordSpec = RecordSpec {
         FieldSpec::new("incremental_mode", FieldDefault::None),
         FieldSpec::new("microbatch_strategy", FieldDefault::None),
         FieldSpec::new("cursor_watermark_mode", FieldDefault::None),
+        FieldSpec::new("cursor_format", FieldDefault::None),
         FieldSpec::new("cursor_column", FieldDefault::None),
         FieldSpec::new("cursor_type", FieldDefault::None),
         FieldSpec::new("cursor_grain", FieldDefault::None),
@@ -652,6 +637,7 @@ const R_MODEL_PLAN_ENTRY: RecordSpec = RecordSpec {
         FieldSpec::new("inferred_columns", FieldDefault::EmptyTuple),
         FieldSpec::new("contract_enforced", FieldDefault::False),
         FieldSpec::new("contract_columns", FieldDefault::EmptyTuple),
+        FieldSpec::new("not_null_columns", FieldDefault::EmptyTuple),
         FieldSpec::new("contract_dynamic_columns", FieldDefault::EmptyTuple),
         FieldSpec::new("pre_hooks", FieldDefault::None),
         FieldSpec::new("post_hooks", FieldDefault::None),
@@ -731,6 +717,7 @@ const R_LOAD_PLAN_ENTRY: RecordSpec = RecordSpec {
         FieldSpec::required("fingerprint"),
         FieldSpec::new("is_reload", FieldDefault::False),
         FieldSpec::new("plan_lines", FieldDefault::EmptyTuple),
+        FieldSpec::new("plan_ready", FieldDefault::True),
         FieldSpec::new("python_deps", FieldDefault::EmptyTuple),
         FieldSpec::new("privilege_refusal", FieldDefault::None),
     ],
@@ -977,14 +964,13 @@ const R_PLAN_OUTPUT: RecordSpec = RecordSpec {
         FieldSpec::new("ignore_audit_failures", FieldDefault::False),
         FieldSpec::new("selected_audit_names", FieldDefault::EmptyTuple),
         FieldSpec::new("audits_not_run", FieldDefault::EmptyDict),
+        FieldSpec::new("audit_gates", FieldDefault::EmptyDict),
         FieldSpec::new("connection_functions", FieldDefault::EmptyTuple),
     ],
 };
 
 /// The planner, migration, cursor and fingerprint value records.
 pub(crate) const PLANNER_RECORDS: &[RecordSpec] = &[
-    R_PARSED_SELECTOR,
-    R_PATH_SELECTOR,
     R_SQL_TEST_SELECTION,
     R_PLANNER_SCOPE,
     R_SQL_TEST_ASSERTION_STEP,

@@ -131,16 +131,51 @@ pub(crate) struct CachedPublication {
     pub(crate) node_keys: BTreeSet<String>,
 }
 
-/// SQL inspection never returns Python source, execution artifacts or unrelated node metadata.
+/// Source inspection returns a node's SQL or Python source and its file, never execution artifacts or other node metadata.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct NodeSql {
     pub snapshot_id: Uuid,
     pub node_key: String,
     pub raw_sql: Option<String>,
     pub compiled_sql: Option<String>,
+    /// The whole Python file of a Python node, such as an asset, loader or Python function.
+    #[serde(default)]
+    pub python_source: Option<String>,
+    /// The node's file, relative to the project.
+    #[serde(default)]
+    pub path: Option<String>,
     /// Each placed column's defining expression as a `[start, end)` byte range of `compiled_sql`.
     #[serde(default)]
     pub expression_ranges: BTreeMap<String, [usize; 2]>,
+}
+
+/// The project's variables as a location publishes them for its target: who sets each and which nodes read it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PublishedVariables {
+    /// The project's `[vars]` values, declared defaults included.
+    #[serde(default)]
+    pub values: BTreeMap<String, Value>,
+    /// What each `[vars.<name>]` table declares besides its default.
+    #[serde(default)]
+    pub declarations: BTreeMap<String, VariableDeclaration>,
+    /// The target's `[targets.<name>.vars]` values, with the location's `sqlbuild_local.toml` vars over them.
+    #[serde(default)]
+    pub target_values: BTreeMap<String, Value>,
+    /// The nodes whose SQL reads each name as `@@name`.
+    #[serde(default)]
+    pub readers: BTreeMap<String, BTreeSet<String>>,
+    /// The Python nodes that may read any variable through `ctx.vars`.
+    #[serde(default)]
+    pub python_readers: BTreeSet<String>,
+}
+
+/// A `[vars.<name>]` table's description and allowed values.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct VariableDeclaration {
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub allowed: Option<Vec<Value>>,
 }
 
 /// A location's successful compile for one target.
@@ -218,7 +253,6 @@ pub(crate) struct PreparedNode {
 #[derive(Debug)]
 pub(crate) struct PreparedSnapshot {
     pub(crate) nodes: BTreeMap<String, PreparedNode>,
-    pub(crate) hashes: BTreeMap<String, String>,
     pub(crate) documents: BTreeMap<String, (String, Vec<u8>)>,
     pub(crate) manifest_digest: String,
 }
@@ -343,4 +377,57 @@ pub struct EffectiveWarehouse {
 pub struct PublishedChange {
     pub change_kind: String,
     pub subject_key: String,
+    /// A changed node whose source text is the same and whose compiled SQL differs, as through a macro or variable.
+    #[serde(default)]
+    pub compiled_only: bool,
+    /// What changed in a changed node's own source or config, such as `SQL and config changed`; absent when neither did.
+    #[serde(default)]
+    pub detail: Option<String>,
+    /// A changed node's columns added, removed or retyped since the previous publication, as its definition lists them.
+    #[serde(default)]
+    pub columns: Vec<ColumnChange>,
+}
+
+/// One column of a changed node: `added`, `removed` or `changed`, with its type or its type change as `detail`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ColumnChange {
+    pub name: String,
+    pub change_kind: String,
+    pub detail: String,
+}
+
+/// The project's variables on a target, as the Plan page offers them after `--vars`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SelectionVariables {
+    /// The publication described; `None` before the first one.
+    pub snapshot_id: Option<Uuid>,
+    /// Python nodes that may read any variable through `ctx.vars`.
+    pub any_readers: usize,
+    /// By name.
+    pub variables: Vec<SelectionVariable>,
+}
+
+/// One variable: what declares it, each value set for it, and how many SQL nodes read it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SelectionVariable {
+    pub name: String,
+    /// The project's `[vars]` names it; false for one only a target or job sets, or SQL reads.
+    pub declared: bool,
+    pub description: Option<String>,
+    /// The only values it takes, when its declaration lists them; withheld like a value.
+    pub allowed: Option<Vec<Value>>,
+    pub project_default: Option<Value>,
+    /// Its value on this target, which overrides the project's; the location's `sqlbuild_local.toml` vars included.
+    pub target_value: Option<Value>,
+    /// The jobs whose settings set it.
+    pub jobs: Vec<JobVariableValue>,
+    /// SQL nodes that read `@@name`.
+    pub read_by: usize,
+}
+
+/// A job's own value for a variable.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct JobVariableValue {
+    pub job: String,
+    pub value: Value,
 }

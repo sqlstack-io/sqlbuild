@@ -1,0 +1,321 @@
+{
+	"unknownName": {
+		"command": [
+			"build",
+			"--select",
+			"stg_orders,zzz",
+			"--full-refresh"
+		],
+		"error": "S007: unknown selector name 'zzz'",
+		"error_location": {
+			"word": 2,
+			"token": "stg_orders,zzz",
+			"start": 11,
+			"end": 14
+		}
+	},
+	"nearName": {
+		"command": [
+			"build",
+			"--select",
+			"stg_order"
+		],
+		"error": "S007: unknown selector name 'stg_order'",
+		"error_location": {
+			"word": 2,
+			"token": "stg_order",
+			"start": 0,
+			"end": 9
+		}
+	},
+	"unknownTag": {
+		"command": [
+			"build",
+			"--select",
+			"tag:zzz"
+		],
+		"error": "S000: no SQL resources or Python nodes found with tag 'zzz'",
+		"error_location": {
+			"word": 2,
+			"token": "tag:zzz",
+			"start": 0,
+			"end": 7
+		}
+	},
+	"unknownJob": {
+		"command": [
+			"build",
+			"--select",
+			"job:zzz"
+		],
+		"error": "S007: unknown job name 'zzz'",
+		"error_location": {
+			"word": 2,
+			"token": "job:zzz",
+			"start": 0,
+			"end": 7
+		}
+	},
+	"unknownRun": {
+		"command": [
+			"build",
+			"--select",
+			"failed:zz"
+		],
+		"error": "run ID 'zz' is too short: give the full ID or at least 8 characters of it",
+		"error_location": null
+	},
+	"unknownFlag": {
+		"command": [
+			"build",
+			"--select",
+			"stg_orders",
+			"--zz"
+		],
+		"error": "sqb: error[C900]: unrecognized arguments: --zz",
+		"error_location": {
+			"word": 3,
+			"token": "--zz",
+			"start": 0,
+			"end": 4
+		}
+	},
+	"badValue": {
+		"command": [
+			"build",
+			"--concurrency",
+			"x"
+		],
+		"error": "sqb build: error[C900]: argument --concurrency: invalid int value: 'x'",
+		"error_location": {
+			"word": 1,
+			"token": "--concurrency",
+			"start": 0,
+			"end": 13
+		}
+	},
+	"badVars": {
+		"command": [
+			"build",
+			"--vars",
+			"notjson"
+		],
+		"error": "sqb build: error[C900]: argument --vars: --vars must be a JSON object or KEY=VALUE, such as --vars '{\"day\": 7}' or --vars day=7, not \"notjson\"",
+		"error_location": {
+			"word": 1,
+			"token": "--vars",
+			"start": 0,
+			"end": 6
+		}
+	},
+	"notAdhocFlag": {
+		"command": [
+			"build",
+			"--to",
+			"prod"
+		],
+		"error": "sqb: error[C900]: unrecognized arguments: --to",
+		"error_location": {
+			"word": 1,
+			"token": "--to",
+			"start": 0,
+			"end": 4
+		}
+	},
+	"unknownVerb": {
+		"command": [
+			"deploy",
+			"--select",
+			"stg_orders"
+		],
+		"error": "sqb deploy is not available as an ad-hoc run; use build, test, seed, audit, freshness, load, clone or janitor",
+		"error_location": null
+	},
+	"emptySelection": {
+		"command": [
+			"build",
+			"--select",
+			"stg_orders",
+			"--exclude",
+			"stg_orders"
+		],
+		"error": "the selectors match no nodes in the current publication",
+		"error_location": null
+	},
+	"noSeeds": {
+		"command": [
+			"seed",
+			"--select",
+			"stg_orders"
+		],
+		"error": "the selectors match no seeds in the current publication",
+		"error_location": null
+	},
+	"noManaged": {
+		"command": [
+			"load",
+			"--select",
+			"stg_orders"
+		],
+		"error": "the selectors match no managed sources in the current publication",
+		"error_location": null
+	},
+	"auditNotTaken": {
+		"command": [
+			"freshness",
+			"--select",
+			"audit:zzz"
+		],
+		"error": "S007: unknown audit name 'zzz'",
+		"error_location": {
+			"word": 2,
+			"token": "audit:zzz",
+			"start": 0,
+			"end": 9
+		}
+	},
+	"pathNoMatch": {
+		"command": [
+			"build",
+			"--select",
+			"path:sql/models/nope.sql"
+		],
+		"error": "S009: no models found under path 'sql/models/nope.sql'. Path selectors match folders; select a single model by its name.",
+		"error_location": {
+			"word": 2,
+			"token": "path:sql/models/nope.sql",
+			"start": 0,
+			"end": 24
+		}
+	},
+	"pathNoRoot": {
+		"command": [
+			"build",
+			"--select",
+			"path:nope"
+		],
+		"error": "S012: path selectors require an explicit root: use 'sql/models/' or 'python/nodes/'",
+		"error_location": {
+			"word": 2,
+			"token": "path:nope",
+			"start": 0,
+			"end": 9
+		}
+	},
+	"pathBetween": {
+		"command": [
+			"build",
+			"--select",
+			"stg_orders~"
+		],
+		"error": "S003: path selector 'stg_orders~' requires names on both sides of '~'",
+		"error_location": {
+			"word": 2,
+			"token": "stg_orders~",
+			"start": 0,
+			"end": 11
+		}
+	},
+	"testNotTaken": {
+		"command": [
+			"seed",
+			"--select",
+			"test:zzz"
+		],
+		"error": "S013: selector 'test:zzz' selects a unit test; only `sqb test` and `sqb build` accept unit-test selectors",
+		"error_location": null
+	},
+	"runNotFound": {
+		"command": [
+			"build",
+			"--select",
+			"failed:0190d1a0-0000-7000-8000-000000000001"
+		],
+		"error": "no run '0190d1a0-0000-7000-8000-000000000001' in this location and target",
+		"error_location": null
+	},
+	"noCommand": {
+		"command": [],
+		"error": "enter a command, such as build --select orders",
+		"error_location": null
+	},
+	"help": {
+		"command": [
+			"build",
+			"--help"
+		],
+		"error": "help is not a run; enter a command to check it",
+		"error_location": null
+	},
+	"refusedFlag": {
+		"command": [
+			"build",
+			"--select",
+			"stg_orders",
+			"--debug"
+		],
+		"error": "--debug is not available for ad-hoc runs: it prints executed SQL",
+		"error_location": {
+			"word": 3,
+			"token": "--debug",
+			"start": 0,
+			"end": 7
+		}
+	},
+	"operatorName": {
+		"command": [
+			"build",
+			"--select",
+			"+zzz+"
+		],
+		"error": "S007: unknown selector name 'zzz'",
+		"error_location": {
+			"word": 2,
+			"token": "+zzz+",
+			"start": 0,
+			"end": 5
+		}
+	},
+	"loneAudit": {
+		"command": [
+			"build",
+			"--select",
+			"audit:zzz"
+		],
+		"error": "S007: unknown audit name 'zzz'",
+		"error_location": {
+			"word": 2,
+			"token": "audit:zzz",
+			"start": 0,
+			"end": 9
+		}
+	},
+	"tagInList": {
+		"command": [
+			"build",
+			"--select",
+			"stg_orders,tag:zzz"
+		],
+		"error": "S000: no SQL resources or Python nodes found with tag 'zzz'",
+		"error_location": {
+			"word": 2,
+			"token": "stg_orders,tag:zzz",
+			"start": 11,
+			"end": 18
+		}
+	},
+	"auditInList": {
+		"command": [
+			"build",
+			"--select",
+			"stg_orders,audit:zzz"
+		],
+		"error": "S007: unknown audit name 'zzz'",
+		"error_location": {
+			"word": 2,
+			"token": "stg_orders,audit:zzz",
+			"start": 11,
+			"end": 20
+		}
+	}
+}

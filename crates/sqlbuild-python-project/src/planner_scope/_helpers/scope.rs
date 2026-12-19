@@ -4,10 +4,12 @@ use crate::compiled_views::main::compiled_models::name_object::name_object;
 use crate::compiled_views::main::project::compiled_models::compiled_models;
 use crate::compiled_views::main::project::sources::sources;
 use crate::graph::models::NativeProjectGraph;
+use crate::group_plan::constants::{SCOPE_GRAPH_BUILDS, SCOPE_ORDER_BUILDS};
+use crate::group_plan::main::group_shared::group_shared;
 use crate::native_host::models::ModelHandle;
 use crate::planner_identity::main::execution_deps_with::execution_deps_with;
-use crate::planner_identity::main::execution_order::execution_order;
 use crate::planner_identity::main::execution_origins_with::execution_origins_with;
+use crate::planner_identity::main::execution_plan::execution_plan;
 use crate::planner_scope::main::keys::keys;
 use crate::planner_scope::main::project_graph::project_graph;
 use crate::planner_scope::models::ScopeData;
@@ -17,21 +19,51 @@ use crate::planner_selection::models::Carrier;
 use crate::references::main::native_execution_gate_edges::native_execution_gate_edges;
 use crate::references::types::ExecutionGates;
 use crate::resource_views::main::source_reads::source_entry::source_entry;
+use dagnet_planner::plan::models::CorePlan;
+use dagnet_selector_syntax::selector::constants::{
+    AUDIT_KIND, NODE_KIND_KIND, RUN_SELECTOR_KINDS, UNMAPPED_KINDS,
+};
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyFrozenSet, PyString, PyStringMethods, PyTuple};
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
-use sqlbuild_analysis::graph::constants::{AUDIT_KIND, RUN_SELECTOR_KINDS};
-use sqlbuild_analysis::graph::main::downstream_edges::downstream_edges;
 use sqlbuild_analysis::planner_scope::constants::SOURCE;
 use sqlbuild_analysis::planner_scope::main::{
     expand_loaders::expand_loaders, managed_sources::managed_sources,
     source_selectors::source_selectors,
 };
 use sqlbuild_python_base::boundary::models::KeywordArguments;
+use sqlbuild_python_base::compile_driver::main::count_stage::count_stage;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::RecordId;
 use std::collections::{BTreeSet, HashSet};
+use uuid::Uuid;
+
+/// Each node with the nodes on one side of it.
+type ScopeEdges = Vec<(ObjectKey, Vec<ObjectKey>)>;
+
+/// A project's execution dependencies before any loader expansion, by its lineage graph.
+#[derive(Debug)]
+struct HeldUpstream {
+    graph: Uuid,
+    upstream: Vec<(ObjectKey, Vec<ObjectKey>)>,
+}
+
+/// A project's injected-edge descriptions, by its lineage graph.
+#[derive(Debug)]
+struct HeldOrigins {
+    graph: Uuid,
+    origins: Vec<((ObjectKey, ObjectKey), String)>,
+}
+
+/// A project's execution order and downstream edges over its unexpanded dependencies, by its lineage graph.
+#[derive(Debug)]
+struct HeldOrder {
+    graph: Uuid,
+    plan: CorePlan<ObjectKey>,
+}
 
 pub(crate) fn build_planner_scope<'py>(
     py: Python<'py>,
@@ -59,10 +91,21 @@ pub(crate) fn build_planner_scope<'py>(
     let exclude = default_tuple(&args.value("exclude")?);
     let auto_load = args.value("auto_load_sources")?.is_truthy()?;
     let gates: ExecutionGates = native_execution_gate_edges(&project)?;
-    let mut upstream = execution_deps_with(&project, &gates)?;
     let lineage: Bound<'py, NativeProjectGraph> =
         native_field(&project, "lineage_graph")?.cast_into()?;
     let lineage = lineage.borrow();
+    let graph: Uuid = lineage.id();
+    let base: std::rc::Rc<HeldUpstream> = group_shared(
+        |held: &HeldUpstream| held.graph == graph,
+        || {
+            count_stage(py, SCOPE_GRAPH_BUILDS, 1)?;
+            Ok(HeldUpstream {
+                graph,
+                upstream: execution_deps_with(&project, &gates)?,
+            })
+        },
+    )?;
+    let mut upstream = base.upstream.clone();
     let selected = args.value("selected_keys")?;
     let caller_resolved_loader_upstream: bool = !selected.is_none();
     let (mut selected, audits) = if selected.is_none() {
@@ -130,7 +173,7 @@ pub(crate) fn build_planner_scope<'py>(
         .filter(|key| key.0 == SOURCE && (!auto_load || named_sources.contains(key)))
         .cloned()
         .collect();
-    let order = execution_order(py, &upstream, &execution_origins_with(&project, &gates)?)?;
+    let (order, downstream) = ordered_scope(py, (&project, &gates), graph, (&upstream, &base))?;
     let selected: HashSet<_> = selected.into_iter().collect();
     let mut models: std::collections::HashMap<String, ModelHandle> =
         std::collections::HashMap::new();
@@ -152,7 +195,7 @@ pub(crate) fn build_planner_scope<'py>(
         tests = new_record(py, RecordId::SqlTestSelection, (), None)?;
     }
     ScopeData {
-        downstream: downstream_edges(&upstream),
+        downstream,
         upstream,
         names: names.clone(),
         models,
@@ -169,16 +212,57 @@ pub(crate) fn build_planner_scope<'py>(
     .object(py)
 }
 
-/// The selectors in `texts` that can select an audit: `audit:` and the past-run selectors; the rest select only nodes.
+/// The execution order and downstream edges of `upstream`, shared across a group plan while they are the project's unexpanded dependencies, else built for this scope alone.
+fn ordered_scope<'py>(
+    py: Python<'py>,
+    (project, gates): (&Bound<'py, PyAny>, &ExecutionGates),
+    graph: Uuid,
+    (upstream, base): (&[(ObjectKey, Vec<ObjectKey>)], &HeldUpstream),
+) -> PyResult<(Vec<ObjectKey>, ScopeEdges)> {
+    let origins = group_shared(
+        |held: &HeldOrigins| held.graph == graph,
+        || {
+            Ok(HeldOrigins {
+                graph,
+                origins: execution_origins_with(project, gates)?,
+            })
+        },
+    )?;
+    if upstream != base.upstream.as_slice() {
+        count_stage(py, SCOPE_ORDER_BUILDS, 1)?;
+        let plan: CorePlan<ObjectKey> = execution_plan(py, upstream, &origins.origins)?;
+        return Ok((plan.order, plan.downstream));
+    }
+    let held = group_shared(
+        |held: &HeldOrder| held.graph == graph,
+        || {
+            count_stage(py, SCOPE_ORDER_BUILDS, 1)?;
+            Ok(HeldOrder {
+                graph,
+                plan: execution_plan(py, upstream, &origins.origins)?,
+            })
+        },
+    )?;
+    Ok((held.plan.order.clone(), held.plan.downstream.clone()))
+}
+
+/// The selectors in `texts` that can select an audit: `audit:` and the past-run selectors, unless intersected with Python nodes, which no audit is; the rest select only nodes.
 fn audit_selectors<'py>(texts: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     let picks = |part: &str| {
         let part = part.trim_start_matches('+');
         part.split_once(':')
             .is_some_and(|(kind, _)| kind == AUDIT_KIND || RUN_SELECTOR_KINDS.contains(&kind))
     };
+    let python_only = |part: &str| {
+        matches!(parse_selector(part), Ok(ParsedSelector::Kind { kind, value, .. })
+            if UNMAPPED_KINDS.contains(&kind.as_str())
+                || (kind == NODE_KIND_KIND && UNMAPPED_KINDS.contains(&value.as_str())))
+    };
     let mut kept: Vec<Bound<'py, PyString>> = Vec::new();
     for text in py_strings(texts)? {
-        if text.to_str()?.split(',').any(picks) {
+        let term: &str = text.to_str()?;
+        let selects_audits: bool = term.split(',').any(picks) && !term.split(',').any(python_only);
+        if selects_audits {
             kept.push(text);
         }
     }

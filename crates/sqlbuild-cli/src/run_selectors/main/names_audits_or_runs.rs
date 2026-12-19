@@ -1,8 +1,8 @@
 //! Whether a command's selectors name an audit or a past run, so its graph needs them attached.
 
-use sqlbuild_analysis::graph::constants::{AUDIT_KIND, RUN_SELECTOR_KINDS};
-use sqlbuild_analysis::graph::main::parse_selector::parse_selector;
-use sqlbuild_analysis::graph::models::ParsedSelector;
+use dagnet_selector_syntax::selector::constants::{AUDIT_KIND, RUN_SELECTOR_KINDS};
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 
 /// Whether a part of `selectors` is an `audit:` or a past-run selector.
 #[must_use]

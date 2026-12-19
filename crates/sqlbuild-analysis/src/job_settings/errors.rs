@@ -1,6 +1,6 @@
 //! Job settings that cannot apply together.
 
-use crate::graph::errors::SelectorError;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 
 /// Two named jobs give one node, or the whole build, different values of one setting.
 #[derive(Clone, Debug, PartialEq, Eq)]

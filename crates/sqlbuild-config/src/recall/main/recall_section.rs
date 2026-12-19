@@ -1,12 +1,12 @@
 //! `recall_section`: validate one Recall settings table.
 
-use crate::models::ConfigValue;
 use crate::recall::_helpers::values::{non_empty, output_bytes, retention_days, timeout_ms};
 use crate::recall::constants::{
     AUDIT_EVIDENCE_MODES, MAX_RETENTION_DAYS, RECALL_KEYS, RECALL_SEVERITIES,
     REMOVED_CONNECTION_KEY,
 };
 use crate::recall::models::RecallSection;
+use dagnet_discovery::models::ConfigValue;
 
 /// The settings of `value`, or the message naming its first problem at `label`.
 pub fn recall_section(value: &ConfigValue, label: &str) -> Result<RecallSection, String> {
@@ -22,6 +22,10 @@ pub fn recall_section(value: &ConfigValue, label: &str) -> Result<RecallSection,
             "enabled" => match value {
                 ConfigValue::Bool(flag) => section.enabled = Some(*flag),
                 _ => return Err(format!("{label}.enabled must be true or false")),
+            },
+            "record_settings" => match value {
+                ConfigValue::Bool(flag) => section.record_settings = Some(*flag),
+                _ => return Err(format!("{label}.record_settings must be true or false")),
             },
             "write_connection" => {
                 section.write_connection = Some(non_empty(value, label, key)?.to_owned());

@@ -3,14 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::convert::Infallible;
 
-use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
-use sqlbuild_core::text::main::glob_match::glob_match;
+use dagnet_core::text::main::glob_match::glob_match;
+use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
 
 use crate::assembly::project::types::ObjectKey;
-use crate::graph::constants::JOB_GROUP_KIND;
-use crate::graph::errors::SelectorError;
-use crate::graph::main::parse_selector::parse_selector;
-use crate::graph::models::{EdgeDirection, ParsedSelector, ProjectGraph};
+use crate::graph::models::{EdgeDirection, ProjectGraph};
 use crate::python_selection::constants::{
     ASSET_KIND, CHECK_KIND, INTERSECTION_SEPARATOR, JOB_KIND, LOADER_KIND, NAME_KIND,
     NODE_KIND_KIND, PATH_BETWEEN_CODE, PATH_KIND, PATH_ROOT_CODE, PATH_ROOT_ERROR,
@@ -22,6 +19,10 @@ use crate::python_selection::models::{
     NodeIndex, PythonSelectionGraph, PythonSelectionNode, RunSelection, SelectionContext,
     SqlSelectionGraph,
 };
+use dagnet_selector_syntax::selector::constants::JOB_GROUP_KIND;
+use dagnet_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 use sqlbuild_core::constants::PYTHON_NODE_ROOT as PYTHON_NODE_PATH_ROOT;
 
 pub(crate) type Names = BTreeSet<String>;

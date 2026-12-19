@@ -1,12 +1,16 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::Barrier;
 
 use crate::artifacts::_helpers::tree_stamp::{managed_digest, now_ns, record_tree};
+use crate::artifacts::main::remove_stale::remove_stale;
 use crate::artifacts::main::remove_stale_unless_unchanged::remove_stale_unless_unchanged;
 use crate::artifacts::tests::helpers::{
     linked_compiled_root, place, plain_compiled_root, tree_files,
 };
-use crate::artifacts::tests::test_types::{StampedTreeTestCase, WalkRaceTestCase};
+use crate::artifacts::tests::test_types::{
+    SharedCleanTestCase, StampedTreeTestCase, WalkRaceTestCase,
+};
 
 const MANAGED: [&str; 3] = [
     "sql/models/orders.sql",
@@ -209,6 +213,66 @@ fn given_folder_changed_during_the_walk_when_recording_then_no_stamp_is_kept() {
         assert_eq!(
             stamp.is_file(),
             test_case.expected_stamped,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_builds_sharing_a_compiled_tree_when_they_clean_it_together_then_each_file_goes_once() {
+    let test_cases = [
+        SharedCleanTestCase {
+            description: "eight builds clean the same stale files together",
+            cleaners: 8,
+            stale_files: 2_000,
+            expected_removed: 2_000,
+        },
+        SharedCleanTestCase {
+            description: "one build cleans alone",
+            cleaners: 1,
+            stale_files: 2_000,
+            expected_removed: 2_000,
+        },
+    ];
+
+    for test_case in test_cases {
+        let folder = tempfile::tempdir().expect("target folder");
+        let compiled: PathBuf = folder.path().join("compiled");
+        for index in 0..test_case.stale_files {
+            place(
+                &compiled.join(format!("sql/models/busy/busy_{index}.sql")),
+                b"select 1\n",
+            );
+        }
+        let managed: HashSet<PathBuf> = HashSet::new();
+        let start = Barrier::new(test_case.cleaners);
+
+        let removed: Vec<Result<usize, String>> = std::thread::scope(|scope| {
+            let cleaners: Vec<_> = (0..test_case.cleaners)
+                .map(|_| {
+                    scope.spawn(|| {
+                        start.wait();
+                        remove_stale(&compiled, &managed).map_err(|error| format!("{error:?}"))
+                    })
+                })
+                .collect();
+            cleaners
+                .into_iter()
+                .map(|cleaner| cleaner.join().expect("cleaner thread"))
+                .collect()
+        });
+
+        assert_eq!(
+            (
+                removed
+                    .iter()
+                    .cloned()
+                    .collect::<Result<Vec<usize>, String>>()
+                    .map(|counts| counts.iter().sum::<usize>()),
+                tree_files(folder.path()),
+            ),
+            (Ok(test_case.expected_removed), Vec::<String>::new()),
             "{}",
             test_case.description
         );

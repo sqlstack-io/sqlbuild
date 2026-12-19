@@ -248,6 +248,27 @@ class NumericRangeDecisionIntegrationTestCase:
 
 
 @dataclass(frozen=True)
+class NamedValueDecisionIntegrationTestCase:
+    """One predicate checked by the named string and date rules, and how it compiles."""
+
+    description: str
+    predicate: str
+    expected_exit_code: int
+    expected_findings: tuple[tuple[str, str], ...]
+    expected_compiled_predicate: str
+    expected_help_fragment: str = ""
+
+
+@dataclass(frozen=True)
+class NamedValueFixtureIntegrationTestCase:
+    """One compile of the DuckShop named-value fixture, optionally with files replaced."""
+
+    description: str
+    replaced_files: dict[str, str]
+    expected_findings: tuple[tuple[str, str, int, int], ...]
+
+
+@dataclass(frozen=True)
 class RulePassIntegrationTestCase:
     """One compiler-integrated Rules command expected to pass."""
 
@@ -1592,6 +1613,13 @@ class JobSettingsBuildTestCase:
 
 
 @dataclass(frozen=True)
+class JobVarsMergeTestCase:
+    description: str
+    build_args: tuple[str, ...]
+    expected_row: tuple[int, str]
+
+
+@dataclass(frozen=True)
 class JobSettingsConflictTestCase:
     description: str
     command_args: tuple[str, ...]
@@ -1768,6 +1796,55 @@ class RunSelectorPlanTestCase:
 
 
 @dataclass(frozen=True)
+class InheritedRunSettingsTestCase:
+    description: str
+    # The rebuild's arguments after `build`; `{run}` is the first build's ID.
+    arguments: tuple[str, ...]
+    expected_day: int
+
+
+@dataclass(frozen=True)
+class PastRunCommandTestCase:
+    description: str
+    # The command after the project options; `{run}` is the ID of a build of `prod` with `day` 7.
+    arguments: tuple[str, ...]
+    expected_settings: dict[str, object]
+
+
+@dataclass(frozen=True)
+class InheritedWindowRebuildTestCase:
+    description: str
+    # The backfill's cursor flags, which the rebuild of its failures takes from the run.
+    window: tuple[str, ...]
+    expected_flag: int
+
+
+@dataclass(frozen=True)
+class RecordedSettingsTestCase:
+    description: str
+    # The command after `sqb --project-dir <project>`.
+    command: tuple[str, ...]
+    expected_settings: list[str | None]
+
+
+@dataclass(frozen=True)
+class UnrecordedRunSettingsTestCase:
+    description: str
+    # The project's Recall settings.
+    recall_toml: str
+    # The refusal, after the run's ID.
+    expected_error: str
+
+
+@dataclass(frozen=True)
+class AuditSelectorRefusalTestCase:
+    description: str
+    # The command after the project options, on a project whose clone may copy `prod` into `dev`.
+    arguments: tuple[str, ...]
+    expected_error: str
+
+
+@dataclass(frozen=True)
 class RunSelectorRefusalTestCase:
     description: str
     # The plan's selectors; `{short}` is the failed run's first 7 characters.
@@ -1900,3 +1977,77 @@ class BigQueryQueryTagCompileTestCase:
     query_tag: str
     expected_exit_code: int
     expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class VariableValueCliTestCase:
+    """One build whose variables come from the project, local file, target or CLI."""
+
+    description: str
+    local_toml: str
+    argv: tuple[str, ...]
+    expected_order_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class RejectedVariableValueCliTestCase:
+    """One build whose variable layer sets a date or time."""
+
+    description: str
+    project_toml_tail: str
+    local_toml: str
+    expected_message: str
+
+
+@dataclass(frozen=True)
+class DeclaredVariableCliTestCase:
+    """One build of a project that declares a variable, with its value set by one layer."""
+
+    description: str
+    declaration: str
+    local_toml: str
+    argv: tuple[str, ...]
+    expected_schema: str
+    expected_order_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class EnvironmentVariableCliTestCase:
+    """One build whose declared variable takes its value from an environment variable."""
+
+    description: str
+    declaration: str
+    environment_value: str
+    expected_order_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
+class RejectedEnvironmentVariableCliTestCase:
+    """One build whose environment variable gives a value its declaration refuses."""
+
+    description: str
+    declaration: str
+    environment_value: str
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RejectedDeclaredVariableCliTestCase:
+    """One build that fails on a declaration or on a value outside its allowed values."""
+
+    description: str
+    declaration: str
+    local_toml: str
+    argv: tuple[str, ...]
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SharedProjectBuildsTestCase:
+    """Builds with disjoint selections started together after one build left compiled files."""
+
+    description: str
+    stale_models: int
+    together: tuple[str, ...]
+    rounds: int
+    expected_exit_codes: tuple[int, ...]

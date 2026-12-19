@@ -105,9 +105,8 @@ lookup_customer_id = "C000001"
 # Volume multiplier for the synthetic data loaders in python/nodes/loaders; 1 is the small default.
 data_scale = "1"
 # >>> edge-case area (scripts/core_project.py leaves this block out of the core copy)
-# Last load of the edge-case delivery change log to include; "1" replays the first load only (see
-# RUNBOOK.md, step 7).
-edge_delivery_batch = "2"
+# A declared variable: the job and the runbook override it, and any value outside allowed fails.
+edge_delivery_batch = { default = "2", description = "Last load of the edge-case delivery change log to include; 1 replays the first load only (RUNBOOK.md, step 7).", allowed = ["1", "2"] }
 # <<< edge-case area
 
 [rules]

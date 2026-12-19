@@ -16,3 +16,20 @@ pub const RUN_TESTS_JSON_KEY: &str = "run_tests";
 pub const BUILD_FUNCTIONS_JSON_KEY: &str = "build_functions";
 /// The plan JSON reason of a model built under a new name.
 pub const RENAMED_REASON: &str = "renamed";
+/// The `CursorOverrides` fields that set a cursor window.
+pub const CURSOR_WINDOW_FIELDS: [&str; 6] =
+    ["start_ts", "end_ts", "start_int", "end_int", "start", "end"];
+/// The plan field holding the loads of its loaders.
+pub const LOADER_ENTRIES: &str = "source_load_entries";
+/// The plan entries whose cursor column takes a run's cursor window.
+pub const CURSOR_ENTRY_FIELDS: [&str; 2] = ["model_entries", LOADER_ENTRIES];
+/// The Python node kind a build plans that takes its cursor window, which it reads at run time.
+pub const PYTHON_WINDOW_KIND: &str = "asset";
+/// The command that only loads, so a cursor window must bound every loader it runs.
+pub const LOAD_COMMAND: &str = "load";
+/// What to do when no selected node takes a run's cursor window.
+pub const UNUSED_WINDOW_HELP: &str = "select an incremental model, a loader with \
+    cursor_column, or a Python asset, or leave out the cursor window";
+/// What to do when `sqb load` refuses a cursor window over a loader without a cursor column.
+pub const UNBOUNDED_LOAD_HELP: &str =
+    "set cursor_column on the @loader, or leave its source out with --exclude";
