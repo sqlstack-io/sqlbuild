@@ -982,29 +982,14 @@ jobs:
             -l "${RUNNER_TEMP}/postgres.log" -w start
       - name: Worker claim ownership, recovery and stop
         run: cargo test --locked -p dagnet-process
-      # The forwarder and control store tests build in one package selection, so the crates they
-      # share compile once, with one feature set. Selected alone, each would resolve its
-      # dependencies' features again and rebuild them. That selection's --lib also covers the CLI's
-      # own unit tests, so the control store tests run their test binary directly, from the package
-      # directory as cargo does.
-      - name: Build the forwarder and control store tests
-        run: |
-          cargo test --locked -p sqlbuild-cli -p sqlbuild-orchestration --lib --test launcher \
-            --no-run --message-format=json-render-diagnostics \
-            | jq -r 'select(.reason == "compiler-artifact" and .profile.test
-                and .target.name == "sqlbuild_orchestration") | .executable' \
-            | tr -d '\r' > "${RUNNER_TEMP}/control-store-tests"
-          test -s "${RUNNER_TEMP}/control-store-tests"
       - name: sqlbuild forwarder arguments, exit codes, streams, signals and missing sqb
-        run: cargo test --locked -p sqlbuild-cli -p sqlbuild-orchestration --test launcher
+        run: cargo test --locked -p sqlbuild-cli --test launcher
+      # Selected alone, so the control store tests build with their own dependency features; a
+      # selection with the CLI would turn on the CLI's features for them too.
       - name: Control store, scheduler and recovery contracts on SQLite and PostgreSQL
-        working-directory: crates/sqlbuild-orchestration
         env:
           SQLBUILD_TEST_CONTROL_POSTGRES_URL: postgresql://postgres@127.0.0.1:5433/postgres
-        run: |
-          tests="$(cat "${RUNNER_TEMP}/control-store-tests")"
-          if command -v cygpath > /dev/null; then tests="$(cygpath -u "${tests}")"; fi
-          "${tests}" --test-threads=${{ matrix.test_threads }}
+        run: cargo test --locked -p sqlbuild-orchestration --lib -- --test-threads=${{ matrix.test_threads }}
       - name: PostgreSQL server log
         if: failure()
         run: cat "${RUNNER_TEMP}/postgres.log" || true
