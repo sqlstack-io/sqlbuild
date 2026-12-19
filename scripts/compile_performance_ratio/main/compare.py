@@ -91,7 +91,6 @@ def compare_compile_performance(argv: list[str] | None = None) -> int:
     )
     markdown: str = comparison_markdown(
         comparisons=comparisons,
-        runs=args.runs,
         max_ratio=args.max_ratio,
         per_side_projects=per_side_projects,
         failures=failures,

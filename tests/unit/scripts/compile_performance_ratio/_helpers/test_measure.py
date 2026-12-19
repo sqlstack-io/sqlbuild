@@ -4,15 +4,17 @@ from pathlib import Path
 
 import pytest
 
+from scripts.compile_performance_ratio._helpers import measure
 from scripts.compile_performance_ratio._helpers.measure import check_cache_use, median_phases
 from scripts.compile_performance_ratio.constants import COLD_MODE, EDIT_MODE, WARM_MODE
 from scripts.compile_performance_ratio.exceptions import CompileComparisonError
-from scripts.compile_performance_ratio.models import CompileRun
+from scripts.compile_performance_ratio.models import CompileComparison, CompileRun
 from tests.unit.scripts.compile_performance_ratio._helpers._test_types import (
     CacheUseErrorTestCase,
     CacheUseTestCase,
     MedianPhasesTestCase,
     UncachedMatchTestCase,
+    WarmAlternationTestCase,
 )
 from tests.unit.scripts.compile_performance_ratio._helpers.helpers import check_against_uncached
 
@@ -268,6 +270,53 @@ def test_given_a_stale_incremental_compile_when_checking_against_uncached_then_r
             reports=(test_case.incremental_report, test_case.uncached_report),
             files=(test_case.incremental_files, test_case.uncached_files),
         )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        WarmAlternationTestCase(
+            description="fewer runs than the warm minimum",
+            runs=3,
+            expected_compiles=23,
+        ),
+        WarmAlternationTestCase(
+            description="an odd number of runs above the warm minimum",
+            runs=11,
+            expected_compiles=27,
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_the_first_compile_of_each_round_runs_slower_when_comparing_warm_then_neither_side_carries_it(
+    test_case: WarmAlternationTestCase, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    calls: list[str] = []
+
+    def compile_once(*, label: str, **_: object) -> CompileRun:
+        calls.append(label)
+        return CompileRun(
+            label=label,
+            wall_seconds=1.0 + 0.5 * (len(calls) % 2),
+            cpu_seconds=1.0,
+            timings_ms={},
+        )
+
+    monkeypatch.setattr(measure, "_compile_once", compile_once)
+    comparisons: tuple[CompileComparison, ...] = measure.compare_builds(
+        kind="fresh",
+        models=3000,
+        base_project_dir=tmp_path / "base",
+        head_project_dir=tmp_path / "head",
+        base_python=Path("python"),
+        head_python=Path("python"),
+        runs=test_case.runs,
+        modes=(WARM_MODE,),
+    )
+    assert len(calls) == test_case.expected_compiles
+    assert [(item.base_wall_seconds, item.head_wall_seconds) for item in comparisons] == [
+        (1.25, 1.25)
+    ]
 
 
 if __name__ == "__main__":

@@ -26,6 +26,7 @@ def comparison(
         head_cpu_seconds=cpu[1],
         base_timings_ms={"total_ms": wall[0] * 1000},
         head_timings_ms={"total_ms": wall[1] * 1000},
+        runs=3,
     )
 
 
