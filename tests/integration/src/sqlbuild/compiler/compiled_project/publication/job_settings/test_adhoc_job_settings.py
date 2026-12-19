@@ -483,12 +483,14 @@ def test_given_a_job_edited_after_its_run_froze_when_the_run_builds_then_its_sna
 
 SHARED_ONCE: dict[str, int] = {
     "migration_discoveries": 1,
+    "object_key_builds": 5,
     "project_shape_builds": 0,
     "scope_graph_builds": 1,
     "scope_order_builds": 1,
 }
 """A group plan's shared work when its members plan: one migration discovery, one build of the
-project's execution graph and order, and no source, so no shapes to build."""
+project's execution graph and order, one plan key for each of its five nodes, and no source, so no
+shapes to build."""
 
 
 @pytest.mark.parametrize(
@@ -550,7 +552,7 @@ project's execution graph and order, and no source, so no shapes to build."""
             expected_member_errors=[None, None],
             project_jobs=5,
             expected_gate_builds=1,
-            expected_shared_work=SHARED_ONCE,
+            expected_shared_work={**SHARED_ONCE, "object_key_builds": 7},
         ),
         GroupPreviewTestCase(
             description="a later stage whose builder is narrowed away still misses it",
@@ -577,7 +579,7 @@ project's execution graph and order, and no source, so no shapes to build."""
             expected_member_errors=[None, None, None, None],
             project_jobs=4,
             expected_gate_builds=1,
-            expected_shared_work={**SHARED_ONCE, "project_shape_builds": 1},
+            expected_shared_work={**SHARED_ONCE, "object_key_builds": 8, "project_shape_builds": 1},
         ),
     ],
     ids=lambda case: case.description,
