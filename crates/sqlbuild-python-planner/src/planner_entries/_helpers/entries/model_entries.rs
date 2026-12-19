@@ -298,7 +298,7 @@ fn check_binding_diagnostics<'py>(
         selected_keys,
     )?;
     let mut lines: Vec<String> = Vec::new();
-    for (index, diagnostic) in errors.iter().enumerate() {
+    for diagnostic in &errors {
         let position = |field: &str| -> PyResult<String> {
             let value = native_field(diagnostic, field)?;
             Ok(if value.is_truthy()? {
@@ -307,13 +307,9 @@ fn check_binding_diagnostics<'py>(
                 "1".to_owned()
             })
         };
-        let label = if index == 0 {
-            String::new()
-        } else {
-            format!("error[{}]: ", native_field(diagnostic, "code")?.str()?)
-        };
         lines.push(format!(
-            "{label}{}\n  --> {}:{}:{}",
+            "error[{}]: {}\n  --> {}:{}:{}",
+            native_field(diagnostic, "code")?.str()?,
             native_field(diagnostic, "message")?.str()?,
             native_field(diagnostic, "path")?.str()?,
             position("line")?,
