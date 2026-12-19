@@ -15,13 +15,13 @@ from sqlbuild._native import (
     discover_project_inputs,
 )
 from sqlbuild.compiler.compile.exceptions import CompileInputError
+from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
 from tests.unit.src.sqlbuild.compiler.compile._helpers._test_types import (
     AuditFactoryAttachmentTestCase,
 )
 from tests.unit.src.sqlbuild.compiler.compile._helpers.helpers import (
     DUCKDB_COMPILE_ADAPTER_CONTEXT,
 )
-from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 if TYPE_CHECKING:
     from sqlbuild._native import CompileInputsView

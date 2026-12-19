@@ -2,6 +2,7 @@ pub mod connection_details;
 pub mod current_snapshot;
 pub mod current_snapshot_record;
 pub(crate) mod current_targets;
+pub(crate) mod decode_documents;
 pub(crate) mod decode_published_row;
 pub(crate) mod decoded_snapshot_nodes;
 pub mod list_person_snapshots;

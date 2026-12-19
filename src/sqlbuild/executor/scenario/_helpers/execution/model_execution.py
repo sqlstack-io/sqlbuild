@@ -6,6 +6,9 @@ import threading
 from collections.abc import Callable
 from typing import Any
 
+from dagnet.runtime.observability.classes.resource_attempt_lifecycle import (
+    ResourceAttemptLifecycle,
+)
 from sqlbuild._native import ModelPlanEntry, ScenarioExecutionPlan
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.types import TablePromotionMode
@@ -13,9 +16,6 @@ from sqlbuild.executor.run.models import ModelExecutionResult
 from sqlbuild.executor.scenario.exceptions import ScenarioStopRequested
 from sqlbuild.executor.scenario.main._execute import execute_scenario_model
 from sqlbuild.executor.scheduling.types import ExecutionStatus
-from sqlbuild.runtime.observability.classes.resource_attempt_lifecycle import (
-    ResourceAttemptLifecycle,
-)
 
 
 def execute_scenario_models(

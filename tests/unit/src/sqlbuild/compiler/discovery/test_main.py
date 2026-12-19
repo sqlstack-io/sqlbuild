@@ -20,6 +20,7 @@ from sqlbuild._native import (
     resolve_target_config,
 )
 from sqlbuild.observability import EventDispatcher, LifecycleEvent, dispatcher_scope
+from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
 from tests.unit.src.sqlbuild.compiler.discovery._test_helpers import (
     base_repo_files,
     named_source_entry,
@@ -37,8 +38,8 @@ from tests.unit.src.sqlbuild.compiler.discovery._test_types import (
     LoaderSettingsTestCase,
     ProjectPythonPathAcceptanceTestCase,
     SourceConnectionErrorTestCase,
+    TemplatedSourceConnectionTestCase,
 )
-from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
 
 _SHOP_PROJECT: str = (
     'name = "demo"\nadapter = "duckdb"\n\n'
@@ -75,6 +76,11 @@ _WAREHOUSE_AND_SHOP: str = (
     '[connections.local]\ndatabase = "demo.duckdb"\n\n'
     '[connections.shop]\nkind = "http"\nbase_url = "https://shop.example"\n'
     'auth = { kind = "bearer" }\ntoken = "${env:SHOP_TOKEN_NOT_SET}"\nrate_limit = "10/s"\n\n'
+)
+_LAKE_CONNECTION: str = (
+    'name = "demo"\nadapter = "duckdb"\n\n[connections.lake]\nkind = "databricks"\n'
+    'server_hostname = "dbc-1.cloud.databricks.com"\nclient_id = "reader"\n'
+    'client_secret = "secret"\ncatalog = "main"\n'
 )
 
 
@@ -1210,6 +1216,61 @@ def test_given_invalid_source_connection_when_discovering_then_sqlloads_message_
     assert error_info.value.code == "D001"
     assert test_case.expected_error_fragment in str(error_info.value)
     assert str(tmp_path / test_case.expected_file) in str(error_info.value)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        TemplatedSourceConnectionTestCase(
+            description="a value whose variable is unset waits for the load to connect",
+            settings='http_path = "${ENV:LAKE_HTTP_PATH}"\nvolume = "main.landing.files"\n',
+            environment={},
+            expected_error_fragment="",
+        ),
+        TemplatedSourceConnectionTestCase(
+            description="values read from set variables are checked as they expand",
+            settings='http_path = "${ENV:LAKE_HTTP_PATH}"\nvolume = "${ENV:LAKE_VOLUME}"\n',
+            environment={
+                "LAKE_HTTP_PATH": "/sql/1.0/warehouses/abc123",
+                "LAKE_VOLUME": "main.landing.files",
+            },
+            expected_error_fragment="",
+        ),
+        TemplatedSourceConnectionTestCase(
+            description="an invalid value read from a set variable fails naming its template",
+            settings='http_path = "/sql/1.0/warehouses/abc123"\nvolume = "${ENV:LAKE_VOLUME}"\n',
+            environment={"LAKE_VOLUME": "landing"},
+            expected_error_fragment="(read from ${ENV:LAKE_VOLUME})",
+        ),
+        TemplatedSourceConnectionTestCase(
+            description="an invalid literal beside an unset variable still fails",
+            settings='http_path = "${ENV:LAKE_HTTP_PATH}"\nvolume = "landing"\n',
+            environment={},
+            expected_error_fragment="[connections.lake] volume",
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_env_templated_source_connection_when_discovering_then_only_known_values_are_checked(
+    test_case: TemplatedSourceConnectionTestCase,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    write_repo_files: Callable[[Path, dict[str, str]], None],
+) -> None:
+    for name in ("LAKE_HTTP_PATH", "LAKE_VOLUME"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in test_case.environment.items():
+        monkeypatch.setenv(name, value)
+    write_repo_files(tmp_path, {"sqlbuild_project.toml": _LAKE_CONNECTION + test_case.settings})
+
+    try:
+        discover_project_inputs(project_dir=tmp_path)
+        error_text = ""
+    except ProjectConfigError as error:
+        error_text = str(error)
+
+    assert (error_text == "") == (test_case.expected_error_fragment == ""), error_text
+    assert test_case.expected_error_fragment in error_text, error_text
 
 
 @pytest.mark.parametrize(

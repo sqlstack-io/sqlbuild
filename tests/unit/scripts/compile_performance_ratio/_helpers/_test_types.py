@@ -73,3 +73,10 @@ class UncachedMatchTestCase:
     uncached_files: dict[str, str]
     expected_message: str = ""
     expected_result: None = None
+
+
+@dataclass(frozen=True)
+class WarmAlternationTestCase:
+    description: str
+    runs: int
+    expected_compiles: int

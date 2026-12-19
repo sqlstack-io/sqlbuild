@@ -462,3 +462,13 @@ class WaitChangeTestCase:
     description: str
     edited_select: str
     expected_changes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class LoaderConnectionTemplateCase:
+    """A loader's templated connection setting, the environments it compiles and connects with."""
+
+    description: str
+    compile_environment: dict[str, str]
+    connect_environment: dict[str, str]
+    expected_error_fragment: str

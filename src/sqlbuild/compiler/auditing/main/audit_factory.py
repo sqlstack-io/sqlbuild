@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 
-from sqlbuild.python_nodes.main.apply_audit_factory import apply_audit_factory
+from dagnet.python_nodes.main.apply_audit_factory import apply_audit_factory
 
 
 def audit_factory(

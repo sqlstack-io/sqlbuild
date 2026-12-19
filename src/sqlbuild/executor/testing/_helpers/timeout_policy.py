@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from dagnet.runtime.execution_limits.models import ItemTimeoutPolicy, RunItemTimeouts
 from sqlbuild._native import SqlTestPlanEntry
-from sqlbuild.runtime.execution_limits.models import ItemTimeoutPolicy, RunItemTimeouts
 
 
 def sql_test_timeout(

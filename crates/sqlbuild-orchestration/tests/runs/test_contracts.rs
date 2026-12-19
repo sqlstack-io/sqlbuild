@@ -70,6 +70,8 @@ mod test_lifecycle;
 mod test_load_gate;
 #[path = "test_member_cancel_requests.rs"]
 mod test_member_cancel_requests;
+#[path = "test_member_retry_busy_group.rs"]
+mod test_member_retry_busy_group;
 #[path = "test_member_retry_requests.rs"]
 mod test_member_retry_requests;
 #[path = "test_monitor.rs"]

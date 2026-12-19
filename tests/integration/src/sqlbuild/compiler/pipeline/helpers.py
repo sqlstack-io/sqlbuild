@@ -26,7 +26,7 @@ from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
 from sqlbuild.compiler.compile.types import CompiledModelView, CompiledProjectView
 from sqlbuild.runtime.contracts.models import ConnectionHooks
-from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
+from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
 
 if TYPE_CHECKING:
     from sqlbuild.compiler.compile.types import AuditInput

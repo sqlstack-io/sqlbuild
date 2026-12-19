@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
+from dagnet.python_nodes.models import SqlResourceRef
 from sqlbuild._native import PlanOutput, PythonPlanEntry
-from sqlbuild.python_nodes.models import SqlResourceRef
 
 
 @dataclass(frozen=True)

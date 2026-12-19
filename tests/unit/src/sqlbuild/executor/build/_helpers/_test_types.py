@@ -172,3 +172,10 @@ class SettlePythonStepsTestCase:
     external_work: str | None
     expected_abandoned: bool
     expected_cancelled: tuple[tuple[str, str | None], ...]
+
+
+@dataclass(frozen=True)
+class NodeErrorReasonTestCase:
+    description: str
+    raising_module: str
+    expected_reason: str

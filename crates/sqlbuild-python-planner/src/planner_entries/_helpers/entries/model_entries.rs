@@ -27,6 +27,7 @@ use crate::planner_resolution::main::cursor::plan_cursor_bounds::plan_cursor_bou
 use crate::planner_resolution::main::cursor::with_cursor_safety_warnings::with_cursor_safety_warnings;
 use crate::planner_resolution::main::references::model_hook_entries::model_hook_entries;
 use crate::planner_resolution::main::references::resolve_model_sql::resolve_model_sql;
+use crate::planner_resolution::main::references::source_contract_drift::source_contract_drift;
 use crate::planner_resolution::models::CursorWindowInputs;
 use crate::planner_resolution::models::ModelSqlRequest as SqlRequest;
 use crate::planner_resolution::models::Resolution;
@@ -266,27 +267,56 @@ fn check_binding_diagnostics<'py>(
             errors.push(diagnostic);
         }
     }
+    let warehouse_columns = class_field(relations, |context: &PlannerRelationsContext| {
+        &context.source_warehouse_columns
+    })?;
     let bound = object(
         py,
         source_binding_diagnostics(
             project,
-            &class_field(relations, |context: &PlannerRelationsContext| {
-                &context.source_warehouse_columns
-            })?,
+            &warehouse_columns,
             &dialect.syntax("expression_inference_profile")?.call0()?,
             selected_keys,
         )?,
     )?;
+    let mut bound_errors: Vec<Bound<'py, PyAny>> = Vec::new();
     for diagnostic in bound.try_iter()? {
         let diagnostic = diagnostic?;
         if native_field(&diagnostic, "is_error")?.is_truthy()? {
+            bound_errors.push(diagnostic);
+        }
+    }
+    if errors.is_empty() && bound_errors.is_empty() {
+        return Ok(());
+    }
+    let source_map = class_field(relations, |context: &PlannerRelationsContext| {
+        &context.source_read_map
+    })?;
+    let (violations, affected) = source_contract_drift(
+        project,
+        (&source_map, &warehouse_columns),
+        dialect,
+        selected_keys,
+    )?;
+    for diagnostic in bound_errors {
+        let model: Option<String> = native_field(&diagnostic, "resource_name")?.extract()?;
+        if !model.is_some_and(|name| affected.contains(&name)) {
             errors.push(diagnostic);
         }
     }
-    let Some(first) = errors.first() else {
-        return Ok(());
-    };
+    let followed = violations.len() + errors.len() > 1;
     let mut lines: Vec<String> = Vec::new();
+    for (index, violation) in violations.iter().enumerate() {
+        let mut line = if index == 0 {
+            violation.message.clone()
+        } else {
+            format!("error[{}]: {}", violation.code, violation.message)
+        };
+        if let (true, Some(help)) = (followed, violation.help) {
+            line.push_str(&format!("\n  = help: {help}"));
+        }
+        lines.push(line);
+    }
     for (index, diagnostic) in errors.iter().enumerate() {
         let position = |field: &str| -> PyResult<String> {
             let value = native_field(diagnostic, field)?;
@@ -296,7 +326,7 @@ fn check_binding_diagnostics<'py>(
                 "1".to_owned()
             })
         };
-        let label = if index == 0 {
+        let label = if violations.is_empty() && index == 0 {
             String::new()
         } else {
             format!("error[{}]: ", native_field(diagnostic, "code")?.str()?)
@@ -309,11 +339,25 @@ fn check_binding_diagnostics<'py>(
             position("column")?,
         ));
     }
+    let mut fields = vec![(
+        "code",
+        match (violations.first(), errors.first()) {
+            (Some(violation), _) => string(py, violation.code),
+            (None, Some(first)) => native_field(first, "code")?,
+            (None, None) => return Ok(()),
+        },
+    )];
+    if let (false, Some(help)) = (
+        followed,
+        violations.first().and_then(|violation| violation.help),
+    ) {
+        fields.push(("help", string(py, help)));
+    }
     Err(error_of(
         py,
         ErrorId::PlannerInput,
         &lines.join("\n"),
-        &[("code", native_field(first, "code")?)],
+        &fields,
     ))
 }
 

@@ -93,7 +93,7 @@ def adapter_public_execute_override(*, module: object, ctx: RuleContext) -> list
 def raw_driver_execution_boundary(*, module: object, ctx: RuleContext) -> list[Fault]:
     """Reject proven raw calls; reflection and opaque factory returns remain dynamic limits."""
 
-    if ctx.scope() != ROOT_SCOPE_NAME or ctx.repo_relative_parts()[:2] != RUNTIME_ROOT_PARTS:
+    if ctx.scope() != ROOT_SCOPE_NAME or ctx.repo_relative_parts()[:2] not in RUNTIME_ROOT_PARTS:
         return []
     path: str = "/".join(ctx.repo_relative_parts())
     if path in APPROVED_RAW_STATEMENT_MODULES:
@@ -119,7 +119,7 @@ def event_construction_ownership(*, module: object, ctx: RuleContext) -> list[Fa
     """Restrict construction while permitting public event annotations, reads, and projections."""
 
     del module
-    if ctx.scope() != ROOT_SCOPE_NAME or ctx.repo_relative_parts()[:2] != RUNTIME_ROOT_PARTS:
+    if ctx.scope() != ROOT_SCOPE_NAME or ctx.repo_relative_parts()[:2] not in RUNTIME_ROOT_PARTS:
         return []
     path: str = "/".join(ctx.repo_relative_parts())
     faults: list[Fault] = []

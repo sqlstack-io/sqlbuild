@@ -4,15 +4,18 @@ use crate::planner_resolution::_helpers::references::values::cursor_wrap;
 use crate::planner_resolution::_helpers::references::values::filtering_of;
 use crate::planner_resolution::_helpers::references::values::method;
 use crate::planner_resolution::_helpers::references::values::string;
+use crate::planner_resolution::models::ContractViolation;
 use crate::planner_resolution::models::CursorFiltering;
 use crate::planner_strategy::main::values::input_error::input_error;
 use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::{PyDict, PyTuple};
+use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::native_host::types::Syntax;
+use sqlbuild_python_base::records::main::construct::error_class::error_class;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::main::fields::mapping_get::mapping_get;
 use sqlbuild_python_base::records::types::ErrorId;
@@ -27,8 +30,19 @@ use sqlbuild_sqltext::sql_scan::main::dialect_lexical_syntax::dialect_lexical_sy
 use sqlbuild_sqltext::sql_scan::main::expansion_followed_by::expansion_followed_by;
 use sqlbuild_sqltext::sql_scan::models::LexicalSyntax;
 
-fn source_error(py: Python<'_>, message: &str, code: &str) -> PyErr {
-    input_error(py, ErrorId::PlannerInput, message, Some(code))
+fn source_error(py: Python<'_>, message: &str, code: &str, help: Option<&str>) -> PyErr {
+    let Some(help) = help else {
+        return input_error(py, ErrorId::PlannerInput, message, Some(code));
+    };
+    let fields = [
+        ("message", string(py, message)),
+        ("code", string(py, code)),
+        ("help", string(py, help)),
+    ];
+    match error_class(py, ErrorId::PlannerInput).and_then(|class| call_with(&class, &fields)) {
+        Ok(error) => PyErr::from_value(error),
+        Err(error) => error,
+    }
 }
 
 fn rows(value: &Bound<'_, PyAny>) -> PyResult<Vec<(String, Option<String>)>> {
@@ -44,13 +58,21 @@ fn rows(value: &Bound<'_, PyAny>) -> PyResult<Vec<(String, Option<String>)>> {
         .collect()
 }
 
-fn check_columns(
+fn violation_error(py: Python<'_>, violation: &ContractViolation) -> PyErr {
+    source_error(py, &violation.message, violation.code, violation.help)
+}
+
+fn column_violation(
     entry: &Bound<'_, PyAny>,
     columns: &Bound<'_, PyAny>,
     dialect: &Bound<'_, Dialect>,
     relation: &str,
-) -> PyResult<()> {
-    let py = entry.py();
+) -> PyResult<Option<ContractViolation>> {
+    let help = if native_field(entry, "expression")?.is_none() {
+        "restore the columns in the warehouse, or remove them from the source's declared columns"
+    } else {
+        "return the columns from the source expression, or remove them from the source's declared columns"
+    };
     let declared = rows(&native_field(entry, "columns")?)?;
     let available = rows(columns)?;
     let available: std::collections::HashMap<String, Option<String>> = available
@@ -63,21 +85,21 @@ fn check_columns(
         .map(|(name, _)| name.as_str())
         .collect::<Vec<_>>();
     if !missing.is_empty() {
-        return Err(source_error(
-            py,
-            &format!(
+        return Ok(Some(ContractViolation {
+            message: format!(
                 "source {relation} declares columns not found in warehouse: {}",
                 missing.join(", ")
             ),
-            "S401",
-        ));
+            code: "S401",
+            help: Some(help),
+        }));
     }
     if native_field(entry, "contract")?
         .extract::<Option<String>>()?
         .as_deref()
         != Some("enforced")
     {
-        return Ok(());
+        return Ok(None);
     }
     for (name, kind) in declared {
         let Some(kind) = kind else {
@@ -92,16 +114,60 @@ fn check_columns(
         let equal: bool =
             types_equal(&dialect.syntax("sql_analysis_dialect_name")?, actual, &kind)?;
         if !equal {
-            return Err(source_error(
-                py,
-                &format!(
+            return Ok(Some(ContractViolation {
+                message: format!(
                     "source {relation} column '{name}' has type {actual} but contract declares {kind}"
                 ),
-                "S404",
-            ));
+                code: "S404",
+                help: None,
+            }));
         }
     }
-    Ok(())
+    Ok(None)
+}
+
+/// The `S401` or `S404` a source's live warehouse columns break its declared columns with, if any.
+fn contract_violation(
+    (entry, columns): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
+    dialect: &Bound<'_, Dialect>,
+    (name, relation): (&str, &str),
+) -> PyResult<Option<ContractViolation>> {
+    let expression = !native_field(entry, "expression")?.is_none();
+    let enforced = native_field(entry, "contract")?
+        .extract::<Option<String>>()?
+        .as_deref()
+        == Some("enforced");
+    if !columns.is_truthy()? || (expression && !enforced) {
+        return Ok(None);
+    }
+    let label = if expression {
+        format!("source expression '{name}'")
+    } else {
+        relation.to_owned()
+    };
+    column_violation(entry, columns, dialect, &label)
+}
+
+/// Each named source whose live warehouse columns break its declared columns, with the violation.
+pub(crate) fn source_contract_violations(
+    (source_map, warehouse_columns): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
+    dialect: &Bound<'_, Dialect>,
+    names: &std::collections::BTreeSet<String>,
+) -> PyResult<Vec<(String, ContractViolation)>> {
+    let mut violations: Vec<(String, ContractViolation)> = Vec::new();
+    for name in names {
+        let entry = mapping_get(source_map, name.as_str())?;
+        if entry.is_none() {
+            continue;
+        }
+        let relation = render_source_read_relation(dialect, &entry)?;
+        let columns = mapping_get(warehouse_columns, name.as_str())?;
+        if let Some(violation) = contract_violation((&entry, &columns), dialect, (name, &relation))?
+        {
+            violations.push((name.clone(), violation));
+        }
+    }
+    Ok(violations)
 }
 
 fn cast_projection<'py>(
@@ -149,6 +215,7 @@ fn cast_source(
                     "source expression '{source_name}' type enforcement requires query output column metadata"
                 ),
                 "S402",
+                None,
             ));
         }
         return Ok(relation);
@@ -181,6 +248,7 @@ fn cast_source(
                     missing.join(", ")
                 ),
                 "S403",
+                None,
             ));
         }
         let mut projections: Vec<Bound<'_, PyAny>> = Vec::new();
@@ -267,20 +335,8 @@ fn resolve_one(
     let dialect = dialect.clone();
     let mut relation = render_source_read_relation(&dialect, &entry)?;
     let columns = mapping_get(warehouse_columns, name)?;
-    let expression = !native_field(&entry, "expression")?.is_none();
-    if columns.is_truthy()?
-        && (!expression
-            || native_field(&entry, "contract")?
-                .extract::<Option<String>>()?
-                .as_deref()
-                == Some("enforced"))
-    {
-        let label = if expression {
-            format!("source expression '{name}'")
-        } else {
-            relation.clone()
-        };
-        check_columns(&entry, &columns, &dialect, &label)?;
+    if let Some(violation) = contract_violation((&entry, &columns), &dialect, (name, &relation))? {
+        return Err(violation_error(entry.py(), &violation));
     }
     if native_field(&entry, "type_enforcement")?.is_truthy()? {
         relation = cast_source(&entry, &columns, &dialect, relation)?;

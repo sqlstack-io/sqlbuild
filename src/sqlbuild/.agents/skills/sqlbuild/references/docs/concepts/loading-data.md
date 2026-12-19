@@ -180,5 +180,6 @@ SQLLoad's write strategies, cursors and state aren't available.
   see [Loads](sources.md#loads).
 - A load takes the route SQLLoad's own connection to the same warehouse would, in place where the
   warehouse can read the files; `sqb plan` shows each table's route and why.
-- SQLBuild leaves SQLLoad's target keys `json_type` and `staging_dir` unset: DuckDB and MotherDuck
-  `json` columns load as `JSON` text, and a commit's rows wait in the system's temporary folder.
+- SQLBuild leaves SQLLoad's target keys `json_type`, `staging_dir` and `keep_existing_tables`
+  unset: DuckDB and MotherDuck `json` columns load as `JSON` text, a commit's rows wait in the
+  system's temporary folder, and a load writes into an existing table as SQLLoad does by default.

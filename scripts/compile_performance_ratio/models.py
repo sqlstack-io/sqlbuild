@@ -30,6 +30,7 @@ class CompileComparison:
     head_cpu_seconds: float
     base_timings_ms: dict[str, float]
     head_timings_ms: dict[str, float]
+    runs: int
 
     @property
     def wall_ratio(self) -> float:
