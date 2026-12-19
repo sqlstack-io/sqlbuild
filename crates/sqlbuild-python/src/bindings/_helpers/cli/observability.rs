@@ -3,13 +3,13 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
+use dagnet_cli::dispatch::main::closing_status::closing_status;
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::{
     Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
 use pyo3::types::{PyBool, PyList, PyString, PyTuple, PyTupleMethods};
 use pyo3::{IntoPyObjectExt, pyclass, pyfunction, pymethods, wrap_pyfunction};
-use sqlbuild_cli::dispatch::main::closing_status::closing_status;
 use sqlbuild_cli::dispatch::main::event_export_warning::event_export_warning;
 use sqlbuild_cli::dispatch::main::export_summary::export_summary;
 use sqlbuild_cli::dispatch::models::ExportSummary;
@@ -211,7 +211,7 @@ fn warn_incomplete_export(
         return Ok(());
     };
     let closing: String = if command_succeeded {
-        closing_status(command, Some(0), Some(LIFECYCLE_EVENT_EXPORT))
+        closing_status("sqb", command, Some(0), Some(LIFECYCLE_EVENT_EXPORT))
     } else {
         String::new()
     };
