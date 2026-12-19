@@ -12,14 +12,11 @@ use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
 use crate::compile_driver::_helpers::load_projects::named_connection;
 use crate::compile_driver::_helpers::model_sinks::{
-    SINK_CONNECTION_KEY, header_sinks, model_warehouse, sink_declaration,
+    SINK_CONNECTION_KEY, header_sinks, model_warehouse, sink_declaration, sink_destination,
 };
 use crate::compile_driver::main::configured_target_sinks::configured_target_sinks;
 use crate::compile_driver::models::{ProjectConfiguration, TargetSink};
 use crate::discovery::models::{ModelFileTexts, NativeModelFile};
-
-/// The loader schema key of a sink's target table, part of its destination's name.
-const LOADER_SCHEMA_KEY: &str = "loader_schema";
 
 /// The `<model>.<sink>` name of each sink `plan` delivers, by its model and sink: those it gives no reason not to.
 pub(crate) fn delivering_sinks(
@@ -107,11 +104,5 @@ pub(crate) fn sink_delivery(
     };
     let text: String = sink_project(&connections, &sink, &format!("SELECT * FROM {relation}"))
         .map_err(PyValueError::new_err)?;
-    let destination: String = [SINK_CONNECTION_KEY, LOADER_SCHEMA_KEY]
-        .iter()
-        .filter_map(|key| keys.get(*key).and_then(toml::Value::as_str))
-        .chain([sink.table.as_str()])
-        .collect::<Vec<&str>>()
-        .join(".");
-    Ok((text, MODEL_SESSION, destination))
+    Ok((text, MODEL_SESSION, sink_destination(keys, &sink.table)))
 }

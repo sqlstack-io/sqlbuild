@@ -177,6 +177,8 @@ its sinks.
   a model in any other warehouse fails compile.
 - `enabled = false` comes alone.
 - A sink entry's `full_refresh` is `true` or `false`.
+- Two sinks never write one destination on a target. Compile names both models and sinks, the
+  target and the destination; give each sink its own table.
 - A sink entry's `table` is a table name, and the entry doesn't set `name` or `sql`: the sink
   delivers the model's rows to the table `table` names.
 - A dynamic model with a sink sets `refresh_on_build true`.

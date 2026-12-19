@@ -306,6 +306,44 @@ _SINCE_FILES: dict[str, str] = model_sink_files(
             ),
         ),
         ModelSinkCompileTestCase(
+            description="two models' sinks delivering to one destination are refused",
+            repo_files=model_sink_files(
+                _PROJECT + _SERVING_PROD + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY, "sql/models/orders_totals.sql": _SUMMARY},
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "model orders_totals sink 'serving' on target prod delivers to "
+                "clickhouse_prod.default.orders_summary, as model orders_summary sink 'serving' "
+                "(sql/models/orders_summary.sql) does, and two sinks never write one destination; "
+                "give each sink its own table"
+            ),
+        ),
+        ModelSinkCompileTestCase(
+            description="one model's two sinks delivering to one destination are refused",
+            repo_files=model_sink_files(
+                _PROJECT
+                + _SERVING_PROD
+                + _SERVING_OFF_ON_CI
+                + _SERVING_PROD.replace("serving", "mirror")
+                + _SERVING_OFF_ON_CI.replace("serving", "mirror"),
+                {
+                    _SUMMARY_FILE: _SUMMARY.replace(
+                        "write_strategy replace)",
+                        "write_strategy replace),\n"
+                        "    (to mirror, table orders_summary, write_strategy replace)",
+                    )
+                },
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "model orders_summary sink 'mirror' on target prod delivers to "
+                "clickhouse_prod.default.orders_summary, as model orders_summary sink 'serving' "
+                "(sql/models/orders_summary.sql) does, and two sinks never write one destination; "
+                "give each sink its own table"
+            ),
+        ),
+        ModelSinkCompileTestCase(
             description="a sink in a SQLite project is refused",
             repo_files=model_sink_files(
                 _PROJECT.replace('adapter = "duckdb"', 'adapter = "sqlite"')

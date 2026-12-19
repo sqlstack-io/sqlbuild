@@ -31,6 +31,10 @@ pub(crate) const SINK_TABLE_KEY: &str = "table";
 pub(crate) const SINK_FULL_REFRESH_KEY: &str = "full_refresh";
 /// The key of a sink's target table naming the connection SQLLoad signs in to.
 pub(crate) const SINK_CONNECTION_KEY: &str = "connection";
+/// The loader schema key of a sink's target table, part of its destination's name.
+const LOADER_SCHEMA_KEY: &str = "loader_schema";
+/// The key of a files sink's target table naming the folder it writes under, which tells two destinations apart.
+const SINK_PATH_KEY: &str = "path";
 
 /// The `sinks` a model file's header lists, each entry's keys, or none when it lists none or they aren't entries; the model's validation reports a malformed list.
 pub(crate) fn header_sinks(model: &Bound<'_, PyAny>) -> PyResult<Vec<toml::Table>> {
@@ -179,7 +183,7 @@ pub(crate) fn sink_connections(roles: &ConnectionRoles) -> toml::Table {
     connections
 }
 
-/// Reject `sink`, a model's sink entry at `path`, on the first target in `targets` it delivers on, enabled there, whose connection or keys can't be used; `roles` caches each target's connections.
+/// Reject `sink`, a model's sink entry at `path`, on the first target in `targets` it delivers on, enabled there, whose connection or keys can't be used, else each target it delivers on with its destination and the target's `path` for it; `roles` caches each target's connections.
 pub(crate) fn check_on_target(
     config: &ProjectConfiguration<'_, '_>,
     (sink, path, listed): (&ModelSinkDeclaration, &str, Option<&[String]>),
@@ -187,7 +191,8 @@ pub(crate) fn check_on_target(
         &BTreeMap<String, TargetSinks>,
         &mut BTreeMap<String, ConnectionRoles>,
     ),
-) -> PyResult<()> {
+) -> PyResult<Vec<(String, String, Option<String>)>> {
+    let mut delivered: Vec<(String, String, Option<String>)> = Vec::new();
     for (target, TargetSinks { sinks, .. }) in targets {
         if listed.is_some_and(|names| !names.contains(target)) {
             continue;
@@ -230,8 +235,26 @@ pub(crate) fn check_on_target(
         };
         check_model_sink(&sink_connections(target_roles), &declaration)
             .map_err(|message| fail(file, message))?;
+        delivered.push((
+            target.clone(),
+            sink_destination(settings, &sink.table),
+            settings
+                .get(SINK_PATH_KEY)
+                .and_then(toml::Value::as_str)
+                .map(str::to_owned),
+        ));
     }
-    Ok(())
+    Ok(delivered)
+}
+
+/// Where a sink with target `keys` delivers `table`: `connection.loader_schema.table`, leaving out keys it doesn't set.
+pub(crate) fn sink_destination(keys: &toml::Table, table: &str) -> String {
+    [SINK_CONNECTION_KEY, LOADER_SCHEMA_KEY]
+        .iter()
+        .filter_map(|key| keys.get(*key).and_then(toml::Value::as_str))
+        .chain([table])
+        .collect::<Vec<&str>>()
+        .join(".")
 }
 
 /// The warehouse the project's models are in, which their sinks read them through, or the error naming `model`, the first with a sink, at `path`, when SQLLoad can't read that warehouse.

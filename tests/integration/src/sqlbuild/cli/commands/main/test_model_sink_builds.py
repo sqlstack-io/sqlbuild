@@ -304,7 +304,9 @@ def test_given_a_deferring_build_when_a_sink_is_selected_alone_then_it_never_rea
             description="a delivered sink names its destination and rows, and a refused one fails",
             models={
                 "sql/models/orders.sql": SINK_ORDERS_SQL,
-                "sql/models/customers.sql": SINK_BROKEN_ORDERS_SQL,
+                "sql/models/customers.sql": SINK_BROKEN_ORDERS_SQL.replace(
+                    "table orders", "table customers"
+                ),
             },
             argv=("--select", "orders +sink:customers.serving"),
             expected_sinks={
