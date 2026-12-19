@@ -617,3 +617,42 @@ def bigquery_relation_comments(dataset_name: str) -> dict[str, object]:
         ),
     )
     return {str(row[0]): row[1] for row in rows}
+
+
+def grant_bigquery_table_role(*, dataset_name: str, name: str, role: str) -> str:
+    """Bind `role` on one table to the test's own service account; return that member."""
+
+    adapter: BigQueryAdapter = BigQueryAdapter()
+    config: dict[str, object] = build_bigquery_connection_config(schema=dataset_name)
+    connection: Any = adapter.connect(config)
+    try:
+        email: str = str(
+            fetch_rows(adapter=adapter, connection=connection, sql="SELECT SESSION_USER()")[0][0]
+        )
+        kind: str = "serviceAccount" if email.endswith(".gserviceaccount.com") else "user"
+        member: str = f"{kind}:{email}"
+        table_id: str = f"{config['project']}.{dataset_name}.{name}"
+        policy: Any = connection.client.get_iam_policy(table_id)
+        policy.bindings.append({"role": role, "members": {member}})
+        _ = connection.client.set_iam_policy(table_id, policy)
+        return member
+    finally:
+        adapter.close(connection)
+
+
+def bigquery_table_role_members(*, dataset_name: str, name: str, role: str) -> frozenset[str]:
+    """Members bound to `role` in one table's own IAM policy."""
+
+    adapter: BigQueryAdapter = BigQueryAdapter()
+    config: dict[str, object] = build_bigquery_connection_config(schema=dataset_name)
+    connection: Any = adapter.connect(config)
+    try:
+        policy: Any = connection.client.get_iam_policy(f"{config['project']}.{dataset_name}.{name}")
+        return frozenset(
+            str(member)
+            for binding in policy.bindings
+            if binding["role"] == role
+            for member in binding["members"]
+        )
+    finally:
+        adapter.close(connection)

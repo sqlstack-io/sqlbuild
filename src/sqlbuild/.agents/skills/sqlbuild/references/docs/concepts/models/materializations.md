@@ -138,6 +138,7 @@ granted keep working without a post-hook.
 | Snowflake | Every privilege `SHOW GRANTS` lists, with `WITH GRANT OPTION`, and the owning role |
 | PostgreSQL | Table and column privileges, including `PUBLIC` and `WITH GRANT OPTION`, and the owner |
 | SQL Server | Object and column permissions, including `DENY` and `WITH GRANT OPTION`, and an explicit owner |
+| BigQuery | Roles bound in the table's own IAM policy |
 | ClickHouse | Grants stay on the table name |
 
 Details:
@@ -149,6 +150,8 @@ Details:
   table is already rebuilt and may lack some of its grants.
 - On Snowflake, a grant to a share can't be given back to a rebuilt table, so the build fails with
   `R007` before it replaces the table.
+- On BigQuery, `GRANT` can't give back a conditional binding, or a binding to a member it can't
+  name (such as a `principalSet://` identity), so a build that would drop one fails instead.
 
 ## When a build fails
 

@@ -135,8 +135,10 @@ from sqlbuild.adapters.bigquery._helpers.clone_refusal import is_bigquery_clone_
 from sqlbuild.adapters.bigquery._helpers.credentials import bigquery_credentials
 from sqlbuild.adapters.bigquery._helpers.declared_keys import declared_key_actions
 from sqlbuild.adapters.bigquery._helpers.grants import (
+    bigquery_policy_grants,
     bigquery_relation_grants,
-    render_bigquery_view_grants,
+    refuse_unreplayable_grants,
+    render_bigquery_grants,
     render_bigquery_view_move,
     render_bigquery_view_revokes,
 )
@@ -2215,12 +2217,58 @@ class BigQueryAdapter(
         ).fetchall()
         return bigquery_relation_grants(rows)
 
+    def read_kept_table_grants(
+        self, *, connection: Any, database: str | None, schema: str | None, name: str
+    ) -> tuple[RelationGrant, ...]:
+        """The live table's IAM bindings, or () when it is no table."""
+
+        if schema is None:
+            return ()
+        return self._kept_table_grants(
+            connection=connection,
+            table_id=self._build_table_id(database=database, schema=schema, name=name),
+        )
+
+    def render_kept_table_grants(
+        self, *, connection: Any, grants: tuple[RelationGrant, ...], destination: str
+    ) -> tuple[str, ...]:
+        """GRANTs for the bindings ``destination`` does not hold yet."""
+
+        held: frozenset[RelationGrant] = frozenset(
+            bigquery_policy_grants(
+                connection.client.get_iam_policy(
+                    self._strip_identifier_quotes(destination)
+                ).bindings
+            )
+        )
+        missing: tuple[RelationGrant, ...] = tuple(grant for grant in grants if grant not in held)
+        refuse_unreplayable_grants(missing)
+        return render_bigquery_grants(
+            grants=missing,
+            destination=self._quote_identifier_path(destination),
+            kind="TABLE",
+        )
+
+    def _kept_table_grants(self, *, connection: Any, table_id: str) -> tuple[RelationGrant, ...]:
+        from google.api_core.exceptions import NotFound
+
+        try:
+            bindings: list[Any] = list(connection.client.get_iam_policy(table_id).bindings)
+            if (
+                not bindings
+                or connection.client.get_table(table_id).table_type != NATIVE_TABLE_TYPE
+            ):
+                return ()
+        except NotFound:
+            return ()
+        return bigquery_policy_grants(bindings)
+
     def render_relation_grants(
         self, *, grants: tuple[RelationGrant, ...], destination: str, columns: tuple[str, ...]
     ) -> tuple[str, ...]:
         del columns
-        return render_bigquery_view_grants(
-            grants=grants, destination=self._quote_identifier_path(destination)
+        return render_bigquery_grants(
+            grants=grants, destination=self._quote_identifier_path(destination), kind="VIEW"
         )
 
     def render_replace_view_keeping_grants(
@@ -2363,9 +2411,12 @@ class BigQueryAdapter(
         )
         try:
             job_config = connection.bounded_by_build_deadline(job_config)
+            kept: tuple[RelationGrant, ...] = ()
             if self._layout_differs(
                 connection=connection, origin=origin_table, destination=destination_table
             ):
+                kept = self._kept_table_grants(connection=connection, table_id=destination_table)
+                refuse_unreplayable_grants(kept)
                 statement_recorder.record(f"DROP TABLE IF EXISTS {destination}")
                 connection.client.delete_table(destination_table, not_found_ok=True)
             statement_recorder.record(f"COPY WRITE_TRUNCATE {origin} TO {destination}")
@@ -2377,6 +2428,13 @@ class BigQueryAdapter(
                     location=connection.location,
                 )
             )
+            if kept:
+                grants: tuple[str, ...] = self.render_kept_table_grants(
+                    connection=connection, grants=kept, destination=destination
+                )
+                statement_recorder.record_many(grants)
+                for statement in grants:
+                    self.execute(connection=connection, sql=statement)
             self._carry_table_description(
                 connection=connection,
                 origin=origin_table,

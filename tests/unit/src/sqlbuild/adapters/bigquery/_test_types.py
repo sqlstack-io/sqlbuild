@@ -395,3 +395,19 @@ class DatasetCreateRaceTestCase:
     create_error: str
     dataset_exists: bool
     expected_outcome: AbstractContextManager[object]
+
+
+@dataclass(frozen=True)
+class BigQueryPolicyGrantsTestCase:
+    description: str
+    bindings: tuple[dict[str, object], ...]
+    expected_grants: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class BigQueryKeptGrantsRenderTestCase:
+    description: str
+    live_bindings: tuple[dict[str, object], ...]
+    held_bindings: tuple[dict[str, object], ...]
+    expected_statements: tuple[str, ...] = ()
+    expected_refused_member: str | None = None
