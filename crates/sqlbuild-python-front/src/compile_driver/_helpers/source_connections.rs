@@ -80,36 +80,38 @@ pub(crate) fn known_settings(
     let mut known = toml::Table::new();
     let mut templated: Vec<TemplatedSetting> = Vec::new();
     for (key, value) in settings {
-        let Some(template) = template_text(&value) else {
+        let templates: Vec<String> = template_texts(&value);
+        if templates.is_empty() {
             known.insert(key, value);
             continue;
-        };
+        }
         let expanded: Option<toml::Value> = known_value(&host, &value)?;
-        templated.push(TemplatedSetting {
+        templated.extend(templates.into_iter().map(|template| TemplatedSetting {
             connection: name.to_owned(),
             key: key.clone(),
             template,
             resolved: expanded.is_some(),
-        });
+        }));
         known.insert(key, expanded.unwrap_or(value));
     }
     Ok((known, templated))
 }
 
-/// The first string in `value` that holds a template.
-pub(crate) fn template_text(value: &toml::Value) -> Option<String> {
+/// The strings in `value` that hold a template.
+pub(crate) fn template_texts(value: &toml::Value) -> Vec<String> {
     match value {
-        toml::Value::String(text) => text.contains(TEMPLATE_OPEN).then(|| text.clone()),
-        toml::Value::Array(items) => items.iter().find_map(template_text),
-        toml::Value::Table(table) => table.values().find_map(template_text),
-        _ => None,
+        toml::Value::String(text) if text.contains(TEMPLATE_OPEN) => vec![text.clone()],
+        toml::Value::Array(items) => items.iter().flat_map(template_texts).collect(),
+        toml::Value::Table(table) => table.values().flat_map(template_texts).collect(),
+        _ => Vec::new(),
     }
 }
 
 /// `value` with its templates expanded through `host`, or `None` when one reads what `host` doesn't know; a template that fails otherwise stays as written for SQLLoad to check.
 fn known_value(host: &PythonHost<'_>, value: &toml::Value) -> PyResult<Option<toml::Value>> {
     Ok(Some(match value {
-        toml::Value::String(text) => match expand_template_string(host, text, CONNECTION_TEMPLATES) {
+        toml::Value::String(text) => match expand_template_string(host, text, CONNECTION_TEMPLATES)
+        {
             Ok(StringExpansion::Value(expanded)) => {
                 toml_value(&expanded)?.unwrap_or_else(|| value.clone())
             }

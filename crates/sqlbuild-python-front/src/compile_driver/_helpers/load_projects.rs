@@ -11,7 +11,7 @@ use sqlbuild_python_base::boundary::main::json_value_to_python::json_value_to_py
 use sqlbuild_python_base::boundary::main::optional_text::optional_text;
 
 use crate::compile_driver::_helpers::source_connections::{
-    CONNECTION_TEMPLATES, target_connection_roles, template_text, toml_value,
+    CONNECTION_TEMPLATES, target_connection_roles, template_texts, toml_value,
 };
 use crate::compile_driver::models::{ConnectionRoles, ProjectConfiguration};
 use crate::model_config::main::config::expanded_template_data::expanded_template_data;
@@ -101,10 +101,11 @@ pub(crate) fn named_connection(
     let mut settings = toml::Table::new();
     let mut templated: Vec<TemplatedSetting> = Vec::new();
     for (key, value) in connection.settings {
-        let Some(template) = template_text(&value) else {
+        let templates: Vec<String> = template_texts(&value);
+        if templates.is_empty() {
             settings.insert(key, value);
             continue;
-        };
+        }
         let authored: serde_json::Value = serde_json::to_value(&value)
             .map_err(|error| PyValueError::new_err(error.to_string()))?;
         let expanded: Bound<'_, PyAny> = expanded_template_data(
@@ -112,12 +113,12 @@ pub(crate) fn named_connection(
             (effective_vars, &PyDict::new(py)),
             (CONNECTION_TEMPLATES, &format!("connections.{name}.{key}")),
         )?;
-        templated.push(TemplatedSetting {
+        templated.extend(templates.into_iter().map(|template| TemplatedSetting {
             connection: name.to_owned(),
             key: key.clone(),
             template,
             resolved: true,
-        });
+        }));
         if let Some(expanded) = toml_value(&expanded)? {
             settings.insert(key, expanded);
         }

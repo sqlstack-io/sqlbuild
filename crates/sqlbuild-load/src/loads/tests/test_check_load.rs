@@ -238,11 +238,13 @@ fn given_a_source_connection_setting_written_as_a_template_when_checking_a_load_
     let test_cases = [
         TemplatedLoadCheckTestCase {
             description: "a value compile didn't know waits for the load to connect",
+            volume: "${ENV:LAKE_VOLUME}",
             resolved: false,
             expected_result: Ok(()),
         },
         TemplatedLoadCheckTestCase {
             description: "a known value SQLLoad refuses names the template it was read from",
+            volume: "landing",
             resolved: true,
             expected_result: Err(
                 "[connections.lake] volume \"landing\" must be CATALOG.SCHEMA.VOLUME, an existing \
@@ -262,11 +264,12 @@ fn given_a_source_connection_setting_written_as_a_template_when_checking_a_load_
     for test_case in test_cases {
         let mut connections: toml::Table = project_check().connections;
         connections.extend(
-            toml::from_str::<toml::Table>(
+            toml::from_str::<toml::Table>(&format!(
                 "[lake]\nkind = \"databricks\"\nserver_hostname = \"dbc-1.cloud.databricks.com\"\n\
                  client_id = \"reader\"\nclient_secret = \"secret\"\ncatalog = \"main\"\n\
-                 http_path = \"/sql/1.0/warehouses/abc123\"\nvolume = \"landing\"\n",
-            )
+                 http_path = \"/sql/1.0/warehouses/abc123\"\nvolume = \"{}\"\n",
+                test_case.volume
+            ))
             .expect("connection"),
         );
         let check = LoadCheck {

@@ -33,8 +33,11 @@ pub(crate) fn load_check(
     let mut connections = toml::Table::new();
     let mut templated: Vec<TemplatedSetting> = Vec::new();
     for connection in roles.sources {
-        let (settings, connection_templated) =
-            known_settings(config.project_dir.py(), &connection.name, connection.settings)?;
+        let (settings, connection_templated) = known_settings(
+            config.project_dir.py(),
+            &connection.name,
+            connection.settings,
+        )?;
         connections.insert(connection.name, toml::Value::Table(settings));
         templated.extend(connection_templated);
     }
