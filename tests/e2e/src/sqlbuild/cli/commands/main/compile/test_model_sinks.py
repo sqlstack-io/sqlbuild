@@ -11,7 +11,10 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
     ModelSinkCompileTestCase,
     ModelSinkSinceTestCase,
 )
-from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import model_sink_files
+from tests.e2e.src.sqlbuild.cli.commands.main.compile.helpers import (
+    model_sink_files,
+    snowflake_sink,
+)
 from tests.e2e.src.sqlbuild.cli.commands.main.test.helpers import commit_project_on_main
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import prepare_inline_project, run_sqb
 
@@ -31,6 +34,15 @@ _SUMMARY: str = (
     "SELECT 1 AS customer_id, 2 AS orders\n"
 )
 _SUMMARY_FILE: str = "sql/models/orders_summary.sql"
+_SUMMARY_TO_SERVING_AND_MIRROR: str = _SUMMARY.replace(
+    "write_strategy replace)",
+    "write_strategy replace),\n    (to mirror, table orders_summary, write_strategy replace)",
+)
+_SNOWFLAKE: str = (
+    '\n[connections.snow_prod]\nkind = "snowflake"\naccount = "acme"\nuser = "loader"\n'
+    'authenticator = "programmatic_access_token"\ntoken = "secret"\nwarehouse = "LOAD"\n'
+    'load_method = { type = "internal_user_stage" }\n'
+)
 _UNSUNK_SUMMARY: str = (
     'MODEL (\n  description "One row per customer",\n  materialized table,\n);\n\n'
     'SELECT customer_id, 2 AS orders FROM __ref("customers")\n'
@@ -352,6 +364,52 @@ _SINCE_FILES: dict[str, str] = model_sink_files(
                 "clickhouse_prod.default.orders, as model orders_summary sink 'serving' "
                 "(sql/models/orders_summary.sql) does, and two sinks never write one destination"
             ),
+        ),
+        ModelSinkCompileTestCase(
+            description="two Snowflake sinks naming one database in different case are one destination",
+            repo_files=model_sink_files(
+                _PROJECT
+                + _SNOWFLAKE
+                + snowflake_sink("serving", "analytics", "marts")
+                + snowflake_sink("mirror", "ANALYTICS", "marts")
+                + _SERVING_OFF_ON_CI
+                + _SERVING_OFF_ON_CI.replace("serving", "mirror"),
+                {_SUMMARY_FILE: _SUMMARY_TO_SERVING_AND_MIRROR},
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "model orders_summary sink 'mirror' on target prod delivers to snow_prod."
+            ),
+        ),
+        ModelSinkCompileTestCase(
+            description="two Snowflake sinks naming one schema in different case are one destination",
+            repo_files=model_sink_files(
+                _PROJECT
+                + _SNOWFLAKE
+                + snowflake_sink("serving", "ANALYTICS", "marts")
+                + snowflake_sink("mirror", "ANALYTICS", "MARTS")
+                + _SERVING_OFF_ON_CI
+                + _SERVING_OFF_ON_CI.replace("serving", "mirror"),
+                {_SUMMARY_FILE: _SUMMARY_TO_SERVING_AND_MIRROR},
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "model orders_summary sink 'mirror' on target prod delivers to snow_prod."
+            ),
+        ),
+        ModelSinkCompileTestCase(
+            description="two Snowflake sinks of one table in different databases compile",
+            repo_files=model_sink_files(
+                _PROJECT
+                + _SNOWFLAKE
+                + snowflake_sink("serving", "ANALYTICS", "marts")
+                + snowflake_sink("mirror", "ARCHIVE", "marts")
+                + _SERVING_OFF_ON_CI
+                + _SERVING_OFF_ON_CI.replace("serving", "mirror"),
+                {_SUMMARY_FILE: _SUMMARY_TO_SERVING_AND_MIRROR},
+            ),
+            expected_exit_code=0,
+            expected_stderr_fragment="",
         ),
         ModelSinkCompileTestCase(
             description="two sinks of one table name in different schemas compile",

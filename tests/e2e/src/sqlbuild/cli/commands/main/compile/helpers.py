@@ -5750,3 +5750,11 @@ def model_sink_files(project: str, models: dict[str, str], local: str = "") -> d
     """The files of a project with `project`, `models` and `local` as its local file."""
 
     return {"sqlbuild_project.toml": project, "sqlbuild_local.toml": local, **models}
+
+
+def snowflake_sink(sink: str, database: str, loader_schema: str) -> str:
+    """Target prod's `sink` into `database`.`loader_schema` over Snowflake connection snow_prod."""
+    return (
+        f'\n[targets.prod.sinks.{sink}]\nconnection = "snow_prod"\ndatabase = "{database}"\n'
+        f'loader_schema = "{loader_schema}"\n'
+    )

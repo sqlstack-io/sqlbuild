@@ -267,8 +267,14 @@ pub(crate) fn one_destination(left: &DestinationPlace, right: &DestinationPlace)
             },
         ) => {
             let adapter = sql_adapter(*warehouse);
+            let one_database = match (&table.database, &other.database) {
+                (Some(database), Some(other_database)) => {
+                    adapter.names_one_table(database, other_database)
+                }
+                (database, other_database) => database == other_database,
+            };
             connection == other_connection
-                && table.database == other.database
+                && one_database
                 && adapter.names_one_table(&table.schema, &other.schema)
                 && adapter.names_one_table(&table.table, &other.table)
         }
