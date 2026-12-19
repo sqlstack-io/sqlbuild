@@ -2539,7 +2539,9 @@ SINK_BUILD_PROJECT_TOML: str = (
     '[connections.local]\nkind = "duckdb"\ndatabase = "shop.duckdb"\n\n'
     '[targets.prod]\nconnection = "local"\nschema = "prod"\n\n'
     '[targets.ci]\nconnection = "local"\nschema = "ci"\n\n'
+    '[targets.dev]\nconnection = "local"\nschema = "dev"\n\n'
     '[targets.prod.sinks.serving]\nconnection = "files"\n\n'
+    '[targets.dev.sinks.serving]\nconnection = "files"\n\n'
     "[targets.ci.sinks.serving]\nenabled = false\n"
 )
 SINK_ORDERS_HEADER: str = (

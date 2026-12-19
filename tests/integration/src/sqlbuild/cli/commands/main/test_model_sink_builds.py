@@ -40,6 +40,14 @@ _DELIVERED_SINK: str = _SINK_ROW + r"OK\s+[\d.]+s\s+rows=1  to files\.orders"
 _STOPPED: str = "--fail-fast stopped the build"
 _SINK_DELIVERY: str = "sqlbuild.executor.loads.main._run_sink.run_sqlload_project"
 _DEGRADED: str = "integration output degraded"
+_DEFERRED_SINK: tuple[str, ...] = (
+    "--target",
+    "dev",
+    "--defer-to",
+    "prod",
+    "--select",
+    "sink:orders.serving",
+)
 
 
 @pytest.mark.parametrize(
@@ -234,6 +242,51 @@ def test_given_a_model_sink_when_building_then_it_runs_only_after_its_model_is_b
     ]
     for name in test_case.hidden_relations:
         hide_relation_from_planning(monkeypatch=monkeypatch, name=name)
+
+    exit_code, output = run_build(project_dir=tmp_path, flags=test_case.argv, capsys=capsys)
+
+    assert [code for code, _ in setup] == [0] * len(setup), setup
+    assert exit_code == test_case.expected_exit_code, output
+    assert {
+        pattern: re.search(pattern, output) is not None for pattern in test_case.expected_patterns
+    } == dict.fromkeys(test_case.expected_patterns, True), output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SinkBuildTestCase(
+            description="a deferring build delivers the model's table on its own target",
+            models={"sql/models/orders.sql": SINK_ORDERS_SQL},
+            setup_argv=(("--select", "orders"), ("--target", "dev", "--select", "orders")),
+            hidden_relations=(),
+            argv=_DEFERRED_SINK,
+            expected_exit_code=0,
+            expected_patterns=(_DELIVERED_SINK,),
+        ),
+        SinkBuildTestCase(
+            description="a deferring build refuses a sink whose model has no table on its target",
+            models={"sql/models/orders.sql": SINK_ORDERS_SQL},
+            setup_argv=(("--select", "orders"),),
+            hidden_relations=(),
+            argv=_DEFERRED_SINK,
+            expected_exit_code=1,
+            expected_patterns=(
+                r"error\[S301\]: 1 upstream model this build reads doesn't exist in target 'dev'",
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_deferring_build_when_a_sink_is_selected_alone_then_it_never_reads_the_deferred_table(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], test_case: SinkBuildTestCase
+) -> None:
+    write_sink_project(project_dir=tmp_path, models=test_case.models, root=test_case.root)
+    setup: list[tuple[int, str]] = [
+        run_build(project_dir=tmp_path, flags=argv, capsys=capsys) for argv in test_case.setup_argv
+    ]
+    with duckdb.connect(str(tmp_path / "shop.duckdb")) as warehouse:
+        warehouse.execute("INSERT INTO prod.orders VALUES (2)")
 
     exit_code, output = run_build(project_dir=tmp_path, flags=test_case.argv, capsys=capsys)
 
