@@ -1780,6 +1780,11 @@ path = "src/sqlbuild/_native_host.py"
 reason = "The native host boundary: the one module native code imports by path, naming every staying-Python entry point native code may call."
 
 [[targets.python.rule_exceptions]]
+rule = "FFL106"
+path = "src/dagnet/engine/types.py"
+reason = "SubworkItem and SubworkOutcome bound DagEngine.run_subwork's type parameters, which the reachability analysis does not follow."
+
+[[targets.python.rule_exceptions]]
 rule = "FFR307"
 path = "src/dagnet/_native.py"
 reason = "Dagnet's one native module: it names the functions dagnet calls from the extension the wheel ships, the only file XSB085 lets import sqlbuild."

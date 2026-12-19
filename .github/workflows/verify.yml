@@ -306,7 +306,7 @@ jobs:
                 broad=true
                 performance=true
                 ;;
-              src/sqlbuild/executor/build/*|src/sqlbuild/executor/run/*|src/sqlbuild/presentation/*)
+              src/sqlbuild/executor/build/*|src/sqlbuild/executor/run/*|src/sqlbuild/presentation/*|src/dagnet/engine/*)
                 # Inspection, plan, and build guards run inside the fresh-process compile jobs.
                 broad=true
                 performance=true

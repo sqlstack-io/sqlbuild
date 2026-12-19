@@ -8,7 +8,6 @@ from typing import Any
 import pytest
 
 from dagnet.runtime.execution_limits._helpers.interrupted import interrupted_connections
-from dagnet.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
 from sqlbuild._native import CompiledObjectKey, CompiledResourceType
 from sqlbuild.executor.build.classes.build_scheduler import BuildScheduler
 from sqlbuild.executor.build.models import FunctionExecutionResult, SeedExecutionResult
@@ -22,6 +21,7 @@ from tests.unit.src.sqlbuild.executor.build.classes._test_types import (
 )
 from tests.unit.src.sqlbuild.executor.build.classes.helpers import (
     failed_node_result,
+    model_key,
     node_key,
     source_plan,
     warehouse_scheduler,
@@ -63,7 +63,7 @@ def test_given_a_coordinator_warehouse_when_a_subworker_runs_a_batch_then_its_co
     scheduler: Any = warehouse_scheduler(adapter)
     pooled: object = object()
     scheduler._session_warehouses.use(connection=pooled, warehouse=test_case.earlier_warehouse)
-    scheduler._connection_pool.put(pooled)
+    scheduler._engine.slots.put(pooled)
     executed_on: list[object] = []
 
     done: SimpleNamespace = SimpleNamespace(failure=None)
@@ -72,11 +72,12 @@ def test_given_a_coordinator_warehouse_when_a_subworker_runs_a_batch_then_its_co
         executed_on.append(connection)
         return done
 
-    outcome: Any = BuildScheduler._run_microbatch_batch_worker(
-        scheduler,
+    key: CompiledObjectKey = model_key("orders")
+    scheduler._node_warehouses = {key: test_case.coordinator_warehouse}
+    outcome: Any = scheduler._engine._run_subwork_item(
         jobs=(),
-        warehouse=test_case.coordinator_warehouse,
-        batch=BatchWindow(start="0", end="1", index=0),
+        prepare=scheduler._batch_warehouse(key),
+        item=BatchWindow(start="0", end="1", index=0),
         execute=execute,
     )
 
@@ -84,7 +85,7 @@ def test_given_a_coordinator_warehouse_when_a_subworker_runs_a_batch_then_its_co
         outcome is done,
         executed_on == [pooled],
         tuple(warehouse for _, warehouse in adapter.statements),
-        scheduler._connection_pool.get_nowait() is pooled,
+        scheduler._engine.slots.get_nowait() is pooled,
     ) == (True, True, test_case.expected_statements, True)
 
 
@@ -109,18 +110,16 @@ def test_given_a_subworker_batch_outcome_when_returned_then_a_failure_checks_the
 ) -> None:
     adapter: RecordingWarehouseAdapter = RecordingWarehouseAdapter(session_warehouse=None)
     scheduler: Any = warehouse_scheduler(adapter)
-    scheduler._connection_recovery = ConnectionRecovery(adapter=adapter, connect=object)
     pooled: object = object()
-    scheduler._connection_pool.put(pooled)
+    scheduler._engine.slots.put(pooled)
 
     def execute(_batch: BatchWindow, _connection: object) -> Any:
         return SimpleNamespace(failure=test_case.batch_failure)
 
-    _ = BuildScheduler._run_microbatch_batch_worker(
-        scheduler,
+    _ = scheduler._engine._run_subwork_item(
         jobs=(),
-        warehouse=None,
-        batch=BatchWindow(start="0", end="1", index=0),
+        prepare=None,
+        item=BatchWindow(start="0", end="1", index=0),
         execute=execute,
     )
 

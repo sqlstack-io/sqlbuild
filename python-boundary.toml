@@ -56,6 +56,12 @@ note = "The dagnet package docstring only."
 
 [[stays]]
 package = "dagnet"
+path = "engine"
+rule = 1
+note = "Executor runtime: the ready-queue loop that dispatches a run's nodes to the runners its host registers, within slot, job and claim limits; the planner, verdicts and claims it consults are native."
+
+[[stays]]
+package = "dagnet"
 path = "_native.py"
 rule = 1
 note = "Re-exports the native functions the dagnet runtime calls from the one extension the wheel ships; names only, no logic."
