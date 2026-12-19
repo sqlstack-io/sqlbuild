@@ -643,7 +643,7 @@ impl openidconnect::AdditionalClaims for OidcExtraClaims {}
 #[serde(deny_unknown_fields)]
 pub struct GroupRole {
     pub group: String,
-    pub role: crate::authorization::models::RoleKey,
+    pub role: dagnet_auth::access::models::RoleKey,
     pub location_id: Option<uuid::Uuid>,
     pub target: Option<String>,
 }

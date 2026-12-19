@@ -2,16 +2,15 @@
 
 use uuid::Uuid;
 
-use crate::authorization::_helpers::administrator_roles::write_scoped_role;
-use crate::authorization::_helpers::administrators::grant_installation_admin;
 use crate::authorization::_helpers::service_accounts::{
     begin_change, finish_change, require_service_account, revoke_other_roles,
 };
-use crate::authorization::models::{
-    Action, RoleAssignmentRequest, RoleKey, ServiceAccountAuthority, ServiceAccountSummary,
-};
+use crate::authorization::models::{Action, ServiceAccountAuthority, ServiceAccountSummary};
 use crate::authorization::types::PermissionScope;
+use dagnet_auth::access::main::grant_installation_admin::grant_installation_admin;
+use dagnet_auth::access::main::write_scoped_role::write_scoped_role;
 use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;

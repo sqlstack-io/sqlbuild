@@ -3,7 +3,7 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::_helpers::administrators::grant_installation_admin;
+use dagnet_auth::access::main::grant_installation_admin::grant_installation_admin;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::main::identities::insert_principal::insert_principal;
 use dagnet_auth::credentials::models::AuditContext;

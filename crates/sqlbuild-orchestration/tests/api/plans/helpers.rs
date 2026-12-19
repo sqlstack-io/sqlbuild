@@ -6,7 +6,6 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
-use crate::authorization::models::RoleAssignmentRequest;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::complete_location_work::complete_location_work;
@@ -21,6 +20,7 @@ use crate::runs::tests::helpers::{json_column, rows};
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::scheduler::tests::contracts::helpers::execute_with;
 use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::main::sessions::set_password::set_password;
 use dagnet_auth::credentials::models::{AuditContext, PasswordAuthority};

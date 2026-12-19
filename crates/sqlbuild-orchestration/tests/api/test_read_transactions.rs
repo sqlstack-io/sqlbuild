@@ -15,7 +15,7 @@ use crate::api::tests::test_types::{
     LocationReadTransactionsTestCase, ReadTransactionTestCase, RecordedTransactionsTestCase,
 };
 use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
-use crate::authorization::models::{DefaultRole, RoleAssignmentRequest};
+use crate::authorization::models::DefaultRole;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::authorization::tests::role_helpers::{assign, credentials, role_fixture};
 use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
@@ -54,6 +54,7 @@ use crate::warehouse_metadata::models::{
 };
 use dagnet_api::tls::main::client_builder::client_builder;
 use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;

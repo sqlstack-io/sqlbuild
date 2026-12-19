@@ -176,20 +176,6 @@ pub enum Action {
     AuditView,
 }
 
-/// A built-in role by name, or a custom role a location publishes.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(untagged)]
-pub enum RoleKey {
-    Builtin(BuiltinRole),
-    Custom(String),
-}
-
-impl From<BuiltinRole> for RoleKey {
-    fn from(role: BuiltinRole) -> Self {
-        Self::Builtin(role)
-    }
-}
-
 /// One project role of a `roles.toml` file or a published `roles` document.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -218,27 +204,6 @@ pub enum DefaultRole {
     AnonymousRunReader {
         evidence: bool,
     },
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct RoleAssignmentRequest {
-    pub principal_id: Uuid,
-    pub role: RoleKey,
-    pub location_id: Option<Uuid>,
-    pub target: Option<String>,
-    #[serde(default)]
-    pub revoke: bool,
-}
-
-/// Administrator membership and person eligibility share the final-admin invariant.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum AdministratorChange {
-    Grant,
-    Revoke,
-    Disable,
-    Enable,
 }
 
 /// One working key of a service account; never the key itself.

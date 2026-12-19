@@ -3,25 +3,23 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::_helpers::administrators::{
-    deny_change, grant_installation_admin, remaining_administrator,
-};
-use crate::authorization::models::AdministratorChange;
-use dagnet_auth::credentials::main::audit::append_audit::append_audit;
-use dagnet_auth::credentials::models::AuditContext;
-use dagnet_auth::credentials::models::CredentialChange;
+use crate::access::_helpers::administrators::{deny_change, remaining_administrator};
+use crate::access::main::grant_installation_admin::grant_installation_admin;
+use crate::access::models::AdministratorChange;
+use crate::credentials::main::audit::append_audit::append_audit;
+use crate::credentials::models::{AuditContext, CredentialChange};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
-pub(crate) async fn apply_change(
+pub async fn apply_change(
     transaction: ControlTransaction,
     context: &AuditContext,
     (principal_id, change): (Uuid, AdministratorChange),
 ) -> Result<bool, ControlError> {
     let (mut transaction, rows) = query(transaction,
-        "SELECT p.disabled_at,a.assignment_id FROM sqb_principals p LEFT JOIN sqb_role_assignments a \
+        "SELECT p.disabled_at,a.assignment_id FROM {prefix}principals p LEFT JOIN {prefix}role_assignments a \
          ON p.principal_id=a.principal_id AND a.role_key='admin' AND a.location_id IS NULL \
          AND a.target IS NULL WHERE p.principal_id=$1",
         vec![Parameter::Id(principal_id)]).await?;
@@ -78,7 +76,7 @@ pub(crate) async fn apply_change(
         AdministratorChange::Revoke => {
             (transaction, changed) = query(
                 transaction,
-                "DELETE FROM sqb_role_assignments WHERE principal_id=$1 AND role_key='admin' \
+                "DELETE FROM {prefix}role_assignments WHERE principal_id=$1 AND role_key='admin' \
                  AND location_id IS NULL AND target IS NULL RETURNING assignment_id",
                 vec![Parameter::Id(principal_id)],
             )
@@ -89,7 +87,7 @@ pub(crate) async fn apply_change(
             let disable = change == AdministratorChange::Disable;
             let predicate = if disable { "IS NULL" } else { "IS NOT NULL" };
             (transaction, changed) = query(transaction,
-                &format!("UPDATE sqb_principals SET disabled_at=$1 WHERE principal_id=$2 AND disabled_at {predicate} RETURNING principal_id"),
+                &format!("UPDATE {{prefix}}principals SET disabled_at=$1 WHERE principal_id=$2 AND disabled_at {predicate} RETURNING principal_id"),
                 vec![Parameter::OptionalTime(disable.then_some(now)),Parameter::Id(principal_id)]).await?;
             if disable {
                 "principal.disabled"

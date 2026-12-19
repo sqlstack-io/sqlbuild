@@ -3,14 +3,13 @@
 use serde_json::json;
 
 use crate::authorization::_helpers::adder_scopes::required_scopes;
-use crate::authorization::_helpers::administrator_roles::assign_role_in;
 use crate::authorization::_helpers::service_accounts::{
     add_service_principal, audit_change, begin_change, check_name, read_service_account,
 };
 use crate::authorization::constants::SERVICE_KEY_PREFIX;
-use crate::authorization::models::{
-    IssuedServiceKey, NewServiceAccount, RoleAssignmentRequest, RoleKey, ServiceAccountAuthority,
-};
+use crate::authorization::models::{IssuedServiceKey, NewServiceAccount, ServiceAccountAuthority};
+use dagnet_auth::access::main::assign_role_in::assign_role_in;
+use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::main::service_keys::issue_service_key::issue_service_key;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;

@@ -12,7 +12,6 @@ use crate::api::tests::test_types::TestApi;
 use crate::authorization::main::{
     people::bootstrap_user::bootstrap_user, roles::assign_builtin_role::assign_builtin_role,
 };
-use crate::authorization::models::RoleAssignmentRequest;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::models::{LocationHealth, LocationHealthReport};
@@ -23,6 +22,7 @@ use crate::warehouse_metadata::main::ingest::ingest_audit_results::ingest_audit_
 use crate::warehouse_metadata::main::ingest::ingest_resource_costs::ingest_resource_costs;
 use crate::warehouse_metadata::models::{MetadataBatch, WarehouseSyncResponse};
 use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::main::sessions::login_password::login_password;
 use dagnet_auth::credentials::main::sessions::set_password::set_password;

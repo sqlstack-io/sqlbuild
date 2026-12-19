@@ -12,15 +12,14 @@ use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
 use crate::authorization::main::roles::change_administrator::change_administrator;
 use crate::authorization::main::roles::list_role_definitions::list_role_definitions;
 use crate::authorization::main::roles::list_role_holdings::list_role_holdings;
-use crate::authorization::models::{
-    AdministratorChange, PersonSummary, RoleAssignmentRequest, RoleHoldings, RoleOverview,
-};
+use crate::authorization::models::{PersonSummary, RoleHoldings, RoleOverview};
 use crate::platform::constants::{
     HEARTBEAT_RETENTION_DAYS, LOCATION_RETENTION_DAYS, PLATFORM_ALERT_RETENTION_DAYS,
     SENSOR_EVALUATION_RETENTION_DAYS,
 };
 use crate::platform::main::installation::read_installation::read_installation;
 use dagnet_api::api::errors::ApiError;
+use dagnet_auth::access::models::{AdministratorChange, RoleAssignmentRequest};
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_auth::credentials::models::AuthenticatedPerson;
 use dagnet_store::store::models::ControlStore;
