@@ -58,5 +58,8 @@ tokio = { workspace = true, features = ["test-util"] }
 [target.'cfg(unix)'.dev-dependencies]
 rustix = { workspace = true, features = ["time"] }
 
+[target.'cfg(windows)'.dev-dependencies]
+dagnet-process.workspace = true
+
 [lints]
 workspace = true

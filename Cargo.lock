@@ -6843,6 +6843,7 @@ dependencies = [
  "chrono-tz",
  "croner",
  "dagnet-cursor",
+ "dagnet-process",
  "flate2",
  "futures-util",
  "getrandom 0.4.3",

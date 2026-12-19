@@ -228,7 +228,7 @@ fn given_ten_thousand_nodes_when_first_published_then_the_writer_stays_within_bu
             );
             assert!(
                 cpu.iter()
-                    .all(|used| used.map_or(!cfg!(unix), |used| used <= WRITER_HOLD_BUDGET)),
+                    .all(|used| used.is_some_and(|used| used <= WRITER_HOLD_BUDGET)),
                 "{}: {backend:?} CPU time while holding the writer: {cpu:?}",
                 test_case.description
             );

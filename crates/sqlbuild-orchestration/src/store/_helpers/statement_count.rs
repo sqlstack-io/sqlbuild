@@ -12,7 +12,7 @@ tokio::task_local! {
     pub(crate) static TRANSACTIONS: RefCell<Vec<TransactionMode>>;
     /// The longest a writer of a task that records them held the writer lock before it committed.
     pub(crate) static LONGEST_HOLD: Cell<Duration>;
-    /// For a task that records them, this process's CPU time when its writer took the lock, and the most CPU time any of its writers used holding it, until it committed or was stopped at the writer budget; `None` where the platform reports no process CPU time.
+    /// For a task that records them, this process's CPU time when its writer took the lock, and the most CPU time any of its writers used holding it, until it committed or was stopped at the writer budget; `None` when the platform reported none.
     pub(crate) static HOLD_CPU: Cell<(Option<Duration>, Option<Duration>)>;
     /// The node definitions decoded so far for a task that counts them, outside the shared whole-snapshot decode.
     pub(crate) static DECODED: Cell<usize>;
@@ -157,7 +157,7 @@ pub(crate) fn note_hold_cpu() {
     });
 }
 
-/// The user and system CPU time every thread of this process has used, where the platform reports it.
+/// The user and system CPU time every thread of this process has used, `None` when the platform doesn't report it.
 fn process_cpu() -> Option<Duration> {
     #[cfg(unix)]
     {
@@ -167,6 +167,10 @@ fn process_cpu() -> Option<Duration> {
             u32::try_from(now.tv_nsec).unwrap_or_default(),
         ))
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        dagnet_process::cpu_time::main::process_cpu_time::process_cpu_time()
+    }
+    #[cfg(not(any(unix, windows)))]
     None
 }
