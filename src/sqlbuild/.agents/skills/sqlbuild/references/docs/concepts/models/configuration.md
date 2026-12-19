@@ -55,6 +55,7 @@ which accepts any keys.
 | `contract` | `none` for an open statically checked declaration, or `enforced` for an exact declaration |
 | `sql_analysis` | Per-model SQL-analysis override |
 | `keys` | Composite primary and foreign keys, as `keys (primary [...], foreign [...])`; see [Declared keys](keys.md) |
+| `semantic` | The model's dimensions, metrics and default time dimension; see [Semantic layer](../semantic-layer.md) |
 | `dynamic_columns` | Named pivot column families with `pivot_column`, `value_column`, `aggregate`, `type`, and `name_pattern` |
 | `audit_factories` | Audit factories that generate audit cases for this model; see [Audits](../audits.md) |
 | `max_duration` | Time limit for one build attempt of this model, or `"disabled"`; see [Execution time limit](#execution-time-limit) |
