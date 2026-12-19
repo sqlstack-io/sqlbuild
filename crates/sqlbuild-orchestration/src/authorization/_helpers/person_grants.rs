@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use crate::authorization::_helpers::custom_roles::custom_coverage;
 use crate::authorization::models::{Action, BuiltinRole, DefaultRole, PermissionScope};
+use crate::authorization::types::{AccessAction, AmbientGrant};
 use dagnet_auth::credentials::constants::ANONYMOUS_PRINCIPAL;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
@@ -71,11 +72,37 @@ fn role_allows(role: BuiltinRole, action: Action) -> bool {
     }
 }
 
+impl AccessAction for Action {
+    fn actions() -> &'static [Self] {
+        &ACTIONS
+    }
+
+    fn builtin_allows(role: BuiltinRole, action: Self) -> bool {
+        role_allows(role, action)
+    }
+}
+
+impl AmbientGrant<Action> for DefaultRole {
+    /// `default:viewer` for what a viewer may do; `anonymous-run-reads` for view, and view.evidence when `evidence`.
+    fn ambient_grant(&self, action: Action) -> Option<String> {
+        if *self == DefaultRole::Viewer && role_allows(BuiltinRole::Viewer, action) {
+            return Some("default:viewer".into());
+        }
+        if let DefaultRole::AnonymousRunReader { evidence } = *self
+            && (action == Action::View || evidence && action == Action::ViewEvidence)
+        {
+            return Some("anonymous-run-reads".into());
+        }
+        None
+    }
+}
+
 /// A built-in role's actions on every node, in vocabulary order.
-pub(crate) fn builtin_actions(role: BuiltinRole) -> Vec<Action> {
-    ACTIONS
-        .into_iter()
-        .filter(|action| role_allows(role, *action))
+pub(crate) fn builtin_actions<A: AccessAction>(role: BuiltinRole) -> Vec<A> {
+    A::actions()
+        .iter()
+        .copied()
+        .filter(|action| A::builtin_allows(role, *action))
         .collect()
 }
 
@@ -109,10 +136,10 @@ pub(crate) async fn person_role_rows(
 }
 
 /// Decide `scope` from role rows loaded for its target: a built-in role, then custom coverage, then the default role.
-pub(crate) fn decide_grant(
+pub(crate) fn decide_grant<A: AccessAction>(
     rows: &[Row],
-    scope: &PermissionScope,
-    default_role: DefaultRole,
+    scope: &PermissionScope<A>,
+    default_role: impl AmbientGrant<A>,
 ) -> GrantDecision {
     let rows: Vec<&Row> = rows
         .iter()
@@ -123,7 +150,7 @@ pub(crate) fn decide_grant(
         .collect();
     let builtin = rows.iter().find(|row| {
         serde_json::from_value::<BuiltinRole>(row["role_key"].clone())
-            .is_ok_and(|role| role_allows(role, scope.action))
+            .is_ok_and(|role| A::builtin_allows(role, scope.action))
     });
     if let Some(row) = builtin {
         let role = row["role_key"].as_str().unwrap_or_default();
@@ -136,26 +163,22 @@ pub(crate) fn decide_grant(
     if !granting.is_empty() && missing.is_empty() {
         return GrantDecision::Granted(granting.join("+"));
     }
-    if default_role == DefaultRole::Viewer && role_allows(BuiltinRole::Viewer, scope.action) {
-        return GrantDecision::Granted("default:viewer".into());
-    }
-    if let DefaultRole::AnonymousRunReader { evidence } = default_role
-        && (scope.action == Action::View || evidence && scope.action == Action::ViewEvidence)
-    {
-        return GrantDecision::Granted("anonymous-run-reads".into());
+    if let Some(role) = default_role.ambient_grant(scope.action) {
+        return GrantDecision::Granted(role);
     }
     GrantDecision::Denied(missing)
 }
 
 /// Actions granted on every node, or on at least one node of a non-empty set.
-pub(crate) fn allowed(
+pub(crate) fn allowed<A: AccessAction>(
     rows: &[Row],
     (location_id, target): (Option<Uuid>, Option<String>),
     nodes: &BTreeSet<String>,
-    default_role: DefaultRole,
-) -> Vec<Action> {
-    ACTIONS
-        .into_iter()
+    default_role: impl AmbientGrant<A> + Copy,
+) -> Vec<A> {
+    A::actions()
+        .iter()
+        .copied()
         .filter(|action| {
             let scope = PermissionScope {
                 action: *action,

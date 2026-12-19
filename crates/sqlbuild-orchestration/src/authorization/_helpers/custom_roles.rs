@@ -7,6 +7,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::authorization::models::{Action, PermissionScope, RoleDefinition, RoleGrant};
+use crate::authorization::types::AccessAction;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
@@ -16,7 +17,7 @@ const ADMINISTRATIVE: [Action; 3] = [Action::UserManage, Action::RoleAssign, Act
 
 const BUILTIN: [&str; 4] = ["viewer", "operator", "developer", "admin"];
 
-fn action_name(action: Action) -> Result<String, ControlError> {
+fn action_name(action: impl serde::Serialize) -> Result<String, ControlError> {
     match serde_json::to_value(action) {
         Ok(Value::String(name)) => Ok(name),
         _ => Err(ControlError::Invalid("unnamed permission action".into())),
@@ -82,15 +83,17 @@ pub(crate) fn decode_roles(
     Ok(published)
 }
 
-pub(crate) fn decode_grants(value: &Value) -> Result<Vec<RoleGrant>, ControlError> {
+pub(crate) fn decode_grants<A: AccessAction>(
+    value: &Value,
+) -> Result<Vec<RoleGrant<A>>, ControlError> {
     serde_json::from_str(value.as_str().unwrap_or("[]"))
         .map_err(|error| ControlError::Schema(format!("effective role grants: {error}")))
 }
 
 /// Nodes on which these effective grants allow the action; a grant that resolved to none gives nothing.
-pub(crate) fn granted_nodes(value: &Value, action: Action) -> BTreeSet<String> {
+pub(crate) fn granted_nodes<A: AccessAction>(value: &Value, action: A) -> BTreeSet<String> {
     let mut nodes: BTreeSet<String> = BTreeSet::new();
-    for grant in decode_grants(value).unwrap_or_default() {
+    for grant in decode_grants::<A>(value).unwrap_or_default() {
         if !grant.permissions.contains(&action) {
             continue;
         }
@@ -108,9 +111,9 @@ pub(crate) fn granted_nodes(value: &Value, action: Action) -> BTreeSet<String> {
 }
 
 /// Custom roles whose effective grants add coverage, and requested nodes none covers; built-ins have no grants.
-pub(crate) fn custom_coverage(
+pub(crate) fn custom_coverage<A: AccessAction>(
     rows: &[&Row],
-    scope: &PermissionScope,
+    scope: &PermissionScope<A>,
 ) -> (Vec<String>, Vec<String>) {
     let mut covered: BTreeSet<String> = BTreeSet::new();
     let mut granting: Vec<String> = Vec::new();
@@ -138,8 +141,8 @@ pub(crate) fn custom_coverage(
 }
 
 /// The audited reason naming up to twenty missing nodes, and node-free text for the caller.
-pub(crate) fn denial_reason(
-    action: Action,
+pub(crate) fn denial_reason<A: AccessAction>(
+    action: A,
     missing: &[String],
 ) -> Result<(String, String), ControlError> {
     let action = action_name(action)?;

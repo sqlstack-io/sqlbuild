@@ -200,9 +200,10 @@ impl From<BuiltinRole> for RoleKey {
 /// One grant of a project role: node selectors, their permissions, and each selector's nodes.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct RoleGrant {
+#[serde(bound(deserialize = "A: Deserialize<'de> + Ord"))]
+pub struct RoleGrant<A = Action> {
     pub nodes: std::collections::BTreeSet<String>,
-    pub permissions: std::collections::BTreeSet<Action>,
+    pub permissions: std::collections::BTreeSet<A>,
     #[serde(default)]
     pub resolved_nodes: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
 }
@@ -239,8 +240,8 @@ pub enum DefaultRole {
 
 /// Scope is computed by the server from the operation, never accepted as a claimed write set.
 #[derive(Clone, Debug, Serialize)]
-pub(crate) struct PermissionScope {
-    pub(crate) action: Action,
+pub(crate) struct PermissionScope<A = Action> {
+    pub(crate) action: A,
     pub(crate) location_id: Option<Uuid>,
     pub(crate) target: Option<String>,
     pub(crate) nodes: std::collections::BTreeSet<String>,
