@@ -405,6 +405,7 @@ def test_given_execution_call_when_checking_raw_boundary_then_matches_evidence(
         CustomRuleTestCase(
             description="unauthorized observability sibling factory faults",
             path="src/dagnet/runtime/observability/_helpers/rogue.py",
+            scope_root="src/dagnet",
             source=(
                 "from sqlbuild.observability import create_lifecycle_event\n"
                 "create_lifecycle_event(event_type='run_started')\n"
@@ -434,6 +435,7 @@ def test_given_execution_call_when_checking_raw_boundary_then_matches_evidence(
         CustomRuleTestCase(
             description="lifecycle owner constructor passes",
             path="src/dagnet/runtime/observability/_helpers/factory.py",
+            scope_root="src/dagnet",
             source=(
                 "from dagnet.runtime.observability.models import LifecycleEvent\n"
                 "event = LifecycleEvent(event_type='run_started')\n"
