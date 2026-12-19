@@ -1,6 +1,6 @@
 <script lang="ts">
-	import PageBody from '$lib/components/page-body.svelte';
-	import Loading from '$lib/components/loading.svelte';
+	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
+	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import PermissionName from '$lib/components/admin/permission-name.svelte';
 	import KeyValues from '$lib/components/platform/key-values.svelte';

@@ -7,14 +7,14 @@
 	import { pickNode } from '$lib/selection/graph-pick';
 	import { folderOf } from '$lib/lineage/catalog-graph';
 	import { groupedCount, plural } from '$lib/format/plural';
-	import PageBody from '$lib/components/page-body.svelte';
+	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import PageTabs from '$lib/components/platform/page-tabs.svelte';
 	import GroupGrid from './group-grid.svelte';
 	import { page } from '$app/state';
-	import Loading from '$lib/components/loading.svelte';
+	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import { createDetailsPanel } from '$lib/state/details-panel.svelte';
@@ -39,7 +39,7 @@
 	import { notWaitedLinks, waitLinks, waitReasons, type MemberInfo, type MemberSelection } from '$lib/lineage/member-graph';
 	import InspectorHead from '$lib/components/lineage/inspector-head.svelte';
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
-	import HelpTip from '$lib/components/help-tip.svelte';
+	import HelpTip from '@sqlstack/ui-kit/help-tip.svelte';
 	import KeyValues from '$lib/components/platform/key-values.svelte';
 	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
 	import { formatMs } from '$lib/build-area/labels';

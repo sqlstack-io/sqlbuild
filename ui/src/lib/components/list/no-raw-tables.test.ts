@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 const SRC = new URL('../../../', import.meta.url).pathname;
 
 /** The shared table, and the UI kit's own primitives, own a raw <table>. */
-const isShared = (file: string) => file === 'lib/components/list/data-table.svelte' || file.startsWith('lib/components/ui/');
+const isShared = (file: string) => file === 'lib/components/list/data-table.svelte';
 
 function svelteFiles(dir: string): string[] {
 	return readdirSync(dir).flatMap((name) => {

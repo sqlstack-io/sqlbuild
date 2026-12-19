@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { plural } from '$lib/format/plural';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import ProblemList from '$lib/components/platform/problem-list.svelte';
 	import { formatAgo } from '$lib/format/time';
 	import { app } from '$lib/state/app.svelte';

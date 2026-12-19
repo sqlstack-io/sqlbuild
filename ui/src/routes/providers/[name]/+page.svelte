@@ -1,10 +1,10 @@
 <script lang="ts">
-	import HelpTip from '$lib/components/help-tip.svelte';
-	import PageBody from '$lib/components/page-body.svelte';
+	import HelpTip from '@sqlstack/ui-kit/help-tip.svelte';
+	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
 	import BreakableName from '$lib/components/names/breakable-name.svelte';
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
-	import Loading from '$lib/components/loading.svelte';
+	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import { to } from '$lib/paths';
 	import { page } from '$app/state';
 	import LockIcon from '@lucide/svelte/icons/lock';

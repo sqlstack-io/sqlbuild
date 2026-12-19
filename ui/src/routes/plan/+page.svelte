@@ -2,16 +2,16 @@
 	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
 	import { createCopyState } from '$lib/browser/copy-state.svelte';
 	import { noun, plural } from '$lib/format/plural';
-	import PageBody from '$lib/components/page-body.svelte';
+	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { appPath, to } from '$lib/paths';
 	import PlanEmpty from '$lib/run/plan-empty.svelte';
 	import { VALUES_OF } from '$lib/selection/suggest';
 	import { untrack } from 'svelte';
 	import PlayIcon from '@lucide/svelte/icons/play';
-	import HelpTip from '$lib/components/help-tip.svelte';
+	import HelpTip from '@sqlstack/ui-kit/help-tip.svelte';
 	// Every Run button opens this page with its command. A build is planned by the location (`sqb plan`)
 	// from the server's synced copy of the warehouse metadata; other verbs show the server's dry run.
 	// Nothing is queued until Run is pressed.
@@ -48,7 +48,7 @@
 	import PlanTimings from '$lib/run/plan-timings.svelte';
 	import { memberFailure as memberFailureOf, memberFailureReason, memberRelations, memberTimeNote, memberTitle, memberWillRun, plannedWaits, planStages, stageTotals } from '$lib/run/group-plan';
 	import MemberGraph from '$lib/lineage/member-graph.svelte';
-	import Loading from '$lib/components/loading.svelte';
+	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import { waitLinks, type MemberInfo } from '$lib/lineage/member-graph';
 	import { seconds } from '$lib/run/plan-timings';
 	import TimerIcon from '@lucide/svelte/icons/timer';
@@ -57,7 +57,7 @@
 	import { checkOutcomeLabel, checkOutcomeTone } from '$lib/status';
 	import { adhocErrorText, changedModelKeys, cloneCommands, jobRefreshText, loadedRows } from '$lib/run/plan-text';
 	import CopyButton from '$lib/components/copy-button.svelte';
-	import SpinnerCard from '$lib/components/spinner-card.svelte';
+	import SpinnerCard from '@sqlstack/ui-kit/spinner-card.svelte';
 	import { trackLaunch } from '$lib/run/launches.svelte';
 	import { newRequestId } from '$lib/browser/request-id';
 	import { app } from '$lib/state/app.svelte';

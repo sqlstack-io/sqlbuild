@@ -1,6 +1,6 @@
 <script lang="ts">
 	import XIcon from '@lucide/svelte/icons/x';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 
 	/** An error shown at the foot of the screen until it's dismissed or the next change clears it; null shows nothing. */
 	let { message, onclose }: { message: string | null; onclose: () => void } = $props();

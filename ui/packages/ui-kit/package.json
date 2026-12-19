@@ -1,0 +1,29 @@
+{
+	"name": "@sqlstack/ui-kit",
+	"version": "0.0.1",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./layout.css": "./src/layout.css",
+		"./utils": "./src/utils.ts",
+		"./graph/*.svelte": "./src/graph/*.svelte",
+		"./graph/*": "./src/graph/*.ts",
+		"./*.svelte": "./src/*.svelte",
+		"./*": "./src/*/index.ts"
+	},
+	"dependencies": {
+		"@dagrejs/dagre": "3.0.0",
+		"@xyflow/svelte": "^1.6.0",
+		"@fontsource-variable/inter": "^5.2.8",
+		"@fontsource-variable/space-grotesk": "^5.2.10",
+		"@fontsource/ibm-plex-mono": "^5.2.7",
+		"@lucide/svelte": "^1.17.0",
+		"bits-ui": "^2.18.1",
+		"clsx": "^2.1.1",
+		"tailwind-merge": "^3.6.0",
+		"tailwind-variants": "^3.2.2"
+	},
+	"peerDependencies": {
+		"svelte": "^5.55.2"
+	}
+}

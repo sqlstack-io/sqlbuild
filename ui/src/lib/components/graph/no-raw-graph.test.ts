@@ -1,4 +1,4 @@
-// Keeps every graph the same graph: the library is drawn only by GraphCanvas (graph-canvas.svelte),
+// Keeps every graph the same graph: the library is drawn only by the UI kit’s FlowSurface,
 // which brings the shared background, fit controls, readable fit and first-fit hiding, and pages put
 // GraphToolbar over it for Lineage's controls. A page that draws <SvelteFlow> itself, or imports it,
 // fails here.
@@ -7,7 +7,7 @@ import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const SRC = new URL('../../../', import.meta.url).pathname;
-const CANVAS = 'lib/components/graph/graph-canvas.svelte';
+const KIT = new URL("../../../../packages/ui-kit/src/", import.meta.url).pathname;
 
 /** Lines that draw or import the graph library's canvas. */
 export function rawGraph(source: string): number[] {
@@ -29,9 +29,9 @@ describe('graphs', () => {
 	});
 
 	it('are drawn only by GraphCanvas', () => {
-		const found = svelteFiles(SRC).flatMap((path) => {
+		const found = [...svelteFiles(SRC), ...svelteFiles(KIT)].flatMap((path) => {
 			const file = relative(SRC, path);
-			return file === CANVAS ? [] : rawGraph(readFileSync(path, 'utf8')).map((line) => `${file}:${line}`);
+			return path === join(KIT, "graph/flow-surface.svelte") ? [] : rawGraph(readFileSync(path, 'utf8')).map((line) => `${file}:${line}`);
 		});
 		expect(found, 'Draw graphs with GraphCanvas (lib/components/graph/graph-canvas.svelte), and GraphToolbar for the toolbar').toEqual([]);
 	});

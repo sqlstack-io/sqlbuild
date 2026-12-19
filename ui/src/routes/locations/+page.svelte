@@ -2,7 +2,7 @@
 	import { plural } from '$lib/format/plural';
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { openRow, to } from '$lib/paths';
 	import MapPinIcon from '@lucide/svelte/icons/map-pin';
 	import AppTopbar from '$lib/components/app-topbar.svelte';

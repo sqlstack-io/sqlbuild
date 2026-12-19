@@ -1,8 +1,8 @@
 <script lang="ts">
-	import PageBody from '$lib/components/page-body.svelte';
+	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { to } from '$lib/paths';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import { goto } from '$app/navigation';

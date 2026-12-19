@@ -3,10 +3,10 @@
 	// history. Rows are member jobs, opening to their nodes; columns are the group's last 14 runs, oldest on
 	// the left; each cell is a status square with its duration in the tooltip. Sort by the order the group
 	// declares, by failing most, or by the slowest trend (how much longer each run took than the one before).
-	import DisclosureButton from '$lib/components/disclosure-button.svelte';
+	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
-	import Loading from '$lib/components/loading.svelte';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Loading from '@sqlstack/ui-kit/loading.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import type { Run, RunNode } from '$lib/api';
 	import { untrack } from 'svelte';
 	import { app } from '$lib/state/app.svelte';

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
-	import DisclosureButton from '$lib/components/disclosure-button.svelte';
+	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import { formatMs, formatNumber } from '$lib/build-area/labels';
 	import { plural } from '$lib/format/plural';

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { CostPrice, NodeBuildCost } from '$lib/api';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
 	import Panel from '$lib/components/platform/panel.svelte';

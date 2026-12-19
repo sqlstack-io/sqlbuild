@@ -1,12 +1,12 @@
 <script lang="ts">
 	import BotIcon from '@lucide/svelte/icons/bot';
-	import PageBody from '$lib/components/page-body.svelte';
+	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
-	import Loading from '$lib/components/loading.svelte';
+	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import { to } from '$lib/paths';
 	import { page } from '$app/state';
-	import DisclosureButton from '$lib/components/disclosure-button.svelte';
+	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
 	import CodePreview from '$lib/components/code/code-preview.svelte';

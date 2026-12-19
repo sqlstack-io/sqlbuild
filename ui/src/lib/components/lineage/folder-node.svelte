@@ -8,7 +8,7 @@
 	import CompactFace from '$lib/components/graph/compact-face.svelte';
 	import { measureSans } from '$lib/components/graph/compact-title';
 	import { fonts } from '$lib/components/graph/fonts.svelte';
-	import { FOLDER_STATUS_ROOM } from '$lib/lineage/geometry';
+	import { FOLDER_STATUS_ROOM } from '@sqlstack/ui-kit/graph/geometry';
 
 	let { id, data }: NodeProps = $props();
 	const d = $derived(data as GroupCard & { loop?: string[] });

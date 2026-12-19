@@ -1,6 +1,6 @@
 <script lang="ts">
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import Maximize2Icon from '@lucide/svelte/icons/maximize-2';
 	import { compileRefs, highlightLines } from '$lib/sql/outline';
 

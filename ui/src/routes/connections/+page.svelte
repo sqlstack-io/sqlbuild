@@ -5,7 +5,7 @@
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
 	import ListToolbar from '$lib/components/list/list-toolbar.svelte';
-	import DisclosureButton from '$lib/components/disclosure-button.svelte';
+	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import ConnectionTest from '$lib/components/platform/connection-test.svelte';
 	import WarehouseList from '$lib/components/platform/warehouse-list.svelte';

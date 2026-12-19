@@ -2,8 +2,8 @@
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
 	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
 	import XIcon from '@lucide/svelte/icons/x';
-	import Button from '$lib/components/ui/button/button.svelte';
-	import * as Popover from '$lib/components/ui/popover';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
+	import * as Popover from '@sqlstack/ui-kit/popover';
 	import ChoiceList from '$lib/components/list/choice-list.svelte';
 	import { panelWidth, type ChoiceOption } from '$lib/list/choice';
 	import { partText, type Part } from '$lib/selection/syntax';

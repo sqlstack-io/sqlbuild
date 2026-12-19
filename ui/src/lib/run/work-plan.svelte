@@ -2,8 +2,8 @@
 	// A clone or janitor job's plan: what its run would do to each node, from the location, changing nothing.
 	import DataTable from '$lib/components/list/data-table.svelte';
 	import type { TableColumn } from '$lib/components/list/table-columns';
-	import Button from '$lib/components/ui/button/button.svelte';
-	import Loading from '$lib/components/loading.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
+	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import type { PlannedNode, WorkPlan } from '$lib/api';
 	import { noun } from '$lib/format/plural';

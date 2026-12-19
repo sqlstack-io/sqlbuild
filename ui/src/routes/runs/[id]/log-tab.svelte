@@ -6,9 +6,9 @@
 	import MiddleTruncate from '$lib/components/list/middle-truncate.svelte';
 	import { sameList } from '$lib/components/list/middle-truncate';
 	import type { TableColumn } from '$lib/components/list/table-columns';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { to } from '$lib/paths';
-	import DisclosureButton from '$lib/components/disclosure-button.svelte';
+	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
 	import DownloadIcon from '@lucide/svelte/icons/download';
 	import type { RunEventLevel, RunNode, RunStatement } from '$lib/api';
 	import CheckList from './check-list.svelte';
@@ -23,14 +23,14 @@
 	import { CHECK_FAILED_CODE, fullStamp, soFarText, tracebackOf } from './utils';
 	import { app } from '$lib/state/app.svelte';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
 	import LogFilter, { type FilterOption } from './log-filter.svelte';
 	import type { MenuGroup } from './suggest-menu.svelte';
 	import { suggestTerms, type RunTerm, type TermKind } from './utils/run-terms';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import ActiveFilter from './active-filter.svelte';
-	import { cn } from '$lib/utils';
-	import { buttonVariants } from '$lib/components/ui/button/button.svelte';
+	import { cn } from '@sqlstack/ui-kit/utils';
+	import { buttonVariants } from '@sqlstack/ui-kit/button/button.svelte';
 
 	let {
 		parts,

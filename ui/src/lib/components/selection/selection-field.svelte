@@ -2,7 +2,7 @@
 	import { tick, untrack } from 'svelte';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import MinusIcon from '@lucide/svelte/icons/minus';
-	import ClearInputButton from '$lib/components/clear-input-button.svelte';
+	import ClearInputButton from '@sqlstack/ui-kit/clear-input-button.svelte';
 	import type { SelectionVocabulary } from '$lib/api';
 	import { nextRow, revealRow, withinWindow } from '$lib/browser/menu';
 	import type { ChoiceOption } from '$lib/list/choice';

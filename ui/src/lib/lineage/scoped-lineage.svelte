@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import MinusIcon from '@lucide/svelte/icons/minus';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
@@ -10,7 +10,7 @@
 	import type { Node, Edge } from '@xyflow/svelte';
 	import GraphCanvas from '$lib/components/graph/graph-canvas.svelte';
 	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
-	import { LABEL_MIN_ZOOM } from '$lib/lineage/fit';
+	import { LABEL_MIN_ZOOM } from '@sqlstack/ui-kit/graph/fit';
 	import AssetNode from '$lib/components/lineage/asset-node.svelte';
 	import { untrack } from 'svelte';
 

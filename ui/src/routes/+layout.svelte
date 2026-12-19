@@ -1,6 +1,6 @@
 <script lang="ts">
-	import Button from '$lib/components/ui/button/button.svelte';
-	import Loading from '$lib/components/loading.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
+	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import './layout.css';
 	import { onMount } from 'svelte';
 	import { page, updated } from '$app/state';

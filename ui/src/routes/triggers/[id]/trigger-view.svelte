@@ -3,7 +3,7 @@
 	import ResumeDialog from '$lib/components/operate/resume-dialog.svelte';
 	import { TriggerChanges, changePending, needsResumeChoice, readsReplaceChoices, shownState, type ChangeSender } from '$lib/operate/trigger-changes.svelte';
 	import Toast from '$lib/components/toast.svelte';
-	import PageBody from '$lib/components/page-body.svelte';
+	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
 	import BreakableName from '$lib/components/names/breakable-name.svelte';
 	import { to } from '$lib/paths';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
@@ -18,7 +18,7 @@
 	import { shortRunId, stateEventLabel, triggerKindHelp, triggerKindLabel } from '$lib/operate/labels';
 	import SensorPanel from './sensor-panel.svelte';
 	import TickLog from './tick-log.svelte';
-	import Loading from '$lib/components/loading.svelte';
+	import Loading from '@sqlstack/ui-kit/loading.svelte';
 
 	let { id }: { id: string } = $props();
 

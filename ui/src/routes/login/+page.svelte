@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import logoForDark from '$website/src/assets/logo-dark.png';
 	import logoForLight from '$website/src/assets/logo-light.png';
 	import { page } from '$app/state';

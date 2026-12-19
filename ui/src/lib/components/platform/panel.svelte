@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import LockIcon from '@lucide/svelte/icons/lock';
-	import HelpTip from '$lib/components/help-tip.svelte';
+	import HelpTip from '@sqlstack/ui-kit/help-tip.svelte';
 
 	/**
 	 * `note` is a short fact shown beside the title; `help` is an explanation, shown on hover of a "?";

@@ -4,8 +4,8 @@
 // text (sizes come in half or quarter px steps), so zooming a large graph doesn't measure every card
 // again. They aren't scaled from one size: the browser rounds each glyph's advance at small sizes.
 
-import { LABEL_MIN_ZOOM, NAME_MAX_PX, NAME_SCREEN_PX, PILL_ZOOM } from '$lib/lineage/fit';
-import { CARD_BORDER, CARD_WIDTH, STATUS_PADDING } from '$lib/lineage/geometry';
+import { LABEL_MIN_ZOOM, NAME_MAX_PX, NAME_SCREEN_PX, PILL_ZOOM } from '@sqlstack/ui-kit/graph/fit';
+import { CARD_BORDER, CARD_WIDTH, STATUS_PADDING } from '@sqlstack/ui-kit/graph/geometry';
 
 /** The width of `text` at `font` px (and `weight`), in px. */
 export type Measure = (text: string, font: number, weight?: number) => number;

@@ -4,7 +4,7 @@
 	import GitCompareIcon from '@lucide/svelte/icons/git-compare';
 	import LoaderIcon from '@lucide/svelte/icons/loader-circle';
 	import { opensCheck, type CatalogNode } from '$lib/api';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import SqlViewer from '$lib/components/code/sql-viewer.svelte';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';

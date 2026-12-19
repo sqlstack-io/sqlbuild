@@ -3,7 +3,7 @@
 // its icon, then the status word to its dot. (The checks badge is already an icon and a count.)
 
 import { measureText, type Measure } from '$lib/components/graph/compact-title';
-import { STATUS_ROOM } from './geometry';
+import { STATUS_ROOM } from '@sqlstack/ui-kit/graph/geometry';
 
 const GAP = 6;
 const DOT = 7;

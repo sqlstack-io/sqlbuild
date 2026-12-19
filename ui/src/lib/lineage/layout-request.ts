@@ -5,7 +5,7 @@
 import type { Edge, Node } from '@xyflow/svelte';
 import { layoutFolderGraph } from './folder-graph';
 import { layoutJobGraph } from './job-graph';
-import { layoutGraph } from './layout';
+import { layoutGraph } from '@sqlstack/ui-kit/graph/layout';
 import { layoutMemberGraph } from './member-graph';
 
 /** Which layout a graph takes. */

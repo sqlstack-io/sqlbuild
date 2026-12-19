@@ -2,8 +2,8 @@
 	import WaypointsIcon from '@lucide/svelte/icons/waypoints';
 	import { tick } from 'svelte';
 	import { DEMO, type ProviderConnection } from '$lib/api';
-	import DisclosureButton from '$lib/components/disclosure-button.svelte';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { selectorOf } from '$lib/run/command';
 	import { SELECT_PARAM } from '$lib/selection/command';
 	import { to } from '$lib/paths';

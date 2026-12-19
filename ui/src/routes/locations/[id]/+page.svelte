@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { plural } from '$lib/format/plural';
-	import PageBody from '$lib/components/page-body.svelte';
-	import Loading from '$lib/components/loading.svelte';
+	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
+	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import { to } from '$lib/paths';
 	import { page } from '$app/state';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';

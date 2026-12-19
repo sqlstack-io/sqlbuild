@@ -2,7 +2,7 @@
 	import CopyButton from '$lib/components/copy-button.svelte';
 	import CommandText from '$lib/run/command-text.svelte';
 	import InspectorSection from '$lib/components/lineage/inspector-section.svelte';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import type { Run } from '$lib/api';
 	import VariableValues from '$lib/components/operate/variable-values.svelte';
 	import { formatAgo, formatStamp } from '$lib/format/time';

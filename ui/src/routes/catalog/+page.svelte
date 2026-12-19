@@ -5,7 +5,7 @@
 	import { folderSelections } from '$lib/selection/folders';
 	import { openRow, to } from '$lib/paths';
 	import PlayIcon from '@lucide/svelte/icons/play';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { CatalogNode } from '$lib/api';

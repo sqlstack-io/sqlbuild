@@ -9,7 +9,7 @@
 	import { runStatusLabel, runStatusTone } from '$lib/status';
 	import type { RunDetailState } from './state.svelte';
 	import { attemptLabel, costSummary } from './utils';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 
 	let { view }: { view: RunDetailState } = $props();
 

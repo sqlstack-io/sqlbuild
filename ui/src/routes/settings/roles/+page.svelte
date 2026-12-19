@@ -1,5 +1,5 @@
 <script lang="ts">
-	import PageBody from '$lib/components/page-body.svelte';
+	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
 	import NoAccess from '$lib/components/platform/no-access.svelte';

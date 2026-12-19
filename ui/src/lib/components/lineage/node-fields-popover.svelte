@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { buttonVariants } from '$lib/components/ui/button/button.svelte';
-	import { cn } from '$lib/utils';
-	import Button from '$lib/components/ui/button/button.svelte';
-	import * as Popover from '$lib/components/ui/popover';
-	import { Checkbox } from '$lib/components/ui/checkbox';
+	import { buttonVariants } from '@sqlstack/ui-kit/button/button.svelte';
+	import { cn } from '@sqlstack/ui-kit/utils';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
+	import * as Popover from '@sqlstack/ui-kit/popover';
+	import { Checkbox } from '@sqlstack/ui-kit/checkbox';
 	import { NODE_FIELDS, nodeFields } from '$lib/lineage/node-fields.svelte';
 	import SlidersIcon from '@lucide/svelte/icons/sliders-horizontal';
 

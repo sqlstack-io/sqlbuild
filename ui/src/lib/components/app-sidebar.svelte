@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { DEMO } from '$lib/api';
 	import { openProblems, stopsRuns } from '$lib/platform/labels';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { appPath, to } from '$lib/paths';
 	import logoForDark from '$website/src/assets/logo-dark.png';
 	import logoForLight from '$website/src/assets/logo-light.png';

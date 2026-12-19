@@ -1,7 +1,7 @@
 <script lang="ts">
 	import PageTabs from '$lib/components/platform/page-tabs.svelte';
 	import CircleHelpIcon from '@lucide/svelte/icons/circle-help';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';

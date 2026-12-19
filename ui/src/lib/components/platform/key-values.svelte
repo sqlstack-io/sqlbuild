@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import HelpTip from '$lib/components/help-tip.svelte';
+	import HelpTip from '@sqlstack/ui-kit/help-tip.svelte';
 
 	// Label and value pairs. A value is a short fact; `help` puts the explanation in a "?" after the label.
 	type Row = { label: string; value?: string; title?: string; help?: string; tone?: string; mono?: boolean; content?: Snippet };

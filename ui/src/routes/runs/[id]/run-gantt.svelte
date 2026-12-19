@@ -1,7 +1,7 @@
 <script lang="ts">
 	import MinusIcon from '@lucide/svelte/icons/minus';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { onMount, tick, untrack } from 'svelte';
 	import type { RunNode } from '$lib/api';
 	import { nodeActionLabel, nodeLabel, nodeStatusTone } from '$lib/operate/labels';
@@ -256,8 +256,7 @@
 					>
 						{#if selected.includes(n.nodeKey)}<span class="sel-bar"></span>{/if}
 						{#if onselect}<input
-							type="checkbox"
-							class="sb-check tick"
+							type="checkbox" class="sb-check tick"
 							checked={selected.includes(n.nodeKey)}
 							onclick={(ev) => {
 								ev.stopPropagation();

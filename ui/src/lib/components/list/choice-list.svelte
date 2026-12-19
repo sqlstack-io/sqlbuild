@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import SearchIcon from '@lucide/svelte/icons/search';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { createVirtualRows } from './virtual-rows.svelte';
 	import { clearMatching, isWindowed, matchOptions, selectedFirst, selectMatching, showsSearch, splitMiddle, toggleValue, type ChoiceOption } from '$lib/list/choice';
 

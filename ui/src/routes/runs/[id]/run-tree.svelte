@@ -26,8 +26,8 @@
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
-	import Button, { buttonVariants } from '$lib/components/ui/button/button.svelte';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import Button, { buttonVariants } from '@sqlstack/ui-kit/button/button.svelte';
+	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import { untrack } from 'svelte';
 	import { axisTicks, formatSpan, formatTick, memberVersionTag, rowsText, tickStep } from './utils';

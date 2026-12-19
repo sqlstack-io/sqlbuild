@@ -1,7 +1,7 @@
 <script lang="ts">
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import HealthTable from '$lib/components/shell/health-table.svelte';
-	import Loading from '$lib/components/loading.svelte';
+	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import { formatMs } from '$lib/build-area/labels';
 	import { formatStamp } from '$lib/format/time';
 	import { health } from '$lib/state/health.svelte';

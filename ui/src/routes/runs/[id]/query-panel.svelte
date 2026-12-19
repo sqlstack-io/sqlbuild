@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import CopyButton from '$lib/components/copy-button.svelte';
 	import type { RunStatement } from '$lib/api';
 	import { app } from '$lib/state/app.svelte';

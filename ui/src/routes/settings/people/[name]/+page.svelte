@@ -1,8 +1,8 @@
 <script lang="ts">
 	import LockIcon from '@lucide/svelte/icons/lock';
-	import HelpTip from '$lib/components/help-tip.svelte';
-	import PageBody from '$lib/components/page-body.svelte';
-	import Loading from '$lib/components/loading.svelte';
+	import HelpTip from '@sqlstack/ui-kit/help-tip.svelte';
+	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
+	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import { to } from '$lib/paths';
 	import { page } from '$app/state';
 	import UserIcon from '@lucide/svelte/icons/user';

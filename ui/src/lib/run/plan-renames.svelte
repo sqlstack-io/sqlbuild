@@ -5,7 +5,7 @@
 	// Each section's rows load from the server's plan a page at a time, as they are shown; the filter asks
 	// the server for each section's rows by name (a renamed model by its old name too).
 	import { breakable } from '$lib/lineage/discovered-labels';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { plural } from '$lib/format/plural';

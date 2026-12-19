@@ -3,7 +3,7 @@
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import { actionTone, type ActionWords } from '$lib/platform/labels';
 	import GatedButton from './gated-button.svelte';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 
 	/**
 	 * One status that changes on its own and the action beside it, e.g. "Warehouse sync · synced 2m ago  Sync now".

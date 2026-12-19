@@ -9,7 +9,7 @@
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import PageTabs from '$lib/components/platform/page-tabs.svelte';
 	import type { LostRunBlock, OldNameView } from '$lib/api';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import ConfirmStoppedDialog from '$lib/components/platform/confirm-stopped-dialog.svelte';
 	import { shortRunId as runWord } from '$lib/operate/labels';
 	import { formatAgo, formatIn, formatStamp } from '$lib/format/time';

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { plural } from '$lib/format/plural';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { to } from '$lib/paths';
 	import GitCompareIcon from '@lucide/svelte/icons/git-compare';
 	import { opensCheck, type CatalogNodeDetail } from '$lib/api';

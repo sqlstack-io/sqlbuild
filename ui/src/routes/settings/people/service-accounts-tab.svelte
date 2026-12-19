@@ -7,8 +7,8 @@
 	import ListToolbar from '$lib/components/list/list-toolbar.svelte';
 	import RelativeTime from '$lib/components/list/relative-time.svelte';
 	import StatusLabel from '$lib/components/list/status-label.svelte';
-	import Button from '$lib/components/ui/button/button.svelte';
-	import HelpTip from '$lib/components/help-tip.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
+	import HelpTip from '@sqlstack/ui-kit/help-tip.svelte';
 	import { formatAgo, formatIn, formatStamp } from '$lib/format/time';
 	import { app } from '$lib/state/app.svelte';
 	import AddServiceAccountDialog from './add-service-account-dialog.svelte';

@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { buttonVariants } from '$lib/components/ui/button/button.svelte';
-	import { cn } from '$lib/utils';
+	import { buttonVariants } from '@sqlstack/ui-kit/button/button.svelte';
+	import { cn } from '@sqlstack/ui-kit/utils';
 	import { to } from '$lib/paths';
-	import * as Popover from '$lib/components/ui/popover';
+	import * as Popover from '@sqlstack/ui-kit/popover';
 	import type { RoleAssignment, RoleDefinition } from '$lib/api';
 	import { assignmentsAt, rankAssignments, roleHref, scopeWords } from '$lib/platform/access';
 	import { app } from '$lib/state/app.svelte';

@@ -4,7 +4,7 @@
 	import GraphBoundary from '$lib/components/graph/graph-boundary.svelte';
 	import LineageBrowser from './lineage-browser.svelte';
 	import LineageInspector from './lineage-inspector.svelte';
-	import GraphToolbar from '$lib/components/graph/graph-toolbar.svelte';
+	import GraphToolbar from '@sqlstack/ui-kit/graph/graph-toolbar.svelte';
 	import { countBy } from '$lib/list/count-by';
 	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
 	import { createSelection } from '$lib/state/selection.svelte';
@@ -12,7 +12,7 @@
 	import { selectionHref } from '$lib/run/command';
 	import { isKnownType } from '$lib/selection/syntax';
 	import { groupedCount, plural } from '$lib/format/plural';
-	import Loading from '$lib/components/loading.svelte';
+	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import { to } from '$lib/paths';
 	import { goto } from '$app/navigation';
@@ -27,7 +27,7 @@
 	import NodeFieldsPopover from '$lib/components/lineage/node-fields-popover.svelte';
 	import AppTopbar from '$lib/components/app-topbar.svelte';
 	import RefreshButton from '$lib/components/refresh-button.svelte';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import PanelLeftIcon from '@lucide/svelte/icons/panel-left';
 	import { tracePath } from '$lib/lineage/trace';
 	import { edgeStyle, edgesTouching } from '$lib/lineage/visible-edges';
@@ -35,10 +35,10 @@
 	import { createDetailsPanel } from '$lib/state/details-panel.svelte';
 	import { viewSummary } from '$lib/lineage/view-summary';
 	import { tick, untrack } from 'svelte';
-	import { READABLE_ZOOM, absolutePosition as positionOn, fitViewport, viewKeeping, type Viewport } from '$lib/lineage/fit';
+	import { READABLE_ZOOM, absolutePosition as positionOn, fitViewport, viewKeeping, type Viewport } from '@sqlstack/ui-kit/graph/fit';
 	import { navDrawer } from '$lib/state/nav-drawer.svelte';
 	import { GraphFlow } from '$lib/components/graph/graph-flow.svelte';
-	import { CARD_HEIGHT } from '$lib/lineage/geometry';
+	import { CARD_HEIGHT } from '@sqlstack/ui-kit/graph/geometry';
 	import { CHANGED_PLAN_HREF, changedBuildCounts, changedBuildLabel } from '$lib/run/command';
 	import { page } from '$app/state';
 	import { DEMO, type CatalogNode } from '$lib/api';

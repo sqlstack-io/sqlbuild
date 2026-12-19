@@ -1,8 +1,8 @@
 <script lang="ts">
 	// "Planned in 10.6 s", opening where the planning time went: each step's seconds and share.
-	import * as Popover from '$lib/components/ui/popover';
-	import { buttonVariants } from '$lib/components/ui/button/button.svelte';
-	import { cn } from '$lib/utils';
+	import * as Popover from '@sqlstack/ui-kit/popover';
+	import { buttonVariants } from '@sqlstack/ui-kit/button/button.svelte';
+	import { cn } from '@sqlstack/ui-kit/utils';
 	import TimerIcon from '@lucide/svelte/icons/timer';
 	import type { PlanDocument, PlanTimings } from '$lib/api';
 	import { seconds, timingFootnote, timingRows, timingTitle } from './plan-timings';

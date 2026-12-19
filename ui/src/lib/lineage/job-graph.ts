@@ -5,8 +5,8 @@ import type { Edge, Node } from '@xyflow/svelte';
 import type { CatalogNode, JobGroupMember, RunRef } from '$lib/api';
 import { shortName } from '$lib/build-area/labels';
 import { cardData } from './catalog-graph';
-import { BOX_HEADER, BOX_PAD, CARD_GAP, CARD_HEIGHT, CARD_WIDTH, MARGIN } from './geometry';
-import { assertLayoutInput, layoutCompound, longestPaths, setRankedEdges } from './layout';
+import { BOX_HEADER, BOX_PAD, CARD_GAP, CARD_HEIGHT, CARD_WIDTH, MARGIN } from '@sqlstack/ui-kit/graph/geometry';
+import { assertLayoutInput, layoutCompound, longestPaths, setRankedEdges } from '@sqlstack/ui-kit/graph/layout';
 
 const EMPTY_HEIGHT = 44;
 /** A collapsed box shows only its header. */

@@ -1,6 +1,6 @@
 <script lang="ts" generics="T">
 	import type { Snippet } from 'svelte';
-	import * as Popover from '$lib/components/ui/popover';
+	import * as Popover from '@sqlstack/ui-kit/popover';
 
 	// Items on one line: as many as fit the cell, then a "+N" badge whose popup lists them all, on
 	// hover or click. A hidden copy of the items measures them, so the count follows the cell's width.

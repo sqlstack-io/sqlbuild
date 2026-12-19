@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import Button, { type ButtonSize, type ButtonVariant } from '$lib/components/ui/button/button.svelte';
+	import Button, { type ButtonSize, type ButtonVariant } from '@sqlstack/ui-kit/button/button.svelte';
 	import type { Capability } from '$lib/api';
 	import { requiresText } from '$lib/platform/permission-catalog';
 	import { app } from '$lib/state/app.svelte';

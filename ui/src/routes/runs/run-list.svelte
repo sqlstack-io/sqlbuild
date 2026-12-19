@@ -1,7 +1,7 @@
 <script lang="ts">
-	import DisclosureButton from '$lib/components/disclosure-button.svelte';
-	import Button from '$lib/components/ui/button/button.svelte';
-	import Loading from '$lib/components/loading.svelte';
+	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
+	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import { openRow, to } from '$lib/paths';
 	import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
 	import RadarIcon from '@lucide/svelte/icons/radar';

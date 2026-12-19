@@ -25,7 +25,7 @@
 	import { getContext } from 'svelte';
 	import { COMPACT_TAILS, type CompactTails } from '$lib/components/graph/compact-tails';
 	import { measureText, nameOnlyText } from '$lib/components/graph/compact-title';
-	import { cardStage } from '$lib/lineage/fit';
+	import { cardStage } from '@sqlstack/ui-kit/graph/fit';
 	import { discoveredStep } from '$lib/lineage/discovered-labels';
 
 	type AssetData = {

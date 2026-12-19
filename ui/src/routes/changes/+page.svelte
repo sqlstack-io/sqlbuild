@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { countBy } from '$lib/list/count-by';
 	import { groupedCount } from '$lib/format/plural';
-	import PageBody from '$lib/components/page-body.svelte';
+	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
 	import BreakableName from '$lib/components/names/breakable-name.svelte';
-	import Button from '$lib/components/ui/button/button.svelte';
-	import Loading from '$lib/components/loading.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
+	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import { to } from '$lib/paths';
-	import DisclosureButton from '$lib/components/disclosure-button.svelte';
+	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
 	import GitCommitIcon from '@lucide/svelte/icons/git-commit-horizontal';
 	import PackageIcon from '@lucide/svelte/icons/package';
 	import type { SnapshotChange } from '$lib/api';

@@ -5,7 +5,7 @@
 	import type { CatalogNodeDetail, NodeBuildCost } from '$lib/api';
 	import { CREDIT_PRICE_HINT, formatQueryCost } from '$lib/operate/cost';
 	import CostChart from './cost-chart.svelte';
-	import HelpTip from '$lib/components/help-tip.svelte';
+	import HelpTip from '@sqlstack/ui-kit/help-tip.svelte';
 	import StatusLabel from '$lib/components/list/status-label.svelte';
 	import RelativeTime from '$lib/components/list/relative-time.svelte';
 	import { app } from '$lib/state/app.svelte';

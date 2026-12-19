@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import type { Resource } from '$lib/state/resource.svelte';
 
 	let { colspan, resource, empty }: { colspan: number; resource: Resource<unknown>; empty: string } = $props();

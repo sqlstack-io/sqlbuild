@@ -1,9 +1,9 @@
 <script lang="ts">
 	import PinIcon from '@lucide/svelte/icons/pin';
 	import type { Trigger } from '$lib/api';
-	import Button, { buttonVariants } from '$lib/components/ui/button/button.svelte';
-	import * as Popover from '$lib/components/ui/popover';
-	import { cn } from '$lib/utils';
+	import Button, { buttonVariants } from '@sqlstack/ui-kit/button/button.svelte';
+	import * as Popover from '@sqlstack/ui-kit/popover';
+	import { cn } from '@sqlstack/ui-kit/utils';
 	import { setInUiExplanation } from './utils';
 
 	// The pin after a trigger's status when it was set in the UI and so differs from the code. Hovering

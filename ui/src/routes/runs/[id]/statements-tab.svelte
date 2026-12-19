@@ -4,8 +4,8 @@
 	import MiddleTruncate from '$lib/components/list/middle-truncate.svelte';
 	import { sameList } from '$lib/components/list/middle-truncate';
 	import type { TableColumn } from '$lib/components/list/table-columns';
-	import DisclosureButton from '$lib/components/disclosure-button.svelte';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import CircleXIcon from '@lucide/svelte/icons/circle-x';
 	import CircleSlashIcon from '@lucide/svelte/icons/circle-slash';

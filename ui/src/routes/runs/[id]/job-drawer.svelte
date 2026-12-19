@@ -16,7 +16,7 @@
 	import { heldBy, rootFailed } from './utils/job-outcomes';
 	import { attemptFailure, failureLine, failureMessage, sentence, unrunFact } from '$lib/run/failure';
 	import Modal from '$lib/components/platform/modal.svelte';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import { memberReach } from '$lib/lineage/member-graph';

@@ -11,7 +11,7 @@ import { edgeStyle, edgesTouching, edgeWidth, twoWayEdges, visibleEdges, type No
 import { plural } from '$lib/format/plural';
 import type { FolderBoxData, FolderFit } from './folder-graph';
 import type { GroupCard } from './catalog-graph';
-import { CARD_WIDTH, MEMBER_HEIGHT } from './geometry';
+import { CARD_WIDTH, MEMBER_HEIGHT } from '@sqlstack/ui-kit/graph/geometry';
 
 export { needsBuilding };
 

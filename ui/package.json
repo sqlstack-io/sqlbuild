@@ -3,6 +3,7 @@
 	"private": true,
 	"version": "0.0.1",
 	"type": "module",
+	"workspaces": ["packages/*"],
 	"scripts": {
 		"dev": "vite dev",
 		"build": "vite build",
@@ -44,6 +45,7 @@
 		"vitest": "^4.1.12"
 	},
 	"dependencies": {
+		"@sqlstack/ui-kit": "0.0.1",
 		"@dagrejs/dagre": "3.0.0",
 		"@fontsource-variable/space-grotesk": "^5.2.10",
 		"@fontsource/ibm-plex-mono": "^5.2.7",

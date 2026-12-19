@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Iso, SensorResume } from '$lib/api';
 	import Modal from '$lib/components/platform/modal.svelte';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { formatAgo } from '$lib/format/time';
 	import { app } from '$lib/state/app.svelte';
 	import { backlogText } from '$lib/operate/trigger-changes.svelte';

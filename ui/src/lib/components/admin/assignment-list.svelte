@@ -7,8 +7,8 @@
 	import GatedButton from '$lib/components/platform/gated-button.svelte';
 	import ConfirmDialog from '$lib/components/platform/confirm-dialog.svelte';
 	import MenuSelect from '$lib/components/platform/menu-select.svelte';
-	import { buttonVariants } from '$lib/components/ui/button/button.svelte';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { buttonVariants } from '@sqlstack/ui-kit/button/button.svelte';
+	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
 	import type { Principal, RoleAssignment, RoleDefinition } from '$lib/api';
 	import { lockedHint, rankAssignments, roleHref, roleSummary, scopeWords } from '$lib/platform/access';
 	import { errorMessage } from '$lib/platform/labels';

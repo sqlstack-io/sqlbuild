@@ -9,7 +9,7 @@
 import type { Edge, Node } from '@xyflow/svelte';
 import type { ClassValue } from 'svelte/elements';
 import { tick, untrack } from 'svelte';
-import { absolutePosition, anchoredViewport, viewKeeping, viewShowing, type Viewport } from '$lib/lineage/fit';
+import { absolutePosition, anchoredViewport, viewKeeping, viewShowing, type Viewport } from '@sqlstack/ui-kit/graph/fit';
 import { placed, plainGraph, type LayoutRequest } from '$lib/lineage/layout-request';
 import type { LayoutAnswer, LayoutAsk } from '$lib/lineage/layout.worker';
 import LayoutWorker from '$lib/lineage/layout.worker?worker';

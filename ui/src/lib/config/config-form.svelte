@@ -4,7 +4,7 @@
 	// truth), with inline defaults, descriptions, required markers and live
 	// validation. Opt-in raw YAML escape hatch, two-way bound. Reused by the
 	// Providers page (durable config) and the plan page (per-run overrides).
-	import DisclosureButton from '$lib/components/disclosure-button.svelte';
+	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
 	import LockIcon from '@lucide/svelte/icons/lock';
 
 	export type Field = {

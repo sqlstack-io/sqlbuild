@@ -6,7 +6,7 @@
 	import { DEMO, type CostSelection, type CostSeriesGroup } from '$lib/api';
 	import SegmentedFilter from '$lib/components/list/segmented-filter.svelte';
 	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
-	import Button from '$lib/components/ui/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { shortName } from '$lib/build-area/labels';
 	import { folderOf } from '$lib/lineage/catalog-graph';
 	import { writeSelectionParams } from '$lib/selection/command';

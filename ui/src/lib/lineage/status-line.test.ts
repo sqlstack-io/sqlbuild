@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STATUS_ROOM } from './geometry';
+import { STATUS_ROOM } from '@sqlstack/ui-kit/graph/geometry';
 import { fitStatus } from './status-line';
 import type { Measure } from '$lib/components/graph/compact-title';
 
