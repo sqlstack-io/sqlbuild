@@ -23,6 +23,9 @@ _ORDERS: str = (
 _DELIVERED: str = "orders.serving OK"
 _BUILD: tuple[str, ...] = ("build",)
 _FULL_REFRESH: tuple[str, ...] = ("build", "--full-refresh")
+_REFUSED: str = (
+    "error[S204]: a full refresh of orders can't reload its Postgres sink orders.serving yet"
+)
 
 
 @pytest.mark.parametrize(
@@ -37,14 +40,19 @@ _FULL_REFRESH: tuple[str, ...] = ("build", "--full-refresh")
             expected_rows=((1,),),
         ),
         PostgresSinkE2ETestCase(
-            description="a full refresh is refused by SQLLoad, which keeps every Postgres table",
+            description="a full refresh that would reload a Postgres sink is refused before it runs",
             sink_entry="",
             builds=(_BUILD, _FULL_REFRESH),
             expected_exit_codes=(0, 1),
-            expected_fragment=(
-                "--reload drops and recreates the table, which SQLLoad never does on a Postgres "
-                "target"
-            ),
+            expected_fragment=_REFUSED,
+            expected_rows=((1,),),
+        ),
+        PostgresSinkE2ETestCase(
+            description="a plan of a full refresh that would reload a Postgres sink is refused",
+            sink_entry="",
+            builds=(_BUILD, ("plan", "--full-refresh")),
+            expected_exit_codes=(0, 1),
+            expected_fragment=_REFUSED,
             expected_rows=((1,),),
         ),
         PostgresSinkE2ETestCase(

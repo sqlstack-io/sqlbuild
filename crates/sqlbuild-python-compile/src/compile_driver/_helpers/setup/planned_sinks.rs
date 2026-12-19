@@ -11,11 +11,13 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyString, PyStringMethods};
 use sqlbuild_model_config::model_sinks::models::ModelSinkEntry;
+use sqlbuild_python_base::records::main::construct::new_error_with_fields::new_error_with_fields;
 use sqlbuild_python_base::records::main::construct::new_object_key::new_object_key;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
-use sqlbuild_python_base::records::types::RecordId;
+use sqlbuild_python_base::records::types::{ErrorId, RecordId};
 use sqlbuild_python_front::compile_driver::main::configured_target_sinks::configured_target_sinks;
+use sqlbuild_python_front::compile_driver::main::sink_connection_kinds::sink_connection_kinds;
 use sqlbuild_python_front::compile_driver::models::{ProjectConfiguration, TargetSinks};
 use sqlbuild_python_front::declared_targets::main::off_target::off_target;
 use sqlbuild_python_front::declared_targets::main::off_target_reason::off_target_reason;
@@ -23,10 +25,11 @@ use sqlbuild_python_project::compiled_views::main::project::compiled_models::com
 use sqlbuild_python_project::graph::main::project::model_sinks::model_sinks;
 
 use crate::compile_driver::constants::{
-    FULL_REFRESH_REASON, RELOAD_ACTION, SINK_RESOURCE, SKIP_ACTION, SKIPPED_ACTION,
+    FULL_REFRESH_REASON, POSTGRES_KIND, POSTGRES_SINK_RELOAD_CODE, RELOAD_ACTION, SINK_RESOURCE,
+    SKIP_ACTION, SKIPPED_ACTION,
 };
 
-/// The `SinkPlanEntry` of each `selected` sink of `project`'s models, in project order, on the project's target.
+/// The `SinkPlanEntry` of each `selected` sink of `project`'s models, in project order, on the project's target, or the refusal of a reload into Postgres, which SQLLoad can't do in place yet.
 pub(crate) fn sink_entries<'py>(
     discovered: &Bound<'py, PyAny>,
     project: &Bound<'py, PyAny>,
@@ -35,7 +38,24 @@ pub(crate) fn sink_entries<'py>(
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
     let py: Python<'py> = project.py();
     let target: Option<String> = native_field(project, "effective_target_name")?.extract()?;
-    let targets: BTreeMap<String, TargetSinks> = target_sinks(discovered)?;
+    let (project_dir, project_config, local_config) = (
+        native_field(discovered, "project_dir")?,
+        native_field(discovered, "project_config")?,
+        native_field(discovered, "local_config")?,
+    );
+    let config = ProjectConfiguration {
+        project_dir: &project_dir,
+        project_config: &project_config,
+        local_config: &local_config,
+    };
+    let targets: BTreeMap<String, TargetSinks> = configured_target_sinks(&config)?;
+    let kinds: BTreeMap<String, String> = match target
+        .as_deref()
+        .and_then(|target| Some((target, targets.get(target)?)))
+    {
+        Some((target, sinks)) => sink_connection_kinds(&config, target, &sinks.sinks)?,
+        None => BTreeMap::new(),
+    };
     let built: HashMap<String, Result<bool, String>> = built_models(plan)?;
     let mut entries: Vec<Bound<'py, PyAny>> = Vec::new();
     for model in compiled_models(project)?.try_iter()? {
@@ -52,6 +72,26 @@ pub(crate) fn sink_entries<'py>(
                 ),
                 (&model, built.get(&model).cloned()),
             );
+            if action == RELOAD_ACTION
+                && kinds.get(&entry.sink).map(String::as_str) == Some(POSTGRES_KIND)
+            {
+                return Err(new_error_with_fields(
+                    py,
+                    ErrorId::PlannerInput,
+                    (
+                        &format!(
+                            "a full refresh of {model} can't reload its Postgres sink {name} yet; \
+                             SQLLoad's in-place reload for Postgres is still to come"
+                        ),
+                        Some(POSTGRES_SINK_RELOAD_CODE),
+                        Some(
+                            "set `full_refresh false` on the sink to keep its normal write, \
+                             or reload the destination yourself",
+                        ),
+                    ),
+                    &[],
+                ));
+            }
             entries.push(sink_plan_entry(
                 py,
                 (&model, &entry, explicit),
@@ -152,15 +192,6 @@ fn names_sink(parsed: &ParsedSelector, name: &str) -> bool {
         }
         ParsedSelector::Path { .. } => false,
     }
-}
-
-/// Each declared target's sink settings from the project's and local config files.
-fn target_sinks(discovered: &Bound<'_, PyAny>) -> PyResult<BTreeMap<String, TargetSinks>> {
-    configured_target_sinks(&ProjectConfiguration {
-        project_dir: &native_field(discovered, "project_dir")?,
-        project_config: &native_field(discovered, "project_config")?,
-        local_config: &native_field(discovered, "local_config")?,
-    })
 }
 
 /// The `SinkPlanEntry` of `model`'s sink `entry`, which will do `action`, for `reason` when it delivers nothing.
