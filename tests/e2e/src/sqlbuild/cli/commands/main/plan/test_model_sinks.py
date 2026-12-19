@@ -315,6 +315,6 @@ def test_given_model_sinks_when_building_then_the_published_plan_counts_them(
     assert {
         fragment: fragment in summary for fragment in test_case.expected_fragments
     } == dict.fromkeys(test_case.expected_fragments, True), summary
-    assert [fragment for fragment in test_case.unexpected_fragments if fragment in summary] == [], (
-        summary
-    )
+    assert {
+        fragment: fragment in summary for fragment in test_case.unexpected_fragments
+    } == dict.fromkeys(test_case.unexpected_fragments, False), summary
