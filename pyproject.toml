@@ -85,6 +85,7 @@ dev = [
 manifest-path = "crates/sqlbuild-python/Cargo.toml"
 module-name = "sqlbuild._native"
 python-source = "src"
+python-packages = ["dagnet"]
 features = ["extension-module"]
 include = [
   { path = "LICENSE", format = ["sdist", "wheel"] },

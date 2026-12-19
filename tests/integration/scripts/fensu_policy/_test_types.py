@@ -43,3 +43,11 @@ class SkipDecisionTestCase:
     allowed: tuple[str, ...]
     expected_returncode: int
     expected_faults: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DagnetIndependenceTestCase:
+    description: str
+    path: str
+    source: str
+    expected_faults: int

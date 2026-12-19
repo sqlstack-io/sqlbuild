@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from fensu import Family, Fault, ModuleStatementFact, RuleContext, rule
+from fensu import Family, Fault, ImportFact, ModuleStatementFact, RuleContext, rule
 
 from scripts.fensu_policy._helpers.path_checks import is_adapter_class_entry
 from scripts.fensu_policy.constants import (
     CLIENT_MODULE_MIN_PARTS,
     CLIENT_MODULE_NAME,
     CLIENT_STYLE_PREFIXES,
+    DAGNET_NATIVE_LOADER_PARTS,
+    DAGNET_ROOT_PARTS,
     DEV_TOOLING_FILE_PREFIXES,
     DEV_TOOLING_SEGMENTS,
     FORBIDDEN_GENERIC_FILENAMES,
@@ -19,6 +21,7 @@ from scripts.fensu_policy.constants import (
     PROVIDER_MODULE_PARTS,
     PUBLIC_EXPORT_ASSIGNMENT_TARGETS,
     ROOT_SCOPE_NAME,
+    SQLBUILD_PACKAGE_NAME,
 )
 
 
@@ -198,3 +201,30 @@ def main_support_placement(*, module: object, ctx: RuleContext) -> list[Fault]:
         if part == MAIN_PACKAGE_NAME and parts[index + 1] in MAIN_SUPPORT_PACKAGE_NAMES:
             return [ctx.path_fault()]
     return []
+
+
+@rule(
+    code="XSB085",
+    family=Family.CUSTOM,
+    slug="dagnet-independence",
+    message="dagnet must not import sqlbuild",
+    remediation=(
+        "Keep warehouse work in SQLBuild and reach it through a registered NodeRunner; only "
+        "src/dagnet/_native.py loads the shared extension."
+    ),
+)
+def dagnet_independence(*, module: object, ctx: RuleContext) -> list[Fault]:
+    del module
+    parts: tuple[str, ...] = ctx.repo_relative_parts()
+    if parts[: len(DAGNET_ROOT_PARTS)] != DAGNET_ROOT_PARTS or parts == DAGNET_NATIVE_LOADER_PARTS:
+        return []
+    imports: tuple[ImportFact, ...] = ctx.facts.references().imports
+    return [
+        ctx.fault_at(location=imported.location)
+        for imported in imports
+        if imported.relative_level == 0
+        and any(
+            (imported.module_parts + alias.imported_parts)[:1] == (SQLBUILD_PACKAGE_NAME,)
+            for alias in imported.aliases
+        )
+    ]

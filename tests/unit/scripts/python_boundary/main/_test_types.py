@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -7,3 +7,4 @@ class PythonBoundaryTestCase:
     source_files: dict[str, str]
     policy: str
     expected_messages: tuple[str, ...]
+    dagnet_files: dict[str, str] = field(default_factory=dict)

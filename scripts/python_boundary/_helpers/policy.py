@@ -8,9 +8,10 @@ from pathlib import Path
 from typing import Any
 
 from scripts.python_boundary.constants import (
+    DEFAULT_PACKAGE,
     ESCAPING_PATH_PARTS,
     NOTE_RULE_PATTERN,
-    SOURCE_ROOT,
+    SOURCE_ROOTS,
     STAY_KEYS,
     STAY_RULES,
 )
@@ -28,6 +29,7 @@ def read_boundary_policy(path: Path) -> BoundaryPolicy:
                 path=str(entry.get("path", "")),
                 rule=entry.get("rule"),
                 note=str(entry.get("note", "")),
+                package=str(entry.get("package", DEFAULT_PACKAGE)),
                 unknown_keys=tuple(sorted(set(entry) - STAY_KEYS)),
             )
             for entry in document.get("stays", ())
@@ -43,20 +45,26 @@ def read_boundary_policy(path: Path) -> BoundaryPolicy:
 
 def get_policy_errors(*, root: Path, policy: BoundaryPolicy) -> tuple[str, ...]:
     """Return every malformed or stale policy entry."""
-    source: Path = root / SOURCE_ROOT
     errors: list[str] = []
     if policy.remaining_lines < 0:
         errors.append("remaining_lines must be a non-negative integer.")
-    seen: set[str] = set()
+    seen: set[tuple[str, str]] = set()
     for entry in policy.stays:
-        if entry.path in seen:
+        if (entry.package, entry.path) in seen:
             errors.append(f"stays lists {entry.path!r} more than once.")
-        seen.add(entry.path)
+        seen.add((entry.package, entry.path))
+        if entry.package not in SOURCE_ROOTS:
+            errors.append(
+                f"stays entry {entry.path!r} has package {entry.package!r}; "
+                f"use one of {', '.join(SOURCE_ROOTS)}."
+            )
+            continue
+        source: str = SOURCE_ROOTS[entry.package]
         parts: tuple[str, ...] = Path(entry.path).parts
         if not parts or Path(entry.path).is_absolute() or set(parts) & ESCAPING_PATH_PARTS:
-            errors.append(f"stays entry {entry.path!r} must name a module under {SOURCE_ROOT}.")
-        elif not (source / entry.path).exists():
-            errors.append(f"stays entry {entry.path!r} does not exist under {SOURCE_ROOT}.")
+            errors.append(f"stays entry {entry.path!r} must name a module under {source}.")
+        elif not (root / source / entry.path).exists():
+            errors.append(f"stays entry {entry.path!r} does not exist under {source}.")
         errors.extend(_stay_rule_errors(entry))
     for handler in policy.handled_native_errors:
         if not handler.note.strip():
@@ -71,7 +79,7 @@ def _stay_rule_errors(entry: StayEntry) -> tuple[str, ...]:
     if entry.unknown_keys:
         errors.append(
             f"stays entry {entry.path!r} has unknown key(s) {', '.join(entry.unknown_keys)}; "
-            "an entry has only path, rule and note."
+            "an entry has only path, rule, note and package."
         )
     rule: object = entry.rule
     if rule is None:
