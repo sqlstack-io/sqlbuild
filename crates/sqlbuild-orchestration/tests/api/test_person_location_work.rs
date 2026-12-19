@@ -1,6 +1,7 @@
 //! Person connection tests and warehouse syncs use live built-ins and the same atomic work queue on both stores.
 
 use crate::api::tests::helpers::check_in;
+use crate::authorization::models::Action;
 use uuid::Uuid;
 
 use crate::api::tests::test_types::LocationWorkTestCase;
@@ -96,7 +97,7 @@ fn given_person_connection_tests_when_retried_and_revoked_then_live_scope_preced
                 target: Some("development".into()),
                 revoke: false,
             };
-            assign_builtin_role(
+            assign_builtin_role::<Action>(
                 store,
                 (&context, sessions[0].identity.principal_id),
                 &assignment,
@@ -219,7 +220,7 @@ fn given_person_connection_tests_when_retried_and_revoked_then_live_scope_preced
                     .is_none()
                 );
             }
-            assign_builtin_role(
+            assign_builtin_role::<Action>(
                 store,
                 (&context, sessions[0].identity.principal_id),
                 &RoleAssignmentRequest {
@@ -259,7 +260,7 @@ fn given_person_connection_tests_when_retried_and_revoked_then_live_scope_preced
                     role: role.into(),
                     ..assignment.clone()
                 };
-                assign_builtin_role(
+                assign_builtin_role::<Action>(
                     store,
                     (&context, sessions[0].identity.principal_id),
                     &lesser,
@@ -281,7 +282,7 @@ fn given_person_connection_tests_when_retried_and_revoked_then_live_scope_preced
                     ),
                     "{role:?} cannot request a sync"
                 );
-                assign_builtin_role(
+                assign_builtin_role::<Action>(
                     store,
                     (&context, sessions[0].identity.principal_id),
                     &RoleAssignmentRequest {

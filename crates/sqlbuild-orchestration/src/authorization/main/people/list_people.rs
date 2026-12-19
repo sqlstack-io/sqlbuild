@@ -1,13 +1,15 @@
 //! Administrators who manage people list every person with sign-in facts, never secrets; service accounts list apart.
 
+use dagnet_auth::access::models::NoAmbientGrant;
+use dagnet_auth::access::models::PermissionScope;
+use dagnet_auth::access::types::AccessAction;
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::models::{Action, DefaultRole, PersonSummary};
-use crate::authorization::types::PermissionScope;
+use crate::authorization::models::PersonSummary;
 use dagnet_auth::access::main::decisions::begin_authorized::begin_authorized;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
@@ -19,7 +21,7 @@ use dagnet_store::store::models::{ControlStore, Parameter};
 use dagnet_store::store::types::Row;
 
 /// Everyone by name, with sessions still live at `now`; requires `user.manage` everywhere.
-pub async fn list_people(
+pub async fn list_people<A: AccessAction>(
     store: &ControlStore,
     (context, credentials): (&AuditContext, Uuid),
     now: DateTime<Utc>,
@@ -27,8 +29,8 @@ pub async fn list_people(
     let (transaction, _) = begin_authorized(
         (store, TransactionMode::Read),
         (context, credentials),
-        &PermissionScope::action(Action::UserManage, None),
-        DefaultRole::None,
+        &PermissionScope::<A>::action(A::USER_MANAGE, None),
+        NoAmbientGrant,
     )
     .await?;
     let (transaction, people) = query(transaction,

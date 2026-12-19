@@ -1,5 +1,6 @@
 //! Reauthenticate membership changes inside the serialized mutation, not only in middleware.
 
+use crate::authorization::models::Action;
 use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
@@ -36,8 +37,12 @@ pub(crate) async fn change(
     Json(change): Json<AdministratorChange>,
 ) -> Result<Json<MutationResponse>, ApiError> {
     Ok(Json(MutationResponse {
-        applied: change_administrator(&store, (&context, principal), (principal_id, change))
-            .await?,
+        applied: change_administrator::<Action>(
+            &store,
+            (&context, principal),
+            (principal_id, change),
+        )
+        .await?,
     }))
 }
 
@@ -51,7 +56,7 @@ pub(crate) async fn assign(
     Json(request): Json<RoleAssignmentRequest>,
 ) -> Result<Json<MutationResponse>, ApiError> {
     Ok(Json(MutationResponse {
-        applied: assign_builtin_role(&store, (&context, principal), &request).await?,
+        applied: assign_builtin_role::<Action>(&store, (&context, principal), &request).await?,
     }))
 }
 
@@ -63,7 +68,7 @@ pub(crate) async fn people(
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Vec<PersonSummary>>, ApiError> {
     Ok(Json(
-        list_people(&store, (&context, principal), chrono::Utc::now()).await?,
+        list_people::<Action>(&store, (&context, principal), chrono::Utc::now()).await?,
     ))
 }
 
@@ -75,7 +80,7 @@ pub(crate) async fn holdings(
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<RoleHoldings>, ApiError> {
     Ok(Json(
-        list_role_holdings(&store, (&context, principal)).await?,
+        list_role_holdings::<Action>(&store, (&context, principal)).await?,
     ))
 }
 

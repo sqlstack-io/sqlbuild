@@ -1,5 +1,6 @@
 //! Installation bootstrap and final-admin transitions serialize across real database replicas.
 
+use crate::authorization::models::Action;
 use futures_util::future::join_all;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -102,7 +103,7 @@ fn given_installation_administrators_when_replicas_race_then_bootstrap_is_once_o
                 let first_credentials = sessions[0].identity.principal_id;
                 let second_credentials = sessions[1].identity.principal_id;
                 assert!(
-                    change_administrator(
+                    change_administrator::<Action>(
                         store,
                         (&context, second_credentials),
                         (second, AdministratorChange::Grant),
@@ -112,13 +113,17 @@ fn given_installation_administrators_when_replicas_race_then_bootstrap_is_once_o
                     "a valid person session is not administrator authority"
                 );
                 assert!(
-                    change_administrator(store, (&context, first_credentials), (first, change))
-                        .await
-                        .is_err(),
+                    change_administrator::<Action>(
+                        store,
+                        (&context, first_credentials),
+                        (first, change)
+                    )
+                    .await
+                    .is_err(),
                     "cannot remove sole administrator"
                 );
                 assert!(
-                    change_administrator(
+                    change_administrator::<Action>(
                         store,
                         (&context, first_credentials),
                         (second, AdministratorChange::Grant),
@@ -130,7 +135,7 @@ fn given_installation_administrators_when_replicas_race_then_bootstrap_is_once_o
                     .await
                     .expect("revision before duplicate grant");
                 assert!(
-                    !change_administrator(
+                    !change_administrator::<Action>(
                         store,
                         (&context, first_credentials),
                         (second, AdministratorChange::Grant),
@@ -145,8 +150,12 @@ fn given_installation_administrators_when_replicas_race_then_bootstrap_is_once_o
                     revision
                 );
                 let (left, right) = tokio::join!(
-                    change_administrator(store, (&context, first_credentials), (first, change)),
-                    change_administrator(
+                    change_administrator::<Action>(
+                        store,
+                        (&context, first_credentials),
+                        (first, change)
+                    ),
+                    change_administrator::<Action>(
                         &replica,
                         (&context, second_credentials),
                         (second, change)
@@ -283,7 +292,7 @@ fn given_bootstrap_and_admin_changes_when_durable_publication_fails_then_all_aut
                     .expect("revision before failed grant");
                 install_fault(store, &fault).await;
                 assert!(
-                    change_administrator(
+                    change_administrator::<Action>(
                         store,
                         (&context, credentials),
                         (second, AdministratorChange::Grant),
@@ -299,7 +308,7 @@ fn given_bootstrap_and_admin_changes_when_durable_publication_fails_then_all_aut
                     revision
                 );
                 assert!(
-                    change_administrator(
+                    change_administrator::<Action>(
                         store,
                         (&context, credentials),
                         (second, AdministratorChange::Grant),
@@ -318,7 +327,7 @@ fn given_bootstrap_and_admin_changes_when_durable_publication_fails_then_all_aut
                 .expect("provision alternative administrator");
                 install_fault(store, &fault).await;
                 assert!(
-                    change_administrator(
+                    change_administrator::<Action>(
                         store,
                         (&context, credentials),
                         (first, AdministratorChange::Disable),
@@ -328,7 +337,7 @@ fn given_bootstrap_and_admin_changes_when_durable_publication_fails_then_all_aut
                 );
                 remove_fault(store, &fault).await;
                 assert!(
-                    change_administrator(
+                    change_administrator::<Action>(
                         store,
                         (&context, credentials),
                         (first, AdministratorChange::Disable),

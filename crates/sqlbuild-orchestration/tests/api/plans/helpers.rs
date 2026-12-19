@@ -1,5 +1,6 @@
 //! People, requests and counts the plan contract builds on.
 
+use crate::authorization::models::Action;
 use crate::platform::models::LocationWorkScope;
 use futures_util::future::OptionFuture;
 use serde_json::{Value, json};
@@ -68,7 +69,7 @@ pub(crate) async fn queue_plans(
         let viewer = create_principal(store, context, &format!("orders-queued-{index}"))
             .await
             .expect("person");
-        assign_builtin_role(
+        assign_builtin_role::<Action>(
             store,
             (context, admin),
             &RoleAssignmentRequest {
@@ -109,7 +110,7 @@ pub(crate) async fn person(
     .await
     .expect("password");
     for role in roles {
-        assign_builtin_role(
+        assign_builtin_role::<Action>(
             store,
             (context, admin),
             &RoleAssignmentRequest {

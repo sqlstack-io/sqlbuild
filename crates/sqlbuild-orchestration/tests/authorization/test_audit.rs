@@ -1,5 +1,6 @@
 //! Real durable audit pages retain clock-independent order, live permissions and atomic writes.
 
+use crate::authorization::models::Action;
 use axum::{
     Json, Router,
     extract::State,
@@ -102,7 +103,7 @@ fn given_security_audit_pages_when_clock_and_authority_change_then_commit_order_
                 BuiltinRole::Developer,
             ] {
                 assert!(
-                    assign_builtin_role(
+                    assign_builtin_role::<Action>(
                         store,
                         (&context, sessions[0].identity.principal_id),
                         &RoleAssignmentRequest {
@@ -330,7 +331,7 @@ fn given_security_audit_pages_when_clock_and_authority_change_then_commit_order_
                     .all(|event| event.action == "principal.created")
             );
             assert!(
-                assign_builtin_role(
+                assign_builtin_role::<Action>(
                     store,
                     (&context, sessions[0].identity.principal_id),
                     &RoleAssignmentRequest {
@@ -345,7 +346,7 @@ fn given_security_audit_pages_when_clock_and_authority_change_then_commit_order_
                 .expect("second administrator")
             );
             assert!(
-                assign_builtin_role(
+                assign_builtin_role::<Action>(
                     store,
                     (&context, sessions[1].identity.principal_id),
                     &RoleAssignmentRequest {

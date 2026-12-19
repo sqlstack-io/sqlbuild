@@ -1,9 +1,11 @@
 //! Administrators who assign roles see every assignment and SSO group mapping.
 
+use dagnet_auth::access::models::NoAmbientGrant;
+use dagnet_auth::access::models::PermissionScope;
+use dagnet_auth::access::types::AccessAction;
 use uuid::Uuid;
 
-use crate::authorization::models::{Action, DefaultRole, RoleHoldings};
-use crate::authorization::types::PermissionScope;
+use crate::authorization::models::RoleHoldings;
 use dagnet_auth::access::main::decisions::begin_authorized::begin_authorized;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
@@ -14,15 +16,15 @@ use dagnet_store::store::models::ControlStore;
 use dagnet_store::store::models::TransactionMode;
 
 /// Assignments by person name, then group mappings by group; requires `role.assign` everywhere.
-pub async fn list_role_holdings(
+pub async fn list_role_holdings<A: AccessAction>(
     store: &ControlStore,
     (context, credentials): (&AuditContext, Uuid),
 ) -> Result<RoleHoldings, ControlError> {
     let (transaction, _) = begin_authorized(
         (store, TransactionMode::Read),
         (context, credentials),
-        &PermissionScope::action(Action::RoleAssign, None),
-        DefaultRole::None,
+        &PermissionScope::<A>::action(A::ROLE_ASSIGN, None),
+        NoAmbientGrant,
     )
     .await?;
     let (transaction, assignments) = query(

@@ -1,5 +1,6 @@
 //! Password endpoints return an HttpOnly cookie, never a browser-readable session bearer.
 
+use crate::authorization::models::Action;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -605,7 +606,7 @@ pub(crate) async fn create_person(
     Extension(identity): Extension<SessionIdentity>,
     Json(request): Json<PasswordPersonRequest>,
 ) -> Result<Json<PersonCreated>, ApiError> {
-    let principal_id = create_password_person(
+    let principal_id = create_password_person::<Action>(
         &store,
         (&context, identity.principal_id),
         (&request.name, &request.password, request.role),

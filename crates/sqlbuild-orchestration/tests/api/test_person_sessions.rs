@@ -1,5 +1,6 @@
 //! Existing human authentication mechanisms share live authority, never machine authority.
 
+use crate::authorization::models::Action;
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -199,7 +200,7 @@ fn given_browser_session_roles_when_work_is_requested_then_scope_revocation_and_
             let mut listed_seed_runs = 0;
             for role_case in roles {
                 for role in role_case.role.iter().copied() {
-                    assign_builtin_role(
+                    assign_builtin_role::<Action>(
                         &replica,
                         (&context, admin_session.identity.principal_id),
                         &RoleAssignmentRequest {
@@ -658,7 +659,7 @@ fn given_browser_session_roles_when_work_is_requested_then_scope_revocation_and_
                     json!({"work":expected_work,"runs":expected_runs,"claims":0})
                 );
                 for role in role_case.role.iter().copied() {
-                    assign_builtin_role(
+                    assign_builtin_role::<Action>(
                         &replica,
                         (&context, admin_session.identity.principal_id),
                         &RoleAssignmentRequest {
@@ -737,7 +738,7 @@ fn given_browser_session_roles_when_work_is_requested_then_scope_revocation_and_
                 listed_seed_runs > 0,
                 "the system-requested run was listed and checked"
             );
-            assign_builtin_role(
+            assign_builtin_role::<Action>(
                 &replica,
                 (&context, admin_session.identity.principal_id),
                 &RoleAssignmentRequest {

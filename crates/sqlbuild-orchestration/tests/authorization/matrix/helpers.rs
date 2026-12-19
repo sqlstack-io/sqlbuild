@@ -83,7 +83,7 @@ pub(crate) async fn decision_matrix(store: &ControlStore) -> String {
             let principal = create_principal(store, &fixture.context, &label.replace(' ', "-"))
                 .await
                 .expect("person");
-            let assigned = assign_builtin_role(
+            let assigned = assign_builtin_role::<Action>(
                 store,
                 (&fixture.context, credentials(&fixture.administrator)),
                 &RoleAssignmentRequest {

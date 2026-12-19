@@ -71,7 +71,7 @@ pub(crate) async fn assign(
     request: RoleAssignmentRequest,
 ) {
     assert!(
-        assign_builtin_role(store, (fixture.0, credentials(fixture.1)), &request)
+        assign_builtin_role::<Action>(store, (fixture.0, credentials(fixture.1)), &request)
             .await
             .expect("role assignment")
     );

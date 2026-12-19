@@ -1,5 +1,6 @@
 //! Real ingestion, scoped person grants and namespace keyset pages on both control stores.
 
+use crate::authorization::models::Action;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -165,7 +166,7 @@ fn given_catalog_observations_when_people_page_then_live_grants_and_exact_namesp
                 target: Some("development".into()),
                 revoke: false,
             };
-            assign_builtin_role(
+            assign_builtin_role::<Action>(
                 store,
                 (&context, sessions[0].identity.principal_id),
                 &assignment,
@@ -299,7 +300,7 @@ fn given_catalog_observations_when_people_page_then_live_grants_and_exact_namesp
             )
             .await;
             assignment.revoke = true;
-            assign_builtin_role(
+            assign_builtin_role::<Action>(
                 store,
                 (&context, sessions[0].identity.principal_id),
                 &assignment,

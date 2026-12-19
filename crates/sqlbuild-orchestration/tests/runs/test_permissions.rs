@@ -1,5 +1,6 @@
 //! Real session, role, immutable-job and database paths enforce sensitive-run permissions.
 
+use crate::authorization::models::Action;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -165,7 +166,7 @@ fn given_scoped_person_roles_when_jobs_request_sensitive_settings_then_only_admi
                         revoke: false,
                     };
                     assert!(
-                        assign_builtin_role(
+                        assign_builtin_role::<Action>(
                             store,
                             (&context, sessions[0].identity.principal_id),
                             &assignment
@@ -368,7 +369,7 @@ fn given_scoped_person_roles_when_jobs_request_sensitive_settings_then_only_admi
                     );
                     let administrator_credentials = sessions[0].identity.principal_id;
                     assert!(
-                        change_administrator(
+                        change_administrator::<Action>(
                             store,
                             (&context, administrator_credentials),
                             (person, AdministratorChange::Disable),
@@ -377,7 +378,7 @@ fn given_scoped_person_roles_when_jobs_request_sensitive_settings_then_only_admi
                         .expect("disable person")
                     );
                     assert!(
-                        assign_builtin_role(
+                        assign_builtin_role::<Action>(
                             store,
                             (&context, administrator_credentials),
                             &RoleAssignmentRequest {
@@ -389,7 +390,7 @@ fn given_scoped_person_roles_when_jobs_request_sensitive_settings_then_only_admi
                         .expect("revoke a disabled person's grant before reenabling")
                     );
                     assert!(
-                        change_administrator(
+                        change_administrator::<Action>(
                             store,
                             (&context, administrator_credentials),
                             (person, AdministratorChange::Enable),

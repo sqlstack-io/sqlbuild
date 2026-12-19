@@ -1,5 +1,6 @@
 //! Person reads never queue behind writers, never use a revoked role, never answer without their audit record, and check and read in one read transaction; the location reader's reads take no writer turn.
 
+use crate::authorization::models::Action;
 use std::time::Duration;
 
 use futures_util::StreamExt;
@@ -485,7 +486,7 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
                 revoke,
             };
             assert!(
-                assign_builtin_role(store, (&context, admin), &administrator(false))
+                assign_builtin_role::<Action>(store, (&context, admin), &administrator(false))
                     .await
                     .expect("grant")
             );
@@ -511,7 +512,7 @@ fn given_person_reads_when_recording_their_transactions_then_each_checks_and_rea
                 test_case.description
             );
             assert!(
-                assign_builtin_role(store, (&context, admin), &administrator(true))
+                assign_builtin_role::<Action>(store, (&context, admin), &administrator(true))
                     .await
                     .expect("revoke")
             );

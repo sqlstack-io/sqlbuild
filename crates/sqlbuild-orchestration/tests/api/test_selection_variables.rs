@@ -1,5 +1,6 @@
 //! A target's published variables reach people by name, with their values only for one with view.sql.
 
+use crate::authorization::models::Action;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -100,7 +101,7 @@ fn given_published_variables_when_people_read_them_then_each_lists_who_sets_and_
             let viewer = create_principal(store, &audit, "orders-viewer")
                 .await
                 .expect("viewer");
-            assign_builtin_role(
+            assign_builtin_role::<Action>(
                 store,
                 (&audit, admin),
                 &RoleAssignmentRequest {

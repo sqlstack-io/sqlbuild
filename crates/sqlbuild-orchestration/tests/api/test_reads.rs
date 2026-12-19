@@ -2,6 +2,7 @@
 
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
+use crate::authorization::models::Action;
 use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
 use crate::scheduler::tests::contracts::ticks::helpers::{calendar_text, calendar_time};
 use crate::snapshots::main::reads::list_person_snapshots::list_person_snapshots;
@@ -426,7 +427,7 @@ fn given_published_locations_and_scheduled_work_when_read_through_http_then_reso
             let viewer = create_principal(store, &audit, "orders-viewer")
                 .await
                 .expect("viewer");
-            assign_builtin_role(
+            assign_builtin_role::<Action>(
                 store,
                 (&audit, administrator),
                 &RoleAssignmentRequest {

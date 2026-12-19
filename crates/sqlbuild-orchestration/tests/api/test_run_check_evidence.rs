@@ -1,5 +1,6 @@
 //! A run's check results say what their count counts, and a person with view.evidence reads the rows the run kept.
 
+use crate::authorization::models::Action;
 use std::time::Duration;
 
 use chrono::Utc;
@@ -244,7 +245,7 @@ fn given_a_runs_check_results_when_a_person_reads_them_then_counts_say_what_they
                 .await
                 .expect("viewer");
             assert!(
-                assign_builtin_role(
+                assign_builtin_role::<Action>(
                     store,
                     (&context, admin),
                     &RoleAssignmentRequest {

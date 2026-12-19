@@ -1,6 +1,7 @@
 use crate::authorization::main::{
     people::bootstrap_user::bootstrap_user, roles::assign_builtin_role::assign_builtin_role,
 };
+use crate::authorization::models::Action;
 use crate::authorization::models::DefaultRole;
 use crate::platform::_helpers::health::observations::observe;
 use crate::platform::main::health::report_location_health::report_location_health;
@@ -103,7 +104,7 @@ fn given_broken_locations_and_late_ticks_when_people_read_problems_then_only_lis
             .await
             .expect("stale check-ins");
             commit(transaction).await.expect("aged check-ins");
-            assign_builtin_role(
+            assign_builtin_role::<Action>(
                 store,
                 (&context, admin),
                 &RoleAssignmentRequest {

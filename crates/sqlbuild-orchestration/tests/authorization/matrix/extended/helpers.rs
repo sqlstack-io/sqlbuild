@@ -303,7 +303,7 @@ pub(crate) async fn extended_matrix(store: &ControlStore) -> String {
         let access = read_person_access(store, subject.principal, subject.default_role)
             .await
             .expect("access");
-        let (transaction, assigns) = person_assigns_roles(
+        let (transaction, assigns) = person_assigns_roles::<Action>(
             begin(store, TransactionMode::Read).await.expect("begin"),
             subject.principal,
         )

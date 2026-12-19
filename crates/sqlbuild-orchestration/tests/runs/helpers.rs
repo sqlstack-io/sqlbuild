@@ -1,5 +1,6 @@
 //! Run fixtures exercise native queues and Recall against isolated real databases.
 
+use crate::authorization::models::Action;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
@@ -262,7 +263,7 @@ pub(crate) async fn adhoc_fixture(
     .await;
     let stranger = person_with(store, (context, admin), "orders-stranger", &[]).await;
     let builder = person_with(store, (context, admin), "orders-builder", &[]).await;
-    assign_builtin_role(
+    assign_builtin_role::<Action>(
         store,
         (context, admin),
         &RoleAssignmentRequest {
@@ -312,7 +313,7 @@ async fn person_with(
         .await
         .expect("person");
     for role in roles.iter().copied() {
-        assign_builtin_role(
+        assign_builtin_role::<Action>(
             store,
             (context, admin),
             &RoleAssignmentRequest {

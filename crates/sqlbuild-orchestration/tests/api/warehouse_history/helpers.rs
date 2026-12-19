@@ -1,5 +1,6 @@
 //! A seeded target with scoped people, password sessions, fixtures and audit reads for warehouse history API tests.
 
+use crate::authorization::models::Action;
 use chrono::{Duration, Utc};
 use futures_util::future::BoxFuture;
 use reqwest::{Client, StatusCode, header};
@@ -139,7 +140,7 @@ pub(crate) async fn seed_target(store: &ControlStore) -> (Uuid, Uuid) {
         )
         .await
         .expect("password");
-        assign_builtin_role(
+        assign_builtin_role::<Action>(
             store,
             (&context, admin_session.identity.principal_id),
             &RoleAssignmentRequest {

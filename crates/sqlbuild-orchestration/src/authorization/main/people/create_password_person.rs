@@ -1,8 +1,9 @@
 //! An administrator adds a person who signs in with a password, optionally with a built-in role.
 
+use dagnet_auth::access::models::PermissionScope;
+use dagnet_auth::access::types::AccessAction;
 use uuid::Uuid;
 
-use crate::authorization::types::PermissionScope;
 use dagnet_auth::access::main::administrators::assign_role_in::assign_role_in;
 use dagnet_auth::access::main::decisions::authorized::authorized;
 use dagnet_auth::access::main::decisions::holds_all::holds_all;
@@ -19,12 +20,12 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, Parameter};
 
 /// Creates `name` with `password` and `role` everywhere in one change; needs `user.manage`, and `role.assign` for a role.
-pub async fn create_password_person(
+pub async fn create_password_person<A: AccessAction>(
     store: &ControlStore,
     (context, actor): (&AuditContext, Uuid),
     (name, password, role): (&str, &str, Option<BuiltinRole>),
 ) -> Result<Uuid, ControlError> {
-    let scopes: Vec<PermissionScope> = required_scopes(role);
+    let scopes: Vec<PermissionScope<A>> = required_scopes(role);
     if !holds_all(store, actor, &scopes).await? {
         let (transaction, _) = authorized(store, (context, actor), &scopes).await?;
         commit(transaction).await?;

@@ -1,5 +1,6 @@
 //! A person browses a target's publications, with their connection settings and warehouses, only with view on every current node, like its jobs.
 
+use crate::authorization::models::Action;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
@@ -67,7 +68,8 @@ pub async fn list_person_snapshots(
         &format!("SELECT b.document_hash, {body} AS body FROM sqb_documents b WHERE b.document_hash IN \
          (SELECT d.document_hash FROM sqb_snapshot_documents d WHERE d.kind='{JOBS_DOCUMENT}' AND d.snapshot_id IN ({newest}))"),
         scope).await?;
-    let (transaction, names_roles) = person_assigns_roles(transaction, credentials).await?;
+    let (transaction, names_roles) =
+        person_assigns_roles::<Action>(transaction, credentials).await?;
     commit(transaction).await?;
     published_snapshots(
         published,
