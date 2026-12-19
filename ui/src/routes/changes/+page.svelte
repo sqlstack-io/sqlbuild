@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { countBy } from '$lib/list/count-by';
+	import { countBy } from '@sqlstack/ui-kit/list/count-by';
 	import { groupedCount } from '$lib/format/plural';
 	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
 	import BreakableName from '$lib/components/names/breakable-name.svelte';

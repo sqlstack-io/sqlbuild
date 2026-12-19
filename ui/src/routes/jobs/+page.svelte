@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { countBy } from '$lib/list/count-by';
+	import { countBy } from '@sqlstack/ui-kit/list/count-by';
 	import UsersIcon from '@lucide/svelte/icons/users';
 	import { openRow, to } from '$lib/paths';
 	import WorkflowIcon from '@lucide/svelte/icons/workflow';

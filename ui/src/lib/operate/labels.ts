@@ -1,5 +1,6 @@
 // Labels and tones for the OPERATE area's vocabulary. Pure; no side effects.
 
+import { shortRunId } from '@sqlstack/dagnet-ui/run-id';
 import { formatStamp } from '@sqlstack/ui-kit/time';
 import { plural } from '$lib/format/plural';
 
@@ -15,7 +16,6 @@ import type {
 	RunNodeStatus,
 	SensorEvaluationOutcome,
 	AbandonReason,
-	TickOutcome,
 	TriggerKind,
 	TriggerStateEventKind
 } from '$lib/api';
@@ -111,11 +111,7 @@ export function outcomeCounts(c: NodeCounts): string {
 	return [counted(c.failed, 'failed'), counted(c.notRun, 'not run'), counted(c.skipped, 'skipped')].filter(Boolean).join(', ');
 }
 
-/** `run-4f2a` → `4f2a`, a UUID → its first 8 digits: the short form shown in lists; the full ID stays in links and copies. */
-export function shortRunId(id: string): string {
-	const short = id.replace(/^run-/, '');
-	return /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(short) ? short.slice(0, 8) : short;
-}
+export { shortRunId };
 
 /** How many of the jobs sharing a pool are named before "+N more". */
 export const SHARED_SHOWN = 3;
@@ -235,28 +231,6 @@ export function waitTechnical(wait: QueueWait): string {
 	}
 }
 
-export const tickOutcomeTone: Record<TickOutcome, string> = {
-	requested: 'var(--sb-success)',
-	skipped: 'var(--sb-text-faint)',
-	covered: 'var(--sb-running)',
-	failed: 'var(--sb-error)'
-};
-
-export const tickOutcomeText: Record<TickOutcome, string> = {
-	requested: 'Run started',
-	skipped: 'Skipped',
-	covered: 'Merged',
-	failed: 'Failed'
-};
-
-/** What each tick outcome means, with the scheduler's own name for debugging. */
-export const tickOutcomeHelp: Record<TickOutcome, string> = {
-	requested: 'It was due and started a run (requested)',
-	skipped: 'It was due while a run of this job was still active, and the job’s overlap is skip (skipped)',
-	covered: 'A run of this job was already waiting, so this one merged into it (covered)',
-	failed: 'The scheduler couldn’t start a run for it (failed)'
-};
-
 export const evaluationTone: Record<SensorEvaluationOutcome, string> = {
 	running: 'var(--sb-running)',
 	handled: 'var(--sb-success)',
@@ -337,13 +311,7 @@ export const eventTone = (event: RunEvent): string =>
 					? 'var(--sb-success)'
 					: 'var(--sb-running)';
 
-/** e.g. `42s`, `3m 05s`, `2h 10m`. */
-export function formatSeconds(seconds: number): string {
-	const s = Math.max(0, Math.round(seconds));
-	if (s < 60) return `${s}s`;
-	if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
-	return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
-}
+export { formatSeconds } from '@sqlstack/ui-kit/time';
 
 /** `HH:MM:SS.mmm` local time for event tables. */
 export function clockTime(iso: string): string {

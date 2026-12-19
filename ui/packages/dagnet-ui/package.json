@@ -7,6 +7,8 @@
 		"./health": "./src/health.ts",
 		"./health.svelte": "./src/health.svelte.ts",
 		"./scheduler": "./src/scheduler.ts",
+		"./ticks": "./src/ticks.ts",
+		"./run-id": "./src/run-id.ts",
 		"./*.svelte": "./src/*.svelte"
 	},
 	"dependencies": {

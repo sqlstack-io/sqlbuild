@@ -4,6 +4,7 @@
 // Execution detail (events, statements, output) mirrors Recall; the scheduler's
 // own run facts share the same event stream with `producer = scheduler`.
 
+import type { Tick } from '@sqlstack/dagnet-ui/ticks';
 import type { Capability, Iso, Principal } from '../types';
 
 // ---- runs ----
@@ -1422,25 +1423,7 @@ export type TriggerKind =
 	/** No condition: the function is called every interval. */
 	| 'polling_sensor';
 
-export const TICK_OUTCOMES = ['requested', 'skipped', 'covered', 'failed'] as const;
-export type TickOutcome = (typeof TICK_OUTCOMES)[number];
-
-export type Tick = {
-	id: string;
-	scheduledFor: Iso;
-	evaluatedAt: Iso | null;
-	outcome: TickOutcome;
-	runId: string | null;
-	coveredByRunId: string | null;
-	/** The run a `skipped` tick yielded to, because the job's overlap is `skip`. */
-	activeRunId: string | null;
-	/** Evaluated after the grace period (scheduler down or behind). */
-	lateBySeconds: number;
-	/** Recorded during catch-up after downtime. */
-	catchUp: boolean;
-	/** The due times a catch-up tick folded into its one decision: how many it covers, its own included, and the first and last before its own. */
-	missed: { count: number; firstAt: Iso; lastAt: Iso } | null;
-};
+export { TICK_OUTCOMES, type Tick, type TickOutcome } from '@sqlstack/dagnet-ui/ticks';
 
 export type Trigger = {
 	/** Deterministic from (location, target, kind, name). */

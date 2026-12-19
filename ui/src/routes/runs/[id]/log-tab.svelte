@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { countBy } from '$lib/list/count-by';
+	import { countBy } from '@sqlstack/ui-kit/list/count-by';
 	import { groupedCount, plural } from '$lib/format/plural';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import MiddleTruncate from '@sqlstack/ui-kit/list/middle-truncate.svelte';

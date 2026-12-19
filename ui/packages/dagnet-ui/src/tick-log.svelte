@@ -2,14 +2,13 @@
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
-	import { to } from '$lib/paths';
-	import { TICK_OUTCOMES, type Tick, type TickOutcome } from '$lib/api';
+	import { TICK_OUTCOMES, tickOutcomeHelp, tickOutcomeText, tickOutcomeTone, type Tick, type TickOutcome } from './ticks';
 	import ChoiceFilter from '@sqlstack/ui-kit/list/choice-filter.svelte';
-	import { formatStamp } from '@sqlstack/ui-kit/time';
-	import { countBy } from '$lib/list/count-by';
-	import { formatSeconds, shortRunId, tickOutcomeHelp, tickOutcomeText, tickOutcomeTone } from '$lib/operate/labels';
+	import { formatSeconds, formatStamp } from '@sqlstack/ui-kit/time';
+	import { countBy } from '@sqlstack/ui-kit/list/count-by';
+	import { shortRunId } from './run-id';
 
-	let { ticks }: { ticks: Tick[] } = $props();
+	let { ticks, to }: { ticks: Tick[]; to: (path: string) => string } = $props();
 
 	const LATE_AFTER_SECONDS = 60;
 	/** The most due times the server counts for one catch-up tick; it records one more when a tick covers more. */

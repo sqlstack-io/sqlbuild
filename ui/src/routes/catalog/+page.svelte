@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { managedLoaders } from '$lib/lineage/catalog-graph';
-	import { countBy } from '$lib/list/count-by';
+	import { countBy } from '@sqlstack/ui-kit/list/count-by';
 	import { readValues } from '@sqlstack/ui-kit/list/choice';
 	import { folderSelections } from '$lib/selection/folders';
 	import { openRow, to } from '$lib/paths';

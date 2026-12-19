@@ -17,7 +17,7 @@
 	import { runStatusLabel, runStatusTone } from '$lib/status';
 	import { shortRunId, stateEventLabel, triggerKindHelp, triggerKindLabel } from '$lib/operate/labels';
 	import SensorPanel from './sensor-panel.svelte';
-	import TickLog from './tick-log.svelte';
+	import TickLog from '@sqlstack/dagnet-ui/tick-log.svelte';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
 
 	let { id }: { id: string } = $props();
@@ -132,7 +132,7 @@
 				{:else if isSchedule}
 					<section>
 						<h3 title="Each time it was due (a tick) and what happened">Times due · {full.ticks.length}</h3>
-						<TickLog ticks={full.ticks} />
+						<TickLog {to} ticks={full.ticks} />
 					</section>
 				{:else}
 					<SensorPanel trigger={full} onchange={res.refresh} />

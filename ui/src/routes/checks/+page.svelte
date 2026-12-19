@@ -22,7 +22,7 @@
 	import { checkOutcomeLabel, checkOutcomeTone } from '$lib/status';
 	import { attachmentLabel, evaluationModeHelp, evaluationModeLabel, runScopePhaseHelp, runScopePhaseLabel } from '$lib/build-area/labels';
 	import { checkValue, ignoredFailure, kindLabel, outcomeOf, parseOutcomeFilter, type OutcomeFilter } from './utils';
-	import { countBy } from '$lib/list/count-by';
+	import { countBy } from '@sqlstack/ui-kit/list/count-by';
 	import { matchesAny, readValues } from '@sqlstack/ui-kit/list/choice';
 	import SelectionBar from '$lib/components/selection/selection-bar.svelte';
 	import { createSelection } from '$lib/state/selection.svelte';

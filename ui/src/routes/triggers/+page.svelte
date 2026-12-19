@@ -18,7 +18,7 @@
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import { app } from '$lib/state/app.svelte';
-	import { countBy } from '$lib/list/count-by';
+	import { countBy } from '@sqlstack/ui-kit/list/count-by';
 	import { matchesAny, toggleValue } from '@sqlstack/ui-kit/list/choice';
 	import { createResource } from '$lib/state/resource.svelte';
 	import { formatAgo, formatIn, formatStamp } from '@sqlstack/ui-kit/time';
@@ -28,7 +28,8 @@
 	import Toast from '$lib/components/toast.svelte';
 	import SetInUiPin from './set-in-ui-pin.svelte';
 	import { setInUi, setInUiCount } from './utils';
-	import { evaluationHelp, evaluationLabel, evaluationTone, shortRunId, tickOutcomeHelp, tickOutcomeText, tickOutcomeTone, triggerKindHelp, triggerKindLabel } from '$lib/operate/labels';
+	import { tickOutcomeHelp, tickOutcomeText, tickOutcomeTone } from '@sqlstack/dagnet-ui/ticks';
+	import { evaluationHelp, evaluationLabel, evaluationTone, shortRunId, triggerKindHelp, triggerKindLabel } from '$lib/operate/labels';
 
 	const triggers = createResource((client, scope) => client.listTriggers(scope), ['triggers', 'ticks', 'runs']);
 	const canToggle = $derived(app.can('trigger.toggle'));
