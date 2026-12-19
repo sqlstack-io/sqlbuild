@@ -3,6 +3,8 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use dagnet_planner::plan::main::finalize_waves::finalize_waves;
+use dagnet_planner::plan::models::{Cycle, Graph};
 use rayon::ThreadPool;
 use rayon::iter::{IndexedParallelIterator, IntoParallelRefIterator, ParallelIterator};
 use sqlbuild_cache::digest::types::ContentDigest;
@@ -31,11 +33,11 @@ use crate::assembly::analysis_session::_helpers::dynamic_pivot::{PivotFacts, piv
 use crate::assembly::analysis_session::_helpers::enrichment::{
     Enrichment, EnrichmentInput, enrichment,
 };
+use crate::assembly::analysis_session::_helpers::mappings::producers;
 use crate::assembly::analysis_session::_helpers::mappings::{
     ShapeTable, declared_functions, dict_from_pairs, same_keys, same_relations, session_functions,
     session_schema,
 };
-use crate::assembly::analysis_session::_helpers::mappings::{producers, waves};
 use crate::assembly::analysis_session::constants::{
     NATIVE_ANALYSIS_SHARED, NATIVE_ANALYSIS_UNSHARED, UNKNOWN_NULLABILITY, UNKNOWN_TYPE,
 };
@@ -62,21 +64,25 @@ impl AnalysisSession {
     pub(crate) fn start(request: SessionRequest, catalog: &ProjectCatalog) -> Result<Self, String> {
         let producers: Vec<Vec<usize>> = producers(&request.models)
             .ok_or_else(|| native_failure(SESSION_CONTEXT, "two analysed models share a name"))?;
-        let scheduled: Option<Vec<Vec<usize>>> = waves(&producers);
+        let selected: Vec<bool> = vec![true; producers.len()];
+        let (waves, has_cycle): (Vec<Vec<usize>>, bool) =
+            match finalize_waves(&Graph::from_upstream(producers), &selected) {
+                Ok(waves) => (waves, false),
+                Err(Cycle { .. }) => (Vec::new(), true),
+            };
         let complete_shapes: ShapeTable = ShapeTable::from_shapes(&request.complete_schemas);
         let (dependency_ordered, cyclic): (bool, bool) = match request.forced_order {
             Some(order) => order,
             None => (
-                scheduled.is_some()
+                !has_cycle
                     && request
                         .models
                         .iter()
                         .flat_map(|model| model.required_names.iter())
                         .any(|name| complete_shapes.get(name).is_none_or(Vec::is_empty)),
-                scheduled.is_none(),
+                has_cycle,
             ),
         };
-        let waves: Vec<Vec<usize>> = scheduled.unwrap_or_default();
         Ok(Self {
             catalog: SessionCatalog::new(catalog, &request.catalog_schemas),
             available_types: ShapeTable::from_shapes(&request.column_types),

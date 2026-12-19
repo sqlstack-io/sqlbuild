@@ -1,12 +1,14 @@
 //! Read and parse the unscoped SQL files below one root in parallel, in Python's order.
 
 use crate::_helpers::pool::discovery_pool;
-use crate::_helpers::reading::{read_authored_text, undecodable_path_failure};
+use crate::_helpers::reading::undecodable_path_failure;
 use crate::_helpers::scoped_paths::is_in_scoped_declaration_tree;
 use crate::constants::SQL_FILE_SUFFIX;
-use crate::models::{DiscoveredFile, DiscoveryFailure, FileOutcome, ProjectRoot, StageFailure};
-use crate::tree::main::rglob::rglob;
-use crate::tree::models::ProjectTree;
+use crate::models::{DiscoveredFile, DiscoveryFailure, FileOutcome};
+use dagnet_discovery::tree::main::read_authored_text::read_authored_text;
+use dagnet_discovery::tree::main::rglob::rglob;
+use dagnet_discovery::tree::models::ProjectTree;
+use dagnet_discovery::tree::models::{ProjectRoot, StageFailure};
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 
 /// Every unscoped `*.sql` file below `directory`, read and handed to `parse`.

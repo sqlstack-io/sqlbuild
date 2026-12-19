@@ -41,7 +41,7 @@ pub(crate) async fn publish_change(
 ) -> Result<ControlTransaction, ControlError> {
     let ids = (request.run_id, request.event_id);
     let (kind, payload) = (request.change.event_type(), change_payload(request));
-    let (mut transaction, mut cursor) = if request.change.is_progress() {
+    let (mut transaction, cursor) = if request.change.is_progress() {
         append_run_progress(transaction, ids, kind, payload).await?
     } else {
         append_run_event(transaction, ids, kind, payload).await?
@@ -76,20 +76,24 @@ pub(crate) async fn publish_change(
         return Ok(transaction);
     }
     let mut transaction = project_change(transaction, (request, state), cursor).await?;
-    let superseded = if matches!(request.change, RunChange::Finished { .. }) {
-        let next_attempts;
-        (transaction, next_attempts) = query(
+    let mut held_back_by_another_member = false;
+    let mut superseded = false;
+    if matches!(request.change, RunChange::Finished { .. }) {
+        let rows;
+        (transaction, rows) = query(
             transaction,
-            "SELECT 1 FROM sqb_runs WHERE rerun_of_run_id=$1 AND parent_run_id IS NOT NULL",
+            "SELECT status, parent_run_id, (SELECT COUNT(*) FROM sqb_runs WHERE rerun_of_run_id=$1 AND parent_run_id IS NOT NULL) AS successors FROM sqb_runs WHERE run_id=$1",
             vec![Parameter::Id(request.run_id)],
         )
         .await?;
-        !next_attempts.is_empty()
-    } else {
-        false
-    };
-    if matches!(request.change, RunChange::Finished { .. }) {
-        transaction = resume_held(transaction, request.run_id).await?;
+        let row = rows
+            .first()
+            .ok_or_else(|| ControlError::Invalid("finished run is missing".into()))?;
+        if !row["parent_run_id"].is_null() {
+            transaction = resume_held(transaction, request.run_id).await?;
+        }
+        superseded = row["successors"] != 0;
+        held_back_by_another_member = row["status"] == RunOutcome::Blocked.as_str();
     }
     match request.change {
         RunChange::Finished { .. } if superseded => {}
@@ -97,15 +101,6 @@ pub(crate) async fn publish_change(
             outcome: outcome @ RunOutcome::Failed,
             ..
         } => {
-            let rows;
-            (transaction, rows) = query(
-                transaction,
-                "SELECT status FROM sqb_runs WHERE run_id=$1",
-                vec![Parameter::Id(request.run_id)],
-            )
-            .await?;
-            let held_back_by_another_member = rows.first().and_then(|row| row["status"].as_str())
-                == Some(RunOutcome::Blocked.as_str());
             if held_back_by_another_member {
                 let next_attempts;
                 (transaction, next_attempts) = query(
@@ -198,14 +193,20 @@ pub(crate) async fn publish_change(
                 help: None,
             },
         };
-        (transaction, cursor) = append_run_event(
+        let (transaction, cursor) = append_run_event(
             transaction,
             (terminal.run_id, terminal.event_id),
             terminal.change.event_type(),
             json!({"change": terminal}),
         )
         .await?;
-        transaction = project_change(transaction, (&terminal, state), cursor).await?;
+        return project_change(transaction, (&terminal, state), cursor).await;
+    }
+    if matches!(
+        request.change,
+        RunChange::WorkerLost { .. } | RunChange::Finished { .. }
+    ) {
+        return Ok(transaction);
     }
     let (transaction, _) = query(
         transaction,

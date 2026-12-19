@@ -5,14 +5,17 @@ use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_load::loads::models::LoadTarget;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
-use crate::compile_driver::_helpers::load_projects::{WAREHOUSE_SESSION, load_project_text};
+use crate::compile_driver::_helpers::load_projects::{
+    WAREHOUSE_SESSION, load_project_text, stage_connection,
+};
 use crate::compile_driver::models::ProjectConfiguration;
 
-/// `{load: (project text, session)}` for each load `plan` runs, into `target` with its `loader_schema`.
+/// `{load: (project text, session)}` for each load `plan` runs, into `target` with its `loader_schema`, through the session `connection_config` opens, or `loader_connection_config` when set.
 pub fn planned_load_projects<'py>(
     discovered: &Bound<'py, PyAny>,
     (project, plan): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     (target, loader_schema): (&str, Option<&str>),
+    (connection_config, loader_connection_config): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
 ) -> PyResult<Bound<'py, PyDict>> {
     let py: Python<'py> = discovered.py();
     let projects: Bound<'py, PyDict> = PyDict::new(py);
@@ -23,6 +26,7 @@ pub fn planned_load_projects<'py>(
     if planned.is_empty() {
         return Ok(projects);
     }
+    let stage: Option<String> = stage_connection((connection_config, loader_connection_config))?;
     let effective_vars: Bound<'py, PyAny> = native_field(project, "effective_vars")?;
     let (project_dir, project_config, local_config) = (
         native_field(discovered, "project_dir")?,
@@ -43,11 +47,14 @@ pub fn planned_load_projects<'py>(
             },
             effective_vars.cast()?,
             (&name, &native_field(&load, "settings")?),
-            &LoadTarget {
-                name: target.to_owned(),
-                session: WAREHOUSE_SESSION.to_owned(),
-                loader_schema: loader_schema.map(str::to_owned),
-            },
+            (
+                &LoadTarget {
+                    name: target.to_owned(),
+                    session: WAREHOUSE_SESSION.to_owned(),
+                    loader_schema: loader_schema.map(str::to_owned),
+                },
+                stage.as_deref(),
+            ),
         )?;
         projects.set_item(&name, (text, WAREHOUSE_SESSION))?;
     }

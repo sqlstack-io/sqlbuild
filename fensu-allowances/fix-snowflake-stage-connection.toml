@@ -1,0 +1,4 @@
+[[allowance]]
+cap = "crates/sqlbuild-python/Cargo.toml"
+lines = 16
+reason = "Passing the writer and loader connection configs to each @loader project, so SQLLoad gets the connection a Snowflake load_method names for its stage."

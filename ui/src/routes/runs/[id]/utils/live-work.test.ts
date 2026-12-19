@@ -147,7 +147,7 @@ describe('a live answer that changes k nodes', () => {
 				const listing = withBehind(
 					Array.from({ length: size }, (_, i) => ({ key: `model:m${i}`, kind: i % 5 === 4 ? 'view' : 'table', path: `models/m${i}.sql`, upstream: [i - 1, i - 2].filter((u) => u >= 0).map((u) => `model:m${u}`), lastBuild: null, lastOutcome: null, checks: null, status: null, statusAt: null, stale: [] }) as unknown as CatalogNode)
 				);
-				const built = (s: number): NodeState => ({ lastBuild: { fingerprintRunId: 'r', runId: null, jobKey: null, builtAt: at(s), fingerprint: 'f' }, lastOutcome: 'success', definitionChanged: false, checks: null, status: null, statusAt: null });
+				const built = (s: number): NodeState => ({ lastBuild: { fingerprintRunId: 'r', runId: null, jobKey: null, builtAt: at(s), fingerprint: 'f' }, lastOutcome: 'success', definitionChanged: false, checks: null, status: null, statusAt: null, sourceFreshness: null });
 				const nodes = applyNodeStates(listing, Object.fromEntries(listing.map((n, i) => [n.key, built(i)])));
 				const step = Math.floor(size / k);
 				const states = Object.fromEntries(Array.from({ length: k }, (_, j) => [`model:m${j * step}`, built(size + 10)]));

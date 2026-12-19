@@ -6,10 +6,12 @@ use crate::query_facts::constants::{
 };
 use crate::query_facts::models::{
     CallKind, ColumnFact, ComparisonFacts, ComparisonSpan, CteFacts, ExpressionItem, ItemFacts,
-    ModelShape, ParsedFixture, QueryFacts, RelationFacts, SelectFacts, SetFacts, SourceText,
+    ModelShape, OperandLiteral, ParsedFixture, QueryFacts, RelationFacts, SelectFacts, SetFacts,
+    SourceText,
 };
 use sqlbabel_syntax::expressions::names::models::{Identifier, Literal, TableRef};
 use sqlbabel_syntax::expressions::queries::models::{Select, With};
+use sqlbabel_syntax::expressions::types::models::DataType;
 use sqlbabel_syntax::{CallMode, Dialect, Expression, ExpressionWalk};
 use sqlbuild_analysis::parse_guard::main::sqlbabel_parse_options::sqlbabel_parse_options;
 use sqlbuild_analysis::sql_tree::main::deeper_than::deeper_than;
@@ -259,6 +261,14 @@ impl Builder<'_> {
                 || select.qualify.is_some()
                 || select.group_by.is_some(),
             comparisons,
+            subqueries: select
+                .from
+                .iter()
+                .flat_map(|from| from.expressions.iter())
+                .chain(select.joins.iter().map(|join| &join.this))
+                .filter_map(subquery_body)
+                .map(|body| self.query(body))
+                .collect(),
         }
     }
 
@@ -421,15 +431,13 @@ impl Builder<'_> {
             equality: operator == ComparisonOperator::Eq
                 || (operator == ComparisonOperator::In && !negated),
             value_list: operator == ComparisonOperator::In,
-            binary: !matches!(
-                operator,
-                ComparisonOperator::Between | ComparisonOperator::In
-            ),
             ..ComparisonFacts::default()
         };
         let mut string_tokens: Vec<(usize, usize, &str)> = span.map_or_else(Vec::new, |span| {
             self.tokens.string_tokens(span.start, span.end)
         });
+        let operand_tokens: Vec<(usize, usize, &str)> = string_tokens.clone();
+        let mut next_token: usize = 0;
         let units = date_part_arguments(node, self.dialect);
         for value in node.dfs() {
             match value {
@@ -464,6 +472,20 @@ impl Builder<'_> {
             }
         }
         for operand in operands.iter().copied() {
+            let first: usize = next_token;
+            next_token += operand
+                .dfs()
+                .filter(|value| quoted_token_literal(value))
+                .count();
+            if let Some(mut literal) = operand_literal(operand) {
+                literal.range = operand_tokens
+                    .get(first..next_token)
+                    .unwrap_or_default()
+                    .iter()
+                    .find(|(_, _, text)| *text == literal.quoted)
+                    .map(|(start, end, _)| (*start, *end));
+                fact.operand_literals.push(literal);
+            }
             if let Some(number) = numeric_value(operand) {
                 fact.numeric_literals.push(number);
             }
@@ -569,6 +591,15 @@ fn dependency_calls(root: &Expression) -> Vec<usize> {
         .filter(|(kind, _)| *kind != CallKind::Other)
         .map(|(_, index)| index)
         .collect()
+}
+
+/// The query a FROM item or join reads as a subquery, without its alias.
+fn subquery_body(expression: &Expression) -> Option<&Expression> {
+    match expression {
+        Expression::Alias(alias) => subquery_body(&alias.this),
+        Expression::Subquery(subquery) => Some(&subquery.this),
+        _ => None,
+    }
 }
 
 fn relation(expression: &Expression, tokens: &QueryTokens<'_>) -> RelationFacts {
@@ -823,6 +854,72 @@ fn direct_string_literal(expression: &Expression) -> Option<String> {
         Expression::Literal(literal) => string_literal(literal),
         Expression::UnicodeString(unicode) => direct_string_literal(&unicode.this),
         _ => None,
+    }
+}
+
+/// Whether `value` is a literal written as one quoted string token, such as `'x'` or `DATE 'x'`.
+fn quoted_token_literal(value: &Expression) -> bool {
+    match value {
+        Expression::Literal(literal) => {
+            let literal: &Literal = literal;
+            string_literal(literal).is_some()
+                || matches!(
+                    literal,
+                    Literal::Date(_) | Literal::Timestamp(_) | Literal::Datetime(_)
+                )
+        }
+        _ => false,
+    }
+}
+
+/// `expression` as a literal value: a quoted string, a typed date or timestamp, or a quoted string cast to one.
+fn operand_literal(expression: &Expression) -> Option<OperandLiteral> {
+    match unwrap_paren(expression) {
+        Expression::Literal(literal) => {
+            let literal: &Literal = literal;
+            match literal {
+                Literal::Date(value) | Literal::Timestamp(value) | Literal::Datetime(value) => {
+                    Some(OperandLiteral {
+                        quoted: format!("'{}'", value.replace('\'', "''")),
+                        value: value.clone(),
+                        typed_date: true,
+                        range: None,
+                    })
+                }
+                Literal::String(value)
+                | Literal::NationalString(value)
+                | Literal::JoinedString(value, _) => Some(OperandLiteral {
+                    quoted: string_literal(literal)?,
+                    value: value.clone(),
+                    typed_date: false,
+                    range: None,
+                }),
+                _ => None,
+            }
+        }
+        Expression::Cast(cast) | Expression::TryCast(cast) | Expression::SafeCast(cast)
+            if is_date_type(&cast.to) =>
+        {
+            operand_literal(&cast.this)
+                .filter(|literal| !literal.typed_date)
+                .map(|literal| OperandLiteral {
+                    typed_date: true,
+                    ..literal
+                })
+        }
+        _ => None,
+    }
+}
+
+/// Whether `data_type` holds a date or a date and time, by any dialect's name for it.
+fn is_date_type(data_type: &DataType) -> bool {
+    match data_type {
+        DataType::Date | DataType::Timestamp { .. } => true,
+        DataType::Custom { name } | DataType::Named { name, .. } => {
+            let name: String = name.to_ascii_uppercase();
+            name.starts_with("DATE") || name.starts_with("TIMESTAMP")
+        }
+        _ => false,
     }
 }
 

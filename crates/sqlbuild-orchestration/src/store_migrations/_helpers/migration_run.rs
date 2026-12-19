@@ -12,6 +12,7 @@ use crate::store_migrations::_helpers::migration::{
     migration_plan, migration_sql, recorded_schema, render, schema_digest, statements,
 };
 use crate::store_migrations::_helpers::recall_schema::{recall_schema, recreate_recall_views};
+use crate::store_migrations::_helpers::source_links::allow_legacy_writes;
 use crate::store_migrations::constants::BASELINE_VERSION;
 use crate::store_migrations::models::{StoreMigration, StoreMigrationPlan};
 
@@ -43,6 +44,7 @@ pub(crate) async fn migrate_with(
             for statement in statements(SCHEMA) {
                 (transaction, _) = query(transaction, &render(store, statement), vec![]).await?;
             }
+            transaction = allow_legacy_writes(transaction).await?;
             (transaction, _) = query(transaction,
                 "INSERT INTO sqb_installation (singleton, installation_id, created_at) VALUES (1, $1, $2)",
                 vec![Parameter::Id(Uuid::now_v7()), Parameter::Time(now)]).await?;

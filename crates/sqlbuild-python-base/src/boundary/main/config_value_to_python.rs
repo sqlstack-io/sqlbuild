@@ -1,9 +1,9 @@
 //! Build the Python object for one loaded value; mapping entries keep their document order.
 
 use crate::boundary::_helpers::config_values;
+use dagnet_discovery::models::ConfigValue;
 use pyo3::prelude::PyResult;
 use pyo3::prelude::{Py, PyAny, Python};
-use sqlbuild_config::models::ConfigValue;
 
 /// Build the Python object for one loaded value; mapping entries keep their document order.
 #[inline]

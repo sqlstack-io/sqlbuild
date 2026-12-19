@@ -1,3 +1,4 @@
+import itertools
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -28,9 +29,11 @@ from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.models import ColumnInfo
 from sqlbuild.adapters.bigquery.classes.bigquery_adapter import BigQueryAdapter
+from sqlbuild.adapters.databricks.classes.databricks_adapter import DatabricksAdapter
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from sqlbuild.adapters.postgres.classes.postgres_adapter import PostgresAdapter
 from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapter
+from sqlbuild.adapters.sqlserver.classes.sqlserver_adapter import SqlServerAdapter
 from sqlbuild.compiler.auditing.types import (
     AuditAttachmentKind,
     AuditOutcome,
@@ -320,6 +323,42 @@ class RecordingConnection:
         return []
 
 
+type Answer = Callable[[], list[tuple[object, ...]]]
+
+
+class AnsweringConnection(RecordingConnection):
+    """Answers each statement with its next queued answer; any other statement gets no rows."""
+
+    def __init__(self, *, answers: dict[str, tuple[Answer, ...]]) -> None:
+        super().__init__()
+        self._answers: dict[str, Iterator[Answer]] = {
+            sql: iter(queued) for sql, queued in answers.items()
+        }
+        self._rows: list[tuple[object, ...]] = []
+
+    def execute(self, sql: str) -> "AnsweringConnection":
+        self.executed.append(sql)
+        self._rows = next(self._answers.get(sql, iter(())), list)()
+        return self
+
+    def fetchall(self) -> list[tuple[object, ...]]:
+        return self._rows
+
+    def fetchone(self) -> tuple[object, ...]:
+        return self._rows[0]
+
+
+def rows(*answered: tuple[object, ...]) -> Answer:
+    return lambda: list(answered)
+
+
+def refused(message: str) -> Answer:
+    def refuse() -> list[tuple[object, ...]]:
+        raise PermissionError(message)
+
+    return refuse
+
+
 class RecordingSnowflakeAdapter(SnowflakeAdapter):
     def _execute(self, *, connection: Any, sql: str) -> Any:
         return connection.execute(sql)
@@ -386,14 +425,24 @@ class RecordingDuckDbAdapter(DuckDbAdapter):
         return connection.execute(sql)
 
 
-def build_recording_adapter(
-    adapter_name: str,
-) -> RecordingSnowflakeAdapter | RecordingPostgresAdapter | RecordingDuckDbAdapter:
+def build_recording_adapter(adapter_name: str) -> BaseAdapter:
     return {
         "snowflake": RecordingSnowflakeAdapter,
         "postgres": RecordingPostgresAdapter,
         "duckdb": RecordingDuckDbAdapter,
+        "databricks": DatabricksAdapter,
+        "sqlserver": SqlServerAdapter,
     }[adapter_name]()
+
+
+def writes(executed: list[str]) -> tuple[str, ...]:
+    """The statements that changed something, without the reads between them."""
+
+    return tuple(
+        itertools.filterfalse(
+            lambda sql: sql.startswith(("SELECT ", "DESCRIBE ", "SHOW ")), executed
+        )
+    )
 
 
 def run_python_hook_with_relations(

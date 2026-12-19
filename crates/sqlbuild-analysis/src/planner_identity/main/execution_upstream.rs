@@ -2,8 +2,9 @@
 
 use std::collections::{HashMap, HashSet};
 
+use dagnet_discovery::graph::models::OrderedEdges;
+
 use crate::assembly::project::types::ObjectKey;
-use crate::graph::models::OrderedEdges;
 use crate::planner_identity::constants::{TABLE_FN_RESOURCE, UDF_RESOURCE};
 use crate::planner_identity::models::ExecutionTest;
 

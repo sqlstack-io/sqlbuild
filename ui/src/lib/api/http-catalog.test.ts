@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from '$control/schema.d.ts';
-import { findNode, nodeDetailOf, nodeJobsOf, toCatalogNodes, toColumnLineage, toMicrobatchCoverage, toNodeRuns, toNodeStates } from './http-catalog';
+import { findNode, nodeDetailOf, nodeJobsOf, toCatalogNodes, toColumnLineage, toMicrobatchCoverage, toNodeRuns, toNodeState, toNodeStates } from './http-catalog';
 import { toCheck } from './http-checks';
 import type { NodeBuildCost } from './types/operate';
 import type { MigrationEvent } from './types/platform';
@@ -209,11 +209,31 @@ describe('catalog node detail', () => {
 		expect([matched.stale, matched.columns]).toEqual([[], []]);
 	});
 
+	it('describes each column as declared, ignoring the case a warehouse folds, and lists the audits on it', () => {
+		const listing = toCatalogNodes([node('model:orders', { materialization: 'table' }), auditOf('unique_id', ['model', 'orders', 'ORDER_ID'], ['model:orders']), auditOf('rows', ['model', 'orders'], ['model:orders'])]);
+		const declared = { ...status({ status: 'matched', local_hash: 'a' }, observed), declared_columns: [{ name: 'ORDER_ID', data_type: null, description: 'The order' }] };
+		expect(nodeDetailOf(listing, listing[0], declared, null, []).columns).toEqual([{ name: 'order_id', type: 'INTEGER', description: 'The order', audits: ['unique_id'] }]);
+		// Before a sync observes the relation, the declared columns are the ones listed.
+		const unsynced = { ...declared, physical: { status: 'unavailable', reason: 'no catalog' } } as const;
+		expect(nodeDetailOf(listing, listing[0], unsynced, null, []).columns).toEqual([{ name: 'ORDER_ID', type: null, description: 'The order', audits: ['unique_id'] }]);
+	});
+
+	it("describes a model with the description its status carries, and a source with its listing's", () => {
+		const [model, source] = toCatalogNodes([node('model:orders', { materialization: 'table' }), node('source:raw_orders', { description: 'Orders as loaded' })]);
+		const described = { ...status({ status: 'matched', local_hash: 'a' }, observed), description: 'One row per order' };
+		expect([nodeDetailOf([model, source], model, described, null, []).description, nodeDetailOf([model, source], source, { ...described, description: null }, null, []).description, nodeDetailOf([model, source], model, null, null, []).description]).toEqual(['One row per order', 'Orders as loaded', '']);
+	});
+
 	it('leaves refused SQL out and unreported history unknown rather than empty', () => {
 		const refused = nodeDetailOf(nodes, nodes[0], null, null, []);
 		expect([refused.sql, refused.runs, refused.jobs, refused.history]).toEqual([null, null, null, null]);
 		const withSql = nodeDetailOf(nodes, nodes[0], null, { node_key: 'model:orders', snapshot_id: 'snap', raw_sql: 'select {{ x }}', compiled_sql: null }, []);
 		expect(withSql.sql).toEqual({ raw: 'select {{ x }}', compiled: 'select {{ x }}' });
+	});
+
+	it("shows a Python node's file as its code", () => {
+		const python = nodeDetailOf(nodes, nodes[0], null, { node_key: 'asset:scores', snapshot_id: 'snap', raw_sql: null, compiled_sql: null, python_source: 'def scores(): ...', path: 'assets/scores.py' }, []);
+		expect([python.code, python.sql]).toEqual([{ file: 'assets/scores.py', source: 'def scores(): ...' }, null]);
 	});
 
 	it('builds the warehouse object from the synced relation and its newest sample, and counts coverage holes', () => {
@@ -359,5 +379,22 @@ describe('node states mapping', () => {
 		const failed = { ...build, changed: [], downstream: [], failing: 'Model orders cannot plan a full rebuild' };
 		expect(toNodeStates({ ...record, changed_build: failed }).changedBuild?.failing).toBe('Model orders cannot plan a full rebuild');
 		expect(toNodeStates(record).changedBuild).toBeNull();
+	});
+
+	it("judges a source's newest freshness observation, and leaves other nodes without one", () => {
+		const source_freshness = { status: 'warn', loaded_at: '2026-11-07T01:00:00Z', checked_at: '2026-11-07T06:00:00Z', warn_after_seconds: 7200, error_after_seconds: null } as const;
+		const checks = { total: 0, passing: 0, warning: 0, failing: 0 };
+		const { states } = toNodeStates({ snapshot_id: 'snap-1', version: 1, states: { 'source:raw_orders': { definition_changed: false, checks, source_freshness }, 'model:orders': { definition_changed: false, checks } } });
+		expect(states['source:raw_orders'].sourceFreshness).toEqual({ status: 'warn', loadedAt: '2026-11-07T01:00:00Z', checkedAt: '2026-11-07T06:00:00Z', warnAfterSeconds: 7200, errorAfterSeconds: null });
+		expect(states['model:orders'].sourceFreshness).toBeNull();
+	});
+
+	it('names the scheduler run and job of the attempt that made the last build, and none for a build it did not make', () => {
+		const last_build = { observed_at: '2026-11-07T06:00:00Z', run_id: 'sqb-run-1', version_hash: 'v1' };
+		const built = (status: string, at: string) => toNodeState({ definition_changed: false, checks: { total: 0, passing: 0, warning: 0, failing: 0 }, last_build, last_outcome: { status, at, run_id: 'run-9', job_key: 'nightly' } }).lastBuild;
+		expect(built('success', '2026-11-07T06:00:05Z')).toMatchObject({ fingerprintRunId: 'sqb-run-1', runId: 'run-9', jobKey: 'nightly' });
+		// A failed attempt built nothing, and an attempt older than the build is not the one that made it.
+		expect(built('failed', '2026-11-07T07:00:00Z')).toMatchObject({ runId: null, jobKey: null });
+		expect(built('success', '2026-11-07T05:00:00Z')).toMatchObject({ runId: null, jobKey: null });
 	});
 });

@@ -10,7 +10,9 @@
 # stale, and holds them the same way. A held group returns to the queue once
 # the attempt ends: Release Please returns it when the release merges or
 # its checks fail, and the scheduled Release Freeze workflow after a timeout. Commits Release
-# Please leaves out of the changelog keep merging. A draft release pull request starts no attempt,
+# Please leaves out of the changelog keep merging, unless one changes a path a wheel is built from:
+# merged under the release, it would leave the tag unlike the commit the distributions were built
+# from, so Publish would build them again. A draft release pull request starts no attempt,
 # so main keeps merging while a release is held back on purpose.
 #
 # The release checks wait for merges already in flight: while the merge queue holds pull requests
@@ -70,9 +72,28 @@ readonly FREEZE_MINUTES="${RELEASE_FREEZE_MINUTES:-180}"
 readonly WAIT_MINUTES="${RELEASE_WAIT_MINUTES:-90}"
 # How a waiting Verify's description starts; release-please.yml posts it.
 readonly WAITING="Waiting for queued merges"
+PREBUILT_WHEELS="$(dirname "${BASH_SOURCE[0]}")/prebuilt_wheels/check_prebuilt_wheels.sh"
+readonly PREBUILT_WHEELS
 
 relevant() {
   python3 -m scripts.list_release_pr_changes --base "$1" --head "$2"
+}
+
+# Prints each commit in $1..$2 that changes the release, then each other one whose own diff changes
+# a path a wheel is built from. Release Please leaves those out of the changelog, so they don't
+# refresh the release, but one that merges under it leaves the tag's tree unlike the commit its
+# distributions were built from, and Publish builds every wheel again.
+holding() {
+  local changes commit
+  changes="$(relevant "$1" "$2")" || return 1
+  [[ -z "${changes}" ]] || echo "${changes}"
+  while read -r commit; do
+    [[ -n "${commit}" ]] || continue
+    grep -q "^${commit:0:10} " <<< "${changes}" && continue
+    if ! bash "${PREBUILT_WHEELS}" "${commit}^" "${commit}" > /dev/null; then
+      git log -1 --format="${commit:0:10} %s" "${commit}"
+    fi
+  done < <(git rev-list --reverse --no-merges "$1..$2")
 }
 
 # Calls the commit statuses and workflow runs APIs with WORKFLOW_GH_TOKEN when it is set, else with
@@ -284,7 +305,7 @@ hold() {
     hold_ahead "${number}" "${base}" "${head}" "${target}"
     return 0
   fi
-  if ! changes="$(relevant "${base}" "${head}")"; then
+  if ! changes="$(holding "${base}" "${head}")"; then
     echo "::warning::Could not list the commits that change the release; not holding"
     return 0
   fi
@@ -293,7 +314,7 @@ hold() {
     echo "### Held for release pull request #${number}"
     echo
     echo "Its distributions are built and checked from main as it is now, so this merge group"
-    echo "would make it rebuild. These commits change the release:"
+    echo "would make it rebuild. These commits change the release or a path a wheel is built from:"
     echo
     while read -r change; do echo "- ${change}"; done <<< "${changes}"
     echo
@@ -340,7 +361,7 @@ hold_ahead() {
   local number="$1" base="$2" head="$3" target="$4" release changes pr
   release="$(git log --format='%H %s' "${base}..${head}" \
     | grep -E " .*\(#${number}\)$" | head -n 1 | cut -d' ' -f1)" || true
-  if [[ -z "${release}" || -z "${target}" ]] || ! changes="$(relevant "${target}" "${release}^")"; then
+  if [[ -z "${release}" || -z "${target}" ]] || ! changes="$(holding "${target}" "${release}^")"; then
     echo "::warning::Could not list the releasable commits queued ahead of release pull request" \
       "#${number}; they stay queued"
     return 0

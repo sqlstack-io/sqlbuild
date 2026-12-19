@@ -60,12 +60,6 @@ pub(crate) struct DictTestCase {
     pub(crate) expected_dict: &'static [(&'static str, &'static str)],
 }
 
-pub(crate) struct WavesTestCase {
-    pub(crate) description: &'static str,
-    pub(crate) producers: &'static [&'static [usize]],
-    pub(crate) expected_waves: Option<&'static [&'static [usize]]>,
-}
-
 pub(crate) struct PivotTestCase {
     pub(crate) description: &'static str,
     pub(crate) dialect: &'static str,

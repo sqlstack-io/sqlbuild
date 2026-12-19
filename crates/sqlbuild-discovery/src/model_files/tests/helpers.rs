@@ -131,3 +131,86 @@ fn column_summary(column: &NativeColumn) -> ColumnSummary<'_> {
             .collect(),
     )
 }
+
+/// Walk the case's raw-named files: displayed paths, read failures and each resolved file's text.
+#[cfg(unix)]
+pub(super) fn undecodable_walk(
+    test_case: &crate::model_files::tests::test_types::UndecodableWalkTestCase,
+) -> (Vec<String>, Vec<Option<String>>, Vec<String>) {
+    use std::os::unix::ffi::OsStrExt;
+    let project = tempfile::tempdir().expect("temporary project");
+    for (index, relative_path) in test_case.files.iter().enumerate() {
+        let path = project
+            .path()
+            .join(std::ffi::OsStr::from_bytes(relative_path));
+        std::fs::create_dir_all(path.parent().expect("parent directory")).expect("directories");
+        std::fs::write(path, format!("file {index}")).expect("file");
+    }
+    let tree = dagnet_discovery::tree::models::ProjectTree::new(project.path());
+    let root = dagnet_discovery::tree::models::ProjectRoot {
+        directory: project.path().to_path_buf(),
+        display_prefix: "project/".to_owned(),
+    };
+    let paths: Vec<String> = dagnet_discovery::tree::main::rglob::rglob(&tree, "models", |entry| {
+        entry.name.ends_with(".sql")
+    })
+    .expect("walk");
+    let failures: Vec<Option<String>> = paths
+        .iter()
+        .map(|path| {
+            crate::_helpers::reading::undecodable_path_failure(&root, &tree, path)
+                .map(|failure| failure.message)
+        })
+        .collect();
+    let contents: Vec<String> = paths
+        .iter()
+        .map(|path| std::fs::read_to_string(tree.absolute(path)).expect("resolved file"))
+        .collect();
+    let shown: Vec<String> = paths
+        .iter()
+        .map(|path| dagnet_discovery::tree::main::display_text::display_text(path).into_owned())
+        .collect();
+    (shown, failures, contents)
+}
+
+/// Walk files named by UTF-16 units: displayed paths, whether each fails when read, and its text.
+#[cfg(windows)]
+pub(super) fn wide_name_walk(
+    test_case: &crate::model_files::tests::test_types::WideNameWalkTestCase,
+) -> (Vec<String>, Vec<bool>, Vec<String>) {
+    use std::os::windows::ffi::OsStringExt;
+    let project = tempfile::tempdir().expect("temporary project");
+    let models = project.path().join("models");
+    std::fs::create_dir_all(&models).expect("models directory");
+    for (index, name) in test_case.names.iter().enumerate() {
+        std::fs::write(
+            models.join(std::ffi::OsString::from_wide(name)),
+            format!("file {index}"),
+        )
+        .expect("file");
+    }
+    let tree = dagnet_discovery::tree::models::ProjectTree::new(project.path());
+    let root = dagnet_discovery::tree::models::ProjectRoot {
+        directory: project.path().to_path_buf(),
+        display_prefix: String::new(),
+    };
+    let paths: Vec<String> = dagnet_discovery::tree::main::rglob::rglob(&tree, "models", |entry| {
+        entry.name.ends_with(".sql")
+    })
+    .expect("walk");
+    let failures: Vec<bool> = paths
+        .iter()
+        .map(|path| {
+            crate::_helpers::reading::undecodable_path_failure(&root, &tree, path).is_some()
+        })
+        .collect();
+    let contents: Vec<String> = paths
+        .iter()
+        .map(|path| std::fs::read_to_string(tree.absolute(path)).expect("resolved file"))
+        .collect();
+    let shown: Vec<String> = paths
+        .iter()
+        .map(|path| dagnet_discovery::tree::main::display_text::display_text(path).into_owned())
+        .collect();
+    (shown, failures, contents)
+}

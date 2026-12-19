@@ -360,6 +360,18 @@ class PostgresKeptGrantsE2ETestCase:
 
 
 @dataclass(frozen=True)
+class PostgresMigrationKeptGrantsE2ETestCase:
+    """Access set up on a table a forced migration then replaces, and the access it keeps."""
+
+    description: str
+    materialized: str
+    grant_sql: tuple[str, ...]
+    expected_owner: str
+    expected_grants: tuple[str, ...]
+    expected_reader_rows: tuple[tuple[object, ...], ...]
+
+
+@dataclass(frozen=True)
 class DeclaredNullabilityTestCase:
     description: str
     materialized: str

@@ -5,6 +5,7 @@ use uuid::Uuid;
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::roles::person_assigns_roles::person_assigns_roles;
 use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::snapshots::_helpers::change_details::changed_definitions;
 use crate::snapshots::_helpers::published_listing::{
     job_warehouses, published_changes, published_connections, published_snapshots,
 };
@@ -14,7 +15,7 @@ use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 
-/// Newest first, at most 100 publications; changed roles are named only for people who assign roles.
+/// Newest first, at most 100 publications, with what changed in each changed node; changed roles are named only for people who assign roles.
 pub async fn list_person_snapshots(
     store: &ControlStore,
     (context, credentials): (&AuditContext, Uuid),
@@ -38,10 +39,11 @@ pub async fn list_person_snapshots(
          FROM sqb_snapshots WHERE location_id=$1 AND target=$2 ORDER BY generation DESC LIMIT $3",
         scope.clone()).await?;
     let (transaction, changed) = query(transaction,
-        "SELECT c.snapshot_id, c.change_kind, c.subject_key FROM sqb_snapshot_changes c \
+        "SELECT c.snapshot_id, c.change_kind, c.subject_key, c.before_hash, c.after_hash FROM sqb_snapshot_changes c \
          WHERE c.snapshot_id IN (SELECT s.snapshot_id FROM sqb_snapshots s WHERE s.location_id=$1 AND s.target=$2 \
            ORDER BY s.generation DESC LIMIT $3) ORDER BY c.snapshot_id, c.change_seq",
         scope.clone()).await?;
+    let (transaction, definitions) = changed_definitions(transaction, scope.clone()).await?;
     let body = transaction.hex_column("b.body");
     let (transaction, connected) = query(transaction,
         &format!("SELECT d.snapshot_id, {} AS body FROM sqb_snapshot_documents d JOIN sqb_documents b \
@@ -68,7 +70,7 @@ pub async fn list_person_snapshots(
     commit(transaction).await?;
     published_snapshots(
         published,
-        published_changes(changed, names_roles)?,
+        published_changes(changed, (names_roles, &definitions))?,
         job_warehouses(
             published_connections(connected)?,
             (jobs_documents, jobs_bodies),

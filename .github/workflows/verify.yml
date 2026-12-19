@@ -727,6 +727,9 @@ jobs:
         env:
           UV_NO_SYNC: "1"
           PYO3_PYTHON: ${{ github.workspace }}/.venv/bin/python
+          # Leave CPU time for PostgreSQL during timed writer turns. This limits independent
+          # tests, not the concurrent workers or connections each test starts.
+          RUST_TEST_THREADS: "2"
         run: make rust-check
 
   e2e_shards:
@@ -901,8 +904,8 @@ jobs:
         with:
           shared-key: verify-windows
           save-if: false
-      - name: Test the native discovery crate (walk, junctions, ordering, read errors)
-        run: cargo test --locked -p sqlbuild-discovery
+      - name: Test the native discovery crates (walk, junctions, ordering, read errors)
+        run: cargo test --locked -p dagnet-discovery -p sqlbuild-discovery
       - name: Install Python
         run: uv python install 3.12
       - name: Install SQLBuild and pytest

@@ -1,14 +1,12 @@
 //! Publish a complete generation and its current pointer: bodies the store lacks first, a bounded chunk per writer turn, then the generation in one short transaction.
 
-use std::collections::BTreeMap;
-
 use serde_json::Value;
 use uuid::Uuid;
 
 use crate::declarations::main::definitions::publish_definitions::publish_definitions;
 use crate::declarations::main::definitions::snapshot_definitions::snapshot_definitions;
 use crate::snapshots::_helpers::preparation::prepare_snapshot;
-use crate::snapshots::_helpers::publication::{snapshot_bodies, store_contents};
+use crate::snapshots::_helpers::publication::{membership, snapshot_bodies, store_contents};
 use crate::snapshots::_helpers::staging::{insert_missing_bodies, stage_bodies};
 use crate::snapshots::models::{PreparedSnapshot, SnapshotInput, SnapshotRecord};
 use crate::store::errors::ControlError;
@@ -27,8 +25,9 @@ pub(crate) async fn publish_snapshot_with_defaults(
     let bodies = snapshot_bodies(&prepared.nodes, &prepared.documents);
     let transaction = require_newer(begin(store, TransactionMode::Read).await?, input).await?;
     stage_bodies(transaction, &bodies).await?;
-    let transaction = require_newer(begin(store, TransactionMode::Publish).await?, input).await?;
-    let (mut transaction, previous) = current_hashes(transaction, input).await?;
+    let rows = membership(&prepared.nodes);
+    let mut transaction =
+        require_newer(begin(store, TransactionMode::Publish).await?, input).await?;
     let record = SnapshotRecord {
         snapshot_id: Uuid::now_v7(),
         location_id: input.location_id,
@@ -48,7 +47,7 @@ pub(crate) async fn publish_snapshot_with_defaults(
             Parameter::Text(record.manifest_digest.clone()), Parameter::Time(record.published_at),
         ]).await?;
     transaction = insert_missing_bodies(transaction, &bodies).await?;
-    transaction = store_contents(transaction, record.snapshot_id, &prepared, &previous).await?;
+    transaction = store_contents(transaction, &record, &prepared, rows).await?;
     (transaction, _) = query(
         transaction,
         "INSERT INTO sqb_current_snapshots (location_id, target, snapshot_id) VALUES ($1,$2,$3) \
@@ -87,25 +86,4 @@ async fn require_newer(
         return Err(ControlError::StaleGeneration);
     }
     Ok(transaction)
-}
-
-/// Each node's hash in the location's current snapshot for the target, by node key.
-async fn current_hashes(
-    transaction: ControlTransaction,
-    input: &SnapshotInput,
-) -> Result<(ControlTransaction, BTreeMap<String, String>), ControlError> {
-    let (transaction, rows) = query(transaction,
-        "SELECT n.node_key, n.node_hash FROM sqb_snapshot_nodes n JOIN sqb_current_snapshots c ON c.snapshot_id=n.snapshot_id \
-         WHERE c.location_id=$1 AND c.target=$2",
-        vec![Parameter::Id(input.location_id), Parameter::Text(input.target.clone())]).await?;
-    let hashes: BTreeMap<String, String> = rows
-        .into_iter()
-        .map(|row| {
-            (
-                row["node_key"].as_str().unwrap_or_default().into(),
-                row["node_hash"].as_str().unwrap_or_default().into(),
-            )
-        })
-        .collect();
-    Ok((transaction, hashes))
 }

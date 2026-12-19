@@ -916,12 +916,19 @@ def network_address() -> str:
     return address
 
 
+# As long as the other launch waits here. A warm server is ready in under a second, but on a
+# slow hosted runner the first starts of a session have taken over 10 s.
+SERVER_READY_TIMEOUT_SECONDS: float = 45.0
+# A run reports finished before the location's process lets go of the DuckDB warehouse file.
+WAREHOUSE_RELEASE_TIMEOUT_SECONDS: float = 45.0
+
+
 def api_address(process: subprocess.Popen[bytes], log: Path) -> str:
     """Wait for bounded native startup, never publishing an unready address."""
-    deadline: float = time.monotonic() + 10
+    deadline: float = time.monotonic() + SERVER_READY_TIMEOUT_SECONDS
     while "Control API ready: " not in log.read_text():
         assert process.poll() is None, log.read_text()
-        assert time.monotonic() < deadline, "Native API did not become ready"
+        assert time.monotonic() < deadline, f"Native API did not become ready:\n{log.read_text()}"
         time.sleep(0.02)
     return "http://" + log.read_text().partition("Control API ready: ")[2].splitlines()[0]
 
@@ -1689,7 +1696,13 @@ def wait_for_run(
     while current["status"] in pending:
         assert process.poll() is None, log.read_text()
         assert time.monotonic() < deadline, log.read_text()
-        with urlopen(request, timeout=2) as response:
+        try:
+            response: Any = urlopen(request, timeout=2)
+        except TimeoutError as error:
+            raise AssertionError(
+                f"listing runs took over 2 s; the server logged:\n{log.read_text()}"
+            ) from error
+        with response:
             runs: list[dict[str, Any]] = json.load(response)["runs"]
             by_job: dict[str | None, dict[str, Any]] = {run["job_key"]: run for run in runs}
             by_job[None] = next(iter(runs), current)
@@ -2181,9 +2194,16 @@ CHANGED_JOB: str = (
 
 
 def duckdb_rows(path: Path, sql: str) -> list[tuple[Any, ...]]:
-    """Run `sql` on a DuckDB warehouse file and return its rows."""
-    with duckdb.connect(str(path)) as connection:
-        return connection.execute(sql).fetchall()
+    """Run `sql` on a DuckDB warehouse file and return its rows, once no other process holds it."""
+    deadline: float = time.monotonic() + WAREHOUSE_RELEASE_TIMEOUT_SECONDS
+    while True:
+        try:
+            with duckdb.connect(str(path)) as connection:
+                return connection.execute(sql).fetchall()
+        except duckdb.IOException as error:
+            assert "Conflicting lock" in str(error), error
+            assert time.monotonic() < deadline, error
+        time.sleep(0.1)
 
 
 def sqlite_rows(path: Path, sql: str) -> list[tuple[Any, ...]]:
@@ -3122,7 +3142,7 @@ def uncooperative_worker_pid(worker: ScheduledWorker) -> int:
     """The process ID the uncooperative launcher's worker writes once it has started."""
     pidfile: Path = worker.project / "worker.pid"
     deadline: float = time.monotonic() + 15
-    while not pidfile.exists():
+    while not (pidfile.exists() and pidfile.read_text()):
         assert worker.process.poll() is None, worker.log.read_text()
         assert time.monotonic() < deadline, worker.log.read_text()
         time.sleep(0.02)
@@ -3595,6 +3615,21 @@ def marked_output(control_store: Path, run_id: str, node_key: str) -> list[str]:
 
 
 # Orders, and whether totals was built, in a warehouse `blocked_group_files` built.
+ORDER_THROUGH_VIEW_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": (
+        'name = "orders"\nadapter = "duckdb"\n'
+        '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+        '[targets.development]\nschema = "main"\nconcurrency = 2\n'
+    ),
+    **{
+        f"sql/models/{name}.sql": (
+            Path(__file__).resolve().parents[7]
+            / f"benchmarks/duckshop/edge_cases/order_through_unselected/sql/models/{name}.sql"
+        ).read_text()
+        for name in ("order_view", "order_totals")
+    },
+}
+
 BLOCKED_GROUP_WAREHOUSE: str = (
     "SELECT (SELECT amount FROM orders), "
     "(SELECT count(*) FROM duckdb_tables() WHERE table_name='totals')"

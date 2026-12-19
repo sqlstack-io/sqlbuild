@@ -80,6 +80,8 @@ pub(crate) struct InterruptedLaunchTestCase {
 pub(crate) struct LaunchHarness {
     pub(crate) runtime: tokio::runtime::Runtime,
     pub(crate) control: TestControl,
+    /// The scheduler's log, which a failed drive shows.
+    pub(crate) scheduler_log: std::path::PathBuf,
     pub(crate) url: String,
     pub(crate) connection: rusqlite::Connection,
     pub(crate) docker: std::sync::Arc<std::sync::Mutex<FakeDocker>>,

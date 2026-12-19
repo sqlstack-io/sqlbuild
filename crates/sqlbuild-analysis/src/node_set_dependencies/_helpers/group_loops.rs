@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use sqlbuild_core::graph_walk::main::find_cycle::find_cycle;
+use dagnet_discovery::graph::main::find_cycle::find_cycle;
 
 use crate::assembly::project::types::ObjectKey;
 use crate::graph::models::{JobSelection, ProjectGraph};

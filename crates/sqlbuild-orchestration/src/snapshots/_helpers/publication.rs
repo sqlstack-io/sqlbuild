@@ -1,11 +1,11 @@
 //! Snapshot publication rows: each table's rows go in a few statements of bounded size, however many nodes there are.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::snapshots::models::{PreparedNode, PreparedSnapshot};
+use crate::snapshots::models::{PreparedNode, PreparedSnapshot, SnapshotRecord};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
@@ -28,32 +28,54 @@ pub(crate) fn snapshot_bodies<'a>(
     bodies
 }
 
-/// Store which nodes, source texts and documents of `prepared` make up `snapshot_id`, whose bodies are already stored, and how its node hashes changed from `previous`.
-pub(crate) async fn store_contents(
-    transaction: ControlTransaction,
-    snapshot_id: Uuid,
-    prepared: &PreparedSnapshot,
-    previous: &BTreeMap<String, String>,
-) -> Result<ControlTransaction, ControlError> {
-    let transaction = store_nodes(transaction, snapshot_id, &prepared.nodes).await?;
-    let transaction = store_documents(transaction, snapshot_id, &prepared.documents).await?;
-    store_changes(transaction, snapshot_id, previous, &prepared.hashes).await
+/// Node and source membership depends only on the input, so encode it before taking the writer.
+pub(crate) struct Membership {
+    nodes: Vec<String>,
+    sources: Vec<String>,
 }
 
-/// Store which nodes and source texts make up `snapshot_id`.
-async fn store_nodes(
-    transaction: ControlTransaction,
-    snapshot_id: Uuid,
-    nodes: &BTreeMap<String, PreparedNode>,
-) -> Result<ControlTransaction, ControlError> {
+pub(crate) fn membership(nodes: &BTreeMap<String, PreparedNode>) -> Membership {
     let mut node_rows: Vec<Value> = Vec::with_capacity(nodes.len());
     let mut source_rows: Vec<Value> = Vec::new();
+    let mut owners: BTreeMap<Vec<(&str, &str)>, &str> = BTreeMap::new();
     for (key, node) in nodes {
-        for (kind, (hash, _)) in &node.sources {
-            source_rows.push(json!({"node_key": key, "kind": kind, "text_hash": hash}));
+        let sources: Vec<_> = node
+            .sources
+            .iter()
+            .map(|(kind, (hash, _))| (*kind, hash.as_str()))
+            .collect();
+        let owner = owners.entry(sources).or_insert(key);
+        if *owner == key {
+            for (kind, (hash, _)) in &node.sources {
+                source_rows.push(json!({"node_key": key, "kind": kind, "text_hash": hash}));
+            }
         }
-        node_rows.push(json!({"node_key": key, "node_kind": node.kind, "node_hash": node.hash}));
+        node_rows.push(
+            json!({"node_key": key, "node_kind": node.kind, "node_hash": node.hash,
+            "source_owner": (*owner != key && !node.sources.is_empty()).then_some(*owner)}),
+        );
     }
+    Membership {
+        nodes: encode_rows(node_rows),
+        sources: encode_rows(source_rows),
+    }
+}
+
+fn encode_rows(rows: Vec<Value>) -> Vec<String> {
+    ControlTransaction::json_chunks(rows)
+        .into_iter()
+        .map(|chunk| Value::Array(chunk).to_string())
+        .collect()
+}
+
+/// Changes still depend on the generation current under the writer lock.
+pub(crate) async fn store_contents(
+    transaction: ControlTransaction,
+    record: &SnapshotRecord,
+    prepared: &PreparedSnapshot,
+    membership: Membership,
+) -> Result<ControlTransaction, ControlError> {
+    let snapshot_id = record.snapshot_id;
     let transaction = insert_rows(
         transaction,
         snapshot_id,
@@ -63,25 +85,28 @@ async fn store_nodes(
                 ("node_key", "TEXT"),
                 ("node_kind", "TEXT"),
                 ("node_hash", "TEXT"),
+                ("source_owner", "TEXT"),
             ],
         ),
-        node_rows,
+        membership.nodes,
     )
     .await?;
-    insert_rows(
+    let transaction = insert_rows(
         transaction,
         snapshot_id,
         (
-            "sqb_snapshot_sources",
+            "sqb_source_links",
             &[
                 ("node_key", "TEXT"),
                 ("kind", "TEXT"),
                 ("text_hash", "TEXT"),
             ],
         ),
-        source_rows,
+        membership.sources,
     )
-    .await
+    .await?;
+    let transaction = store_documents(transaction, snapshot_id, &prepared.documents).await?;
+    store_changes(transaction, record).await
 }
 
 /// Store which document of each kind `snapshot_id` has.
@@ -101,57 +126,33 @@ async fn store_documents(
             "sqb_snapshot_documents",
             &[("kind", "TEXT"), ("document_hash", "TEXT")],
         ),
-        rows,
+        encode_rows(rows),
     )
     .await
 }
 
+/// Compare both generations in the store before moving the current pointer, numbering only changed keys in byte order.
 async fn store_changes(
     transaction: ControlTransaction,
-    snapshot_id: Uuid,
-    previous: &BTreeMap<String, String>,
-    hashes: &BTreeMap<String, String>,
+    record: &SnapshotRecord,
 ) -> Result<ControlTransaction, ControlError> {
-    let keys: BTreeSet<&String> = previous.keys().chain(hashes.keys()).collect();
-    let rows: Vec<Value> = keys
-        .into_iter()
-        .filter_map(|key| {
-            let (before, after) = (previous.get(key), hashes.get(key));
-            let change_kind = match (before, after) {
-                _ if before == after => return None,
-                (None, _) => "added",
-                (_, None) => "removed",
-                _ => "changed",
-            };
-            Some((key, change_kind, before, after))
-        })
-        .enumerate()
-        .map(|(sequence, (key, change_kind, before, after))| {
-            json!({
-                "change_seq": sequence,
-                "change_kind": change_kind,
-                "subject_key": key,
-                "before_hash": before,
-                "after_hash": after,
-            })
-        })
-        .collect();
-    insert_rows(
+    let key = transaction.byte_order("node_key");
+    let (transaction, _) = query(
         transaction,
-        snapshot_id,
-        (
-            "sqb_snapshot_changes",
-            &[
-                ("change_seq", "BIGINT"),
-                ("change_kind", "TEXT"),
-                ("subject_key", "TEXT"),
-                ("before_hash", "TEXT"),
-                ("after_hash", "TEXT"),
-            ],
-        ),
-        rows,
+        &format!("WITH generations AS (\
+            SELECT node_key, NULL AS old_hash, node_hash AS new_hash FROM sqb_snapshot_nodes WHERE snapshot_id=$1 \
+            UNION ALL SELECT n.node_key, n.node_hash, NULL FROM sqb_snapshot_nodes n \
+            JOIN sqb_current_snapshots c ON c.snapshot_id=n.snapshot_id WHERE c.location_id=$2 AND c.target=$3\
+         ), hashes AS (SELECT {key} AS node_key, MAX(old_hash) AS before_hash, MAX(new_hash) AS after_hash \
+            FROM generations GROUP BY {key}) \
+         INSERT INTO sqb_snapshot_changes (snapshot_id, change_seq, change_kind, subject_key, before_hash, after_hash) \
+         SELECT $1, ROW_NUMBER() OVER (ORDER BY {key}) - 1, \
+            CASE WHEN before_hash IS NULL THEN 'added' WHEN after_hash IS NULL THEN 'removed' ELSE 'changed' END, \
+            node_key, before_hash, after_hash FROM hashes WHERE before_hash IS DISTINCT FROM after_hash"),
+        vec![Parameter::Id(record.snapshot_id), Parameter::Id(record.location_id), Parameter::Text(record.target.clone())],
     )
-    .await
+    .await?;
+    Ok(transaction)
 }
 
 /// Insert `rows`, objects of `columns` with their PostgreSQL types, into `table` for `snapshot_id`.
@@ -159,7 +160,7 @@ async fn insert_rows(
     transaction: ControlTransaction,
     snapshot_id: Uuid,
     (table, columns): (&str, &[(&str, &str)]),
-    rows: Vec<Value>,
+    rows: Vec<String>,
 ) -> Result<ControlTransaction, ControlError> {
     if rows.is_empty() {
         return Ok(transaction);
@@ -173,14 +174,11 @@ async fn insert_rows(
         selected.join(", ")
     );
     let mut transaction = transaction;
-    for chunk in ControlTransaction::json_chunks(rows) {
+    for chunk in rows {
         (transaction, _) = query(
             transaction,
             &statement,
-            vec![
-                Parameter::Id(snapshot_id),
-                Parameter::Json(Value::Array(chunk)),
-            ],
+            vec![Parameter::Id(snapshot_id), Parameter::Text(chunk)],
         )
         .await?;
     }

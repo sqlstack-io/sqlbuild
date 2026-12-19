@@ -23,7 +23,16 @@ use sqlbuild_python_planner::plan_output::main::items::items;
 use sqlbuild_python_planner::plan_output::main::text::text;
 
 const DECIMAL_KIND: &str = "decimal";
-const SCALAR_KINDS: [&str; 5] = ["string", "integer", "boolean", "float", "null"];
+const SCALAR_KINDS: [&str; 8] = [
+    "string",
+    "integer",
+    "boolean",
+    "float",
+    "null",
+    "date",
+    "timestamp",
+    "timestamptz",
+];
 const COLLECTION_KINDS: [&str; 2] = ["list", "set"];
 const COMPARISON_COMPLETED: &str = "completed";
 const COMPARISON_NOT_RUN: &str = "not_run";

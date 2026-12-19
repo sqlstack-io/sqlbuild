@@ -41,7 +41,7 @@ pub(crate) type SharePlanner<'p> = (
 
 /// The model diffs a plan document left out, by model.
 pub(crate) type LocationPlanDiffs =
-    std::collections::BTreeMap<String, sqlbuild_orchestration::platform::models::PlanModelDiff>;
+    std::collections::BTreeMap<String, sqlbuild_orchestration::plan_reads::models::PlanModelDiff>;
 
 /// The frozen nodes a plan request selects, and the jobs it pins with their nodes and settings.
 pub(crate) type PlanSelection<'a> = (

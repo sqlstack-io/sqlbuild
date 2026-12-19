@@ -2,9 +2,9 @@
 
 use crate::graph::_helpers::nodes::algorithms::neighbours;
 use crate::graph::models::PyNodeSet;
+use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
 use pyo3::prelude::{Bound, PyAny, PyResult, Python};
 use pyo3::types::{PySet, PySetMethods, PyTuple};
-use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
 
 /// Keys within `max_depth` edges of any start, plus the starts when `include_starts`.
 pub fn closure<'py>(

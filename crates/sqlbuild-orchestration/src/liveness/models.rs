@@ -5,10 +5,10 @@ use crate::runs::main::execution::refresh_claim::refresh_claim;
 
 use crate::health::models::{ServerHealth, StoredLocationReport};
 use crate::lost_runs::models::StaleClaimTimeout;
-use crate::runs::models::HeartbeatResponse;
 use crate::scheduler::models::SchedulerLease;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
+use crate::worker::models::HeartbeatResponse;
 use uuid::Uuid;
 
 #[derive(Clone, Debug)]
