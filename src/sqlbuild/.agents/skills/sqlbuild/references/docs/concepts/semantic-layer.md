@@ -154,7 +154,15 @@ name is declared once across all semantic files.
 If `semantic/` already belongs to another tool, list it in `extra_paths` and SQLBuild doesn't read
 it.
 
-Name the project's time spine in [`[semantic]`](project-configuration.md#semantic).
+Name the project's time spine, the model of one row per period that time queries join to fill
+periods without rows, in `sqlbuild_project.toml`:
+
+```toml
+[semantic]
+time_spine = { model = "dim_dates", column = "date_day", granularity = "day" }
+```
+
+`granularity` is `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter` or `year`.
 
 ## Errors
 

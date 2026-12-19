@@ -27,7 +27,6 @@ Online: https://sqlbuild.com/docs/concepts/project-configuration/
 - Git
 - Review
 - Changes
-- Semantic
 - Pools
 - dbt
 - Skills
@@ -551,18 +550,6 @@ reach = "job"             # "job" (stop at other triggered jobs) or "all"
 
 See [Building only what changed](../cli/build.md#building-only-what-changed).
 
-## Semantic
-
-The model of one row per period, which time queries join to fill periods without rows:
-
-```toml
-[semantic]
-time_spine = { model = "dim_dates", column = "date_day", granularity = "day" }
-```
-
-`granularity` is `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter` or `year`. See
-[Semantic layer](semantic-layer.md#semantic-files).
-
 ## Pools
 
 ```toml
@@ -602,7 +589,6 @@ Warehouse code lives under `sql/` and imported Python under `python/`:
 ├── orchestration/        jobs, job groups, sensors, calendars
 ├── rules/                custom project rules
 ├── tests/                unit/, scenarios/, overrides/, python/, orchestration/
-├── semantic/             metrics across models and semantic views (*.toml)
 ├── roles.toml            optional project roles
 ├── sqlbuild_project.toml
 └── sqlbuild_local.toml   gitignored
