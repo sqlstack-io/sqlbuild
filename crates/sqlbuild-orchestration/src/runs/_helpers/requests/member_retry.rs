@@ -63,8 +63,6 @@ pub(crate) async fn member_retry_in(
         }
         let (transaction, current) = group_version(transaction, request.job_group_run_id).await?;
         if current != before {
-            // A retry can progress between every read and write. With the same attempts,
-            // their frozen requests still authorize a replay, but never apply a stale plan.
             if let Some((group, _)) = prepared
                 && group.children.iter().any(|child| {
                     child.request_json.run_id == request.run_id
