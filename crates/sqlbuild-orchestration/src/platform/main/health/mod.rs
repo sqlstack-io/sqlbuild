@@ -1,7 +1,6 @@
 pub(crate) mod load_failure_refusal;
 pub mod location_health;
 pub mod missing_provider_secrets;
-pub mod read_person_connection_test;
 pub mod read_person_location_health;
 pub(crate) mod record_release_refusal;
 pub(crate) mod record_skipped_event;
