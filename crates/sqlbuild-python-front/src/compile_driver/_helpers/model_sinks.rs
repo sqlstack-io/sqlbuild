@@ -4,11 +4,13 @@ use std::collections::BTreeMap;
 
 use pyo3::prelude::{Bound, PyAny, PyErr, PyResult};
 use pyo3::types::{PyDict, PyDictMethods};
+use sqlbuild_config::effective::constants::CONNECTION_KIND_KEY;
 use sqlbuild_load::model_sinks::main::check_model_sink::check_model_sink;
 use sqlbuild_load::model_sinks::models::ModelSinkDeclaration;
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
+use sqlload::project::constants::{FILES_CONNECTION_KINDS, WAREHOUSE_CONNECTION_KINDS};
 
 use crate::compile_driver::_helpers::source_connections::{target_connection_roles, toml_value};
 use crate::compile_driver::models::{
@@ -55,7 +57,7 @@ pub(crate) fn listed_targets(value: Option<toml::Value>) -> Option<Vec<String>> 
     Some(names)
 }
 
-/// Why the sink's connection can't be used: one of SQLBuild's own, or one the project doesn't define.
+/// Why the sink's connection can't be used: one of SQLBuild's own, one of a kind SQLLoad doesn't load into, or one the project doesn't define.
 pub(crate) fn connection_problem(
     roles: &ConnectionRoles,
     settings: &toml::Table,
@@ -74,8 +76,21 @@ pub(crate) fn connection_problem(
              in to, defined under [connections.<name>] with the kind of its destination"
         ));
     }
-    if roles.sources.iter().any(|source| source.name == name) {
-        return None;
+    if let Some(source) = roles.sources.iter().find(|source| source.name == name) {
+        let kind: &str = source
+            .settings
+            .get(CONNECTION_KIND_KEY)
+            .and_then(toml::Value::as_str)
+            .unwrap_or_default();
+        if WAREHOUSE_CONNECTION_KINDS.contains(&kind) || FILES_CONNECTION_KINDS.contains(&kind) {
+            return None;
+        }
+        return Some(format!(
+            "connection '{name}' is a {kind} connection; a sink delivers into {} or writes files \
+             to {}",
+            WAREHOUSE_CONNECTION_KINDS.join(", "),
+            FILES_CONNECTION_KINDS.join(", ")
+        ));
     }
     Some(format!(
         "connection '{name}' is not defined; define [connections.{name}] with the kind of its \

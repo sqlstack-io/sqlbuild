@@ -44,6 +44,17 @@ fn given_model_sink_keys_when_checking_them_then_sqlload_decides() {
             expected_fragment: "unknown key \"write_stratgy\"; did you mean \"write_strategy\"?",
         },
         CheckModelSinkTestCase {
+            description: "a coalesced cursor gets the sink's reason, not the stand-in's",
+            connections: CLICKHOUSE,
+            target: "connection = 'clickhouse_prod'\nloader_schema = 'default'\n",
+            settings: "write_strategy = 'merge'\nunique_key = ['customer_id']\n\
+                       cursor_column = ['updated_at', 'created_at']\n",
+            expected_success: false,
+            expected_fragment: "cursor_column lists several columns to coalesce (coalesce(updated_at, \
+                 created_at)), but a sink's cursor is one column of the model's table; name one \
+                 column",
+        },
+        CheckModelSinkTestCase {
             description: "a target key SQLLoad doesn't know gets SQLLoad's message",
             connections: CLICKHOUSE,
             target: "connection = 'clickhouse_prod'\nloader_schema = 'default'\nschema = 'x'\n",

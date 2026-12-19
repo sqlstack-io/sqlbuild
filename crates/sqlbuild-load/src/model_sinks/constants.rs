@@ -12,3 +12,10 @@ pub(crate) const TABLES: &str = "tables";
 pub(crate) const TABLE_NAME: &str = "table_name";
 /// The module SQLLoad names the stand-in source's tables by in its messages.
 pub(crate) const STAND_IN_MODULE: &str = "sinks";
+/// Why SQLLoad 0.107.0 refuses a coalesced cursor on a Python table, which the stand-in source is.
+pub(crate) const PYTHON_CURSOR_REASON: &str = "a Python table's cursor is one field of the rows it \
+     yields; yield the first set value as one field (such as row[\"updated_at\"] or \
+     row[\"created_at\"]) and name that field";
+/// The same refusal in a sink's terms.
+pub(crate) const SINK_CURSOR_REASON: &str =
+    "a sink's cursor is one column of the model's table; name one column";

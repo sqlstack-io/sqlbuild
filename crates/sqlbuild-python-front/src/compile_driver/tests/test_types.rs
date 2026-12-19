@@ -12,3 +12,13 @@ pub(super) struct OverlaySinkTestCase {
     /// The file `connection` comes from.
     pub(super) expected_connection_file: &'static str,
 }
+
+pub(super) struct ConnectionProblemTestCase {
+    pub(super) description: &'static str,
+    /// The kind of the source connection `serving_conn`.
+    pub(super) kind: &'static str,
+    /// The connection the sink names.
+    pub(super) connection: &'static str,
+    /// The problem's text; `None` when the connection can be used.
+    pub(super) expected_problem: Option<&'static str>,
+}

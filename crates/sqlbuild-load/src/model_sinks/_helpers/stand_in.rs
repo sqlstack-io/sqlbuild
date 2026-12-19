@@ -2,7 +2,9 @@
 
 use sqlload::python_sources::models::PythonSource;
 
-use crate::model_sinks::constants::{STAND_IN_MODULE, TABLE_NAME, TABLES};
+use crate::model_sinks::constants::{
+    PYTHON_CURSOR_REASON, SINK_CURSOR_REASON, STAND_IN_MODULE, TABLE_NAME, TABLES,
+};
 use crate::model_sinks::models::ModelSinkDeclaration;
 
 /// `sink`'s table as the one table of a Python source, so SQLLoad checks its table and write keys without reading anything: SQLLoad 0.107.0 has no source that reads through its caller's session, as a sink reads the model's table, and a Python source needs no connection of its own; a later pin switches this to the session source.
@@ -36,6 +38,7 @@ pub(crate) fn sink_message(sink: &ModelSinkDeclaration, message: &str) -> String
             &format!("`sources.{}.tables.{}`", sink.model, sink.table),
             &format!("the MODEL header's sinks entry `to {}`", sink.sink),
         );
+    text = text.replace(PYTHON_CURSOR_REASON, SINK_CURSOR_REASON);
     for (kind, name) in [
         ("table", &sink.table),
         ("table", &sink.model),
