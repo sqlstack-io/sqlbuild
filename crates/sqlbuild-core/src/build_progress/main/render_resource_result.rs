@@ -88,7 +88,13 @@ pub fn render_resource_result(
                 && let Some(message) = load.error_message.as_deref().filter(|m| !m.is_empty())
             {
                 text.push_str(&error_detail(
-                    (&ErrorText::default(), message),
+                    (
+                        &ErrorText {
+                            code: load.error_code.clone(),
+                            ..ErrorText::default()
+                        },
+                        message,
+                    ),
                     (prefix_width(layout), layout.columns),
                     false,
                     style,

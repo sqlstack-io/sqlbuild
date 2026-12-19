@@ -19,6 +19,7 @@ class ExecutionResourceKind(StrEnum):
     CUSTOM = "custom"
     SNAPSHOT = "snapshot"
     LOAD = "load"
+    SINK = "sink"
 
 
 class ConnectionElapsedCallback(Protocol):

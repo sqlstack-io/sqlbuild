@@ -256,6 +256,7 @@ its phases has that phase's `R` code; other failures have one of these:
 | `N010` | The model directly calls a function the build excludes or doesn't create under `build_functions = false`, and the function doesn't exist in the warehouse. Build the function first, or run the job that builds functions. |
 | `N011` | The load identity can't write the load's destination, as its catalog shows before the run: the message names the role, the table and the missing privilege ([Checked before the run](../concepts/python-nodes/loaders.md#checked-before-the-run)). |
 | `N012` | A Python node ran, but SQLBuild couldn't record its result, so the node fails and the nodes downstream of it skip. The message names the warehouse error. Build the node again once the warehouse accepts writes. |
+| `N014` | You selected the sink itself, as `sink:<model>.<sink>` or `kind:sink`, but its model failed in the same run, or a failure upstream held it back, so it has no fresh table to deliver. The message names the model and why. |
 
 Two codes are build warnings rather than node failures. They appear under `warnings` in
 `sqb build --json`, in the build's `Warnings:` section, and as warning diagnostics in Recall:

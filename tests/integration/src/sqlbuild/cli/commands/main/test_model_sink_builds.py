@@ -1,0 +1,186 @@
+"""Integration coverage for when a model's sink runs in `sqb build`, and what its result says."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from sqlbuild._native import run_cli
+from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
+    SinkBuildJsonTestCase,
+    SinkBuildTestCase,
+)
+from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
+    SINK_AUDITED_RAW_ORDERS_SQL,
+    SINK_BROKEN_ORDERS_SQL,
+    SINK_BROKEN_RAW_ORDERS_SQL,
+    SINK_BUILD_PROJECT_TOML,
+    SINK_INCREMENTAL_ORDERS_SQL,
+    SINK_ORDERS_SQL,
+    SINK_READING_ORDERS_SQL,
+    hide_relation_from_planning,
+    run_build,
+)
+from tests.integration.src.sqlbuild.compiler.graph.helpers import write_files
+
+_SINK_ROW: str = r"sink\s+orders\.serving\s+"
+_SKIPPED_SINK: str = _SINK_ROW + r"SKIP\s+[\d.]+s\s+"
+_NOT_DELIVERED: str = "delivery not available yet"
+_UNCHANGED_MODEL: str = "unchanged model"
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SinkBuildTestCase(
+            description="a built model's sink would deliver",
+            models={"sql/models/orders.sql": SINK_ORDERS_SQL},
+            setup_argv=(),
+            hidden_relations=(),
+            argv=("--select", "orders"),
+            expected_exit_code=0,
+            expected_patterns=(rf"{_SKIPPED_SINK}{_NOT_DELIVERED}",),
+        ),
+        SinkBuildTestCase(
+            description="a model N006 leaves unbuilt skips its sink, naming the model and why",
+            models={"sql/models/orders.sql": SINK_INCREMENTAL_ORDERS_SQL},
+            setup_argv=(("--select", "orders"),),
+            hidden_relations=("orders",),
+            argv=("--select", "orders"),
+            expected_exit_code=1,
+            expected_patterns=(
+                rf"{_SKIPPED_SINK}skipped: orders wasn't built \(failed with N006\)",
+            ),
+        ),
+        SinkBuildTestCase(
+            description="an upstream failure skips the sink with that cause",
+            models={
+                "sql/models/raw_orders.sql": SINK_BROKEN_RAW_ORDERS_SQL,
+                "sql/models/orders.sql": SINK_READING_ORDERS_SQL,
+            },
+            setup_argv=(),
+            hidden_relations=(),
+            argv=(),
+            expected_exit_code=1,
+            expected_patterns=(rf"{_SKIPPED_SINK}skipped: orders wasn't built \(.*raw_orders",),
+        ),
+        SinkBuildTestCase(
+            description="a failing error audit upstream skips the sink with that cause",
+            models={
+                "sql/models/raw_orders.sql": SINK_AUDITED_RAW_ORDERS_SQL,
+                "sql/models/orders.sql": SINK_READING_ORDERS_SQL,
+            },
+            setup_argv=(),
+            hidden_relations=(),
+            argv=(),
+            expected_exit_code=1,
+            expected_patterns=(rf"{_SKIPPED_SINK}skipped: orders wasn't built \(.*raw_orders",),
+        ),
+        SinkBuildTestCase(
+            description="a sink selected alone would deliver the existing table, building nothing",
+            models={"sql/models/orders.sql": SINK_ORDERS_SQL},
+            setup_argv=(("--select", "orders"),),
+            hidden_relations=(),
+            argv=("--select", "sink:orders.serving"),
+            expected_exit_code=0,
+            expected_patterns=(rf"{_SKIPPED_SINK}{_NOT_DELIVERED}", r"TOTAL=1\b"),
+        ),
+        SinkBuildTestCase(
+            description="a sink selected itself whose model fails in the run is refused with N014",
+            models={"sql/models/orders.sql": SINK_BROKEN_ORDERS_SQL},
+            setup_argv=(),
+            hidden_relations=(),
+            argv=("--select", "+sink:orders.serving"),
+            expected_exit_code=1,
+            expected_patterns=(
+                rf"{_SINK_ROW}FAIL",
+                r"\[N014\] sink orders\.serving was selected, but orders wasn't built \(failed",
+            ),
+        ),
+        SinkBuildTestCase(
+            description="a sink its target switches off says so",
+            models={"sql/models/orders.sql": SINK_ORDERS_SQL},
+            setup_argv=(),
+            hidden_relations=(),
+            argv=("--target", "ci", "--select", "orders"),
+            expected_exit_code=0,
+            expected_patterns=(rf"{_SKIPPED_SINK}disabled on ci",),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_model_sink_when_building_then_it_runs_only_after_its_model_is_built_or_when_selected(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    test_case: SinkBuildTestCase,
+) -> None:
+    write_files(
+        project_dir=tmp_path,
+        files={"sqlbuild_project.toml": SINK_BUILD_PROJECT_TOML, **test_case.models},
+    )
+    setup: list[tuple[int, str]] = [
+        run_build(project_dir=tmp_path, flags=argv, capsys=capsys) for argv in test_case.setup_argv
+    ]
+    for name in test_case.hidden_relations:
+        hide_relation_from_planning(monkeypatch=monkeypatch, name=name)
+
+    exit_code, output = run_build(project_dir=tmp_path, flags=test_case.argv, capsys=capsys)
+
+    assert [code for code, _ in setup] == [0] * len(setup), setup
+    assert exit_code == test_case.expected_exit_code, output
+    assert {
+        pattern: re.search(pattern, output) is not None for pattern in test_case.expected_patterns
+    } == dict.fromkeys(test_case.expected_patterns, True), output
+    assert _UNCHANGED_MODEL not in output, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SinkBuildJsonTestCase(
+            description="a built model's sink is skipped as not delivered, and a refused one fails",
+            models={
+                "sql/models/orders.sql": SINK_ORDERS_SQL,
+                "sql/models/customers.sql": SINK_BROKEN_ORDERS_SQL,
+            },
+            argv=("--select", "orders +sink:customers.serving"),
+            expected_sinks={
+                "orders.serving": ("sink", "skipped", _NOT_DELIVERED, None),
+                "customers.serving": ("sink", "failed", None, "N014"),
+            },
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_model_sinks_when_building_json_then_each_sink_is_an_asset_with_its_outcome(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], test_case: SinkBuildJsonTestCase
+) -> None:
+    write_files(
+        project_dir=tmp_path,
+        files={"sqlbuild_project.toml": SINK_BUILD_PROJECT_TOML, **test_case.models},
+    )
+    _ = capsys.readouterr()
+
+    exit_code: int = run_cli(
+        ["--project-dir", str(tmp_path), "--no-color", "build", "--json", *test_case.argv]
+    )
+    payload: dict[str, Any] = json.loads(capsys.readouterr().out)
+    assets: dict[str, tuple[object, ...]] = {
+        asset["name"]: (
+            asset["kind"],
+            asset["status"],
+            asset.get("skip_reason"),
+            asset.get("error_code"),
+        )
+        for asset in payload["assets"]
+    }
+
+    assert exit_code == 1, payload
+    assert {name: assets.get(name) for name in test_case.expected_sinks} == (
+        test_case.expected_sinks
+    ), payload

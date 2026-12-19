@@ -113,6 +113,8 @@ pub struct LoadRowText {
     pub events: Vec<LifecycleEventText>,
     pub skip: SkipText,
     pub error_message: Option<String>,
+    /// The code of its failure, when it has one.
+    pub error_code: Option<String>,
     pub warnings: Vec<String>,
 }
 

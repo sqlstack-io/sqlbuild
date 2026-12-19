@@ -1,8 +1,13 @@
 //! The plan entries of a build's selected model sinks: what each will do on the target, and why when it delivers nothing.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
+use dagnet_core::text::main::glob_match::glob_match;
+use dagnet_selector_syntax::selector::constants::NODE_KIND_KIND;
+use dagnet_selector_syntax::selector::main::parse_selector::parse_selector;
+use dagnet_selector_syntax::selector::models::ParsedSelector;
 use pyo3::IntoPyObjectExt;
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyString, PyStringMethods};
 use sqlbuild_model_config::model_sinks::models::ModelSinkEntry;
@@ -26,7 +31,7 @@ pub(crate) fn sink_entries<'py>(
     discovered: &Bound<'py, PyAny>,
     project: &Bound<'py, PyAny>,
     plan: &Bound<'py, PyAny>,
-    selected: &HashSet<String>,
+    selected: &HashMap<String, bool>,
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
     let py: Python<'py> = project.py();
     let target: Option<String> = native_field(project, "effective_target_name")?.extract()?;
@@ -36,9 +41,9 @@ pub(crate) fn sink_entries<'py>(
     for model in compiled_models(project)?.try_iter()? {
         for (model, entry) in model_sinks(&model?)? {
             let name: String = format!("{model}.{}", entry.sink);
-            if !selected.contains(&name) {
+            let Some(explicit) = selected.get(&name).copied() else {
                 continue;
-            }
+            };
             let (action, reason) = sink_action(
                 &entry,
                 (
@@ -47,7 +52,11 @@ pub(crate) fn sink_entries<'py>(
                 ),
                 (&model, built.get(&model).cloned()),
             );
-            entries.push(sink_plan_entry(py, (&model, &entry), (action, reason))?);
+            entries.push(sink_plan_entry(
+                py,
+                (&model, &entry, explicit),
+                (action, reason),
+            )?);
         }
     }
     Ok(entries)
@@ -111,16 +120,38 @@ fn built_models(plan: &Bound<'_, PyAny>) -> PyResult<HashMap<String, Result<bool
     Ok(built)
 }
 
-/// The `<model>.<sink>` names of the sinks the plan selects.
-pub(crate) fn selected_sinks(plan: &Bound<'_, PyAny>) -> PyResult<HashSet<String>> {
-    let mut selected: HashSet<String> = HashSet::new();
+/// The `<model>.<sink>` names of the sinks the plan selects, each with whether `select` names it as a sink rather than through its model.
+pub(crate) fn selected_sinks(
+    plan: &Bound<'_, PyAny>,
+    select: &[String],
+) -> PyResult<HashMap<String, bool>> {
+    let named: Vec<ParsedSelector> = select
+        .iter()
+        .flat_map(|group| group.split_whitespace())
+        .flat_map(|token| token.split(','))
+        .map(|part| parse_selector(part).map_err(|error| PyValueError::new_err(error.message)))
+        .collect::<PyResult<_>>()?;
+    let mut selected: HashMap<String, bool> = HashMap::new();
     for key in native_field(plan, "selected_keys")?.try_iter()? {
         let key: Bound<'_, PyAny> = key?;
         if native_field(&key, "resource_type")?.str()?.to_cow()? == SINK_RESOURCE {
-            selected.insert(native_field(&key, "name")?.extract()?);
+            let name: String = native_field(&key, "name")?.extract()?;
+            let explicit: bool = named.iter().any(|parsed| names_sink(parsed, &name));
+            selected.insert(name, explicit);
         }
     }
     Ok(selected)
+}
+
+/// Whether `parsed` names sink `name` itself: `sink:<model>.<sink>`, a glob of it, or `kind:sink`.
+fn names_sink(parsed: &ParsedSelector, name: &str) -> bool {
+    match parsed {
+        ParsedSelector::Kind { kind, value, .. } => {
+            (kind == SINK_RESOURCE && glob_match(name, value))
+                || (kind == NODE_KIND_KIND && value == SINK_RESOURCE)
+        }
+        ParsedSelector::Path { .. } => false,
+    }
 }
 
 /// Each declared target's sink settings from the project's and local config files.
@@ -135,7 +166,7 @@ fn target_sinks(discovered: &Bound<'_, PyAny>) -> PyResult<BTreeMap<String, Targ
 /// The `SinkPlanEntry` of `model`'s sink `entry`, which will do `action`, for `reason` when it delivers nothing.
 fn sink_plan_entry<'py>(
     py: Python<'py>,
-    (model, entry): (&str, &ModelSinkEntry),
+    (model, entry, explicit): (&str, &ModelSinkEntry, bool),
     (action, reason): (&str, Option<String>),
 ) -> PyResult<Bound<'py, PyAny>> {
     let name: String = format!("{model}.{}", entry.sink);
@@ -151,6 +182,7 @@ fn sink_plan_entry<'py>(
             ("reason", reason.into_bound_py_any(py)?),
             ("full_refresh", entry.full_refresh.into_bound_py_any(py)?),
             ("reload", (action == RELOAD_ACTION).into_bound_py_any(py)?),
+            ("explicit", explicit.into_bound_py_any(py)?),
         ],
     )
 }

@@ -87,7 +87,11 @@ from sqlbuild.executor.build._helpers.scheduler import (
     settle_python_steps,
     with_python_jobs,
 )
-from sqlbuild.executor.build._helpers.skipped_node import record_skip, skipped_node_result
+from sqlbuild.executor.build._helpers.skipped_node import (
+    record_skip,
+    record_unrun,
+    skipped_node_result,
+)
 from sqlbuild.executor.build._helpers.source_audits import run_pending_source_audits
 from sqlbuild.executor.build._helpers.source_node import execute_build_source_node
 from sqlbuild.executor.build.classes.end_audits import EndAudits
@@ -1136,6 +1140,7 @@ class BuildScheduler:
             return key in self._indexes.load_entries_by_key
 
         if key.resource_type == CompiledResourceType.SINK:
+            self._record_skipped(key)
             return False
 
         if key.resource_type == CompiledResourceType.MODEL:
@@ -1937,6 +1942,7 @@ class BuildScheduler:
             indexes=self._indexes,
             source_map=self._plan.source_map,
             reason=self._node_skip_reason(key),
+            built=(self._model_results, self._verdicts, self._stop),
         )
         if result is not None:
             root: str | None = self._node_skip_root(key)
@@ -1963,11 +1969,7 @@ class BuildScheduler:
         ) as lifecycle:
             skip_mode: object = getattr(result, "skip_mode", None)
             self._mark_unbuilt(key=key)
-            lifecycle.skipped(
-                skip_code="stopped" if result.build_stopped else "scheduler",
-                skip_mode=getattr(skip_mode, "value", None),
-                cause=self._skip_cause(key),
-            )
+            record_unrun(lifecycle=lifecycle, result=result, cause=self._skip_cause(key))
         if isinstance(result, ModelExecutionResult):
             self._model_results.append(result)
             publish_completed_audit_results(result.audit_results)
