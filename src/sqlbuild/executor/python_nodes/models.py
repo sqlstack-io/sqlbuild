@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from dagnet.engine.constants import CANCEL_GRACE_SECONDS
 from dagnet.runtime.execution_limits.classes.cancel_scope import CancelScope
 from sqlbuild._native import FailureRecord, PlanWarning, TargetSettings
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
@@ -29,7 +30,6 @@ from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.node_results.classes.dependency_result_reader import DependencyResultReader
 from sqlbuild.executor.python_nodes.classes.runtime_relation_guard import RuntimeRelationGuard
 from sqlbuild.executor.python_nodes.constants import (
-    CANCEL_GRACE_SECONDS,
     PYTHON_NODE_RELATION_QUALIFIER_SEPARATOR,
 )
 from sqlbuild.executor.python_nodes.types import (

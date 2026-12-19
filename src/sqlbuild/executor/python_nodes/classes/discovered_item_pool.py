@@ -12,6 +12,7 @@ from threading import Lock
 from time import monotonic
 from typing import Any
 
+from dagnet.engine.constants import ABANDONABLE_THREAD_PREFIX, CANCEL_GRACE_SECONDS
 from dagnet.runtime.execution_limits.main.cancel_running_statements import (
     cancel_running_statements,
 )
@@ -20,9 +21,7 @@ from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecord
 from sqlbuild.compiler.python_nodes.types import PythonNodeStatus
 from sqlbuild.executor.node_results.main._direct_store import build_direct_node_result_store
 from sqlbuild.executor.python_nodes.constants import (
-    ABANDONABLE_THREAD_PREFIX,
     ABANDONED_STEPS_NOTICE,
-    CANCEL_GRACE_SECONDS,
     CANCEL_REPEAT_SECONDS,
 )
 from sqlbuild.executor.python_nodes.exceptions import StepCancelled

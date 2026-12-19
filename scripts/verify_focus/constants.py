@@ -16,6 +16,7 @@ SHARDS: tuple[tuple[str, str, str], ...] = (
 GUARDED_CODE: dict[str, tuple[str, ...]] = {
     "build core": (
         "src/sqlbuild/executor/build/",
+        "src/dagnet/engine/",
         "src/sqlbuild/executor/pipeline/",
         "src/sqlbuild/executor/python_nodes/",
     ),

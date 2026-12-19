@@ -6,7 +6,6 @@ import builtins
 from types import TracebackType
 from typing import Any
 
-from dagnet.runtime.execution_limits.exceptions import ExecutionDurationLimitError
 from sqlbuild._native import CompiledObjectKey, CompiledResourceType, PlanOutput, SourceEntry
 from sqlbuild.compiler.python_nodes.types import PythonNodeKind
 from sqlbuild.executor.build.models import FunctionExecutionResult, SeedExecutionResult
@@ -21,12 +20,6 @@ from sqlbuild.executor.testing.models import SqlTestExecutionResult
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind
 
 _OWN_PACKAGE: str = "sqlbuild"
-
-
-def stops_build(error: BaseException) -> bool:
-    """Whether `error` ends the build: an interrupt, a control signal or the build's time limit."""
-
-    return not isinstance(error, Exception) or isinstance(error, ExecutionDurationLimitError)
 
 
 def node_error_reason(error: BaseException) -> str | None:
