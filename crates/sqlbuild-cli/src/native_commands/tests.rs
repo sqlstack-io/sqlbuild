@@ -31,6 +31,7 @@ mod project_facts;
 mod provider_secrets;
 #[path = "tests/test_rules.rs"]
 mod rules;
+#[cfg(unix)]
 #[path = "tests/test_sink_checks.rs"]
 mod sink_checks;
 #[path = "tests/test_sync_recovery.rs"]
