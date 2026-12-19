@@ -14,8 +14,9 @@ use sqlload::sql_api::models::SqlRows;
 
 use crate::sessions::_helpers::failures::session_error;
 use crate::sessions::constants::{
-    BIGQUERY_JOB, BIGQUERY_TABLE, CLOSE, COPY_IN, DATA, EXECUTE, EXECUTE_BOUND, FILE, JOB,
-    LOAD_PARQUET, PARAMETERS, QUERY, QUERY_NAMED, QUERY_TEXT, STATEMENT, TABLE, WRITE_ROWS,
+    BIGQUERY_JOB, BIGQUERY_TABLE, CLOSE, COPY_IN, DATA, EXECUTE, EXECUTE_BOUND, FILE, FOLDER, JOB,
+    LOAD_PARQUET, PARAMETERS, QUERY, QUERY_ARROW, QUERY_NAMED, QUERY_TEXT, STAGE, STAGE_FILES,
+    STATEMENT, TABLE, WRITE_ROWS,
 };
 
 /// A target's warehouse connection: `opener` returns a new Python `LoadSession` each time SQLLoad opens one.
@@ -180,6 +181,29 @@ impl CallerSession for PythonSession {
             |keywords| {
                 keywords.set_item(TABLE, name)?;
                 keywords.set_item(FILE, file)
+            },
+            |_| Ok(()),
+        )
+    }
+    fn stage_files(&self, stage_path: &str, into: &Path) -> Result<(), SessionError> {
+        let folder = into.to_string_lossy().into_owned();
+        self.call(
+            STAGE_FILES,
+            |keywords| {
+                keywords.set_item(STAGE, stage_path)?;
+                keywords.set_item(FOLDER, folder)
+            },
+            |_| Ok(()),
+        )
+    }
+
+    fn query_arrow(&self, query: &str, into: &Path) -> Result<(), SessionError> {
+        let folder = into.to_string_lossy().into_owned();
+        self.call(
+            QUERY_ARROW,
+            |keywords| {
+                keywords.set_item(QUERY, query)?;
+                keywords.set_item(FOLDER, folder)
             },
             |_| Ok(()),
         )

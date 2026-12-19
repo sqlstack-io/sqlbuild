@@ -27,19 +27,20 @@ fn given_each_warehouse_when_reading_the_calls_its_session_needs_then_the_pinned
             expected_calls: &["execute_bound"],
         },
         SessionCallsTestCase {
-            description: "BigQuery loads Parquet and calls its API",
+            description: "BigQuery loads Parquet, calls its API, and reads query results as Arrow",
             adapter: "bigquery",
-            expected_calls: &["load_parquet", "bigquery_api"],
+            expected_calls: &["load_parquet", "bigquery_api", "query_arrow"],
         },
         SessionCallsTestCase {
-            description: "Snowflake reads query results by column name",
+            description: "Snowflake reads query results by column name and downloads stage files",
             adapter: "snowflake",
-            expected_calls: &["query_named"],
+            expected_calls: &["query_named", "stage_files"],
         },
         SessionCallsTestCase {
-            description: "Databricks also puts and removes files in its volume",
+            description: "Databricks also puts and removes files in its volume, and reads query \
+                          results as Arrow",
             adapter: "databricks",
-            expected_calls: &["query_named", "volume_files"],
+            expected_calls: &["query_named", "volume_files", "query_arrow"],
         },
         SessionCallsTestCase {
             description: "an adapter SQLLoad has no session for needs none",

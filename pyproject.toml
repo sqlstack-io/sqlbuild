@@ -20,7 +20,7 @@ dependencies = [
   "PyYAML>=6.0.2",
   "sqlbuild-cli==0.385.0",  # x-release-please-version
   # Release Please rewrites the pin above; this line keeps its bumps from conflicting with edits below.
-  "sqlload-api==0.107.0",
+  "sqlload-api==0.108.0",
   "sqlbabel==0.100.0",
 ]
 
@@ -32,7 +32,7 @@ snowflake = [
   "snowflake-connector-python>=4.7.1,<5",
 ]
 bigquery = [
-  "google-cloud-bigquery>=3.37.0",
+  "google-cloud-bigquery[bqstorage]>=3.37.0",
 ]
 databricks = [
   "databricks-sdk>=0.47.0",
