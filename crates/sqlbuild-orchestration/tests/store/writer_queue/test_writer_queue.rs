@@ -60,6 +60,28 @@ fn given_writes_around_midnight_when_the_hour_passes_then_the_next_longest_remai
         let yesterday = midnight - TimeDelta::minutes(1);
         budget.record(yesterday, Duration::from_secs(3), "earlier", true);
         let held = Duration::from_millis(test_case.held_ms);
+        if test_case.expected_over {
+            let now = std::time::Instant::now();
+            let holder = WriterHolder {
+                operation: "publish".into(),
+                taken: now - held,
+                locked: (now - held).into(),
+                statements: test_case.statements.into(),
+                step: Default::default(),
+                group: Default::default(),
+                principal: Default::default(),
+                activity: Arc::default(),
+            };
+            let error = holder.check_budget().expect_err(test_case.description);
+            let retry = test_case.statements <= 50;
+            assert_eq!(error.transient(), retry, "{}", test_case.description);
+            assert_eq!(
+                crate::health::main::control_outage::control_outage(&error),
+                retry,
+                "{}",
+                test_case.description
+            );
+        }
         budget.record(
             midnight,
             held,

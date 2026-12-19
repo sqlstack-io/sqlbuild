@@ -235,6 +235,12 @@ impl WriterHolder {
         if Self::over_budget(locked.elapsed(), statements)
             && (cfg!(test) || std::env::var("SQLBUILD_WRITER_CUTOFF").as_deref() == Ok("1"))
         {
+            // A faster retry cannot reduce the statement count, even if both limits expired.
+            if statements > crate::store::constants::WRITER_STATEMENT_BUDGET {
+                return Err(ControlError::WriterStatementBudgetExceeded(
+                    self.operation_name().to_owned(),
+                ));
+            }
             return Err(ControlError::WriterBudgetExceeded(
                 self.operation_name().to_owned(),
             ));
