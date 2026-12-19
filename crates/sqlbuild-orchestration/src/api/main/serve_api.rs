@@ -112,7 +112,7 @@ fn background_roles(
                     (&Default::default(), false),
                 )
             {
-                crate::health::main::log_cause::log_cause(None, &health.locate(cause));
+                dagnet_store::causes::main::log_cause::log_cause(None, &health.locate(cause));
             }
             tokio::select! {
                 () = tokio::time::sleep(crate::health::constants::HEALTH_PROBE_INTERVAL) => {},

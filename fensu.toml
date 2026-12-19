@@ -2257,7 +2257,7 @@ reason = "A rejected control database login is re-read from the URL file inside 
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/health/main/log_cause.rs"
+path = "crates/dagnet-store/src/causes/main/log_cause.rs"
 symbols = ["log_cause"]
 reason = "The server log is where operators find a control database failure: the request it failed, the sentence the API returned, and each cause's own message, never a password or stack trace. Requests and the health probe that meet the failure have no caller to return it to beyond the response."
 

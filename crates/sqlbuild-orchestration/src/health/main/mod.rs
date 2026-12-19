@@ -3,7 +3,6 @@ pub(in crate::health) mod _request_facts;
 pub(crate) mod drain_server_requests;
 pub mod failing_forwarding;
 pub mod health_report;
-pub mod log_cause;
 pub(crate) mod log_read_timeout;
 pub(crate) mod log_server_line;
 pub(crate) mod log_statement_timeout;
