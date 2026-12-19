@@ -190,7 +190,7 @@ pub(crate) async fn member_retry_in(
     Ok((transaction, true))
 }
 
-/// What a retry of `job` plans from in `group`: every attempt's status, worker, node set and cancel, and the event cursor, which changes with each lifecycle change and node result, of every attempt but one of another member still running on a worker. The plan reads a running member's nodes only once it ends, which changes its status, so its progress reports leave the version alone and a busy group can't refuse every retry. A new attempt changes the row set. Heartbeats alone do not invalidate a plan.
+/// What a retry of `job` plans from in `group`: every attempt's status, worker, node set and cancel, and the event cursor, which moves with each lifecycle change and node result, of every attempt except those of other members running on a worker. The plan reads such a member's nodes only once it ends, which changes its status, so its progress reports leave the version alone and a busy group can't refuse every retry. A new attempt changes the row set. Heartbeats alone do not invalidate a plan.
 async fn group_version(
     transaction: ControlTransaction,
     (group, job): (Uuid, &str),
