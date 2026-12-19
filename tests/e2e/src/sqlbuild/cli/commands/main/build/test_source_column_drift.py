@@ -31,9 +31,7 @@ _RAW_TABLES: str = (
     "CREATE TABLE raw.edge_order_notes (order_id BIGINT, note VARCHAR); "
     "INSERT INTO raw.edge_order_notes VALUES (1, 'leave at door')"
 )
-_HELP: str = (
-    "= help: restore the columns in the warehouse, or remove them from the source's declared columns"
-)
+_HELP: str = "= help: restore the columns in the warehouse, or remove them from the source's declared columns"
 
 
 @pytest.mark.parametrize(
