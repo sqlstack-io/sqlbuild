@@ -1,9 +1,10 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use crate::thread_scope::main::with_thread_value::with_thread_value;
 use crate::thread_scope::tests::test_types::{
-    DropReadTestCase, NestedScopeTestCase, ScopedCallTestCase,
+    DropReadTestCase, NestedScopeTestCase, PROBE_FOUND_SLOT_BORROWED, PROBED, ScopedCallTestCase,
+    SlotProbe,
 };
 
 thread_local! {
@@ -90,21 +91,6 @@ fn given_nested_calls_on_one_slot_when_the_inner_call_returns_or_panics_then_eac
     }
 }
 
-thread_local! {
-    static PROBED: RefCell<Option<SlotProbe>> = const { RefCell::new(None) };
-}
-
-/// A held value whose drop reads the slot that held it.
-#[derive(Debug)]
-struct SlotProbe;
-
-impl Drop for SlotProbe {
-    fn drop(&mut self) {
-        let readable: bool = PROBED.with(|slot| slot.try_borrow().is_ok());
-        assert!(readable, "the slot is free while its old value drops");
-    }
-}
-
 #[test]
 fn given_a_value_whose_drop_reads_its_slot_when_the_call_ends_then_it_drops_after_the_slot_is_released()
  {
@@ -120,7 +106,9 @@ fn given_a_value_whose_drop_reads_its_slot_when_the_call_ends_then_it_drops_afte
         }));
 
         assert_eq!(
-            ended.is_ok() && PROBED.with(|slot| slot.borrow().is_none()),
+            ended.is_ok()
+                && !PROBE_FOUND_SLOT_BORROWED.with(Cell::get)
+                && PROBED.with(|slot| slot.borrow().is_none()),
             test_case.expected_held_after,
             "{}",
             test_case.description
