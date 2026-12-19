@@ -43,7 +43,7 @@
 	import KeyValues from '$lib/components/platform/key-values.svelte';
 	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
 	import { formatMs } from '$lib/build-area/labels';
-	import BreakableName from '$lib/components/names/breakable-name.svelte';
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import PathTail from '$lib/components/names/path-tail.svelte';
 	import DiscoveredFacts from './discovered/discovered-facts.svelte';
 	import { discoveredBoxes, itemOf, setsInJob } from './discovered/utils';

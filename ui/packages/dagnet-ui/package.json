@@ -8,6 +8,8 @@
 		"./health.svelte": "./src/health.svelte.ts",
 		"./scheduler": "./src/scheduler.ts",
 		"./ticks": "./src/ticks.ts",
+		"./triggers": "./src/triggers.ts",
+		"./principal": "./src/principal.ts",
 		"./sensors": "./src/sensors.ts",
 		"./run-id": "./src/run-id.ts",
 		"./run-status": "./src/run-status.ts",

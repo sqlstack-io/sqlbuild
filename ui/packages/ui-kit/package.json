@@ -7,6 +7,7 @@
 		"./layout.css": "./src/layout.css",
 		"./utils": "./src/utils.ts",
 		"./time": "./src/time.ts",
+		"./breakable": "./src/breakable.ts",
 		"./counts": "./src/counts.ts",
 		"./list/virtual-rows.svelte": "./src/list/virtual-rows.svelte.ts",
 		"./list/*.svelte": "./src/list/*.svelte",

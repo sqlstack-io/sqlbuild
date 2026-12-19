@@ -4,6 +4,8 @@
 // OpenAPI schema can replace them later. Timestamps are ISO-8601 strings and IDs
 // are opaque strings.
 
+import type { Principal } from '@sqlstack/dagnet-ui/principal';
+
 export type Iso = string;
 
 // ---- identity, roles and capabilities ----
@@ -41,13 +43,7 @@ export type Capability = (typeof CAPABILITIES)[number];
 /** Where a republish got to: the new version once published, or why nothing was. */
 export type RepublishResult = { state: 'pending' | 'published' | 'failed' | 'expired'; generation: number | null; error: string | null };
 
-export type PrincipalKind = 'user' | 'service' | 'scheduler' | 'sensor' | 'system';
-export type Principal = {
-	kind: PrincipalKind;
-	/** Stable handle, e.g. a user name or `scheduler`. */
-	name: string;
-	displayName: string;
-};
+export type { Principal, PrincipalKind } from '@sqlstack/dagnet-ui/principal';
 
 export type CurrentUser = Principal & {
 	kind: 'user';

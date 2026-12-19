@@ -35,7 +35,7 @@
 	import WarehouseTab from './warehouse-tab.svelte';
 	import HistoryTab from './history-tab.svelte';
 	import SyncingNote from '$lib/components/platform/syncing-note.svelte';
-	import BreakableName from '$lib/components/names/breakable-name.svelte';
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import { upstreamNote, type Tab } from './utils';
 
 	// `name` is this node's while the page is mounted: the page mounts afresh for another node, so reads take it

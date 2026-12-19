@@ -1,7 +1,7 @@
 <script lang="ts">
 	import HelpTip from '@sqlstack/ui-kit/help-tip.svelte';
 	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
-	import BreakableName from '$lib/components/names/breakable-name.svelte';
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';

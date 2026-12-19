@@ -2,7 +2,7 @@
 	import { countBy } from '@sqlstack/ui-kit/list/count-by';
 	import { groupedCount } from '$lib/format/plural';
 	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
-	import BreakableName from '$lib/components/names/breakable-name.svelte';
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import { to } from '$lib/paths';

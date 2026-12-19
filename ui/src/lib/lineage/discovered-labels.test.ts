@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pillText, type Measure } from '$lib/components/graph/compact-title';
-import { breakable, cardLabel, discoveredStep, sharedLeads } from './discovered-labels';
+import { breakable } from '@sqlstack/ui-kit/breakable';
+import { cardLabel, discoveredStep, sharedLeads } from './discovered-labels';
 
 /** Each character 6 px wide, whatever the font. */
 const measure: Measure = (text) => text.length * 6;

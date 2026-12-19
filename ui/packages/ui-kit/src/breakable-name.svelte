@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { breakable } from '$lib/lineage/discovered-labels';
+	import { breakable } from './breakable';
 
 	// A long identifier that wraps between its words, after `_ . [ / :`, and inside a word only when that word
 	// alone is wider than its box, so nothing runs past the box's edge.

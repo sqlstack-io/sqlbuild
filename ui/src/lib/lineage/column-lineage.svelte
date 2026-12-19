@@ -16,7 +16,7 @@
 	import ColCellNode from '$lib/components/lineage/col-cell-node.svelte';
 	import { highlightSqlbuild } from '$lib/sql/highlight';
 	import { untrack } from 'svelte';
-	import BreakableName from '$lib/components/names/breakable-name.svelte';
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import PanelDivider from '$lib/components/panel-divider.svelte';
 	import { createPanelWidth } from '$lib/state/panel-width.svelte';
 

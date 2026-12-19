@@ -4,7 +4,7 @@
 	import { TriggerChanges, changePending, needsResumeChoice, readsReplaceChoices, shownState, type ChangeSender } from '$lib/operate/trigger-changes.svelte';
 	import Toast from '$lib/components/toast.svelte';
 	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
-	import BreakableName from '$lib/components/names/breakable-name.svelte';
+	import TriggerRail from '@sqlstack/dagnet-ui/trigger-rail.svelte';
 	import { to } from '$lib/paths';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import type { TriggerState } from '$lib/api';
@@ -13,9 +13,8 @@
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { createResource } from '$lib/state/resource.svelte';
-	import { formatAgo, formatIn, formatStamp } from '@sqlstack/ui-kit/time';
-	import { runStatusLabel, runStatusTone } from '$lib/status';
-	import { shortRunId, stateEventLabel, triggerKindHelp, triggerKindLabel } from '$lib/operate/labels';
+	import { formatStamp } from '@sqlstack/ui-kit/time';
+	import { triggerKindHelp, triggerKindLabel } from '$lib/operate/labels';
 	import SensorPanel from './sensor-panel.svelte';
 	import TickLog from '@sqlstack/dagnet-ui/tick-log.svelte';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
@@ -145,66 +144,7 @@
 				{/if}
 			</PageBody>
 
-			<aside class="rail sb-scroll">
-				<h3>Definition</h3>
-				{#if t.description}<p class="desc">{t.description}</p>{/if}
-				<dl>
-					<div><dt>Kind</dt><dd title={triggerKindHelp[t.kind]}>{triggerKindLabel[t.kind]}</dd></div>
-					<div><dt>Runs</dt><dd>{#if t.jobKey}<a href={to(`/jobs/${t.jobKey}`)}>{t.jobKey}</a>{:else}<span title="Runs its own code; starts no job">Own code</span>{/if}</dd></div>
-					{#if t.cron}<div><dt>Cron</dt><dd><code>{t.cron}</code></dd></div>{/if}
-					{#if t.timezone}<div><dt>Time zone</dt><dd>{t.timezone}</dd></div>{/if}
-					{#if full?.catchUp}<div><dt>After downtime</dt><dd title="Catch-up policy ({full.catchUp.mode}): {full.catchUp.mode === 'latest' ? 'at most one run, for the latest missed time' : `a run for each missed time, up to ${full.catchUp.max}`}">{full.catchUp.mode === 'latest' ? 'Latest only' : `Each missed · max ${full.catchUp.max}`}</dd></div>{/if}
-					{#if full?.targets}<div><dt>Targets</dt><dd>{full.targets.join(', ')}</dd></div>{/if}
-					<div><dt>In the code</dt><dd>{t.defaultState === 'running' ? 'on' : 'paused'}</dd></div>
-					{#if t.sourceFile}<div><dt>Defined in</dt><dd><code><BreakableName text={t.sourceFile} /></code></dd></div>{/if}
-				</dl>
-
-				{#if isSchedule && (!full || full.upcoming)}
-					<h3>Next runs</h3>
-					{#if t.state === 'paused'}
-						<p class="faint">Paused.</p>
-					{:else if full?.upcoming?.length}
-						{#each full.upcoming as due, i (due)}
-							<p class:faint={i > 0}>{formatStamp(due)} <span class="faint">{formatIn(due, app.now)}</span></p>
-						{/each}
-					{:else if !full && t.nextDueAt}
-						<p>{formatStamp(t.nextDueAt)} <span class="faint">{formatIn(t.nextDueAt, app.now)}</span></p>
-					{:else}
-						<p class="faint">No upcoming times.</p>
-					{/if}
-				{/if}
-
-				{#if full?.calendar}
-					<h3 title="Calendar horizon">Calendar</h3>
-					<dl>
-						<div><dt>Known until</dt><dd class:warn={full.calendar.low}>{#if full.calendar.storedUntil}{formatStamp(full.calendar.storedUntil)} <span class="faint">{Date.parse(full.calendar.storedUntil) > app.now ? formatIn(full.calendar.storedUntil, app.now) : formatAgo(full.calendar.storedUntil, app.now)}</span>{:else}—{/if}</dd></div>
-						{#if full.calendar.nextRefreshAt}<div><dt>Next update</dt><dd title={formatStamp(full.calendar.nextRefreshAt)}>{Date.parse(full.calendar.nextRefreshAt) > app.now ? formatIn(full.calendar.nextRefreshAt, app.now) : `due ${formatAgo(full.calendar.nextRefreshAt, app.now)}`}</dd></div>{/if}
-						{#if full.calendar.lowHorizonWarningBelow}<div><dt>Warn below</dt><dd>{full.calendar.lowHorizonWarningBelow}</dd></div>{/if}
-					</dl>
-				{/if}
-
-				<h3>Recent runs</h3>
-				{#each t.recentRuns as run (run.id)}
-					<p><i class="dot" style:background={runStatusTone[run.status]}></i><a class="mono" href={to(`/runs/${run.id}`)} title={run.id}>{shortRunId(run.id)}</a> <span class="faint">{runStatusLabel[run.status]}{run.startedAt ? ` · ${formatAgo(run.startedAt, app.now)}` : ''}</span></p>
-				{:else}
-					<p class="faint">No runs yet.</p>
-				{/each}
-
-				{#if full?.stateHistory}
-				<h3>On/off history</h3>
-				{#if full.stateHistory.length}
-					{#each full.stateHistory as e (e.id)}
-						<div class="event">
-							<div><b>{stateEventLabel[e.kind]}</b>{#if e.value} <code>{e.value}</code>{/if}</div>
-							<div class="faint">{e.actor.displayName}{#if e.actor.name !== e.actor.displayName} ({e.actor.name}){/if} · <span title={formatStamp(e.at)}>{formatAgo(e.at, app.now)}</span></div>
-							{#if e.reason}<div class="faint">“{e.reason}”</div>{/if}
-						</div>
-					{/each}
-				{:else}
-					<p class="faint">None.</p>
-				{/if}
-				{/if}
-			</aside>
+			<TriggerRail trigger={t} {full} now={app.now} {to} kindHelp={triggerKindHelp[t.kind]} kindLabel={triggerKindLabel[t.kind]} />
 		</div>
 	{:else if res.data === undefined && !res.error}
 		<div class="msg"><Loading /></div>
@@ -267,59 +207,12 @@
 		font-size: 12px;
 		font-weight: 500;
 	}
-	section h3,
-	.rail h3:first-child {
+	section h3 {
 		margin-top: 0;
 	}
-	code,
-	.mono {
+	code {
 		font-family: var(--font-mono);
 		font-size: 11.5px;
-	}
-	.rail {
-		width: 330px;
-		flex-shrink: 0;
-		overflow: auto;
-		padding: 18px 20px;
-		border-left: 1px solid var(--border);
-		font-size: 12.5px;
-	}
-	dl div {
-		display: flex;
-		justify-content: space-between;
-		gap: 12px;
-		padding: 3px 0;
-	}
-	dt {
-		flex-shrink: 0;
-		color: var(--muted-foreground);
-		white-space: nowrap;
-	}
-	/* A long value, such as the file it is defined in, wraps rather than running off the rail. */
-	dd {
-		min-width: 0;
-		text-align: right;
-		overflow-wrap: anywhere;
-	}
-	dd.warn {
-		color: var(--sb-warning);
-	}
-	p {
-		padding: 2px 0;
-	}
-	.desc {
-		margin-bottom: 6px;
-	}
-	.dot {
-		display: inline-block;
-		width: 7px;
-		height: 7px;
-		margin-right: 6px;
-		border-radius: 50%;
-	}
-	.event {
-		padding: 6px 0;
-		border-bottom: 1px solid var(--border-subtle);
 	}
 	a {
 		color: var(--primary);
@@ -342,12 +235,6 @@
 		.split > :global(.page-body) {
 			flex: none;
 			overflow: visible;
-		}
-		.rail {
-			width: auto;
-			overflow: visible;
-			border-top: 1px solid var(--border);
-			border-left: 0;
 		}
 	}
 </style>

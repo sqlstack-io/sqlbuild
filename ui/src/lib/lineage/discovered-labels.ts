@@ -46,8 +46,3 @@ export function sharedLeads(names: string[]): Map<string, number> {
 	for (const same of rests.values()) if (same.length > 1) for (const name of same) leads.set(name, 0);
 	return leads;
 }
-
-/** `text` in pieces that may break after a joint (`_ . [ / :`), for `<wbr>` between them. */
-export function breakable(text: string): string[] {
-	return text.split(/(?<=[_.[/:])/);
-}

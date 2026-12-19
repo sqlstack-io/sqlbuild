@@ -14,8 +14,7 @@ import type {
 	QueueWait,
 	RunEvent,
 	RunNodeStatus,
-	TriggerKind,
-	TriggerStateEventKind
+	TriggerKind
 } from '$lib/api';
 
 export const nodeStatusTone: Record<RunNodeStatus, string> = {
@@ -247,15 +246,6 @@ export const triggerKindHelp: Record<TriggerKind, string> = {
 	check_sensor: 'Calls its function when a check, audit or SQL test fails or warns in a run (check_sensor)',
 	platform_sensor: 'Calls its function when a problem is recorded, e.g. to post a message (platform_sensor)',
 	polling_sensor: 'Calls its function every interval, which decides whether to start runs (polling_sensor)'
-};
-
-export const stateEventLabel: Record<TriggerStateEventKind, string> = {
-	enabled: 'Turned on',
-	paused: 'Paused',
-	reset_to_default: 'Reset to code',
-	cursor_set: 'Position set',
-	cursor_reset: 'Started over',
-	event_skipped: 'Event skipped'
 };
 
 export const eventTone = (event: RunEvent): string =>

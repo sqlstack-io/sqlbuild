@@ -4,9 +4,7 @@
 // Execution detail (events, statements, output) mirrors Recall; the scheduler's
 // own run facts share the same event stream with `producer = scheduler`.
 
-import type { RunStatus } from '@sqlstack/dagnet-ui/run-status';
-import type { SensorEvaluation, SensorRunRequest } from '@sqlstack/dagnet-ui/sensors';
-import type { Tick } from '@sqlstack/dagnet-ui/ticks';
+import type { RunRef, RunStatus } from '@sqlstack/dagnet-ui/run-status';
 import type { Capability, Iso, Principal } from '../types';
 
 // ---- runs ----
@@ -48,11 +46,9 @@ export type RunFailurePhase = 'launch' | 'worker_start' | 'load' | 'planning' | 
 /** Why a run failed outside any node: where, its code, its redacted, bounded words, and `sqb`'s advice on fixing it (from servers that send it). */
 export type RunFailure = { phase: RunFailurePhase; code: string | null; message: string | null; help?: string | null };
 
-export type Run = {
-	id: string;
+export type Run = RunRef & {
 	kind: RunKind;
 	origin: RunOrigin;
-	status: RunStatus;
 	statusReason: string | null;
 	/** When a person asked to cancel it, while it is still stopping; null otherwise. */
 	cancelRequestedAt: Iso | null;
@@ -105,8 +101,6 @@ export type Run = {
 	gitRevision: string | null;
 	queuedAt: Iso;
 	launchedAt: Iso | null;
-	startedAt: Iso | null;
-	endedAt: Iso | null;
 	/** When the server last heard from the run's worker, while one holds the run; null before a worker claims it and once it ends. */
 	lastHeartbeatAt: Iso | null;
 	nodeCounts: NodeCounts;
@@ -1304,7 +1298,7 @@ export type OverlapPolicy = 'queue' | 'skip';
 export type OnFailure = { retries: number; retryDelaySeconds: number };
 export type JobKind = 'job' | 'job_group';
 
-export type RunRef = Pick<Run, 'id' | 'status' | 'startedAt' | 'endedAt'>;
+export type { RunRef } from '@sqlstack/dagnet-ui/run-status';
 
 export type Job = {
 	key: string;
@@ -1396,134 +1390,6 @@ export type JobDetail = Job & {
 
 // ---- triggers and sensors ----
 
-export type TriggerState = 'running' | 'paused';
-export type TriggerType = 'schedule' | 'sensor';
-export type TriggerKind =
-	| 'cron_schedule'
-	| 'calendar_schedule'
-	/** Built-in: a job or group finished, with optional node conditions. */
-	| 'job_sensor'
-	/** Built-in: a node or source changed in any run (rebuilt, failed, new data, stale). */
-	| 'node_sensor'
-	/** A check, audit or SQL test failed or warned inside a run. */
-	| 'check_sensor'
-	/** A platform event, such as an overdue tick or a failed run. */
-	| 'platform_sensor'
-	/** No condition: the function is called every interval. */
-	| 'polling_sensor';
-
 export { TICK_OUTCOMES, type Tick, type TickOutcome } from '@sqlstack/dagnet-ui/ticks';
-
-export type Trigger = {
-	/** Deterministic from (location, target, kind, name). */
-	id: string;
-	name: string;
-	type: TriggerType;
-	kind: TriggerKind;
-	description: string;
-	/** Job or group the trigger launches; null for sensors that only run code. */
-	jobKey: string | null;
-	/** Human-readable cadence or condition. */
-	cadence: string;
-	/** What a sensor's condition selects; `cadence` only counts them above three. Empty for schedules and conditions without a selection. */
-	selection: string[];
-	cron: string | null;
-	timezone: string | null;
-	/** State declared in code. */
-	defaultState: TriggerState;
-	/** Effective runtime state, after any override. */
-	state: TriggerState;
-	nextDueAt: Iso | null;
-	/** A schedule's newest tick. */
-	lastTick: Tick | null;
-	/** A sensor's newest tick: the call its own page lists first. */
-	lastSensorTick: SensorEvaluation | null;
-	lastRun: RunRef | null;
-	/** Its own newest runs, newest first, up to five, from the runs listed. */
-	recentRuns: RunRef[];
-	sourceFile: string | null;
-	/** Code changed since the last evaluation (sensors). */
-	definitionChanged: boolean;
-};
-
-export type TriggerStateEventKind = 'enabled' | 'paused' | 'reset_to_default' | 'cursor_set' | 'cursor_reset' | 'event_skipped';
-
-export type TriggerStateEvent = {
-	id: string;
-	at: Iso;
-	kind: TriggerStateEventKind;
-	actor: Principal;
-	reason: string | null;
-	value: string | null;
-};
-
 export type { AbandonReason, SensorEvaluation, SensorEvaluationOutcome, SensorRunRequest } from '@sqlstack/dagnet-ui/sensors';
-
-/** A sensor whose latest ticks failed, and the event it is stuck on. */
-export type SensorFailing = {
-	/** Why the newest failing tick failed when the function gave no error, as for a location that didn't answer. */
-	reason: string | null;
-	since: Iso;
-	failedTicks: number;
-	/** Null for a polling sensor. */
-	eventId: string | null;
-	eventSummary: string | null;
-};
-
-/** What a sensor turned back on does with the events from while it was paused. */
-export type SensorResume = 'catch_up' | 'skip';
-
-/** A paused sensor, as someone deciding how to turn it back on sees it. */
-export type PausedSensor = {
-	/** Counted up to 1,000; `more` when counting stopped first. */
-	backlog: { events: number; more: boolean };
-	/** When someone paused it; null when its code has it paused. */
-	pausedAt: Iso | null;
-	/** The sensor's own choice, used unless the person picks the other. */
-	onResume: SensorResume | null;
-	/** Whether this person may skip the events, which also needs sensor.reset_cursor. */
-	canSkip: boolean;
-};
-
-export type CatchUpPolicy = { mode: 'latest' | 'all'; max: number | null };
-
-export type TriggerDetail = Trigger & {
-	/** Null where the server doesn't report it, as for `upcoming`, `evaluations`, `runRequests` and `stateHistory`. */
-	declaration: { sourceFile: string; line: number; code: string } | null;
-	targets: string[] | null;
-	catchUp: CatchUpPolicy | null;
-	/** Upcoming due times (schedules). */
-	upcoming: Iso[] | null;
-	/** Calendar schedules: times are computed ahead and stored up to `storedUntil`. */
-	calendar: {
-		/** The last stored time; null when none is stored. */
-		storedUntil: Iso | null;
-		/** When the location next works out the calendar; absent where the server doesn't report it. */
-		nextRefreshAt?: Iso | null;
-		lowHorizonWarningBelow: string | null;
-		low: boolean;
-	} | null;
-	sensor: {
-		/** The declared condition in words, or the polling interval. */
-		condition: string;
-		/** The function each tick calls, such as `orders_failed()`. */
-		action: string;
-		nodeConditions: string[];
-		minimumIntervalSeconds: number;
-		timeoutSeconds: number | null;
-		cursor: string | null;
-		cursorUpdatedAt: Iso | null;
-		/** False when the server doesn't report the cursor; resetting it still works. */
-		cursorKnown: boolean;
-		currentFingerprint: string | null;
-		lastEvaluatedFingerprint: string | null;
-		/** Present while the latest ticks fail. */
-		failing: SensorFailing | null;
-		/** Present while paused. */
-		paused: PausedSensor | null;
-	} | null;
-	ticks: Tick[];
-	evaluations: SensorEvaluation[] | null;
-	runRequests: SensorRunRequest[] | null;
-	stateHistory: TriggerStateEvent[] | null;
-};
+export type { TriggerState, TriggerType, TriggerKind, Trigger, TriggerStateEventKind, TriggerStateEvent, SensorFailing, SensorResume, PausedSensor, CatchUpPolicy, TriggerDetail } from '@sqlstack/dagnet-ui/triggers';

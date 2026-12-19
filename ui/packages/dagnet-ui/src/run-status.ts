@@ -12,6 +12,7 @@ export const RUN_STATUSES = [
 	'blocked'
 ] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
+export type RunRef = { id: string; status: RunStatus; startedAt: string | null; endedAt: string | null };
 
 export const runStatusTone: Record<RunStatus, string> = {
 	queued: 'var(--sb-text-faint)',

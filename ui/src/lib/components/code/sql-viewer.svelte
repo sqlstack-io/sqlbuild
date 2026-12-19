@@ -11,7 +11,7 @@
 	import { compileRefs, highlightLines, outlineSql } from '$lib/sql/outline';
 	import { diffLines, diffStats, foldDiff, type DiffLine, type DiffRow } from '$lib/sql/diff';
 	import type { SqlVersion } from '$lib/sql/versions';
-	import BreakableName from '$lib/components/names/breakable-name.svelte';
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import PanelDivider from '$lib/components/panel-divider.svelte';
 	import { createPanelWidth } from '$lib/state/panel-width.svelte';
 
