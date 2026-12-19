@@ -11,6 +11,7 @@ import duckdb
 import pytest
 
 from sqlbuild._native import run_cli, run_sqlload_project
+from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from tests.integration.src.sqlbuild.cli.commands.main._test_types import (
     SinkBuildJsonTestCase,
     SinkBuildTestCase,
@@ -41,6 +42,7 @@ _DELIVERED_SINK: str = _SINK_ROW + r"OK\s+[\d.]+s\s+rows=1  to files\.orders"
 _STOPPED: str = "--fail-fast stopped the build"
 _SINK_DELIVERY: str = "sqlbuild.executor.loads.main._run_sink.run_sqlload_project"
 _DEGRADED: str = "integration output degraded"
+_SINK_SESSIONS: str = "sqlbuild.executor.build._helpers.load_node.load_sessions"
 _DEFERRED_SINK: tuple[str, ...] = (
     "--target",
     "dev",
@@ -422,17 +424,24 @@ def test_given_a_model_full_refresh_when_delivering_its_sink_then_only_sinks_tak
 ) -> None:
     write_sink_project(project_dir=tmp_path, models=test_case.models, root="delivered")
     reloads: list[bool] = []
+    stages: list[object] = []
 
     def heard(**kwargs: Any) -> str:
         reloads.append(kwargs["plan"][2])
         return run_sqlload_project(**kwargs)
 
+    def opened(**kwargs: Any) -> dict[str, dict[str, object]]:
+        stages.append(kwargs.get("stages"))
+        return load_sessions(**kwargs)
+
     monkeypatch.setattr(_SINK_DELIVERY, heard)
+    monkeypatch.setattr(_SINK_SESSIONS, opened)
 
     exit_code, output = run_build(project_dir=tmp_path, flags=test_case.argv, capsys=capsys)
 
     assert (exit_code, re.search(_DELIVERED_SINK, output) is not None) == (0, True), output
     assert tuple(reloads) == test_case.expected_reloads, output
+    assert stages == [False], output
 
 
 @pytest.mark.parametrize(
