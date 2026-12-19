@@ -7,11 +7,14 @@ use sqlload::project::main::parse_project::parse_project;
 use sqlload::project::models::ConnectionConfig;
 
 use crate::literal_settings::main::literal_settings::literal_settings;
+use crate::source_connections::main::templated_problems::templated_problems;
 use crate::source_connections::constants::CONNECTIONS;
+use crate::source_connections::models::TemplatedSetting;
 
-/// Each of `connections` as SQLLoad's connection of its `kind`, every string taken literally, or SQLLoad's message.
+/// Each of `connections` as SQLLoad's connection of its `kind`, every string taken literally, or SQLLoad's message. Problems with a `templated` setting whose value wasn't known are left for connect time, and those with one whose value was name its template; when only the former fail, no connections are read.
 pub fn source_connections(
     connections: toml::Table,
+    templated: &[TemplatedSetting],
 ) -> Result<BTreeMap<String, ConnectionConfig>, String> {
     let mut project = toml::Table::new();
     project.insert(
@@ -31,6 +34,13 @@ pub fn source_connections(
             Ok(project.connections)
         }
         Err(ProjectError::Syntax(message)) => Err(message),
+        Err(ProjectError::Invalid(problems)) => {
+            let problems: Vec<String> = templated_problems(problems, templated);
+            match problems.is_empty() {
+                true => Ok(BTreeMap::new()),
+                false => Err(ProjectError::Invalid(problems).to_string()),
+            }
+        }
         Err(error) => Err(error.to_string()),
     }
 }

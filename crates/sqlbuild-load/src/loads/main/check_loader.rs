@@ -9,6 +9,7 @@ use crate::loads::_helpers::loaders::{
     table_settings,
 };
 use crate::loads::_helpers::project::check_project;
+use crate::source_connections::main::templated_problems::templated_problems;
 use crate::loads::models::{LoadCheck, LoadProblem, LoaderDeclaration};
 
 /// `loader`'s table settings as SQLLoad reads them, with the columns SQLBuild gives it, or why they can't be used.
@@ -28,7 +29,12 @@ pub fn check_loader(
     match parse_python_project(&text, &|_| None, (&[source], sessions)) {
         Ok(_) => Ok(table),
         Err(ProjectError::Syntax(message)) => Err(loader_problem(loader, &message)),
-        Err(ProjectError::Invalid(problems)) => Err(loader_problem(loader, &problems.join("\n"))),
+        Err(ProjectError::Invalid(problems)) => {
+            match templated_problems(problems, &check.templated).as_slice() {
+                [] => Ok(table),
+                problems => Err(loader_problem(loader, &problems.join("\n"))),
+            }
+        }
         Err(error) => Err(loader_problem(loader, &error.to_string())),
     }
 }

@@ -1,19 +1,34 @@
 //! Source connections: the `[connections.*]` entries with a `kind` that no target, catalog or Recall uses, checked by SQLLoad.
 
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyList, PyString, PyTuple};
 use sqlbuild_config::effective::constants::CONNECTION_KIND_KEY;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 use sqlbuild_load::source_connections::main::source_connections::source_connections;
+use sqlbuild_load::source_connections::models::TemplatedSetting;
+use sqlbuild_model_config::templates::main::expand_template_string::expand_template_string;
+use sqlbuild_model_config::templates::models::{StringExpansion, TemplateFailure, TemplateOptions};
 use sqlbuild_python_base::records::main::construct::new_error::new_error;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 use sqlbuild_python_base::records::types::ErrorId;
 
 use crate::compile_driver::models::{ConnectionRoles, ProjectConfiguration, SourceConnection};
+use crate::model_config::main::model_nodes::unicode_environment::unicode_environment;
+use crate::model_config::models::{PythonHost, Stop, TemplateSources};
 
 const LOCAL_CONFIG_FILENAME: &str = "sqlbuild_local.toml";
+/// What opens a template in a setting.
+const TEMPLATE_OPEN: &str = "${";
+/// How a template error names the value it was expanding.
+const SOURCE_CONNECTION_LABEL: &str = "source connection";
+/// How a connection's templates expand: without run context, which a connection never reads.
+pub(crate) const CONNECTION_TEMPLATES: TemplateOptions = TemplateOptions {
+    allow_context: false,
+    preserve_context_tokens: false,
+    preserve_unknown_context: false,
+};
 
-/// Reject a source connection whose settings SQLLoad refuses, as defined and as each target overrides it, naming the file that sets them.
+/// Reject a source connection whose settings SQLLoad refuses, as defined and as each target overrides it, its templates expanded where compile can resolve them, naming the file that sets them.
 pub(crate) fn reject_invalid_source_connections(
     config: &ProjectConfiguration<'_, '_>,
 ) -> PyResult<()> {
@@ -29,14 +44,13 @@ pub(crate) fn reject_invalid_source_connections(
             }
         }
     }
+    let py: Python<'_> = config.project_dir.py();
     for target in targets {
         for connection in target_connection_roles(config, target.as_deref())?.sources {
+            let (settings, templated) = known_settings(py, &connection.name, connection.settings)?;
             let mut table = toml::Table::new();
-            table.insert(
-                connection.name.clone(),
-                toml::Value::Table(connection.settings),
-            );
-            if let Err(message) = source_connections(table) {
+            table.insert(connection.name.clone(), toml::Value::Table(settings));
+            if let Err(message) = source_connections(table, &templated) {
                 let scope: String = match &target {
                     Some(target) => format!(" (target {target})"),
                     None => String::new(),
@@ -50,6 +64,85 @@ pub(crate) fn reject_invalid_source_connections(
         }
     }
     Ok(())
+}
+
+/// Connection `name`'s `settings` with each template compile can read expanded from the environment, as its load expands it when it runs, and each templated setting; one reading what compile doesn't know, such as an unset variable, stays as written and is checked when the load connects.
+pub(crate) fn known_settings(
+    py: Python<'_>,
+    name: &str,
+    settings: toml::Table,
+) -> PyResult<(toml::Table, Vec<TemplatedSetting>)> {
+    let host: PythonHost<'_> = PythonHost::new(
+        py,
+        TemplateSources(PyDict::new(py), unicode_environment(py)?, PyDict::new(py)),
+        SOURCE_CONNECTION_LABEL,
+    );
+    let mut known = toml::Table::new();
+    let mut templated: Vec<TemplatedSetting> = Vec::new();
+    for (key, value) in settings {
+        let Some(template) = template_text(&value) else {
+            known.insert(key, value);
+            continue;
+        };
+        let expanded: Option<toml::Value> = known_value(&host, &value)?;
+        templated.push(TemplatedSetting {
+            connection: name.to_owned(),
+            key: key.clone(),
+            template,
+            resolved: expanded.is_some(),
+        });
+        known.insert(key, expanded.unwrap_or(value));
+    }
+    Ok((known, templated))
+}
+
+/// The first string in `value` that holds a template.
+pub(crate) fn template_text(value: &toml::Value) -> Option<String> {
+    match value {
+        toml::Value::String(text) => text.contains(TEMPLATE_OPEN).then(|| text.clone()),
+        toml::Value::Array(items) => items.iter().find_map(template_text),
+        toml::Value::Table(table) => table.values().find_map(template_text),
+        _ => None,
+    }
+}
+
+/// `value` with its templates expanded through `host`, or `None` when one reads what `host` doesn't know; a template that fails otherwise stays as written for SQLLoad to check.
+fn known_value(host: &PythonHost<'_>, value: &toml::Value) -> PyResult<Option<toml::Value>> {
+    Ok(Some(match value {
+        toml::Value::String(text) => match expand_template_string(host, text, CONNECTION_TEMPLATES) {
+            Ok(StringExpansion::Value(expanded)) => {
+                toml_value(&expanded)?.unwrap_or_else(|| value.clone())
+            }
+            Ok(StringExpansion::Text(expanded)) => toml::Value::String(expanded),
+            Err(TemplateFailure::Missing(_)) => return Ok(None),
+            Err(TemplateFailure::Host) => match host.stop(TemplateFailure::Host) {
+                Stop::Python(error) => return Err(error),
+                Stop::Failure(_) => value.clone(),
+            },
+            Ok(StringExpansion::Unchanged) | Err(TemplateFailure::Invalid(_)) => value.clone(),
+        },
+        toml::Value::Array(items) => {
+            let mut known: Vec<toml::Value> = Vec::new();
+            for item in items {
+                let Some(item) = known_value(host, item)? else {
+                    return Ok(None);
+                };
+                known.push(item);
+            }
+            toml::Value::Array(known)
+        }
+        toml::Value::Table(table) => {
+            let mut known = toml::Table::new();
+            for (key, item) in table {
+                let Some(item) = known_value(host, item)? else {
+                    return Ok(None);
+                };
+                known.insert(key.clone(), item);
+            }
+            toml::Value::Table(known)
+        }
+        other => other.clone(),
+    }))
 }
 
 /// The project's connections by use, each source connection's settings with `target`'s `[targets.<target>.connections.<name>]` keys over them, the project file's and then the local file's; as defined without a target.

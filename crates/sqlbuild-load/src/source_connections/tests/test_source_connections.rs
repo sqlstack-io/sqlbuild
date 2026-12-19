@@ -1,5 +1,11 @@
 use crate::source_connections::main::source_connections::source_connections;
-use crate::source_connections::tests::test_types::SourceConnectionsTestCase;
+use crate::source_connections::models::TemplatedSetting;
+use crate::source_connections::tests::test_types::{
+    SourceConnectionsTestCase, TemplatedConnectionTestCase,
+};
+
+const LAKE: &str = "[lake]\nkind = \"databricks\"\nserver_hostname = \"dbc-1.cloud.databricks.com\"\n\
+    client_id = \"reader\"\nclient_secret = \"secret\"\ncatalog = \"main\"\n";
 
 #[test]
 fn given_source_connection_settings_when_reading_them_then_sqlload_checks_them_and_templates_stay_text()
@@ -49,7 +55,7 @@ fn given_source_connection_settings_when_reading_them_then_sqlload_checks_them_a
     for test_case in test_cases {
         let table: toml::Table = toml::from_str(test_case.toml).expect("test TOML");
         let read: Result<Vec<(String, &str)>, String> =
-            source_connections(table).map(|connections| {
+            source_connections(table, &[]).map(|connections| {
                 connections
                     .iter()
                     .map(|(name, connection)| (name.clone(), connection.kind()))
@@ -63,6 +69,67 @@ fn given_source_connection_settings_when_reading_them_then_sqlload_checks_them_a
                     .collect::<Vec<_>>())
                 .map_err(String::as_str),
             test_case.expected_result.map(<[(&str, &str)]>::to_vec),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_templated_settings_when_reading_them_then_unknown_values_wait_for_connect_time_and_known_ones_name_their_template()
+ {
+    let test_cases = [
+        TemplatedConnectionTestCase {
+            description: "a volume whose variable is unset is left to connect time",
+            toml: "http_path = \"/sql/1.0/warehouses/abc123\"\nvolume = \"${ENV:LAKE_VOLUME}\"\n",
+            templated: &[("volume", false)],
+            expected_result: Ok(&[]),
+        },
+        TemplatedConnectionTestCase {
+            description: "a volume read from a set variable is checked and names it",
+            toml: "http_path = \"/sql/1.0/warehouses/abc123\"\nvolume = \"landing\"\n",
+            templated: &[("volume", true)],
+            expected_result: Err(
+                "invalid project:\n  - [connections.lake] volume \"landing\" must be CATALOG.SCHEMA.VOLUME, \
+                 an existing Unity Catalog volume (read from ${ENV:LAKE_VOLUME})",
+            ),
+        },
+        TemplatedConnectionTestCase {
+            description: "a literal setting beside an unknown one is still checked",
+            toml: "http_path = \"/warehouses\"\nvolume = \"${ENV:LAKE_VOLUME}\"\n",
+            templated: &[("volume", false)],
+            expected_result: Err(
+                "invalid project:\n  - [connections.lake] http_path \"/warehouses\" is not a SQL warehouse's; \
+                 SQLLoad runs statements on a SQL warehouse, such as /sql/1.0/warehouses/abc123",
+            ),
+        },
+        TemplatedConnectionTestCase {
+            description: "known valid values read as the connection",
+            toml: "http_path = \"/sql/1.0/warehouses/abc123\"\nvolume = \"main.landing.files\"\n",
+            templated: &[("volume", true)],
+            expected_result: Ok(&["lake"]),
+        },
+    ];
+    for test_case in test_cases {
+        let text: String = format!("{LAKE}{}", test_case.toml);
+        let table: toml::Table = toml::from_str(&text).expect("test TOML");
+        let templated: Vec<TemplatedSetting> = test_case
+            .templated
+            .iter()
+            .map(|(key, resolved)| TemplatedSetting {
+                connection: "lake".to_owned(),
+                key: (*key).to_owned(),
+                template: "${ENV:LAKE_VOLUME}".to_owned(),
+                resolved: *resolved,
+            })
+            .collect();
+        let read: Result<Vec<String>, String> = source_connections(table, &templated)
+            .map(|connections| connections.into_keys().collect());
+        assert_eq!(
+            read.as_ref()
+                .map(|names| names.iter().map(String::as_str).collect::<Vec<_>>())
+                .map_err(String::as_str),
+            test_case.expected_result.map(<[&str]>::to_vec),
             "{}",
             test_case.description
         );
