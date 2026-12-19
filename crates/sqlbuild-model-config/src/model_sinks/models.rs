@@ -10,3 +10,13 @@ pub struct SinkTarget {
     /// Each sink `[targets.<target>.sinks]` names: whether it is on, and the file that decides that.
     pub sinks: BTreeMap<String, (bool, String)>,
 }
+
+/// One entry of a model's `sinks`: the sink it names, the targets it lists, and whether the model's full refresh reloads it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModelSinkEntry {
+    pub sink: String,
+    /// The targets `targets` lists; `None` delivers on every target.
+    pub targets: Option<Vec<String>>,
+    /// `full_refresh`, true unless the entry sets it false.
+    pub full_refresh: bool,
+}

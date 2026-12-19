@@ -1,7 +1,10 @@
-//! One `sinks` entry: the sink it names and the targets it lists.
+//! One `sinks` entry: the sink it names, the targets it lists and whether a full refresh reaches it.
 
 use crate::errors::ConfigError;
-use crate::model_sinks::constants::{MODEL_SINKS_KEY, SINK_TARGETS_KEY, SINK_TO_KEY};
+use crate::model_sinks::constants::{
+    MODEL_SINKS_KEY, SINK_FULL_REFRESH_KEY, SINK_TARGETS_KEY, SINK_TO_KEY,
+};
+use crate::model_sinks::models::ModelSinkEntry;
 use crate::types::{AuthoredNode, NodeKind};
 
 /// The error for a `sinks` value that isn't a list of entries.
@@ -12,21 +15,24 @@ pub(crate) fn shape_error(model: &str) -> ConfigError {
     ))
 }
 
-/// The sink `entry` names with `to`, and its `targets` value when it sets one.
-pub(crate) fn entry_sink<N: AuthoredNode>(
+/// The sink `entry` names with `to`, the targets it lists, and its `full_refresh`, true unless set false.
+pub(crate) fn sink_entry<N: AuthoredNode>(
     model: &str,
     entry: &N,
-) -> Result<(String, Option<N>), ConfigError> {
+) -> Result<ModelSinkEntry, ConfigError> {
     if entry.kind() != NodeKind::Map {
         return Err(shape_error(model));
     }
     let mut sink: Option<String> = None;
     let mut listed: Option<N> = None;
+    let mut full_refresh: Option<N> = None;
     for (key, value) in entry.entries() {
         if key.is_text(SINK_TO_KEY) {
             sink = value.text().filter(|name| !name.trim().is_empty());
         } else if key.is_text(SINK_TARGETS_KEY) && value.kind() != NodeKind::Null {
             listed = Some(value);
+        } else if key.is_text(SINK_FULL_REFRESH_KEY) {
+            full_refresh = Some(value);
         }
     }
     let Some(sink) = sink else {
@@ -34,11 +40,24 @@ pub(crate) fn entry_sink<N: AuthoredNode>(
             "model '{model}': each {MODEL_SINKS_KEY} entry names its sink with `{SINK_TO_KEY} <sink>`"
         )));
     };
-    Ok((sink, listed))
+    let full_refresh: bool = match full_refresh.map(|value| value.kind()) {
+        None => true,
+        Some(NodeKind::Bool(flag)) => flag,
+        Some(_) => {
+            return Err(ConfigError::compile(format!(
+                "model '{model}': sink '{sink}': {SINK_FULL_REFRESH_KEY} must be true or false"
+            )));
+        }
+    };
+    Ok(ModelSinkEntry {
+        targets: listed_targets(model, &sink, listed.as_ref())?,
+        sink,
+        full_refresh,
+    })
 }
 
 /// The target names a sink entry's `targets` lists, `None` without one; an empty or malformed list is refused.
-pub(crate) fn listed_targets<N: AuthoredNode>(
+fn listed_targets<N: AuthoredNode>(
     model: &str,
     sink: &str,
     listed: Option<&N>,

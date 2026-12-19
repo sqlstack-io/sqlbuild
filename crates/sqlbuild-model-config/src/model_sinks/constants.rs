@@ -6,5 +6,7 @@ pub const MODEL_SINKS_KEY: &str = "sinks";
 pub const SINK_TO_KEY: &str = "to";
 /// The key of a sink entry narrowing the targets it delivers on.
 pub const SINK_TARGETS_KEY: &str = "targets";
+/// The key of a sink entry saying whether its model's full refresh reloads the destination too.
+pub const SINK_FULL_REFRESH_KEY: &str = "full_refresh";
 /// The dynamic model key that makes a build refresh it, which a sink needs.
 pub const REFRESH_ON_BUILD_KEY: &str = "refresh_on_build";

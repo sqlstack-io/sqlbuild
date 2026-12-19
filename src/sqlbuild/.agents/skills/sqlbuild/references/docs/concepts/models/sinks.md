@@ -6,6 +6,14 @@
 
 Online: https://sqlbuild.com/docs/concepts/models/sinks/
 
+## Contents
+
+- Declaring a sink on a target
+- Listing a model's sinks
+- Which targets need the sink
+- Dynamic models
+- What compile checks
+
 A sink delivers a model's table to a destination SQLLoad writes to, such as a ClickHouse database
 that serves dashboards. You declare each sink per target in the project file and list the sinks a
 model uses in its `MODEL` header; `sqb compile` checks them.
@@ -54,8 +62,8 @@ still builds on that target; its table is never delivered there.
 ## Listing a model's sinks
 
 `sinks` lists one entry per sink. `to` names the sink, `table` names the destination table (the
-model's name by default), and every other key is one of SQLLoad's table and write keys, such as
-`write_strategy` or `unique_key`:
+model's name by default), `targets` and `full_refresh` are SQLBuild's, and every other key is one
+of SQLLoad's table and write keys, such as `write_strategy` or `unique_key`:
 
 ```sql
 MODEL (
@@ -64,6 +72,14 @@ MODEL (
     (to archive, table orders_archive),
   ),
 );
+```
+
+`full_refresh` says whether the model's full refresh reloads the destination too. It is `true` by
+default. Set `full_refresh false` to keep a sink's normal write when its model is rebuilt from
+scratch, for example to keep merging into a table other systems also write to:
+
+```sql
+MODEL (sinks ((to crm, table orders, write_strategy merge, cursor updated_at, full_refresh false)));
 ```
 
 ## Which targets need the sink
@@ -102,4 +118,5 @@ its sinks once delivery is available.
   session, which SQLLoad reads on DuckDB, MotherDuck, Snowflake, BigQuery and Databricks; a sink on
   a model in any other warehouse fails compile.
 - `enabled = false` comes alone.
+- A sink entry's `full_refresh` is `true` or `false`.
 - A dynamic model with a sink sets `refresh_on_build true`.

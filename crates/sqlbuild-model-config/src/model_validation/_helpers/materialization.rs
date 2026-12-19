@@ -8,6 +8,7 @@ use dagnet_core::text::main::is_word_char::is_word_char;
 
 use crate::errors::ConfigError;
 use crate::model_sinks::constants::{MODEL_SINKS_KEY, REFRESH_ON_BUILD_KEY};
+use crate::model_sinks::main::model_sink_entries::model_sink_entries;
 use crate::model_sinks::main::model_sinks_problem::model_sinks_problem;
 use crate::model_validation::_helpers::config::parse_duration;
 use crate::model_validation::_helpers::config::python_lower;
@@ -87,7 +88,15 @@ pub(crate) fn check_model_sinks<N: AuthoredNode>(
             config.get(REFRESH_ON_BUILD_KEY).map(AuthoredNode::kind),
             Some(NodeKind::Bool(true))
         );
-    model_sinks_problem(config.model_name, sinks, unrefreshed, &project.sink_targets)
+    model_sink_entries(config.model_name, sinks)
+        .and_then(|entries| {
+            model_sinks_problem(
+                config.model_name,
+                entries,
+                unrefreshed,
+                &project.sink_targets,
+            )
+        })
         .map_err(ValidationStop::Error)
 }
 

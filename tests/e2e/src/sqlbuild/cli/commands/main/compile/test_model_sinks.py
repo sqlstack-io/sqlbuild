@@ -132,6 +132,26 @@ _SUMMARY_FILE: str = "sql/models/orders_summary.sql"
             expected_stderr_fragment="",
         ),
         ModelSinkCompileTestCase(
+            description="full_refresh false is SQLBuild's and SQLLoad never sees it",
+            repo_files=model_sink_files(
+                _PROJECT + _SERVING_PROD + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY.replace("replace))", "replace, full_refresh false))")},
+            ),
+            expected_exit_code=0,
+            expected_stderr_fragment="",
+        ),
+        ModelSinkCompileTestCase(
+            description="a full_refresh that is not a boolean fails",
+            repo_files=model_sink_files(
+                _PROJECT + _SERVING_PROD + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY.replace("replace))", "replace, full_refresh 'no'))")},
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "model 'orders_summary': sink 'serving': full_refresh must be true or false"
+            ),
+        ),
+        ModelSinkCompileTestCase(
             description="a write strategy SQLLoad doesn't know gets SQLLoad's message",
             repo_files=model_sink_files(
                 _PROJECT + _SERVING_PROD + _SERVING_OFF_ON_CI,
