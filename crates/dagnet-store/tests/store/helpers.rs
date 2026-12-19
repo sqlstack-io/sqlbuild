@@ -216,6 +216,7 @@ pub async fn writer_fault(
     crate::store::_helpers::writer_hold::postgres_session(postgres, TransactionMode::Write)
         .await
         .expect("writer lock")
+        .0
 }
 
 /// `transaction` as one that has held the writer lock since `taken`, as a stalled operation would hand it to commit or abandonment.

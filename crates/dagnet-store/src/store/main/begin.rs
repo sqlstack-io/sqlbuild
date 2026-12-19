@@ -7,14 +7,10 @@ use chrono::Utc;
 
 use crate::store::_helpers::long_transaction::long_transaction;
 use crate::store::_helpers::open_sqlite::sqlite_session;
-use crate::store::_helpers::postgres_pool::{login_rejected, refreshed_url};
 use crate::store::_helpers::writer_gate::{writer_held_for, writer_turn};
-use crate::store::_helpers::writer_hold::{holding, postgres_session};
+use crate::store::_helpers::writer_hold::{holding, initial_clock, postgres_session};
 use crate::store::errors::ControlError;
-use crate::store::main::refresh_clock::refresh_clock;
-use crate::store::models::{
-    Connection, ControlStore, ControlTransaction, PostgresStore, TransactionMode,
-};
+use crate::store::models::{ControlStore, ControlTransaction, TransactionMode};
 use crate::store_notes::main::note_store_request::note_store_request;
 
 pub async fn begin(
@@ -29,6 +25,7 @@ pub async fn begin(
     let writes: bool = matches!(mode, TransactionMode::Write | TransactionMode::Publish);
     let waiting: Instant = Instant::now();
     let mut current_turn = Duration::ZERO;
+    let mut locked_at = None;
     let opened = async {
         Ok::<_, ControlError>(match store {
             ControlStore::Sqlite(path) => {
@@ -44,7 +41,12 @@ pub async fn begin(
                 })
                 .await??
             }
-            ControlStore::Postgres(pool) => postgres_session_after_rotation(pool, mode).await?,
+            ControlStore::Postgres(pool) => {
+                let (connection, at) =
+                    ControlStore::after_rotation(pool, || postgres_session(pool, mode)).await?;
+                locked_at = at;
+                connection
+            }
         })
     }
     .await;
@@ -68,7 +70,7 @@ pub async fn begin(
         }
         TransactionMode::Read | TransactionMode::Write => transaction,
     };
-    let transaction = refresh_clock(transaction).await?;
+    let transaction = initial_clock(transaction, locked_at).await?;
     Ok(holding(transaction, taken))
 }
 
@@ -81,18 +83,4 @@ fn note_writer_wait(waited: Duration) {
         total.fetch_add(micros, Ordering::Relaxed);
         longest.fetch_max(micros, Ordering::Relaxed);
     });
-}
-
-/// A session from `pool`; when PostgreSQL rejects the login and the pool's URL file now names another URL, one more try with it.
-async fn postgres_session_after_rotation(
-    pool: &PostgresStore,
-    mode: TransactionMode,
-) -> Result<Connection, ControlError> {
-    let rejected = pool.connect_options();
-    match postgres_session(pool, mode).await {
-        Err(error) if login_rejected(&error) && refreshed_url(pool, &rejected).await => {
-            postgres_session(pool, mode).await
-        }
-        result => result,
-    }
 }

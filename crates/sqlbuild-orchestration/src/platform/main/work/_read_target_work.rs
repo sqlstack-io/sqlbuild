@@ -14,14 +14,14 @@ use dagnet_store::store::models::{ControlTransaction, Parameter};
 pub(in crate::platform) async fn read_target_work(
     transaction: ControlTransaction,
     (location_id, target, request_id): (Uuid, &str, Uuid),
-) -> Result<(ControlTransaction, Option<LocationWorkRecord>), ControlError> {
+) -> Result<(ControlTransaction, Option<LocationWorkRecord>, bool), ControlError> {
     let now: DateTime<Utc> = transaction.now;
     let (transaction, stored) = read_location_work(transaction, request_id).await?;
     let Some(stored) = stored.filter(|stored| {
         stored.record.request_json.location_id == location_id
             && stored.record.request_json.target == target
     }) else {
-        return Ok((transaction, None));
+        return Ok((transaction, None, false));
     };
     let queued: bool = stored.claim_id.is_none()
         && stored.record.completed_at.is_none()
@@ -47,7 +47,8 @@ pub(in crate::platform) async fn read_target_work(
     } else {
         (transaction, 0)
     };
-    Ok((transaction, Some(as_read(stored, (now, ahead)))))
+    let stalled = stored.stalled == 1 && stored.record.result_json.is_none();
+    Ok((transaction, Some(as_read(stored, (now, ahead))), stalled))
 }
 
 /// The step a plan no location has taken shows: how many plans wait ahead of it, when any do.

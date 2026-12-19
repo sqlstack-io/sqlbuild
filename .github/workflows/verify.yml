@@ -234,6 +234,7 @@ jobs:
             case "${path}" in
               crates/sqlbuild-orchestration/*|crates/dagnet-store/*|crates/dagnet-auth/*|crates/dagnet-control/*|crates/dagnet-process/*|crates/sqlbuild-cli/*|Cargo.toml|Cargo.lock|.github/workflows/verify.yml)
                 recovery=true
+                ui_faults=true
                 ;;
             esac
             case "${path}" in
@@ -1657,11 +1658,15 @@ jobs:
     # this commit: the control database unreachable or refusing the login, a location that stops
     # reporting, the server stopped and started. Minutes of waiting each, so beside ui_real rather
     # than in it, nightly and when the code they cover changes, on the pull request as in the queue.
-    name: UI through real outages
+    name: Real server (${{ matrix.scenario }})
     needs: [changes, lockfile, wheels]
     if: needs.changes.outputs.ui_faults == 'true' && needs.changes.outputs.wheels == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [faults, recovery, memory]
+    timeout-minutes: ${{ matrix.scenario == 'memory' && github.event_name == 'schedule' && 130 || 20 }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-uv
@@ -1695,16 +1700,36 @@ jobs:
           sudo systemctl start postgresql.service
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER USER postgres PASSWORD 'postgres'"
       - name: Control database, location and server outages on a real server
+        if: matrix.scenario == 'faults'
         working-directory: ui
         env:
           SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
         run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=faults --reporter=line
+      - name: Interrupt live transactions, workers and retries
+        if: matrix.scenario == 'recovery'
+        working-directory: ui
+        env:
+          SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          REPEATS: ${{ github.event_name == 'schedule' && 3 || 1 }}
+        run: SQB="${GITHUB_WORKSPACE}/.venv/bin/sqb" npx playwright test --project=recovery --repeat-each="$REPEATS" --reporter=line
+      - name: Run two builds on a 10K-model project under 3 GiB without swap
+        if: matrix.scenario == 'memory'
+        working-directory: ui
+        run: |
+          sudo systemd-run --wait --collect --pipe --same-dir \
+            --uid="$(id -u)" --gid="$(id -g)" \
+            --setenv="HOME=${HOME}" --setenv="PATH=${PATH}" \
+            --setenv="SQB=${GITHUB_WORKSPACE}/.venv/bin/sqb" \
+            --setenv="SQB_TEST_CONTROL_POSTGRES_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres" \
+            --setenv="SQLBUILD_MEMORY_SOAK=${{ github.event_name == 'schedule' }}" \
+            --property=MemoryMax=3G --property=MemorySwapMax=0 \
+            npx playwright test --project=memory --reporter=line
       - name: Keep the server logs and failure context of a failed spec
         # A job that runs out of time is cancelled, not failed, and its logs matter most.
         if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
-          name: ui-faults-server-logs-${{ github.run_attempt }}
+          name: ui-${{ matrix.scenario }}-server-logs-${{ github.run_attempt }}
           path: ui/test-results/
           retention-days: 14
   podman:

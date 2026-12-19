@@ -96,6 +96,11 @@ pub(crate) fn next_cycle(
             Ok(Instant::now() + wait)
         }
         Err(error) if control_outage(&error) => {
+            if let ControlError::WriterBudgetExceeded(step) = &error {
+                crate::health::main::log_server_line::log_server_line(&format!(
+                    "writer_budget_retry work=scheduler_cycle step=\"{step}\""
+                ));
+            }
             launcher.retrying(&error);
             Ok(retry)
         }

@@ -119,7 +119,7 @@ fn given_projects_of_different_sizes_when_they_publish_then_bodies_stage_one_chu
                 },
             ],
         },
-        // PostgreSQL also issues one counted pg_notify batch before each final commit.
+        // PostgreSQL reads the clock with the staging lock and sends pg_notify at final commit.
         PublicationTurnsTestCase {
             description: "30 models",
             backend: Backend::Postgres,
@@ -127,7 +127,7 @@ fn given_projects_of_different_sizes_when_they_publish_then_bodies_stage_one_chu
             expected_turns: [
                 PublicationTurns {
                     staging_turns: 3,
-                    largest_staging_turn: 2,
+                    largest_staging_turn: 1,
                     final_turn_statements: 16,
                 },
                 PublicationTurns {
@@ -144,7 +144,7 @@ fn given_projects_of_different_sizes_when_they_publish_then_bodies_stage_one_chu
             expected_turns: [
                 PublicationTurns {
                     staging_turns: 5,
-                    largest_staging_turn: 2,
+                    largest_staging_turn: 1,
                     final_turn_statements: 16,
                 },
                 PublicationTurns {

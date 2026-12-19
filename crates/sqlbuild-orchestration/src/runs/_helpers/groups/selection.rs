@@ -21,14 +21,22 @@ pub(crate) async fn child_ready(
     transaction: ControlTransaction,
     request: &RunRequest,
     groups: BTreeMap<Uuid, JobGroupContext>,
+    file: Option<&str>,
 ) -> Result<(ControlTransaction, (BTreeMap<Uuid, JobGroupContext>, bool)), ControlError> {
     let Some(parent_id) = request.parent_run_id else {
         return Ok((transaction, (groups, true)));
     };
     let now = transaction.now;
     let (transaction, groups) = held_group(transaction, parent_id, groups).await?;
-    let waits = group_child_waits(&groups[&parent_id], request, now)?;
-    Ok((transaction, (groups, waits.is_empty())))
+    let group = &groups[&parent_id];
+    let waits = group_child_waits(group, request, now)?;
+    let file_busy = file.is_some()
+        && group.parent.request_json.snapshot_id == request.snapshot_id
+        && group
+            .children
+            .iter()
+            .any(|child| child.state.worker_instance.is_some());
+    Ok((transaction, (groups, waits.is_empty() && !file_busy)))
 }
 
 /// What holds `request`, a child of `group`, back at `now`, from the group already loaded: past its `start_by` deadline, only the group not running; before its `not_before` time, that time too.

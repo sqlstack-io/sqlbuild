@@ -56,7 +56,7 @@ const PLAN_DIFFS: &str = "DELETE FROM sqb_plan_diffs WHERE request_id IN (SELECT
 /// Expired location work goes first, then instances that no remaining work names.
 const LOCATION_WORK: &str = "DELETE FROM sqb_location_work WHERE request_id IN (SELECT request_id \
     FROM sqb_location_work WHERE expires_at<$1 ORDER BY expires_at LIMIT $2) RETURNING request_id";
-const LOCATION_INSTANCES: &str = "DELETE FROM sqb_location_instances WHERE instance_id IN (SELECT i.instance_id \
+const LOCATION_INSTANCES: &str = "DELETE FROM sqb_location_instances WHERE last_seen_at<$1 AND instance_id IN (SELECT i.instance_id \
     FROM sqb_location_instances i WHERE i.last_seen_at<$1 AND NOT EXISTS (SELECT 1 \
     FROM sqb_location_work w WHERE w.session_id=i.instance_id) \
     ORDER BY i.last_seen_at LIMIT $2) RETURNING instance_id";

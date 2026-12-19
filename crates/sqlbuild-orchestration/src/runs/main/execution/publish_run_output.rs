@@ -19,7 +19,7 @@ pub async fn publish_run_output(
     chunks: &[OutputChunk],
 ) -> Result<OutputPublication, ControlError> {
     let transaction = begin(store, TransactionMode::Write).await?;
-    let (transaction, envelope) = claim_envelope(transaction, (run_id, claim_id)).await?;
+    let (transaction, envelope) = claim_envelope(transaction, (run_id, claim_id), false).await?;
     let rows = output_rows(&envelope, chunks)?;
     let (mut transaction, outcomes) = append_worker_records(transaction, &envelope, &rows).await?;
     let mut published = OutputPublication::default();

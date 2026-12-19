@@ -305,7 +305,7 @@ pub(crate) async fn node_changes_in(
         let mut parameters: Vec<Parameter> = members.iter().copied().map(Parameter::Id).collect();
         let changed_since = since.map_or(String::new(), |since| {
             parameters.push(Parameter::Integer(since));
-            format!(" AND changed_storage_id>${}", count + 1)
+            format!(" AND sqb_run_nodes.changed_storage_id>${}", count + 1)
         });
         let order = transaction.byte_order("node_key");
         let rows;

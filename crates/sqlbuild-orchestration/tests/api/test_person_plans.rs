@@ -1037,7 +1037,7 @@ fn given_a_plan_whose_location_stops_reporting_when_read_then_it_fails_at_its_li
             )),
         },
         StalledPlanTestCase {
-            description: "SQLite, a location that never reports progress falls silent",
+            description: "SQLite, a returning heartbeat cannot revive a silent claim",
             backend: Backend::Sqlite,
             claimed: true,
             progress_until: None,
@@ -1045,13 +1045,39 @@ fn given_a_plan_whose_location_stops_reporting_when_read_then_it_fails_at_its_li
             pending_at: 85,
             expected_step: None,
             expected_failure: Some((
-                95,
+                91,
+                "The location that took this plan has not checked in for over 90 seconds; plan again.",
+            )),
+        },
+        StalledPlanTestCase {
+            description: "PostgreSQL, a returning heartbeat cannot revive a silent claim",
+            backend: Backend::Postgres,
+            claimed: true,
+            progress_until: None,
+            check_ins_until: Some(0),
+            pending_at: 85,
+            expected_step: None,
+            expected_failure: Some((
+                91,
                 "The location that took this plan has not checked in for over 90 seconds; plan again.",
             )),
         },
         StalledPlanTestCase {
             description: "SQLite, nobody claims it and every instance falls silent",
             backend: Backend::Sqlite,
+            claimed: false,
+            progress_until: None,
+            check_ins_until: Some(0),
+            pending_at: 85,
+            expected_step: Some("Waiting for the location to take it"),
+            expected_failure: Some((
+                95,
+                "No sqb location serve has checked in for over 90 seconds, so nothing took this plan; start it and plan again.",
+            )),
+        },
+        StalledPlanTestCase {
+            description: "PostgreSQL, a check-in cannot revive an unclaimed plan before its first failure read",
+            backend: Backend::Postgres,
             claimed: false,
             progress_until: None,
             check_ins_until: Some(0),
@@ -1174,7 +1200,47 @@ fn given_a_plan_whose_location_stops_reporting_when_read_then_it_fails_at_its_li
                 close_test_store(fixture).await;
                 return;
             };
-            let failed = read(at).await.expect("read").expect("plan");
+            set_database_clock(start + chrono::TimeDelta::seconds(at));
+            report_location_health(
+                store,
+                location,
+                &LocationHealthReport {
+                    event_id: Uuid::now_v7(),
+                    session_id: claim
+                        .as_ref()
+                        .map_or_else(Uuid::now_v7, |_| poll.session_id),
+                    target: poll.target.clone(),
+                    health: LocationHealth::Heartbeat {},
+                },
+            )
+            .await
+            .expect("returning heartbeat");
+            let after_hold = at + 7;
+            set_database_clock(start + chrono::TimeDelta::seconds(after_hold));
+            let ended = (start + chrono::TimeDelta::seconds(after_hold - 1))
+                .to_rfc3339_opts(chrono::SecondsFormat::Micros, true);
+            execute(store, &format!("INSERT INTO sqb_writer_holds (singleton, ended_at) VALUES (1, '{ended}') ON CONFLICT (singleton) DO UPDATE SET ended_at=excluded.ended_at")).await;
+            let returns = test_case.claimed;
+            let fenced = futures_util::future::OptionFuture::from(returns.then_some(async {
+                let rejected = late_reports_fenced(
+                    store,
+                    (location, asked.request_id),
+                    (claim.as_ref(), progress.as_ref()),
+                )
+                .await;
+                let persisted = crate::runs::tests::helpers::rows(store,
+                    "SELECT request_id FROM sqb_location_work WHERE completed_at IS NOT NULL",
+                    vec![]).await;
+                assert_eq!(persisted[0]["request_id"], json!(asked.request_id), "rejecting the late claim persists its failure before a later writer hold can excuse the gap");
+                rejected
+            }))
+            .await;
+            assert_eq!(
+                fenced,
+                returns.then_some(Some(true)),
+                "a still-leased claim stays fenced before anyone reads it"
+            );
+            let failed = read(after_hold).await.expect("read").expect("plan");
             let Some(LocationWorkOutcome::Plan { document, .. }) = failed.outcome else {
                 panic!("{}: the plan failed at {at}s", test_case.description);
             };

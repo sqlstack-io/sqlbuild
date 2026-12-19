@@ -280,12 +280,17 @@ pub(crate) async fn fail_unreadable_group_page(
         .await?;
     }
     if !more {
+        let locking = if transaction.is_postgres() {
+            " FOR NO KEY UPDATE SKIP LOCKED"
+        } else {
+            ""
+        };
         let open;
         (transaction, open) = query(
             transaction,
-            "SELECT 1 AS open FROM sqb_runs WHERE run_id=$1 AND status IN ('queued','launched','running','unresponsive') \
+            &format!("SELECT 1 AS open FROM sqb_runs WHERE run_id=$1 AND status IN ('queued','launched','running','unresponsive') \
              AND NOT EXISTS (SELECT 1 FROM sqb_runs m WHERE m.parent_run_id=$1 \
-             AND m.status IN ('queued','launched','running','unresponsive'))",
+             AND m.status IN ('queued','launched','running','unresponsive')){locking}"),
             vec![Parameter::Id(group_id)],
         )
         .await?;
