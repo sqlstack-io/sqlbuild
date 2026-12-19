@@ -7,10 +7,10 @@ use tokio::sync::watch;
 use crate::scheduler::_helpers::progress::PROGRESS;
 use crate::scheduler::models::SchedulerProgress;
 
-/// Run `work` reporting the steps it enters on `progress`.
-pub async fn reporting<T>(
+/// Run `work` reporting the steps it enters on `progress`; the scope itself, so the scheduler's cycle future is not copied onto the stack once more.
+pub fn reporting<T>(
     progress: watch::Sender<SchedulerProgress>,
     work: impl Future<Output = T>,
-) -> T {
-    PROGRESS.scope(progress, work).await
+) -> impl Future<Output = T> {
+    PROGRESS.scope(progress, work)
 }
