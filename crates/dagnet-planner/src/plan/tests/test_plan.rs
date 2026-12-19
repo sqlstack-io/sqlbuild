@@ -1,15 +1,16 @@
 use std::time::{Duration, Instant};
 
 use crate::plan::main::core_plan::core_plan;
-use crate::plan::main::dependency_order::dependency_order;
 use crate::plan::main::finalize_waves::finalize_waves;
 use crate::plan::main::propagate_invalidation::propagate_invalidation;
-use crate::plan::models::{CorePlan, Cycle, Graph};
+use crate::plan::models::{CorePlan, Cycle};
 use crate::plan::tests::helpers::{PROJECT, graph};
 use crate::plan::tests::test_types::{
     CorePlanTestCase, GraphTestCase, InvalidationScalingTestCase, InvalidationTestCase,
     OrderTestCase, WavesScalingTestCase, WavesTestCase,
 };
+use dagnet_discovery::graph::main::dependency_order::dependency_order;
+use dagnet_discovery::graph::models::Graph;
 
 #[test]
 fn given_upstream_rows_when_building_a_graph_then_keeps_distinct_inner_edges_both_ways() {

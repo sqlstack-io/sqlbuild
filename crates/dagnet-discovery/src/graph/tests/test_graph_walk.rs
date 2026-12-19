@@ -7,14 +7,57 @@ use crate::graph::main::depth_first_postorder::depth_first_postorder;
 use crate::graph::main::directed_path_nodes::directed_path_nodes;
 use crate::graph::main::downstream_edges::downstream_edges;
 use crate::graph::main::find_cycle::find_cycle;
-use crate::graph::models::VisitOrder;
+use crate::graph::models::{KeyedGraph, VisitOrder};
 use crate::graph::tests::helpers::{
     adjacency, inverted, kahn_case_order, neighbours, recorded_starts,
 };
 use crate::graph::tests::test_types::{
-    CycleTestCase, GoalPathTestCase, InvertTestCase, KahnTestCase, OrderTestCase, PathTestCase,
-    ReachTestCase, Rows,
+    CycleTestCase, GoalPathTestCase, IndexTestCase, InvertTestCase, KahnTestCase, OrderTestCase,
+    PathTestCase, ReachTestCase, Rows,
 };
+
+#[test]
+fn given_repeated_producers_when_indexing_then_readers_keep_their_first_position() {
+    let test_cases = [
+        IndexTestCase {
+            description: "shared and repeated readers, repeated producers and an isolated node",
+            downstream: vec![
+                ("orders", vec!["summary", "summary"]),
+                ("items", vec!["summary"]),
+                ("orders", vec!["detail"]),
+                ("inventory", vec![]),
+            ],
+            expected_keys: vec!["orders", "summary", "items", "detail", "inventory"],
+            expected_upstream: vec![vec![], vec![0, 2], vec![], vec![0], vec![]],
+            expected_downstream: vec![vec![1, 3], vec![], vec![1], vec![], vec![]],
+        },
+        IndexTestCase {
+            description: "a reader later appears as a producer in a cycle",
+            downstream: vec![("orders", vec!["items"]), ("items", vec!["orders"])],
+            expected_keys: vec!["orders", "items"],
+            expected_upstream: vec![vec![1], vec![0]],
+            expected_downstream: vec![vec![1], vec![0]],
+        },
+    ];
+    for test_case in test_cases {
+        let indexed = KeyedGraph::from_downstream(&test_case.downstream);
+        assert_eq!(
+            indexed.keys, test_case.expected_keys,
+            "{}",
+            test_case.description
+        );
+        assert_eq!(
+            indexed.graph.upstream, test_case.expected_upstream,
+            "{}",
+            test_case.description
+        );
+        assert_eq!(
+            indexed.graph.downstream, test_case.expected_downstream,
+            "{}",
+            test_case.description
+        );
+    }
+}
 
 #[test]
 fn given_starts_when_reaching_breadth_first_then_records_nodes_in_first_visit_order() {

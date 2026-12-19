@@ -24,6 +24,8 @@ use crate::planner_warehouse::main::reads::is_refused_access::is_refused_access;
 use crate::planner_warehouse::models::PlannerReads;
 use crate::planner_warehouse::models::Read;
 use crate::planner_warehouse::models::StateHistoryRead;
+use dagnet_discovery::graph::models::KeyedGraph;
+use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::models::Dialect;
@@ -36,8 +38,6 @@ use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::state_rows::main::event_rows::age_policy::age_policy;
 use sqlbuild_python_front::state_rows::main::event_rows::equivalent::equivalent;
 use sqlbuild_python_project::planner_scope::main::scope_data::scope_data;
-use sqlbuild_python_project::planner_scope::main::scope_graph::scope_graph;
-use sqlbuild_python_project::planner_scope::models::ScopeGraph;
 
 const ADAPTER_STRATEGY: &str = "adapter";
 const NO_CONFIG_MESSAGE: &str = "no freshness config and adapter metadata unavailable";
@@ -310,7 +310,7 @@ fn frozen<'py>(items: &Bound<'py, PySet>) -> PyResult<Bound<'py, PyAny>> {
 }
 
 /// The models downstream of source `source_name`; none when the scope has no such source.
-fn downstream_models(source_name: String, graph: &ScopeGraph) -> HashSet<String> {
+fn downstream_models(source_name: String, graph: &KeyedGraph<ObjectKey>) -> HashSet<String> {
     let key = (SOURCE_RESOURCE.to_owned(), source_name);
     let Some(&start) = graph.index.get(&key) else {
         return HashSet::new();
@@ -332,7 +332,7 @@ pub(crate) fn build_direct_source_freshness_propagation_result<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = scope.py();
     let scope = scope_data(scope)?;
-    let graph: ScopeGraph = scope_graph(&scope);
+    let graph = KeyedGraph::from_downstream(&scope.downstream);
     let changed: Bound<'py, PyDict> = PyDict::new(py);
     let unknown_sources: Bound<'py, PyDict> = PyDict::new(py);
     let errors: Bound<'py, PyDict> = PyDict::new(py);
