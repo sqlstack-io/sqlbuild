@@ -7,6 +7,8 @@ from typing import cast
 
 import pytest
 
+from dagnet.provider.classes.container import ProviderContainer
+from dagnet.provider.classes.session import ProviderSession
 from sqlbuild._native import (
     CostContext,
     DiscoveredLoaderFunction,
@@ -21,8 +23,6 @@ from sqlbuild.executor.load.models import (
     LoadRuntimeParams,
 )
 from sqlbuild.executor.scheduling.types import ExecutionStatus
-from sqlbuild.provider.classes.container import ProviderContainer
-from sqlbuild.provider.classes.session import ProviderSession
 from tests.unit.src.sqlbuild.executor.load._test_types import (
     SourceLoadExecutionContextTestCase,
     SourceLoadNoneReturnTestCase,

@@ -4,10 +4,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-
-class AuditSeverity(StrEnum):
-    WARN = "warn"
-    ERROR = "error"
+from dagnet.python_nodes.types import AuditSeverity as AuditSeverity
 
 
 class AuditRunScope(StrEnum):

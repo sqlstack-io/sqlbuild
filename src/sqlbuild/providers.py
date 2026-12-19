@@ -1,6 +1,6 @@
 """Public provider API for runtime services."""
 
-from sqlbuild.provider.classes.provider import Provider as Provider
-from sqlbuild.provider.exceptions import ProviderInputError as ProviderInputError
+from dagnet.provider.classes.provider import Provider as Provider
+from dagnet.provider.exceptions import ProviderInputError as ProviderInputError
 
 __all__ = ("Provider", "ProviderInputError")

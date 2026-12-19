@@ -1,0 +1,21 @@
+{
+  "description": "Python node identities a released SQLBuild stored; they must not change when the SDK's modules move, or every Python node replans.",
+  "files": {
+    "sqlbuild_project.toml": "name = \"orders\"\nadapter = \"duckdb\"\n",
+    "sql/models/orders.sql": "MODEL (description 'Orders.');\nSELECT CAST(1 AS INTEGER) AS order_id\n",
+    "python/nodes/exports/orders_export/__init__.py": "from .asset import orders_export\n",
+    "python/nodes/exports/orders_export/asset.py": "\"\"\"An exported order file whose identity must not change when the SDK moves package.\"\"\"\nfrom sqlbuild.assets import asset\nfrom sqlbuild.refs import model\n\n\n@asset(\n    depends_on=model(\"orders\"),\n    description=\"Orders export file.\",\n    group=\"exports\",\n    tags=[\"orders\", \"exports\"],\n    meta={\"format\": \"parquet\"},\n    columns=[{\"name\": \"order_id\", \"type\": \"integer\"}],\n    column_lineage={\"order_id\": [{\"node\": \"orders\", \"column\": \"order_id\"}]},\n)\ndef orders_export(ctx):\n    return ctx.result(materialized=True)\n",
+    "python/nodes/checks/orders_export_present/__init__.py": "from .checks import orders_export_present\n",
+    "python/nodes/checks/orders_export_present/checks.py": "from python.nodes.exports.orders_export import orders_export\nfrom sqlbuild.checks import check\n\n\n@check(depends_on=orders_export, severity=\"warn\", tags=[\"exports\"])\ndef orders_export_present(ctx):\n    \"\"\"The export file is present.\"\"\"\n    return ctx.pass_()\n"
+  },
+  "expected": {
+    "asset:orders_export": {
+      "definition_hash": "8b3350354fc531e3bd768828930e291e69982385002fb05eb69d1c6dcbe5f4fa",
+      "version_hash": "2366fa99b1247ef9042c09295d6720b2edba24684cea17e6c534ea68ee10c687"
+    },
+    "check:orders_export_present": {
+      "definition_hash": "ac21de7eaa788fa4f2ed39f756e5b299fccfe30c437d59801d58f489803d793f",
+      "version_hash": "6600ae6d2ef03d4571ec5d0f00031b84c703129aa34680e83ab400db5bcecb85"
+    }
+  }
+}

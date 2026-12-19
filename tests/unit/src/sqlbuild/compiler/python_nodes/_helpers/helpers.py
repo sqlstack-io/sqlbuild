@@ -20,6 +20,8 @@ from typing import Any, NamedTuple, TypeGuard, cast
 
 import pytest
 
+from dagnet.python_nodes.models import SqlResourceRef
+from dagnet.python_nodes.types import PythonCheckSeverity
 from sqlbuild._native import (
     CompiledModel,
     CompiledObjectKey,
@@ -55,8 +57,6 @@ from sqlbuild.compiler.compile.types import (
 )
 from sqlbuild.compiler.python_nodes._helpers.user_inventory import python_node_identity
 from sqlbuild.providers import Provider
-from sqlbuild.python_nodes.models import SqlResourceRef
-from sqlbuild.python_nodes.types import PythonCheckSeverity
 from sqlbuild.refs import model, source
 from tests.unit.src.sqlbuild.compiler.graph.helpers import project_graph_from_indexes
 

@@ -393,3 +393,11 @@ class SnapshotDiscoveryRejectionTestCase:
     files: dict[str, str]
     expected_error: type[Exception]
     expected_message: str
+
+
+@dataclass(frozen=True)
+class PythonNodeIdentityTestCase:
+    description: str
+    node: str
+    expected_definition_hash: str
+    expected_version_hash: str

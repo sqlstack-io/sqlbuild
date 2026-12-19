@@ -17,6 +17,7 @@ from dagnet.diagnostics.main.log_debug_event import log_debug_event
 from dagnet.engine.classes.dag_engine import DagEngine
 from dagnet.engine.main.stops_build import stops_build
 from dagnet.engine.models import EngineGraph, EngineLimits, NodeCompletion
+from dagnet.provider.main.runtime import ProviderContainer
 from dagnet.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
 from dagnet.runtime.execution_limits.main.enforce_execution_deadline import (
     enforce_execution_deadline,
@@ -165,7 +166,6 @@ from sqlbuild.microbatches.classes.direct_store import (
 )
 from sqlbuild.microbatches.models import MicrobatchScope
 from sqlbuild.microbatches.types import MicrobatchEventStore
-from sqlbuild.provider.main.runtime import ProviderContainer
 from sqlbuild.runtime.contracts.types import ExecutionResourceKind, NodeStartCallback
 from sqlbuild.runtime.query_tags.main.user_query_tag_scope import user_query_tag_scope
 
