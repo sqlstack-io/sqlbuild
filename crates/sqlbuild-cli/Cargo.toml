@@ -21,6 +21,7 @@ ui = ["sqlbuild-orchestration/ui"]
 [dependencies]
 dagnet-discovery.workspace = true
 dagnet-core.workspace = true
+dagnet-cli.workspace = true
 dagnet-selector-syntax.workspace = true
 blake3.workspace = true
 chrono.workspace = true

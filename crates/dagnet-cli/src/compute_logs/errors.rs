@@ -2,7 +2,7 @@
 
 use std::io;
 
-/// Which `sqlbuild.runtime.compute_logs.exceptions` class a rejection raises.
+/// Which host exception a rejection raises.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ComputeLogErrorKind {
     InvalidCaptureId,

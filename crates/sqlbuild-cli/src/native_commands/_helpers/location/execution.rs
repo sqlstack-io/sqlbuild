@@ -2,12 +2,6 @@
 
 use crate::adhoc::main::adhoc_planner::adhoc_planner;
 use crate::argv::models::{Namespace, Stream, Value};
-use crate::compute_logs::constants::DEFAULT_RETENTION_COUNT;
-use crate::compute_logs::main::abandon_capture::abandon_capture;
-use crate::compute_logs::main::finish_capture::finish_capture;
-use crate::compute_logs::main::open_log_root::open_log_root;
-use crate::compute_logs::main::start_capture::start_capture;
-use crate::compute_logs::models::{CaptureEnd, CaptureStart, OpenCapture};
 use crate::dev_screen::main::terminal_size::terminal_size;
 use crate::dev_screen::models::ScreenSetup;
 use crate::dev_screen::models::{DevStep, ScreenMessage};
@@ -15,7 +9,6 @@ use crate::dev_screen::types::DevScreenParts;
 use crate::dev_session::main::run_dev_session::run_dev_session;
 use crate::dev_session::models::{DevProject, LocationPipes};
 use crate::dev_stop::main::stop_switch::stop_switch;
-use crate::dev_stop::models::DevEnd;
 use crate::native_commands::_helpers::command::decision::{
     control_database, control_database_variable, control_url_file, flag, text,
 };
@@ -89,6 +82,13 @@ use crate::workers::main::open_workers::open_workers;
 use crate::workers::main::terminate_child::terminate_child;
 use crate::workers::models::{Launchers, Workers};
 use chrono::Utc;
+use dagnet_cli::compute_logs::constants::DEFAULT_RETENTION_COUNT;
+use dagnet_cli::compute_logs::main::abandon_capture::abandon_capture;
+use dagnet_cli::compute_logs::main::finish_capture::finish_capture;
+use dagnet_cli::compute_logs::main::open_log_root::open_log_root;
+use dagnet_cli::compute_logs::main::start_capture::start_capture;
+use dagnet_cli::compute_logs::models::{CaptureEnd, CaptureStart, OpenCapture};
+use dagnet_cli::dev_stop::models::DevEnd;
 use serde_json::json;
 use sqlbuild_cache::project_snapshot::models::PathStamp;
 use sqlbuild_config::project::main::load_control_config::load_control_config;
@@ -96,6 +96,7 @@ use sqlbuild_config::project::main::project_config_paths::project_config_paths;
 use sqlbuild_core::cli_text::models::CliStyle;
 use sqlbuild_core::process_environment::constants::RUN_TOKEN_VARIABLE;
 use sqlbuild_core::process_environment::main::apply_environment_overlay::apply_environment_overlay;
+use sqlbuild_core::process_environment::main::state_project_dir::state_project_dir;
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 use sqlbuild_core::screen_text::models::{DevHeader, ScreenFacts};
 use sqlbuild_orchestration::api::constants::BODY_BYTES;
@@ -1286,7 +1287,7 @@ fn open_capture(
     started_at: SystemTime,
 ) -> io::Result<OpenCapture> {
     let retention: i64 = i64::try_from(DEFAULT_RETENTION_COUNT).unwrap_or(i64::MAX);
-    let root: PathBuf = open_log_root(&project.given, None, Some(retention))
+    let root: PathBuf = open_log_root(&state_project_dir(&project.given), None, Some(retention))
         .map_err(|error| io::Error::other(format!("{error:?}")))?;
     start_capture(CaptureStart {
         root,
@@ -1309,7 +1310,11 @@ fn close_capture(capture: OpenCapture, mut end: CaptureEnd, lost: Option<&LostSt
             end.exit_code = i64::from(UNCAUGHT_EXCEPTION_STATUS);
             drop(finish_capture(capture, &end));
         }
-        Some(LostStdout::AtExit(_) | LostStdout::Dropped) => drop(abandon_capture(capture, &end)),
+        Some(LostStdout::AtExit(_) | LostStdout::Dropped) => drop(abandon_capture(
+            capture,
+            &end,
+            ("sqlbuild", env!("CARGO_PKG_VERSION")),
+        )),
     }
 }
 

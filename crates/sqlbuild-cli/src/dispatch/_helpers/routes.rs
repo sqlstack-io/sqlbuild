@@ -1,6 +1,6 @@
 //! Builders the route table is written with.
 
-use crate::dispatch::models::{CallShape, ClassRef, Field, Route, Source};
+use dagnet_cli::dispatch::models::{CallShape, ClassRef, Field, Route, Source};
 
 const DBT_IMPLEMENTATION: &str = "run_dbt_command";
 

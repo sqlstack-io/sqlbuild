@@ -38,6 +38,11 @@ use crate::bindings::_helpers::seed_command::command::run_seed_command;
 use crate::bindings::_helpers::sql_test_command::test_command::run_test_command;
 use crate::bindings::_helpers::workspace_commands::commands::run_playground_command;
 use crate::bindings::_helpers::workspace_commands::commands::run_skills_command;
+use dagnet_cli::dispatch::main::selector_file_selectors::selector_file_selectors;
+use dagnet_cli::dispatch::main::unavailable_handler::unavailable_handler;
+use dagnet_cli::dispatch::models::{
+    ClassRef, DiffSide, Dispatch, DispatchFailure, Field, Route, Source,
+};
 use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::{PyAttributeError, PyOSError, PyTypeError, PyUnicodeError};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
@@ -45,12 +50,7 @@ use pyo3::types::{PyDict, PyDictMethods, PyString, PyTuple};
 use sqlbuild_cli::argv::main::command_takes_option::command_takes_option;
 use sqlbuild_cli::diff_report::errors::DiffUserError;
 use sqlbuild_cli::diff_report::main::parse_diff_name_range::parse_diff_name_range;
-use sqlbuild_cli::dispatch::main::command_dispatch::command_dispatch;
-use sqlbuild_cli::dispatch::main::selector_file_selectors::selector_file_selectors;
-use sqlbuild_cli::dispatch::main::unavailable_handler::unavailable_handler;
-use sqlbuild_cli::dispatch::models::{
-    ClassRef, CommandFacts, DiffSide, Dispatch, DispatchFailure, Field, Route, Source,
-};
+use sqlbuild_cli::dispatch::{main::command_dispatch::command_dispatch, models::CommandFacts};
 use sqlbuild_core::format_command::main::format_path_selectors::format_path_selectors;
 use sqlbuild_python_base::cli::main::withhold_launch_record::withhold_launch_record;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;

@@ -1433,6 +1433,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-cli"
+version = "0.0.0"
+dependencies = [
+ "dagnet-core",
+ "getrandom 0.4.3",
+ "rustix",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "dagnet-core"
 version = "0.0.0"
 dependencies = [
@@ -6732,6 +6744,7 @@ dependencies = [
  "blake3",
  "chrono",
  "ctrlc",
+ "dagnet-cli",
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-discovery",
@@ -6910,6 +6923,7 @@ name = "sqlbuild-python"
 version = "0.387.1"
 dependencies = [
  "chrono",
+ "dagnet-cli",
  "dagnet-core",
  "dagnet-discovery",
  "dagnet-engine",
@@ -7081,6 +7095,7 @@ name = "sqlbuild-python-output"
 version = "0.0.0"
 dependencies = [
  "chrono",
+ "dagnet-cli",
  "dagnet-core",
  "dagnet-discovery",
  "pyo3",
@@ -7133,6 +7148,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "chrono-tz",
+ "dagnet-cli",
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-discovery",
