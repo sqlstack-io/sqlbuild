@@ -22,7 +22,7 @@ use rusqlite::Connection;
 use rusqlite::OpenFlags;
 use rusqlite::params_from_iter;
 use rusqlite::types::Value;
-use sqlbuild_core::execution_graph::models::{ExecutionGraph, Outcome, Outcomes, Verdict};
+use dagnet_engine::execution_graph::models::{ExecutionGraph, Outcome, Outcomes, Verdict};
 use sqlbuild_orchestration::group_outcomes::main::standing_seeds::standing_seeds;
 use sqlbuild_orchestration::group_outcomes::models::{
     HeldBackNode, SkipStart, SkipStarts, UpstreamOutcome,
