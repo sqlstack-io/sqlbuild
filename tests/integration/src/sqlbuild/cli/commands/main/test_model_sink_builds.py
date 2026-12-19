@@ -141,6 +141,7 @@ _DEGRADED: str = "integration output degraded"
             expected_patterns=(rf"{_SKIPPED_SINK}skipped: orders wasn't built \(disabled\)",),
         ),
         SinkBuildTestCase(
+            # The --fail-fast cases rely on serial, name-ordered scheduling.
             description="a sink selected itself whose model a stop held back is skipped, not refused",
             models={
                 "sql/models/orders.sql": SINK_ORDERS_SQL,
@@ -148,7 +149,13 @@ _DEGRADED: str = "integration output degraded"
             },
             setup_argv=(),
             hidden_relations=(),
-            argv=("--fail-fast", "--select", "aa_broken +sink:orders.serving"),
+            argv=(
+                "--concurrency",
+                "1",
+                "--fail-fast",
+                "--select",
+                "aa_broken +sink:orders.serving",
+            ),
             expected_exit_code=1,
             expected_patterns=(rf"{_SKIPPED_SINK}skipped: orders wasn't built \({_STOPPED}\)",),
         ),
@@ -160,7 +167,7 @@ _DEGRADED: str = "integration output degraded"
             },
             setup_argv=(),
             hidden_relations=(),
-            argv=("--fail-fast", "--select", "orders zz_broken"),
+            argv=("--concurrency", "1", "--fail-fast", "--select", "orders zz_broken"),
             expected_exit_code=1,
             expected_patterns=(rf"{_SKIPPED_SINK}{_STOPPED}\n",),
         ),
@@ -172,7 +179,7 @@ _DEGRADED: str = "integration output degraded"
             },
             setup_argv=(("--select", "orders"),),
             hidden_relations=(),
-            argv=("--fail-fast", "--select", "aa_broken sink:orders.serving"),
+            argv=("--concurrency", "1", "--fail-fast", "--select", "aa_broken sink:orders.serving"),
             expected_exit_code=1,
             expected_patterns=(rf"{_SKIPPED_SINK}{_STOPPED}\n",),
         ),
