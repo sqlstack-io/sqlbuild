@@ -1,3 +1,4 @@
+use crate::model_sinks::models::ModelSinkEntry;
 use crate::model_validation::models::{RetentionOverride, TableTypeOverride, ValidationStop};
 use crate::tests::test_types::Value;
 
@@ -51,4 +52,11 @@ pub(super) struct SinkValidateTestCase {
     pub(super) targets: &'static [ConfiguredSinkTarget],
     /// `accepted`, or the exact error message.
     pub(super) expected_outcome: &'static str,
+}
+
+/// A model's `sinks` value and the entries read from it.
+pub(super) struct SinkEntriesTestCase {
+    pub(super) description: &'static str,
+    pub(super) sinks: Value,
+    pub(super) expected_entries: Vec<ModelSinkEntry>,
 }

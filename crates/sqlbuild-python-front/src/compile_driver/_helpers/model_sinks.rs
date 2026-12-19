@@ -24,6 +24,8 @@ pub(crate) const MODEL_SINKS_KEY: &str = "sinks";
 pub(crate) const SINK_TO_KEY: &str = "to";
 pub(crate) const SINK_TARGETS_KEY: &str = "targets";
 pub(crate) const SINK_TABLE_KEY: &str = "table";
+/// The key of an entry saying whether its model's full refresh reloads the destination, which SQLBuild reads and SQLLoad does not.
+pub(crate) const SINK_FULL_REFRESH_KEY: &str = "full_refresh";
 /// The key of a sink's target table naming the connection SQLLoad signs in to.
 const SINK_CONNECTION_KEY: &str = "connection";
 

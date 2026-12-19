@@ -38,6 +38,17 @@ fn given_sinks_in_a_model_header_when_parsing_then_each_entry_is_a_mapping() {
             expected_error: None,
         },
         SinkHeaderTestCase {
+            description: "full_refresh false parses as a boolean",
+            header: "sinks ((to crm, write_strategy merge, cursor updated_at, full_refresh false))",
+            expected_value: sinks_header(vec![entry(&[
+                ("to", word("crm")),
+                ("write_strategy", word("merge")),
+                ("cursor", word("updated_at")),
+                ("full_refresh", AuthoredValue::Boolean(false)),
+            ])]),
+            expected_error: None,
+        },
+        SinkHeaderTestCase {
             description: "an empty targets list parses, for the model check to refuse",
             header: "sinks ((to serving, targets ()))",
             expected_value: sinks_header(vec![entry(&[

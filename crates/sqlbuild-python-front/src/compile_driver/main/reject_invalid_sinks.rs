@@ -10,7 +10,8 @@ use sqlbuild_python_base::records::types::ErrorId;
 use sqlload::column_types::models::Warehouse;
 
 use crate::compile_driver::_helpers::model_sinks::{
-    SINK_TABLE_KEY, SINK_TARGETS_KEY, SINK_TO_KEY, check_on_target, header_sinks, listed_targets,
+    SINK_FULL_REFRESH_KEY, SINK_TABLE_KEY, SINK_TARGETS_KEY, SINK_TO_KEY, check_on_target,
+    header_sinks, listed_targets,
 };
 use crate::compile_driver::main::configured_target_sinks::configured_target_sinks;
 use crate::compile_driver::models::{ConnectionRoles, ProjectConfiguration, TargetSinks};
@@ -52,6 +53,7 @@ pub fn reject_invalid_sinks(
                 continue;
             };
             let listed: Option<Vec<String>> = listed_targets(settings.remove(SINK_TARGETS_KEY));
+            settings.remove(SINK_FULL_REFRESH_KEY);
             let table: String = match settings.remove(SINK_TABLE_KEY) {
                 Some(toml::Value::String(table)) => table,
                 _ => name.clone(),

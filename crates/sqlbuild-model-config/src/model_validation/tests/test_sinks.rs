@@ -1,5 +1,7 @@
+use crate::model_sinks::main::model_sink_entries::model_sink_entries;
+use crate::model_sinks::models::ModelSinkEntry;
 use crate::model_validation::tests::helpers::{sink_outcome, sinks, strings, table_with, to};
-use crate::model_validation::tests::test_types::SinkValidateTestCase;
+use crate::model_validation::tests::test_types::{SinkEntriesTestCase, SinkValidateTestCase};
 use crate::tests::test_types::Value;
 
 const PROJECT: &str = "sqlbuild_project.toml";
@@ -205,6 +207,25 @@ fn given_model_sinks_when_validating_then_each_target_covers_them() {
                                'qa'; the project's targets are ci, prod",
         },
         SinkValidateTestCase {
+            description: "full_refresh false passes",
+            config: table_with(sinks(vec![vec![
+                to("crm"),
+                ("write_strategy", Value::Str("merge")),
+                ("full_refresh", Value::Bool(false)),
+            ]])),
+            targets: &[("prod", PROJECT, &[("crm", true, PROJECT)])],
+            expected_outcome: "accepted",
+        },
+        SinkValidateTestCase {
+            description: "a full_refresh that is not a boolean is refused",
+            config: table_with(sinks(vec![vec![
+                to("crm"),
+                ("full_refresh", Value::Str("no")),
+            ]])),
+            targets: &[("prod", PROJECT, &[("crm", true, PROJECT)])],
+            expected_outcome: "model 'orders_daily': sink 'crm': full_refresh must be true or false",
+        },
+        SinkValidateTestCase {
             description: "an empty targets list is refused as empty",
             config: table_with(sinks(vec![vec![to("serving"), ("targets", strings(&[]))]])),
             targets: &[("prod", PROJECT, &[("serving", true, PROJECT)])],
@@ -217,6 +238,45 @@ fn given_model_sinks_when_validating_then_each_target_covers_them() {
 
         assert_eq!(
             outcome, test_case.expected_outcome,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_sink_entries_when_reading_them_then_full_refresh_defaults_to_true() {
+    let test_cases = [
+        SinkEntriesTestCase {
+            description: "an entry without full_refresh is reloaded by its model's full refresh",
+            sinks: sinks(vec![vec![to("serving")]]),
+            expected_entries: vec![ModelSinkEntry {
+                sink: "serving".to_owned(),
+                targets: None,
+                full_refresh: true,
+            }],
+        },
+        SinkEntriesTestCase {
+            description: "full_refresh false and a targets list are read",
+            sinks: sinks(vec![vec![
+                to("crm"),
+                ("targets", strings(&["prod"])),
+                ("full_refresh", Value::Bool(false)),
+            ]]),
+            expected_entries: vec![ModelSinkEntry {
+                sink: "crm".to_owned(),
+                targets: Some(vec!["prod".to_owned()]),
+                full_refresh: false,
+            }],
+        },
+    ];
+
+    for test_case in test_cases {
+        let entries = model_sink_entries("orders_daily", &test_case.sinks);
+
+        assert_eq!(
+            entries,
+            Ok(test_case.expected_entries),
             "{}",
             test_case.description
         );
