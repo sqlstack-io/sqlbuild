@@ -19,6 +19,7 @@ use crate::project_snapshot::_helpers::snapshot::snapshot_execution::worst_per_c
 use crate::project_snapshot::_helpers::snapshot::snapshot_logs::{
     node_log_changes, sink_deliveries, upload_loss,
 };
+use crate::project_snapshot::_helpers::snapshot::snapshot_planner_inputs::planner_inputs_document;
 use crate::project_snapshot::_helpers::snapshot::snapshot_worker::WorkerOwner;
 use crate::project_snapshot::_helpers::snapshot::snapshot_worker::unavailable;
 use crate::project_snapshot::_helpers::snapshot::unplanned_held_back::unplanned_held_back;
@@ -134,6 +135,16 @@ impl NativeOrchestrationSnapshot {
     pub(crate) fn to_json(&self, py: Python<'_>) -> PyResult<String> {
         py.detach(|| serde_json::to_string(&self.input))
             .map_err(|error| PyValueError::new_err(error.to_string()))
+    }
+
+    /// The resources and jobs a plan over this snapshot selects from, as JSON.
+    pub(crate) fn planner_inputs_json(&self, py: Python<'_>) -> PyResult<String> {
+        py.detach(|| {
+            planner_inputs_document(&self.input).and_then(|document| {
+                serde_json::to_string(&document).map_err(|error| error.to_string())
+            })
+        })
+        .map_err(PyValueError::new_err)
     }
 
     /// Publish retained data without projecting it through Python, releasing the GIL during IO.

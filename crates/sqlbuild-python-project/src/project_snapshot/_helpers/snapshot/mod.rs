@@ -12,6 +12,7 @@ pub(crate) mod snapshot_inherited_tags;
 pub(crate) mod snapshot_loads;
 pub(crate) mod snapshot_logs;
 pub(crate) mod snapshot_models;
+pub(crate) mod snapshot_planner_inputs;
 pub(crate) mod snapshot_project;
 pub(crate) mod snapshot_providers;
 pub(crate) mod snapshot_resources;

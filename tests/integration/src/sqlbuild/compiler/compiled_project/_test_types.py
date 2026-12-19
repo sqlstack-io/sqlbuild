@@ -393,3 +393,17 @@ class SnapshotDiscoveryRejectionTestCase:
     files: dict[str, str]
     expected_error: type[Exception]
     expected_message: str
+
+
+@dataclass(frozen=True)
+class PlanningSnapshotParityTestCase:
+    """A project whose planning snapshot must give planning exactly what its publication gives."""
+
+    description: str
+    project: str
+    copied_to: str
+    files: dict[str, str]
+    adapter: BaseAdapter
+    target: str
+    resolved_connection: dict[str, str]
+    expected_group: str

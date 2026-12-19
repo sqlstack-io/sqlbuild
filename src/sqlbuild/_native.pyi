@@ -1843,6 +1843,7 @@ class NativeOrchestrationSnapshot:
     """Compiled jobs, schedules and event/source-version/age sensors as publishable data."""
 
     def to_json(self) -> str: ...
+    def planner_inputs_json(self) -> str: ...
     def publish(self, server_url: str, bearer: str) -> str: ...
     def start_worker(
         self, server_url: str, bearer: str, identity: tuple[str, str]
@@ -1921,6 +1922,7 @@ def build_orchestration_snapshot(
     project_dir: Path,
     *,
     discovered_inputs: DiscoveredProjectInputs,
+    planning_only: bool = False,
 ) -> NativeOrchestrationSnapshot: ...
 def run_location_command(
     *,

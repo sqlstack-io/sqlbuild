@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,7 @@ from sqlbuild.adapters.snowflake.classes.snowflake_adapter import SnowflakeAdapt
 from sqlbuild.compiler.compile.types import CompiledProjectView
 from sqlbuild.orchestration import compile_snapshot
 from tests.integration.src.sqlbuild.compiler.compiled_project._test_types import (
+    PlanningSnapshotParityTestCase,
     PythonCheckJobRejectionTestCase,
     PythonCheckJobTestCase,
     PythonJobGroupCycleTestCase,
@@ -71,6 +73,25 @@ ORCHESTRATION_NAME_CONFLICT: str = (
 )
 
 _DUCKSHOP: Path = Path("benchmarks/duckshop/project")
+_STOCK_GROUP_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": (
+        'name = "stock"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
+        '[connection]\ndatabase = "stock.duckdb"\n\n[targets.dev]\nschema = "main"\n'
+    ),
+    **{
+        f"sql/models/{name}.sql": (
+            f"MODEL (description 'Synthetic {name}.', columns (units (type INTEGER)));\n\n"
+            + (f'SELECT units FROM __ref("{reads}")\n' if reads else "SELECT 3 AS units\n")
+        )
+        for name, reads in (
+            ("stock_counts", None),
+            ("price_feed", None),
+            ("stock_report", "stock_counts"),
+            ("price_report", "price_feed"),
+            ("stock_export", "stock_counts"),
+        )
+    },
+}
 
 
 _DAILY_BUILD: dict[str, str] = {
@@ -286,6 +307,63 @@ def test_given_real_projects_when_building_snapshots_then_catalogs_are_stable_an
                 == seed.destination.qualified_name
             )
     assert publications[0] == publications[1]
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PlanningSnapshotParityTestCase(
+            description="DuckShop",
+            project="benchmarks/duckshop/project",
+            copied_to=".",
+            files={},
+            adapter=SnowflakeAdapter(),
+            target="dev",
+            resolved_connection={"database": "DUCKSHOP", "schema": "DEV"},
+            expected_group="edge_inventory_job_group",
+        ),
+        PlanningSnapshotParityTestCase(
+            description="DuckShop group with failing members",
+            project="benchmarks/duckshop/edge_cases/orchestration/local_member_failures",
+            copied_to="orchestration",
+            files=_STOCK_GROUP_FILES,
+            adapter=DuckDbAdapter(),
+            target="dev",
+            resolved_connection={"database": "warehouse", "schema": "main"},
+            expected_group="stock_job_group",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_project_when_building_its_planning_snapshot_then_planning_reads_what_its_publication_gives(
+    test_case: PlanningSnapshotParityTestCase,
+    tmp_path: Path,
+) -> None:
+    project_dir: Path = tmp_path / "project"
+    _ = shutil.copytree(test_case.project, project_dir / test_case.copied_to, dirs_exist_ok=True)
+    write_files(project_dir=project_dir, files=test_case.files)
+    discovered: DiscoveredProjectInputs = discover_project_inputs(project_dir=project_dir)
+    project: CompiledProjectView = build_compiled_project(
+        discovered_inputs=discovered,
+        adapter=test_case.adapter,
+        selected_target=test_case.target,
+        resolved_connection=test_case.resolved_connection,
+    )
+    metadata: str = json.dumps(METADATA | {"target": test_case.target})
+
+    published: dict[str, Any] = json.loads(
+        build_orchestration_snapshot(
+            project, metadata, project_dir, discovered_inputs=discovered
+        ).planner_inputs_json()
+    )
+    planned: dict[str, Any] = json.loads(
+        build_orchestration_snapshot(
+            project, metadata, project_dir, discovered_inputs=discovered, planning_only=True
+        ).planner_inputs_json()
+    )
+
+    assert test_case.expected_group in published["jobs"]["groups"]
+    assert planned == published
 
 
 @pytest.mark.parametrize(

@@ -35,6 +35,33 @@ _CLONE_JANITOR_FIXTURE: Path = Path(
     "benchmarks/duckshop/edge_cases/orchestration/clone_janitor_jobs"
 )
 
+_MEMBER_FAILURES_FIXTURE: Path = Path(
+    "benchmarks/duckshop/edge_cases/orchestration/local_member_failures"
+)
+_STOCK_MODEL_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": _MODEL_FILES["sqlbuild_project.toml"],
+    "sql/models/stock_counts.sql": (
+        "MODEL (description 'Stock counts.', materialized table);\nSELECT 3 AS units\n"
+    ),
+    "sql/models/price_feed.sql": (
+        "MODEL (description 'A price feed that fails.', materialized table);\n"
+        "SELECT error('price feed is down') AS price\n"
+    ),
+    "sql/models/stock_report.sql": (
+        "MODEL (description 'Stock report.', materialized table);\n"
+        'SELECT units FROM __ref("stock_counts")\n'
+    ),
+    "sql/models/price_report.sql": (
+        "MODEL (description 'Price report.', materialized table);\n"
+        'SELECT price FROM __ref("price_feed")\n'
+    ),
+    "sql/models/stock_export.sql": (
+        "MODEL (description 'Stock export.', materialized table);\n"
+        'SELECT units FROM __ref("stock_counts")\n'
+    ),
+}
+
+
 _PROJECT_FILES: dict[str, str] = {
     **_MODEL_FILES,
     "orchestration/jobs/nightly_job.toml": (
@@ -236,33 +263,6 @@ def test_given_declared_jobs_when_building_by_job_then_only_their_nodes_build(
             "WHERE NOT internal AND NOT starts_with(table_name, '_sqlbuild')"
         ).fetchall()
     assert {name for (name,) in rows} == test_case.expected_tables
-
-
-_MEMBER_FAILURES_FIXTURE: Path = Path(
-    "benchmarks/duckshop/edge_cases/orchestration/local_member_failures"
-)
-_STOCK_MODEL_FILES: dict[str, str] = {
-    "sqlbuild_project.toml": _MODEL_FILES["sqlbuild_project.toml"],
-    "sql/models/stock_counts.sql": (
-        "MODEL (description 'Stock counts.', materialized table);\nSELECT 3 AS units\n"
-    ),
-    "sql/models/price_feed.sql": (
-        "MODEL (description 'A price feed that fails.', materialized table);\n"
-        "SELECT error('price feed is down') AS price\n"
-    ),
-    "sql/models/stock_report.sql": (
-        "MODEL (description 'Stock report.', materialized table);\n"
-        'SELECT units FROM __ref("stock_counts")\n'
-    ),
-    "sql/models/price_report.sql": (
-        "MODEL (description 'Price report.', materialized table);\n"
-        'SELECT price FROM __ref("price_feed")\n'
-    ),
-    "sql/models/stock_export.sql": (
-        "MODEL (description 'Stock export.', materialized table);\n"
-        'SELECT units FROM __ref("stock_counts")\n'
-    ),
-}
 
 
 @pytest.mark.parametrize(

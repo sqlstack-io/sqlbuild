@@ -69,7 +69,6 @@ pub(crate) fn published_jobs(definitions: Definitions) -> PublishedJobs {
     }
 }
 
-
 /// The selector graph rebuilt from published definitions, in the CLI's kind order, then audits and SQL unit tests; sources intermediate loaders write are selected through their loader.
 pub(crate) fn planner_resources(nodes: &BTreeMap<String, SnapshotNode>) -> Vec<PlannerResource> {
     let mut resources: Vec<PlannerResource> = Vec::new();

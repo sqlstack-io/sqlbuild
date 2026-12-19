@@ -4,7 +4,7 @@ use crate::bindings::_helpers::janitor::janitor_retention::janitor_retention;
 use crate::bindings::_helpers::location_command::snapshot_lineage::column_lineage_document;
 use crate::bindings::_helpers::location_command::snapshot_variables::variables_document;
 use pyo3::exceptions::PyValueError;
-use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyRef, PyResult};
+use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyRef, PyResult};
 use pyo3::types::{PyDict, PyDictMethods};
 use pyo3::{IntoPyObject, pyfunction};
 use serde_json::{Value, json};
@@ -29,7 +29,7 @@ use sqlbuild_python_front::discovery::main::project::validation_error::validatio
 use sqlbuild_python_front::discovery::main::sources::orchestration_declarations::orchestration_declarations;
 use sqlbuild_python_planner::planner_identity::main::direct_model_version_identities::direct_model_version_identities;
 use sqlbuild_python_project::compiled_views::models::NativeProjectView;
-use sqlbuild_python_project::graph::models::ProjectSelection;
+use sqlbuild_python_project::graph::models::{NativeProjectGraph, ProjectSelection};
 use sqlbuild_python_project::planner_identity::main::execution_deps::execution_deps;
 use sqlbuild_python_project::planner_scope::main::build_planner_scope::build_planner_scope;
 use sqlbuild_python_project::planner_scope::main::project_graph::project_graph;
@@ -43,7 +43,7 @@ use sqlbuild_python_project::project_snapshot::models::NativeOrchestrationSnapsh
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-/// Compile catalog nodes and identities in the location, never in the server.
+/// Compile catalog nodes and identities in the location, never in the server; with `planning_only`, only what planning a job group reads.
 #[pyfunction]
 #[pyo3(signature = (project, metadata_json, project_dir, **options))]
 pub(crate) fn build_orchestration_snapshot<'py>(
@@ -56,14 +56,15 @@ pub(crate) fn build_orchestration_snapshot<'py>(
         project.py(),
         "build_orchestration_snapshot",
         options,
-        (&["discovered_inputs"], &[]),
+        (&["discovered_inputs"], &["planning_only"]),
     )?;
-    orchestration_snapshot(
-        project,
-        metadata_json,
-        project_dir,
-        (arguments.value("discovered_inputs")?, true),
-    )
+    let discovered = arguments.value("discovered_inputs")?;
+    if arguments.flag("planning_only")? {
+        let (input, _, _) =
+            planning_input(&project, metadata_json, &project_dir, (&discovered, true))?;
+        return Ok(NativeOrchestrationSnapshot { input });
+    }
+    orchestration_snapshot(project, metadata_json, project_dir, (discovered, true))
 }
 
 /// Compile the snapshot from the project, its discovery and, when `declared`, its orchestration declarations.
@@ -74,89 +75,13 @@ pub(crate) fn orchestration_snapshot<'py>(
     (discovered_inputs, declared): (Bound<'py, PyAny>, bool),
 ) -> PyResult<NativeOrchestrationSnapshot> {
     let py = project.py();
-    let mut input: SnapshotInput = serde_json::from_str(metadata_json)
-        .map_err(|error| PyValueError::new_err(error.to_string()))?;
-    if !input.nodes.is_empty() {
-        return Err(PyValueError::new_err(
-            "snapshot nodes must come from the compiled project",
-        ));
-    }
-    if project
-        .effective_target_name()
-        .is_some_and(|target| target != input.target)
-    {
-        return Err(PyValueError::new_err(
-            "snapshot target differs from the compiled project",
-        ));
-    }
-    for diagnostic in project.diagnostics(py).bind(py).try_iter()? {
-        let severity: String = field(&field(&diagnostic?, "severity")?, "value")?.extract()?;
-        if severity == DiagnosticSeverity::Error.as_str() {
-            return Err(PyValueError::new_err(
-                "cannot publish a project with compiler errors",
-            ));
-        }
-    }
-    input.sqb_version = env!("CARGO_PKG_VERSION").into();
+    let (mut input, graph, selected) = planning_input(
+        &project,
+        metadata_json,
+        &project_dir,
+        (&discovered_inputs, declared),
+    )?;
     input.environment_hash = environment_hash(py, &project_dir, env!("CARGO_PKG_VERSION"))?;
-    let owner = project.owner().bind(py).borrow();
-    let (nodes, columns) = model_nodes(py, &project, &owner, input.nodes)?;
-    input.nodes = nodes;
-    if !columns.is_empty() {
-        input
-            .documents
-            .insert("columns".into(), serde_json::Value::Object(columns));
-    }
-    input.nodes = resource_nodes(py, &project, &owner, input.nodes)?;
-    drop(owner);
-    let selected =
-        ProjectSelection::new((&project).into_pyobject(py)?.as_any(), &discovered_inputs)?;
-    input.nodes = python_nodes(&selected, input.nodes)?;
-    if let Some(providers) = providers_document(&discovered_inputs, &input.nodes)? {
-        input.documents.insert("providers".into(), providers);
-    }
-    let sets = used_discovered_sets();
-    if !sets.is_empty() {
-        let document = serde_json::to_value(&sets)
-            .map_err(|error| PyValueError::new_err(error.to_string()))?;
-        input.documents.insert(DISCOVERED_DOCUMENT.into(), document);
-        input.documents.insert(
-            DISCOVERED_ASSETS_DOCUMENT.into(),
-            json!(for_each_assets(&discovered_inputs)?),
-        );
-    }
-    let graph = project.lineage_graph(py)?;
-    let inventory = if declared {
-        orchestration_declarations(project_dir.clone().into_pyobject(py)?.as_any())?
-    } else {
-        OrchestrationInventory::default()
-    };
-    if !inventory.is_empty() {
-        let mut facts =
-            project_facts(py, &discovered_inputs, named_node_rows(&discovered_inputs)?)?;
-        facts.orchestration = inventory.names();
-        validate_orchestration_names(&facts).map_err(|failure| validation_error(py, failure))?;
-        let declarations = python_declarations(py, &project_dir, &inventory)?;
-        let concurrency = published_concurrency(
-            &discovered_inputs,
-            project.effective_target_name().as_deref(),
-        )?;
-        input = compile_declarations(
-            py,
-            input,
-            (
-                (&project_dir, graph.bind(py).get().graph(), &selected),
-                (
-                    concurrency,
-                    (
-                        &discovered_inputs,
-                        project.effective_target_name().as_deref(),
-                    ),
-                ),
-            ),
-            (&inventory, declarations),
-        )?;
-    }
     input = compile_project_roles(
         py,
         input,
@@ -187,6 +112,97 @@ pub(crate) fn orchestration_snapshot<'py>(
         input.documents.insert(VARIABLES_DOCUMENT.into(), variables);
     }
     Ok(NativeOrchestrationSnapshot { input })
+}
+
+/// The snapshot's nodes and declarations, without the documents and identities only a publication reads; planning a job group over it resolves the same resources and jobs as over the full snapshot.
+pub(crate) fn planning_input<'py>(
+    project: &PyRef<'py, NativeProjectView>,
+    metadata_json: &str,
+    project_dir: &std::path::Path,
+    (discovered_inputs, declared): (&Bound<'py, PyAny>, bool),
+) -> PyResult<(SnapshotInput, Py<NativeProjectGraph>, ProjectSelection)> {
+    let py = project.py();
+    let mut input: SnapshotInput = serde_json::from_str(metadata_json)
+        .map_err(|error| PyValueError::new_err(error.to_string()))?;
+    if !input.nodes.is_empty() {
+        return Err(PyValueError::new_err(
+            "snapshot nodes must come from the compiled project",
+        ));
+    }
+    if project
+        .effective_target_name()
+        .is_some_and(|target| target != input.target)
+    {
+        return Err(PyValueError::new_err(
+            "snapshot target differs from the compiled project",
+        ));
+    }
+    for diagnostic in project.diagnostics(py).bind(py).try_iter()? {
+        let severity: String = field(&field(&diagnostic?, "severity")?, "value")?.extract()?;
+        if severity == DiagnosticSeverity::Error.as_str() {
+            return Err(PyValueError::new_err(
+                "cannot publish a project with compiler errors",
+            ));
+        }
+    }
+    input.sqb_version = env!("CARGO_PKG_VERSION").into();
+    let owner = project.owner().bind(py).borrow();
+    let (nodes, columns) = model_nodes(py, project, &owner, input.nodes)?;
+    input.nodes = nodes;
+    if !columns.is_empty() {
+        input
+            .documents
+            .insert("columns".into(), serde_json::Value::Object(columns));
+    }
+    input.nodes = resource_nodes(py, project, &owner, input.nodes)?;
+    drop(owner);
+    let selected = ProjectSelection::new(project.into_pyobject(py)?.as_any(), discovered_inputs)?;
+    input.nodes = python_nodes(&selected, input.nodes)?;
+    if let Some(providers) = providers_document(discovered_inputs, &input.nodes)? {
+        input.documents.insert("providers".into(), providers);
+    }
+    let sets = used_discovered_sets();
+    if !sets.is_empty() {
+        let document = serde_json::to_value(&sets)
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        input.documents.insert(DISCOVERED_DOCUMENT.into(), document);
+        input.documents.insert(
+            DISCOVERED_ASSETS_DOCUMENT.into(),
+            json!(for_each_assets(discovered_inputs)?),
+        );
+    }
+    let graph = project.lineage_graph(py)?;
+    let inventory = if declared {
+        orchestration_declarations(project_dir.to_path_buf().into_pyobject(py)?.as_any())?
+    } else {
+        OrchestrationInventory::default()
+    };
+    if !inventory.is_empty() {
+        let mut facts = project_facts(py, discovered_inputs, named_node_rows(discovered_inputs)?)?;
+        facts.orchestration = inventory.names();
+        validate_orchestration_names(&facts).map_err(|failure| validation_error(py, failure))?;
+        let declarations = python_declarations(py, project_dir, &inventory)?;
+        let concurrency = published_concurrency(
+            &discovered_inputs,
+            project.effective_target_name().as_deref(),
+        )?;
+        input = compile_declarations(
+            py,
+            input,
+            (
+                (project_dir, graph.bind(py).get().graph(), &selected),
+                (
+                    concurrency,
+                    (
+                        discovered_inputs,
+                        project.effective_target_name().as_deref(),
+                    ),
+                ),
+            ),
+            (&inventory, declarations),
+        )?;
+    }
+    Ok((input, graph, selected))
 }
 
 /// Python nodes publish their `deps` and tags, and each intermediate loader publishes the source it writes, so the server orders, selects and grants them as the CLI does.
