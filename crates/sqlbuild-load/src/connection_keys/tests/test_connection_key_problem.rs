@@ -34,6 +34,22 @@ fn given_a_target_connection_when_checking_its_keys_then_only_keys_no_client_tak
             ),
         },
         ConnectionKeyProblemTestCase {
+            description: "a Snowflake key on a DuckDB connection is refused with how to switch the adapter",
+            kind: "duckdb",
+            keys: &["database", "warehouse"],
+            expected_problem: Some(
+                "warehouse isn't a duckdb connection key but a Snowflake one; if this is a Snowflake local config, add `adapter = \"snowflake\"` at the top of sqlbuild_local.toml, before any section",
+            ),
+        },
+        ConnectionKeyProblemTestCase {
+            description: "a DuckDB connection's other unknown key is refused as misspelt",
+            kind: "duckdb",
+            keys: &["database", "storage_compatibility_version"],
+            expected_problem: Some(
+                "storage_compatibility_version isn't a duckdb connection key; check its spelling against the duckdb adapter's connection settings",
+            ),
+        },
+        ConnectionKeyProblemTestCase {
             description: "a warehouse SQLLoad doesn't share keeps its own checks",
             kind: "sqlserver",
             keys: &["server", "anything"],
@@ -87,14 +103,6 @@ fn given_a_target_connection_when_checking_its_keys_then_only_keys_no_client_tak
             keys: &["database", "schema"],
             expected_problem: Some(
                 "schema isn't a duckdb connection key; set schema on the target",
-            ),
-        },
-        ConnectionKeyProblemTestCase {
-            description: "a DuckDB connection's warehouse, a Snowflake key, is refused",
-            kind: "duckdb",
-            keys: &["database", "warehouse"],
-            expected_problem: Some(
-                "warehouse isn't a duckdb connection key; check its spelling against the duckdb adapter's connection settings",
             ),
         },
         ConnectionKeyProblemTestCase {
