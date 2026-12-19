@@ -177,6 +177,53 @@ _SUMMARY_FILE: str = "sql/models/orders_summary.sql"
             ),
         ),
         ModelSinkCompileTestCase(
+            description="a SQLLoad problem names both files when each sets the sink's SQLLoad keys",
+            repo_files=model_sink_files(
+                _PROJECT + _SERVING_PROD + 'database = "serving"\n' + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY},
+                local='[targets.prod.sinks.serving]\nloader_schema = "default"\n',
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "model orders_summary sink 'serving' on target prod (sqlbuild_project.toml and "
+                "sqlbuild_local.toml): [targets.prod.sinks.serving] loads into ClickHouse"
+            ),
+        ),
+        ModelSinkCompileTestCase(
+            description="enabled true is SQLBuild's and SQLLoad never sees it",
+            repo_files=model_sink_files(
+                _PROJECT
+                + _SERVING_PROD.replace("]\n", "]\nenabled = true\n", 1)
+                + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY},
+            ),
+            expected_exit_code=0,
+            expected_stderr_fragment="",
+        ),
+        ModelSinkCompileTestCase(
+            description="a table that is not text fails",
+            repo_files=model_sink_files(
+                _PROJECT + _SERVING_PROD + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY.replace("table orders_summary", "table 2024")},
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "model 'orders_summary': sink 'serving': table must be a table name"
+            ),
+        ),
+        ModelSinkCompileTestCase(
+            description="an entry setting name fails before SQLLoad overwrites it, pointing to table",
+            repo_files=model_sink_files(
+                _PROJECT + _SERVING_PROD + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY.replace("table orders_summary", "name orders_summary")},
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "model 'orders_summary': sink 'serving': a sinks entry can't set name; a sink "
+                "delivers the model's rows, so name the table it writes with `table <table>`"
+            ),
+        ),
+        ModelSinkCompileTestCase(
             description="a sink through a target's own connection fails",
             repo_files=model_sink_files(
                 _PROJECT.replace(

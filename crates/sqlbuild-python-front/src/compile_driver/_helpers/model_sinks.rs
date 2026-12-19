@@ -114,11 +114,14 @@ pub(crate) fn overlay_sink(
         settings: toml::Table::new(),
         enabled: true,
         decided: file,
-        file,
+        file: file.to_owned(),
         connection_file: file,
     });
     if !settings.is_empty() {
-        existing.file = file;
+        existing.file = match existing.settings.is_empty() || existing.file == file {
+            true => file.to_owned(),
+            false => format!("{} and {file}", existing.file),
+        };
         if enabled.is_none() {
             existing.enabled = true;
             existing.decided = file;
