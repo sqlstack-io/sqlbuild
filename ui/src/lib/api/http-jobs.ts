@@ -1,3 +1,4 @@
+import { NAMED_MAX } from '@sqlstack/dagnet-ui/sensors';
 import type { components } from '$control/schema.d.ts';
 import { ApiError } from './client';
 import type { Iso } from './types';
@@ -47,8 +48,6 @@ export function cadenceOf(declaration: Wire['TriggerDeclaration']): string {
 	return `on platform events: ${w.kinds.join(', ')}`;
 }
 
-/** Above this many, a condition counts what it selects instead of naming each; the sensor's page lists them. */
-export const NAMED_MAX = 3;
 const named = (selection: string[], noun: string) => (selection.length > NAMED_MAX ? `one of ${plural(selection.length, noun)}` : selection.join(', '));
 
 /** What a sensor's condition selects, as published: node keys, or for checks the checks themselves. */

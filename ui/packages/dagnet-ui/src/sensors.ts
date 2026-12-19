@@ -82,3 +82,6 @@ export type SensorRunRequest = {
 	requestedAt: string;
 	runStatus: RunStatus;
 };
+
+/** Above this many, a condition counts what it selects instead of naming each; the sensor's page lists them. */
+export const NAMED_MAX = 3;
