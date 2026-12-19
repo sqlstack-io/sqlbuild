@@ -1,6 +1,7 @@
 //! Why a declaration scan stopped: an authored layout failure or a whole-stage failure.
 
-use crate::models::{DiscoveryFailure, StageFailure};
+use crate::models::DiscoveryFailure;
+use dagnet_discovery::tree::models::StageFailure;
 
 pub(crate) enum ScanError {
     Failure(DiscoveryFailure),

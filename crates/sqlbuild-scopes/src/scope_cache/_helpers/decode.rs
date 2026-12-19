@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value};
 
-use sqlbuild_core::json::models::{JsonInteger, JsonValue};
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 
 use crate::scope_cache::_helpers::json::{canonical_json, sha256_hex};
 use crate::scope_cache::constants::{

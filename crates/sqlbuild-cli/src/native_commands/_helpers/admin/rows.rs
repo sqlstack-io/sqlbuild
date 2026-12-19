@@ -1,8 +1,8 @@
 //! An admin command's stdout without `--json`: a bare secret, or a read's plain rows.
 
 use chrono::{DateTime, SecondsFormat, Utc};
+use dagnet_core::text::main::cell_len::cell_len;
 use serde_json::json;
-use sqlbuild_core::text::main::cell_len::cell_len;
 use sqlbuild_orchestration::credentials::models::ServiceAccountSummary;
 use sqlbuild_orchestration::platform::models::{LocationWorkOutcome, LocationWorkRecord};
 

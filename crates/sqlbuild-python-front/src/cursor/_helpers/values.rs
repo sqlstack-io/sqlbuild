@@ -2,8 +2,8 @@
 
 use crate::cursor::constants::DATETIME_MODULE;
 use crate::cursor::main::values::replaced::replaced;
+use dagnet_cursor::algebra::models::{CivilDate, LocalDateTime};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
-use sqlbuild_cursor::algebra::models::{CivilDate, LocalDateTime};
 
 use sqlbuild_python_base::boundary::main::imported::imported;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;

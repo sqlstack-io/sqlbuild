@@ -1,7 +1,7 @@
 // Pure helpers for the access admin pages: role summaries, assignment sources,
-// highest role and links to people.
+// highest role and page links.
 
-import type { AssignmentSource, BuiltInRole, Capability, Location, RoleAssignment, RoleDefinition, RoleSource } from '$lib/api';
+import type { AssignmentSource, BuiltInRole, Location, RoleAssignment, RoleDefinition, RoleSource } from '$lib/api';
 import { locationName } from './labels';
 import { plural } from '$lib/format/plural';
 
@@ -73,8 +73,4 @@ export function principalHref(principal: { kind: string; name: string }): string
 
 export function roleHref(name: string): string {
 	return `/settings/roles/${encodeURIComponent(name)}`;
-}
-
-export function isCapability(value: string | null, all: readonly Capability[]): value is Capability {
-	return value !== null && (all as readonly string[]).includes(value);
 }

@@ -4,9 +4,9 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 
 use chrono::{DateTime, Datelike, NaiveDateTime, Timelike};
-use sqlbuild_cursor::algebra::main::normalize_timestamp_text::normalize_timestamp_text;
-use sqlbuild_cursor::algebra::main::parse_integer_text::parse_integer_text;
-use sqlbuild_cursor::algebra::models::{CivilDate, LocalDateTime, SortKey};
+use dagnet_cursor::algebra::main::normalize_timestamp_text::normalize_timestamp_text;
+use dagnet_cursor::algebra::main::parse_integer_text::parse_integer_text;
+use dagnet_cursor::algebra::models::{CivilDate, LocalDateTime, SortKey};
 use sqlbuild_model_config::model_validation::main::parse_iso_timestamp::parse_iso_timestamp;
 use sqlbuild_state::microbatches::constants::PENDING_GENERATION_PREFIX;
 use sqlbuild_state::microbatches::main::project_coverage::project_coverage;

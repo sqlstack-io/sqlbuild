@@ -1,8 +1,8 @@
 //! Python's `isinstance`, truth, ordering and equality over loaded values.
 
 use crate::constants::FEBRUARY;
-use crate::models::{ConfigDateTime, ConfigValue};
 use crate::project::constants::ZERO_FLOAT;
+use dagnet_discovery::models::{ConfigDateTime, ConfigValue};
 use std::cmp::Ordering;
 
 const SECONDS_PER_DAY: i64 = 86_400;

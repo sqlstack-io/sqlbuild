@@ -12,7 +12,7 @@ use crate::python_selection::models::{
     PythonSelectionNode, RunSelection, SqlSelectionGraph,
 };
 use crate::python_selection::tests::test_types::{ExpectedRun, RoundTripNodeSpec, SelectorFailure};
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 
 type OwnedFailure = (String, String);
 type OwnedRun = (Vec<ObjectKey>, Vec<String>);

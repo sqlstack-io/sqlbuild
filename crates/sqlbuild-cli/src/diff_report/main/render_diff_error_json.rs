@@ -1,8 +1,8 @@
 //! The machine-readable document of an incomplete or failed diff.
 
-use sqlbuild_core::json::errors::JsonEmitError;
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::errors::JsonEmitError;
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 
 use crate::diff_report::_helpers::payload::{integer, object, text};
 use crate::diff_report::models::DiffErrorFacts;

@@ -5,14 +5,14 @@ use std::borrow::Cow;
 use crate::job_settings::main::graph_with_jobs::graph_with_jobs;
 use crate::planner_selection::_helpers::past_runs::with_audits_and_runs;
 use crate::planner_selection::main::py_strings::py_strings;
+use dagnet_selector_syntax::selector::constants::AUDIT_KIND;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 use pyo3::prelude::{Bound, PyAny, PyResult, Python};
 use pyo3::types::PyFrozenSet;
 use pyo3::types::PyString;
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::graph::main::resolve_selectors::resolve_selectors;
 use sqlbuild_analysis::graph::models::ProjectGraph;
-use sqlbuild_selector_syntax::selector::constants::AUDIT_KIND;
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
 
 use crate::graph::main::project::graph_from_view_mappings::graph_from_view_mappings;
 use crate::graph::models::GraphViewMappings;

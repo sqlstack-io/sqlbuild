@@ -2,10 +2,10 @@
 
 use std::path::{Path, PathBuf};
 
-use sqlbuild_discovery::models::StageFailure;
-use sqlbuild_discovery::tree::main::interrupted_listings::interrupted_listings;
-use sqlbuild_discovery::tree::main::rglob::rglob;
-use sqlbuild_discovery::tree::models::{ProjectTree, TreeEntry};
+use dagnet_discovery::tree::main::interrupted_listings::interrupted_listings;
+use dagnet_discovery::tree::main::rglob::rglob;
+use dagnet_discovery::tree::models::StageFailure;
+use dagnet_discovery::tree::models::{ProjectTree, TreeEntry};
 
 use crate::lineage::constants::{
     FINGERPRINT_EXCLUDED_PART, FINGERPRINT_EXCLUDED_ROOTS, FINGERPRINT_ROOT_FILES,

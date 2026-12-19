@@ -2,7 +2,7 @@
 
 use crate::model_validation::constants::SETTING_SNIPPET_INDENT;
 
-use sqlbuild_core::text::main::python_strip::python_strip;
+use dagnet_core::text::main::python_strip::python_strip;
 
 use crate::errors::ConfigError;
 use crate::types::{AuthoredNode, NodeKind};

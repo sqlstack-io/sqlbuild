@@ -248,6 +248,27 @@ class NumericRangeDecisionIntegrationTestCase:
 
 
 @dataclass(frozen=True)
+class NamedValueDecisionIntegrationTestCase:
+    """One predicate checked by the named string and date rules, and how it compiles."""
+
+    description: str
+    predicate: str
+    expected_exit_code: int
+    expected_findings: tuple[tuple[str, str], ...]
+    expected_compiled_predicate: str
+    expected_help_fragment: str = ""
+
+
+@dataclass(frozen=True)
+class NamedValueFixtureIntegrationTestCase:
+    """One compile of the DuckShop named-value fixture, optionally with files replaced."""
+
+    description: str
+    replaced_files: dict[str, str]
+    expected_findings: tuple[tuple[str, str, int, int], ...]
+
+
+@dataclass(frozen=True)
 class RulePassIntegrationTestCase:
     """One compiler-integrated Rules command expected to pass."""
 

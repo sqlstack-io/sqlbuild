@@ -145,6 +145,7 @@ E2E_DUCKDB_BUILD_CORE_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_build.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_compile_json_behavior.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_cross_table_audit_gates.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_order_through_unselected.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_dynamic_column_contract.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_table_contract_types.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_dag_json_behavior.py \
@@ -193,6 +194,7 @@ E2E_DUCKDB_BUILD_CORE_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_target_concurrency.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_template_expressions.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_terminal_failure.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/test_typed_date_constants.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_no_load_sources.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_warehouse_comments.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_warehouse_round_trips.py \
@@ -818,15 +820,15 @@ check-control-client:
 	uv run --no-sync npm --prefix clients/typescript test
 
 
-# The UI's selector parser: crates/sqlbuild-selector-syntax built to WebAssembly, and the corpus the UI's unit test
+# The UI's selector parser: crates/dagnet-selector-syntax built to WebAssembly, and the corpus the UI's unit test
 # checks it against. Rust 1.95 builds the committed file byte for byte; another release may differ only in its bytes.
 ui-selector-wasm:
 	RUSTFLAGS="--remap-path-prefix=$(CURDIR)=." cargo build --release --locked --target wasm32-unknown-unknown \
 		--manifest-path ui/wasm/selector-syntax/Cargo.toml --target-dir target/selector-wasm
 	cp target/selector-wasm/wasm32-unknown-unknown/release/sqlbuild_selector_wasm.wasm ui/src/lib/selection/selector-syntax.wasm
-	cargo test -q -p sqlbuild-selector-syntax >/dev/null 2>&1 || true
+	cargo test -q -p dagnet-selector-syntax >/dev/null 2>&1 || true
 	cp target/selector-corpus.json ui/src/lib/selection/selector-corpus.json
-	cargo test -q -p sqlbuild-selector-syntax
+	cargo test -q -p dagnet-selector-syntax
 
 check-native-layering:
 	uv run python -m scripts.check_native_layering

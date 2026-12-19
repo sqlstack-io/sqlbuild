@@ -8,8 +8,8 @@ use crate::api::_helpers::authentication::bearer::{require_location, require_res
 use crate::api::errors::ApiError;
 use crate::api::models::{ReadQuery, ReadResource};
 use crate::credentials::models::TokenIdentity;
-use crate::declarations::main::list_trigger_events::list_trigger_events;
-use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::main::triggers::list_trigger_events::list_trigger_events;
+use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::declarations::models::{TriggerChangeRecord, TriggerRecord};
 use crate::scheduler::main::list_ticks::list_ticks;
 use crate::scheduler::models::TickRecord;

@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::credentials::models::AuditContext;
 use crate::credentials::tests::location_helpers::create_location;
-use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::runs::main::requests::request_rerun::request_rerun;
 use crate::runs::models::{NodeOutcome, RerunRequest, RunOutcome};
 use crate::runs::tests::group_filter_helpers::{

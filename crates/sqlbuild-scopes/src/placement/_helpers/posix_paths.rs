@@ -1,7 +1,7 @@
 //! The common prefix of `PurePosixPath` parts, as `_lca` joins it.
 
-use sqlbuild_core::posix_path::main::posix_join::posix_join;
-use sqlbuild_core::posix_path::main::posix_parts::posix_parts;
+use dagnet_core::posix_path::main::posix_join::posix_join;
+use dagnet_core::posix_path::main::posix_parts::posix_parts;
 
 /// The longest common leading parts of `paths`, as `_lca` joins them.
 pub(crate) fn common_prefix(paths: &[&str]) -> String {

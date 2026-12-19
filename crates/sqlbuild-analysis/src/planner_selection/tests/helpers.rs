@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use crate::planner_selection::models::{
     SelectableModel, UnitTestSelectorNames, UnitTestSelectorSplit,
 };
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 
 pub(super) fn texts(values: &[&str]) -> Vec<String> {
     values.iter().map(|value| (*value).to_owned()).collect()

@@ -1,8 +1,8 @@
 //! The text `sqb lineage` writes to stdout.
 
-use sqlbuild_core::json::errors::JsonEmitError;
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::errors::JsonEmitError;
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonValue, StdlibJsonOptions};
 
 use crate::lineage_command::_helpers::json::use_json;
 use crate::lineage_command::models::{LineageRendering, SemanticUse};

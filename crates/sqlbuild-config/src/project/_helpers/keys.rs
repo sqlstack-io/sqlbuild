@@ -1,11 +1,11 @@
 //! Rejection of unknown and removed keys in configuration mappings.
 
-use crate::models::ConfigValue;
 use crate::project::constants::{LISTED_SUPPORTED_KEYS_LIMIT, SUGGESTION_CUTOFF};
 use crate::project::errors::ConfigFailure;
 use crate::project::models::ConfigFile;
 use crate::project::types::{Entries, Loaded};
-use sqlbuild_core::text::main::close_matches::close_matches;
+use dagnet_core::text::main::close_matches::close_matches;
+use dagnet_discovery::models::ConfigValue;
 
 /// Where a mapping lives: its file and the label messages name it by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

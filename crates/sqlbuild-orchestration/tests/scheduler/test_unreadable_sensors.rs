@@ -2,7 +2,7 @@
 
 use crate::credentials::models::AuditContext;
 use crate::credentials::tests::role_helpers::{credentials, role_fixture};
-use crate::declarations::main::change_trigger::change_trigger;
+use crate::declarations::main::triggers::change_trigger::change_trigger;
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
 use crate::runs::tests::helpers::rows;
 use crate::scheduler::_helpers::unreadable_trigger::skip_failed_sensor;

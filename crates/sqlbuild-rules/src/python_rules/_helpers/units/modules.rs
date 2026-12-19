@@ -1,6 +1,6 @@
 //! The statements a unit's declaration file, main.py and checks.py may hold.
 
-use sqlbuild_pysource::node_units::models::{UnitFunction, UnitPosition, UnitStatementKind};
+use dagnet_discovery::node_units::models::{UnitFunction, UnitPosition, UnitStatementKind};
 
 use crate::models::Fault;
 use crate::python_rules::_helpers::units::project::{

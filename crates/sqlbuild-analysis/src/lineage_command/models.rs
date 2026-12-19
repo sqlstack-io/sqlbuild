@@ -114,6 +114,6 @@ pub struct LineageRequestShape {
 /// Rendered lineage before printing: JSON stays a value so semantic uses can join it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum LineageRendering {
-    Json(sqlbuild_core::json::models::JsonValue),
+    Json(dagnet_core::json::models::JsonValue),
     Text(String),
 }

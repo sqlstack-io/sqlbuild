@@ -3,7 +3,7 @@
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyBytes, PyBytesMethods, PyStringMethods, PyTuple};
 
-use sqlbuild_core::json::models::{JsonInteger, JsonValue};
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 
 use crate::boundary::main::imported::imported;
 use crate::frontier::_helpers::encoder::qualified_name;

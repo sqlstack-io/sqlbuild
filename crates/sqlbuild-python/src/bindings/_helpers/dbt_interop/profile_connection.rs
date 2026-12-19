@@ -1,8 +1,8 @@
 //! Resolve a `source = "dbt_profile"` connection through the user's dbt profile.
 
+use dagnet_core::text::main::python_strip::python_strip;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyString};
-use sqlbuild_core::text::main::python_strip::python_strip;
 use sqlbuild_host::entries::models::ThirdPartyHost;
 use sqlbuild_python_base::native_host::main::host_error::host_error;
 use sqlbuild_python_base::python_entry;

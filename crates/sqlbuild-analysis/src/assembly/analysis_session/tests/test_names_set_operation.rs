@@ -1,4 +1,4 @@
-use sqlbuild_core::text::main::ignorecase_key::ignorecase_key;
+use dagnet_core::text::main::ignorecase_key::ignorecase_key;
 
 use crate::assembly::analysis_session::main::names_set_operation::names_set_operation;
 use crate::assembly::analysis_session::tests::test_types::{

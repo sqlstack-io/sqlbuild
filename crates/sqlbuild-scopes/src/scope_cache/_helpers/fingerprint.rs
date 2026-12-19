@@ -1,14 +1,14 @@
 //! The fingerprint's view of config files and authored sources.
 
-use sqlbuild_config::models::ConfigValue;
-use sqlbuild_config::toml::main::load_toml::load_toml;
-use sqlbuild_core::json::models::{JsonInteger, JsonValue};
-use sqlbuild_core::posix_path::main::posix_suffix::posix_suffix;
+use dagnet_core::json::models::{JsonInteger, JsonValue};
+use dagnet_core::posix_path::main::posix_suffix::posix_suffix;
+use dagnet_discovery::models::ConfigValue;
+use dagnet_discovery::toml::main::load_toml::load_toml;
 
 use std::collections::HashSet;
 
-use sqlbuild_discovery::tree::main::rglob::rglob;
-use sqlbuild_discovery::tree::models::ProjectTree;
+use dagnet_discovery::tree::main::rglob::rglob;
+use dagnet_discovery::tree::models::ProjectTree;
 
 use crate::scope_cache::_helpers::json::{canonical_json, object, sha256_hex};
 use crate::scope_cache::constants::{

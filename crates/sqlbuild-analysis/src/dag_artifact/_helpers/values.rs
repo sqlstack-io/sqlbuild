@@ -1,6 +1,6 @@
 //! Building artifact values, dropping `None` and empty optional fields, and encoding them.
 
-use sqlbuild_core::json::models::{JsonInteger, JsonValue};
+use dagnet_core::json::models::{JsonInteger, JsonValue};
 
 use crate::dag_artifact::constants::REQUIRED_COLLECTION_KEYS;
 use crate::dag_artifact::errors::DagArtifactError;

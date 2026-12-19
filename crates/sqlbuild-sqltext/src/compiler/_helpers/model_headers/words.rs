@@ -1,7 +1,7 @@
 //! Bare MODEL header words read as booleans, null, integers or floats.
 
 use crate::compiler::models::HeaderWord;
-use sqlbuild_core::text::main::decimal_digit_value::decimal_digit_value;
+use dagnet_core::text::main::decimal_digit_value::decimal_digit_value;
 
 pub(crate) const TRUE_WORD: &str = "true";
 pub(crate) const FALSE_WORD: &str = "false";

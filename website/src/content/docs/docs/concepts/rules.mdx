@@ -154,7 +154,9 @@ codes; see [Python Rules](/docs/concepts/rules/python-rules). `SQBRORCHESTRATION
 sensor selections from listing nodes one by one; see
 [Orchestration Rules](/docs/concepts/rules/orchestration-rules). The `SQBRPERFORMANCE` Rules find
 Snowflake JSON payloads that repeat on every row; they run only when `select` names their codes. See
-[Performance Rules](/docs/concepts/rules/performance-rules).
+[Performance Rules](/docs/concepts/rules/performance-rules). `SQBRDECLARATION101` to
+`SQBRDECLARATION104` require enums and constants instead of bare strings, numbers and dates in
+comparisons; see [Named-decision Rules](/docs/concepts/rules/named-decision-rules).
 
 Projects can define custom Python Rules under `rules/**/*.py`. Their codes begin with `XSQBR`, for
 example `XSQBRARCH001`. Custom Rules use the same selection, findings, exceptions, execution order,
@@ -256,6 +258,9 @@ Rules add about 14% to a cold compile and nothing to a warm one. See
   </Card>
   <Card title="Performance Rules" icon="rocket" href="/docs/concepts/rules/performance-rules">
     Catch expensive JSON fan-out on Snowflake.
+  </Card>
+  <Card title="Named-decision Rules" icon="hashtag" href="/docs/concepts/rules/named-decision-rules">
+    Name the values comparisons decide on.
   </Card>
   <Card title="Execution and caching" icon="gauge-high" href="/docs/concepts/rules/execution-and-caching">
     Evaluation order and dependency-aware caching.

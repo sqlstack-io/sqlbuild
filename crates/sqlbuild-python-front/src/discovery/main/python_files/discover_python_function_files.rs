@@ -4,12 +4,13 @@ use crate::discovery::_helpers::failures::raised::stage_error;
 use crate::discovery::_helpers::python_files::python_function_files::function_record;
 use crate::discovery::_helpers::snapshots::native_classes::NativeProjectTree;
 use crate::discovery::_helpers::snapshots::snapshot::{in_snapshot, project_root, project_tree};
+use dagnet_discovery::tree::models::ProjectRoot;
+use dagnet_discovery::tree::models::ProjectTree;
 use pyo3::prelude::{Bound, PyAny, PyResult, Python};
 use pyo3::pyfunction;
 use pyo3::types::PyTuple;
 use sqlbuild_discovery::declaration_files::main::python_function_files::python_function_files;
-use sqlbuild_discovery::models::{DiscoveredFile, ProjectRoot};
-use sqlbuild_discovery::tree::models::ProjectTree;
+use sqlbuild_discovery::models::DiscoveredFile;
 
 /// Discover the `@udf(...)` Python function files under `functions/python/`.
 #[pyfunction]

@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use sqlbuild_core::text::main::python_casefold::python_casefold;
+use dagnet_core::text::main::python_casefold::python_casefold;
 
 use crate::required_columns::models::ColumnRead;
 

@@ -221,7 +221,7 @@ jobs:
                 ;;
             esac
             case "${path}" in
-              ui/*|crates/sqlbuild-selector-syntax/*|clients/typescript/*|.github/workflows/verify.yml|.github/actions/setup-playwright/*|website/src/assets/logo-light.png|website/src/assets/logo-dark.png|website/public/favicon.png|crates/sqlbuild-cli/src/argv/command_table.json|crates/sqlbuild-cli/src/adhoc/constants.rs|crates/sqlbuild-orchestration/src/runs/_helpers/requests/permissions.rs)
+              ui/*|crates/dagnet-selector-syntax/*|clients/typescript/*|.github/workflows/verify.yml|.github/actions/setup-playwright/*|website/src/assets/logo-light.png|website/src/assets/logo-dark.png|website/public/favicon.png|crates/sqlbuild-cli/src/argv/command_table.json|crates/sqlbuild-cli/src/adhoc/constants.rs|crates/sqlbuild-orchestration/src/runs/_helpers/requests/permissions.rs)
                 # The web UI's own checks and unit tests; the wheels embed its build. It compiles
                 # against the generated control client, so client changes run them too, and it
                 # imports the website's logos and favicon, so moving them fails its build. Its
@@ -232,7 +232,7 @@ jobs:
                 ;;
             esac
             case "${path}" in
-              crates/sqlbuild-orchestration/*|crates/sqlbuild-process-ownership/*|crates/sqlbuild-cli/*|Cargo.toml|Cargo.lock|.github/workflows/verify.yml)
+              crates/sqlbuild-orchestration/*|crates/dagnet-process/*|crates/sqlbuild-cli/*|Cargo.toml|Cargo.lock|.github/workflows/verify.yml)
                 recovery=true
                 ;;
             esac
@@ -421,11 +421,11 @@ jobs:
           fi >> "${GITHUB_OUTPUT}"
 
       # Pull requests run the fast Linux core: static checks, unit and integration tests, native
-      # workspace checks and the UI checks, and, when their change selects them, the UI's flows on a
-      # real server with the Linux wheel they install. The rest of the matrix (the other wheels,
-      # Compose, Windows, macOS, DuckDB E2E, warehouse, compiler-golden and timing jobs) runs only
-      # once a pull request is labelled `full-verify` and is not a draft, and always on merge
-      # groups and manual runs.
+      # workspace checks and the UI checks, and, when their change selects them, the compiler golden
+      # outputs and the UI's flows on a real server with the Linux wheel they install. The rest of
+      # the matrix (the other wheels, Compose, Windows, macOS, DuckDB E2E, warehouse, other compiler
+      # and timing jobs) runs only once a pull request is labelled `full-verify` and is not a draft,
+      # and always on merge groups and manual runs.
       # A run that leaves out suites its change needs reports under another name, so the required
       # Verify stays missing and blocks the merge until the full matrix has passed. When the
       # repository variable SQLBUILD_MERGE_QUEUE is true, the merge queue runs the full matrix on
@@ -801,7 +801,7 @@ jobs:
   compiler_differential:
     name: Compiler golden outputs
     needs: [changes, lockfile]
-    if: needs.changes.outputs.compiler_differential == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.compiler_differential == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -904,8 +904,8 @@ jobs:
         with:
           shared-key: verify-windows
           save-if: false
-      - name: Test the native discovery crate (walk, junctions, ordering, read errors)
-        run: cargo test --locked -p sqlbuild-discovery
+      - name: Test the native discovery crates (walk, junctions, ordering, read errors)
+        run: cargo test --locked -p dagnet-discovery -p sqlbuild-discovery
       - name: Install Python
         run: uv python install 3.12
       - name: Install SQLBuild and pytest
@@ -977,7 +977,7 @@ jobs:
           "${bin}/pg_ctl" -D "${data}" -o "-p 5433 -c listen_addresses=127.0.0.1" \
             -l "${RUNNER_TEMP}/postgres.log" -w start
       - name: Worker claim ownership, recovery and stop
-        run: cargo test --locked -p sqlbuild-process-ownership
+        run: cargo test --locked -p dagnet-process
       - name: sqlbuild forwarder arguments, exit codes, streams, signals and missing sqb
         run: cargo test --locked -p sqlbuild-cli --test launcher
       - name: Control store, scheduler and recovery contracts on SQLite and PostgreSQL
@@ -2118,6 +2118,11 @@ jobs:
           # The real outages run whenever the change selects them, fast core or full.
           if [[ "${UI_FAULTS_SELECTED}" == "true" && "${WHEELS_SELECTED}" == "true" && "${UI_FAULTS_RESULT}" != "success" ]]; then
             echo "The UI's real outages did not run to success: ${UI_FAULTS_RESULT}" >&2
+            exit 1
+          fi
+          # The compiler golden outputs run whenever the change selects them, fast core or full.
+          if [[ "${COMPILER_DIFFERENTIAL_SELECTED}" == "true" && "${COMPILER_DIFFERENTIAL_RESULT}" != "success" ]]; then
+            echo "The compiler golden outputs did not run to success: ${COMPILER_DIFFERENTIAL_RESULT}" >&2
             exit 1
           fi
           # The control store load gate runs whenever the change selects it, fast core or full.

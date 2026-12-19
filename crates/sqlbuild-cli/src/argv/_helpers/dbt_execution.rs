@@ -1,7 +1,7 @@
 //! The plain host and namespace reading of the `sqb dbt` execution parser.
 
+use dagnet_core::text::main::python_str_repr::python_str_repr;
 use sqlbuild_core::dbt_cli::models::DbtParsedFlags;
-use sqlbuild_core::text::main::python_str_repr::python_str_repr;
 
 use crate::argv::models::{Namespace, TypeFailure, Value};
 use crate::argv::types::ArgvHost;

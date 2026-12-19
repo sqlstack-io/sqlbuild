@@ -2,7 +2,7 @@
 
 use crate::_helpers::locations::{absolute_span, line_starts};
 use crate::models::LineColumnSpan;
-use sqlbuild_core::text::main::is_word_char::is_word_char;
+use dagnet_core::text::main::is_word_char::is_word_char;
 
 const SELECT_KEYWORD: &str = "SELECT";
 const UNION_KEYWORD: &str = "UNION";

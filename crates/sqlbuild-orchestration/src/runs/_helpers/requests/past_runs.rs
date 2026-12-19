@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::declarations::main::frozen_definitions::frozen_definitions;
+use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::declarations::models::DependencyFailure;
 use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::groups::selection::member_dependencies;

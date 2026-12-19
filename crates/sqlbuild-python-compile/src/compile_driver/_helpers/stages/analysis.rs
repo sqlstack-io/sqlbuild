@@ -14,6 +14,7 @@ use crate::rules::main::rule::evaluate_rules::evaluate_rules;
 use crate::rules::models::EarlyRulesScope;
 use crate::rules::models::EarlyRulesSettings;
 use crate::rules::models::EarlySqlLint;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 use pyo3::IntoPyObject;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyBool, PyString, PyTuple, PyTupleMethods};
@@ -51,7 +52,6 @@ use sqlbuild_python_project::planner_selection::main::select_project_graph::sele
 use sqlbuild_python_project::project_snapshot::main::job_group_members::job_group_members;
 use sqlbuild_python_project::project_snapshot::main::orchestration_selectors::orchestration_selectors;
 use sqlbuild_rules::lint_text::main::counts_toward_exit::counts_toward_exit;
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
 use std::time::Instant;
 
 const RICH_LINEAGE: &str = "rich";

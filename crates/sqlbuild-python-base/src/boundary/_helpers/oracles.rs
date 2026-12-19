@@ -1,21 +1,21 @@
 //! Internal hooks that let Python tests compare native foundations with Python byte for byte.
 
 use crate::records::main::registry::add_functions::add_functions;
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{
+    JsonDialect, JsonInteger, JsonValue, OrjsonOptions, StdlibJsonOptions,
+};
+use dagnet_core::text::main::decode_text::decode_text;
+use dagnet_core::text::models::LineIndex;
+use dagnet_discovery::errors::ConfigError;
+use dagnet_discovery::models::{ConfigDate, ConfigTime, ConfigValue};
+use dagnet_discovery::toml::main::load_toml::load_toml;
+use dagnet_discovery::yaml::main::safe_load::safe_load;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyModule, PyResult};
 use pyo3::wrap_pyfunction;
 use pyo3::{PyErr, pyfunction};
 use serde_json::{Value, json};
-use sqlbuild_config::errors::ConfigError;
-use sqlbuild_config::models::{ConfigDate, ConfigTime, ConfigValue};
-use sqlbuild_config::toml::main::load_toml::load_toml;
-use sqlbuild_config::yaml::main::safe_load::safe_load;
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{
-    JsonDialect, JsonInteger, JsonValue, OrjsonOptions, StdlibJsonOptions,
-};
-use sqlbuild_core::text::main::decode_text::decode_text;
-use sqlbuild_core::text::models::LineIndex;
 
 fn oracle_error(message: impl std::fmt::Display) -> PyErr {
     PyValueError::new_err(message.to_string())

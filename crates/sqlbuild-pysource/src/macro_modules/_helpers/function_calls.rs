@@ -3,9 +3,9 @@
 use ruff_python_ast::{Expr, ExprContext, ModModule, StmtFunctionDef};
 use std::collections::{HashMap, HashSet};
 
-use crate::cpython_tree::main::child_nodes::child_nodes;
-use crate::cpython_tree::main::walk_breadth_first::walk_breadth_first;
-use crate::cpython_tree::models::CpythonNode;
+use dagnet_discovery::cpython_tree::main::child_nodes::child_nodes;
+use dagnet_discovery::cpython_tree::main::walk_breadth_first::walk_breadth_first;
+use dagnet_discovery::cpython_tree::models::CpythonNode;
 
 /// The identity of an `ast.Name` node: its address in the parsed tree.
 pub(crate) type NodeId = *const Expr;

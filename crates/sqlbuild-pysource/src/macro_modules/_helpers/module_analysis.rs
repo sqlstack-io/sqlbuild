@@ -6,12 +6,11 @@ use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 use std::iter::once;
 
-use sqlbuild_core::graph_walk::main::breadth_first_reach::breadth_first_reach;
-use sqlbuild_core::graph_walk::main::find_cycle::find_cycle;
-use sqlbuild_core::graph_walk::models::VisitOrder;
-use sqlbuild_core::graph_walk::types::NodeSet;
+use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
+use dagnet_discovery::graph::main::find_cycle::find_cycle;
+use dagnet_discovery::graph::models::VisitOrder;
+use dagnet_discovery::graph::types::NodeSet;
 
-use crate::cpython_tree::models::CpythonNode;
 use crate::macro_modules::_helpers::declarations::module_exports;
 use crate::macro_modules::_helpers::function_calls::{
     CallNames, NodeId, function_calls, runtime_nodes, unique, validate_use_locations,
@@ -22,6 +21,7 @@ use crate::macro_modules::_helpers::module_names::{
 };
 use crate::macro_modules::constants::{CYCLE_SEPARATOR, STAR_IMPORT_NAME};
 use crate::macro_modules::models::MacroModuleSource;
+use dagnet_discovery::cpython_tree::models::CpythonNode;
 
 /// One parsed module of the analysed set.
 pub(crate) struct ParsedModule<'a> {

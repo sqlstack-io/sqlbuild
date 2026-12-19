@@ -84,6 +84,7 @@ from sqlbuild.executor.build._helpers.scheduler import (
     completion_wait_seconds,
     execute_build_function_node,
     execute_build_test_node,
+    pass_through_nodes,
     settle_python_steps,
     with_python_jobs,
 )
@@ -218,6 +219,9 @@ class BuildScheduler:
 
     _end_audits: EndAudits = EndAudits()
     """The build's end-of-build audits, those that gate models among its nodes; none by default."""
+
+    _pass_through: frozenset[CompiledObjectKey] = frozenset()
+    """Left-out nodes between the build's nodes, which end once what they wait on has."""
 
     def __init__(
         self,
@@ -469,19 +473,20 @@ class BuildScheduler:
         return connection
 
     def _compute_in_degrees(self) -> None:
+        self._pass_through = pass_through_nodes(
+            selected=self._selected_execution_keys,
+            ended=self._completed_keys,
+            upstream=self._plan.upstream_deps,
+        )
         key: CompiledObjectKey
-        for key in self._selected_execution_keys:
-            if key in self._completed_keys:
+        for key in (*self._selected_execution_keys, *self._pass_through):
+            if key in self._completed_keys and key not in self._pass_through:
                 continue
-            upstream: tuple[CompiledObjectKey, ...] = self._end_audits.before(
-                key=key, deps=self._plan.upstream_deps
+            self._in_degree[key] = sum(
+                dep in self._pass_through
+                or (dep in self._selected_execution_keys and dep not in self._completed_keys)
+                for dep in self._end_audits.before(key=key, deps=self._plan.upstream_deps)
             )
-            count: int = 0
-            dep: CompiledObjectKey
-            for dep in upstream:
-                if dep in self._selected_execution_keys and dep not in self._completed_keys:
-                    count += 1
-            self._in_degree[key] = count
 
     def _seed_ready_queue(self) -> None:
         key: CompiledObjectKey
@@ -1864,22 +1869,22 @@ class BuildScheduler:
         self._mark_complete(key)
 
     def _mark_complete(self, key: CompiledObjectKey) -> None:
-        """Mark a key complete and enqueue any downstream that become ready."""
+        """Mark a key complete and enqueue what becomes ready, passing through left-out nodes."""
 
         self._completed_keys.add(key)
         self._release_claims((key,))
-        downstream: tuple[CompiledObjectKey, ...] = self._end_audits.after(
-            key=key, deps=self._plan.downstream_deps
-        )
-        neighbor: CompiledObjectKey
-        for neighbor in downstream:
-            if neighbor not in self._selected_execution_keys:
-                continue
-            if neighbor in self._completed_keys:
-                continue
-            self._in_degree[neighbor] = self._in_degree.get(neighbor, 1) - 1
-            if self._in_degree[neighbor] <= 0:
-                self._ready.append(neighbor)
+        passed: list[CompiledObjectKey] = [key]
+        while passed:
+            after: CompiledObjectKey = passed.pop()
+            for neighbor in self._end_audits.after(key=after, deps=self._plan.downstream_deps):
+                if neighbor not in self._pass_through and (
+                    neighbor in self._completed_keys
+                    or neighbor not in self._selected_execution_keys
+                ):
+                    continue
+                self._in_degree[neighbor] = self._in_degree.get(neighbor, 1) - 1
+                if self._in_degree[neighbor] <= 0:
+                    (passed if neighbor in self._pass_through else self._ready).append(neighbor)
 
     def _node_skip_reason(self, key: CompiledObjectKey) -> str:
         """Why `key` is skipped: what blocked it, or the stopped build."""

@@ -5,7 +5,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::credentials::tests::role_helpers::{credentials, role_fixture};
-use crate::declarations::main::change_trigger::change_trigger;
+use crate::declarations::main::triggers::change_trigger::change_trigger;
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
 use crate::runs::tests::helpers::rows;
 use crate::scheduler::models::SchedulerState;

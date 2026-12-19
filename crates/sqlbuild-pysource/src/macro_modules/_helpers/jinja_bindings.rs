@@ -3,12 +3,12 @@
 use ruff_python_ast::{ExceptHandler, Expr, ExprContext, ModModule, Pattern, Stmt};
 use std::collections::{HashMap, HashSet};
 
-use crate::cpython_tree::main::child_nodes::child_nodes;
-use crate::cpython_tree::main::walk_breadth_first::walk_breadth_first;
-use crate::cpython_tree::models::CpythonNode;
 use crate::macro_modules::constants::{
     JINJA_FUNCTION, JINJA_MODULE, MODULE_SEPARATOR, STAR_IMPORT_NAME,
 };
+use dagnet_discovery::cpython_tree::main::child_nodes::child_nodes;
+use dagnet_discovery::cpython_tree::main::walk_breadth_first::walk_breadth_first;
+use dagnet_discovery::cpython_tree::models::CpythonNode;
 
 /// Names `from sqlbuild.macros import jinja` binds that nothing rebinds; none after a star import.
 pub(crate) fn jinja_bindings(module: &ModModule) -> HashSet<String> {

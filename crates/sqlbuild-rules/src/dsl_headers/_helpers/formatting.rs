@@ -1,7 +1,7 @@
 //! Header formatting fixes: trailing spaces, leading comments, description and audit wrapping.
 
-use sqlbuild_core::text::main::python_splitlines::python_splitlines;
-use sqlbuild_core::text::main::python_strip::python_strip;
+use dagnet_core::text::main::python_splitlines::python_splitlines;
+use dagnet_core::text::main::python_strip::python_strip;
 
 use crate::dsl_headers::_helpers::audits::wrap_header;
 use sqlbuild_sqltext::header_strings::constants::TRIPLE_QUOTE;

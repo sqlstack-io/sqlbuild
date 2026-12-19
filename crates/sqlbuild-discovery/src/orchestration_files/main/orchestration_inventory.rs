@@ -11,7 +11,7 @@ use crate::orchestration_files::constants::{GROUPS_DIRECTORY, JOBS_DIRECTORY};
 use crate::orchestration_files::models::{
     JobFile, JobGroupFile, OrchestrationFailure, OrchestrationInventory, PythonModules,
 };
-use crate::tree::models::ProjectTree;
+use dagnet_discovery::tree::models::ProjectTree;
 
 /// Every job, group, calendar and sensor below `orchestration/`, or the first problem with them.
 pub fn orchestration_inventory(

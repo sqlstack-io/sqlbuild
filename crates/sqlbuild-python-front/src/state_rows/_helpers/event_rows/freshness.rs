@@ -6,9 +6,9 @@ use crate::state_rows::main::event_rows::presumed_utc::presumed_utc;
 use sqlbuild_python_base::records::main::construct::exception_from::exception_from;
 use std::cell::RefCell;
 
+use dagnet_cursor::algebra::models::LocalDateTime;
 use pyo3::exceptions::PyOverflowError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
-use sqlbuild_cursor::algebra::models::LocalDateTime;
 use sqlbuild_state::freshness::errors::FreshnessError;
 use sqlbuild_state::freshness::models::{ComparableRecord, FreshnessEventIdentity};
 use sqlbuild_state::freshness::types::TimestampParser;

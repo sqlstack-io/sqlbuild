@@ -1,6 +1,6 @@
 //! Public constants of compiled project.
 
-use sqlbuild_selector_syntax::selector::constants::{JOB_GROUP_KIND, JOBPATH_KIND};
+use dagnet_selector_syntax::selector::constants::{JOB_GROUP_KIND, JOBPATH_KIND};
 
 pub const SKIP_ACTION: &str = "skip";
 

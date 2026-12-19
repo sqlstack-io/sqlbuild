@@ -11,6 +11,7 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
+dagnet-core.workspace = true
 sqlbuild-analysis.workspace = true
 sqlbuild-core.workspace = true
 sqlbuild-sqltext.workspace = true

@@ -1,7 +1,7 @@
 //! Python-compatible canonical JSON for planner fingerprint metadata.
 
-use crate::json::main::dumps::dumps;
-use crate::json::models::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions};
 use serde_json::{Map, Value};
 
 /// `json.dumps(object, sort_keys=True, separators=(",", ":"), default=str)`.

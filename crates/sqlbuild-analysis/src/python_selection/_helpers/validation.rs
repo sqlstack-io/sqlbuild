@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
-use sqlbuild_core::graph_walk::main::find_cycle::find_cycle as find_dependency_cycle;
+use dagnet_discovery::graph::main::find_cycle::find_cycle as find_dependency_cycle;
 
 use crate::assembly::project::types::ObjectKey;
 
@@ -13,7 +13,7 @@ use crate::python_selection::constants::{
     SQL_MODEL_DEPENDENCY_TYPES,
 };
 use crate::python_selection::models::{Atom, SelectionContext, SqlSelectionGraph};
-use sqlbuild_selector_syntax::selector::errors::SelectorError;
+use dagnet_selector_syntax::selector::errors::SelectorError;
 
 fn failure(message: String) -> SelectorError {
     error(PLANNER_DEFAULT_CODE, message)

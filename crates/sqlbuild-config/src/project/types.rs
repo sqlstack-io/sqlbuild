@@ -1,7 +1,7 @@
 //! Shared shapes of project configuration loading.
 
-use crate::models::ConfigValue;
 use crate::project::errors::ConfigFailure;
+use dagnet_discovery::models::ConfigValue;
 
 /// The entries of a loaded mapping.
 pub type Entries = [(ConfigValue, ConfigValue)];

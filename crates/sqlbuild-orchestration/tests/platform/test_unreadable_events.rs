@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::credentials::models::{AuditContext, DefaultRole};
 use crate::credentials::tests::location_helpers::create_location;
-use crate::declarations::main::list_triggers::list_triggers;
+use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::platform::main::person_reads::read_person_problems::read_person_problems;
 use crate::platform::models::{PlatformEvent, SkippedEvent};
 use crate::platform::tests::helpers::{drain_webhook, receive_webhook};

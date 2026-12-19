@@ -1,7 +1,7 @@
 //! Python string operations over character slices, indexed as Python indexes `str`.
 
-use sqlbuild_core::text::main::python_isalnum::python_isalnum;
-use sqlbuild_core::text::main::python_isspace::python_isspace;
+use dagnet_core::text::main::python_isalnum::python_isalnum;
+use dagnet_core::text::main::python_isspace::python_isspace;
 
 /// `text[start:end]` with Python's clamping; an inverted range is empty.
 pub(crate) fn slice(text: &[char], start: usize, end: usize) -> &[char] {

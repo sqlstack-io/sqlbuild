@@ -1,7 +1,7 @@
 //! A rules result as CLI text or as indented, key-sorted JSON.
 
-use sqlbuild_core::json::main::dumps::dumps;
-use sqlbuild_core::json::models::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions};
+use dagnet_core::json::main::dumps::dumps;
+use dagnet_core::json::models::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions};
 
 use crate::rule_results::constants::{FIX_AVAILABLE_NOTE, JSON_INDENT};
 use crate::rule_results::models::{ResultCounts, RuleFinding};

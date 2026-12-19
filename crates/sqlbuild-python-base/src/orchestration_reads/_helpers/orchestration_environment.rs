@@ -2,12 +2,12 @@
 
 use std::path::Path;
 
+use dagnet_discovery::tree::main::rglob::rglob;
+use dagnet_discovery::tree::models::ProjectTree;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
 use sha2::{Digest, Sha256};
 use sqlbuild_discovery::constants::{ORCHESTRATION_DIRECTORY, PYTHON_FILE_SUFFIX};
-use sqlbuild_discovery::tree::main::rglob::rglob;
-use sqlbuild_discovery::tree::models::ProjectTree;
 
 /// A lockfile binds declared dependencies; without one, bind installed distribution versions.
 pub(crate) fn environment_hash(
