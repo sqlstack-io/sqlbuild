@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.387.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.386.0...v0.387.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* BigQuery, Databricks, DuckDB and MotherDuck connections used to ignore unknown keys, and Snowflake warned about them. A target connection with an unknown key now fails when the project is read.
+
+### Features
+
+* preview a model's rows read-only from the CLI and a shared server ([#2533](https://github.com/sqlstack-io/sqlbuild/issues/2533)) ([f1c77a7](https://github.com/sqlstack-io/sqlbuild/commit/f1c77a7f3bcc0ff8af0ee9c67e90d52c418d84d9))
+
+
+### Tests
+
+* check every documented sign-in against the pinned SQLLoad ([#2561](https://github.com/sqlstack-io/sqlbuild/issues/2561)) ([9fdbca9](https://github.com/sqlstack-io/sqlbuild/commit/9fdbca90a5df1561c1fd7ee475ebc58d585aa510))
+
 ## [0.386.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.385.0...v0.386.0) (2026-12-19)
 
 
