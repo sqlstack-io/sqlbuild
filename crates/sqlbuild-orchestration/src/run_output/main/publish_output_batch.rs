@@ -2,11 +2,10 @@
 
 use uuid::Uuid;
 
-use crate::run_output::_helpers::store::index::{batch_stored, record_chunk};
+use crate::run_output::_helpers::store::index::{batch_position, record_chunk};
 use crate::run_output::_helpers::store::objects::{chunk_key, delete_chunks, put_chunk};
 use crate::run_output::_helpers::store::prepare::{checked, prepared};
 use crate::run_output::models::{OutputBatch, OutputBatchReceipt, OutputStore};
-use crate::runs::main::execution::require_active_claim::require_active_claim;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -21,10 +20,10 @@ pub async fn publish_output_batch(
 ) -> Result<OutputBatchReceipt, ControlError> {
     checked(&batch)?;
     let transaction = begin(store, TransactionMode::Read).await?;
-    let transaction = require_active_claim(transaction, (run_id, claim_id)).await?;
-    let (transaction, stored) = batch_stored(transaction, (run_id, claim_id), batch.batch).await?;
+    let (transaction, position) =
+        batch_position(transaction, (run_id, claim_id), (batch.batch, &[])).await?;
     commit(transaction).await?;
-    if stored {
+    if position.is_none() {
         return Ok(OutputBatchReceipt { stored: false });
     }
     let key = chunk_key(output, (run_id, claim_id), batch.batch);
@@ -37,13 +36,17 @@ pub async fn publish_output_batch(
         .max_bytes_per_run
         .map(|limit| i64::try_from(limit / 2).unwrap_or(i64::MAX));
     let transaction = begin(store, TransactionMode::Write).await?;
-    let transaction = require_active_claim(transaction, (run_id, claim_id)).await?;
-    let (transaction, stored) = batch_stored(transaction, (run_id, claim_id), chunk.batch).await?;
-    if stored {
+    let (transaction, position) = batch_position(
+        transaction,
+        (run_id, claim_id),
+        (chunk.batch, &chunk.segments),
+    )
+    .await?;
+    let Some(position) = position else {
         commit(transaction).await?;
         return Ok(OutputBatchReceipt { stored: false });
-    }
-    let (transaction, dropped) = record_chunk(transaction, &chunk, half).await?;
+    };
+    let (transaction, dropped) = record_chunk(transaction, (&chunk, position), half).await?;
     commit(transaction).await?;
     delete_chunks(output, &dropped).await?;
     Ok(OutputBatchReceipt { stored: true })

@@ -18,3 +18,10 @@ pub(crate) const SQLBUILD_STORE_HOST: StoreHost = StoreHost {
     stop_over_budget: stop_writer_over_budget,
     log_line: log_server_line,
 };
+
+/// Notify every server watching a run's location that the run and its node statuses changed, as `NOTIFY` on SQLBuild's change channel; `$1` is the run.
+pub(crate) const PROGRESS_NOTIFICATIONS: &str = "SELECT COUNT(pg_notify('sqb_changes_' || md5(current_schema()), \
+    jsonb_build_object('Changed', jsonb_build_object('location_id', location_id, \
+    'target_hash', encode(sha256(convert_to(target,'UTF8')),'hex'), 'topic', topic))::text)) AS notified \
+    FROM sqb_runs CROSS JOIN (VALUES (jsonb_build_object('Run', $1::uuid)), (to_jsonb('NodeStatus'::text))) AS topics(topic) \
+    WHERE run_id=$1";

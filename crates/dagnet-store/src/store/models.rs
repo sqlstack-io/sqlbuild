@@ -220,10 +220,9 @@ impl WriterHolder {
         };
         let statements = self.statements.load(std::sync::atomic::Ordering::Relaxed);
         if Self::over_budget(locked.elapsed(), statements) && (self.stop_over_budget)(self) {
-            return Err(ControlError::Invalid(format!(
-                "writer budget exceeded while performing {}",
-                self.operation_name()
-            )));
+            return Err(ControlError::WriterBudgetExceeded(
+                self.operation_name().to_owned(),
+            ));
         }
         Ok(())
     }
@@ -495,6 +494,26 @@ impl ControlStore {
             Self::Sqlite(sqlite) => sqlite.host,
             Self::Postgres(postgres) => postgres.host,
         }
+    }
+
+    /// Retry only a rejected login after the URL file rotates, never a write with an uncertain outcome.
+    pub async fn after_rotation<T, F: std::future::Future<Output = Result<T, ControlError>>>(
+        pool: &sqlx_postgres::PgPool,
+        request: impl Fn() -> F,
+    ) -> Result<T, ControlError> {
+        use crate::store::_helpers::postgres_pool::{login_rejected, refreshed_url};
+        let rejected = pool.connect_options();
+        match request().await {
+            Err(error) if login_rejected(&error) && refreshed_url(pool, &rejected).await => {
+                request().await
+            }
+            result => result,
+        }
+    }
+
+    /// How long a write may wait for the database to answer.
+    pub fn write_deadline() -> std::time::Duration {
+        crate::store::_helpers::postgres_pool::answer_deadline(TransactionMode::Write)
     }
 
     /// On PostgreSQL, this process's session for `purpose` outside the pool and the writer gate, its statements held to `limit`; a SQLite store has one writer, so it has none.

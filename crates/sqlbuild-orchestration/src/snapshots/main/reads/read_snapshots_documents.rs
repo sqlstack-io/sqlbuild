@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::snapshots::_helpers::reading::read_documents;
 use crate::snapshots::constants::SNAPSHOTS_PER_STATEMENT;
+use crate::snapshots::main::reads::decode_documents::decode_documents;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
@@ -53,7 +53,7 @@ pub(crate) async fn read_snapshots_documents(
         }
         by_snapshot
             .into_iter()
-            .map(|(snapshot_id, rows)| Ok((snapshot_id, read_documents(rows)?)))
+            .map(|(snapshot_id, rows)| Ok((snapshot_id, decode_documents(rows)?)))
             .collect::<Result<BTreeMap<_, _>, ControlError>>()
     })
     .await??;

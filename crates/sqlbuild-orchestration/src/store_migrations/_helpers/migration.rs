@@ -6,7 +6,9 @@ use crate::control_store::constants::SQLBUILD_STORE_HOST;
 use crate::store_migrations::_helpers::failed_run_sensors::watch_failed_runs;
 use crate::store_migrations::_helpers::old_form_sensors::drop_old_form_sensors;
 use crate::store_migrations::_helpers::recall_schema::{recall_schema, recreate_recall_views};
-use crate::store_migrations::_helpers::source_links::{allow_legacy_writes, legacy_write_statements, restore_legacy_writes};
+use crate::store_migrations::_helpers::source_links::{
+    allow_legacy_writes, legacy_write_statements, restore_legacy_writes,
+};
 use crate::store_migrations::constants::{
     BASELINE_VERSION, CORE_INDEXES, CORE_SCHEMA, POSTGRES_BASELINE_CHECKSUMS, SQLBUILD_INDEXES,
     SQLBUILD_SCHEMA, SQLITE_BASELINE_CHECKSUMS,
@@ -229,6 +231,13 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         sqlite: include_str!("../sql/0032_shared_sources.sqlite.sql"),
         postgres: include_str!("../sql/0032_shared_sources.postgres.sql"),
         step: Some(|transaction| Box::pin(allow_legacy_writes(transaction))),
+        rebuilds_views: false,
+    },
+    Migration {
+        name: "location_silence",
+        sqlite: include_str!("../sql/0033_location_silence.sqlite.sql"),
+        postgres: include_str!("../sql/0033_location_silence.postgres.sql"),
+        step: None,
         rebuilds_views: false,
     },
     Migration {

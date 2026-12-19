@@ -5,6 +5,7 @@ use sqlbuild_recall::records::main::output_row::output_row;
 use sqlbuild_recall::records::models::{OutputChunk, RecallRow, RowEnvelope};
 use uuid::Uuid;
 
+use crate::control_store::constants::PROGRESS_NOTIFICATIONS;
 use crate::runs::constants::{OUTPUT_BATCH_BYTES, OUTPUT_BATCH_CHUNKS};
 use crate::runs::models::ClaimMetadata;
 use dagnet_store::store::errors::ControlError;
@@ -15,12 +16,20 @@ use dagnet_store::store::models::{ControlTransaction, Parameter};
 pub(crate) async fn claim_envelope(
     transaction: ControlTransaction,
     (run_id, claim_id): (Uuid, Uuid),
+    notify: bool,
 ) -> Result<(ControlTransaction, RowEnvelope), ControlError> {
+    let progress = if notify && transaction.is_postgres() {
+        format!(", ({PROGRESS_NOTIFICATIONS}) AS notified")
+    } else {
+        String::new()
+    };
     let (transaction, rows) = query(
         transaction,
-        "SELECT r.claimed_at, s.sqb_version FROM sqb_runs r \
+        &format!(
+            "SELECT r.claimed_at, s.sqb_version{progress} FROM sqb_runs r \
          JOIN sqb_snapshots s ON s.snapshot_id=r.snapshot_id \
-         WHERE r.run_id=$1 AND r.worker_instance=$2",
+         WHERE r.run_id=$1 AND r.worker_instance=$2"
+        ),
         vec![Parameter::Id(run_id), Parameter::Id(claim_id)],
     )
     .await?;

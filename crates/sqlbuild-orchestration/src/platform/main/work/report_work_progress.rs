@@ -2,6 +2,7 @@
 
 use uuid::Uuid;
 
+use crate::platform::_helpers::location::work_lease::require_claim;
 use crate::platform::constants::MAX_PROGRESS_STEP_CHARS;
 use crate::platform::main::installation::require_instance::require_instance;
 use crate::platform::main::work::read_location_work::read_location_work;
@@ -48,14 +49,12 @@ pub async fn report_work_progress(
         return Ok(false);
     }
     let now = transaction.now;
-    if stored.claim_id != Some(progress.claim_id)
-        || stored.session_id != Some(progress.session_id)
-        || stored.claimed_until.is_none_or(|until| until <= now)
-        || stored.record.expires_at <= now
-        || stored.stalled == 1
-    {
-        return Err(ControlError::Fenced(None));
-    }
+    let transaction = require_claim(
+        transaction,
+        &stored,
+        (progress.claim_id, progress.session_id),
+    )
+    .await?;
     let step: String = progress
         .step
         .chars()

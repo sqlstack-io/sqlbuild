@@ -334,7 +334,9 @@ CREATE TABLE {prefix}location_instances (
     location_id {uuid} NOT NULL REFERENCES {prefix}locations(location_id),
     target TEXT NOT NULL,
     last_seen_at {time} NOT NULL,
-    health_json {json} NOT NULL
+    health_json {json} NOT NULL,
+    last_silence_at {time},
+    target_silent_before {time}
 );
 CREATE INDEX {prefix}location_instances_location_seen ON {prefix}location_instances(location_id, last_seen_at);
 CREATE TABLE {prefix}location_work (
@@ -355,7 +357,8 @@ CREATE TABLE {prefix}location_work (
     last_progress_at {time},
     progress_step TEXT,
     last_polled_at {time},
-    left_at {time}
+    left_at {time},
+    claimed_at {time}
 );
 CREATE INDEX {prefix}location_work_pending ON {prefix}location_work(location_id, target, requested_at);
 CREATE TABLE {prefix}writer_holds (

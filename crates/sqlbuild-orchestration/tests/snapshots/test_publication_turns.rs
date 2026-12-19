@@ -6,6 +6,7 @@ use std::time::Duration;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
 use crate::control_store::tests::fault_types::TransactionFault;
+use crate::control_store::tests::schema::helpers::{execute, query_items};
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::tests::helpers::snapshot;
@@ -16,7 +17,6 @@ use crate::snapshots::tests::test_types::{
     CollectedBodyTestCase, LargePublicationTestCase, PublicationTurns, PublicationTurnsTestCase,
     SourceLinksTestCase,
 };
-use crate::control_store::tests::schema::helpers::{execute, query_items};
 use crate::store_migrations::main::migrate_store::migrate_store;
 use dagnet_store::store::constants::WRITER_HOLD_BUDGET;
 use dagnet_store::store::testing::LONGEST_HOLD;
@@ -119,7 +119,7 @@ fn given_projects_of_different_sizes_when_they_publish_then_bodies_stage_one_chu
                 },
             ],
         },
-        // PostgreSQL also issues one counted pg_notify batch before each final commit.
+        // PostgreSQL reads the clock with the staging lock and sends pg_notify at final commit.
         PublicationTurnsTestCase {
             description: "30 models",
             backend: Backend::Postgres,
@@ -127,7 +127,7 @@ fn given_projects_of_different_sizes_when_they_publish_then_bodies_stage_one_chu
             expected_turns: [
                 PublicationTurns {
                     staging_turns: 3,
-                    largest_staging_turn: 2,
+                    largest_staging_turn: 1,
                     final_turn_statements: 16,
                 },
                 PublicationTurns {
@@ -144,7 +144,7 @@ fn given_projects_of_different_sizes_when_they_publish_then_bodies_stage_one_chu
             expected_turns: [
                 PublicationTurns {
                     staging_turns: 5,
-                    largest_staging_turn: 2,
+                    largest_staging_turn: 1,
                     final_turn_statements: 16,
                 },
                 PublicationTurns {

@@ -9,6 +9,7 @@ use crate::api::_helpers::resources::server_errors::generic_server_errors;
 use crate::api::tests::test_types::ServerErrorTestCase;
 use crate::control_store::tests::store_helpers::run;
 use dagnet_api::api::errors::ApiError;
+use dagnet_api::tls::main::client_builder::client_builder;
 use dagnet_store::store::errors::ControlError;
 
 #[test]
@@ -28,6 +29,12 @@ fn given_framework_rejections_when_served_then_server_errors_hide_their_text_and
             expected_body: "Invalid URL: Cannot parse `run_id` with value `not-a-run`",
         },
         ServerErrorTestCase {
+            description: "a rolled-back writer turn can be retried without changing the request",
+            path: "/overload",
+            expected_status: 503,
+            expected_body: r#"{"error":"control store is busy; retry the request"}"#,
+        },
+        ServerErrorTestCase {
             description: "a handler's JSON error is already generic",
             path: "/failed",
             expected_status: 500,
@@ -38,6 +45,14 @@ fn given_framework_rejections_when_served_then_server_errors_hide_their_text_and
         let application = Router::new()
             .route("/missing", get(|Extension(_): Extension<String>| async {}))
             .route("/runs/{run_id}", get(|Path(_): Path<Uuid>| async {}))
+            .route(
+                "/overload",
+                get(|| async {
+                    Err::<(), ApiError>(
+                        ControlError::WriterBudgetExceeded("internal operation".into()).into(),
+                    )
+                }),
+            )
             .route(
                 "/failed",
                 get(|| async {
@@ -50,8 +65,11 @@ fn given_framework_rejections_when_served_then_server_errors_hide_their_text_and
             .expect("socket");
         let url = format!("http://{}", listener.local_addr().expect("address"));
         let server = tokio::spawn(async move { axum::serve(listener, application).await });
+        let client = client_builder().build().expect("HTTP client");
         for test_case in test_cases {
-            let response = reqwest::get(format!("{url}{}", test_case.path))
+            let response = client
+                .get(format!("{url}{}", test_case.path))
+                .send()
                 .await
                 .expect("request");
             let status = response.status().as_u16();

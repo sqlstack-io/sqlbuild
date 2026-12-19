@@ -538,6 +538,23 @@ pub struct Definitions {
     pub roles: Option<serde_json::Value>,
 }
 
+impl Definitions {
+    /// A malformed declaration fails just the work pinned to that snapshot.
+    pub(crate) fn frozen(
+        snapshot_id: Uuid,
+        documents: &BTreeMap<String, serde_json::Value>,
+    ) -> Result<Self, ControlError> {
+        crate::declarations::_helpers::documents::decode_definitions(documents).map_err(|detail| {
+            ControlError::UnreadableSnapshot {
+                snapshot_id,
+                run_id: None,
+                detail,
+                wording: crate::snapshots::constants::UNREADABLE_WORDING,
+            }
+        })
+    }
+}
+
 /// Legacy schedule documents retain their stored shape; sensors add a distinct condition shape.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(untagged)]

@@ -11,8 +11,7 @@ use crate::control_store::tests::schema::test_types::{
     BaselineUpgradeTestCase, BrokenMigrationTestCase, LiveWorkUpgradeTestCase,
     MigrationFilesTestCase, MigrationRefusalTestCase, PinnedChecksumTestCase,
     RewriteHistoryUpgradeTestCase, ServiceAccountUpgradeTestCase, ShippedMigrationFilesTestCase,
-    SourceAccessTestCase,
-    StoreMigrationPlanTestCase, TableRebuildTestCase,
+    SourceAccessTestCase, StoreMigrationPlanTestCase, TableRebuildTestCase,
 };
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::runs::tests::helpers::{json_column, rows};
@@ -56,12 +55,12 @@ const SQLITE_CHECKSUMS: &[(&str, i64, &str)] = &[
     (
         "core",
         36,
-        "7063a03331fafb50abf654dba05cb8636e09c502417645ae4947091734e474c6",
+        "e33ed21e80a6cf6d4fdfd4ceae758c5a74f2a0c70e2211ce3ae469cd4489e2d3",
     ),
     (
         "sqlbuild",
         34,
-        "ed50b27fc734db314f003bec48cede53995480f527ef7c810547ecb8cdc82f90",
+        "00c4a5cd5044988b1e35bd1ff146bf8f42c0e3c8ea86eb08d52717fd50bf2506",
     ),
 ];
 
@@ -80,12 +79,12 @@ const POSTGRES_CHECKSUMS: &[(&str, i64, &str)] = &[
     (
         "core",
         36,
-        "7063a03331fafb50abf654dba05cb8636e09c502417645ae4947091734e474c6",
+        "e33ed21e80a6cf6d4fdfd4ceae758c5a74f2a0c70e2211ce3ae469cd4489e2d3",
     ),
     (
         "sqlbuild",
         34,
-        "5cd0bb67a0d862b511b4391d8a6b8b9d6989563356540d8dd8f8a8ec9f88dd3c",
+        "40038efc0f7b414b551e8984b12d3368f8d3c7fc72552fed2122083d35ca493c",
     ),
 ];
 /// A version 1 store mid-run: a child run holding a concurrency slot, a jobs document and an audit result.
