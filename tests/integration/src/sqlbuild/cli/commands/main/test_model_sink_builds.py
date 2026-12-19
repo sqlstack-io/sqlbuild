@@ -29,6 +29,7 @@ from tests.integration.src.sqlbuild.cli.commands.main.helpers import (
     SINK_ORDERS_SQL,
     SINK_READING_ORDERS_SQL,
     SINK_RECONCILED_FILES,
+    SINK_UPSTREAM_AUDITED_FILES,
     hide_relation_from_planning,
     run_build,
     write_sink_project,
@@ -83,6 +84,18 @@ _DEFERRED_SINK: tuple[str, ...] = (
             argv=(),
             expected_exit_code=1,
             expected_patterns=(rf"{_SKIPPED_SINK}audit orders_match failed\n",),
+        ),
+        SinkBuildTestCase(
+            description="an error audit on an upstream model holds the model it feeds and its sink",
+            models=SINK_UPSTREAM_AUDITED_FILES,
+            setup_argv=(),
+            hidden_relations=(),
+            argv=(),
+            expected_exit_code=1,
+            expected_patterns=(
+                r"table\s+orders\s+SKIP\s+audit raw_orders_coded failed\n",
+                rf"{_SKIPPED_SINK}skipped: orders wasn't built \(audit raw_orders_coded failed\)",
+            ),
         ),
         SinkBuildTestCase(
             description="a model N006 leaves unbuilt skips its sink, naming the model and why",

@@ -520,3 +520,5 @@ class ClickHouseSinkE2ETestCase:
     builds: tuple[tuple[str, ...], ...]
     expected_exit_codes: tuple[int, ...]
     expected_rows: tuple[tuple[object, ...], ...]
+    # Under append, only a reload leaves the rebuilt rows alone.
+    write_strategy: str = "replace"

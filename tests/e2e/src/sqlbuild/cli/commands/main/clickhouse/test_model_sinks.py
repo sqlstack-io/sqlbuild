@@ -17,7 +17,7 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb, sink_del
 
 _ORDERS: str = (
     "MODEL (\n  description 'One row per order',\n  materialized table,\n"
-    "  sinks ((to serving, table orders, write_strategy replace)),\n);\n\n"
+    "  sinks ((to serving, table orders, write_strategy {strategy})),\n);\n\n"
     "SELECT {value} AS order_id\n"
 )
 
@@ -38,6 +38,7 @@ _ORDERS: str = (
             builds=(("build",), ("build", "--full-refresh")),
             expected_exit_codes=(0, 0),
             expected_rows=((2,),),
+            write_strategy="append",
         ),
     ],
     ids=lambda case: case.description,
@@ -55,13 +56,14 @@ def test_given_a_clickhouse_sink_when_building_then_sqlload_delivers_the_model_r
                 tmp_path=tmp_path,
                 destination={"kind": "clickhouse", **clickhouse_e2e_config},
                 sink_keys=f'loader_schema = "{sink_database}"\n',
-                model_sql=_ORDERS.format(value=value),
+                model_sql=_ORDERS.format(value=value, strategy=test_case.write_strategy),
             ),
         )
         for value, argv in zip(test_case.model_values, test_case.builds, strict=True)
     ]
     rows: tuple[tuple[object, ...], ...] = fetch_clickhouse_rows(
-        config=clickhouse_e2e_config, sql=f"SELECT order_id FROM {sink_database}.orders"
+        config=clickhouse_e2e_config,
+        sql=f"SELECT order_id FROM {sink_database}.orders ORDER BY order_id",
     )
 
     assert tuple(run.returncode for run in runs) == test_case.expected_exit_codes, [

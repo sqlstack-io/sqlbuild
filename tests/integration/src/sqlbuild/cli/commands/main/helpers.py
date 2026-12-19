@@ -2580,6 +2580,17 @@ SINK_RECONCILED_FILES: dict[str, str] = {
         'JOIN __ref("codes") c ON o.order_id = c.code\n'
     ),
 }
+_SINK_RAW_CODES_JOIN: str = (
+    'SELECT r.order_id FROM __ref("raw_orders") r JOIN __ref("codes") c ON r.order_id = c.code\n'
+)
+SINK_UPSTREAM_AUDITED_FILES: dict[str, str] = {
+    "sql/models/codes.sql": SINK_RECONCILED_FILES["sql/models/codes.sql"],
+    "sql/models/raw_orders.sql": (
+        'MODEL (description "Raw orders", materialized table);\nSELECT 1 AS order_id\n'
+    ),
+    "sql/models/orders.sql": SINK_ORDERS_HEADER + _SINK_RAW_CODES_JOIN,
+    "sql/audits/singular/raw_orders_coded.sql": "AUDIT ();\n" + _SINK_RAW_CODES_JOIN,
+}
 
 
 def write_sink_project(*, project_dir: Path, models: dict[str, str], root: str) -> None:
