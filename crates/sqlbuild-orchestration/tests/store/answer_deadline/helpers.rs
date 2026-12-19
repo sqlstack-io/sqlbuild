@@ -23,10 +23,10 @@ pub(crate) fn answer_deadline() -> Option<Duration> {
     ANSWER_DEADLINE.try_with(|limit| *limit).ok()
 }
 
-/// The wait the store's setup gets, so a slow runner's migration is never held to the shorter wait a test checks.
+/// The wait the store's setup gets, far longer than any setup statement takes, so a slow runner's migration is never held to the shorter wait a test checks.
 const SETUP_ANSWER_DEADLINE: Duration = Duration::from_secs(60);
 
-/// A migrated PostgreSQL store, and a store on the same database through a proxy that goes silent, without closing, once told to; `None` without PostgreSQL. Setup waits as long as a real server would, whatever wait the test set.
+/// A migrated PostgreSQL store, and a store on the same database through a proxy that goes silent, without closing, once told to; `None` without PostgreSQL. Setup waits far longer than any setup statement takes, whatever wait the test set.
 pub(crate) async fn silenceable_store() -> Option<(TestStore, ControlStore, SilencingProxy)> {
     let (fixture, proxy) = with_answer_deadline(SETUP_ANSWER_DEADLINE, async {
         let fixture = open_test_store(Backend::Postgres).await?;
