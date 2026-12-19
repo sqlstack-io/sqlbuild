@@ -1,7 +1,7 @@
 <script lang="ts">
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
-	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
+	import SensorHistory from '@sqlstack/dagnet-ui/sensor-history.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { to } from '$lib/paths';
 	import type { TriggerDetail } from '$lib/api';
@@ -10,7 +10,7 @@
 	import { app } from '$lib/state/app.svelte';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { runStatusLabel, runStatusTone } from '$lib/status';
-	import { abandonReasonLabel, evaluationHelp, evaluationLabel, evaluationTone, shortRunId } from '$lib/operate/labels';
+	import { shortRunId } from '$lib/operate/labels';
 	import { plural } from '$lib/format/plural';
 
 	/** `onchange`: reloads the trigger after a skip or a start over, so it shows without waiting for a change signal. */
@@ -59,20 +59,9 @@
 		}
 	}
 
-	/** The newest finished tick, when it left its event undelivered: the one an operator can skip. */
-	const stuckTick = $derived.by(() => {
-		const newest = trigger.evaluations?.find((e) => e.outcome !== 'running');
-		return newest?.eventId && (newest.outcome === 'failed' || newest.outcome === 'timed_out' || newest.outcome === 'abandoned') ? newest : null;
-	});
 	/** What the condition selects, in the same word its one-line condition counts them with. */
 	const selectionNoun = $derived(trigger.kind === 'check_sensor' ? 'check' : trigger.selection.every((k) => k.startsWith('source:')) ? 'source' : 'node');
 	const changed = $derived(sensor.lastEvaluatedFingerprint !== null && sensor.lastEvaluatedFingerprint !== sensor.currentFingerprint);
-	const evaluationColumns: TableColumn[] = [
-		{ id: 'when', label: 'When', width: '120px' },
-		{ id: 'event', label: 'Event', width: '30%', title: 'The event the function was called with' },
-		{ id: 'result', label: 'Outcome', width: '130px' },
-		{ id: 'detail', label: 'Detail', minWidth: 220, truncate: false }
-	];
 	const requestColumns: TableColumn[] = [
 		{ id: 'key', label: 'Run key', minWidth: 200 },
 		{ id: 'run', label: 'Run', width: '120px' },
@@ -135,41 +124,22 @@
 {#if trigger.evaluations}
 <section>
 	<h3 title="Each tick is one call of the function, newest first">Recent ticks</h3>
-	<DataTable class="static compact" embedded columns={evaluationColumns} rows={trigger.evaluations} key={(e) => e.id} empty="No ticks yet.">
-		{#snippet row(e)}
-				<tr>
-					<td class="nowrap" title={formatStamp(e.requestedAt)}>{formatAgo(e.requestedAt, app.now)}</td>
-					<td title={e.eventSummary ?? undefined}>{#if e.eventId}<code>{e.eventId}</code>{:else}<span class="faint" title="A polling sensor's tick has no event">Poll</span>{/if}</td>
-					<td title="{evaluationHelp[e.outcome]} · {e.id}"><StatusLabel tone={evaluationTone[e.outcome]} label={evaluationLabel[e.outcome]} /></td>
-					<td class:faint={!e.error && !e.unreadable}>
-						{#if e.outcome === 'skipped' && !e.skippedBy}{e.skipReason ?? ''}{/if}
-						{#if e.runIds.length}→ {#each e.runIds as id, i (id)}{i ? ', ' : ''}<a class="mono" href={to(`/runs/${id}`)} title={id}>{shortRunId(id)}</a>{/each}{/if}
-						{#if e.unreadable}<span class="err">{e.unreadable}</span>
-						{:else if e.outcome === 'failed' || e.outcome === 'timed_out'}
-							{#if e.error}<details class="trace"><summary class="err">{e.error.split('\n').at(-1)}</summary><pre>{e.error}</pre></details>{:else}<span class="err" title="The traceback needs view.evidence">{e.failureCode ?? e.outcome}</span>{/if}
-						{/if}
-						{#if e.skippedBy}<span title="Skipped without calling the function">Skipped by {e.skippedBy}{#if e.skipReason}: {e.skipReason}{/if}</span>{/if}
-						{#if e.id === stuckTick?.id && e.eventId}
-							<GatedButton requires="sensor.reset_cursor" size="sm" onclick={() => (confirmSkip = !confirmSkip)}>Skip this event</GatedButton>
-							{#if confirmSkip}
-								<div class="confirm">
-									<!-- copy-allow: consequence of skipping an event -->
-									<p>Marks <code>{e.eventId}</code> handled without calling the function, so the next event runs. It isn't retried unless the sensor starts over.</p>
-									<input bind:value={skipReason} placeholder="Why? (required, saved in the history)" />
-									<div class="row">
-										<GatedButton requires="sensor.reset_cursor" variant="default" size="sm" {busy} disabled={!skipReason.trim()} reason="Give a reason" onclick={() => skipEvent(e.eventId!)}>Skip this event</GatedButton>
-										<Button variant="ghost" size="sm" onclick={() => (confirmSkip = false)}>Cancel</Button>
-									</div>
-								</div>
-							{/if}
-						{/if}
-						{#if e.abandonedBecause}<span class:err={e.abandonedBecause === 'unanswered'}>{abandonReasonLabel[e.abandonedBecause]}</span>{/if}
-						{#if e.skippedFor.length}<span title="The job's overlap is skip, so matching requests that arrived while a run was active were dropped">{e.skippedFor.length} skipped · {#each [...new Set(e.skippedFor)] as id, i (id)}{i ? ', ' : ''}<a class="mono" href={to(`/runs/${id}`)} title={id}>{shortRunId(id)}</a>{/each}</span>{/if}
-						{#if e.definitionFingerprint !== sensor.currentFingerprint}<span class="sb-tag ml-1.5" title="Checked with code fingerprint {e.definitionFingerprint}">older code</span>{/if}
-					</td>
-				</tr>
+	<SensorHistory evaluations={trigger.evaluations} currentFingerprint={sensor.currentFingerprint} now={app.now} {to}>
+		{#snippet skip(eventId: string)}
+			<GatedButton requires="sensor.reset_cursor" size="sm" onclick={() => (confirmSkip = !confirmSkip)}>Skip this event</GatedButton>
+			{#if confirmSkip}
+				<div class="confirm">
+					<!-- copy-allow: consequence of skipping an event -->
+					<p>Marks <code>{eventId}</code> handled without calling the function, so the next event runs. It isn't retried unless the sensor starts over.</p>
+					<input bind:value={skipReason} placeholder="Why? (required, saved in the history)" />
+					<div class="row">
+						<GatedButton requires="sensor.reset_cursor" variant="default" size="sm" {busy} disabled={!skipReason.trim()} reason="Give a reason" onclick={() => skipEvent(eventId)}>Skip this event</GatedButton>
+						<Button variant="ghost" size="sm" onclick={() => (confirmSkip = false)}>Cancel</Button>
+					</div>
+				</div>
+			{/if}
 		{/snippet}
-	</DataTable>
+	</SensorHistory>
 </section>
 {/if}
 
@@ -255,7 +225,6 @@
 		display: flex;
 		gap: 8px;
 	}
-	.trace summary,
 	.matched summary {
 		cursor: pointer;
 	}
@@ -271,21 +240,6 @@
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		background: var(--secondary);
-	}
-	.trace pre {
-		max-height: 320px;
-		margin-top: 4px;
-		padding: 6px 8px;
-		overflow: auto;
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		background: var(--secondary);
-		font-family: var(--font-mono);
-		font-size: 11px;
-		white-space: pre-wrap;
-	}
-	.nowrap {
-		white-space: nowrap;
 	}
 	.dot {
 		display: inline-block;

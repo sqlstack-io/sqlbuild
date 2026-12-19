@@ -4,6 +4,7 @@
 // Execution detail (events, statements, output) mirrors Recall; the scheduler's
 // own run facts share the same event stream with `producer = scheduler`.
 
+import type { SensorEvaluation } from '@sqlstack/dagnet-ui/sensors';
 import type { Tick } from '@sqlstack/dagnet-ui/ticks';
 import type { Capability, Iso, Principal } from '../types';
 
@@ -1468,40 +1469,7 @@ export type TriggerStateEvent = {
 	value: string | null;
 };
 
-/** What one tick's function call did; `running` while it is in flight. */
-export type SensorEvaluationOutcome = 'running' | 'handled' | 'skipped' | 'started' | 'failed' | 'timed_out' | 'abandoned';
-
-/** Why a tick ended before its answer was committed; only `unanswered` counts toward a failing sensor. */
-export type AbandonReason = 'unanswered' | 'superseded' | 'republished' | 'paused' | 'cursor_reset' | 'leader_changed' | 'skipped';
-
-/** One tick: one call of the sensor's function, on one event unless the sensor polls. */
-export type SensorEvaluation = {
-	id: string;
-	outcome: SensorEvaluationOutcome;
-	requestedAt: Iso;
-	finishedAt: Iso | null;
-	cursorBefore: string | null;
-	cursorAfter: string | null;
-	/** The event the function was called with; null for a polling sensor. */
-	eventId: string | null;
-	eventSummary: string | null;
-	/** The runs the tick started. */
-	runIds: string[];
-	/** Redacted; null without view.evidence. */
-	skipReason: string | null;
-	/** Active runs that matching requests yielded to, because the job's overlap is `skip`. */
-	skippedFor: string[];
-	failureCode: string | null;
-	/** The redacted traceback of a failed tick; null without view.evidence. */
-	error: string | null;
-	/** Why an abandoned tick ended unfinished. */
-	abandonedBecause: AbandonReason | null;
-	/** The operator who skipped the tick's event, so the function wasn't called; `skipReason` is theirs. */
-	skippedBy: string | null;
-	/** Why the tick's details are missing, when an earlier release recorded them in a form this one can't read. */
-	unreadable: string | null;
-	definitionFingerprint: string;
-};
+export type { AbandonReason, SensorEvaluation, SensorEvaluationOutcome } from '@sqlstack/dagnet-ui/sensors';
 
 /** A sensor whose latest ticks failed, and the event it is stuck on. */
 export type SensorFailing = {

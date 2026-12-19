@@ -14,8 +14,6 @@ import type {
 	QueueWait,
 	RunEvent,
 	RunNodeStatus,
-	SensorEvaluationOutcome,
-	AbandonReason,
 	TriggerKind,
 	TriggerStateEventKind
 } from '$lib/api';
@@ -230,46 +228,6 @@ export function waitTechnical(wait: QueueWait): string {
 			return `not_before ${wait.time} ${wait.timezone}, for the run due at ${wait.dueAt}`;
 	}
 }
-
-export const evaluationTone: Record<SensorEvaluationOutcome, string> = {
-	running: 'var(--sb-running)',
-	handled: 'var(--sb-success)',
-	skipped: 'var(--muted-foreground)',
-	started: 'var(--sb-success)',
-	failed: 'var(--sb-error)',
-	timed_out: 'var(--sb-error)',
-	abandoned: 'var(--sb-warning)'
-};
-
-export const evaluationLabel: Record<SensorEvaluationOutcome, string> = {
-	running: 'Running',
-	handled: 'Handled',
-	skipped: 'Skipped',
-	started: 'Started',
-	failed: 'Failed',
-	timed_out: 'Timed out',
-	abandoned: 'Abandoned'
-};
-
-export const evaluationHelp: Record<SensorEvaluationOutcome, string> = {
-	running: 'The function is being called (running)',
-	handled: 'The function returned None (handled)',
-	skipped: 'The function returned a SkipReason (skipped)',
-	started: 'The function returned run requests, which started runs (started)',
-	failed: 'The function raised, or returned something it may not; the event is retried after the minimum interval (failed)',
-	timed_out: 'The function took longer than its timeout; the event is retried after the minimum interval (timed_out)',
-	abandoned: 'Ended before it finished; only a location that did not answer counts as failing (abandoned)'
-};
-
-export const abandonReasonLabel: Record<AbandonReason, string> = {
-	unanswered: 'The location timed out',
-	superseded: 'The location replaced it',
-	republished: 'The location published again',
-	paused: 'The sensor was paused',
-	cursor_reset: 'The cursor moved',
-	leader_changed: 'Another server took over scheduling',
-	skipped: 'An operator skipped its event'
-};
 
 export const triggerKindLabel: Record<TriggerKind, string> = {
 	cron_schedule: 'Schedule',

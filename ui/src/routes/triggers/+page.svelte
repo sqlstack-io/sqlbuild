@@ -29,7 +29,8 @@
 	import SetInUiPin from './set-in-ui-pin.svelte';
 	import { setInUi, setInUiCount } from './utils';
 	import { tickOutcomeHelp, tickOutcomeText, tickOutcomeTone } from '@sqlstack/dagnet-ui/ticks';
-	import { evaluationHelp, evaluationLabel, evaluationTone, shortRunId, triggerKindHelp, triggerKindLabel } from '$lib/operate/labels';
+	import { evaluationHelp, evaluationLabel, evaluationTone } from '@sqlstack/dagnet-ui/sensors';
+	import { shortRunId, triggerKindHelp, triggerKindLabel } from '$lib/operate/labels';
 
 	const triggers = createResource((client, scope) => client.listTriggers(scope), ['triggers', 'ticks', 'runs']);
 	const canToggle = $derived(app.can('trigger.toggle'));

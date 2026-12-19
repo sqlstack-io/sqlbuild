@@ -8,6 +8,7 @@
 		"./health.svelte": "./src/health.svelte.ts",
 		"./scheduler": "./src/scheduler.ts",
 		"./ticks": "./src/ticks.ts",
+		"./sensors": "./src/sensors.ts",
 		"./run-id": "./src/run-id.ts",
 		"./*.svelte": "./src/*.svelte"
 	},

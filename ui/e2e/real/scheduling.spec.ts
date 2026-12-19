@@ -197,10 +197,14 @@ test('a failing sensor shows its error, has its event skipped from the UI, and s
 	await expect(await lastTick(page, 'gated_sensor')).toContainText('Failed');
 	await page.getByRole('row').filter({ hasText: 'gated_sensor' }).getByRole('link', { name: 'gated_sensor' }).click();
 
+	const skip = ticks.getByRole('button', { name: 'Skip this event' });
+	await expect(skip).toHaveCount(1);
 	await failed.getByRole('button', { name: 'Skip this event' }).click();
+	await expect(page.locator('.confirm').getByRole('button', { name: 'Skip this event' })).toBeDisabled();
 	await page.getByPlaceholder('Why? (required, saved in the history)').fill('Known payment outage');
 	await page.locator('.confirm').getByRole('button', { name: 'Skip this event' }).click();
 	await expect(ticks.filter({ hasText: 'Skipped by' }).first()).toContainText('Known payment outage');
+	await expect(skip).toHaveCount(0);
 	await expect(page.locator('p.warn')).toHaveCount(0);
 
 	// Once the sensor works, starting over delivers the skipped event again, and this time it is handled.
