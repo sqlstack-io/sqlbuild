@@ -6,9 +6,9 @@ use uuid::Uuid;
 
 use crate::runs::_helpers::lifecycle::error_text::finished_failure;
 use crate::runs::types::NodeFailure;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Each node a member of group run `parent_id` failed, by key, from the latest member attempt that failed it.
 pub(in crate::runs) async fn member_failures(

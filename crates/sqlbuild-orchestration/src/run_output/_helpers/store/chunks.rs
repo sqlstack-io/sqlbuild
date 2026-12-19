@@ -2,7 +2,7 @@
 
 use crate::run_output::constants::{MARK_TEXT_BYTES, ZSTD_LEVEL};
 use crate::run_output::models::OutputLevel;
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 const ERROR_WORDS: [&str; 4] = ["error", "exception", "traceback", "fatal"];
 const WARNING_WORDS: [&str; 1] = ["warn"];

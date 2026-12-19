@@ -13,9 +13,9 @@ use crate::runs::models::{
     RunChange, RunChangeRequest, RunKind, RunReasonCode, RunRecord, RunStatus,
 };
 use crate::runs::types::SchedulerEvent;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// The scheduler's events the listing describes `runs` from, in one read per chunk: the terminal event of each that ended without succeeding, each group member's claim, the version skips each group run's members recorded, and the signals that stopped the worker of each asked to cancel; a payload this release can't decode is left out.
 pub(crate) async fn scheduler_events(

@@ -7,15 +7,12 @@ use crate::authorization::main::{
     people::bootstrap_user::bootstrap_user, roles::assign_builtin_role::assign_builtin_role,
     roles::change_administrator::change_administrator,
 };
-use crate::credentials::main::{
-    identities::create_principal::create_principal, sessions::login_password::login_password,
-    sessions::set_password::set_password,
+use crate::authorization::models::{
+    AdministratorChange, BuiltinRole, DefaultRole, RoleAssignmentRequest,
 };
-use crate::credentials::models::{
-    AdministratorChange, AuditContext, BuiltinRole, DefaultRole, PasswordAuthority, PasswordLogin,
-    RoleAssignmentRequest,
-};
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::change_run::change_run,
     listings::list_person_runs::list_person_runs, listings::list_runs::list_runs,
@@ -31,10 +28,12 @@ use crate::runs::tests::test_types::{ExactKeyPlanner, PersonRunPermissionTestCas
 use crate::runs::types::RunsListing;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::errors::ControlError;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_auth::credentials::main::sessions::login_password::login_password;
+use dagnet_auth::credentials::main::sessions::set_password::set_password;
+use dagnet_auth::credentials::models::{AuditContext, PasswordAuthority, PasswordLogin};
+use dagnet_store::store::errors::ControlError;
 
 #[test]
 fn given_scoped_person_roles_when_jobs_request_sensitive_settings_then_only_administrators_can_rewrite_history()

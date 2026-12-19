@@ -5,9 +5,9 @@ use uuid::Uuid;
 
 use crate::platform::_helpers::health::observations::observe_batch;
 use crate::platform::models::PlatformEvent;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::ControlTransaction;
 
 pub(crate) async fn record_trigger_problems(
     transaction: ControlTransaction,

@@ -1,0 +1,26 @@
+[package]
+name = "dagnet-control"
+version.workspace = true
+description = "A host's control plane: scheduler leadership, cron and calendar schedules, and the ticks the scheduler decides, in the host's control store."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[features]
+test-support = ["dagnet-store/test-support"]
+
+[dependencies]
+chrono.workspace = true
+chrono-tz.workspace = true
+croner.workspace = true
+dagnet-store.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx-core.workspace = true
+tokio.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

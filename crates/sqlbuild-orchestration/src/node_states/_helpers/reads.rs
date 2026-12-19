@@ -12,9 +12,6 @@ use crate::node_states::models::{ChangedBuild, ChangedBuildNodes, NodeState, Sna
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::snapshots::models::SnapshotNode;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 use crate::warehouse_history::main::checks::read_node_check_counts::read_node_check_counts;
 use crate::warehouse_metadata::main::node_reads::{
     catalog_node::catalog_node, definition_evidences::definition_evidences,
@@ -24,6 +21,11 @@ use crate::warehouse_metadata::main::node_reads::{
 use crate::warehouse_metadata::models::{
     CatalogNodeBuild, CatalogNodeOutcome, DefinitionEvidence, FingerprintQuery,
 };
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
 /// The definition fields node states read: build name and destination, planner identity, a source's loader and freshness entry and its relation.
 const STATE_FIELDS: [&str; 8] = [
@@ -122,8 +124,8 @@ async fn shared_catalog(
 
 fn snapshot_catalog(snapshot_id: Uuid, nodes: &BTreeMap<String, SnapshotNode>) -> SnapshotCatalog {
     #[cfg(test)]
-    crate::store::_helpers::copy_count::count_copy(
-        crate::store::_helpers::copy_count::BUILT_CATALOG,
+    crate::snapshots::_helpers::whole_snapshot::count_copy(
+        crate::snapshots::_helpers::whole_snapshot::BUILT_CATALOG,
     );
     let mut records = Vec::with_capacity(nodes.len());
     let mut inputs = Vec::with_capacity(nodes.len());

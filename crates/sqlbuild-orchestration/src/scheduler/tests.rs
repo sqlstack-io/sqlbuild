@@ -2,8 +2,6 @@
 pub(crate) mod contracts;
 #[path = "tests/helpers.rs"]
 mod helpers;
-#[path = "tests/test_cron.rs"]
-mod test_cron;
 #[path = "../../tests/scheduler/test_sensor_fairness.rs"]
 mod test_sensor_fairness;
 #[path = "tests/test_simulation.rs"]

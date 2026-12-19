@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::holds_target_in::holds_target_in;
-use crate::credentials::models::{Action, DefaultRole};
+use crate::authorization::models::{Action, DefaultRole};
 use crate::declarations::models::TriggerStatus;
 use crate::sensors::_helpers::events::conditions::pending_events;
 use crate::sensors::_helpers::events::sources::deliver_current_source_events;
@@ -17,10 +17,10 @@ use crate::sensors::models::{
     AbandonReason, EventScope, PausedBacklog, PausedSensor, SensorCondition, SensorCursor,
     SensorDefinition, SensorEvaluationOutcome, SensorFailing, SensorResume, StoredSensor,
 };
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
-use crate::store::types::Row;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::types::Row;
 
 /// None preserves the stored cursor; a deployment that skips backlog must also retire its outstanding request, even for a polling sensor.
 pub(crate) fn deployment_skip(

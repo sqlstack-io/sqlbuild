@@ -11,8 +11,8 @@ use crate::sensors::_helpers::events::trial::sensor_trigger_id;
 use crate::sensors::_helpers::ticks::resume::deployment_skip;
 use crate::sensors::models::{EventScope, SensorCondition};
 use crate::snapshots::models::SnapshotRecord;
-use crate::store::errors::ControlError;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 pub(crate) async fn publish_sensors(
     transaction: ControlTransaction,

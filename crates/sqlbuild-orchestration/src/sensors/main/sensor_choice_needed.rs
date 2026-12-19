@@ -4,8 +4,8 @@ use crate::sensors::_helpers::ticks::resume::paused_backlog;
 use crate::sensors::models::{
     EventScope, PausedBacklog, SensorChoiceNeeded, SensorCursor, SensorDefinition,
 };
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// The sensor and its backlog when it has missed events and no `on_resume`; reads only.
 pub(crate) async fn sensor_choice_needed(

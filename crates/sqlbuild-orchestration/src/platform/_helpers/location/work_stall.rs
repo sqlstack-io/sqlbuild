@@ -7,6 +7,7 @@ use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::changes::constants::SQLBUILD_STORE_HOST;
 use crate::platform::_helpers::plans::plan_errors::plan_error_result;
 use crate::platform::constants::{
     LOCATION_SILENCE_SECONDS, LOCATION_SILENT_CODE, PLAN_PROGRESS_SILENCE_SECONDS,
@@ -15,10 +16,9 @@ use crate::platform::constants::{
 use crate::platform::models::{
     LocationWork, LocationWorkOutcome, LocationWorkResult, StoredLocationWork,
 };
-use crate::store::constants::WRITER_LOCK_KEYS;
-use crate::store::errors::ControlError;
-use crate::store::main::query_records::query_records;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query_records::query_records;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Selects the columns `StoredLocationWork` reads from `sqb_location_work w`, without `stalled`.
 pub(crate) const STORED_WORK_SELECT: &str = "SELECT w.request_json, w.requested_by, w.requested_at, \
@@ -96,8 +96,8 @@ async fn postgres_hold(
          AND l.objsubid=2 AND l.pid<>pg_backend_pid() \
          AND l.database=(SELECT oid FROM pg_database WHERE datname=current_database())",
         vec![
-            Parameter::Integer(i64::from(WRITER_LOCK_KEYS.0)),
-            Parameter::Integer(i64::from(WRITER_LOCK_KEYS.1)),
+            Parameter::Integer(i64::from(SQLBUILD_STORE_HOST.writer_lock.0)),
+            Parameter::Integer(i64::from(SQLBUILD_STORE_HOST.writer_lock.1)),
         ],
     )
     .await?;

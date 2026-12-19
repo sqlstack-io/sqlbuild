@@ -3,11 +3,11 @@
 use std::collections::BTreeMap;
 
 use crate::snapshots::models::SnapshotNode;
-use crate::store::errors::ControlError;
-use crate::store::main::decompress::decompress;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
-use crate::store::types::Row;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::decompress::decompress;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::types::Row;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use uuid::Uuid;

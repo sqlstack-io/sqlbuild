@@ -15,10 +15,13 @@ use crate::api::tests::test_types::{
     LocationReadTransactionsTestCase, ReadTransactionTestCase, RecordedTransactionsTestCase,
 };
 use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
-use crate::credentials::main::identities::create_principal::create_principal;
-use crate::credentials::models::{AuditContext, BuiltinRole, DefaultRole, RoleAssignmentRequest};
-use crate::credentials::tests::location_helpers::create_location;
-use crate::credentials::tests::role_helpers::{assign, credentials, role_fixture};
+use crate::authorization::models::{BuiltinRole, DefaultRole, RoleAssignmentRequest};
+use crate::authorization::tests::location_helpers::create_location;
+use crate::authorization::tests::role_helpers::{assign, credentials, role_fixture};
+use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
+use crate::control_store::tests::fault_types::TransactionFault;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
@@ -40,13 +43,7 @@ use crate::run_output::tests::test_types::PageStart;
 use crate::runs::tests::helpers::snapshot;
 use crate::sensors::main::read_person_sensor::read_person_sensor;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
-use crate::store::models::TransactionMode::{self, Read, Write};
-use crate::store::tests::fault_helpers::{install_fault, remove_fault};
-use crate::store::tests::fault_types::TransactionFault;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::tls::main::client_builder::client_builder;
 use crate::warehouse_metadata::main::location_reads::{
     read_preview_copy::read_preview_copy, read_statistics_due::read_statistics_due,
@@ -56,6 +53,13 @@ use crate::warehouse_metadata::models::{
     PreviewCopyRead, StatisticsDueRead, WarehouseHistoryKind, WarehouseStateLocation,
     WarehouseSyncDueRead, WarehouseWatermarkRead,
 };
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::TransactionMode;
+use dagnet_store::store::models::TransactionMode::{Read, Write};
 
 #[test]
 fn given_person_reads_when_roles_change_audits_fail_or_a_writer_holds_the_store_then_reads_stay_authorized_audited_and_unqueued()

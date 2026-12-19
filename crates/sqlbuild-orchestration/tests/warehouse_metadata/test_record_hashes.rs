@@ -2,8 +2,8 @@
 
 use serde_json::json;
 
-use crate::store::tests::store_helpers::run;
-use crate::store::tests::store_test_types::Backend;
+use crate::control_store::tests::store_helpers::run;
+use crate::control_store::tests::store_test_types::Backend;
 use crate::warehouse_metadata::main::ingest::ingest_audit_results::ingest_audit_results;
 use crate::warehouse_metadata::main::ingest::ingest_column_migrations::ingest_column_migrations;
 use crate::warehouse_metadata::main::ingest::ingest_consumption::ingest_consumption;

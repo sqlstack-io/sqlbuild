@@ -1,20 +1,20 @@
 -- Skipped runs, ignored audit failures, connection documents, pooled concurrency slots,
 -- changed-build reports and plan diffs. Releases before this version never recorded an
 -- ignored audit failure, so the new columns' defaults are exact for existing rows.
-CREATE TABLE sqb_runs_v2 (
+CREATE TABLE {prefix}runs_v2 (
     run_id {uuid} PRIMARY KEY,
-    location_id {uuid} NOT NULL REFERENCES sqb_locations(location_id),
+    location_id {uuid} NOT NULL REFERENCES {prefix}locations(location_id),
     target TEXT NOT NULL,
-    snapshot_id {uuid} NOT NULL REFERENCES sqb_snapshots(snapshot_id),
+    snapshot_id {uuid} NOT NULL REFERENCES {prefix}snapshots(snapshot_id),
     image_id TEXT,
     kind TEXT NOT NULL CHECK (kind IN ('job', 'group', 'adhoc')),
     origin TEXT NOT NULL CHECK (origin IN ('manual', 'schedule', 'sensor', 'rerun', 'backfill')),
     job_key TEXT,
-    parent_run_id {uuid} REFERENCES sqb_runs(run_id),
+    parent_run_id {uuid} REFERENCES {prefix}runs(run_id),
     root_run_id {uuid} NOT NULL,
-    trigger_id {uuid} REFERENCES sqb_triggers(trigger_id),
-    tick_id {uuid} REFERENCES sqb_ticks(tick_id),
-    rerun_of_run_id {uuid} REFERENCES sqb_runs(run_id),
+    trigger_id {uuid} REFERENCES {prefix}triggers(trigger_id),
+    tick_id {uuid} REFERENCES {prefix}ticks(tick_id),
+    rerun_of_run_id {uuid} REFERENCES {prefix}runs(run_id),
     requested_by TEXT NOT NULL,
     priority BIGINT NOT NULL DEFAULT 0,
     selection_json {json} NOT NULL,
@@ -38,63 +38,63 @@ CREATE TABLE sqb_runs_v2 (
     last_heartbeat_at {time}
 );
 
-INSERT INTO sqb_runs_v2 (run_id, location_id, target, snapshot_id, image_id, kind, origin, job_key, parent_run_id, root_run_id, trigger_id, tick_id, rerun_of_run_id, requested_by, priority, selection_json, request_json, authored_json, write_set_digest, rewrite_history, status, status_reason, queued_at, launched_at, started_at, ended_at, cancel_requested_at, node_counts_json, last_event_storage_id, worker_instance, container_id, claimed_at, last_heartbeat_at) SELECT run_id, location_id, target, snapshot_id, image_id, kind, origin, job_key, parent_run_id, root_run_id, trigger_id, tick_id, rerun_of_run_id, requested_by, priority, selection_json, request_json, authored_json, write_set_digest, rewrite_history, status, status_reason, queued_at, launched_at, started_at, ended_at, cancel_requested_at, node_counts_json, last_event_storage_id, worker_instance, container_id, claimed_at, last_heartbeat_at FROM sqb_runs;
+INSERT INTO {prefix}runs_v2 (run_id, location_id, target, snapshot_id, image_id, kind, origin, job_key, parent_run_id, root_run_id, trigger_id, tick_id, rerun_of_run_id, requested_by, priority, selection_json, request_json, authored_json, write_set_digest, rewrite_history, status, status_reason, queued_at, launched_at, started_at, ended_at, cancel_requested_at, node_counts_json, last_event_storage_id, worker_instance, container_id, claimed_at, last_heartbeat_at) SELECT run_id, location_id, target, snapshot_id, image_id, kind, origin, job_key, parent_run_id, root_run_id, trigger_id, tick_id, rerun_of_run_id, requested_by, priority, selection_json, request_json, authored_json, write_set_digest, rewrite_history, status, status_reason, queued_at, launched_at, started_at, ended_at, cancel_requested_at, node_counts_json, last_event_storage_id, worker_instance, container_id, claimed_at, last_heartbeat_at FROM {prefix}runs;
 
-DROP TABLE sqb_runs;
+DROP TABLE {prefix}runs;
 
-ALTER TABLE sqb_runs_v2 RENAME TO sqb_runs;
+ALTER TABLE {prefix}runs_v2 RENAME TO {prefix}runs;
 
-CREATE INDEX sqb_runs_location_time ON sqb_runs(location_id, target, queued_at);
+CREATE INDEX {prefix}runs_location_time ON {prefix}runs(location_id, target, queued_at);
 
-CREATE INDEX sqb_runs_location_ended ON sqb_runs(location_id, target, ended_at);
+CREATE INDEX {prefix}runs_location_ended ON {prefix}runs(location_id, target, ended_at);
 
-CREATE INDEX sqb_runs_queue ON sqb_runs(priority DESC, queued_at) WHERE status = 'queued';
+CREATE INDEX {prefix}runs_queue ON {prefix}runs(priority DESC, queued_at) WHERE status = 'queued';
 
-CREATE INDEX sqb_runs_active ON sqb_runs(location_id, target, job_key) WHERE status IN ('queued', 'launched', 'running', 'unresponsive');
+CREATE INDEX {prefix}runs_active ON {prefix}runs(location_id, target, job_key) WHERE status IN ('queued', 'launched', 'running', 'unresponsive');
 
-CREATE INDEX sqb_runs_terminal_cursor ON sqb_runs(location_id, target, job_key, last_event_storage_id)
+CREATE INDEX {prefix}runs_terminal_cursor ON {prefix}runs(location_id, target, job_key, last_event_storage_id)
 WHERE status IN ('success', 'warn', 'partial', 'failed', 'cancelled', 'skipped');
 
-CREATE INDEX sqb_runs_parent ON sqb_runs(parent_run_id) WHERE parent_run_id IS NOT NULL;
+CREATE INDEX {prefix}runs_parent ON {prefix}runs(parent_run_id) WHERE parent_run_id IS NOT NULL;
 
-CREATE INDEX IF NOT EXISTS sqb_runs_tick ON sqb_runs(tick_id);
+CREATE INDEX IF NOT EXISTS {prefix}runs_tick ON {prefix}runs(tick_id);
 
-CREATE INDEX IF NOT EXISTS sqb_runs_snapshot ON sqb_runs(snapshot_id);
+CREATE INDEX IF NOT EXISTS {prefix}runs_snapshot ON {prefix}runs(snapshot_id);
 
-CREATE TABLE sqb_snapshot_documents_v2 (
-    snapshot_id {uuid} NOT NULL REFERENCES sqb_snapshots(snapshot_id),
+CREATE TABLE {prefix}snapshot_documents_v2 (
+    snapshot_id {uuid} NOT NULL REFERENCES {prefix}snapshots(snapshot_id),
     kind TEXT NOT NULL CHECK (kind IN ('jobs', 'groups', 'triggers', 'roles', 'lineage', 'columns', 'providers', 'connection')),
-    document_hash TEXT NOT NULL REFERENCES sqb_documents(document_hash),
+    document_hash TEXT NOT NULL REFERENCES {prefix}documents(document_hash),
     PRIMARY KEY (snapshot_id, kind)
 );
 
-INSERT INTO sqb_snapshot_documents_v2 (snapshot_id, kind, document_hash) SELECT snapshot_id, kind, document_hash FROM sqb_snapshot_documents;
+INSERT INTO {prefix}snapshot_documents_v2 (snapshot_id, kind, document_hash) SELECT snapshot_id, kind, document_hash FROM {prefix}snapshot_documents;
 
-DROP TABLE sqb_snapshot_documents;
+DROP TABLE {prefix}snapshot_documents;
 
-ALTER TABLE sqb_snapshot_documents_v2 RENAME TO sqb_snapshot_documents;
+ALTER TABLE {prefix}snapshot_documents_v2 RENAME TO {prefix}snapshot_documents;
 
-CREATE INDEX IF NOT EXISTS sqb_snapshot_documents_hash ON sqb_snapshot_documents(document_hash);
+CREATE INDEX IF NOT EXISTS {prefix}snapshot_documents_hash ON {prefix}snapshot_documents(document_hash);
 
-CREATE TABLE sqb_concurrency_slots_v2 (
+CREATE TABLE {prefix}concurrency_slots_v2 (
     group_key TEXT NOT NULL,
     slot BIGINT NOT NULL CHECK (slot > 0),
-    run_id {uuid} NOT NULL REFERENCES sqb_runs(run_id),
+    run_id {uuid} NOT NULL REFERENCES {prefix}runs(run_id),
     PRIMARY KEY (group_key, slot)
 );
 
-INSERT INTO sqb_concurrency_slots_v2 (group_key, slot, run_id) SELECT group_key, slot, run_id FROM sqb_concurrency_slots;
+INSERT INTO {prefix}concurrency_slots_v2 (group_key, slot, run_id) SELECT group_key, slot, run_id FROM {prefix}concurrency_slots;
 
-DROP TABLE sqb_concurrency_slots;
+DROP TABLE {prefix}concurrency_slots;
 
-ALTER TABLE sqb_concurrency_slots_v2 RENAME TO sqb_concurrency_slots;
+ALTER TABLE {prefix}concurrency_slots_v2 RENAME TO {prefix}concurrency_slots;
 
-CREATE INDEX sqb_concurrency_slots_run ON sqb_concurrency_slots(run_id);
+CREATE INDEX {prefix}concurrency_slots_run ON {prefix}concurrency_slots(run_id);
 
-ALTER TABLE sqb_warehouse_audit_results ADD COLUMN ignored BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE {prefix}warehouse_audit_results ADD COLUMN ignored BOOLEAN NOT NULL DEFAULT FALSE;
 
-CREATE TABLE sqb_changed_builds (
-    location_id {uuid} NOT NULL REFERENCES sqb_locations(location_id),
+CREATE TABLE {prefix}changed_builds (
+    location_id {uuid} NOT NULL REFERENCES {prefix}locations(location_id),
     target TEXT NOT NULL,
     generation BIGINT NOT NULL,
     reported_at {time} NOT NULL,
@@ -102,8 +102,8 @@ CREATE TABLE sqb_changed_builds (
     PRIMARY KEY (location_id, target)
 );
 
-CREATE TABLE sqb_plan_diffs (
-    request_id {uuid} NOT NULL REFERENCES sqb_location_work(request_id),
+CREATE TABLE {prefix}plan_diffs (
+    request_id {uuid} NOT NULL REFERENCES {prefix}location_work(request_id),
     model TEXT NOT NULL,
     diff_json {json} NOT NULL,
     PRIMARY KEY (request_id, model)

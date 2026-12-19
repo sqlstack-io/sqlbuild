@@ -19,7 +19,7 @@ use crate::runs::models::{
     RunOutcome, RunReasonCode, RunRequest, RunStatus,
 };
 use crate::runs::types::{GroupNodeFacts, GroupVerdict, MemberSkip, NodeFailure};
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// Each queued member whose policy is `skip` and a job it depends on ended without success, with that job.
 pub(crate) fn members_to_skip(group: &JobGroupContext) -> Vec<MemberSkip<'_>> {

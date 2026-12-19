@@ -32,10 +32,11 @@ use crate::runs::models::{
 };
 use crate::runs::types::MemberSkip;
 use crate::snapshots::main::reads::snapshot_database_files::snapshot_database_files;
-use crate::store::errors::ControlError;
-use crate::store::main::{decode_row::decode_row, query::query};
-use crate::store::models::{ControlTransaction, Parameter};
-use crate::store::types::Row;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::types::Row;
 
 /// Callers have already checked leadership; the surrounding transaction fences the entire advance.
 pub(crate) async fn group_change(

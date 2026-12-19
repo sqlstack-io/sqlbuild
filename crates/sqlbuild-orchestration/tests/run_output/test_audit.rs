@@ -1,6 +1,8 @@
 //! A page following a run audits its repeated output reads once per window; a search or download is audited each time.
 
-use crate::credentials::models::DefaultRole;
+use crate::authorization::models::DefaultRole;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::run_output::main::publish_output_batch::publish_output_batch;
 use crate::run_output::main::read_person_output_index::read_person_output_index;
 use crate::run_output::main::read_person_output_page::read_person_output_page;
@@ -11,9 +13,7 @@ use crate::run_output::tests::helpers::{
 };
 use crate::run_output::tests::test_types::{OutputAuditTestCase, PageStart};
 use crate::runs::tests::helpers::rows;
-use crate::store::models::Parameter;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use dagnet_store::store::models::Parameter;
 
 #[test]
 fn given_a_page_following_a_run_when_it_reads_the_output_twice_then_only_searches_are_audited_twice()

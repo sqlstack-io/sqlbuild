@@ -6,12 +6,16 @@ use std::future::Future;
 use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use serde_json::json;
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
 use crate::api::tests::helpers::begun;
-use crate::credentials::tests::role_helpers::{credentials, role_fixture};
+use crate::authorization::tests::role_helpers::{credentials, role_fixture};
+use crate::control_store::tests::store_helpers::{
+    close_test_store, costliest_writer_turn, open_test_store,
+};
+use crate::control_store::tests::store_test_types::{Backend, TestStore};
 use crate::runs::_helpers::groups::lifecycle::advance_group;
 use crate::runs::_helpers::lifecycle::unreadable::fail_unreadable_group_page;
 use crate::runs::constants::RUN_CHANGES_PER_TURN;
@@ -29,23 +33,21 @@ use crate::runs::models::{
 use crate::runs::tests::claim_helpers::finish;
 use crate::runs::tests::helpers::snapshot;
 use crate::runs::tests::test_types::{BatchTurnCost, MemberTurnCost, Started, StepCost};
-use crate::scheduler::main::renew_lease::renew_lease;
-use crate::scheduler::models::SchedulerLease;
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, store_old_documents};
+use crate::snapshots::_helpers::whole_snapshot::DECODED;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::main::reads::current_snapshot::current_snapshot;
 use crate::snapshots::main::reads::snapshot_nodes::snapshot_nodes;
 use crate::snapshots::models::SnapshotInput;
-use crate::store::_helpers::statement_count::{DECODED, LONGEST_HOLD, STATEMENTS};
-use crate::store::main::{
-    begin::begin, commit::commit, migrate_store::migrate_store, query::query,
-};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
-use crate::store::tests::clock_helpers::with_database_clock;
-use crate::store::tests::store_helpers::{
-    close_test_store, costliest_writer_turn, open_test_store,
-};
-use crate::store::tests::store_test_types::{Backend, TestStore};
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_control::scheduler::main::renew_lease::renew_lease;
+use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::testing::with_database_clock;
+use dagnet_store::store::testing::{LONGEST_HOLD, STATEMENTS};
 
 /// The group's job key.
 const WIDE_GROUP: &str = "wide_job_group";
@@ -311,7 +313,7 @@ async fn retrying(
 }
 
 /// A migrated store of `backend`.
-async fn fresh(backend: Backend) -> crate::store::tests::store_test_types::TestStore {
+async fn fresh(backend: Backend) -> crate::control_store::tests::store_test_types::TestStore {
     let fixture = open_test_store(backend).await.expect("required backend");
     migrate_store(&fixture.store).await.expect("migrate");
     fixture
@@ -670,7 +672,7 @@ const MEMBER_GROUP: &str = "member_job_group";
 /// The statements of one scheduler writer turn over the group and the rows they returned, then the scheduler's next pass.
 async fn one_turn_then_a_pass(store: &ControlStore, started: &Started) -> (usize, usize) {
     renew(store, started).await;
-    let (((), rows), cost) = measured(crate::store::_helpers::statement_count::ROWS.scope(
+    let (((), rows), cost) = measured(dagnet_store::store::testing::ROWS.scope(
         Cell::new(0),
         async {
             let transaction = begin(store, TransactionMode::Write).await.expect("begin");
@@ -683,10 +685,7 @@ async fn one_turn_then_a_pass(store: &ControlStore, started: &Started) -> (usize
             .await
             .expect("advance the group");
             commit(transaction).await.expect("commit");
-            (
-                (),
-                crate::store::_helpers::statement_count::ROWS.with(Cell::get),
-            )
+            ((), dagnet_store::store::testing::ROWS.with(Cell::get))
         },
     ))
     .await;

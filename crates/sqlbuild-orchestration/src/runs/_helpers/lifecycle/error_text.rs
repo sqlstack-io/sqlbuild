@@ -7,7 +7,7 @@ use sqlbuild_core::redaction::main::bounded_warnings::bounded_warnings;
 use sqlbuild_core::redaction::main::redact_error_text::redact_error_text;
 
 use crate::runs::models::RunChange;
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// The longest failure phase token a worker may report.
 const MAX_PHASE_LENGTH: usize = 32;

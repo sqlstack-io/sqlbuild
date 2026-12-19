@@ -13,7 +13,7 @@ use crate::snapshots::constants::VARIABLES_DOCUMENT;
 use crate::snapshots::models::{
     JobVariableValue, PublishedVariables, SelectionVariable, SelectionVariables,
 };
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// Each variable in `documents` or set by a job in `definitions`, with values only when `values`.
 pub(in crate::runs) fn selection_variables(

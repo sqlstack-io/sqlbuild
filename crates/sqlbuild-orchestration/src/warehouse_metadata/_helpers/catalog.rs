@@ -5,10 +5,6 @@ use std::collections::BTreeSet;
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::main::query_records::query_records;
-use crate::store::models::{ControlTransaction, Parameter};
-use crate::store::types::Row;
 use crate::warehouse_metadata::_helpers::ingestion::{outside_scan, validate_fields, write_rows};
 use crate::warehouse_metadata::_helpers::mirror_pages::page_tail;
 use crate::warehouse_metadata::constants::MAX_HISTORY_RECORDS;
@@ -16,6 +12,10 @@ use crate::warehouse_metadata::models::{
     CatalogObservation, CatalogPage, CatalogQuery, MetadataBatch, WarehouseCatalogRecord,
     WarehouseMirrorCursor,
 };
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query_records::query_records;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::types::Row;
 
 pub(crate) fn validate_catalog(
     batch: &MetadataBatch,

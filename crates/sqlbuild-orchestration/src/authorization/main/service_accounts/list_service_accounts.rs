@@ -1,10 +1,11 @@
 //! Administrators who manage people or give roles see every service account and its working keys.
 
 use crate::authorization::_helpers::service_accounts::{begin_listing, service_account_summaries};
-use crate::credentials::models::{AuditContext, ServiceAccountAuthority, ServiceAccountSummary};
-use crate::store::errors::ControlError;
-use crate::store::main::commit::commit;
-use crate::store::models::ControlStore;
+use crate::authorization::models::{ServiceAccountAuthority, ServiceAccountSummary};
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::ControlStore;
 
 /// Every service account by name; a person needs `user.manage` or `role.assign` everywhere.
 pub async fn list_service_accounts(

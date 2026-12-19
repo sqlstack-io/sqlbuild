@@ -7,11 +7,12 @@ use serde_json::Value;
 use crate::authorization::_helpers::custom_roles::{
     decode_grants, decode_roles, record_role_change,
 };
-use crate::credentials::models::RoleGrant;
+use crate::authorization::models::RoleGrant;
+use crate::changes::models::Change;
 use crate::snapshots::models::SnapshotRecord;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{Change, ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 pub(crate) async fn publish_custom_roles(
     mut transaction: ControlTransaction,

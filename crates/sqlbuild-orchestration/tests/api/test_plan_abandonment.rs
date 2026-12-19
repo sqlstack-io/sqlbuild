@@ -12,8 +12,10 @@ use crate::api::tests::plans_helpers::{
 };
 use crate::api::tests::test_types::{PlanAbandonTestCase, PlanCancelTestCase};
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
-use crate::credentials::models::BuiltinRole;
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::models::BuiltinRole;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::constants::PLAN_QUEUE_LIMIT;
 use crate::platform::main::person_reads::read_person_plan_summary::read_person_plan_summary;
 use crate::platform::main::work::claim_location_work::claim_location_work;
@@ -26,11 +28,9 @@ use crate::runs::tests::helpers::snapshot;
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::scheduler::tests::contracts::helpers::execute_with;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::errors::ControlError;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::models::{Parameter, TransactionMode};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::{Parameter, TransactionMode};
 
 #[test]
 fn given_an_unfinished_plan_when_its_requester_stops_waiting_then_the_server_cancels_it() {

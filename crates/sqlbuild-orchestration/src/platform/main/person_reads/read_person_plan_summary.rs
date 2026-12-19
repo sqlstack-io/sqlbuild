@@ -3,14 +3,14 @@
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::credentials::models::AuditContext;
 use crate::plan_reads::models::{PlanSummaryRead, PlanTimings};
 use crate::platform::_helpers::plans::plan_members::planned_summary;
 use crate::platform::constants::PLAN_TIMINGS_KEY;
 use crate::platform::main::person_reads::read_person_plan::read_person_plan;
 use crate::platform::models::{LocationWork, LocationWorkOutcome, PlanMember};
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// The requester's plan as `read_person_plan` authorizes it, with a plan document as its summary.
 pub async fn read_person_plan_summary(

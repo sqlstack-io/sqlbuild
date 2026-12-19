@@ -4,16 +4,19 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::roles::person_assigns_roles::person_assigns_roles;
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
 use crate::snapshots::_helpers::change_details::changed_definitions;
 use crate::snapshots::_helpers::published_listing::{
     job_warehouses, published_changes, published_connections, published_snapshots,
 };
 use crate::snapshots::constants::{CONNECTION_DOCUMENT, JOBS_DOCUMENT};
 use crate::snapshots::models::PublishedSnapshot;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// Newest first, at most 100 publications, with what changed in each changed node; changed roles are named only for people who assign roles.
 pub async fn list_person_snapshots(

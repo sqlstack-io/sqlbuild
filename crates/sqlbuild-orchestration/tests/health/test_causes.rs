@@ -6,7 +6,7 @@ use crate::health::tests::helpers::target;
 use crate::health::tests::test_types::{
     ForeignErrorTestCase, PoolTimeoutTestCase, ProtocolErrorTestCase,
 };
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 #[test]
 fn given_a_pool_timeout_when_described_then_a_full_pool_is_busy_and_a_pool_with_room_is_unreachable()

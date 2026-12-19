@@ -3,14 +3,14 @@
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::models::{ControlStore, ControlTransaction, Parameter};
 use crate::warehouse_metadata::_helpers::ingestion::{
     begin_ingestion, commit_ingestion, json_row, outside_scan, scoped_event_id, validate_fields,
     write_rows,
 };
 use crate::warehouse_metadata::_helpers::mirror_pages::record_hash;
 use crate::warehouse_metadata::models::{MetadataBatch, StateEventImport, WarehouseSyncResponse};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter};
 
 /// Mirror a state-history page; a source id keeps its earliest row (its latest for kinds whose `mirror_keeps_latest` holds), then its smallest record text in byte order. SQLite and PostgreSQL format that text differently, so on an exact tie each store is deterministic but they may keep different rows; a store migration rebuilds the mirror.
 pub(crate) async fn ingest_events(

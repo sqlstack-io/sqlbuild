@@ -6,11 +6,6 @@ use chrono::{DateTime, Utc};
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::main::query_records::query_records;
-use crate::store::models::{ControlTransaction, Parameter};
-use crate::store::types::Row;
 use crate::warehouse_metadata::_helpers::ingestion::scoped_event_id;
 use crate::warehouse_metadata::_helpers::mirror_pages::page_tail;
 use crate::warehouse_metadata::constants::MAX_HISTORY_RECORDS;
@@ -18,6 +13,11 @@ use crate::warehouse_metadata::models::{
     StatisticsObservation, StatisticsPage, StatisticsQuery, StatisticsRetention,
     WarehouseCatalogRecord, WarehouseMirrorCursor,
 };
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::main::query_records::query_records;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::types::Row;
 
 pub(crate) fn statistics_event_id(
     scope: (Uuid, &str),

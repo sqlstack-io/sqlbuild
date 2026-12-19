@@ -3,7 +3,7 @@
 use crate::runs::models::RunExecution;
 use crate::snapshots::main::reads::node_hashes::node_hashes;
 use crate::snapshots::models::SnapshotInput;
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// Display documents and publication generations are not execution inputs.
 pub fn verify_execution(

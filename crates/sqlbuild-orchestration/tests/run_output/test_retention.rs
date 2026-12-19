@@ -2,6 +2,8 @@
 
 use chrono::TimeDelta;
 
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::run_output::main::prune_run_output::prune_run_output;
 use crate::run_output::main::publish_output_batch::publish_output_batch;
 use crate::run_output::models::OutputStream;
@@ -12,11 +14,9 @@ use crate::run_output::tests::test_types::OutputRetentionTestCase;
 #[cfg(unix)]
 use crate::run_output::tests::test_types::{OutputRetentionFailureTestCase, RetentionState};
 use crate::runs::tests::helpers::rows;
-use crate::store::main::query::query;
-use crate::store::main::write::write;
-use crate::store::models::Parameter;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::main::write::write;
+use dagnet_store::store::models::Parameter;
 
 #[test]
 fn given_finished_runs_when_retention_runs_then_only_output_past_its_days_is_removed() {

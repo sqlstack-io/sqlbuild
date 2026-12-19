@@ -10,15 +10,15 @@ use crate::api::tests::test_types::{
     StateHistoryPruneTurnsTestCase, StateHistoryRetentionTestCase,
 };
 use crate::api::tests::warehouse_history_helpers::{batch, seed_target};
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::_helpers::maintenance::retention::reclaim_sqlite_space;
-use crate::store::models::TransactionMode;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::warehouse_metadata::main::ingest::prune_state_history::prune_state_history;
 use crate::warehouse_metadata::main::ingest::{
     ingest_audit_results::ingest_audit_results, ingest_fingerprints::ingest_fingerprints,
 };
 use crate::warehouse_metadata::models::StateHistoryRetention;
+use dagnet_store::store::models::TransactionMode;
 
 #[test]
 fn given_many_builds_and_check_results_when_pruning_then_each_node_and_check_keeps_its_newest() {

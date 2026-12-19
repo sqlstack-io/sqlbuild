@@ -7,16 +7,18 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::api::main::openapi_document::openapi_document;
+use crate::api::models::AnonymousRepublish;
 use crate::api::models::{ApiAuthentication, HumanLogin, ServerFacts};
 use crate::api::tests::helpers::check_in;
-use crate::credentials::models::AnonymousRepublish;
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::tls::main::client_builder::client_builder;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// A password-login server whose anonymous republish is `settings`.
 pub(crate) fn facts(settings: AnonymousRepublish) -> (ApiAuthentication, ServerFacts) {

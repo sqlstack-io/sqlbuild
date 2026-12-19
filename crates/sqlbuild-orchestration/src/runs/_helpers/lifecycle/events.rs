@@ -4,9 +4,14 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::main::append_control_event::append_control_event;
-use crate::store::models::{Change, ControlEvent, ControlTransaction, RecallAppendOutcome};
+use crate::changes::models::Change;
+use crate::store_recall::main::append_control_event::append_control_event;
+use crate::store_recall::main::append_control_events::append_control_events;
+use crate::store_recall::main::append_control_events_of_runs::append_control_events_of_runs;
+use crate::store_recall::models::ControlEvent;
+use crate::store_recall::models::RecallAppendOutcome;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// An event that changes the run itself, such as its status; listings of runs reload on it.
 pub(crate) async fn append_run_event(
@@ -29,7 +34,7 @@ pub(crate) async fn append_run_events(
         .into_iter()
         .map(|(ids, kind, payload)| scheduler_event(ids, kind, (now, payload)))
         .collect();
-    let (mut transaction, outcomes) = transaction.append_control_events_of_runs(events).await?;
+    let (mut transaction, outcomes) = append_control_events_of_runs(transaction, events).await?;
     let mut cursors: Vec<i64> = Vec::with_capacity(outcomes.len());
     for (run_id, outcome) in runs.into_iter().zip(outcomes) {
         let cursor;
@@ -69,9 +74,8 @@ pub(crate) async fn append_run_progresses(
             payload,
         })
         .collect();
-    let (mut transaction, cursors) = transaction
-        .append_control_events((&invocation_id, events))
-        .await?;
+    let (mut transaction, cursors) =
+        append_control_events(transaction, (&invocation_id, events)).await?;
     if !cursors.is_empty() {
         transaction.changes.insert(Change::RunProgress(run_id));
     }

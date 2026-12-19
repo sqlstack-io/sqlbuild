@@ -4,9 +4,9 @@ use uuid::Uuid;
 
 use crate::sensors::_helpers::ticks::facts::commit_cursor;
 use crate::sensors::models::SensorCursor;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 pub(crate) async fn reset_sensor_cursor(
     transaction: ControlTransaction,

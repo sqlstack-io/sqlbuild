@@ -1,8 +1,8 @@
 //! A worker's invocation start reads as the command it ran, where and on which version.
 
 use crate::runs::tests::test_types::StartMessageTestCase;
-use crate::store::types::Row;
 use crate::warehouse_history::_helpers::run_recall::start_message;
+use dagnet_store::store::types::Row;
 
 #[test]
 fn given_an_invocation_start_when_its_event_is_read_then_the_message_names_command_target_and_version()

@@ -35,8 +35,6 @@ pub(crate) const NAME_LOOKUP_MESSAGES: [&str; 5] = [
     "nodename nor servname",
     "no such host is known",
 ];
-/// The SQLSTATEs of a refused login.
-pub(crate) const LOGIN_REJECTED_CODES: [&str; 2] = ["28P01", "28000"];
 /// The SQLSTATE of a database with no free connections.
 pub(crate) const TOO_MANY_CONNECTIONS_CODE: &str = "53300";
 /// The SQLSTATEs of a database shutting down or not yet accepting connections.
@@ -65,3 +63,5 @@ pub(crate) const CONTENDED_WRITER_WAIT: std::time::Duration = std::time::Duratio
 pub(crate) const WRITER_SUMMARY_SECONDS: u64 = 60;
 /// The operations a logged writer summary lists, those that waited and held longest.
 pub(crate) const WRITER_SUMMARY_LOGGED_OPERATIONS: usize = 5;
+/// Set to `1` to stop and roll back a control-store writer over its budget.
+pub(crate) const WRITER_CUTOFF_VARIABLE: &str = "SQLBUILD_WRITER_CUTOFF";

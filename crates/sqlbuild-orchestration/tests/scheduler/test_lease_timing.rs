@@ -6,18 +6,18 @@ use std::time::Duration;
 use chrono::{DateTime, TimeDelta, Utc};
 use uuid::Uuid;
 
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::health::main::within_request::within_request;
 use crate::health::models::RequestTimings;
 use crate::health::tests::helpers::with_server_log;
-use crate::scheduler::constants::SLOW_RENEWAL;
-use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::scheduler::tests::contracts::test_types::{LateRenewalTestCase, SlowRenewalTestCase};
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::models::ControlStore;
-use crate::store::tests::clock_helpers::{set_database_clock, with_database_clock};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_control::scheduler::constants::SLOW_RENEWAL;
+use dagnet_control::scheduler::main::renew_lease::renew_lease;
+use dagnet_store::store::models::ControlStore;
+use dagnet_store::store::testing::{set_database_clock, with_database_clock};
 
 /// The route the writer holding the lock serves.
 const HOLDING_ROUTE: &str = "/api/runs/{run_id}/output/batches";
@@ -60,13 +60,13 @@ fn given_a_renewal_kept_waiting_when_it_passes_the_warning_point_then_it_logs_wh
                 .expect("acquire")
                 .expect("the only contender leads");
             let timings: Arc<RequestTimings> = Arc::new(RequestTimings::default());
-            *timings.route.lock().unwrap_or_else(PoisonError::into_inner) =
-                Some(HOLDING_ROUTE.to_owned());
-            let writer = within_request(
-                timings,
-                crate::store::tests::store_helpers::writer_fault(store),
-            )
-            .await;
+            *timings
+                .store
+                .route
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = Some(HOLDING_ROUTE.to_owned());
+            let writer =
+                within_request(timings, dagnet_store::store::testing::writer_fault(store)).await;
             writer
                 .turn()
                 .expect("writer gate")
@@ -200,7 +200,7 @@ impl LeaseRowLock {
     async fn take(store: &ControlStore) -> Self {
         match store {
             ControlStore::Sqlite(_) => Self::Sqlite,
-            ControlStore::Postgres(pool) => {
+            ControlStore::Postgres(dagnet_store::store::models::PostgresStore { pool, .. }) => {
                 let mut transaction = pool.begin().await.expect("row lock session");
                 sqlx_core::query::query(
                     "SELECT 1 FROM sqb_scheduler_lease WHERE name='scheduler' FOR UPDATE",

@@ -12,10 +12,11 @@ use sqlbuild_state::freshness::models::AgeStatus;
 use uuid::Uuid;
 
 use crate::node_states::models::{FreshnessStatus, ObservedSource, SourceFreshness};
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
 use crate::warehouse_metadata::models::WarehouseFreshnessRecord;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::ControlTransaction;
+use dagnet_store::store::models::Parameter;
 
 /// The newest observation of each source name and relation in the target.
 const NEWEST_OBSERVATIONS_SQL: &str = "SELECT record_json FROM (SELECT record_json, ROW_NUMBER() OVER \

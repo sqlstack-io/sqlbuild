@@ -4,7 +4,7 @@ use std::future::Future;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use sqlbuild_orchestration::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 use sqlbuild_orchestration::warehouse_metadata::models::{
     WarehouseHistoryFailure, WarehouseHistoryPage,
 };

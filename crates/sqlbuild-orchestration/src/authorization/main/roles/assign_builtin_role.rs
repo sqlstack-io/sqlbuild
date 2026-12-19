@@ -4,12 +4,11 @@ use uuid::Uuid;
 
 use crate::authorization::_helpers::administrator_roles::assign_role_in;
 use crate::authorization::main::decisions::begin_authorized::begin_authorized;
-use crate::credentials::models::{
-    Action, AuditContext, DefaultRole, PermissionScope, RoleAssignmentRequest,
-};
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
-use crate::store::models::TransactionMode;
+use crate::authorization::models::{Action, DefaultRole, PermissionScope, RoleAssignmentRequest};
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
+use dagnet_store::store::models::TransactionMode;
 
 pub async fn assign_builtin_role(
     store: &ControlStore,

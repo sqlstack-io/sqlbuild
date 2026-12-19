@@ -6,14 +6,15 @@ use chrono::SecondsFormat;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::changes::models::Change;
 use crate::run_output::constants::{HEAD_PART, MARKED_LINES, MARKS_PER_STATEMENT, TAIL_PART};
 use crate::run_output::models::{
     OutputLevel, PreparedChunk, PreparedSegment, StoredStream, StoredTotals, TailChunk,
 };
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::main::query_records::query_records;
-use crate::store::models::{Change, ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::main::query_records::query_records;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// The segment rows `record_segments` writes, with their PostgreSQL types.
 const SEGMENT_COLUMNS: &[(&str, &str)] = &[

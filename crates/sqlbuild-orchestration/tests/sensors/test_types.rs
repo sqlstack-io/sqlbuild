@@ -1,6 +1,6 @@
+use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::models::{NodeOutcome, RunOutcome, RunReasonCode, RunStatus};
 use crate::sensors::models::{RunEventKind, SensorFunctionOutcome};
-use crate::store::tests::store_test_types::Backend;
 
 pub(crate) struct SensorTestCase {
     pub(crate) description: &'static str,
@@ -155,7 +155,7 @@ pub(crate) struct UnreadableTickTestCase {
 
 pub(crate) struct PartialOutcomeUpgradeTestCase {
     pub(crate) description: &'static str,
-    pub(crate) dialect: &'static crate::store::tests::schema::test_types::StoreDialect,
+    pub(crate) dialect: &'static crate::control_store::tests::schema::test_types::StoreDialect,
     /// Marks the finished run and its stored Recall facts `partial`, as a store before 0012 has them.
     pub(crate) mark_partial: &'static str,
     /// Each sensor's watched kinds before the upgrade, as stored.
@@ -209,7 +209,7 @@ pub(crate) struct BatchResumeTestCase {
 /// Sensors on the four-job group's success, one without `scopes` and one on filtered runs only, on one store.
 pub(crate) struct GroupScopeSensorTestCase {
     pub(crate) description: &'static str,
-    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
     /// How often each sensor (the default one, the one asking for filtered runs, the one asking for full runs only) has fired after each step: the failures rerun, a hand-picked filter, a rerun-API rerun of the failed full run, and a full run that succeeds.
     pub(crate) expected_fired: [(usize, usize, usize); 4],
 }
@@ -217,7 +217,7 @@ pub(crate) struct GroupScopeSensorTestCase {
 /// A sensor on a job's success, on one store.
 pub(crate) struct JobScopeSensorTestCase {
     pub(crate) description: &'static str,
-    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
     /// How often the sensor has fired after a run narrowed at launch, then after a full run.
     pub(crate) expected_fired: [usize; 2],
 }

@@ -16,8 +16,13 @@ use crate::api::tests::test_types::{
 };
 use crate::api::tests::work_helpers::execute;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
-use crate::credentials::models::{AuditContext, BuiltinRole};
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::models::BuiltinRole;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::main::open_store::open_store;
+use crate::control_store::tests::store_helpers::{
+    close_store, close_test_store, open_test_store, run,
+};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::health::models::ServerHealth;
 use crate::plan_reads::models::{
     PlanModelDiff, PlanRowSection, PlanRowsQuery, PlanTimingStep, PlanTimings,
@@ -44,15 +49,13 @@ use crate::runs::models::{PlanAccepted, PlanRequest, RunCommand};
 use crate::runs::tests::helpers::{group_snapshot, snapshot};
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::main::open_store::open_store;
-use crate::store::models::TransactionMode;
-use crate::store::tests::clock_helpers::{set_database_clock, with_database_clock};
-use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::TransactionMode;
+use dagnet_store::store::testing::{set_database_clock, with_database_clock};
 
 #[test]
 fn given_person_plans_when_requested_claimed_and_read_then_they_stay_location_work_for_their_requester()
@@ -1496,7 +1499,8 @@ fn given_a_writer_holding_the_store_past_the_limit_when_a_location_pings_through
             .await;
             let holding = async {
                 let transaction =
-                    crate::store::tests::store_helpers::stalled_publication(store, hold).await;
+                    crate::control_store::tests::store_helpers::stalled_publication(store, hold)
+                        .await;
                 // An abandoned hold is dropped uncommitted, as a cancelled request drops it.
                 let ended = futures_util::future::OptionFuture::from(
                     test_case.commits.then(|| commit(transaction)),

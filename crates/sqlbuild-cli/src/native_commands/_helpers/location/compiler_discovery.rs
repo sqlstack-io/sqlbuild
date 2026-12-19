@@ -1,5 +1,6 @@
 //! The compiler task's discovered sets: `check_every` checks, and what a publication reports of them.
 
+use dagnet_store::store::errors::ControlError;
 use sqlbuild_orchestration::dev_events::main::dev_event_line::dev_event_line;
 use sqlbuild_orchestration::dev_events::models::DevEvent;
 use sqlbuild_orchestration::discovered_sets::main::discovery_health::discovery_health;
@@ -8,7 +9,6 @@ use sqlbuild_orchestration::discovered_sets::models::{
     DiscoveredSetCheck, DiscoveredSetChecked, DiscoveredSetStatus,
 };
 use sqlbuild_orchestration::platform::models::LocationHealth;
-use sqlbuild_orchestration::store::errors::ControlError;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 use uuid::Uuid;

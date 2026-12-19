@@ -9,8 +9,8 @@ use crate::run_output::constants::SEGMENT_BATCH;
 use crate::run_output::models::{
     OutputLine, OutputStore, OutputView, SearchDirection, StoredSegment, ViewReader,
 };
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 impl<'a> ViewReader<'a> {
     /// Read `view` from `bound`, forwards or backwards from just before it, in the authorizing transaction.
