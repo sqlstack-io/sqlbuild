@@ -3,8 +3,8 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from sqlbuild.runtime.observability._helpers.identity import run_scope as _run_scope
-from sqlbuild.runtime.observability.models import ExecutionIdentity
+from dagnet.runtime.observability._helpers.identity import run_scope as _run_scope
+from dagnet.runtime.observability.models import ExecutionIdentity
 
 
 @contextmanager

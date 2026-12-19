@@ -4,17 +4,17 @@ import json
 
 import pytest
 
-from sqlbuild.runtime.observability.exceptions import ObservabilityValidationError
-from sqlbuild.runtime.observability.main.diagnostic_log_from_json import diagnostic_log_from_json
-from sqlbuild.runtime.observability.main.diagnostic_log_to_json import diagnostic_log_to_json
-from sqlbuild.runtime.observability.main.lifecycle_event_from_json import lifecycle_event_from_json
-from sqlbuild.runtime.observability.main.lifecycle_event_to_json import lifecycle_event_to_json
-from sqlbuild.runtime.observability.models import (
+from dagnet.runtime.observability.exceptions import ObservabilityValidationError
+from dagnet.runtime.observability.main.diagnostic_log_from_json import diagnostic_log_from_json
+from dagnet.runtime.observability.main.diagnostic_log_to_json import diagnostic_log_to_json
+from dagnet.runtime.observability.main.lifecycle_event_from_json import lifecycle_event_from_json
+from dagnet.runtime.observability.main.lifecycle_event_to_json import lifecycle_event_to_json
+from dagnet.runtime.observability.models import (
     DiagnosticLog,
     LifecycleEvent,
     OpaqueLifecycleEvent,
 )
-from tests.unit.src.sqlbuild.runtime.observability._test_types import (
+from tests.unit.src.dagnet.runtime.observability._test_types import (
     DiagnosticRoundTripCase,
     DiagnosticSeparationCase,
     EnvelopeFieldErrorCase,
@@ -28,7 +28,7 @@ from tests.unit.src.sqlbuild.runtime.observability._test_types import (
     SchemaVersionCase,
     StatementRoundTripCase,
 )
-from tests.unit.src.sqlbuild.runtime.observability.helpers import OCCURRED_AT, lifecycle_event
+from tests.unit.src.dagnet.runtime.observability.helpers import OCCURRED_AT, lifecycle_event
 
 
 @pytest.mark.parametrize(

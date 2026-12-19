@@ -4,8 +4,8 @@ from importlib.machinery import ModuleSpec
 from importlib.util import spec_from_file_location
 from pathlib import Path
 
-from sqlbuild.runtime.user_code.classes.source_only_loader import SourceOnlyLoader
-from sqlbuild.runtime.user_code.main.register_user_code_root import register_user_code_root
+from dagnet.runtime.user_code.classes.source_only_loader import SourceOnlyLoader
+from dagnet.runtime.user_code.main.register_user_code_root import register_user_code_root
 
 
 def user_code_spec(

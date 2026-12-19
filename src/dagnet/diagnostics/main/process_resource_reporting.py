@@ -5,9 +5,9 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from sqlbuild._native import ProcessResourceTracker
-from sqlbuild.diagnostics.main._log_process_resources import log_process_resources
-from sqlbuild.diagnostics.models import ProcessResourceUsage
+from dagnet._native import ProcessResourceTracker
+from dagnet.diagnostics.main._log_process_resources import log_process_resources
+from dagnet.diagnostics.models import ProcessResourceUsage
 
 
 def _start_process_resource_tracking(*, enabled: bool) -> ProcessResourceTracker | None:

@@ -8,10 +8,10 @@ from unittest.mock import Mock
 
 import pytest
 
+from dagnet.diagnostics._helpers.process_resources import read_process_resources
+from dagnet.diagnostics.models import ProcessResourceUsage
 from sqlbuild._native import ProcessResourceTracker
-from sqlbuild.diagnostics._helpers.process_resources import read_process_resources
-from sqlbuild.diagnostics.models import ProcessResourceUsage
-from tests.unit.src.sqlbuild.diagnostics._test_types import ProcessResourceTestCase
+from tests.unit.src.dagnet.diagnostics._test_types import ProcessResourceTestCase
 
 
 @pytest.mark.parametrize(

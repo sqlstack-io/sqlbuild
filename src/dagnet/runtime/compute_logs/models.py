@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlbuild.runtime.compute_logs.types import ByteCursor, ComputeLogStream
+from dagnet.runtime.compute_logs.types import ByteCursor, ComputeLogStream
 
 
 @dataclass(frozen=True)

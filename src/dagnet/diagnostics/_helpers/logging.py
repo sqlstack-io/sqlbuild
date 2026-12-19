@@ -7,14 +7,14 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar, Token
 
-from sqlbuild._native import debug_event_record_fields, sql_log_record
-from sqlbuild.runtime.observability.main.current_execution_identity import (
+from dagnet._native import debug_event_record_fields, sql_log_record
+from dagnet.runtime.observability.main.current_execution_identity import (
     current_execution_identity,
 )
-from sqlbuild.runtime.observability.main.execution_identity_to_dict import (
+from dagnet.runtime.observability.main.execution_identity_to_dict import (
     execution_identity_to_dict,
 )
-from sqlbuild.runtime.observability.models import ExecutionIdentity
+from dagnet.runtime.observability.models import ExecutionIdentity
 
 _EMPTY_CONTEXT: dict[str, object] = {}
 _DIAGNOSTICS_CONTEXT: ContextVar[dict[str, object] | None] = ContextVar(

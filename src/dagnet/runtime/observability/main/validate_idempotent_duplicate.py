@@ -1,9 +1,9 @@
 """Lifecycle event idempotency validation entrypoint."""
 
-from sqlbuild.runtime.observability._helpers.observability import (
+from dagnet.runtime.observability._helpers.observability import (
     validate_idempotent_duplicate as _validate_idempotent_duplicate,
 )
-from sqlbuild.runtime.observability.models import LifecycleEvent
+from dagnet.runtime.observability.models import LifecycleEvent
 
 
 def validate_idempotent_duplicate(*, original: LifecycleEvent, duplicate: LifecycleEvent) -> None:

@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from sqlbuild.runtime.execution_limits.constants import (
+from dagnet.runtime.execution_limits.constants import (
     CANCELLATION_TEXT,
     REPORTED_QUERY_ID_LIMIT,
 )
-from sqlbuild.runtime.execution_limits.models import ItemTimeoutReport
+from dagnet.runtime.execution_limits.models import ItemTimeoutReport
 
 
 def timeout_report_lines(*, report: ItemTimeoutReport, label: str) -> list[str]:

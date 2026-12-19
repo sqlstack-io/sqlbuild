@@ -6,13 +6,13 @@ import threading
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 
+from dagnet.runtime.output_capture.models import BoundCommandOutputSink, CommandOutputRecord
+from dagnet.runtime.output_capture.types import CommandOutputStream
 from sqlbuild._native import (
     EventExporterCommandScope,
     EventExporterDispatcher,
     OutputCaptureDispatcher,
 )
-from sqlbuild.runtime.output_capture.models import BoundCommandOutputSink, CommandOutputRecord
-from sqlbuild.runtime.output_capture.types import CommandOutputStream
 
 
 class RecordingOutputExporter:

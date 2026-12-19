@@ -4,7 +4,7 @@ from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from sqlbuild.runtime.observability.models import (
+    from dagnet.runtime.observability.models import (
         DiagnosticLog,
         DispatchFailure,
         LifecycleEvent,

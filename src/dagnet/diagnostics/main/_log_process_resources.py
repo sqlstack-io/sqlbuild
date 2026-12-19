@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from sqlbuild.diagnostics.models import ProcessResourceUsage
+from dagnet.diagnostics.models import ProcessResourceUsage
 
 
 def log_process_resources(*, usage: ProcessResourceUsage) -> None:

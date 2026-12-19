@@ -2,9 +2,9 @@
 
 from contextvars import ContextVar
 
-from sqlbuild.runtime.execution_limits.classes.active_connections import ActiveConnections
-from sqlbuild.runtime.execution_limits.classes.item_deadline import ItemDeadline
-from sqlbuild.runtime.execution_limits.models import ExecutionDeadline
+from dagnet.runtime.execution_limits.classes.active_connections import ActiveConnections
+from dagnet.runtime.execution_limits.classes.item_deadline import ItemDeadline
+from dagnet.runtime.execution_limits.models import ExecutionDeadline
 
 current_deadline_context: ContextVar[ExecutionDeadline | None] = ContextVar(
     "sqlbuild_execution_deadline",

@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.unit.src.sqlbuild.runtime.user_code.main._test_types import StaleBytecodeTestCase
-from tests.unit.src.sqlbuild.runtime.user_code.main.helpers import (
+from tests.unit.src.dagnet.runtime.user_code.main._test_types import StaleBytecodeTestCase
+from tests.unit.src.dagnet.runtime.user_code.main.helpers import (
     edit_keeping_size_and_mtime,
     load_rule_limit,
     write_project_with_cached_bytecode,

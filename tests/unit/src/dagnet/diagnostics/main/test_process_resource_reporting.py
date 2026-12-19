@@ -6,9 +6,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from sqlbuild.diagnostics.main import process_resource_reporting
-from sqlbuild.diagnostics.models import ProcessResourceUsage
-from tests.unit.src.sqlbuild.diagnostics.main._test_types import (
+from dagnet.diagnostics.main import process_resource_reporting
+from dagnet.diagnostics.models import ProcessResourceUsage
+from tests.unit.src.dagnet.diagnostics.main._test_types import (
     ProcessReportingFailureTestCase,
 )
 

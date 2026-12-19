@@ -7,14 +7,14 @@ from importlib.metadata import version
 from types import MappingProxyType
 from uuid import uuid4
 
-from sqlbuild._native import CURRENT_LIFECYCLE_EVENT_SCHEMA_VERSION, validate_lifecycle_producer
-from sqlbuild.runtime.observability._helpers.identity import (
+from dagnet._native import CURRENT_LIFECYCLE_EVENT_SCHEMA_VERSION, validate_lifecycle_producer
+from dagnet.runtime.observability._helpers.identity import (
     current_execution_identity,
     current_invocation_external_context,
 )
-from sqlbuild.runtime.observability.exceptions import ObservabilityValidationError
-from sqlbuild.runtime.observability.models import ExecutionIdentity, LifecycleEvent
-from sqlbuild.runtime.observability.types import JSONValue
+from dagnet.runtime.observability.exceptions import ObservabilityValidationError
+from dagnet.runtime.observability.models import ExecutionIdentity, LifecycleEvent
+from dagnet.runtime.observability.types import JSONValue
 
 _DEFAULT_PRODUCER: str = "sqlbuild"
 

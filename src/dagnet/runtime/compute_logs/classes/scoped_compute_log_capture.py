@@ -7,16 +7,16 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlbuild._native import LocalFilesystemComputeLogStorage
-from sqlbuild.diagnostics.classes.invocation_diagnostic_routing import InvocationDiagnosticRouting
-from sqlbuild.diagnostics.models import DiagnosticRoutingOptions
-from sqlbuild.runtime.compute_logs.classes.text_tee import TextComputeLogTee
-from sqlbuild.runtime.compute_logs.models import (
+from dagnet._native import LocalFilesystemComputeLogStorage
+from dagnet.diagnostics.classes.invocation_diagnostic_routing import InvocationDiagnosticRouting
+from dagnet.diagnostics.models import DiagnosticRoutingOptions
+from dagnet.runtime.compute_logs.classes.text_tee import TextComputeLogTee
+from dagnet.runtime.compute_logs.models import (
     CaptureByteCounts,
     CaptureMetadata,
     FinalCaptureMetadata,
 )
-from sqlbuild.runtime.compute_logs.types import ComputeLogStream
+from dagnet.runtime.compute_logs.types import ComputeLogStream
 
 
 class ScopedComputeLogCapture:

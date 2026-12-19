@@ -14,21 +14,21 @@ from types import MappingProxyType
 
 import pytest
 
-from sqlbuild.runtime.observability._helpers.dispatcher import dispatcher_scope
-from sqlbuild.runtime.observability._helpers.factory import create_lifecycle_event
-from sqlbuild.runtime.observability._helpers.identity import invocation_scope
-from sqlbuild.runtime.observability.classes.deferred_thread_starts import DeferredThreadStarts
-from sqlbuild.runtime.observability.classes.event_dispatcher import EventDispatcher
-from sqlbuild.runtime.observability.classes.microbatch_lifecycle import MicrobatchLifecycle
-from sqlbuild.runtime.observability.classes.statement_lifecycle import StatementLifecycle
-from sqlbuild.runtime.observability.classes.statement_monitor import StatementMonitor
-from sqlbuild.runtime.observability.models import (
+from dagnet.runtime.observability._helpers.dispatcher import dispatcher_scope
+from dagnet.runtime.observability._helpers.factory import create_lifecycle_event
+from dagnet.runtime.observability._helpers.identity import invocation_scope
+from dagnet.runtime.observability.classes.deferred_thread_starts import DeferredThreadStarts
+from dagnet.runtime.observability.classes.event_dispatcher import EventDispatcher
+from dagnet.runtime.observability.classes.microbatch_lifecycle import MicrobatchLifecycle
+from dagnet.runtime.observability.classes.statement_lifecycle import StatementLifecycle
+from dagnet.runtime.observability.classes.statement_monitor import StatementMonitor
+from dagnet.runtime.observability.models import (
     DiagnosticLog,
     LifecycleEvent,
     MicrobatchLifecycleContext,
     OpaqueLifecycleEvent,
 )
-from sqlbuild.runtime.observability.types import JSONValue
+from dagnet.runtime.observability.types import JSONValue
 
 OCCURRED_AT: datetime = datetime(2026, 8, 31, 12, 34, 56, 123456, tzinfo=UTC)
 

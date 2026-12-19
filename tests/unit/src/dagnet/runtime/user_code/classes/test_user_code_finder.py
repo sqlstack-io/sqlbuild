@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from sqlbuild.runtime.user_code.classes.source_only_loader import SourceOnlyLoader
-from sqlbuild.runtime.user_code.classes.user_code_finder import UserCodeFinder
-from tests.unit.src.sqlbuild.runtime.user_code.classes._test_types import (
+from dagnet.runtime.user_code.classes.source_only_loader import SourceOnlyLoader
+from dagnet.runtime.user_code.classes.user_code_finder import UserCodeFinder
+from tests.unit.src.dagnet.runtime.user_code.classes._test_types import (
     FinderDeletedDirectoryTestCase,
     FinderSpecTestCase,
     FinderWorkingDirectoryTestCase,

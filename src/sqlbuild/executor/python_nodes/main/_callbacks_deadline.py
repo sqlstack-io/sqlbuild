@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from dagnet.runtime.execution_limits.main.running_step import running_step
 from sqlbuild.executor.python_nodes.constants import STEP_SETTLE_SECONDS
-from sqlbuild.runtime.execution_limits.main.running_step import running_step
 
 
 def callbacks_deadline(steps: Iterable[str]) -> float:

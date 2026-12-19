@@ -4,11 +4,11 @@ from collections.abc import Mapping
 from datetime import datetime
 from types import MappingProxyType
 
-from sqlbuild.runtime.observability._helpers.factory import (
+from dagnet.runtime.observability._helpers.factory import (
     create_lifecycle_event as _create_lifecycle_event,
 )
-from sqlbuild.runtime.observability.models import LifecycleEvent
-from sqlbuild.runtime.observability.types import JSONValue
+from dagnet.runtime.observability.models import LifecycleEvent
+from dagnet.runtime.observability.types import JSONValue
 
 
 def create_lifecycle_event(

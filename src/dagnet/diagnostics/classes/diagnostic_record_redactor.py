@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from sqlbuild._native import (
+from dagnet._native import (
     redact_diagnostic_text,
     redact_diagnostic_value,
     safe_diagnostic_extra_fields,

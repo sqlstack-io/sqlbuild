@@ -6,20 +6,20 @@ from unittest.mock import Mock
 
 import pytest
 
+from dagnet.runtime.compute_logs.classes.binary_tee import BinaryComputeLogTee
+from dagnet.runtime.compute_logs.classes.text_tee import TextComputeLogTee
 from sqlbuild.compute_logs import (
     CaptureMetadata,
     ComputeLogStream,
     LocalFilesystemComputeLogStorage,
 )
-from sqlbuild.runtime.compute_logs.classes.binary_tee import BinaryComputeLogTee
-from sqlbuild.runtime.compute_logs.classes.text_tee import TextComputeLogTee
-from tests.unit.src.sqlbuild.runtime.compute_logs.classes._test_types import (
+from tests.unit.src.dagnet.runtime.compute_logs.classes._test_types import (
     ConcurrentWriterTestCase,
     DetachedTeeTestCase,
     PartialWriteTestCase,
     TeeStorageFailureTestCase,
 )
-from tests.unit.src.sqlbuild.runtime.compute_logs.classes.helpers import (
+from tests.unit.src.dagnet.runtime.compute_logs.classes.helpers import (
     HandOffTextSink,
     build_capture_metadata,
 )

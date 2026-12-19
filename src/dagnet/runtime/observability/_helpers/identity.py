@@ -10,10 +10,10 @@ from types import MappingProxyType
 from typing import cast
 from uuid import uuid4
 
-from sqlbuild._native import freeze_lifecycle_json
-from sqlbuild.runtime.observability.exceptions import ObservabilityValidationError
-from sqlbuild.runtime.observability.models import ExecutionIdentity
-from sqlbuild.runtime.observability.types import JSONValue
+from dagnet._native import freeze_lifecycle_json
+from dagnet.runtime.observability.exceptions import ObservabilityValidationError
+from dagnet.runtime.observability.models import ExecutionIdentity
+from dagnet.runtime.observability.types import JSONValue
 
 _CURRENT_EXECUTION_IDENTITY: ContextVar[ExecutionIdentity | None] = ContextVar(
     "sqlbuild_execution_identity", default=None

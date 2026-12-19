@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlbuild._native import OutputCaptureDispatcher
-from sqlbuild.runtime.output_capture.classes.binary_tee import BinaryOutputTee
-from sqlbuild.runtime.output_capture.types import CommandOutputStream
+from dagnet._native import OutputCaptureDispatcher
+from dagnet.runtime.output_capture.classes.binary_tee import BinaryOutputTee
+from dagnet.runtime.output_capture.types import CommandOutputStream
 
 
 class TextOutputTee:

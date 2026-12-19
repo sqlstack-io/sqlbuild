@@ -9,7 +9,7 @@ from textwrap import dedent
 
 import pytest
 
-from tests.integration.src.sqlbuild.runtime.compute_logs._test_types import (
+from tests.integration.src.dagnet.runtime.compute_logs._test_types import (
     StorageLockTestCase,
 )
 
@@ -36,7 +36,7 @@ _LATE_APPEND_DURING_PRUNE: str = dedent(
         LocalFilesystemComputeLogStorage,
     )
 
-    EXCEPTIONS_MODULE = "sqlbuild.runtime.compute_logs.exceptions"
+    EXCEPTIONS_MODULE = "dagnet.runtime.compute_logs.exceptions"
     importing = threading.Event()
 
 

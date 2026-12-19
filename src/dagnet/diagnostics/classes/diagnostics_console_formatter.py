@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from sqlbuild._native import format_diagnostics_console_record
+from dagnet._native import format_diagnostics_console_record
 
 
 class DiagnosticsConsoleFormatter(logging.Formatter):
