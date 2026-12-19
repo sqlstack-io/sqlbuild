@@ -253,7 +253,7 @@ impl ServerHealth {
     /// The opened store, which names the database and whose pool tells a full pool from an unreachable database.
     pub fn attach_store(&self, store: &ControlStore) {
         let mut state = self.state();
-        state.target = crate::health::_helpers::store_target::store_target(store);
+        state.target = dagnet_store::causes::main::store_target::store_target(store);
         state.store = Some(store.clone());
     }
 
@@ -264,7 +264,7 @@ impl ServerHealth {
         let pool_full = state
             .store
             .as_ref()
-            .is_some_and(crate::health::_helpers::pool::pool_full);
+            .is_some_and(dagnet_store::store::main::pool_full::pool_full);
         let cause = cause.at(&state.target, pool_full);
         match &state.pool_wait_cause {
             Some(learned) if cause.waited_for_pool => learned.clone(),

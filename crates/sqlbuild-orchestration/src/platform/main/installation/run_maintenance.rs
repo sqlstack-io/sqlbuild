@@ -4,7 +4,6 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::watch;
 
-use crate::health::main::log_statement_timeout::log_statement_timeout;
 use crate::health::models::ServerHealth;
 use crate::platform::_helpers::maintenance::retention::{
     reclaim_sqlite_space, retain, wal_checkpoint,
@@ -14,6 +13,7 @@ use crate::platform::constants::MAINTENANCE_INTERVAL;
 use crate::platform::models::RetentionPolicies;
 use crate::webhooks::models::{Webhook, WebhookSource};
 use dagnet_store::causes::main::control_outage::control_outage;
+use dagnet_store::causes::main::log_statement_timeout::log_statement_timeout;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 

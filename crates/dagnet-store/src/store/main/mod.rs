@@ -7,6 +7,7 @@ pub mod decompress;
 pub mod insert_bodies;
 pub mod open_postgres_store;
 pub mod open_store_with;
+pub mod pool_full;
 pub mod query;
 pub mod query_records;
 pub mod read_records;

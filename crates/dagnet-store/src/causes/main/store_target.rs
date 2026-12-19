@@ -1,13 +1,13 @@
 //! Where an opened control store connects, for the sentences that name it.
 
-use dagnet_store::causes::main::control_target::control_target;
-use dagnet_store::causes::models::ControlTarget;
-use dagnet_store::store::constants::POOL_CONNECTIONS;
-use dagnet_store::store::models::ControlStore;
+use crate::causes::main::control_target::control_target;
+use crate::causes::models::ControlTarget;
+use crate::store::constants::POOL_CONNECTIONS;
+use crate::store::models::ControlStore;
 
 /// Where an opened `store` connects, with its pool's limits.
 #[must_use]
-pub(crate) fn store_target(store: &ControlStore) -> ControlTarget {
+pub fn store_target(store: &ControlStore) -> ControlTarget {
     match store {
         ControlStore::Postgres(pool) => {
             let options = pool.connect_options();

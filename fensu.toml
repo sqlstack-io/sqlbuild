@@ -2269,13 +2269,13 @@ reason = "A request the server refuses as invalid or conflicting gets its reason
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/health/main/log_read_timeout.rs"
+path = "crates/dagnet-store/src/causes/main/log_read_timeout.rs"
 symbols = ["log_read_timeout"]
 reason = "A read the control database stopped at its statement limit fails only that request, so health stays healthy; the server log is where operators still see which request and what it read. The request has no caller to return it to beyond its 504 response."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
-path = "crates/sqlbuild-orchestration/src/health/main/log_statement_timeout.rs"
+path = "crates/dagnet-store/src/causes/main/log_statement_timeout.rs"
 symbols = ["log_statement_timeout"]
 reason = "Background work the control database stopped at its statement limit is retried rather than failing the server, and health stays as it was until the streak lasts; the server log is where operators see each stop and when the work runs again. It logs the work's name and durations, never SQL."
 

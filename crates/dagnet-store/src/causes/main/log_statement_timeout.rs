@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 /// One `key=value` line for `work` stopped at the control database's statement limit: when it runs again, and for how long and how many times in a row it has been stopped.
-pub(crate) fn log_statement_timeout(
+pub fn log_statement_timeout(
     work: &str,
     retry_in: Duration,
     (stopped_for, times): (Duration, u32),
