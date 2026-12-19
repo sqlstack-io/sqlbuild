@@ -11,7 +11,8 @@
 // a DuckDB copy of DuckShop with the demo's jobs, job group and sensor (demo/project/), serves it with
 // `sqb dev` and runs the nightly group, moves a mart with `sqb mv` and runs the group again, so the
 // move is migrated. Then it turns the sensor on, which posts each group run to the team chat
-// provider. Last it opens every page a visitor can reach, each with its tabs (demo-crawl.mjs), and
+// provider, and edits dim_carriers without building it, so the plans show a changed model to preview.
+// Last it opens every page a visitor can reach, each with its tabs (demo-crawl.mjs), and
 // records what the pages read with record-demo.mjs.
 
 import { chromium } from '@playwright/test';
@@ -40,6 +41,8 @@ const LOOKUP = ['01a00000-0000-7000-8000-000000000004', 'order_lookup_job'];
 // The mart `sqb mv` moves between the two group runs, and where to.
 const MOVE = ['rpt_stock_outs_weekly', 'sql/models/marts/inventory/rpt_stockouts_weekly.sql'];
 const SENSOR = 'nightly_done_sensor';
+// The model edited after the last run and left unbuilt, so the plans show a changed model to preview, and its edit.
+const CHANGE = ['dim_carriers', 'sql/models/marts/core/dim_carriers.sql', /ROUND\(d\.median_hours_to_deliver, 2\)/, 'ROUND(d.median_hours_to_deliver, 1)'];
 
 const work = mkdtempSync(join(tmpdir(), 'sqb-demo-'));
 const project = join(work, 'duckshop');
@@ -171,6 +174,15 @@ try {
 	if (ticks.failing) throw new Error(`${SENSOR} is failing: ${JSON.stringify(ticks.failing)}\n${devLog.slice(-4000)}`);
 	console.log(`${SENSOR}: ${ticks.evaluations.length} evaluations.`);
 
+	// Both the Snowflake project and the DuckDB copy write the rounding this way; anything else fails here, not in the demo.
+	console.log(`Editing ${CHANGE[0]} without building it...`);
+	const changed = join(project, CHANGE[1]);
+	const sql = readFileSync(changed, 'utf8');
+	if (sql.match(new RegExp(CHANGE[2], 'g'))?.length !== 1) throw new Error(`${CHANGE[1]} doesn't round median_hours_to_deliver to 2 places once.`);
+	const published = await snapshots();
+	writeFileSync(changed, sql.replace(CHANGE[2], CHANGE[3]));
+	await until(`sqb dev to publish the edit to ${CHANGE[0]}`, async () => (await snapshots()) > published);
+
 	console.log('Opening every page...');
 	const har = join(work, 'session.har');
 	const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
@@ -239,9 +251,11 @@ try {
 			if (outcome) unfinished.get(summary[1])?.();
 			return;
 		}
-		if (request.method() !== 'POST' || !path.endsWith('/plans')) return;
+		// A preview request, like a plan's, starts the work, so its answer is kept rather than asked again.
+		if (request.method() !== 'POST' || !/\/(plans|previews)$/.test(path)) return;
 		const text = await response.text().catch(() => '');
 		entryOf(request).response = { status: response.status(), content: { mimeType: response.headers()['content-type'] ?? 'application/json', text } };
+		if (path.endsWith('/previews')) return;
 		const asked = parsed(request.postData()).request_id;
 		// A refused request gets no plan, so nothing would finish it.
 		if (!response.ok()) return unfinished.get(asked)?.();

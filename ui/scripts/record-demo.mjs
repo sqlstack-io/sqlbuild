@@ -269,8 +269,8 @@ for (const { request, response } of hars.flatMap((har) => JSON.parse(readFileSyn
 	if (request.method === 'GET') {
 		const fresh = await fetch(server + path);
 		answer = { status: fresh.status, contentType: fresh.headers.get('content-type') ?? 'application/json', text: await fresh.text() };
-	} else if (/\/plans$/.test(url.pathname) && response.content?.text) {
-		// The browser's plan request already started this plan; asking again only says so.
+	} else if (/\/(plans|previews)$/.test(url.pathname) && response.content?.text) {
+		// The browser's plan or preview request already started that work; asking again only says so, or starts it twice.
 		answer = { status: response.status, contentType: response.content.mimeType || 'application/json', text: response.content.text };
 	} else if (READ_POSTS.some((pattern) => pattern.test(url.pathname))) {
 		// A read sent as POST is asked again too; a plan request already taken keeps the HAR's answer.
