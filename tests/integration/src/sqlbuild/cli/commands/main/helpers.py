@@ -2558,3 +2558,9 @@ SINK_AUDITED_RAW_ORDERS_SQL: str = (
     "  columns (order_id (type INTEGER, audits [not_null])));\n"
     "SELECT CAST(NULL AS INTEGER) AS order_id\n"
 )
+SINK_DISABLED_ORDERS_SQL: str = SINK_ORDERS_SQL.replace(
+    "materialized table,", "materialized table, enabled false,"
+)
+SINK_BROKEN_OTHER_SQL: str = (
+    'MODEL (description "Broken", materialized table);\nSELECT missing_column FROM prod.nowhere\n'
+)

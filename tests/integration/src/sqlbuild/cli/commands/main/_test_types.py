@@ -2042,3 +2042,13 @@ class SinkBuildJsonTestCase:
     models: dict[str, str]
     argv: tuple[str, ...]
     expected_sinks: dict[str, tuple[object, ...]]
+
+
+@dataclass(frozen=True)
+class SinkIntegrationTestCase:
+    """One build of a project with a model sink that writes integration results."""
+
+    description: str
+    models: dict[str, str]
+    argv: tuple[str, ...]
+    expected_resource_ids: tuple[str, ...]

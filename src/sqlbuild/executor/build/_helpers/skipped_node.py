@@ -131,12 +131,12 @@ def sink_result(
 def _unbuilt_reason(*, entry: SinkPlanEntry, model: ModelExecutionResult | None, held: str) -> str:
     """Why the sink has no fresh table: its model's failure or skip, else `held`."""
 
-    if model is not None and model.status == ExecutionStatus.SUCCESS:
+    if model is None or model.status == ExecutionStatus.SUCCESS:
         return held
     why: str = held
-    if model is not None and model.status == ExecutionStatus.FAILED:
+    if model.status == ExecutionStatus.FAILED:
         why = f"failed with {model.error_code}" if model.error_code else "failed"
-    elif model is not None and model.skip_reason:
+    elif model.skip_reason:
         why = model.skip_reason
     return f"skipped: {entry.model} wasn't built ({why})"
 
