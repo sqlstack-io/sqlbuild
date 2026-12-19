@@ -5,19 +5,20 @@ use uuid::Uuid;
 use crate::authorization::_helpers::service_accounts::{
     begin_change, finish_change, require_service_account, revoke_other_roles,
 };
-use crate::authorization::models::{Action, ServiceAccountAuthority, ServiceAccountSummary};
-use crate::authorization::types::PermissionScope;
+use crate::authorization::models::{ServiceAccountAuthority, ServiceAccountSummary};
 use dagnet_auth::access::main::grant_installation_admin::grant_installation_admin;
 use dagnet_auth::access::main::write_scoped_role::write_scoped_role;
 use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::PermissionScope;
 use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
+use dagnet_auth::access::types::AccessAction;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, Parameter};
 
 /// Gives `principal_id` `role` everywhere in place of its other built-in roles; a person needs `role.assign`.
-pub async fn set_service_account_role(
+pub async fn set_service_account_role<A: AccessAction>(
     store: &ControlStore,
     (context, authority): (&AuditContext, ServiceAccountAuthority),
     (principal_id, role): (Uuid, BuiltinRole),
@@ -25,7 +26,7 @@ pub async fn set_service_account_role(
     let (transaction, authorized) = begin_change(
         store,
         (context, authority),
-        &[PermissionScope::action(Action::RoleAssign, None)],
+        &[PermissionScope::<A>::action(A::ROLE_ASSIGN, None)],
     )
     .await?;
     let transaction = require_service_account(transaction, principal_id).await?;

@@ -1,5 +1,7 @@
 //! Service account administration; each change authorizes inside its own write.
 
+use crate::authorization::constants::SERVICE_KEY_PREFIX;
+use crate::authorization::models::Action;
 use axum::extract::{Path, State};
 use axum::{Extension, Json};
 use uuid::Uuid;
@@ -37,7 +39,7 @@ pub(crate) async fn list(
 ) -> Result<Json<Vec<ServiceAccountSummary>>, ApiError> {
     let (context, authority) = authority(caller);
     Ok(Json(
-        list_service_accounts(&store, (&context, authority)).await?,
+        list_service_accounts::<Action>(&store, (&context, authority)).await?,
     ))
 }
 
@@ -54,7 +56,13 @@ pub(crate) async fn create(
 ) -> Result<Json<IssuedServiceKey>, ApiError> {
     let (context, authority) = authority(caller);
     Ok(Json(
-        create_service_account(&store, (&context, authority), (&request, None)).await?,
+        create_service_account::<Action>(
+            &store,
+            (&context, authority),
+            (&request, None),
+            SERVICE_KEY_PREFIX,
+        )
+        .await?,
     ))
 }
 
@@ -73,7 +81,13 @@ pub(crate) async fn rotate(
 ) -> Result<Json<IssuedServiceKey>, ApiError> {
     let (context, authority) = authority(caller);
     Ok(Json(
-        rotate_service_key(&store, (&context, authority), (principal_id, rotation)).await?,
+        rotate_service_key::<Action>(
+            &store,
+            (&context, authority),
+            (principal_id, rotation),
+            SERVICE_KEY_PREFIX,
+        )
+        .await?,
     ))
 }
 
@@ -90,7 +104,7 @@ pub(crate) async fn revoke(
 ) -> Result<Json<ServiceAccountSummary>, ApiError> {
     let (context, authority) = authority(caller);
     Ok(Json(
-        revoke_service_key(&store, (&context, authority), (principal_id, key_id)).await?,
+        revoke_service_key::<Action>(&store, (&context, authority), (principal_id, key_id)).await?,
     ))
 }
 
@@ -109,7 +123,7 @@ pub(crate) async fn disable(
 ) -> Result<Json<ServiceAccountSummary>, ApiError> {
     let (context, authority) = authority(caller);
     Ok(Json(
-        set_service_account_disabled(
+        set_service_account_disabled::<Action>(
             &store,
             (&context, authority),
             (principal_id, state.disabled),
@@ -133,7 +147,11 @@ pub(crate) async fn role(
 ) -> Result<Json<ServiceAccountSummary>, ApiError> {
     let (context, authority) = authority(caller);
     Ok(Json(
-        set_service_account_role(&store, (&context, authority), (principal_id, request.role))
-            .await?,
+        set_service_account_role::<Action>(
+            &store,
+            (&context, authority),
+            (principal_id, request.role),
+        )
+        .await?,
     ))
 }

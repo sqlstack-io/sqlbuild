@@ -1,5 +1,7 @@
 //! Row readers and a killable writer process shared by the control-store schema contracts.
 
+use crate::authorization::constants::SERVICE_KEY_PREFIX;
+use crate::authorization::models::Action;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -358,10 +360,11 @@ pub(crate) async fn service_account_key(store: &ControlStore) -> String {
         description: None,
         role: BuiltinRole::Developer,
     };
-    create_service_account(
+    create_service_account::<Action>(
         store,
         (&context, ServiceAccountAuthority::Owner),
         (&request, None),
+        SERVICE_KEY_PREFIX,
     )
     .await
     .expect("a service account")

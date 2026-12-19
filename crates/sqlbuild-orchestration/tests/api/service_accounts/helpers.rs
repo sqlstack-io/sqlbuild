@@ -1,5 +1,7 @@
 //! Service accounts made by the control-store owner, and keyed requests from any address.
 
+use crate::authorization::constants::SERVICE_KEY_PREFIX;
+use crate::authorization::models::Action;
 use reqwest::header::COOKIE;
 use reqwest::{Client, RequestBuilder, StatusCode, header};
 use serde_json::{Value, json};
@@ -38,10 +40,11 @@ pub(crate) async fn service_account(
         description: None,
         role,
     };
-    create_service_account(
+    create_service_account::<Action>(
         store,
         (&owner(), ServiceAccountAuthority::Owner),
         (&request, None),
+        SERVICE_KEY_PREFIX,
     )
     .await
     .expect("service account")

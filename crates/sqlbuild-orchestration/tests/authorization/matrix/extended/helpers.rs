@@ -1,5 +1,7 @@
 //! The person decisions the first matrix leaves out: group roles, disabled people, service accounts, several custom roles held together, long denial node lists, a person read with the anonymous run-read default, and the other decision entry points.
 
+use crate::authorization::constants::SERVICE_KEY_PREFIX;
+use crate::authorization::models::Action;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
@@ -170,7 +172,7 @@ pub(crate) async fn extended_matrix(store: &ControlStore) -> String {
     .await
     .expect("disable");
     commit(transaction).await.expect("fixture committed");
-    let service = create_service_account(
+    let service = create_service_account::<Action>(
         store,
         (&fixture.context, ServiceAccountAuthority::Owner),
         (
@@ -181,6 +183,7 @@ pub(crate) async fn extended_matrix(store: &ControlStore) -> String {
             },
             None,
         ),
+        SERVICE_KEY_PREFIX,
     )
     .await
     .expect("service account")

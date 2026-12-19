@@ -1,5 +1,7 @@
 //! Service accounts call with a key on any address; only its hash is kept, and it acts under its own name.
 
+use crate::authorization::constants::SERVICE_KEY_PREFIX;
+use crate::authorization::models::Action;
 use std::collections::{BTreeMap, BTreeSet};
 
 use reqwest::StatusCode;
@@ -417,10 +419,11 @@ fn given_a_chosen_key_that_breaks_the_import_rules_when_the_owner_imports_it_the
                 description: None,
                 role: BuiltinRole::Viewer,
             };
-            let refused = create_service_account(
+            let refused = create_service_account::<Action>(
                 store,
                 (&owner(), ServiceAccountAuthority::Owner),
                 (&request, Some(test_case.key)),
+                SERVICE_KEY_PREFIX,
             )
             .await
             .map(|issued| issued.account.name);
@@ -462,10 +465,11 @@ fn given_a_chosen_key_of_at_least_32_characters_when_the_owner_imports_it_then_i
                 description: None,
                 role: BuiltinRole::Viewer,
             };
-            let issued = create_service_account(
+            let issued = create_service_account::<Action>(
                 store,
                 (&owner(), ServiceAccountAuthority::Owner),
                 (&request, Some(test_case.key)),
+                SERVICE_KEY_PREFIX,
             )
             .await
             .expect("imported");
@@ -511,10 +515,11 @@ fn given_a_person_when_they_offer_a_chosen_key_then_only_the_cli_may_import_one(
                 description: None,
                 role: BuiltinRole::Viewer,
             };
-            let refused = create_service_account(
+            let refused = create_service_account::<Action>(
                 store,
                 (&owner(), ServiceAccountAuthority::Person(person)),
                 (&request, Some("sqbk_0123456789abcdefghijABCDEFGHIJKLMNOP")),
+                SERVICE_KEY_PREFIX,
             )
             .await;
             assert!(

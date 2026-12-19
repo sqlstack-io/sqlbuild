@@ -7,9 +7,8 @@ use uuid::Uuid;
 use crate::authorization::_helpers::service_accounts::{
     audit_change, begin_account_change, finish_change,
 };
-use crate::authorization::constants::SERVICE_KEY_PREFIX;
-use crate::authorization::models::Action;
 use crate::authorization::models::{IssuedServiceKey, ServiceAccountAuthority, ServiceKeyRotation};
+use dagnet_auth::access::types::AccessAction;
 use dagnet_auth::credentials::constants::MAX_KEY_OVERLAP_MINUTES;
 use dagnet_auth::credentials::main::service_keys::issue_service_key::issue_service_key;
 use dagnet_auth::credentials::models::AuditContext;
@@ -19,10 +18,11 @@ use dagnet_store::store::models::{ControlStore, Parameter};
 use dagnet_store::store::types::Row;
 
 /// Issues `principal_id` a new key, keeping the replaced one for the overlap; a person needs `user.manage`.
-pub async fn rotate_service_key(
+pub async fn rotate_service_key<A: AccessAction>(
     store: &ControlStore,
     (context, authority): (&AuditContext, ServiceAccountAuthority),
     (principal_id, rotation): (Uuid, ServiceKeyRotation),
+    key_prefix: &str,
 ) -> Result<IssuedServiceKey, ControlError> {
     let overlap = rotation.overlap_minutes.unwrap_or(0);
     if !(0..=MAX_KEY_OVERLAP_MINUTES).contains(&overlap) {
@@ -31,7 +31,7 @@ pub async fn rotate_service_key(
         )));
     }
     let (transaction, authorized) =
-        begin_account_change::<Action>(store, (context, authority), principal_id).await?;
+        begin_account_change::<A>(store, (context, authority), principal_id).await?;
     let now = transaction.now;
     let (transaction, replaced) = query(transaction,
         "UPDATE sqb_service_account_keys SET revoked_at=$1 WHERE principal_id=$2 AND revoked_at IS NULL \
@@ -48,12 +48,8 @@ pub async fn rotate_service_key(
              AND expires_at IS NULL RETURNING prefix",
             vec![Parameter::Time(now), Parameter::Id(principal_id)]).await?,
     };
-    let (transaction, issued) = issue_service_key(
-        transaction,
-        &authorized,
-        (principal_id, None, SERVICE_KEY_PREFIX),
-    )
-    .await?;
+    let (transaction, issued) =
+        issue_service_key(transaction, &authorized, (principal_id, None, key_prefix)).await?;
     let transaction = audit_change(
         transaction,
         &authorized,
