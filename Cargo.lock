@@ -1500,6 +1500,16 @@ name = "dagnet-selector-syntax"
 version = "0.0.0"
 
 [[package]]
+name = "dagnet-smoke"
+version = "0.0.0"
+dependencies = [
+ "dagnet-discovery",
+ "dagnet-planner",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "darling"
 version = "0.20.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"

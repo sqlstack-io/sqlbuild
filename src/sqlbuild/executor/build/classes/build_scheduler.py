@@ -47,6 +47,7 @@ from sqlbuild._native import (
     SqlTestPlanEntry,
     TableTypePlanEntry,
     output_node_scope,
+    termination_requested,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -667,6 +668,11 @@ class BuildScheduler:
         """Whether an earlier outcome holds `key` back, so it is skipped without running."""
 
         return self._verdicts.holds(key)
+
+    def termination_requested(self) -> bool:
+        """Whether the CLI received a termination signal."""
+
+        return termination_requested()
 
     def settle_after_cancel(
         self,

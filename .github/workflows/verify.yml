@@ -727,6 +727,14 @@ jobs:
           save-if: false
       - name: Install Python
         run: uv python install 3.12
+      - name: Run the standalone Dagnet host before installing product dependencies
+        run: |
+          cargo tree --locked -p dagnet-smoke --prefix none > "$RUNNER_TEMP/dagnet-tree"
+          if grep '^sqlbuild-' "$RUNNER_TEMP/dagnet-tree"; then
+            echo 'The standalone host depends on a product crate' >&2
+            exit 1
+          fi
+          uv run --no-project --python 3.12 cargo test --locked -p dagnet-smoke
       - name: Install native test dependencies without rebuilding the packages
         run: uv sync --locked --all-groups --all-extras --no-install-package sqlbuild --no-install-package sqlbuild-cli
       - name: Run native checks

@@ -2530,6 +2530,7 @@ crate_names = [
     "dagnet-planner",
     "dagnet-process",
     "dagnet-selector-syntax",
+    "dagnet-smoke",
     "sqlbuild-analysis",
     "sqlbuild-attachments",
     "sqlbuild-build-features",
