@@ -18,6 +18,8 @@ use sqlbuild_model_config::header_metadata::main::parse_dynamic_columns::parse_d
 use sqlbuild_model_config::header_metadata::main::parse_header_metadata::parse_header_metadata;
 use sqlbuild_model_config::header_metadata::models::{DeclaredKeys, ParsedColumn};
 use sqlbuild_model_config::model_validation::models::ColumnMigration;
+use sqlbuild_model_config::semantic_layer::main::semantic_model::semantic_model;
+use sqlbuild_model_config::semantic_layer::models::SnapshotNodes;
 use sqlbuild_model_config::types::NodeKind;
 
 use crate::input_loops::_helpers::model::model_loop::LoopContext;
@@ -56,6 +58,14 @@ const AUDITS_KEY: &str = "audits";
 const DYNAMIC_COLUMNS_KEY: &str = "dynamic_columns";
 const AUDIT_FACTORIES_KEY: &str = "audit_factories";
 const KEYS_KEY: &str = "keys";
+const SEMANTIC_KEY: &str = "semantic";
+/// The snapshot settings a semantic block's point-in-time entity is read from.
+const SNAPSHOT_KEYS: [&str; 4] = [
+    "materialized",
+    "unique_key",
+    "valid_from_column",
+    "valid_to_column",
+];
 const STRIP_METHOD: &str = "strip";
 const ENUMS_FIELD: &str = "enums";
 
@@ -116,6 +126,9 @@ pub(crate) fn header_schema<'py>(
         && factories.is_none()
         && keys.is_none()
     {
+        if present(source.values, SEMANTIC_KEY)?.is_some() {
+            check_semantic(py, source, &DeclaredKeys::default())?;
+        }
         return Ok(AttachedHeader {
             description,
             schema: None,
@@ -157,6 +170,7 @@ pub(crate) fn header_schema<'py>(
         .columns
         .and_then(|parsed| attach_column_key_audits(parsed, &keys_node.as_ref(), &vocabulary, site))
         .map_err(|error| raised_config_error(py, error))?;
+    check_semantic(py, source, &declared_keys)?;
     if let Some(schema) = source.schema {
         reject_inherited_primary_key(
             context,
@@ -378,6 +392,38 @@ fn reject_inherited_primary_key(
         }
     }
     Ok(())
+}
+
+/// Raise the first error in the model's `semantic (...)` block, whose entities come from `keys`.
+fn check_semantic(
+    py: Python<'_>,
+    source: &HeaderSource<'_, '_>,
+    keys: &DeclaredKeys,
+) -> PyResult<()> {
+    let typed = typed_values(source.config)?;
+    let semantic = config_node_of(&typed, SEMANTIC_KEY)?;
+    let [materialized, unique_key, valid_from_column, valid_to_column] =
+        SNAPSHOT_KEYS.map(|key| config_node_of(&typed, key));
+    let (materialized, unique_key, valid_from_column, valid_to_column) = (
+        materialized?,
+        unique_key?,
+        valid_from_column?,
+        valid_to_column?,
+    );
+    let snapshot = SnapshotNodes {
+        materialized: &materialized.as_ref(),
+        unique_key: &unique_key.as_ref(),
+        valid_from_column: &valid_from_column.as_ref(),
+        valid_to_column: &valid_to_column.as_ref(),
+    };
+    semantic_model(
+        &semantic.as_ref(),
+        keys,
+        snapshot,
+        (source.relative_path, source.name),
+    )
+    .map(|_| ())
+    .map_err(|error| raised_config_error(py, error))
 }
 
 fn raised_config_error(

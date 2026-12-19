@@ -72,6 +72,7 @@ SQL_MODEL_HEADER_KEYS: frozenset[str] = frozenset(
         "row_diff_sample_seed",
         "row_diff_tolerances",
         "schema",
+        "semantic",
         "snapshot_full_refresh",
         "snapshot_schema_change",
         "snapshot_strategy",

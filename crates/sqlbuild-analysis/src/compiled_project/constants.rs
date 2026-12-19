@@ -1,7 +1,7 @@
 //! Config keys and SQL tokens the native model loop reads, as the Python attachment names them.
 
 /// Header keys attached as schema metadata and stripped from the model's config.
-pub(crate) const HEADER_METADATA_KEYS: [&str; 9] = [
+pub(crate) const HEADER_METADATA_KEYS: [&str; 10] = [
     "description",
     "columns",
     "dynamic_columns",
@@ -11,6 +11,7 @@ pub(crate) const HEADER_METADATA_KEYS: [&str; 9] = [
     "enums",
     "constants",
     "keys",
+    "semantic",
 ];
 pub(crate) const DECLARATION_EXPANSION_CONTEXT: &str = "Enum and constant expansion";
 pub(crate) const UNCLOSED_BLOCK_COMMENT_STOP: u8 = 1;
