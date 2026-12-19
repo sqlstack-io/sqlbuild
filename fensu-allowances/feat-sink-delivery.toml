@@ -1,4 +1,4 @@
 [[allowance]]
 cap = "crates/sqlbuild-python/Cargo.toml"
-lines = 18
+lines = 16
 reason = "The build hands each delivering sink's SQLLoad project to the executor, reading its model on the build's own target."

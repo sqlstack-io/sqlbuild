@@ -416,11 +416,9 @@ pub(crate) fn execute_build_plan<'py>(
                     "sink_projects",
                     planned_sink_projects(
                         &discovered,
-                        (
-                            &project,
-                            &plan,
-                            &build_model_locations(&compiled_models(&project)?)?.into_any(),
-                        ),
+                        (&project, &plan, || {
+                            Ok(build_model_locations(&compiled_models(&project)?)?.into_any())
+                        }),
                         &native_field(&project, "effective_target_name")?
                             .extract::<Option<String>>()?
                             .unwrap_or_default(),
