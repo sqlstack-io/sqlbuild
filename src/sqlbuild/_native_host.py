@@ -800,7 +800,7 @@ _TARGETS: dict[str, tuple[str, str]] = {
     "CompileReuseRequest": ("sqlbuild.cli.compile_reuse.models", "CompileReuseRequest"),
     "AuditEvaluationMode": ("sqlbuild.compiler.auditing.types", "AuditEvaluationMode"),
     "AuditOutcome": ("sqlbuild.compiler.auditing.types", "AuditOutcome"),
-    "AuditSeverity": ("sqlbuild.compiler.auditing.types", "AuditSeverity"),
+    "AuditSeverity": ("dagnet.python_nodes.types", "AuditSeverity"),
     "ThresholdOperator": ("sqlbuild.compiler.auditing.types", "ThresholdOperator"),
     "AttachedAuditTargetKind": ("sqlbuild.compiler.compile.types", "AttachedAuditTargetKind"),
     "FunctionLanguage": ("sqlbuild.compiler.compile.types", "FunctionLanguage"),
