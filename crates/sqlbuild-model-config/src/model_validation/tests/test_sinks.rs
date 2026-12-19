@@ -235,6 +235,12 @@ fn given_model_sinks_when_validating_then_each_target_covers_them() {
             expected_outcome: "model 'orders_daily': sink 'serving': table must be a table name",
         },
         SinkValidateTestCase {
+            description: "an empty table is refused rather than read as the model's name",
+            config: table_with(sinks(vec![vec![to("serving"), ("table", Value::Str(" "))]])),
+            targets: &[("prod", PROJECT, &[("serving", true, PROJECT)])],
+            expected_outcome: "model 'orders_daily': sink 'serving': table must be a table name",
+        },
+        SinkValidateTestCase {
             description: "an entry setting name is refused and pointed to table",
             config: table_with(sinks(vec![vec![
                 to("serving"),

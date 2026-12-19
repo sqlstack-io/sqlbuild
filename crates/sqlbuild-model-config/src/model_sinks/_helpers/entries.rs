@@ -37,7 +37,7 @@ pub(crate) fn sink_entry<N: AuthoredNode>(
         } else if key.is_text(SINK_FULL_REFRESH_KEY) {
             full_refresh = Some(value);
         } else if key.is_text(SINK_TABLE_KEY) {
-            table_is_text = value.text().is_some();
+            table_is_text = value.text().is_some_and(|table| !table.trim().is_empty());
         } else if let Some(found) = SINK_RESERVED_KEYS.iter().find(|name| key.is_text(name)) {
             reserved = reserved.or(Some(found));
         }
