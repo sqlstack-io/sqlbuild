@@ -1,6 +1,6 @@
 [targets.python]
 analyzer = "python"
-roots = ["src/sqlbuild"]
+roots = ["src/sqlbuild", "src/dagnet"]
 tests = ["tests"]
 tooling = ["scripts"]
 rule_modules = [
