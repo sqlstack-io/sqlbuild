@@ -1,5 +1,7 @@
 //! Snapshot contracts compiled within the snapshot owner.
 
+#[path = "test_change_details.rs"]
+mod change_details;
 #[path = "test_connection_details.rs"]
 mod connection_details;
 #[path = "test_contract.rs"]

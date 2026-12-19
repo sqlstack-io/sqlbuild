@@ -181,3 +181,11 @@ class ClickHouseInsertTagsTestCase:
     # "csv" or "parquet": which bulk insert runs.
     insert: str
     expected_query_id_prefix: str
+
+
+@dataclass(frozen=True)
+class ClickHouseConnectErrorTestCase:
+    description: str
+    # Raised by each client opened, in order: the first connect, then the reconnect.
+    errors: tuple[Exception, ...]
+    expected_error_match: str

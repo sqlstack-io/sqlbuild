@@ -4,9 +4,9 @@ use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
 
 use crate::lost_runs::models::Takeover;
-use crate::runs::models::HeartbeatResponse;
 use crate::worker::_helpers::outage::spoken;
 use crate::worker::constants::{CONTROL_GRACE_VARIABLE, MAX_CONTROL_GRACE, MIN_LOST_CONTROL_GRACE};
+use crate::worker::models::HeartbeatResponse;
 use crate::worker::models::WorkerSession;
 use crate::worker::types::{KnownTakeovers, WaitingNodes};
 

@@ -95,8 +95,7 @@ DIALECT_SYNTAX_CONNECTIONS: dict[str, str] = {
         '[connection]\nhost = "localhost"\ndatabase = "default"\n\n[defaults]\nschema = "default"\n'
     ),
     "bigquery": (
-        '[connection]\nproject = "example"\ndataset = "marts"\n\n'
-        '[defaults]\ndatabase = "example"\nschema = "marts"\n'
+        '[connection]\nproject = "example"\n\n[defaults]\ndatabase = "example"\nschema = "marts"\n'
     ),
 }
 REUSE_LOGGER_NAME: str = "sqlbuild.compile.reuse"

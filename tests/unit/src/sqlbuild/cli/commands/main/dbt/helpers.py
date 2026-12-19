@@ -76,6 +76,6 @@ def write_duckdb_sqlbuild_project(project_dir: Path) -> None:
     (project_dir / "sqlbuild_project.toml").write_text(
         'name = "demo"\nadapter = "duckdb"\n'
         'extra_paths = ["dbt_project", "fake_dbt", "dbt_args.json"]\n\n'
-        '[connection]\npath = "warehouse.duckdb"\n',
+        '[connection]\ndatabase = "warehouse.duckdb"\n',
         encoding="utf-8",
     )

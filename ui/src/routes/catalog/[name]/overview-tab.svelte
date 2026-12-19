@@ -28,7 +28,7 @@
 	const drift = $derived(driftOf(node));
 	const source = $derived(node.kind === 'source');
 	const unique = $derived(node.sql?.raw.match(/unique_key\s+([^,\n]+)/)?.[1] ?? null);
-	const freshnessTone = $derived(!node.sourceFreshness ? 'var(--sb-text-faint)' : node.sourceFreshness.status === 'pass' ? 'var(--sb-success)' : node.sourceFreshness.status === 'warn' ? 'var(--sb-warning)' : 'var(--sb-error)');
+	const freshnessTone = $derived(!node.sourceFreshness?.status ? 'var(--sb-text-faint)' : node.sourceFreshness.status === 'pass' ? 'var(--sb-success)' : node.sourceFreshness.status === 'warn' ? 'var(--sb-warning)' : 'var(--sb-error)');
 	// Drift compares the current SQL with the SQL of the last build, so it needs both.
 	const hasDrift = $derived(!!node.sql && node.builds.length > 0);
 	const minutes = (s: number | null) => (s === null ? '—' : s >= 3600 && s % 3600 === 0 ? `${s / 3600}h` : `${Math.round(s / 60)}m`);
@@ -36,10 +36,11 @@
 
 <div class="overview" style:--rail-width={railWidth.width === null ? null : `${railWidth.width}px`} class:resizing={railWidth.dragging}>
 	<main class="overview-main">
+		{#if node.description}<p class="description">{node.description}</p>{/if}
 		{#if source}
 			<section class="panel">
 				<div class="status-top">
-					<StatusLabel tone={freshnessTone} label={node.sourceFreshness ? `Freshness ${node.sourceFreshness.status}` : 'No freshness check'} />
+					<StatusLabel tone={freshnessTone} label={node.sourceFreshness?.status ? `Freshness ${node.sourceFreshness.status}` : node.sourceFreshness ? 'No freshness policy' : 'No freshness check'} />
 					{#if node.sourceFreshness}<span class="muted" title={formatStamp(node.sourceFreshness.loadedAt)}>Loaded {formatAgo(node.sourceFreshness.loadedAt, app.now)}</span>{/if}
 				</div>
 				{#if node.sourceFreshness}
@@ -75,13 +76,6 @@
 						{#if r.reason === 'behind' || hasDrift}<em>{r.reason === 'behind' ? 'View lineage →' : 'View drift →'}</em>{/if}
 					</button>
 				{/each}
-			</section>
-		{/if}
-
-		{#if node.description}
-			<section class="section">
-				<h3>Description</h3>
-				<p class="description">{node.description}</p>
 			</section>
 		{/if}
 
@@ -192,7 +186,7 @@
 	.section h3 span { color: var(--muted-foreground); font-weight: 400; }
 	.section-head { display: flex; align-items: baseline; margin-bottom: 8px; }
 	.section-head h3 { margin: 0; }
-	.description { max-width: 88ch; margin: 0; color: var(--muted-foreground); font-size: 13px; line-height: 1.55; }
+	.description { max-width: 88ch; margin: 0 0 16px; font-size: 14px; line-height: 1.55; }
 	.rows { border: 1px solid var(--border); border-radius: var(--radius); }
 	.row { display: flex; align-items: center; gap: 14px; padding: 9px 14px; border-bottom: 1px solid var(--border); font-size: 12.5px; }
 	a.row:hover { background: var(--sb-hover); }

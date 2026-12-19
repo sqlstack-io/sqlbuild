@@ -105,6 +105,8 @@ pub(crate) const CHECKPOINT_READER_WAIT_MS: u64 = 200;
 pub const MAX_REPORTED_RULE_FINDINGS: usize = 50;
 /// The longest code, message or path of a reported rule finding, in characters.
 pub const MAX_RULE_FINDING_CHARS: usize = 500;
+/// The longest commit or image a location reports with a failed load, in characters.
+pub(crate) const MAX_REPORTED_DEPLOY_CHARS: usize = 500;
 /// The most rows one page of a plan section returns.
 pub const PLAN_ROWS_LIMIT: usize = 1000;
 

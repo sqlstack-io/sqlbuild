@@ -113,7 +113,8 @@ every wheel platform.
 While a release pull request's distributions are built and checked, the merge queue holds back
 any merge group with a commit that would change that release, such as a `feat` or `fix`, and
 labels its pull requests `release-freeze`, however early they were queued, so one release attempt
-builds its distributions once. A `ci`, `docs`, `test` or `chore` change keeps merging.
+builds its distributions once. A `ci`, `docs`, `test` or `chore` change keeps merging, unless it
+changes a path a wheel is built from (see `scripts/prebuilt_wheels/check_prebuilt_wheels.sh`).
 A held pull request goes back in the queue by itself when the release merges, when the release's
 checks fail, or 180 minutes after they started; don't push to it or re-queue it by hand to get it
 moving.

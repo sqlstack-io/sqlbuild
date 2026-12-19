@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import inspect
+from collections.abc import Iterator
 
 import clickhouse_connect.driver
 import pytest
+from clickhouse_connect.driver.exceptions import OperationalError, ProgrammingError
 
 from sqlbuild.adapter.contract.exceptions import AdapterUserError
 from sqlbuild.adapters.clickhouse.classes.clickhouse_adapter import ClickHouseAdapter
 from tests.unit.src.sqlbuild.adapters.clickhouse._test_types import (
+    ClickHouseConnectErrorTestCase,
     ConnectionAddressTestCase,
     DsnRefusalTestCase,
     SessionSettingConflictTestCase,
@@ -194,6 +197,38 @@ def test_given_a_dsn_password_and_another_user_when_connecting_then_it_is_refuse
         test_case.expected_code,
         test_case.expected_message,
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ClickHouseConnectErrorTestCase(
+            description="an unrelated settings error, then a failed reconnect",
+            errors=(
+                ProgrammingError("Setting async_insert is unknown to this client"),
+                OperationalError("connection reset"),
+            ),
+            expected_error_match="async_insert is unknown",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_settings_error_and_a_failed_reconnect_when_connecting_then_the_first_error_stands(
+    test_case: ClickHouseConnectErrorTestCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    errors: Iterator[Exception] = iter(test_case.errors)
+    attempts: list[object] = []
+
+    def opened(*_: object, **options: object) -> None:
+        attempts.append(options.get("settings"))
+        raise next(errors)
+
+    monkeypatch.setattr(clickhouse_connect.driver, "HttpClient", opened)
+
+    with pytest.raises(ProgrammingError, match=test_case.expected_error_match):
+        ClickHouseAdapter().connect({"host": "127.0.0.1", "settings": {"max_threads": 4}})
+
+    assert attempts[1:] == [{}]
 
 
 @pytest.mark.parametrize(

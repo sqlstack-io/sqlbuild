@@ -6,7 +6,10 @@ use std::num::NonZeroU32;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use crate::declarations::models::{Definitions, JobDefinition, JobGroupDefinition};
+use crate::declarations::models::{
+    Definitions, JobDefinition, JobGroupDefinition, PublishedDeclarations,
+};
+use crate::snapshots::constants::DECLARATIONS_DOCUMENT;
 use crate::snapshots::models::SnapshotInput;
 use crate::store::errors::ControlError;
 
@@ -17,6 +20,20 @@ fn document<T: DeserializeOwned>(
     documents.get(name).map_or_else(
         || Ok(BTreeMap::new()),
         |value| serde_json::from_value(value.clone()).map_err(|error| format!("{name}: {error}")),
+    )
+}
+
+/// The declarations document in `documents`; empty for a snapshot published without one.
+pub(crate) fn decode_declarations(
+    documents: &BTreeMap<String, Value>,
+) -> Result<PublishedDeclarations, ControlError> {
+    documents.get(DECLARATIONS_DOCUMENT).map_or_else(
+        || Ok(PublishedDeclarations::default()),
+        |value| {
+            serde_json::from_value(value.clone()).map_err(|error| {
+                ControlError::Invalid(format!("{DECLARATIONS_DOCUMENT} document: {error}"))
+            })
+        },
     )
 }
 

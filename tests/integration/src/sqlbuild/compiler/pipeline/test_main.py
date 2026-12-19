@@ -548,9 +548,7 @@ def test_given_progress_callback_when_building_project_graph_then_reports_compil
         SnowflakeTargetValidationIntegrationTestCase(
             description="snowflake compile without a database anywhere fails early",
             project_files={
-                "sqlbuild_project.toml": (
-                    'name = "demo"\nadapter = "duckdb"\n\n[connection]\npath = "demo.duckdb"\n'
-                ),
+                "sqlbuild_project.toml": ('name = "demo"\nadapter = "duckdb"\n'),
                 "sqlbuild_local.toml": (
                     'adapter = "snowflake"\n\n'
                     "[connection]\n"
