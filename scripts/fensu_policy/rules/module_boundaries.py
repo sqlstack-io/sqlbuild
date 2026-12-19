@@ -218,13 +218,12 @@ def dagnet_independence(*, module: object, ctx: RuleContext) -> list[Fault]:
     parts: tuple[str, ...] = ctx.repo_relative_parts()
     if parts[: len(DAGNET_ROOT_PARTS)] != DAGNET_ROOT_PARTS or parts == DAGNET_NATIVE_LOADER_PARTS:
         return []
-    imports: tuple[ImportFact, ...] = ctx.facts.references().imports
-    return [
-        ctx.fault_at(location=imported.location)
-        for imported in imports
-        if imported.relative_level == 0
-        and any(
+    faults: list[Fault] = []
+    imported: ImportFact
+    for imported in ctx.facts.references().imports:
+        if imported.relative_level == 0 and any(
             (imported.module_parts + alias.imported_parts)[:1] == (SQLBUILD_PACKAGE_NAME,)
             for alias in imported.aliases
-        )
-    ]
+        ):
+            faults.append(ctx.fault_at(location=imported.location))
+    return faults

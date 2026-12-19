@@ -15,12 +15,15 @@ def tracked_python_files(*, root: Path, stays: tuple[StayEntry, ...]) -> tuple[P
         for entry in stays
         if entry.package in SOURCE_ROOTS
     )
-    return tuple(
-        path
-        for source in SOURCE_ROOTS.values()
-        for path in sorted((root / source).rglob("*.py"))
-        if not _stays(path=path, staying=staying)
-    )
+    tracked: list[Path] = []
+    source: str
+    for source in SOURCE_ROOTS.values():
+        tracked.extend(
+            path
+            for path in sorted((root / source).rglob("*.py"))
+            if not _stays(path=path, staying=staying)
+        )
+    return tuple(tracked)
 
 
 def source_location(*, root: Path, path: Path) -> str:
@@ -31,7 +34,7 @@ def source_location(*, root: Path, path: Path) -> str:
         if (root / source) in path.parents:
             relative: str = path.relative_to(root / source).as_posix()
             return relative if package == DEFAULT_PACKAGE else f"{package}:{relative}"
-    raise ValueError(f"{path} is outside every source root")
+    return path.relative_to(root).as_posix()
 
 
 def _stays(*, path: Path, staying: tuple[Path, ...]) -> bool:
