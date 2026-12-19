@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.386.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.385.0...v0.386.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* BigQuery, Databricks, DuckDB and MotherDuck connections used to ignore unknown keys, and Snowflake warned about them. A target connection with an unknown key now fails when the project is read.
+
+### Features
+
+* run loads on SQLLoad 0.107.0 and refuse connection keys SQLBuild can't read ([#2549](https://github.com/sqlstack-io/sqlbuild/issues/2549)) ([ae3a480](https://github.com/sqlstack-io/sqlbuild/commit/ae3a4803642a52fc1ec83ef667669caf7c2c5bc3))
+
+
+### Bug Fixes
+
+* **bigquery:** keep a replaced table's IAM bindings ([#2569](https://github.com/sqlstack-io/sqlbuild/issues/2569)) ([f7c4a77](https://github.com/sqlstack-io/sqlbuild/commit/f7c4a77bc4d1b79d67375485c1531a4eeae18389))
+* bound control writer work across groups, workers, sensors and snapshot publication ([#2536](https://github.com/sqlstack-io/sqlbuild/issues/2536)) ([0b3d96c](https://github.com/sqlstack-io/sqlbuild/commit/0b3d96cf93e118986884509ce4899bef5125d9f1))
+* **clickhouse:** name the setting a server locks instead of failing on connect ([#2550](https://github.com/sqlstack-io/sqlbuild/issues/2550)) ([837d289](https://github.com/sqlstack-io/sqlbuild/commit/837d289ccf116e11a578ac22bfe96ee74f75036f))
+* let builds sharing a project clean compiled output at the same time ([#2571](https://github.com/sqlstack-io/sqlbuild/issues/2571)) ([d58300e](https://github.com/sqlstack-io/sqlbuild/commit/d58300e25257358d1a29cc32a6b4a479bf56c6e8))
+
 ## [0.385.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.384.0...v0.385.0) (2026-12-19)
 
 

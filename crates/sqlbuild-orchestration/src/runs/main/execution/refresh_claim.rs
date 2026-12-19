@@ -1,5 +1,6 @@
 //! Heartbeats update only liveness; recovery is a durable transition in that same transaction.
 
+use chrono::{DateTime, Utc};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -15,27 +16,30 @@ use crate::store::main::query::query;
 use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::worker::models::HeartbeatResponse;
 
-/// The worker identity is taken from its authenticated run token. Return whether cancellation is pending and the nodes the run still waits for.
+/// Refresh the authenticated worker's claim at the first attempt's database time and return pending cancellation and node waits.
 pub(crate) async fn refresh_claim(
     (store, reads): (&ControlStore, &ControlStore),
     (run_id, claim_id): (Uuid, Uuid),
     stale_claim_timeout: StaleClaimTimeout,
 ) -> Result<HeartbeatResponse, ControlError> {
+    #[cfg(test)]
+    let mut received = crate::store::tests::clock_helpers::database_clock();
+    #[cfg(not(test))]
+    let mut received = None;
     while let ControlStore::Postgres(pool) = reads {
-        #[cfg(test)]
-        let now = crate::store::tests::clock_helpers::database_clock();
-        #[cfg(not(test))]
-        let now: Option<chrono::DateTime<chrono::Utc>> = None;
-        let refreshed = sqlx_core::query::query(
-            "UPDATE sqb_runs SET last_heartbeat_at=COALESCE($3,clock_timestamp()) \
+        let (at, refreshed): (DateTime<Utc>, bool) = sqlx_core::query_as::query_as(
+            "WITH beat AS (SELECT COALESCE($3,statement_timestamp()) AS at), refreshed AS (\
+             UPDATE sqb_runs SET last_heartbeat_at=GREATEST(last_heartbeat_at,beat.at) FROM beat \
              WHERE run_id IN (SELECT run_id FROM sqb_runs WHERE run_id=$1 AND worker_instance=$2 \
-             AND status<>'unresponsive' FOR UPDATE SKIP LOCKED)",
+             AND status<>'unresponsive' FOR UPDATE SKIP LOCKED) RETURNING run_id) \
+             SELECT at, EXISTS(SELECT FROM refreshed) FROM beat",
         )
         .bind(run_id)
         .bind(claim_id)
-        .bind(now)
-        .execute(pool)
+        .bind(received)
+        .fetch_one(pool)
         .await?;
+        received = Some(at);
         let transaction = begin(reads, TransactionMode::Read).await?;
         let (transaction, rows) = query(
             transaction,
@@ -46,7 +50,7 @@ pub(crate) async fn refresh_claim(
         let row = rows.first().ok_or_else(|| {
             ControlError::Invalid("heartbeat does not belong to an active run claim".into())
         })?;
-        if refreshed.rows_affected() == 1 {
+        if refreshed {
             return response(
                 transaction,
                 (run_id, claim_id),
@@ -60,19 +64,20 @@ pub(crate) async fn refresh_claim(
         }
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
     }
-    recover(store, (run_id, claim_id), stale_claim_timeout).await
+    recover(store, (run_id, claim_id), (stale_claim_timeout, received)).await
 }
 
 /// Recovery facts share the writer with their projections. SQLite serializes all updates here.
 async fn recover(
     store: &ControlStore,
     (run_id, claim_id): (Uuid, Uuid),
-    stale_claim_timeout: StaleClaimTimeout,
+    (stale_claim_timeout, received): (StaleClaimTimeout, Option<DateTime<Utc>>),
 ) -> Result<HeartbeatResponse, ControlError> {
     let transaction = begin(store, TransactionMode::Write).await?;
-    let now = transaction.now;
+    let now = received.unwrap_or(transaction.now);
     let (transaction, rows) = query(transaction,
-        "UPDATE sqb_runs SET last_heartbeat_at=$1 WHERE run_id=$2 AND worker_instance=$3 RETURNING run_id",
+        "UPDATE sqb_runs SET last_heartbeat_at=CASE WHEN last_heartbeat_at>$1 THEN last_heartbeat_at ELSE $1 END \
+         WHERE run_id=$2 AND worker_instance=$3 RETURNING run_id",
         vec![Parameter::Time(now), Parameter::Id(run_id), Parameter::Id(claim_id)]).await?;
     if rows.is_empty() {
         return Err(ControlError::Invalid(

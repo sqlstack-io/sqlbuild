@@ -1,5 +1,8 @@
 //! Control-store limits and schema.
 
+/// Keep even dense Recall events below SQLite's bind limit and bound named-parameter lookup costs.
+pub(crate) const WORKER_ROWS_PER_INSERT: usize = 64;
+
 /// The PostgreSQL pool's connection limit outside a server, and a server's before it adds its workers'.
 pub(crate) const POOL_CONNECTIONS: u32 = 10;
 /// The connections a server's default pool adds for each worker its launchers may run at once.

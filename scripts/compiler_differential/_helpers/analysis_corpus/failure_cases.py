@@ -43,7 +43,7 @@ _SQLITE_CONFIG: str = (
 )
 _POSTGRES_CONFIG: str = (
     'name = "failure_corpus"\nadapter = "postgres"\n\n'
-    '[connection]\nhost = "localhost"\ndatabase = "failure"\nschema = "public"\n'
+    '[connection]\nhost = "localhost"\ndbname = "failure"\n\n[defaults]\nschema = "public"\n'
 )
 _FUNCTION_PATH: str = "sql/functions/sql/scaled_amount.sql"
 _SCALED_AMOUNT: str = (

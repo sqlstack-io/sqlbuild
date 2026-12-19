@@ -43,11 +43,11 @@ _SEED_SCHEMA: str = (
     + "\n"
 )
 _POSTGRES_CONFIG_WITHOUT_SCHEMA: str = (
-    'name = "namespace_validation"\nadapter = "postgres"\n\n[connection]\ndatabase = "analytics"\n'
+    'name = "namespace_validation"\nadapter = "postgres"\n\n[connection]\ndbname = "analytics"\n'
 )
 _NAMED_POSTGRES_CONFIG_WITHOUT_SCHEMA: str = (
     'name = "namespace_validation"\nadapter = "postgres"\ndefault_target = "dev"\n\n'
-    '[connection]\ndatabase = "analytics"\n\n[targets.dev]\n'
+    '[connection]\ndbname = "analytics"\n\n[targets.dev]\n'
 )
 _PYTHON_FUNCTION: str = (
     "from sqlbuild.functions import udf\n\n"
@@ -350,13 +350,13 @@ _MANAGED_SOURCE_LOADER: str = (
             description="named target rejects connection schema as strategy",
             repo_files={
                 "sqlbuild_project.toml": _NAMED_POSTGRES_CONFIG_WITHOUT_SCHEMA.replace(
-                    'database = "analytics"',
-                    'database = "analytics"\nschema = "connection_schema"',
+                    'dbname = "analytics"',
+                    'dbname = "analytics"\nschema = "connection_schema"',
                 ),
                 "sql/models/orders.sql": "MODEL (description 'Test model orders.');\n\nSELECT 1 AS id\n",
             },
             expected_exit_code=1,
-            expected_stderr_fragment="Named target 'dev' must explicitly set schema",
+            expected_stderr_fragment="schema isn't a postgres connection key; set schema on the target",
         ),
         NamespaceCompileTestCase(
             description="connection schema supplies physical namespace",

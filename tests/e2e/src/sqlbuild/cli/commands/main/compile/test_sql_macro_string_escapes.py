@@ -17,7 +17,7 @@ _DUCKDB_CONFIG: str = (
 )
 _POSTGRES_CONFIG: str = (
     'name = "order_notes"\nadapter = "postgres"\n\n[connection]\n'
-    'database = "analytics"\nschema = "public"\n'
+    'dbname = "analytics"\nschema = "public"\n'
 )
 _SHOUT_MACRO: str = (
     'MACRO (description "Upper case.", arguments (v VARCHAR), returns VARCHAR);\n\nUPPER(@v)\n'

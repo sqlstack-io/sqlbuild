@@ -403,3 +403,29 @@ class DatasetCreateRaceTestCase:
     create_error: str
     dataset_exists: bool
     expected_outcome: AbstractContextManager[object]
+
+
+@dataclass(frozen=True)
+class BigQueryPolicyGrantsTestCase:
+    description: str
+    bindings: tuple[dict[str, object], ...]
+    expected_grants: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class BigQueryKeptGrantsRenderTestCase:
+    description: str
+    live_bindings: tuple[dict[str, object], ...]
+    held_bindings: tuple[dict[str, object], ...]
+    expected_rendered: list[tuple[str, ...]]
+    expected_outcome: AbstractContextManager[object]
+
+
+@dataclass(frozen=True)
+class BigQueryLayoutKeptGrantsTestCase:
+    description: str
+    bindings: tuple[dict[str, object], ...]
+    permissions: tuple[str, ...]
+    expected_deleted: list[str]
+    expected_grants: list[str]
+    expected_outcome: AbstractContextManager[object]

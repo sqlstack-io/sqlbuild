@@ -6,7 +6,6 @@ use uuid::Uuid;
 use crate::run_output::models::OutputPublication;
 use crate::runs::_helpers::lifecycle::output::{claim_envelope, output_rows};
 use crate::store::errors::ControlError;
-use crate::store::main::append_recall::append_recall;
 use crate::store::main::begin::begin;
 use crate::store::main::commit::commit;
 use crate::store::models::{Change, ControlStore, TransactionMode};
@@ -18,11 +17,11 @@ pub async fn publish_run_output(
     chunks: &[OutputChunk],
 ) -> Result<OutputPublication, ControlError> {
     let transaction = begin(store, TransactionMode::Write).await?;
-    let (mut transaction, envelope) = claim_envelope(transaction, (run_id, claim_id)).await?;
+    let (transaction, envelope) = claim_envelope(transaction, (run_id, claim_id)).await?;
+    let rows = output_rows(&envelope, chunks)?;
+    let (mut transaction, outcomes) = transaction.append_worker_records(&envelope, &rows).await?;
     let mut published = OutputPublication::default();
-    for row in output_rows(&envelope, chunks)? {
-        let outcome;
-        (transaction, outcome) = append_recall(transaction, &row).await?;
+    for outcome in outcomes {
         if outcome.inserted {
             published.inserted += 1;
         } else if outcome.conflict.is_some() {

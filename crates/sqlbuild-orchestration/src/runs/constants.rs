@@ -15,7 +15,7 @@ pub(crate) const RETRY_ACTOR: &str = "system:retry";
 pub(crate) const MEMBER_RETRY_PLANS: usize = 3;
 
 /// The most group members one scheduler writer turn cancels or skips. The scheduler takes another turn for the rest, so a large group never holds the writer for a turn that grows with its members.
-pub(crate) const MEMBER_CHANGES_PER_TURN: usize = 10;
+pub(crate) const MEMBER_CHANGES_PER_TURN: usize = 1;
 
 pub(crate) const HEARTBEAT_TIMEOUT_SECONDS: i64 = 45;
 pub(crate) const MONITOR_BATCH_SIZE: usize = 100;
@@ -195,8 +195,8 @@ pub(crate) const NOT_RUN_STATUS: &str = "not_run";
 pub(crate) const CHECK_KIND: &str = "check";
 /// The most changes a worker sends in one batch; the server refuses a larger one.
 pub(crate) const MAX_RUN_CHANGE_BATCH: usize = 500;
-/// The most of a batch's changes one control-store writer turn applies; the rest take further turns, so a full batch never holds the writer for a turn that grows with its size.
-pub(crate) const RUN_CHANGES_PER_TURN: usize = 25;
+/// Keep a lost worker and its terminal change atomic while leaving room for both changes' projections and notifications.
+pub(crate) const RUN_CHANGES_PER_TURN: usize = 2;
 /// Runs one statement looks up by ID: a full page of runs, well inside every store's bound-parameter limit.
 pub(crate) const RUNS_PER_STATEMENT: usize = 1_000;
 

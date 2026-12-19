@@ -411,14 +411,14 @@ fn given_a_run_waiting_on_held_nodes_when_listing_runs_then_waiting_for_names_th
         WaitingForTestCase {
             description: "SQLite run list names the holder of each node a run waits for",
             backend: Backend::Sqlite,
-            nodes: 300,
-            expected_last_node: "node_299",
+            nodes: 10000,
+            expected_last_node: "node_9999",
         },
         WaitingForTestCase {
             description: "PostgreSQL run list names the holder of each node a run waits for",
             backend: Backend::Postgres,
-            nodes: 300,
-            expected_last_node: "node_299",
+            nodes: 10000,
+            expected_last_node: "node_9999",
         },
     ];
     for test_case in test_cases {
@@ -432,7 +432,7 @@ fn given_a_run_waiting_on_held_nodes_when_listing_runs_then_waiting_for_names_th
                 .await
                 .expect("location");
             let names: Vec<String> = (0..test_case.nodes)
-                .map(|node| format!("node_{node:03}"))
+                .map(|node| format!("node_{node:04}"))
                 .collect();
             let mut input = snapshot(location);
             let model = input.nodes["orders"].clone();
