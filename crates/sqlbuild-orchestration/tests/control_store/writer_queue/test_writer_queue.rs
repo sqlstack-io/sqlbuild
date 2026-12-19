@@ -7,8 +7,8 @@ use crate::control_store::constants::SQLBUILD_STORE_HOST;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::control_store::tests::writer_queue::test_types::{
-    WriterBudgetTestCase, WriterHolderTestCase, WriterQueueTestCase, WriterSummaryTestCase,
-    WriterWaitTestCase, WriterWaitingForLockTestCase,
+    WriterBudgetTestCase, WriterCutoffTestCase, WriterHolderTestCase, WriterQueueTestCase,
+    WriterSummaryTestCase, WriterWaitTestCase, WriterWaitingForLockTestCase,
 };
 use crate::health::_helpers::details::health_details;
 use crate::health::main::within_request::within_request;
@@ -87,6 +87,60 @@ fn given_writes_around_midnight_when_the_hour_passes_then_the_next_longest_remai
         assert_eq!(
             budget.summary(midnight + TimeDelta::hours(1)),
             (u64::from(test_case.expected_over), None),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_an_over_budget_writer_when_cut_off_then_only_elapsed_time_is_retryable() {
+    use dagnet_store::store::models::WriterHolder;
+
+    let test_cases = [
+        WriterCutoffTestCase {
+            description: "statement limit",
+            held_ms: 1,
+            statements: 51,
+            expected_retry: false,
+        },
+        WriterCutoffTestCase {
+            description: "time limit",
+            held_ms: 2001,
+            statements: 1,
+            expected_retry: true,
+        },
+        WriterCutoffTestCase {
+            description: "both limits",
+            held_ms: 2001,
+            statements: 51,
+            expected_retry: false,
+        },
+    ];
+    for test_case in test_cases {
+        let taken = std::time::Instant::now() - Duration::from_millis(test_case.held_ms);
+        let holder = WriterHolder {
+            operation: "publish".into(),
+            taken,
+            locked: taken.into(),
+            statements: test_case.statements.into(),
+            step: Default::default(),
+            group: Default::default(),
+            principal: Default::default(),
+            activity: Arc::default(),
+            log_long_hold: SQLBUILD_STORE_HOST.log_long_hold,
+            stop_over_budget: SQLBUILD_STORE_HOST.stop_over_budget,
+        };
+        let error = holder.check_budget().expect_err(test_case.description);
+        assert_eq!(
+            error.transient(),
+            test_case.expected_retry,
+            "{}",
+            test_case.description
+        );
+        assert_eq!(
+            dagnet_store::causes::main::control_outage::control_outage(&error),
+            test_case.expected_retry,
             "{}",
             test_case.description
         );

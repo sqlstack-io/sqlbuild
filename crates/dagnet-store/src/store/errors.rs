@@ -18,6 +18,8 @@ pub enum ControlError {
     WriterTurnTimedOut(std::time::Duration, String),
     #[error("writer budget exceeded while performing {0}")]
     WriterBudgetExceeded(String),
+    #[error("writer statement limit exceeded while performing {0}")]
+    WriterStatementBudgetExceeded(String),
     #[error("the job group kept changing while preparing the member retry; retry the request")]
     GroupChanged,
     #[error("control-store worker failed: {0}")]

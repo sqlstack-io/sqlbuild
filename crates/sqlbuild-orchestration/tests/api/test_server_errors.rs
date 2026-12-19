@@ -35,6 +35,12 @@ fn given_framework_rejections_when_served_then_server_errors_hide_their_text_and
             expected_body: r#"{"error":"control store is busy; retry the request"}"#,
         },
         ServerErrorTestCase {
+            description: "a statement limit cannot be fixed by retrying the same work",
+            path: "/statements",
+            expected_status: 500,
+            expected_body: r#"{"error":"control-store operation failed"}"#,
+        },
+        ServerErrorTestCase {
             description: "a handler's JSON error is already generic",
             path: "/failed",
             expected_status: 500,
@@ -50,6 +56,15 @@ fn given_framework_rejections_when_served_then_server_errors_hide_their_text_and
                 get(|| async {
                     Err::<(), ApiError>(
                         ControlError::WriterBudgetExceeded("internal operation".into()).into(),
+                    )
+                }),
+            )
+            .route(
+                "/statements",
+                get(|| async {
+                    Err::<(), ApiError>(
+                        ControlError::WriterStatementBudgetExceeded("internal operation".into())
+                            .into(),
                     )
                 }),
             )
