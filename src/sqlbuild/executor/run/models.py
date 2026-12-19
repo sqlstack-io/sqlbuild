@@ -93,14 +93,14 @@ class HookRelation:
 
 @dataclass(frozen=True)
 class HookContext:
-    model_name: str
+    model_name: str | None
     phase: HookPhase
     hook_name: str
     hook_index: int
     run_id: str
     target: str | None
     vars: Mapping[str, object]
-    destination: HookRelation
+    destination: HookRelation | None
     adapter_name: str
     adapter: BaseAdapter = field(repr=False)
     connection: Any = field(repr=False)
@@ -109,6 +109,7 @@ class HookContext:
     relations: Mapping[SqlResourceRef, str] = field(default_factory=dict, repr=False)
     relation_guard: RuntimeRelationGuard | None = field(default=None, repr=False)
     target_config: TargetSettings | None = None
+    run_failed: bool = False
 
     def execute_sql(self, sql: str) -> None:
         if self.relation_guard is not None:
@@ -143,6 +144,8 @@ class HookContext:
 
     def skip(self, *, reason: str, mode: SkipMode | str = SkipMode.SOFT) -> HookSkipResult:
         """Return a skip signal for the current hook."""
+        if self.phase in (HookPhase.PRE_RUN, HookPhase.POST_RUN):
+            raise ExecutorInputError("Run hooks can't skip")
 
         return HookSkipResult(reason=reason, mode=SkipMode(mode))
 
@@ -545,7 +548,9 @@ class HookRelationLookup:
 
 @dataclass(frozen=True)
 class HookRunContext:
-    """Model-scoped runtime inputs shared by lifecycle hook execution."""
+    """Runtime inputs shared by lifecycle hook execution."""
+
+    run_failed: bool = False
 
     model_name: str | None = None
     destination: CompiledRelationLocation | None = None

@@ -455,6 +455,7 @@ _TARGETS: dict[str, tuple[str, str]] = {
         "run_audit_pipeline_with_callbacks",
     ),
     "run_build_pipeline": ("sqlbuild.executor.pipeline.main.run", "run_build_pipeline"),
+    "execute_run_hooks": ("sqlbuild.executor.run.main._run_hooks", "execute_run_hooks"),
     "plan_loads": ("sqlbuild.executor.loads.main.plan_loads", "plan_loads"),
     "refuse_unwritable_loads": (
         "sqlbuild.executor.load_privileges.main.refuse_unwritable_loads",

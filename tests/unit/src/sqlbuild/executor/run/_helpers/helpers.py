@@ -62,6 +62,7 @@ from tests.unit.src.sqlbuild.executor.run._helpers._test_types import (
 
 
 def insert_snapshot_hook_log(ctx: HookContext, phase: str) -> None:
+    assert ctx.destination is not None
     ctx.execute_sql(f"INSERT INTO {ctx.destination.schema}.snapshot_hook_log VALUES ('{phase}')")
 
 

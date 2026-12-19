@@ -286,11 +286,24 @@ pub(crate) fn build_model_inputs<'py>(
         .try_iter()?
         .map(|file| file?.extract().map_err(Into::into))
         .collect::<PyResult<_>>()?;
+    let config = native_field(discovered_inputs, "project_config")?;
+    let hooks = native_field(&config, "hooks")?
+        .cast_into::<PyDict>()?
+        .copy()?;
+    let target = native_field(context, "effective_target_name")?;
+    if let Some(selected) = native_field(&config, "targets")?
+        .cast::<PyDict>()?
+        .get_item(target)?
+    {
+        for (phase, entries) in native_field(&selected, "hooks")?.cast::<PyDict>()?.iter() {
+            hooks.set_item(phase, entries)?;
+        }
+    }
     let inputs: Vec<Bound<'py, NativeModelInput>> = NativeModelLoop::run(
         native_loop.cast::<NativeModelLoop>()?,
         native_project.cast::<NativeCompiledProject>()?.clone(),
         constant_rendering(context)?,
-        (files, cache_dir),
+        (files, cache_dir, hooks),
     )?;
     PyTuple::new(py, inputs)
 }

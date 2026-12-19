@@ -194,12 +194,13 @@ fn run_captured_build(context: &BuildContext<'_>, providers: &Bound<'_, PyAny>) 
                 let (counts, ending) = finished_run(&outcome, &checks)?;
                 recorder.finished(&counts, ending)?;
             }
-            complete_direct_build(
+            let code = complete_direct_build(
                 context,
                 &pipeline,
                 (&preparation, &outcome, &checks),
                 &started_at,
-            )
+            )?;
+            outcome.post_error.map_or(Ok(code), Err)
         }
         Err(error) => {
             if let Some(recorder) = &recorder {

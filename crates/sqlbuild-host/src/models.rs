@@ -99,18 +99,22 @@ impl ResultEnum for ExecutionPhase {
     }
 }
 
-/// Whether a hook ran before or after its model. Mirrors `sqlbuild.executor.run.types.HookPhase`.
+/// Whether a hook ran before or after a model or build. Mirrors `sqlbuild.executor.run.types.HookPhase`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HookPhase {
+    PreRun,
+    PostRun,
     PreHooks,
     PostHooks,
 }
 
 impl ResultEnum for HookPhase {
-    const ALL: &'static [Self] = &[Self::PreHooks, Self::PostHooks];
+    const ALL: &'static [Self] = &[Self::PreRun, Self::PostRun, Self::PreHooks, Self::PostHooks];
 
     fn value(self) -> &'static str {
         match self {
+            Self::PreRun => "pre_run",
+            Self::PostRun => "post_run",
             Self::PreHooks => "pre_hooks",
             Self::PostHooks => "post_hooks",
         }

@@ -2,12 +2,51 @@
 
 # Hooks
 
-> Run SQL or Python lifecycle hooks around model materialization.
+> Run SQL or Python before and after a build or an individual model.
 
 Online: https://sqlbuild.com/docs/concepts/models/hooks/
 
-Pre-hooks and post-hooks run before and after model materialization. Use SQL hooks for warehouse
-statements and Python hooks for control flow, providers, queries, and skip decisions.
+## Contents
+
+- Configure run hooks
+- Project layout
+- Choose a hook type
+- Configure model hooks
+- Lifecycle and failure timing
+- Names and identity
+
+Use project hooks to run SQL or Python once per build or job, even when you select only some models.
+Use model hooks to run before and after each materialization.
+
+## Configure run hooks
+
+In `sqlbuild_project.toml`, list hooks in the order they should run. For example, create an audit
+schema before the first node and log an alert only if a node failed:
+
+```toml
+[hooks]
+pre_run = ['inline_sql("CREATE SCHEMA IF NOT EXISTS audit")']
+post_run = ['python("alert_on_failure")']
+```
+
+```python title="sql/hooks/python/alerts.py"
+from sqlbuild.hooks import hook
+
+@hook
+def alert_on_failure(ctx):
+    """Flag failed builds in the run log."""
+    if ctx.run_failed:
+        ctx.log.error(f"Build {ctx.run_id} failed")
+```
+
+`ctx.run_failed` in Python and `__run_failed()` in SQL are always false in `pre_run`. In
+`post_run` they are true if any node failed. In SQL, `__run_failed()` becomes the warehouse's
+boolean literal, which is `1` or `0` on SQL Server. A failed `pre_run` stops the build before any
+node runs. `post_run` still runs when `max_duration` stops the build, and a failed `post_run`
+fails the build. Run hooks have no model or destination, so calling `ctx.skip()` raises an error.
+
+Preview the list with `sqb plan` or the Plan page. Neither executes hooks. After a build, check
+the Run page for each hook's result.
 
 ## Project layout
 
@@ -16,7 +55,7 @@ namespacing names) or under a folder's `_sqlbuild/` directory for narrower scope
 
 | Location | Who can call it |
 | --- | --- |
-| `sql/hooks/sql/`, `sql/hooks/python/` | Models anywhere in the project |
+| `sql/hooks/sql/`, `sql/hooks/python/` | Run hooks and models anywhere in the project |
 | `<folder>/_sqlbuild/hooks/sql/`, `<folder>/_sqlbuild/hooks/python/` | Models in `<folder>` and below |
 | `<folder>/_sqlbuild/_hooks/sql/`, `<folder>/_sqlbuild/_hooks/python/` | Models directly in `<folder>` only |
 
@@ -35,12 +74,12 @@ separate scope. See [Where to Put Declarations](../declaration-scopes/placement.
 <a id="providers"></a>
 <a id="skip-timing"></a>
 
-Hook lists (`pre_hooks` and `post_hooks`) require typed entries—bare SQL strings and singular
+Hook lists (`pre_run`, `post_run`, `pre_hooks` and `post_hooks`) require typed entries. Bare SQL strings and singular
 `pre_hook`/`post_hook` keys are invalid:
 
 | Entry | Definition | Use |
 | --- | --- | --- |
-| [`inline_sql("...")`](hooks/sql.md#inline-sql-hooks) | SQL written in the model header | Short, model-specific SQL |
+| [`inline_sql("...")`](hooks/sql.md#inline-sql-hooks) | SQL in the hook list | Short statements |
 | [`sql("name", args...)`](hooks/sql.md) | Reusable `.sql` file in a `hooks/sql/` role | Shared, parameterized SQL |
 | [`python("name", args...)`](hooks/python.md) | `@hook` function in a `hooks/python/` role | Control flow, providers, queries, or skips |
 

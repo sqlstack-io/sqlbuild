@@ -10,6 +10,12 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
 
 
 @dataclass(frozen=True)
+class PostgresRunHookTestCase:
+    description: str
+    expected_rows: list[tuple[int, bool]]
+
+
+@dataclass(frozen=True)
 class PostgresBuildE2ETestCase:
     description: str
     expected_row_count: int

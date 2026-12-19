@@ -49,6 +49,7 @@ _STRATEGY_TO_ACTION: dict[str, PlanAction] = {
 
 
 def insert_incremental_hook_log(ctx: HookContext, phase: str) -> None:
+    assert ctx.destination is not None
     ctx.execute_sql(f"INSERT INTO {ctx.destination.schema}.hook_log VALUES ('{phase}')")
 
 

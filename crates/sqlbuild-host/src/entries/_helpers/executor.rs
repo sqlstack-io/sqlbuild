@@ -335,6 +335,11 @@ pub(crate) const ENTRIES: &[HostEntry] = &[
         edge: HostEdge::Executor,
     },
     HostEntry {
+        name: "execute_run_hooks",
+        kind: HostKind::Function,
+        edge: HostEdge::Executor,
+    },
+    HostEntry {
         name: "run_scenario_local_test_pipeline",
         kind: HostKind::Function,
         edge: HostEdge::Executor,

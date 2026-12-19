@@ -952,6 +952,8 @@ const R_PLAN_OUTPUT: RecordSpec = RecordSpec {
         FieldSpec::new("source_read_map", FieldDefault::EmptyDict),
         FieldSpec::new("python_source_read_map", FieldDefault::EmptyDict),
         FieldSpec::new("hook_functions", FieldDefault::EmptyTuple),
+        FieldSpec::new("run_hooks", FieldDefault::EmptyDict),
+        FieldSpec::new("failed_run_hooks", FieldDefault::EmptyDict),
         FieldSpec::new("enforce_explicit_references", FieldDefault::True),
         FieldSpec::new("provider_usages", FieldDefault::EmptyTuple),
         FieldSpec::new("source_freshness", FieldDefault::None),

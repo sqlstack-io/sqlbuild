@@ -1137,8 +1137,9 @@ test("a group run's page reads only the event types it shows, for the group and 
 	const asked = [...types][0]!.split(',');
 	// What the log, the summary and the checks show, scheduler facts by their stored names.
 	expect(asked).toEqual(expect.arrayContaining(['audit_completed', 'resource_attempt_failed', 'statement_failed', 'node_log', 'run_launched', 'run_terminated']));
-	// Each statement comes from the statements read; operations and node projections are never shown.
-	expect(asked.filter((t) => /^(statement_(submitted|started|completed)|operation_|run_node_(started|progress|log|finished)$)/.test(t))).toEqual([]);
+	// The log shows hook outcomes, but no intermediate operations or duplicate statement and node projections.
+	expect(asked.filter((t) => t.startsWith('operation_')).sort()).toEqual(['operation_completed', 'operation_failed']);
+	expect(asked.filter((t) => /^(statement_(submitted|started|completed)|run_node_(started|progress|log|finished)$)/.test(t))).toEqual([]);
 	// A member waiting for nodes another run holds, and their release, are scheduler facts the log shows.
 	expect(asked).toEqual(expect.arrayContaining(['run_node_waits', 'run_node_waits_cleared']));
 });

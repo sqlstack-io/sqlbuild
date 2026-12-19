@@ -68,6 +68,8 @@ class ExecutionPhase(StrEnum):
 
 
 class HookPhase(StrEnum):
+    PRE_RUN = "pre_run"
+    POST_RUN = "post_run"
     PRE_HOOKS = "pre_hooks"
     POST_HOOKS = "post_hooks"
 

@@ -216,7 +216,7 @@ pub(crate) const SKIP_ROOT_KINDS: [&str; 2] = ["failure", "skipped"];
 /// The fields a skip event's `root` may hold.
 pub(crate) const SKIP_ROOT_FIELDS: [&str; 3] = ["job_key", "kind", "node_key"];
 
-pub const HOOK_PHASES: [&str; 2] = ["post_hooks", "pre_hooks"];
+pub const HOOK_PHASES: [&str; 4] = ["post_hooks", "post_run", "pre_hooks", "pre_run"];
 
 pub const HOOK_TYPES: [&str; 2] = ["python", "sql"];
 

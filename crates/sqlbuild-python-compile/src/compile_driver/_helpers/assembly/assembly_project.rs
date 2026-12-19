@@ -7,6 +7,7 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyList, PyString, PyStringMethods, PyTuple};
 
 use sqlbuild_analysis::assembly::project::main::configured_namespace::configured_namespace;
+use sqlbuild_python_project::compiled_project::models::NativeCompiledProject;
 
 use crate::compile_attachment::main::connection_is_default_target::connection_is_default_target;
 use crate::compile_attachment::main::project_location::project_location;
@@ -108,7 +109,10 @@ pub(crate) fn assembled_project<'py>(
     })?;
     let native: Bound<'py, PyAny> = native_project_facts(inputs, &context, names, &native_session)?;
     let resources: Bound<'py, PyAny> = native_field(&native, "resources")?;
-    let scope_index: Bound<'py, PyAny> = scope_index_with_compile_usages(inputs)?;
+    let scope_index: Bound<'py, PyAny> = scope_index_with_compile_usages(
+        inputs,
+        NativeCompiledProject::run_hook_usages(&native_field(inputs, "native_project")?)?,
+    )?;
     if sqlbuild_python_base::compile_context::main::delta::injection::injection().is_none() {
         report_scope_index_errors(&scope_index)?;
     }
@@ -296,6 +300,12 @@ fn project_fields<'py>(
     fields.set_item("loads", compiled_loads(&discovered, &fields)?)?;
     for name in ["loader_functions", "hook_functions"] {
         fields.set_item(name, native_field(&discovered, name)?)?;
+    }
+    let owner = native_field(inputs, "native_project")?;
+    if !owner.is_none()
+        && let Some(hooks) = &owner.cast::<NativeCompiledProject>()?.borrow().run_hooks
+    {
+        fields.set_item("run_hooks", hooks.entries.bind(py))?;
     }
     let python_inputs: Bound<'py, PyDict> = PyDict::new(py);
     for (kind, collection) in [("asset", "asset_functions"), ("check", "check_functions")] {

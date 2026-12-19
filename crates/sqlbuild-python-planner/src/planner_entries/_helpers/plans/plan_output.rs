@@ -8,8 +8,10 @@ use crate::planner_entries::_helpers::entries::values::{
 use crate::planner_entries::_helpers::plans::audit_gates::audit_gates;
 use crate::planner_entries::_helpers::plans::connection_functions::connection_function_entries;
 use crate::planner_entries::_helpers::plans::load_entries::{PlannedLoads, planned_loads};
+use crate::planner_entries::_helpers::plans::run_status::with_run_status;
 use crate::planner_entries::models::PlanOutputInputs;
 use crate::planner_resolution::main::references::resolve_function_sql::resolve_function_sql;
+use crate::planner_resolution::models::Resolution;
 use crate::planner_strategy::main::audit_entries::build_selected_audit_entries::build_selected_audit_entries;
 use crate::planner_strategy::main::model_entries::extract_seed_columns::extract_seed_columns;
 use pyo3::exceptions::PyException;
@@ -229,15 +231,14 @@ fn provider_usages<'py>(
 }
 
 fn hook_provider_usages<'py>(
-    entry: &Bound<'py, PyAny>,
+    entries: impl IntoIterator<Item = Bound<'py, PyAny>>,
     hook_by_name: &Bound<'py, PyDict>,
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
-    let py = entry.py();
+    let py = hook_by_name.py();
     let mut usages: Vec<Bound<'py, PyAny>> = Vec::new();
     let python_hook = record_class(py, RecordId::PythonHookEntry)?;
     let mut hooks: Vec<Bound<'py, PyAny>> = Vec::new();
-    for field in ["pre_hooks", "post_hooks"] {
-        let hook_entry = native_field(entry, field)?;
+    for hook_entry in entries {
         if hook_entry.is_none() {
             continue;
         }
@@ -285,10 +286,21 @@ fn plan_provider_usages<'py>(
         )?);
     }
     let hook_by_name = by_name(&native_field(project, "hook_functions")?)?;
+    let run_hooks = native_field(project, "run_hooks")?.cast_into::<PyDict>()?;
+    usages.extend(hook_provider_usages(
+        run_hooks.iter().map(|(_, hooks)| hooks),
+        &hook_by_name,
+    )?);
     let materialization_by_name = by_name(&native_field(project, "materialization_files")?)?;
     for entry in model_entries.try_iter()? {
         let entry = entry?;
-        usages.extend(hook_provider_usages(&entry, &hook_by_name)?);
+        usages.extend(hook_provider_usages(
+            [
+                native_field(&entry, "pre_hooks")?,
+                native_field(&entry, "post_hooks")?,
+            ],
+            &hook_by_name,
+        )?);
         let custom = native_field(&entry, "custom_materialization_name")?;
         if custom.is_none() {
             continue;
@@ -844,7 +856,31 @@ pub(crate) fn plan_output_fields<'py>(
         &audits_not_run,
     )?;
     let model_entries = tuple_of(py, model_entries)?;
+    let run_hooks = native_field(&project, "run_hooks")?.cast_into::<PyDict>()?;
+    let (resolved, failed) = (PyDict::new(py), PyDict::new(py));
+    if !run_hooks.is_empty() {
+        let syntax = native_field(&project, "sql_lexical_syntax")?;
+        let resolution = Resolution {
+            dialect: dialect.clone(),
+            external: py.None().into_bound(py),
+            source_map: native_field(&relations, "source_read_map")?,
+            source_warehouse_columns: native_field(&relations, "source_warehouse_columns")?,
+            model_locations: native_field(&relations, "model_locations")?,
+            seed_locations: native_field(&relations, "seed_locations")?,
+            function_locations: native_field(&relations, "function_locations")?,
+        };
+        for (phase, hooks) in run_hooks.iter() {
+            if hooks.is_empty()? {
+                continue;
+            }
+            let hooks = resolution.hook(hooks, &format!("hooks.{phase}"))?;
+            resolved.set_item(&phase, with_run_status(&hooks, (&dialect, &syntax), false)?)?;
+            failed.set_item(&phase, with_run_status(&hooks, (&dialect, &syntax), true)?)?;
+        }
+    }
     Ok(vec![
+        ("run_hooks", resolved.into_any()),
+        ("failed_run_hooks", failed.into_any()),
         ("execution_order", tuple_of(py, scoped_order)?),
         ("model_entries", model_entries.clone()),
         ("seed_entries", tuple_of(py, seeds)?),

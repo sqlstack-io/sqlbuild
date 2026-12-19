@@ -589,6 +589,7 @@ pub(crate) fn read_native_project_view<'py>(
         "loads" => this.loads(py).and_then(|value| value.into_bound_py_any(py)),
         "python_execution_inputs" => this.python_execution_inputs().into_bound_py_any(py),
         "hook_functions" => this.hook_functions(py).into_bound_py_any(py),
+        "run_hooks" => this.run_hooks(py).into_bound_py_any(py),
         "sql_hook_files" => this.sql_hook_files(py).into_bound_py_any(py),
         "materialization_files" => this.materialization_files(py).into_bound_py_any(py),
         "public_enums" => this.public_enums(py).into_bound_py_any(py),

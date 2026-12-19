@@ -26,6 +26,7 @@ use sqlbuild_python_front::discovery::main::snapshots::discover_scope_snapshot::
 use sqlbuild_python_front::scopes::main::checks::scope_index_with_compile_usages::scope_index_with_compile_usages;
 use sqlbuild_python_front::scopes::main::checks::scope_tolerant_index::scope_tolerant_index;
 use sqlbuild_python_front::scopes::main::index::open_native_scope_index::open_native_scope_index;
+use sqlbuild_python_project::compiled_project::models::NativeCompiledProject;
 use sqlbuild_python_project::sql_test_glue::constants::SQL_TEST_EXPECTED_MODELS_SCAN_ALGORITHM;
 
 const SCOPE_CACHE_DIRECTORY_NAME: &str = "declaration-scopes-v2";
@@ -100,7 +101,10 @@ pub(crate) fn compiled_index<'py>(
         FrontierStage::CompileProjectInputs,
         bridged(stage.as_any())?,
     )?;
-    scope_index_with_compile_usages(&compile_inputs)
+    scope_index_with_compile_usages(
+        &compile_inputs,
+        NativeCompiledProject::run_hook_usages(&native_field(&compile_inputs, "native_project")?)?,
+    )
 }
 
 /// The partial static index of tolerant discovery, with its faults as diagnostics.

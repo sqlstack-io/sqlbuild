@@ -481,6 +481,8 @@ pub struct PlanTextReport {
     pub audit_gates: Vec<(String, Vec<String>)>,
     /// Python functions the build registers on each of its connections without creating or claiming them, sorted.
     pub connection_functions: Vec<String>,
+    /// Project hooks in execution order.
+    pub run_hooks: Vec<String>,
 }
 
 /// The structural kind of a rendered plan line.

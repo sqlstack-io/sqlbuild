@@ -11,6 +11,7 @@ use pyo3::types::{PyDict, PyDictMethods, PyList, PyListMethods, PyString};
 
 use crate::plan_output::_helpers::cursor_details::{CursorDetails, cursor_details, owner};
 use crate::plan_output::_helpers::plan_text::entry_wait_changes;
+use crate::plan_output::_helpers::plan_text::run_hook_labels;
 use crate::plan_output::_helpers::plan_text::{audit_gates, audits_not_run};
 use crate::plan_output::_helpers::plan_text::{model_config_diff, model_query_diff};
 use crate::plan_output::_helpers::python_identity::{
@@ -352,6 +353,19 @@ pub(crate) fn seed_json<'py>(entry: &Bound<'py, PyAny>) -> PyResult<Bound<'py, P
         )?,
         entry,
     )
+}
+
+/// Adds the run hooks and the loads, each only when the plan has some.
+pub(crate) fn hooks_and_loads(plan: &Bound<'_, PyAny>, result: &Bound<'_, PyDict>) -> PyResult<()> {
+    let hooks: Vec<String> = run_hook_labels(plan)?;
+    if !hooks.is_empty() {
+        result.set_item("run_hooks", hooks)?;
+    }
+    let loads: Bound<'_, PyAny> = native_field(plan, "load_entries")?;
+    if loads.is_truthy()? {
+        result.set_item("loads", mapped(&loads, load_json)?)?;
+    }
+    Ok(())
 }
 
 /// A planned load: what it loads, and SQLLoad's plan lines.

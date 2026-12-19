@@ -181,6 +181,7 @@ E2E_DUCKDB_BUILD_CORE_PATHS := \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_node_result_location.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_preserve_target_own_tables.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_sql_hook_identity.py \
+	tests/e2e/src/sqlbuild/cli/commands/main/build/run_hooks \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_query_change_tracking.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_query_fingerprint_changes.py \
 	tests/e2e/src/sqlbuild/cli/commands/main/build/test_query_propagation.py \

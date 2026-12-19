@@ -30,6 +30,13 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::sync::{Mutex, OnceLock};
 
+/// Hook entries and the declarations used to expand them, shared by the project views.
+#[derive(Debug)]
+pub struct RunHookProjection {
+    pub entries: Py<PyDict>,
+    pub usages: Py<PyTuple>,
+}
+
 /// Factory results, source locations and the cached public audit tuple are Python-owned edges.
 pub struct AuditProjection {
     pub custom: Option<Vec<Py<PyAny>>>,

@@ -43,6 +43,7 @@ use sqlbuild_python_base::build_command::main::none::none;
 use sqlbuild_python_base::build_command::main::text::text;
 use sqlbuild_python_base::build_command::main::tuple::tuple;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
+use sqlbuild_python_base::native_host::main::write_console::write_console;
 use sqlbuild_python_base::native_host::types::ReadResult;
 use sqlbuild_python_base::records::main::construct::new_record::new_record;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
@@ -98,6 +99,7 @@ pub(crate) struct Outcome<'py> {
     pub(crate) result: BuildExecutionResult<Bound<'py, PyAny>>,
     pub(crate) executor_result: Bound<'py, PyAny>,
     pub(crate) python_results: Bound<'py, PyAny>,
+    pub(crate) post_error: Option<pyo3::PyErr>,
 }
 
 fn count(value: &Bound<'_, PyAny>, name: &str) -> PyResult<usize> {
@@ -599,6 +601,7 @@ pub(crate) fn execute_build_plan<'py>(
         result: native_result,
         executor_result: result,
         python_results: lifecycle.python_results(py)?,
+        post_error: None,
     })
 }
 
@@ -878,6 +881,44 @@ pub(crate) fn run_post_build_python_checks<'py>(
     Ok(check_results)
 }
 
+fn run_hooks<'py>(
+    context: &BuildContext<'py>,
+    pipeline: &Bound<'py, PyAny>,
+    providers: &Bound<'py, PyAny>,
+    (phase, failed): (&str, bool),
+) -> PyResult<()> {
+    let py = context.py();
+    let plan = native_field(pipeline, "plan_output")?;
+    let hooks = native_field(&plan, "run_hooks")?.cast_into::<PyDict>()?;
+    if !hooks.contains(phase)? {
+        return Ok(());
+    }
+    let project = native_field(pipeline, "project")?;
+    let adapter = context.get("adapter")?;
+    let config = context.get("connection_config")?;
+    let target = project_target_settings(
+        &context.get("discovered_inputs")?,
+        &project,
+        (&config, &adapter),
+    )?;
+    call_with(
+        &host_entry(py, ExecutorHost::ExecuteRunHooks)?,
+        &[
+            ("plan", plan),
+            ("phase", text(py, phase)),
+            ("failed", boolean(py, failed)),
+            ("adapter", adapter),
+            ("connection_config", config),
+            ("providers", providers.clone()),
+            ("target_config", target.record(py)?),
+            ("target", native_field(&project, "effective_target_name")?),
+            ("effective_vars", native_field(&project, "effective_vars")?),
+            ("run_id", native_field(&project, "run_id")?),
+        ],
+    )?;
+    Ok(())
+}
+
 /// Run the prepared build and its checks inside the run cost context.
 pub(crate) fn execute_direct_build<'py>(
     context: &BuildContext<'py>,
@@ -913,31 +954,58 @@ pub(crate) fn execute_direct_build<'py>(
     let scope: Bound<'py, PyAny> =
         Bound::new(py, CostContext::scope(py, Some(options))?)?.into_any();
     within(&scope, |_| {
-        let preparation: Preparation<'py> = prepare_build_execution(context, pipeline, providers)?;
-        let ran: PyResult<(Outcome<'py>, Bound<'py, PyAny>)> = (|| {
-            let outcome: Outcome<'py> =
-                execute_build_plan(context, pipeline, &preparation, providers)?;
-            let checks_scope: Bound<'py, PyAny> = CostContext::resource_scope(
-                py,
-                Some(keywords(
+        run_hooks(context, pipeline, providers, ("pre_run", false))?;
+        let execution = (|| -> PyResult<_> {
+            let preparation: Preparation<'py> =
+                prepare_build_execution(context, pipeline, providers)?;
+            let ran: PyResult<(Outcome<'py>, Bound<'py, PyAny>)> = (|| {
+                let outcome: Outcome<'py> =
+                    execute_build_plan(context, pipeline, &preparation, providers)?;
+                let checks_scope: Bound<'py, PyAny> = CostContext::resource_scope(
                     py,
-                    &[
-                        ("resource_type", text(py, "run")),
-                        ("resource_name", resource_name.clone()),
-                        ("phase", text(py, "post_build_checks")),
-                    ],
-                )?),
-            )
-            .and_then(|scope| Bound::new(py, scope))?
-            .into_any();
-            let checks: Bound<'py, PyAny> = within(&checks_scope, |_| {
-                run_post_build_python_checks(context, pipeline, (&outcome, &preparation), providers)
-            })?;
-            Ok((outcome, checks))
+                    Some(keywords(
+                        py,
+                        &[
+                            ("resource_type", text(py, "run")),
+                            ("resource_name", resource_name.clone()),
+                            ("phase", text(py, "post_build_checks")),
+                        ],
+                    )?),
+                )
+                .and_then(|scope| Bound::new(py, scope))?
+                .into_any();
+                let checks: Bound<'py, PyAny> = within(&checks_scope, |_| {
+                    run_post_build_python_checks(
+                        context,
+                        pipeline,
+                        (&outcome, &preparation),
+                        providers,
+                    )
+                })?;
+                Ok((outcome, checks))
+            })();
+            let closed: PyResult<Bound<'py, PyAny>> = preparation.callbacks.call_method0("close");
+            let (outcome, checks) = ran?;
+            closed?;
+            Ok((preparation, outcome, checks))
         })();
-        let closed: PyResult<Bound<'py, PyAny>> = preparation.callbacks.call_method0("close");
-        let (outcome, checks) = ran?;
-        closed?;
+        let failed = match &execution {
+            Ok((_, outcome, checks)) => super::completion::node_exit_code(outcome, checks)? != 0,
+            Err(_) => true,
+        };
+        let post = run_hooks(context, pipeline, providers, ("post_run", failed));
+        let (preparation, mut outcome, checks) = match (execution, &post) {
+            (Ok(ran), _) => ran,
+            (Err(error), Err(post)) => {
+                let _ = write_console(py, "stderr", &format!("{}\n", post.value(py)));
+                return Err(error);
+            }
+            (Err(error), Ok(())) => return Err(error),
+        };
+        if let Err(error) = post {
+            outcome.result.status = BuildStatus::Failed;
+            outcome.post_error = Some(error);
+        }
         Ok((preparation, outcome, checks))
     })
 }

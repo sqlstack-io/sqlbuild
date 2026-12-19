@@ -184,6 +184,14 @@ class DiscoveryFeatureWriter:
             '    """Log one refresh."""\n'
             '    ctx.log.info(f"{channel}: {ctx.model_name} refreshed during {ctx.phase}")\n'
         )
+        self._files["sql/hooks/python/announce.py"] = (
+            "from sqlbuild.hooks import hook\n\n\n"
+            "@hook\n"
+            "def announce_run(ctx):\n"
+            '    """Log each build before its first node."""\n'
+            '    ctx.log.info(f"build {ctx.run_id} on {ctx.target}")\n'
+        )
+        self.config_lines.extend(["", "[hooks]", "pre_run = ['python(\"announce_run\")']"])
         _ = self._model(
             name=f"hooked_{base.name}",
             description=f"Hooked copy of {base.name}",

@@ -41,6 +41,7 @@ use crate::input_loops::_helpers::model::model_loop_host::finished_record;
 use crate::input_loops::_helpers::model::model_loop_inputs::analysis_override;
 use crate::input_loops::_helpers::model::model_loop_inputs::hook_presence;
 use crate::input_loops::_helpers::model::model_loop_inputs::reference_row;
+use crate::input_loops::_helpers::model::run_hooks::expand_run_hooks;
 use crate::input_loops::_helpers::model_loop::model_loop_macros::ExpandedMacros;
 use crate::input_loops::_helpers::model_loop::model_loop_macros::MacroModel;
 use crate::input_loops::_helpers::model_loop::model_loop_macros::expanded_macros;
@@ -252,7 +253,7 @@ impl NativeModelLoop {
         py: Python<'py>,
         project: Bound<'py, NativeCompiledProject>,
         host: Bound<'py, ConstantRendering>,
-        (models, cache_dir): (Vec<ModelLoopRow>, Option<PathBuf>),
+        (models, cache_dir, hooks): (Vec<ModelLoopRow>, Option<PathBuf>, Bound<'py, PyDict>),
     ) -> PyResult<Vec<Bound<'py, NativeModelInput>>> {
         let contracts: ContractClasses<'py> = self.contract_classes.bind(py).extract()?;
         let classes: LoopClasses<'py> = self.loop_classes.bind(py).extract()?;
@@ -268,6 +269,15 @@ impl NativeModelLoop {
         let mut inputs: Vec<Bound<'py, NativeModelInput>> = Vec::with_capacity(models.len());
         let configs: ModelConfigs<'py> = ModelConfigs::default();
         let visibility: ModelVisibility<'py> = ModelVisibility::default();
+        if !hooks.is_empty() {
+            let expanded = expand_run_hooks(self, &context, &hooks, &visibility)?;
+            project.borrow_mut().run_hooks = Some(
+                sqlbuild_python_base::native_host::models::RunHookProjection {
+                    entries: expanded.values.unbind(),
+                    usages: pyo3::types::PyTuple::new(hooks.py(), expanded.usages)?.unbind(),
+                },
+            );
+        }
         let signatures: HookSignatures = HookSignatures::default();
         let parsed: Option<NativeParseStore> = match (self.route, cache_dir) {
             (AnalysisRoute::Native(_), Some(cache_dir)) => {
@@ -338,7 +348,11 @@ impl NativeModelLoop {
         slf: &Bound<'py, Self>,
         project: Bound<'py, NativeCompiledProject>,
         host: Bound<'py, ConstantRendering>,
-        (model_files, cache_dir): (Vec<Py<NativeModelFile>>, Option<PathBuf>),
+        (model_files, cache_dir, hooks): (
+            Vec<Py<NativeModelFile>>,
+            Option<PathBuf>,
+            Bound<'py, PyDict>,
+        ),
     ) -> PyResult<Vec<Bound<'py, NativeModelInput>>> {
         let py: Python<'py> = slf.py();
         let classes: LoopClasses<'py> = slf.get().loop_classes.bind(py).extract()?;
@@ -354,7 +368,8 @@ impl NativeModelLoop {
         project
             .borrow_mut()
             .keep_attachment_loop(slf.clone().unbind().into_any(), host.clone().unbind());
-        slf.get().run_models(py, project, host, (models, cache_dir))
+        slf.get()
+            .run_models(py, project, host, (models, cache_dir, hooks))
     }
 
     /// Attach every discovered source in order into `project`; return each source's view.

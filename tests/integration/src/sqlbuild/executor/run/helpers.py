@@ -48,6 +48,7 @@ class ExtraAuditDefinition:
 
 
 def create_python_hook_data(ctx: HookContext, value: int) -> None:
+    assert ctx.destination is not None
     ctx.execute_sql(
         f"CREATE TABLE {ctx.destination.schema}.python_hook_data AS SELECT {value} AS val"
     )
@@ -55,6 +56,7 @@ def create_python_hook_data(ctx: HookContext, value: int) -> None:
 
 
 def insert_table_hook_log(ctx: HookContext, phase: str) -> None:
+    assert ctx.destination is not None
     ctx.execute_sql(f"INSERT INTO {ctx.destination.schema}.hook_log VALUES ('{phase}')")
 
 

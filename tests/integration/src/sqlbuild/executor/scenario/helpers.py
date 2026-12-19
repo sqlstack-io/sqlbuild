@@ -52,6 +52,7 @@ HASH_PREFIX: str = "51b385aebe20"
 
 
 def insert_scenario_hook_log(ctx: HookContext, model_name: str) -> None:
+    assert ctx.destination is not None
     ctx.execute_sql(
         f"CREATE TABLE {ctx.destination.schema}.scenario_hook_log AS "
         f"SELECT '{model_name}' AS model_name, '{ctx.phase}' AS phase"

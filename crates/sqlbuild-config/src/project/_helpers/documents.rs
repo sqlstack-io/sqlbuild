@@ -5,8 +5,8 @@ use crate::project::_helpers::defaults::{
 };
 use crate::project::_helpers::fields::{
     ProjectVariables, coerce_mapping, get, has, object, optional_mapping, optional_str,
-    optional_text_allowing_empty, project_variables, require_str, string_sequence, text_or_none,
-    variable_values,
+    optional_text_allowing_empty, project_variables, require_str, run_hooks, string_sequence,
+    text_or_none, variable_values,
 };
 use crate::project::_helpers::help::{
     Setting, SettingValue, join_helps, setting_help, setting_note,
@@ -331,6 +331,7 @@ fn project_fields(payload: &Entries) -> Loaded<Fields> {
     pool_limits(payload)?;
     let mut fields = identity(payload)?;
     fields.extend(sections(payload)?);
+    fields.push(("hooks", run_hooks(payload, "hooks")?));
     fields.push(("targets", targets(payload)?));
     let operations = operations(payload)?;
     let settings: &Built = fields

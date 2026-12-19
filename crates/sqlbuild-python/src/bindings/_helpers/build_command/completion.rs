@@ -399,6 +399,9 @@ fn write_json(context: &BuildContext<'_>, payload: Bound<'_, PyAny>) -> PyResult
 fn finalize_no_work(context: &BuildContext<'_>, pipeline: &Bound<'_, PyAny>) -> PyResult<bool> {
     let py: Python<'_> = context.py();
     let plan: Bound<'_, PyAny> = native_field(pipeline, "plan_output")?;
+    if native_field(&plan, "run_hooks")?.is_truthy()? {
+        return Ok(false);
+    }
     if plan_has_executable_work(&plan, &native_field(pipeline, "python_plan_entries")?)
         .and_then(|value| pyo3::IntoPyObjectExt::into_bound_py_any(value, py))?
         .is_truthy()?
@@ -592,16 +595,7 @@ pub(crate) fn complete_direct_build<'py>(
     let completed_at: Bound<'py, PyAny> = utc_now(py)?;
     let result = &outcome.result;
     let plan: Bound<'py, PyAny> = native_field(pipeline, "plan_output")?;
-    let succeeded: bool = result.status == BuildStatus::Success;
-    let python_failed: bool = any_failed(&outcome.python_results, |result| {
-        Ok(python_node_failed(
-            &native_field(result, "status")?.str()?.extract::<String>()?,
-        ))
-    })?;
-    let checks_failed: bool = any_failed(check_results, |result| {
-        native_field(result, "failed")?.is_truthy()
-    })?;
-    let exit_code: i32 = build_exit_code(succeeded, (python_failed, checks_failed));
+    let exit_code = node_exit_code(outcome, check_results)?;
     if let Some(worker) = &context.worker {
         worker.ignored_audit_failures(result.ignored_audit_failure_count);
         report_build_checks(py, worker, &outcome.executor_result)?;
@@ -675,4 +669,19 @@ pub(crate) fn complete_direct_build<'py>(
         )?;
     }
     Ok(exit_code)
+}
+pub(crate) fn node_exit_code(
+    outcome: &Outcome<'_>,
+    check_results: &Bound<'_, PyAny>,
+) -> PyResult<i32> {
+    let succeeded: bool = outcome.result.status == BuildStatus::Success;
+    let python_failed: bool = any_failed(&outcome.python_results, |result| {
+        Ok(python_node_failed(
+            &native_field(result, "status")?.str()?.extract::<String>()?,
+        ))
+    })?;
+    let checks_failed: bool = any_failed(check_results, |result| {
+        native_field(result, "failed")?.is_truthy()
+    })?;
+    Ok(build_exit_code(succeeded, (python_failed, checks_failed)))
 }

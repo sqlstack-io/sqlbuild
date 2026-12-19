@@ -1587,6 +1587,7 @@ const R_COMPILED_PROJECT: RecordSpec = RecordSpec {
         FieldSpec::new("loads", FieldDefault::EmptyTuple),
         FieldSpec::new("loader_functions", FieldDefault::EmptyTuple),
         FieldSpec::new("hook_functions", FieldDefault::EmptyTuple),
+        FieldSpec::new("run_hooks", FieldDefault::EmptyDict),
         FieldSpec::new("enforce_explicit_references", FieldDefault::True),
         FieldSpec::new("sql_hook_files", FieldDefault::EmptyTuple),
         FieldSpec::new("materialization_files", FieldDefault::EmptyTuple),

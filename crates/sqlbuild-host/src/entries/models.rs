@@ -273,6 +273,7 @@ pub enum ExecutorHost {
     AuditPipelineCallbacks,
     RunAuditPipelineWithCallbacks,
     RunBuildPipeline,
+    ExecuteRunHooks,
     RunScenarioLocalTestPipeline,
     RunScenarioTestPipeline,
     RunSeedPipeline,

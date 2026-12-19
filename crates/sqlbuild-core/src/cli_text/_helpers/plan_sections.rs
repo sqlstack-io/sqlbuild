@@ -790,7 +790,11 @@ pub(crate) fn connection_function_lines(report: &PlanTextReport) -> Vec<String> 
 }
 
 /// A section listing one name per row, or nothing when there are none.
-fn name_section_lines(title: &str, names: &[String], display: &DisplayLimit) -> Vec<String> {
+pub(crate) fn name_section_lines(
+    title: &str,
+    names: &[String],
+    display: &DisplayLimit,
+) -> Vec<String> {
     if names.is_empty() {
         return Vec::new();
     }

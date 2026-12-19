@@ -102,6 +102,7 @@ function planOf(document: Partial<PlanDocument>): { plan: PlanDocument; error: n
 	return {
 		plan: {
 			selected_count: document.selected_count ?? 0,
+			run_hooks: document.run_hooks,
 			models: list(document.models),
 			seeds: list(document.seeds),
 			source_loads: list(document.source_loads),
@@ -627,6 +628,7 @@ function durationText(ms: number | null | undefined): string {
 export function toRunEvent(wire: Wire['RunEventRecord'], runId: string): RunEvent | null {
 	const scheduler = SCHEDULER_EVENTS.has(wire.event_type);
 	if (!scheduler && !KNOWN_EVENTS.has(wire.event_type)) return null;
+	if (wire.event_type.startsWith('operation_') && !wire.message) return null;
 	const type = (scheduler ? wire.event_type.slice('run_'.length) : wire.event_type) as RunEvent['type'];
 	const rows = wire.affected_rows ?? wire.row_count;
 	const failure = [wire.error_type, wire.error_code].filter(Boolean).join(': ');

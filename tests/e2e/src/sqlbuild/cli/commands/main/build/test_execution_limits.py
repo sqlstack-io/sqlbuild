@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 import time
 from pathlib import Path
@@ -10,10 +11,12 @@ import pytest
 
 from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     ExecutionLimitBuildE2ETestCase,
+    SlowPostRunDeadlineE2ETestCase,
     StuckAssetDeadlineE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
     prepare_inline_project,
+    query_duckdb,
     run_sqb,
     table_exists,
 )
@@ -31,6 +34,20 @@ from sqlbuild.refs import model
 @asset(description="Exports orders, far slower than the build allows.", depends_on=model("orders"))
 def export_orders(ctx):
     time.sleep(300)
+"""
+
+
+_SLOW_POST_RUN_HOOK: str = """\
+import time
+
+from sqlbuild.hooks import hook
+
+
+@hook
+def slow_record(ctx):
+    \"\"\"Record the outcome after outlasting the build limit.\"\"\"
+    time.sleep(8)
+    ctx.execute_sql(f"INSERT INTO hook_log VALUES ({ctx.run_failed})")
 """
 
 
@@ -180,6 +197,13 @@ schema = "main"
 
 [targets.dev.execution_limits]
 max_duration = "{_BUILD_LIMIT}"
+
+[hooks]
+pre_run = ['inline_sql("CREATE TABLE IF NOT EXISTS hook_log (failed BOOLEAN)")']
+post_run = [
+  'inline_sql("INSERT INTO hook_log VALUES (__run_failed())")',
+  'inline_sql("SELECT * FROM missing_relation")',
+]
 """.strip(),
             "sql/models/orders.sql": "MODEL (description 'Orders.', materialized table);\n\nSELECT 1 AS id\n",
             "python/nodes/assets/export_orders/asset.py": _STUCK_EXPORT,
@@ -199,3 +223,64 @@ max_duration = "{_BUILD_LIMIT}"
     assert elapsed < _FAILS_WITHIN_SECONDS, (elapsed, output)
     assert "Stopped waiting for export_orders" in output, output
     assert table_exists(db_path=project_dir / "warehouse.duckdb", table_name="orders"), output
+    # The limit stops the build, not its post_run hooks, which still record the failure.
+    assert query_duckdb(
+        db_path=project_dir / "warehouse.duckdb", sql="SELECT failed FROM hook_log"
+    ) == [(True,)], output
+    assert "post_run failed:" in output, output
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SlowPostRunDeadlineE2ETestCase(
+            description="a passing build whose post_run hook outlasts the limit",
+            expected_status="failed",
+            expected_error_code="C414",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_post_run_hook_that_outlasts_the_build_limit_when_building_then_the_build_fails(
+    tmp_path: Path,
+    test_case: SlowPostRunDeadlineE2ETestCase,
+) -> None:
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="slow_post_run",
+        repo_files={
+            "sqlbuild_project.toml": f"""
+name = "slow_post_run"
+adapter = "duckdb"
+default_target = "dev"
+
+[connection]
+database = "warehouse.duckdb"
+
+[targets.dev]
+schema = "main"
+
+[targets.dev.execution_limits]
+max_duration = "{_BUILD_LIMIT}"
+
+[hooks]
+pre_run = ['inline_sql("CREATE TABLE IF NOT EXISTS hook_log (failed BOOLEAN)")']
+post_run = ['python("slow_record")']
+""".strip(),
+            "sql/models/orders.sql": "MODEL (description 'Orders.', materialized table);\n\nSELECT 1 AS id\n",
+            "sql/hooks/python/slow_record.py": _SLOW_POST_RUN_HOOK,
+        },
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build", "--json"), project_dir=project_dir
+    )
+    output: str = result.stdout + result.stderr
+
+    # Only a build that finished its nodes reaches post_run; the hook then runs out of time.
+    assert table_exists(db_path=project_dir / "warehouse.duckdb", table_name="orders"), output
+    assert (result.returncode, json.loads(result.stdout)["status"]) == (
+        1,
+        test_case.expected_status,
+    ), output
+    assert test_case.expected_error_code in output, output

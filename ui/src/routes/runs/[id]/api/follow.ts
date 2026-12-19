@@ -77,7 +77,7 @@ export async function followRun(client: ApiClient, scope: Scope, follow: RunFoll
 				outputAfter
 			});
 			follow.events.push(...read.events.events);
-			follow.cursor = read.events.events.reduce((last, e) => Math.max(last, e.storageId), follow.cursor ?? 0) || follow.cursor;
+			follow.cursor = read.events.nextCursor ?? (read.events.events.reduce((last, e) => Math.max(last, e.storageId), follow.cursor ?? 0) || follow.cursor);
 			for (const s of read.statements.statements) follow.statements.set(s.id, s);
 			follow.statementCursor = read.statements.cursor ?? follow.statementCursor;
 			const out = read.output;
