@@ -208,7 +208,7 @@ test.describe('a write claim', () => {
 
 		// It builds the node once its gate opens, and gives the claim up when it ends.
 		writeFileSync(`${server.gate}.claim`, '');
-		await server.until('claim_second_job to end', async () => !['queued', 'running'].includes((await server.status(second)) ?? 'queued'));
+		await server.until('claim_second_job to end', async () => !['queued', 'launched', 'running', 'unresponsive'].includes((await server.status(second)) ?? 'queued'));
 		expect(await server.status(second), server.tail()).toBe('success');
 		expect((await server.nodes(second)).find((n) => n.node_key.endsWith('claim_hold'))?.status).toBe('success');
 		expect(claims()).toBe('');

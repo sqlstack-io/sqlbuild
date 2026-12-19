@@ -5,7 +5,7 @@ use crate::runs::main::execution::refresh_claim::refresh_claim;
 
 use crate::health::models::{ServerHealth, StoredLocationReport};
 use crate::lost_runs::models::StaleClaimTimeout;
-use crate::runs::models::HeartbeatResponse;
+use crate::worker::models::HeartbeatResponse;
 use dagnet_control::scheduler::main::renew_lease::renew_lease;
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::errors::ControlError;

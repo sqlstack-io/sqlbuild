@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.385.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.384.0...v0.385.0) (2026-12-19)
+
+
+### Features
+
+* serve the detail the UI's pages read from the mock ([#2514](https://github.com/sqlstack-io/sqlbuild/issues/2514)) ([76fcaa9](https://github.com/sqlstack-io/sqlbuild/commit/76fcaa9a27375981fc2297ae462a5e589c4f53c2))
+
+
+### Bug Fixes
+
+* **clickhouse:** run loads with SQLLoad's settings and refuse clashing load connections ([#2548](https://github.com/sqlstack-io/sqlbuild/issues/2548)) ([8958098](https://github.com/sqlstack-io/sqlbuild/commit/895809887d2b770496568e54213a9c4f1e634dd0))
+* **databricks:** keep a rebuilt table's grants and owner ([#2567](https://github.com/sqlstack-io/sqlbuild/issues/2567)) ([cf54c05](https://github.com/sqlstack-io/sqlbuild/commit/cf54c054c7c0d730810f8b3388b46c4620eb005b))
+* give the scheduler's worker threads room for its launch path ([#2568](https://github.com/sqlstack-io/sqlbuild/issues/2568)) ([901b267](https://github.com/sqlstack-io/sqlbuild/commit/901b267e02e31d576485bcfaff220f8ddd4c7437))
+* order planner waves through unselected nodes ([#2570](https://github.com/sqlstack-io/sqlbuild/issues/2570)) ([413b350](https://github.com/sqlstack-io/sqlbuild/commit/413b35005f1661999f4f97299357cfe7eccab523))
+* retry missed warehouse interrupts and bound build shutdown after SIGTERM ([#2566](https://github.com/sqlstack-io/sqlbuild/issues/2566)) ([e60671a](https://github.com/sqlstack-io/sqlbuild/commit/e60671a5ee85658f80a4d5e90f79136461fa042f))
+* **ui:** keep the Plan command on one line that scrolls sideways ([#2562](https://github.com/sqlstack-io/sqlbuild/issues/2562)) ([9f9ad82](https://github.com/sqlstack-io/sqlbuild/commit/9f9ad82180ae222db915ad4db1a8139501064fd1))
+* wait through unselected models for gating audits, Python assets and write claims ([#2565](https://github.com/sqlstack-io/sqlbuild/issues/2565)) ([0118da3](https://github.com/sqlstack-io/sqlbuild/commit/0118da38b5cbde4bf5aabd80d343e4c062666022))
+
 ## [0.384.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.383.0...v0.384.0) (2026-12-18)
 
 

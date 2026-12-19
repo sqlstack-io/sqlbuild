@@ -19,7 +19,7 @@ _PROJECT_TOML: dict[str, str] = {
         "[scopes]\nenforce_placement = false\n"
     ),
     "duckdb": (
-        'name = "shop"\nadapter = "duckdb"\n\n[connection]\npath = "shop.duckdb"\n\n'
+        'name = "shop"\nadapter = "duckdb"\n\n[connection]\ndatabase = "shop.duckdb"\n\n'
         "[scopes]\nenforce_placement = false\n"
     ),
 }

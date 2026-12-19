@@ -153,3 +153,11 @@ pub(super) struct CollectedBodyTestCase {
     pub(super) backend: Backend,
     pub(super) expected_whole: bool,
 }
+
+#[derive(Debug)]
+pub(super) struct ChangeDetailTestCase {
+    pub(super) description: &'static str,
+    pub(super) backend: Backend,
+    /// The newest publication's changes as people list them.
+    pub(super) expected_changes: serde_json::Value,
+}

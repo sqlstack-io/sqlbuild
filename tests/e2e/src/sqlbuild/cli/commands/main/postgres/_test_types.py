@@ -326,6 +326,7 @@ class PostgresSeedFileMockE2ETestCase:
 class PostgresLoaderConnectionE2ETestCase:
     description: str
     loader_connection: str
+    loader_keys: str = ""
     loader_setup: str = ""
     admin_setup: str = ""
     expected_owner_roles: dict[tuple[int, str], int] = field(default_factory=dict)
@@ -356,6 +357,18 @@ class PostgresKeptGrantsE2ETestCase:
     rebuilt_columns: str = "order_id, order_date, amount_cents"
     extra_config: str = ""
     schema_prefix: str = "sqlbuild_kept_grants"
+
+
+@dataclass(frozen=True)
+class PostgresMigrationKeptGrantsE2ETestCase:
+    """Access set up on a table a forced migration then replaces, and the access it keeps."""
+
+    description: str
+    materialized: str
+    grant_sql: tuple[str, ...]
+    expected_owner: str
+    expected_grants: tuple[str, ...]
+    expected_reader_rows: tuple[tuple[object, ...], ...]
 
 
 @dataclass(frozen=True)

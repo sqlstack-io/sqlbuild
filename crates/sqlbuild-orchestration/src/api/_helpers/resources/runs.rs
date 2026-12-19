@@ -22,9 +22,9 @@ use crate::runs::main::execution::publish_run_output::publish_run_output;
 use crate::runs::main::execution::publish_run_recall::publish_run_recall;
 use crate::runs::main::execution::run_execution::run_execution;
 use crate::runs::models::{
-    HeartbeatResponse, RunAuthority, RunChangeBatch, RunChangeBatchReceipt, RunChangeRequest,
-    RunExecution,
+    RunAuthority, RunChangeBatch, RunChangeBatchReceipt, RunChangeRequest, RunExecution,
 };
+use crate::worker::models::HeartbeatResponse;
 use dagnet_auth::credentials::models::{CredentialScope, TokenIdentity};
 use dagnet_store::store::models::ControlStore;
 

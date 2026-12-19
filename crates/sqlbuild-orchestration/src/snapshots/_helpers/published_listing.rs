@@ -3,9 +3,11 @@
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::declarations::models::JobDefinition;
+use crate::snapshots::_helpers::change_details::with_detail;
 use crate::snapshots::constants::JOB_WAREHOUSE_SETTING;
 use crate::snapshots::main::reads::named_warehouse::named_warehouse;
 use crate::snapshots::models::{
@@ -16,15 +18,20 @@ use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::decompress::decompress;
 use dagnet_store::store::types::Row;
 
-/// Each publication's changes; role names stay hidden from people who cannot assign roles.
+/// Each publication's changes, a changed node's with what changed when both its stored definitions remain; role names stay hidden from people who cannot assign roles.
 pub(crate) fn published_changes(
     rows: Vec<Row>,
-    names_roles: bool,
+    (names_roles, definitions): (bool, &BTreeMap<String, Value>),
 ) -> Result<BTreeMap<Uuid, Vec<PublishedChange>>, ControlError> {
     let mut changes: BTreeMap<Uuid, Vec<PublishedChange>> = BTreeMap::new();
     for row in rows {
         let snapshot_id = id_of(&row)?;
+        let stored = |key: &str| definitions.get(row[key].as_str().unwrap_or_default());
+        let compared = stored("before_hash").zip(stored("after_hash"));
         let mut change: PublishedChange = decode_row(row)?;
+        if let Some(definitions) = compared {
+            change = with_detail(change, definitions);
+        }
         if !names_roles && change.subject_key.starts_with("role:") {
             change.subject_key = "role:".into();
         }

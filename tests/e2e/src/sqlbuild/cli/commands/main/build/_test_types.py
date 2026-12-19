@@ -454,6 +454,16 @@ class OrderThroughUnselectedE2ETestCase:
 
 
 @dataclass(frozen=True)
+class ReadThroughUnselectedE2ETestCase:
+    """A selected reader other than a model, reading a selected ancestor through a left-out view."""
+
+    description: str
+    select: tuple[str, ...]
+    # The output line that starts the reader, which comes after orders end.
+    expected_after_orders: str
+
+
+@dataclass(frozen=True)
 class AppendCursorBuildE2ETestCase:
     """Test case for append cursor lower-bound behavior across reruns."""
 
@@ -1643,11 +1653,11 @@ class HookSkippedAuditBuildE2ETestCase:
 
 @dataclass(frozen=True)
 class ConnectionStorageKeyBuildE2ETestCase:
-    """A DuckDB connection key in the project config, and the storage the warehouse file gets."""
+    """A key a DuckDB connection doesn't take, and the problem the build is refused with."""
 
     description: str
     connection_key: str
-    expected_storage_version: str
+    expected_problem: str
 
 
 @dataclass(frozen=True)

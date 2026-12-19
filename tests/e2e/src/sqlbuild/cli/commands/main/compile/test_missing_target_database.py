@@ -313,7 +313,7 @@ def test_given_model_without_location_when_compiling_then_error_names_the_settin
             description="a duckdb target without a schema builds into the defaults schema",
             project_toml=(
                 'name = "orders"\nadapter = "duckdb"\ndefault_target = "dev"\n\n'
-                '[connection]\npath = "dev.duckdb"\nschema = "raw"\n\n'
+                '[connection]\ndatabase = "dev.duckdb"\n\n'
                 '[defaults]\nschema = "analytics"\n\n[targets.dev]\n'
             ),
             expected_qualified_name="analytics.orders",
@@ -354,7 +354,7 @@ def test_given_connection_location_when_compiling_then_models_build_there(
             description="build loads the managed source into the target loader schema",
             project_toml=(
                 'name = "orders"\nadapter = "duckdb"\ndefault_target = "dev"\n\n[connection]\n'
-                'database = "dev.duckdb"\nschema = "landing"\n\n'
+                'database = "dev.duckdb"\n\n'
                 '[connections.archive]\ndatabase = "archive.duckdb"\n\n'
                 '[targets.dev]\nloader_schema = "raw"\n'
             ),
@@ -366,7 +366,7 @@ def test_given_connection_location_when_compiling_then_models_build_there(
             description="load loads the managed source into the target loader schema",
             project_toml=(
                 'name = "orders"\nadapter = "duckdb"\ndefault_target = "dev"\n\n[connection]\n'
-                'database = "dev.duckdb"\nschema = "landing"\n\n'
+                'database = "dev.duckdb"\n\n'
                 '[connections.archive]\ndatabase = "archive.duckdb"\n\n'
                 '[targets.dev]\nloader_schema = "raw"\n'
             ),

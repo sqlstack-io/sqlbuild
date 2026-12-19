@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::platform::_helpers::health::first_record::query_first_record;
 use crate::platform::constants::RELEASE_REFUSED;
-use crate::platform::models::ReleaseRefusal;
+use crate::releases::models::ReleaseRefusal;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 

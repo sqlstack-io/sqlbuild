@@ -11,9 +11,8 @@ use crate::runs::models::{
 };
 use crate::sensors::models::{SensorEvaluationRequest, SensorFunctionOutcome};
 use crate::snapshots::models::{SnapshotRecord, SnapshotRetention};
-use crate::warehouse_metadata::models::StateHistoryRetention;
 use crate::warehouse_metadata::models::{
-    StatisticsRetention, WarehouseHistoryKind, WarehouseStateLocation,
+    StateHistoryRetention, StatisticsRetention, WarehouseHistoryKind, WarehouseStateLocation,
 };
 use chrono::{DateTime, Utc};
 use dagnet_auth::credentials::models::AuditRetention;
@@ -89,6 +88,12 @@ pub enum LocationHealth {
         /// Why the load failed, redacted and bounded; absent from older locations.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error: Option<String>,
+        /// The commit the location's project was at; absent outside Git and from older locations.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        git_revision: Option<String>,
+        /// The image the location runs in; absent without one, as under `sqb dev`, and from older locations.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        image_id: Option<String>,
     },
     Connection {
         generation: i64,
@@ -283,7 +288,17 @@ pub struct PersonLocationHealth {
     /// Newest first, with this server's pool-cap warning on the current snapshot.
     pub observations: Vec<LocationHealthObservation>,
     /// Why the server refused the location since its last check-in: it runs another SQLBuild release; absent once it checks in again.
-    pub release_refusal: Option<ReleaseRefusal>,
+    pub release_refusal: Option<crate::releases::models::ReleaseRefusal>,
+    pub failed_deploy: Option<FailedDeploy>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct FailedDeploy {
+    pub git_revision: Option<String>,
+    pub image_id: Option<String>,
+    pub attempted_at: DateTime<Utc>,
+    pub error: Option<String>,
+    pub rules: Option<LocationRuleFailure>,
 }
 
 /// How serious a location's open problem is: whether its runs can happen at all.
@@ -1982,12 +1997,4 @@ pub struct RepublishStatus {
 pub enum RepublishCall<'a> {
     Request(&'a PersonWorkRequest),
     Read { request_id: Uuid, wait: u64 },
-}
-
-/// The server's newest refusal of a location that runs another SQLBuild release than the server.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct ReleaseRefusal {
-    pub refused_at: DateTime<Utc>,
-    /// The refusal the location received, naming both releases.
-    pub reason: String,
 }

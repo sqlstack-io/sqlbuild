@@ -281,6 +281,25 @@ pub struct DeclaredAt {
     pub line: u32,
 }
 
+/// A declaration's own source as written: a job or group file, a schedule's table, a sensor's decorated function.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct DeclarationSource {
+    /// Relative to the project root.
+    pub source_file: String,
+    /// The line `code` starts on.
+    pub line: u32,
+    pub code: String,
+}
+
+/// The `declarations` snapshot document: each job's and group's source by job key, each trigger's by name.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PublishedDeclarations {
+    #[serde(default)]
+    pub jobs: BTreeMap<String, DeclarationSource>,
+    #[serde(default)]
+    pub triggers: BTreeMap<String, DeclarationSource>,
+}
+
 /// A virtual parent shares run controls, but only its physical children claim node writers.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct JobGroupDefinition {
@@ -594,6 +613,9 @@ pub struct JobDetailRecord {
     /// Empty when the declaration applies to every target.
     pub targets: BTreeSet<String>,
     pub declared_at: Option<DeclaredAt>,
+    /// The job's or group's file as published; absent for snapshots published without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declaration: Option<DeclarationSource>,
     /// The cursor type every selected cursor node shares; absent when none has a cursor or types differ.
     pub cursor_type: Option<String>,
     pub owner: Option<String>,
@@ -647,6 +669,9 @@ pub struct PersonTriggerRecord {
     /// A sensor whose latest ticks failed: since when and the event it is stuck on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sensor_failing: Option<crate::sensors::models::SensorFailing>,
+    /// The trigger's source in the current snapshot; absent for snapshots published without it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub declaration: Option<DeclarationSource>,
 }
 
 /// One operator change of a trigger, as a person reads it: what changed, who changed it, when and why.

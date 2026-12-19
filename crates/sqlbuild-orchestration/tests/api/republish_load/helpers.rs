@@ -22,7 +22,7 @@ use crate::control_store::tests::store_helpers::{
     close_test_store, in_own_process, open_test_store,
 };
 use crate::control_store::tests::store_test_types::Backend;
-use crate::snapshots::_helpers::copy_count::take_copies;
+use crate::snapshots::_helpers::whole_snapshot::take_copies;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
 use crate::store_migrations::main::migrate_store::migrate_store;

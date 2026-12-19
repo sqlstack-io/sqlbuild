@@ -144,7 +144,7 @@
 						<span class="more">View error</span>
 					</summary>
 					<div class="alert-body">
-						<p title="A deploy takes over only once it loads cleanly">Commit <code>{detail.failedDeploy.gitRevision}</code> (image <code>{shortImage(detail.failedDeploy.imageId)}</code>) didn't load.</p>
+						<p title="A deploy takes over only once it loads cleanly">{#if detail.failedDeploy.gitRevision}Commit <code>{detail.failedDeploy.gitRevision}</code>{:else}The new version{/if}{#if detail.failedDeploy.imageId} (image <code>{shortImage(detail.failedDeploy.imageId)}</code>){/if} didn't load.</p>
 						<pre>{detail.failedDeploy.error}</pre>
 					</div>
 				</details>

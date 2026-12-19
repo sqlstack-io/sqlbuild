@@ -6,6 +6,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
+use crate::node_states::_helpers::freshness::{newest_observations, node_freshness};
 use crate::node_states::_helpers::status::{StatusNode, apply_statuses};
 use crate::node_states::models::{ChangedBuild, ChangedBuildNodes, NodeState, SnapshotCatalog};
 use crate::snapshots::main::reads::read_current_record::read_current_record;
@@ -26,8 +27,17 @@ use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
-/// The definition fields node states read: build name and destination, planner identity, a source's loader entry.
-const STATE_FIELDS: [&str; 4] = ["name", "destination", "planner_identity", "entry"];
+/// The definition fields node states read: build name and destination, planner identity, a source's loader and freshness entry and its relation.
+const STATE_FIELDS: [&str; 8] = [
+    "name",
+    "destination",
+    "planner_identity",
+    "entry",
+    "namespace",
+    "database",
+    "schema",
+    "table",
+];
 /// The snapshot node kinds of a Python loader, which runs under the key of each source it loads, and a source.
 const LOADER_KIND: &str = "loader";
 const SOURCE_KIND: &str = "source";
@@ -114,8 +124,8 @@ async fn shared_catalog(
 
 fn snapshot_catalog(snapshot_id: Uuid, nodes: &BTreeMap<String, SnapshotNode>) -> SnapshotCatalog {
     #[cfg(test)]
-    crate::snapshots::_helpers::copy_count::count_copy(
-        crate::snapshots::_helpers::copy_count::BUILT_CATALOG,
+    crate::snapshots::_helpers::whole_snapshot::count_copy(
+        crate::snapshots::_helpers::whole_snapshot::BUILT_CATALOG,
     );
     let mut records = Vec::with_capacity(nodes.len());
     let mut inputs = Vec::with_capacity(nodes.len());
@@ -170,6 +180,8 @@ async fn node_states(
     let loaded: HashMap<&str, Vec<&str>> = loaded_sources(nodes);
     let (transaction, mut checks) =
         read_node_check_counts(transaction, (location_id, target)).await?;
+    let (transaction, observations) =
+        newest_observations(transaction, (location_id, target)).await?;
     let (transaction, evidences) = definition_evidences(
         transaction,
         &positions
@@ -206,6 +218,11 @@ async fn node_states(
                 .remove(key.as_str())
                 .or_else(|| checks.remove(&format!("{}:{key}", node.kind)))
                 .unwrap_or_default();
+            let source_freshness = if node.kind == SOURCE_KIND {
+                node_freshness(&node.definition, &observations)
+            } else {
+                None
+            };
             (
                 key.clone(),
                 NodeState {
@@ -213,6 +230,7 @@ async fn node_states(
                     last_outcome,
                     definition_changed,
                     checks,
+                    source_freshness,
                     ..NodeState::default()
                 },
             )
