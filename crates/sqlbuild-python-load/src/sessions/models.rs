@@ -96,6 +96,21 @@ impl PythonSession {
         };
         self.call(method, keywords, read)
     }
+
+    /// `method` called with `text` as the keyword `key` and the local folder `into` it writes files to.
+    fn folder_call(
+        &self,
+        method: &str,
+        (key, text): (&str, &str),
+        into: &Path,
+    ) -> Result<(), SessionError> {
+        let folder = into.to_string_lossy().into_owned();
+        let keywords = |arguments: &Bound<'_, PyDict>| {
+            arguments.set_item(key, text)?;
+            arguments.set_item(FOLDER, folder)
+        };
+        self.call(method, keywords, |_| Ok(()))
+    }
 }
 
 impl CallerSession for PythonSession {
@@ -185,28 +200,13 @@ impl CallerSession for PythonSession {
             |_| Ok(()),
         )
     }
+
     fn stage_files(&self, stage_path: &str, into: &Path) -> Result<(), SessionError> {
-        let folder = into.to_string_lossy().into_owned();
-        self.call(
-            STAGE_FILES,
-            |keywords| {
-                keywords.set_item(STAGE, stage_path)?;
-                keywords.set_item(FOLDER, folder)
-            },
-            |_| Ok(()),
-        )
+        self.folder_call(STAGE_FILES, (STAGE, stage_path), into)
     }
 
     fn query_arrow(&self, query: &str, into: &Path) -> Result<(), SessionError> {
-        let folder = into.to_string_lossy().into_owned();
-        self.call(
-            QUERY_ARROW,
-            |keywords| {
-                keywords.set_item(QUERY, query)?;
-                keywords.set_item(FOLDER, folder)
-            },
-            |_| Ok(()),
-        )
+        self.folder_call(QUERY_ARROW, (QUERY, query), into)
     }
 }
 
