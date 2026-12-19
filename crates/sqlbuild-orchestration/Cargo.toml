@@ -12,6 +12,7 @@ ui = []
 
 [dependencies]
 dagnet-core.workspace = true
+dagnet-engine.workspace = true
 argon2.workspace = true
 axum.workspace = true
 chrono.workspace = true

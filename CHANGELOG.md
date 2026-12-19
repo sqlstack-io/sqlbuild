@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.387.1](https://github.com/sqlstack-io/sqlbuild/compare/v0.387.0...v0.387.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* bound each cargo tree call in the build features check ([#2574](https://github.com/sqlstack-io/sqlbuild/issues/2574)) ([2ed4b01](https://github.com/sqlstack-io/sqlbuild/commit/2ed4b01149d057e50273c20f60e4e933b0845dd6))
+
+
+### Performance Improvements
+
+* share snapshot sources. Stop old servers before upgrading. PostgreSQL refuses delegated source grants or a source owner without SELECT on snapshot nodes ([#2579](https://github.com/sqlstack-io/sqlbuild/issues/2579)) ([8509d0b](https://github.com/sqlstack-io/sqlbuild/commit/8509d0bbaff3656ba0deb68d82bf2fb0c95cd1f4))
+
 ## [0.387.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.386.0...v0.387.0) (2026-12-19)
 
 
