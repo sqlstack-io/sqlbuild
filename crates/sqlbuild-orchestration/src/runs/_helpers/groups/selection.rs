@@ -350,7 +350,7 @@ fn visible_outcomes(
 }
 
 /// Completed jobs omitted from a retry do not sever explicit ordering between retained jobs.
-fn upstream_jobs<'a>(
+pub(crate) fn upstream_jobs<'a>(
     edges: &'a BTreeMap<String, BTreeSet<String>>,
     name: &str,
 ) -> BTreeSet<&'a str> {

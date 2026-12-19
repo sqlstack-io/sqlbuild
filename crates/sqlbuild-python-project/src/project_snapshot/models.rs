@@ -1988,3 +1988,10 @@ pub(crate) enum RunsIn {
     ModelMaterialization,
     SourceLoader,
 }
+
+/// One member of a job group built locally: how its upstream members' nodes ended, and the nodes its job selects, which those outcomes never decide.
+#[derive(Clone, Debug, Default)]
+pub struct LocalMemberBuild {
+    pub upstream: Vec<sqlbuild_orchestration::group_outcomes::models::UpstreamOutcome>,
+    pub selection: std::collections::BTreeSet<String>,
+}

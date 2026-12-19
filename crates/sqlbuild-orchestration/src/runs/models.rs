@@ -1982,3 +1982,39 @@ pub struct PlanJob {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exclude: Vec<String>,
 }
+
+/// One job group built locally, its members one at a time in order: the group's declaration and how each member that has ended ended, which the members after it start from.
+#[derive(Clone, Debug)]
+pub struct LocalGroupRun {
+    pub definition: crate::declarations::models::JobGroupDefinition,
+    pub ended: BTreeMap<String, LocalMemberEnd>,
+}
+
+/// How a locally built member ended: its outcome and each node it recorded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocalMemberEnd {
+    pub status: RunStatus,
+    pub nodes: Vec<LocalNodeResult>,
+}
+
+/// One node a locally built member recorded, as its build reported it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocalNodeResult {
+    pub key: String,
+    /// `success`, `warn`, `failed`, `skipped`, `cancelled` or `not_run`.
+    pub status: String,
+    pub skipped_because_of: Option<String>,
+    pub soft_skip: bool,
+}
+
+/// What a locally built member does once the members it runs after have ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LocalMemberStart {
+    /// Build it, told how its upstream members' nodes ended; empty when every one succeeded.
+    Run { upstream: Vec<UpstreamOutcome> },
+    /// Don't build it: every node of `selection` ends skipped because of `cause`, and the member for `reason`.
+    Skip {
+        reason: String,
+        cause: Option<String>,
+    },
+}

@@ -11,6 +11,7 @@ pub mod compiled_phase;
 pub mod discovered_target_project;
 pub mod failed_progress;
 pub mod load_refusals;
+pub mod local_group_build;
 pub mod plan_has_executable_work;
 pub mod progress;
 pub mod project_graph;

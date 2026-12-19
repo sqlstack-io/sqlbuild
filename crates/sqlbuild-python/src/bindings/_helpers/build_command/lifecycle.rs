@@ -43,7 +43,8 @@ use sqlbuild_python_project::graph::main::python_nodes::load_python_deps::load_p
 use sqlbuild_python_project::graph::main::python_nodes::native_run_lifecycle::native_run_lifecycle;
 use sqlbuild_python_project::graph::main::python_nodes::python_node_graph::python_node_graph;
 use sqlbuild_python_project::planner_scope::main::build_intermediate_source_map::build_intermediate_source_map;
-use sqlbuild_python_project::project_snapshot::models::WorkerBuild;
+use sqlbuild_python_project::project_snapshot::main::local_member::local_member;
+use sqlbuild_python_project::project_snapshot::models::{LocalMemberBuild, WorkerBuild};
 
 use crate::bindings::_helpers::build_command::verdicts::{BuildVerdicts, LoaderGates, NodeOutcome};
 use crate::bindings::_helpers::sql_test_command::timeouts::resolve_cancel_grace;
@@ -504,7 +505,12 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
         )?;
     }
     let worker: Option<&WorkerBuild> = context.worker.as_deref();
-    let upstream = worker.map_or(&[][..], WorkerBuild::upstream_outcomes);
+    let member: Option<LocalMemberBuild> = worker.is_none().then(local_member).flatten();
+    let upstream = match (worker, &member) {
+        (Some(worker), _) => worker.upstream_outcomes(),
+        (None, Some(member)) => &member.upstream[..],
+        (None, None) => &[][..],
+    };
     let target: Option<String> = context.get("effective_target_name")?.extract()?;
     let python = Some((&lifecycle.graph, &loader_gates, target.as_deref()));
     let mut built: BuildVerdicts = BuildVerdicts::build(&plan_output, python, upstream)?;
@@ -512,12 +518,17 @@ pub(crate) fn prepare_direct_python_lifecycle<'py>(
     let verdicts: Bound<'py, BuildVerdicts> = Bound::new(py, built)?;
     let ingress_names: Bound<'py, PyAny> =
         native_field(&lifecycle.plan, "ingress_python_node_names")?;
-    if let Some(worker) = worker {
+    let selection = worker
+        .map(WorkerBuild::selection)
+        .or(member.as_ref().map(|m| &m.selection));
+    if let Some(selection) = selection {
         let read_side = native_field(&lifecycle.plan, "read_side_python_node_names")?;
         let runs = ingress_names.try_iter()?.chain(read_side.try_iter()?);
         let names = runs.map(|name| name?.extract::<String>());
-        let held = verdicts.get().seed((upstream, worker.selection()), names)?;
-        worker.nodes_held_back(py, held)?;
+        let held = verdicts.get().seed((upstream, selection), names)?;
+        if let Some(worker) = worker {
+            worker.nodes_held_back(py, held)?;
+        }
     }
     let required: Bound<'py, PyAny> = call_with(
         &native_field(&lifecycle.graph, "selected_sql_refs")?,

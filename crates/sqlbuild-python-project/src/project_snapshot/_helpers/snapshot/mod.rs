@@ -1,6 +1,8 @@
 pub(crate) mod exception_types;
 pub(crate) mod job_function_failures;
 pub(crate) mod job_work_failures;
+pub(crate) mod local_group;
+pub(crate) mod local_member;
 pub(crate) mod recorded_failures;
 pub(crate) mod relative_path;
 pub(crate) mod snapshot_boundary;
@@ -13,6 +15,7 @@ pub(crate) mod snapshot_loads;
 pub(crate) mod snapshot_logs;
 pub(crate) mod snapshot_models;
 pub(crate) mod snapshot_planner_inputs;
+pub(crate) mod snapshot_planning;
 pub(crate) mod snapshot_project;
 pub(crate) mod snapshot_providers;
 pub(crate) mod snapshot_resources;

@@ -32,6 +32,10 @@ use crate::bindings::_helpers::cli::machine_output::take_machine_output_written;
 use sqlbuild_analysis::graph::constants::PLANNER_DEFAULT_CODE;
 use sqlbuild_cli::adhoc::main::recorded_settings::recorded_settings;
 use sqlbuild_python_project::job_settings::main::job_settings_argv::job_settings_argv;
+use sqlbuild_python_compile::compile_driver::main::setup::local_group_build::local_group_build;
+use sqlbuild_python_planner::planner_phases::main::outputs::with_group_upstream::with_group_upstream;
+use sqlbuild_python_project::project_snapshot::main::with_local_member::with_local_member;
+use sqlbuild_python_project::project_snapshot::models::LocalMemberBuild;
 use sqlbuild_python_project::planner_selection::main::inherited_command_argv::inherited_command_argv;
 use sqlbuild_cli::run_selectors::main::inherited_window::inherited_window;
 use crate::bindings::_helpers::cli::inherited_window::with_inherited_window;
@@ -883,6 +887,9 @@ fn parsed_invocation<'py>(
     let run_settings: Option<String> = inherited
         .or(typed)
         .and_then(|command| recorded_run_settings(&command));
+    if let Some(code) = local_group(py, (&argv, &namespace), handlers.clone())? {
+        return exit(py, i64::from(code));
+    }
     let (given, job_argv) = job_settings_argv(&argv, &namespace)?;
     if let Some(job_argv) = job_argv {
         args = native_field(&parse_cli_invocation(py, job_argv, use_color)?, "args")?;
@@ -929,6 +936,55 @@ fn parsed_invocation<'py>(
             execute_parsed_invocation(args, handlers, identity, (use_color, run_settings, refusal))
         })
     })
+}
+
+/// A build naming one job group, alone or narrowed, run member by member as its server run runs it: each member's own command, with its own job settings, told how its upstream members' nodes ended; `None` for any other command.
+fn local_group<'py>(
+    py: Python<'py>,
+    (argv, namespace): (&Bound<'py, PyAny>, &Bound<'py, PyDict>),
+    handlers: Option<Bound<'py, PyAny>>,
+) -> PyResult<Option<i32>> {
+    let value = |name: &str| -> PyResult<Option<Bound<'py, PyAny>>> {
+        Ok(namespace.get_item(name)?.filter(|value| !value.is_none()))
+    };
+    let texts = |name: &str| -> PyResult<Vec<String>> {
+        value(name)?.map_or_else(|| Ok(Vec::new()), |value| value.extract())
+    };
+    let (Some(command), Ok(typed)) = (value("command")?, argv.extract::<Vec<String>>()) else {
+        return Ok(None);
+    };
+    if command.extract::<String>()? != "build" {
+        return Ok(None);
+    }
+    let mut select: Vec<String> = texts("select")?;
+    select.extend(texts("positional_select")?);
+    let path = imported(py, "pathlib", "Path")?;
+    let project_dir = match value("project_dir")? {
+        Some(directory) => path.call1((directory,))?,
+        None => path.call_method0("cwd")?,
+    };
+    let target = value("target")?.unwrap_or_else(|| py.None().into_bound(py));
+    let mut run_member = |member_argv: Vec<String>, member: LocalMemberBuild| -> PyResult<i32> {
+        let keys = member
+            .upstream
+            .iter()
+            .map(|seed| seed.node_key.clone())
+            .collect();
+        let member_argv = PyList::new(py, member_argv)?.into_any();
+        let ran = with_group_upstream(keys, || {
+            with_local_member(member, || invoke(py, &member_argv, handlers.clone()))
+        });
+        match ran {
+            Ok(code) => Ok(code.extract::<Option<i32>>()?.unwrap_or(0)),
+            Err(error) if error.is_instance_of::<PyException>(py) => {
+                write_stderr(py, &format!("{}\n", error.value(py)))?;
+                Ok(1)
+            }
+            Err(error) => Err(error),
+        }
+    };
+    let command = (&typed[..], (&select[..], &texts("exclude")?[..]));
+    local_group_build(py, (&project_dir, &target), command, &mut run_member)
 }
 
 /// The JSON object of the run settings `command` gives, for Recall to record, empty for a command without run settings; none for one whose flags only the CLI's own grammar reads, such as `--vars` holding NaN.
