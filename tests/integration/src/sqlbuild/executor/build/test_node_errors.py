@@ -169,6 +169,7 @@ def test_given_a_failing_load_when_building_then_its_outcome_and_reason_are_reco
     run, outcomes, codes = build_node_kinds_project(tmp_path=tmp_path, capsys=capsys)
 
     assert run.exit_code == 1, run.output
+    assert "[N001]" not in run.output, run.output
     assert {
         node: (outcomes[node][0], str(outcomes[node][1] or "")[: len(message or "")] or None)
         for node, (_, message) in test_case.expected_outcomes.items()
