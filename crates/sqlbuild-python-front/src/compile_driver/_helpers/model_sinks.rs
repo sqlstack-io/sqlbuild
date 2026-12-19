@@ -83,6 +83,40 @@ pub(crate) fn connection_problem(
     ))
 }
 
+/// Overlay `settings`, `[targets.<target>.sinks.<sink>]` as `file` sets it, on `sinks`: its `enabled` decides whether the sink is on, else setting SQLLoad keys switches it on, as a later file's target keys override an earlier one's.
+pub(crate) fn overlay_sink(
+    sinks: &mut BTreeMap<String, TargetSink>,
+    sink: String,
+    mut settings: toml::Table,
+    file: &'static str,
+) {
+    let enabled: Option<bool> = settings
+        .remove(SINK_ENABLED_KEY)
+        .and_then(|value| value.as_bool());
+    let existing: &mut TargetSink = sinks.entry(sink).or_insert(TargetSink {
+        settings: toml::Table::new(),
+        enabled: true,
+        decided: file,
+        file,
+        connection_file: file,
+    });
+    if !settings.is_empty() {
+        existing.file = file;
+        if enabled.is_none() {
+            existing.enabled = true;
+            existing.decided = file;
+        }
+    }
+    if settings.contains_key(SINK_CONNECTION_KEY) {
+        existing.connection_file = file;
+    }
+    existing.settings.extend(settings);
+    if let Some(enabled) = enabled {
+        existing.enabled = enabled;
+        existing.decided = file;
+    }
+}
+
 /// The project's source connections with `roles`' settings, as SQLLoad's `[connections]` reads them.
 pub(crate) fn sink_connections(roles: &ConnectionRoles) -> toml::Table {
     let mut connections = toml::Table::new();
@@ -112,12 +146,13 @@ pub(crate) fn check_on_target(
             settings,
             enabled: true,
             file,
+            connection_file,
             ..
         }) = sinks.get(&sink.sink)
         else {
             continue;
         };
-        let fail = |message: String| -> PyErr {
+        let fail = |file: &str, message: String| -> PyErr {
             new_error(
                 config.project_dir.py(),
                 ErrorId::CompileInput,
@@ -136,14 +171,15 @@ pub(crate) fn check_on_target(
         }
         let target_roles: &ConnectionRoles = &roles[target];
         if let Some(problem) = connection_problem(target_roles, settings, (target, &sink.sink)) {
-            return Err(fail(problem));
+            return Err(fail(connection_file, problem));
         }
         let declaration = ModelSinkDeclaration {
             target: target.clone(),
             target_keys: settings.clone(),
             ..sink.clone()
         };
-        check_model_sink(&sink_connections(target_roles), &declaration).map_err(fail)?;
+        check_model_sink(&sink_connections(target_roles), &declaration)
+            .map_err(|message| fail(file, message))?;
     }
     Ok(())
 }

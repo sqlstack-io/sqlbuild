@@ -44,6 +44,9 @@ SELECT customer_id, COUNT(*) AS orders FROM __ref("orders") GROUP BY customer_id
 connection a target, catalog, loader or Recall uses.
 
 `sqlbuild_local.toml` can set or override a target's sink, the same way as other target keys.
+Its keys are added to the project file's. Its `enabled`, when it sets one, decides whether the
+sink is on; otherwise setting any SQLLoad key there switches the sink on, even when
+`sqlbuild_project.toml` sets `enabled = false` for it.
 
 Set `enabled = false`, and no other key, to switch a sink off on a target. A model with that sink
 still builds on that target; its table is never delivered there.

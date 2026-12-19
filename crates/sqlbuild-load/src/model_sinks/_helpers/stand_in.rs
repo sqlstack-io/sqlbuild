@@ -22,7 +22,7 @@ pub(crate) fn stand_in_source(sink: &ModelSinkDeclaration) -> Result<PythonSourc
     ))
 }
 
-/// SQLLoad's message about the sink's target and the stand-in source's table, naming where SQLBuild declares them instead.
+/// SQLLoad's message about the sink's target and the stand-in source's table, naming where SQLBuild declares them instead; SQLLoad names the table by its key, the sink's table, or by the source, the model.
 pub(crate) fn sink_message(sink: &ModelSinkDeclaration, message: &str) -> String {
     let declared: String = format!("targets.{}.sinks.{}", sink.target, sink.sink);
     let mut text: String = message
@@ -36,8 +36,12 @@ pub(crate) fn sink_message(sink: &ModelSinkDeclaration, message: &str) -> String
             &format!("`sources.{}.tables.{}`", sink.model, sink.table),
             &format!("the MODEL header's sinks entry `to {}`", sink.sink),
         );
-    for kind in ["table", "source"] {
-        let place: String = format!("Python {kind} {} ({STAND_IN_MODULE})", sink.model);
+    for (kind, name) in [
+        ("table", &sink.table),
+        ("table", &sink.model),
+        ("source", &sink.model),
+    ] {
+        let place: String = format!("Python {kind} {name} ({STAND_IN_MODULE})");
         text = text
             .replace(&format!("{place}: "), "")
             .replace(&format!(" in {place}"), "")

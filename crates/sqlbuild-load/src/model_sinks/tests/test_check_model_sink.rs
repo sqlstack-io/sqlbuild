@@ -35,6 +35,15 @@ fn given_model_sink_keys_when_checking_them_then_sqlload_decides() {
                  `replace`\nin the MODEL header's sinks entry `to serving`",
         },
         CheckModelSinkTestCase {
+            description: "a table key SQLLoad doesn't know, on a table the model doesn't name, \
+                          gets SQLLoad's message without the stand-in table",
+            connections: CLICKHOUSE,
+            target: "connection = 'clickhouse_prod'\nloader_schema = 'default'\n",
+            settings: "write_stratgy = 'replace'\n",
+            expected_success: false,
+            expected_fragment: "unknown key \"write_stratgy\"; did you mean \"write_strategy\"?",
+        },
+        CheckModelSinkTestCase {
             description: "a target key SQLLoad doesn't know gets SQLLoad's message",
             connections: CLICKHOUSE,
             target: "connection = 'clickhouse_prod'\nloader_schema = 'default'\nschema = 'x'\n",
@@ -84,6 +93,14 @@ fn given_model_sink_keys_when_checking_them_then_sqlload_decides() {
                 .as_ref()
                 .err()
                 .is_none_or(|message| message.contains(test_case.expected_fragment)),
+            "{}: {outcome:?}",
+            test_case.description
+        );
+        assert!(
+            outcome
+                .as_ref()
+                .err()
+                .is_none_or(|message| !message.contains("Python ")),
             "{}: {outcome:?}",
             test_case.description
         );

@@ -60,6 +60,46 @@ _SUMMARY_FILE: str = "sql/models/orders_summary.sql"
             expected_stderr_fragment="",
         ),
         ModelSinkCompileTestCase(
+            description="a sink the local file configures delivers where the project file switches it off",
+            repo_files=model_sink_files(
+                _PROJECT + _SERVING_PROD + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY.replace("replace))", "replace, targets (ci)))")},
+                local=_SERVING_PROD.replace("prod.sinks", "ci.sinks"),
+            ),
+            expected_exit_code=0,
+            expected_stderr_fragment="",
+        ),
+        ModelSinkCompileTestCase(
+            description="the local file's keys for a sink the project file switches off are checked",
+            repo_files=model_sink_files(
+                _PROJECT + _SERVING_PROD + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY.replace("replace))", "replace, targets (ci)))")},
+                local='[targets.ci.sinks.serving]\nconnection = "clickhouse_ci"\nloader_schema = "default"\n',
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "sql/models/orders_summary.sql: model orders_summary sink 'serving' on target ci "
+                "(sqlbuild_local.toml): connection 'clickhouse_ci' is not defined"
+            ),
+        ),
+        ModelSinkCompileTestCase(
+            description="a connection problem names the file that sets connection",
+            repo_files=model_sink_files(
+                _PROJECT
+                + _SERVING_PROD.replace("clickhouse_prod", "clickhouse_dev").replace(
+                    'loader_schema = "default"\n', ""
+                )
+                + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY},
+                local='[targets.prod.sinks.serving]\nloader_schema = "default"\n',
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "model orders_summary sink 'serving' on target prod (sqlbuild_project.toml): "
+                "connection 'clickhouse_dev' is not defined"
+            ),
+        ),
+        ModelSinkCompileTestCase(
             description="a target that says nothing about the sink fails",
             repo_files=model_sink_files(_PROJECT + _SERVING_PROD, {_SUMMARY_FILE: _SUMMARY}),
             expected_exit_code=1,

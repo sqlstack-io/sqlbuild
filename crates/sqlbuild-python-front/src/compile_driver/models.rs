@@ -42,8 +42,10 @@ pub struct TargetSinks {
 pub struct TargetSink {
     pub settings: toml::Table,
     pub enabled: bool,
-    /// The file that last set `enabled`, else the first to set the sink.
+    /// The file that last set `enabled` or, without it, SQLLoad keys; else the first to set the sink.
     pub decided: &'static str,
     /// The last file to set one of its SQLLoad keys.
     pub file: &'static str,
+    /// The last file to set `connection`, else the first to set the sink.
+    pub connection_file: &'static str,
 }

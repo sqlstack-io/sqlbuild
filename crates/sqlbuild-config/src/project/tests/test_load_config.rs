@@ -1047,6 +1047,14 @@ fn given_target_sinks_when_loading_then_only_valid_sink_tables_load() {
             expected_failure: None,
         },
         ProjectFailureTestCase {
+            description: "the local file configures a sink the project file switches off",
+            project: "name = 'orders'\nadapter = 'duckdb'\n[targets.ci.sinks.serving]\n\
+                      enabled = false\n",
+            local: "[targets.ci.sinks.serving]\nconnection = 'clickhouse_ci'\n\
+                    loader_schema = 'default'\n",
+            expected_failure: None,
+        },
+        ProjectFailureTestCase {
             description: "enabled = false with another key is refused",
             project: "name = 'orders'\nadapter = 'duckdb'\n[targets.ci.sinks.serving]\n\
                       enabled = false\nconnection = 'clickhouse_ci'\n",

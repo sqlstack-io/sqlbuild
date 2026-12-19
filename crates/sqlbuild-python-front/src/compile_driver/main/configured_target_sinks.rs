@@ -8,11 +8,11 @@ use sqlbuild_config::command_connection::constants::LOCAL_CONFIG_FILENAME;
 use sqlbuild_core::constants::PROJECT_CONFIG_FILENAME;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
-use crate::compile_driver::_helpers::model_sinks::{MODEL_SINKS_KEY, SINK_ENABLED_KEY};
+use crate::compile_driver::_helpers::model_sinks::{MODEL_SINKS_KEY, overlay_sink};
 use crate::compile_driver::_helpers::source_connections::toml_value;
-use crate::compile_driver::models::{ProjectConfiguration, TargetSink, TargetSinks};
+use crate::compile_driver::models::{ProjectConfiguration, TargetSinks};
 
-/// Every target either file configures, with its sinks: `enabled` overlays as Recall's does, and the local file's keys overlay the project file's.
+/// Every target either file configures, with its sinks: the local file's keys overlay the project file's, and its `enabled`, or its keys alone, decide whether the sink is on.
 pub fn configured_target_sinks(
     config: &ProjectConfiguration<'_, '_>,
 ) -> PyResult<BTreeMap<String, TargetSinks>> {
@@ -30,27 +30,10 @@ pub fn configured_target_sinks(
                 .cast::<PyDict>()?
                 .iter()
             {
-                let Some(toml::Value::Table(mut settings)) = toml_value(&entry)? else {
+                let Some(toml::Value::Table(settings)) = toml_value(&entry)? else {
                     continue;
                 };
-                let enabled: Option<bool> = settings
-                    .remove(SINK_ENABLED_KEY)
-                    .and_then(|value| value.as_bool());
-                let existing: &mut TargetSink =
-                    merged.sinks.entry(sink.extract()?).or_insert(TargetSink {
-                        settings: toml::Table::new(),
-                        enabled: true,
-                        decided: file,
-                        file,
-                    });
-                if !settings.is_empty() {
-                    existing.file = file;
-                }
-                existing.settings.extend(settings);
-                if let Some(enabled) = enabled {
-                    existing.enabled = enabled;
-                    existing.decided = file;
-                }
+                overlay_sink(&mut merged.sinks, sink.extract()?, settings, file);
             }
         }
     }
