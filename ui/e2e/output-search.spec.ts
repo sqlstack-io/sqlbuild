@@ -40,3 +40,42 @@ test("a large output's search says how many lines match in all, counted a part a
 	expect(counts()).toHaveLength(TOTAL / 1_000);
 	await page.screenshot({ path: test.info().outputPath('output-search.png') });
 });
+
+test('a search hit stays marked when the page the output opened on answers after it', async ({ page }) => {
+	const fake = new FakeControl({
+		shop: { jobs: [{ key: 'orders_job', kind: 'job', concurrency: null, limit: 4 }, { key: 'nightly', kind: 'job_group', concurrency: null, limit: 4 }] }
+	});
+	const member = fake.startGroupRun('nightly').members[0];
+	for (const key of Object.keys(member.nodes)) member.nodes[key] = 'success';
+	const node = Object.keys(member.nodes)[0];
+	fake.outputs[`${member.id}/${node}`] = Array.from({ length: TOTAL }, (_, i) => (NEEDLES.includes(i + 1) ? `Retrying slow batch ${i + 1}` : `loaded batch ${i + 1}`));
+	await fake.install(page);
+	// The tail the output opens on is still being read when the search's page arrives.
+	let releaseTail = () => {};
+	const tailHeld = new Promise<void>((resolve) => (releaseTail = resolve));
+	await page.route(
+		/\/output\/lines\?.*before=/,
+		async (route) => {
+			await tailHeld;
+			await route.fallback();
+		},
+		{ times: 1 }
+	);
+	await page.goto(`/runs/${member.id}/output/${node}`);
+	await expect(page.getByText(/^20,000 lines/)).toBeVisible();
+
+	const search = page.getByLabel('Search the whole output');
+	await search.fill('retrying');
+	await search.press('Enter');
+	const hit = page.locator('.ln.target');
+	await expect(page.getByText(/^match at line 3,000/)).toBeVisible({ timeout: 20_000 });
+	await expect(hit).toContainText('Retrying slow batch 3000');
+
+	// Once the tail answers, the hit is still the page shown and still marked.
+	const tail = page.waitForResponse(/\/output\/lines\?.*before=/);
+	releaseTail();
+	await (await tail).finished();
+	await page.waitForTimeout(500);
+	await expect(hit).toContainText('Retrying slow batch 3000');
+	await expect(page.getByText(/^match at line 3,000/)).toBeVisible();
+});
