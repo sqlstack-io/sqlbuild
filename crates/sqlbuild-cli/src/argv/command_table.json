@@ -6861,6 +6861,7 @@
        {
         "kind": "store",
         "dest": "preview_model",
+        "required": true,
         "metavar": "model",
         "help": "the model whose query to preview",
         "group": 0
