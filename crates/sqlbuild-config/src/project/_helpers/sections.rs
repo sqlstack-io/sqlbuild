@@ -34,8 +34,8 @@ use crate::project::constants::{
 };
 use crate::project::constants::{
     CHANGE_COUNTS, CHANGE_REACHES, CHANGES_KEYS, CONTROL_KEYS, MAX_PLAN_SLOTS, MAX_POOL_LIMIT,
-    MIN_SYNC_INTERVAL_SECONDS, MIN_SYNC_RETRY_SECONDS, SYNC_INTERVAL_HELP, SYNC_INTERVAL_OFF,
-    SYNC_RETRY_HELP,
+    MIN_SYNC_INTERVAL_SECONDS, MIN_SYNC_RETRY_SECONDS, SEMANTIC_SECTION_KEYS, SYNC_INTERVAL_HELP,
+    SYNC_INTERVAL_OFF, SYNC_RETRY_HELP, TIME_SPINE_KEYS,
 };
 use crate::project::constants::{GIT_KEYS, SINCE_INCLUDE_KEY, TESTING_KEYS, TESTING_LOCAL_KEYS};
 use crate::project::errors::ConfigFailure;
@@ -44,7 +44,7 @@ use crate::project::models::{
 };
 use crate::project::types::{Entries, Fields, Loaded};
 use dagnet_discovery::models::ConfigValue;
-use sqlbuild_core::constants::ZERO_DAY_DURATION;
+use sqlbuild_core::constants::{SEMANTIC_GRANULARITIES, ZERO_DAY_DURATION};
 
 /// A duration setting that is unset: no text and no seconds.
 const UNSET_DURATION: (Built, Built) = (
@@ -996,6 +996,42 @@ pub(crate) fn load_changes(
         }
     };
     Ok(ChangesConfig { counts, reach })
+}
+
+/// `[semantic]`: a time spine names a model, its period column and that column's granularity.
+pub(crate) fn load_semantic(payload: Option<&ConfigValue>, file: ConfigFile) -> Loaded<()> {
+    let mapping = coerce_mapping(payload, place(file, "semantic"))?;
+    validate_allowed_keys(mapping, &SEMANTIC_SECTION_KEYS, place(file, "semantic"))?;
+    let Some(spine) = get(mapping, "time_spine") else {
+        return Ok(());
+    };
+    let spine = coerce_mapping(Some(spine), place(file, "semantic.time_spine"))?;
+    validate_allowed_keys(spine, &TIME_SPINE_KEYS, place(file, "semantic.time_spine"))?;
+    let mut texts: Vec<&str> = Vec::new();
+    for key in TIME_SPINE_KEYS {
+        match get(spine, key) {
+            Some(ConfigValue::String(text)) if !text.trim().is_empty() => texts.push(text.trim()),
+            _ => {
+                return Err(ConfigFailure::at(
+                    file,
+                    format!("semantic.time_spine.{key} must be a non-empty string"),
+                ));
+            }
+        }
+    }
+    if texts
+        .last()
+        .is_some_and(|granularity| !SEMANTIC_GRANULARITIES.contains(granularity))
+    {
+        return Err(ConfigFailure::at(
+            file,
+            format!(
+                "semantic.time_spine.granularity must be one of: {}",
+                SEMANTIC_GRANULARITIES.join(", ")
+            ),
+        ));
+    }
+    Ok(())
 }
 
 /// `[review]`: the defaults of `sqb review`, validated so a typo fails like any other section.
