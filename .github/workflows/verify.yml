@@ -66,14 +66,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      # The main this run tests the change on. Every comparison with a base reads it, so nothing
-      # main gained after a pull request last synced is charged to that pull request.
+      # The main this run tests the change on, or for a dispatched branch, where it left main.
+      # Every comparison with a base reads it, so nothing main gained after a branch last synced is
+      # charged to that branch.
       - name: Resolve the comparison base
         id: base
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        if: >-
+          github.event_name == 'pull_request' || github.event_name == 'merge_group'
+          || github.event_name == 'workflow_dispatch'
         env:
           EVENT_NAME: ${{ github.event_name }}
-          SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.base_sha }}
+          SHA: >-
+            ${{ github.event.pull_request.head.sha || github.event.merge_group.base_sha
+            || 'origin/main' }}
         run: |
           sha="$(scripts/comparison_base/comparison_base.sh "${EVENT_NAME}" "${SHA}")"
           echo "sha=${sha}" >> "${GITHUB_OUTPUT}"
@@ -960,7 +965,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: verify-recovery-${{ matrix.name }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: false
       - name: Start a native PostgreSQL server
         run: |
           if [[ "${RUNNER_OS}" == "macOS" ]]; then
@@ -975,12 +980,29 @@ jobs:
             -l "${RUNNER_TEMP}/postgres.log" -w start
       - name: Worker claim ownership, recovery and stop
         run: cargo test --locked -p dagnet-process
+      # The forwarder and control store tests build in one package selection, so the crates they
+      # share compile once, with one feature set. Selected alone, each would resolve its
+      # dependencies' features again and rebuild them. That selection's --lib also covers the CLI's
+      # own unit tests, so the control store tests run their test binary directly, from the package
+      # directory as cargo does.
+      - name: Build the forwarder and control store tests
+        run: |
+          cargo test --locked -p sqlbuild-cli -p sqlbuild-orchestration --lib --test launcher \
+            --no-run --message-format=json-render-diagnostics \
+            | jq -r 'select(.reason == "compiler-artifact" and .profile.test
+                and .target.name == "sqlbuild_orchestration") | .executable' \
+            | tr -d '\r' > "${RUNNER_TEMP}/control-store-tests"
+          test -s "${RUNNER_TEMP}/control-store-tests"
       - name: sqlbuild forwarder arguments, exit codes, streams, signals and missing sqb
-        run: cargo test --locked -p sqlbuild-cli --test launcher
+        run: cargo test --locked -p sqlbuild-cli -p sqlbuild-orchestration --test launcher
       - name: Control store, scheduler and recovery contracts on SQLite and PostgreSQL
+        working-directory: crates/sqlbuild-orchestration
         env:
           SQLBUILD_TEST_CONTROL_POSTGRES_URL: postgresql://postgres@127.0.0.1:5433/postgres
-        run: cargo test --locked -p sqlbuild-orchestration --lib -- --test-threads=${{ matrix.test_threads }}
+        run: |
+          tests="$(cat "${RUNNER_TEMP}/control-store-tests")"
+          if command -v cygpath > /dev/null; then tests="$(cygpath -u "${tests}")"; fi
+          "${tests}" --test-threads=${{ matrix.test_threads }}
       - name: PostgreSQL server log
         if: failure()
         run: cat "${RUNNER_TEMP}/postgres.log" || true

@@ -125,3 +125,41 @@ jobs:
       - name: Build the extension as Verify does
         if: steps.lookup.outputs.cache-hit != 'true'
         run: uv sync --locked --no-dev --python 3.12
+
+  recovery:
+    name: Scheduler recovery (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            runner: macos-15
+          - name: Windows
+            runner: windows-2025
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+      - name: Look up the cache
+        id: lookup
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: verify-recovery-${{ matrix.name }}
+          lookup-only: true
+          save-if: false
+      - name: Restore the closest cache
+        if: steps.lookup.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: verify-recovery-${{ matrix.name }}
+      - name: Build the scheduler recovery tests as Verify does
+        if: steps.lookup.outputs.cache-hit != 'true'
+        run: |
+          cargo test --locked -p dagnet-process --no-run
+          cargo test --locked -p sqlbuild-cli -p sqlbuild-orchestration --lib --test launcher --no-run

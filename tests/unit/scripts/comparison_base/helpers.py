@@ -20,6 +20,33 @@ if lines > cap:
 """
 
 
+_FENSU_BESIDE_INTERPRETER: Path = Path(sys.executable).with_name("fensu")
+# Two near-identical functions, the duplicate a branch keeps after main removed it.
+_TOTALS: str = """
+def {name}(orders, customers):
+    totals = {{}}
+    for order in orders:
+        customer = customers.get(order["customer_id"])
+        if customer is None:
+            continue
+        region = customer["region"]
+        amount = order["amount_cents"] * order["quantity"]
+        if order.get("discount_cents"):
+            amount -= order["discount_cents"]
+        totals[region] = totals.get(region, 0) + amount
+    return {{region: total / 100 for region, total in sorted(totals.items())}}
+
+"""
+_DEDUPED: str = """
+def order_totals(orders, customers):
+    return {}
+
+
+def region_totals(orders, customers):
+    return order_totals(orders, customers)
+"""
+
+
 def _git(repo: Path, *args: str) -> str:
     identity: tuple[str, ...] = ("-c", "user.name=t", "-c", "user.email=t@t")
     return subprocess.run(
@@ -102,3 +129,38 @@ def comparison_base(repo: Path, event: str, argument: str) -> tuple[int, str]:
         check=False,
     )
     return result.returncode, result.stdout.strip()
+
+
+def dispatch_dupes_history(repo: Path) -> dict[str, str]:
+    """A branch that adds one file, left behind by a main that removed a duplicate the branch keeps.
+
+    The branch head is checked out, as a dispatched run checks it out.
+    """
+    repo.mkdir()
+    _ = _git(repo, "init", "-q", "-b", "main")
+    synced: str = _commit(
+        repo,
+        {
+            "fensu.toml": '[targets.python]\nanalyzer = "python"\nroots = ["."]\n',
+            "shop.py": _TOTALS.format(name="order_totals") + _TOTALS.format(name="region_totals"),
+        },
+        "base",
+    )
+    _ = _git(repo, "checkout", "-q", "-b", "change")
+    head: str = _commit(repo, {"helper.py": "def helper():\n    return 1\n"}, "change")
+    _ = _git(repo, "checkout", "-q", "main")
+    main: str = _commit(repo, {"shop.py": _DEDUPED}, "main removes the duplicate")
+    checkout(repo, head)
+    return {"synced": synced, "head": head, "main": main}
+
+
+def new_duplicates(repo: Path, base: str) -> int:
+    """The exit status of the new-duplicate check against `base`."""
+    fensu: str = str(_FENSU_BESIDE_INTERPRETER) if _FENSU_BESIDE_INTERPRETER.exists() else "fensu"
+    return subprocess.run(
+        [fensu, "dupes", "--since", base, "--fail-on-new"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+    ).returncode
