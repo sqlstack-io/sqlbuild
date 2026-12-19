@@ -964,7 +964,7 @@ jobs:
           toolchain: stable
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: verify-recovery-${{ matrix.name }}
+          shared-key: verify-recovery-v2-${{ matrix.name }}
           save-if: false
       - name: Start a native PostgreSQL server
         run: |
