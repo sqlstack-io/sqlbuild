@@ -105,8 +105,8 @@ sqb plan --select "sink:*.serving"
 
 Selecting a model selects its sinks, so `orders` and `orders+` both plan `orders` and its sinks,
 and `--exclude orders` leaves them out. A sink selected alone delivers from the model's existing
-table; `+sink:orders.serving` also rebuilds `orders` and what it reads. A bare name never names
-a sink.
+table; `+sink:orders.serving` also rebuilds `orders` and what it reads, and so plans `orders`'s
+other sinks and the sinks of the models it reads too. A bare name never names a sink.
 
 ### Kind
 
