@@ -6,7 +6,6 @@ pub(crate) mod liveness;
 pub(crate) mod location_actions;
 pub(crate) mod location_heartbeat;
 pub(crate) mod preview_access;
-pub(crate) mod published_generation;
 pub(crate) mod reported_generation;
 pub(crate) mod republish_joins;
 pub(crate) mod republish_status;

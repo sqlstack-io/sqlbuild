@@ -8,6 +8,7 @@ use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
 use crate::platform::_helpers::location::republish_joins::{JoinedRequest, joined_republish};
 use crate::platform::_helpers::location::republish_status::republish_status;
+use crate::platform::_helpers::location::work_stall::fence_stall;
 use crate::platform::constants::{MAX_REPUBLISH_WAIT_SECONDS, REPUBLISH_POLL_MILLISECONDS};
 use crate::platform::main::work::_read_target_work::read_target_work;
 use crate::platform::models::{RepublishState, RepublishStatus};
@@ -39,9 +40,17 @@ pub async fn read_republish(
         let (transaction, joined) = joined_republish(transaction, request_id).await?;
         let joined = joined.filter(|joined| joined.scope == (location_id, target.to_owned()));
         let read_id: Uuid = joined.as_ref().map_or(request_id, |joined| joined.joined);
-        let (transaction, record) =
+        let (transaction, record, stalled) =
             read_target_work(transaction, (location_id, target, read_id)).await?;
         commit(transaction).await?;
+        if stalled
+            && record
+                .as_ref()
+                .is_some_and(|record| republish_status(record, now).is_some())
+        {
+            fence_stall(store, (location_id, target, read_id)).await?;
+            continue;
+        }
         let status: Option<RepublishStatus> = record
             .and_then(|record| republish_status(&record, now))
             .map(|status| as_asked(status, request_id, joined));
