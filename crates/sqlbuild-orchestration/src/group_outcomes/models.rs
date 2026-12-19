@@ -1,6 +1,6 @@
 //! What a group member learns of how its upstream members' nodes ended, and why the group ended.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 use sqlbuild_core::execution_graph::main::because_of::because_of;
@@ -11,6 +11,7 @@ use sqlbuild_core::execution_graph::models::{
 
 use uuid::Uuid;
 
+use crate::declarations::models::JobGroupDefinition;
 use crate::runs::models::RunStatus;
 
 /// An upstream member a group member reads without waiting for, by `wait_for = { exclude }`, as it stood when the member was claimed: its latest attempt in the group run and that attempt's status, both absent when it had none.
@@ -256,4 +257,40 @@ impl SkipStarts {
     fn job(&self, id: &str) -> Option<String> {
         self.jobs.get(id).cloned()
     }
+}
+
+/// One job group built locally, its members one at a time in order: the group's declaration and how each member that has ended ended, which the members after it start from.
+#[derive(Clone, Debug)]
+pub struct LocalGroupRun {
+    pub definition: JobGroupDefinition,
+    pub ended: BTreeMap<String, LocalMemberEnd>,
+}
+
+/// How a locally built member ended: its outcome and each node it recorded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocalMemberEnd {
+    pub status: RunStatus,
+    pub nodes: Vec<LocalNodeResult>,
+}
+
+/// One node a locally built member recorded, as its build reported it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocalNodeResult {
+    pub key: String,
+    /// `success`, `warn`, `failed`, `skipped`, `cancelled` or `not_run`.
+    pub status: String,
+    pub skipped_because_of: Option<String>,
+    pub soft_skip: bool,
+}
+
+/// What a locally built member does once the members it runs after have ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LocalMemberStart {
+    /// Build it, told how its upstream members' nodes ended; empty when every one succeeded.
+    Run { upstream: Vec<UpstreamOutcome> },
+    /// Don't build it: every node of `selection` ends skipped because of `cause`, and the member for `reason`.
+    Skip {
+        reason: String,
+        cause: Option<String>,
+    },
 }

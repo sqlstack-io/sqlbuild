@@ -1,6 +1,7 @@
 //! The `sqb` entry: invocation scopes, parsing, observed dispatch and the error projection.
 
 use sqlbuild_python_base::command_runtime::models::CommandAdapterScope;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
@@ -89,6 +90,8 @@ use sqlbuild_python_base::records::main::registry::add_functions::add_functions;
 const NO_COLOR_OPTION: &str = "--no-color";
 const CLI_LOGGER: &str = "sqlbuild.cli";
 const UNKNOWN_COMMAND: &str = "unknown";
+/// The command a job group selection builds member by member.
+const BUILD_COMMAND: &str = "build";
 const DIFF_PUBLICATION_CODE: &str = "C257";
 const DIFF_EXECUTION_STATUS: &str = "execution_failed";
 const DIFF_OUTCOME_PREFIX: &str = "Query diff outcome  ";
@@ -130,13 +133,7 @@ impl<'py> Invocation<'py> {
     }
 
     fn project_dir(&self) -> PyResult<Bound<'py, PyAny>> {
-        let path: Bound<'py, PyAny> = imported(self.py(), "pathlib", "Path")?;
-        let raw: Bound<'py, PyAny> = self.args.getattr("project_dir")?;
-        if raw.is_none() {
-            path.call_method0("cwd")
-        } else {
-            path.call1((raw,))
-        }
+        project_path(&self.args.getattr("project_dir")?)
     }
 
     fn command_name(&self) -> String {
@@ -144,6 +141,16 @@ impl<'py> Invocation<'py> {
             .command
             .clone()
             .unwrap_or_else(|| UNKNOWN_COMMAND.to_owned())
+    }
+}
+
+/// The `Path` of the `--project-dir` value `raw`, the working directory when it is `None`.
+fn project_path<'py>(raw: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    let path: Bound<'py, PyAny> = imported(raw.py(), "pathlib", "Path")?;
+    if raw.is_none() {
+        path.call_method0("cwd")
+    } else {
+        path.call1((raw,))
     }
 }
 
@@ -884,12 +891,13 @@ fn parsed_invocation<'py>(
         namespace = namespace_of(&args)?;
     }
     let window: bool = matches!((&typed, &inherited), (Some(typed), Some(inherited)) if inherited_window(typed, inherited));
+    let given_argv: Option<&Vec<String>> = inherited.as_ref().or(typed.as_ref());
+    if let Some(code) = local_group(py, (given_argv, &namespace), handlers.clone())? {
+        return exit(py, i64::from(code));
+    }
     let run_settings: Option<String> = inherited
         .or(typed)
         .and_then(|command| recorded_run_settings(&command));
-    if let Some(code) = local_group(py, (&argv, &namespace), handlers.clone())? {
-        return exit(py, i64::from(code));
-    }
     let (given, job_argv) = job_settings_argv(&argv, &namespace)?;
     if let Some(job_argv) = job_argv {
         args = native_field(&parse_cli_invocation(py, job_argv, use_color)?, "args")?;
@@ -941,7 +949,7 @@ fn parsed_invocation<'py>(
 /// A build naming one job group, alone or narrowed, run member by member as its server run runs it: each member's own command, with its own job settings, told how its upstream members' nodes ended; `None` for any other command.
 fn local_group<'py>(
     py: Python<'py>,
-    (argv, namespace): (&Bound<'py, PyAny>, &Bound<'py, PyDict>),
+    (argv, namespace): (Option<&Vec<String>>, &Bound<'py, PyDict>),
     handlers: Option<Bound<'py, PyAny>>,
 ) -> PyResult<Option<i32>> {
     let value = |name: &str| -> PyResult<Option<Bound<'py, PyAny>>> {
@@ -950,22 +958,20 @@ fn local_group<'py>(
     let texts = |name: &str| -> PyResult<Vec<String>> {
         value(name)?.map_or_else(|| Ok(Vec::new()), |value| value.extract())
     };
-    let (Some(command), Ok(typed)) = (value("command")?, argv.extract::<Vec<String>>()) else {
+    let Some(typed) = argv else {
         return Ok(None);
     };
-    if command.extract::<String>()? != "build" {
+    let command: Option<String> = value("command")?.map(|name| name.extract()).transpose()?;
+    if command.as_deref() != Some(BUILD_COMMAND) {
         return Ok(None);
     }
     let mut select: Vec<String> = texts("select")?;
     select.extend(texts("positional_select")?);
-    let path = imported(py, "pathlib", "Path")?;
-    let project_dir = match value("project_dir")? {
-        Some(directory) => path.call1((directory,))?,
-        None => path.call_method0("cwd")?,
-    };
+    let project_dir =
+        project_path(&value("project_dir")?.unwrap_or_else(|| py.None().into_bound(py)))?;
     let target = value("target")?.unwrap_or_else(|| py.None().into_bound(py));
-    let mut run_member = |member_argv: Vec<String>, member: LocalMemberBuild| -> PyResult<i32> {
-        let keys = member
+    let run_member = |member_argv: Vec<String>, member: LocalMemberBuild| -> PyResult<i32> {
+        let keys: BTreeSet<String> = member
             .upstream
             .iter()
             .map(|seed| seed.node_key.clone())
@@ -984,7 +990,7 @@ fn local_group<'py>(
         }
     };
     let command = (&typed[..], (&select[..], &texts("exclude")?[..]));
-    local_group_build(py, (&project_dir, &target), command, &mut run_member)
+    local_group_build(py, (&project_dir, &target), command, &run_member)
 }
 
 /// The JSON object of the run settings `command` gives, for Recall to record, empty for a command without run settings; none for one whose flags only the CLI's own grammar reads, such as `--vars` holding NaN.

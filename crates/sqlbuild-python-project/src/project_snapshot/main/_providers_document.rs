@@ -12,7 +12,7 @@ use crate::project_snapshot::_helpers::snapshot::snapshot_providers::{
 };
 
 /// Each provider's name, class, description, file, setting fields, consumers and the snapshot nodes that run them; `None` when the project declares none.
-pub fn providers_document(
+pub(crate) fn providers_document(
     discovered_inputs: &Bound<'_, PyAny>,
     nodes: &BTreeMap<String, SnapshotNode>,
 ) -> PyResult<Option<Value>> {

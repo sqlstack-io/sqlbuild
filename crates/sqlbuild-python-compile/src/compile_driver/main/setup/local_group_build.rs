@@ -1,5 +1,6 @@
 //! A build naming one job group, run locally as its server run runs it: the project compiled once to split the group, then each member built in turn.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use dagnet_selector_syntax::selector::constants::JOB_GROUP_KIND;
@@ -24,24 +25,40 @@ pub fn local_group_build<'py>(
     py: Python<'py>,
     (project_dir, target): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
     command: (&[String], (&[String], &[String])),
-    run_member: &mut dyn FnMut(Vec<String>, LocalMemberBuild) -> PyResult<i32>,
+    run_member: &dyn Fn(Vec<String>, LocalMemberBuild) -> PyResult<i32>,
 ) -> PyResult<Option<i32>> {
     let (_, (select, _)) = command;
-    let [token] = select else {
+    if !names_group(project_dir, select)? {
         return Ok(None);
+    }
+    build_members(py, (project_dir, target), command, run_member)
+}
+
+/// Whether `select`, one token, names a job group the project declares, by `job_group:` or by its name.
+fn names_group(project_dir: &Bound<'_, PyAny>, select: &[String]) -> PyResult<bool> {
+    let [token] = select else {
+        return Ok(false);
     };
-    let groups: Vec<String> = orchestration_declarations(project_dir)?
+    let groups: BTreeSet<String> = orchestration_declarations(project_dir)?
         .groups
         .into_iter()
         .map(|(name, _)| name)
         .collect();
-    let names_group = token.split(',').any(|part| {
-        let part = part.trim_matches('+');
-        part.starts_with(&format!("{JOB_GROUP_KIND}:")) || groups.iter().any(|group| group == part)
-    });
-    if groups.is_empty() || !names_group {
-        return Ok(None);
-    }
+    let prefix: String = format!("{JOB_GROUP_KIND}:");
+    Ok(!groups.is_empty()
+        && token.split(',').any(|part| {
+            let part = part.trim_matches('+');
+            part.starts_with(&prefix) || groups.contains(part)
+        }))
+}
+
+/// Build the group `command` selects over the planning snapshot of `project_dir` compiled for `target`, its orchestration declared and no project Python imported.
+fn build_members<'py>(
+    py: Python<'py>,
+    (project_dir, target): (&Bound<'py, PyAny>, &Bound<'py, PyAny>),
+    command: (&[String], (&[String], &[String])),
+    run_member: &dyn Fn(Vec<String>, LocalMemberBuild) -> PyResult<i32>,
+) -> PyResult<Option<i32>> {
     let request: DiscoveryRequest = DiscoveryRequest {
         secret_policy: SecretPolicy::Defer,
         ..DiscoveryRequest::of(project_dir)?

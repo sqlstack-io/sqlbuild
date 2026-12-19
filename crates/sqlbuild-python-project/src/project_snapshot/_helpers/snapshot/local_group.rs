@@ -3,20 +3,20 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use pyo3::exceptions::{PyOSError, PyValueError};
 use pyo3::prelude::{PyResult, Python};
 use serde_json::Value;
 use sqlbuild_cli::adhoc::main::local_group_build::local_group_build;
 use sqlbuild_orchestration::declarations::main::definitions::snapshot_definitions::snapshot_definitions;
-use sqlbuild_orchestration::group_outcomes::models::UpstreamOutcome;
+use sqlbuild_orchestration::group_outcomes::models::{
+    LocalGroupRun, LocalMemberEnd, LocalMemberStart, LocalNodeResult, UpstreamOutcome,
+};
 use sqlbuild_orchestration::runs::main::execution::intended_roots::intended_roots;
 use sqlbuild_orchestration::runs::main::execution::local_member_order::local_member_order;
 use sqlbuild_orchestration::runs::main::execution::local_member_start::local_member_start;
 use sqlbuild_orchestration::runs::main::execution::run_verdict::run_verdict;
 use sqlbuild_orchestration::runs::main::requests::published_planner_inputs::published_planner_inputs;
-use sqlbuild_orchestration::runs::models::{
-    LocalGroupRun, LocalMemberEnd, LocalMemberStart, LocalNodeResult, NodeOutcome, RunOutcome,
-    RunStatus,
-};
+use sqlbuild_orchestration::runs::models::{NodeOutcome, RunOutcome, RunStatus};
 use sqlbuild_orchestration::runs::types::JobGroupBuild;
 use sqlbuild_orchestration::snapshots::models::SnapshotInput;
 use sqlbuild_python_base::native_host::main::write_console::write_console;
@@ -25,20 +25,22 @@ use crate::project_snapshot::models::LocalMemberBuild;
 
 /// The flags that write a build's JSON document, which each member writes to its own file instead.
 const JSON_OUTPUT_FLAG: &str = "--json-output";
+/// The flag that names what a build selects.
+const SELECT_FLAG: &str = "--select";
 
 /// Build the group `select` names alone, as its server run builds it, running each member's command with `run_member`; `None` when the selection is not one group, which builds as one build.
 pub(crate) fn run_group(
     py: Python<'_>,
     (argv, (select, exclude)): (&[String], (&[String], &[String])),
     input: &SnapshotInput,
-    run_member: &mut dyn FnMut(Vec<String>, LocalMemberBuild) -> PyResult<i32>,
+    run_member: &dyn Fn(Vec<String>, LocalMemberBuild) -> PyResult<i32>,
 ) -> PyResult<Option<i32>> {
     let ([token], Ok(definitions)) = (select, snapshot_definitions(input)) else {
         return Ok(None);
     };
     let (resources, jobs) = published_planner_inputs(&input.nodes, definitions.clone());
     let selections: BTreeMap<String, BTreeSet<String>> = jobs.selections.clone();
-    let mut command: Vec<String> = vec!["build".into(), "--select".into(), token.clone()];
+    let mut command: Vec<String> = vec!["build".into(), SELECT_FLAG.into(), token.clone()];
     for excluded in exclude {
         command.extend(["--exclude".into(), excluded.clone()]);
     }
@@ -49,10 +51,7 @@ pub(crate) fn run_group(
     };
     let tokens: BTreeMap<String, String> = members
         .into_iter()
-        .filter_map(|(member, argv)| {
-            let at = argv.iter().position(|argument| argument == "--select")?;
-            Some((member, argv.get(at + 1)?.clone()))
-        })
+        .filter_map(|(member, argv)| Some((member, selected_token(&argv)?)))
         .collect();
     let mut run = LocalGroupRun {
         definition: definitions.groups[&group].clone(),
@@ -84,7 +83,7 @@ pub(crate) fn run_group(
                     selection,
                 };
                 let code: i32 = run_member(member_argv, build)?;
-                let end = ended(&output, &upstream, code);
+                let end = ended(&output, &upstream, code)?;
                 let _ = std::fs::remove_file(&output);
                 end
             }
@@ -155,10 +154,15 @@ fn skipped(selection: &BTreeSet<String>, cause: Option<String>) -> LocalMemberEn
 }
 
 /// How a member's build ended, from the JSON document it wrote to `output` and its exit `code`, judged as a server judges a member's run.
-fn ended(output: &Path, upstream: &[UpstreamOutcome], code: i32) -> LocalMemberEnd {
-    let document: Option<Value> = std::fs::read_to_string(output)
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok());
+fn ended(output: &Path, upstream: &[UpstreamOutcome], code: i32) -> PyResult<LocalMemberEnd> {
+    let document: Option<Value> = match std::fs::read_to_string(output) {
+        Ok(text) => Some(
+            serde_json::from_str(&text)
+                .map_err(|error| PyValueError::new_err(format!("member build output: {error}")))?,
+        ),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(PyOSError::new_err(error.to_string())),
+    };
     let nodes: Vec<LocalNodeResult> = document
         .as_ref()
         .and_then(|document| document.get("assets"))
@@ -178,8 +182,7 @@ fn ended(output: &Path, upstream: &[UpstreamOutcome], code: i32) -> LocalMemberE
     let outcomes: BTreeMap<String, (NodeOutcome, Option<String>)> = nodes
         .iter()
         .filter_map(|node| {
-            let outcome: NodeOutcome =
-                serde_json::from_value(Value::String(node.status.clone())).ok()?;
+            let outcome: NodeOutcome = node_outcome(&node.status)?;
             Some((node.key.clone(), (outcome, node.skipped_because_of.clone())))
         })
         .collect();
@@ -198,7 +201,7 @@ fn ended(output: &Path, upstream: &[UpstreamOutcome], code: i32) -> LocalMemberE
         }
         _ => RunStatus::Failed,
     };
-    LocalMemberEnd { status, nodes }
+    Ok(LocalMemberEnd { status, nodes })
 }
 
 /// Whether the build's nodes, SQL unit tests or audits warned, as a server member's audit and test rows count toward its outcome.
@@ -222,4 +225,24 @@ fn status_word(status: RunStatus) -> &'static str {
         RunStatus::Blocked => "blocked",
         _ => "failed",
     }
+}
+
+/// The token a member's command selects, the value after its `--select`.
+fn selected_token(argv: &[String]) -> Option<String> {
+    let at: usize = argv.iter().position(|argument| argument == SELECT_FLAG)?;
+    argv.get(at + 1).cloned()
+}
+
+/// The node outcome a build's JSON document names `status`; none for a status no outcome has.
+fn node_outcome(status: &str) -> Option<NodeOutcome> {
+    [
+        NodeOutcome::Success,
+        NodeOutcome::Warn,
+        NodeOutcome::Failed,
+        NodeOutcome::Skipped,
+        NodeOutcome::Cancelled,
+        NodeOutcome::NotRun,
+    ]
+    .into_iter()
+    .find(|outcome| outcome.as_str() == status)
 }

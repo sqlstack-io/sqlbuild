@@ -24,11 +24,11 @@ use sqlbuild_python_front::discovery::main::sources::orchestration_declarations:
 
 use crate::compiled_views::models::NativeProjectView;
 use crate::graph::models::{NativeProjectGraph, ProjectSelection};
-use crate::project_snapshot::main::compile_declarations::compile_declarations;
-use crate::project_snapshot::main::model_nodes::model_nodes;
-use crate::project_snapshot::main::providers_document::providers_document;
+use crate::project_snapshot::main::_compile_declarations::compile_declarations;
+use crate::project_snapshot::main::_model_nodes::model_nodes;
+use crate::project_snapshot::main::_providers_document::providers_document;
+use crate::project_snapshot::main::_resource_nodes::resource_nodes;
 use crate::project_snapshot::main::python_declarations::python_declarations;
-use crate::project_snapshot::main::resource_nodes::resource_nodes;
 
 /// The snapshot's nodes and declarations, without the documents and identities only a publication reads; planning a job group over it resolves the same resources and jobs as over the full snapshot.
 pub(crate) fn planning_input<'py>(

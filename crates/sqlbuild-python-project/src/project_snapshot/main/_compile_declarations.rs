@@ -11,7 +11,7 @@ use std::path::Path;
 
 /// Compile declarations.
 #[inline]
-pub fn compile_declarations(
+pub(crate) fn compile_declarations(
     py: Python<'_>,
     input: SnapshotInput,
     ((project_dir, graph, selected), configured): (

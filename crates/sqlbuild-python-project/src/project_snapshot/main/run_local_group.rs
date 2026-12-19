@@ -12,7 +12,7 @@ pub fn run_local_group(
     py: Python<'_>,
     command: (&[String], (&[String], &[String])),
     input: &SnapshotInput,
-    run_member: &mut dyn FnMut(Vec<String>, LocalMemberBuild) -> PyResult<i32>,
+    run_member: &dyn Fn(Vec<String>, LocalMemberBuild) -> PyResult<i32>,
 ) -> PyResult<Option<i32>> {
     run_group(py, command, input, run_member)
 }

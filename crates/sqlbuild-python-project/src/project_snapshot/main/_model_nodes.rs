@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 /// Each model's snapshot node, and the `columns` document of expression ranges and declared descriptions kept out of node identity.
 #[inline]
-pub fn model_nodes(
+pub(crate) fn model_nodes(
     py: Python<'_>,
     project: &NativeProjectView,
     owner: &NativeCompiledProject,

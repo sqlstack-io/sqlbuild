@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 /// Resource nodes.
 #[inline]
-pub fn resource_nodes(
+pub(crate) fn resource_nodes(
     py: Python<'_>,
     project: &NativeProjectView,
     owner: &NativeCompiledProject,
