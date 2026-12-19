@@ -290,6 +290,9 @@ pub(crate) const CONTROL_KEYS: [&str; 5] = [
     "plan_slots",
 ];
 pub(crate) const CHANGES_KEYS: [&str; 2] = ["counts", "reach"];
+pub(crate) const SEMANTIC_SECTION_KEYS: [&str; 1] = ["time_spine"];
+/// What `[semantic] time_spine` names: a model, its period column, and, last, that column's granularity.
+pub(crate) const TIME_SPINE_KEYS: [&str; 3] = ["model", "column", "granularity"];
 /// What `[changes] counts` may list, in the order `--changed` prints them.
 pub(crate) const CHANGE_COUNTS: [&str; 2] = ["definition", "source_data"];
 /// How far `[changes] reach` lets a change run downstream.

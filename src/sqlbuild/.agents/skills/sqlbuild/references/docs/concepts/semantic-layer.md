@@ -11,6 +11,7 @@ Online: https://sqlbuild.com/docs/concepts/semantic-layer/
 - The block
 - Metrics
 - Entities
+- Semantic files
 - Errors
 - Details
 
@@ -109,6 +110,52 @@ MODEL (
 A composite foreign key is named by all its columns: `ship_to (columns [customer_id, region])`.
 SQLBuild never derives a name from a column, such as `buyer` from `buyer_id`.
 
+## Semantic files
+
+Metrics that combine several models, and curated views, live in TOML files below `semantic/`. A
+model's own dimensions and metrics stay in its header, so a semantic file can't declare
+`[semantic_model.*]`.
+
+```toml
+# semantic/metrics.toml
+[metric.revenue_per_user]
+expr = "total_revenue / user_count"
+
+[metric.revenue_all_countries]
+metric = "total_revenue"
+grain = { exclude = ["dim_users__country"] }
+filter = { drop = ["dim_users__country"] }
+hidden = true
+
+# semantic/views/finance.toml
+[semantic_view.finance]
+metrics = ["total_revenue", "revenue_per_user"]
+dimensions = ["fct_orders__status", "dim_users__country", "metric_time"]
+default_filters = ["fct_orders__status <> 'refunded'"]
+rls = ["dim_users__country = @@CTX:country"]
+```
+
+A filter names a dimension as `<entity>__<dimension>`. Semantic files aren't templated, so `{{ }}`
+or `{% %}` stops the compile. Write a value instead as `@@name`, `@@ENV:NAME`,
+`@enum("name").MEMBER` or `@const("name")`, and the querying caller's value as `@@CTX:key`. A
+query binds a value written this way as a typed literal; it is never spliced into the SQL. Filters
+in a model's header apply only to that model.
+
+| Table | Keys |
+| --- | --- |
+| `[metric.<name>]` | `agg`, `expr`, `metric`, `filter`, `grain`, `time_shift`, `percentile`, `discrete`, `approximate`, `time_dimension`, `non_additive`, `label`, `description`, `hidden` |
+| `[semantic_view.<name>]` | `metrics`, `dimensions`, `default_filters`, `rls`, `export`, `label`, `description` |
+
+`grain` is `{ keep_only = [...] }`, `{ exclude = [...] }` or `{ include = [...], agg = "..." }`. A
+stage `filter` is `{ drop = [...] }`, `{ replace = [...] }` or `{ extend = [...] }`, with `extend`
+allowed beside either; a metric that sets `agg` takes only row conditions. Each metric and view
+name is declared once across all semantic files.
+
+If `semantic/` already belongs to another tool, list it in `extra_paths` and SQLBuild doesn't read
+it.
+
+Name the project's time spine in [`[semantic]`](project-configuration.md#semantic).
+
 ## Errors
 
 `sqb compile` stops with the model file and the problem:
@@ -123,9 +170,15 @@ SQLBuild never derives a name from a column, such as `buyer` from `buyer_id`.
 | An `entities` name for columns that aren't a foreign key | Declare the foreign key, or fix the column name |
 | Two `entities` names for one foreign key | Keep one |
 | Two entities with one name, such as a model that references itself | Name the foreign key in `entities` |
+| `[semantic_model.*]` in a semantic file (`D013`) | Move the model's dimensions and metrics into its header |
+| `{{ }}` or `{% %}` in a semantic file (`D013`) | Write the value with an `@` form |
+| An empty or blank filter, or a stage filter on an `agg` metric (`D013`) | Write the conditions, or move the stage filter to a metric that sets `metric` |
+| A metric or view name in two semantic files (`D013`) | Keep one definition |
 
 ## Details
 
 - Changing only a model's `semantic` block doesn't change how the model builds, so it doesn't make
   the model rebuild.
-- Column names in the block aren't checked against the model's columns yet.
+- Column names in the block aren't checked against the model's columns yet. Semantic files'
+  metric, dimension and model names, and the time spine's model and column, aren't checked against
+  the project yet.

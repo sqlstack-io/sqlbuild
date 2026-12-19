@@ -5,6 +5,7 @@ use crate::compile_driver::main::reject_invalid_loads::reject_invalid_loads;
 use crate::compile_driver::main::reject_unknown_job_warehouses::reject_unknown_job_warehouses;
 use crate::compile_driver::main::reject_unknown_targets::reject_unknown_targets;
 use crate::compile_driver::models::ProjectConfiguration;
+use crate::discovery::_helpers::sources::semantic_files::semantic_declarations;
 use crate::discovery::main::project::project_facts::project_facts;
 use crate::discovery::main::project::validation_error::validation_error;
 use crate::discovery::main::sources::orchestration_declarations::orchestration_declarations;
@@ -43,7 +44,11 @@ pub(crate) fn validate_discovered_project_inputs(
     let inventory = if project_dir.is_none() {
         None
     } else {
-        Some(orchestration_declarations(&project_dir)?)
+        let inventory = orchestration_declarations(&project_dir)?;
+        let extra_paths: Vec<String> =
+            native_field(&native_field(&inputs, "project_config")?, "extra_paths")?.extract()?;
+        semantic_declarations(&project_dir, &extra_paths)?;
+        Some(inventory)
     };
     if let Some(inventory) = &inventory {
         facts.orchestration = inventory.names();

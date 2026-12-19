@@ -1,3 +1,4 @@
+pub(crate) mod file_positions;
 pub(crate) mod header_keys;
 pub(crate) mod header_syntax;
 pub(crate) mod locations;

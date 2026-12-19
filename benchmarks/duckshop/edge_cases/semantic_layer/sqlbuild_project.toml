@@ -9,3 +9,6 @@ database = "storage/semantic_layer.db"
 [targets.dev]
 connection = "local"
 schema = "main"
+
+[semantic]
+time_spine = { model = "dim_dates", column = "date_day", granularity = "day" }

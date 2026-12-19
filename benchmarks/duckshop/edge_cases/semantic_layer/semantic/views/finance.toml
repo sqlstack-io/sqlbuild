@@ -1,0 +1,6 @@
+[semantic_view.finance]
+label = "Finance"
+metrics = ["total_revenue", "order_count", "avg_order_value", "country_revenue_share"]
+dimensions = ["fct_orders__status", "dim_users__country", "metric_time"]
+default_filters = ["fct_orders__status <> 'refunded'"]
+rls = ["dim_users__country = @@CTX:country"]
