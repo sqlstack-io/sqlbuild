@@ -8,6 +8,7 @@ pub(crate) mod model_free_locations;
 pub(crate) mod node_results;
 pub(crate) mod pipeline;
 pub(crate) mod pipeline_entries;
+pub(crate) mod planned_sinks;
 pub(crate) mod preserved_loader_schemas;
 pub(crate) mod project;
 pub(crate) mod python_plan_entries;

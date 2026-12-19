@@ -110,6 +110,8 @@ pub struct PlanSummaryCounts {
     pub selected: usize,
     pub sources: usize,
     pub loads: usize,
+    /// Model sinks that deliver on the target.
+    pub sinks: usize,
     pub reloads_sources: bool,
     pub python: usize,
     pub audits: usize,

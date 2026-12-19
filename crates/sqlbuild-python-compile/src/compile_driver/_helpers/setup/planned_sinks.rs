@@ -1,0 +1,149 @@
+//! The plan entries of a build's selected model sinks: what each will do on the target, and why when it delivers nothing.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use pyo3::IntoPyObjectExt;
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
+use pyo3::types::{PyString, PyStringMethods};
+use sqlbuild_model_config::model_sinks::models::ModelSinkEntry;
+use sqlbuild_python_base::records::main::construct::new_object_key::new_object_key;
+use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
+use sqlbuild_python_base::records::main::fields::field::field as native_field;
+use sqlbuild_python_base::records::types::RecordId;
+use sqlbuild_python_front::compile_driver::main::configured_target_sinks::configured_target_sinks;
+use sqlbuild_python_front::compile_driver::models::{ProjectConfiguration, TargetSinks};
+use sqlbuild_python_front::declared_targets::main::off_target::off_target;
+use sqlbuild_python_front::declared_targets::main::off_target_reason::off_target_reason;
+use sqlbuild_python_project::compiled_views::main::project::compiled_models::compiled_models;
+use sqlbuild_python_project::graph::main::project::model_sinks::model_sinks;
+
+use crate::compile_driver::constants::{
+    FULL_REFRESH_REASON, RELOAD_ACTION, SINK_RESOURCE, SKIP_ACTION,
+};
+
+/// The `SinkPlanEntry` of each `selected` sink of `project`'s models, in project order, on the project's target.
+pub(crate) fn sink_entries<'py>(
+    discovered: &Bound<'py, PyAny>,
+    project: &Bound<'py, PyAny>,
+    plan: &Bound<'py, PyAny>,
+    selected: &HashSet<String>,
+) -> PyResult<Vec<Bound<'py, PyAny>>> {
+    let py: Python<'py> = project.py();
+    let target: Option<String> = native_field(project, "effective_target_name")?.extract()?;
+    let targets: BTreeMap<String, TargetSinks> = target_sinks(discovered)?;
+    let built: HashMap<String, bool> = built_models(plan)?;
+    let mut entries: Vec<Bound<'py, PyAny>> = Vec::new();
+    for model in compiled_models(project)?.try_iter()? {
+        for (model, entry) in model_sinks(&model?)? {
+            let name: String = format!("{model}.{}", entry.sink);
+            if !selected.contains(&name) {
+                continue;
+            }
+            let (action, reason) = sink_action(
+                &entry,
+                (
+                    target.as_deref(),
+                    sink_enabled(&targets, target.as_deref(), &entry.sink),
+                ),
+                built.get(&model).copied(),
+            );
+            entries.push(sink_plan_entry(py, (&model, &entry), (action, reason))?);
+        }
+    }
+    Ok(entries)
+}
+
+/// Whether `target` leaves `sink` on: a sink its `[targets.<target>.sinks.<sink>]` table doesn't switch off is on.
+fn sink_enabled(targets: &BTreeMap<String, TargetSinks>, target: Option<&str>, sink: &str) -> bool {
+    target
+        .and_then(|target| targets.get(target)?.sinks.get(sink))
+        .is_none_or(|sink| sink.enabled)
+}
+
+/// What `entry` will do: nothing when its `targets` leave out `target` or the target switches it off, else deliver from this run's model, reloading on its full refresh unless the entry opts out, or from the existing table when the run doesn't build its model.
+fn sink_action(
+    entry: &ModelSinkEntry,
+    (target, enabled): (Option<&str>, bool),
+    model_full_refresh: Option<bool>,
+) -> (&'static str, Option<String>) {
+    if let Some(listed) = entry.targets.as_deref()
+        && off_target(listed, target)
+    {
+        return ("not_on_target", Some(off_target_reason(listed)));
+    }
+    if !enabled {
+        return (
+            "disabled",
+            Some(format!("disabled on {}", target.unwrap_or_default())),
+        );
+    }
+    let action: &'static str = match model_full_refresh {
+        None => "existing_table",
+        Some(true) if entry.full_refresh => RELOAD_ACTION,
+        Some(true) => "no_reload",
+        Some(false) => "deliver",
+    };
+    (action, None)
+}
+
+/// Each model the plan runs, by name, and whether it runs as a full refresh.
+fn built_models(plan: &Bound<'_, PyAny>) -> PyResult<HashMap<String, bool>> {
+    let mut built: HashMap<String, bool> = HashMap::new();
+    for entry in native_field(plan, "model_entries")?.try_iter()? {
+        let entry: Bound<'_, PyAny> = entry?;
+        let action: String = native_field(&native_field(&entry, "action")?, "value")?.extract()?;
+        if action == SKIP_ACTION {
+            continue;
+        }
+        let reason: String = native_field(&native_field(&entry, "reason")?, "value")?.extract()?;
+        built.insert(
+            native_field(&entry, "name")?.extract()?,
+            reason == FULL_REFRESH_REASON,
+        );
+    }
+    Ok(built)
+}
+
+/// The `<model>.<sink>` names of the sinks the plan selects.
+pub(crate) fn selected_sinks(plan: &Bound<'_, PyAny>) -> PyResult<HashSet<String>> {
+    let mut selected: HashSet<String> = HashSet::new();
+    for key in native_field(plan, "selected_keys")?.try_iter()? {
+        let key: Bound<'_, PyAny> = key?;
+        if native_field(&key, "resource_type")?.str()?.to_cow()? == SINK_RESOURCE {
+            selected.insert(native_field(&key, "name")?.extract()?);
+        }
+    }
+    Ok(selected)
+}
+
+/// Each declared target's sink settings from the project's and local config files.
+fn target_sinks(discovered: &Bound<'_, PyAny>) -> PyResult<BTreeMap<String, TargetSinks>> {
+    configured_target_sinks(&ProjectConfiguration {
+        project_dir: &native_field(discovered, "project_dir")?,
+        project_config: &native_field(discovered, "project_config")?,
+        local_config: &native_field(discovered, "local_config")?,
+    })
+}
+
+/// The `SinkPlanEntry` of `model`'s sink `entry`, which will do `action`, for `reason` when it delivers nothing.
+fn sink_plan_entry<'py>(
+    py: Python<'py>,
+    (model, entry): (&str, &ModelSinkEntry),
+    (action, reason): (&str, Option<String>),
+) -> PyResult<Bound<'py, PyAny>> {
+    let name: String = format!("{model}.{}", entry.sink);
+    new_record_with(
+        py,
+        RecordId::SinkPlanEntry,
+        &[
+            ("key", new_object_key(py, (SINK_RESOURCE, &name))?),
+            ("name", PyString::new(py, &name).into_any()),
+            ("model", PyString::new(py, model).into_any()),
+            ("sink", PyString::new(py, &entry.sink).into_any()),
+            ("action", PyString::new(py, action).into_any()),
+            ("reason", reason.into_bound_py_any(py)?),
+            ("full_refresh", entry.full_refresh.into_bound_py_any(py)?),
+            ("reload", (action == RELOAD_ACTION).into_bound_py_any(py)?),
+        ],
+    )
+}

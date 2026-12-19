@@ -377,6 +377,16 @@ pub struct LoadPlanText {
     pub ready: bool,
 }
 
+/// One planned model sink: its model, its name, what it will do and, when it delivers nothing, why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SinkPlanText {
+    pub model: String,
+    pub sink: String,
+    /// `deliver`, `existing_table`, `reload`, `no_reload`, `disabled` or `not_on_target`.
+    pub action: String,
+    pub reason: Option<String>,
+}
+
 /// One planned Python node, with its rendered identity diffs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PythonPlanText {
@@ -451,6 +461,7 @@ pub struct PlanTextReport {
     pub functions: Vec<FunctionPlanText>,
     pub seeds: Vec<SeedPlanText>,
     pub source_loads: Vec<SourceLoadPlanText>,
+    pub sinks: Vec<SinkPlanText>,
     pub loads: Vec<LoadPlanText>,
     pub python_entries: Vec<PythonPlanText>,
     /// The plan's provider usages, then each Python entry's.

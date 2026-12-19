@@ -10,6 +10,7 @@ Online: https://sqlbuild.com/docs/concepts/models/sinks/
 
 - Declaring a sink on a target
 - Listing a model's sinks
+- Planning sinks
 - Which targets need the sink
 - Dynamic models
 - What compile checks
@@ -18,7 +19,8 @@ A sink delivers a model's table to a destination SQLLoad writes to, such as a Cl
 that serves dashboards. You declare each sink per target in the project file and list the sinks a
 model uses in its `MODEL` header; `sqb compile` checks them.
 
-Sinks deliver nothing yet: builds ignore them. Delivery is coming in a later release.
+`sqb plan` shows the sinks a build will deliver. Builds don't deliver them yet; delivery is coming in
+a later release.
 
 ```toml
 # sqlbuild_project.toml
@@ -81,6 +83,30 @@ scratch, for example to keep merging into a table other systems also write to:
 ```sql
 MODEL (sinks ((to crm, table orders, write_strategy merge, cursor updated_at, full_refresh false)));
 ```
+
+## Planning sinks
+
+A sink delivers when the build builds its model, whatever selected the model, or when you select
+the sink itself, as `sink:<model>.<sink>`; see [selectors](../selectors.md#sink). A sink
+selected alone delivers from the model's existing table. `sqb plan` lists each selected sink under
+its model:
+
+```text
+Sinks (2)
+├── orders               sink serving
+└── orders               sink crm · not on this target (only prod)
+```
+
+| Line | Meaning |
+| --- | --- |
+| `sink serving` | Delivers the table this build builds. |
+| `sink serving · from the existing table` | Delivers the table already in the warehouse. |
+| `sink serving · reload (full refresh)` | The model's full refresh reloads the destination from every row. |
+| `sink crm · not reloaded (full_refresh false)` | The full refresh doesn't reach this sink; it keeps its write. |
+| `sink serving · disabled on ci` | The target sets `enabled = false`; nothing is delivered. |
+| `sink serving · not on this target (only prod)` | The entry's `targets` leaves out this target. |
+
+`sqb plan --json` lists the same sinks under `sinks`, each with its `action` and `reload`.
 
 ## Which targets need the sink
 

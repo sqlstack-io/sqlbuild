@@ -526,6 +526,7 @@ native_id_names! {
         RecordId::SourceFreshnessUnknownReason => "SourceFreshnessUnknownReason",
         RecordId::SourceFreshnessValueKind => "SourceFreshnessValueKind",
         RecordId::LoadPlanEntry => "LoadPlanEntry",
+        RecordId::SinkPlanEntry => "SinkPlanEntry",
         RecordId::SourceLoadPlanEntry => "SourceLoadPlanEntry",
         RecordId::SourceLocation => "SourceLocation",
         RecordId::SourceWriteStrategy => "SourceWriteStrategy",

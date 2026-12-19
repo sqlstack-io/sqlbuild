@@ -9207,6 +9207,7 @@ class CompiledResourceType(StrEnum):
     SQL_SCENARIO = "sql_scenario"
     LOAD = "load"
     PYTHON = "python"
+    SINK = "sink"
 
 class InferredNullability(StrEnum):
     """Conservative nullability state inferred for an output column."""
@@ -14544,6 +14545,29 @@ class LoadPlanEntry(NativeRecord):
         privilege_refusal: PlanWarning | None = ...,
     ) -> None: ...
 
+class SinkPlanEntry(NativeRecord):
+    """A model sink the plan selects: what it will do on the build's target."""
+
+    key: CompiledObjectKey
+    name: str
+    model: str
+    sink: str
+    action: str
+    reason: str | None
+    full_refresh: bool
+    reload: bool
+    def __init__(
+        self,
+        key: CompiledObjectKey,
+        name: str,
+        model: str,
+        sink: str,
+        action: str,
+        reason: str | None = ...,
+        full_refresh: bool = ...,
+        reload: bool = ...,
+    ) -> None: ...
+
 class SourceLoadPlanEntry(NativeRecord):
     """Per-managed-source loader execution plan entry."""
 
@@ -14871,6 +14895,7 @@ class PlanOutput(NativeRecord):
     seed_entries: tuple[SeedPlanEntry, ...]
     source_load_entries: tuple[SourceLoadPlanEntry, ...]
     load_entries: tuple[LoadPlanEntry, ...]
+    sink_entries: tuple[SinkPlanEntry, ...]
     function_entries: tuple[FunctionPlanEntry, ...]
     audit_entries: tuple[AuditPlanEntry, ...]
     test_entries: tuple[SqlTestPlanEntry, ...]
@@ -14913,6 +14938,7 @@ class PlanOutput(NativeRecord):
         seed_entries: tuple[SeedPlanEntry, ...] = ...,
         source_load_entries: tuple[SourceLoadPlanEntry, ...] = ...,
         load_entries: tuple[LoadPlanEntry, ...] = ...,
+        sink_entries: tuple[SinkPlanEntry, ...] = ...,
         function_entries: tuple[FunctionPlanEntry, ...] = ...,
         audit_entries: tuple[AuditPlanEntry, ...] = ...,
         test_entries: tuple[SqlTestPlanEntry, ...] = ...,

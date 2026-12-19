@@ -28,3 +28,4 @@ pub mod target_compiled_phase;
 pub mod timing_tracker;
 pub mod with_load_privileges;
 pub mod with_planned_loads;
+pub mod with_planned_sinks;

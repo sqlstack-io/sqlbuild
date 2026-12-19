@@ -110,6 +110,13 @@ impl BuildResources {
         downstream_functions: false,
         model_sinks: true,
     };
+    /// What an `--exclude` takes with it: the excluded models' sinks.
+    pub const EXCLUSION: Self = Self {
+        upstream_functions: false,
+        upstream_seeds: false,
+        downstream_functions: false,
+        model_sinks: true,
+    };
 }
 
 /// Python's `ProjectGraph` indexes as handed in, in Python's dict order.

@@ -125,3 +125,23 @@ class LayoutBlocksPlanE2ETestCase:
     expected_plan_exit_code: int
     expected_plan_fragment: str
     expected_build_exit_code: int
+
+
+@dataclass(frozen=True)
+class ModelSinkPlanE2ETestCase:
+    """One plan of the model sinks project and the sink lines it must and must not show."""
+
+    description: str
+    setup_commands: tuple[tuple[str, ...], ...]
+    plan_args: tuple[str, ...]
+    expected_patterns: tuple[str, ...]
+    unexpected_patterns: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ModelSinkPlanJsonE2ETestCase:
+    """One JSON plan of the model sinks project and the `sinks` rows it holds."""
+
+    description: str
+    plan_args: tuple[str, ...]
+    expected_sinks: list[dict[str, object]]

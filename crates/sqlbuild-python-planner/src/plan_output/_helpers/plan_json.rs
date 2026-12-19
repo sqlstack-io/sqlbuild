@@ -370,6 +370,27 @@ pub(crate) fn load_json<'py>(entry: &Bound<'py, PyAny>) -> PyResult<Bound<'py, P
     .into_any())
 }
 
+/// A planned sink: what it will do, whether it reloads, and why it delivers nothing when it doesn't.
+pub(crate) fn sink_json<'py>(entry: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    let py: Python<'py> = entry.py();
+    let sink: Bound<'py, PyDict> = dict(
+        py,
+        vec![
+            ("name", native_field(entry, "name")?),
+            ("model", native_field(entry, "model")?),
+            ("sink", native_field(entry, "sink")?),
+            ("action", native_field(entry, "action")?),
+            ("reload", native_field(entry, "reload")?),
+            ("full_refresh", native_field(entry, "full_refresh")?),
+        ],
+    )?;
+    let reason: Bound<'py, PyAny> = native_field(entry, "reason")?;
+    if !reason.is_none() {
+        sink.set_item("reason", reason)?;
+    }
+    Ok(sink.into_any())
+}
+
 pub(crate) fn source_load_json<'py>(entry: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = entry.py();
     let load: Bound<'py, PyDict> = dict(

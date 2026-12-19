@@ -1135,6 +1135,9 @@ class BuildScheduler:
         if key.resource_type == CompiledResourceType.LOAD:
             return key in self._indexes.load_entries_by_key
 
+        if key.resource_type == CompiledResourceType.SINK:
+            return False
+
         if key.resource_type == CompiledResourceType.MODEL:
             if not self._run_audits:
                 return True

@@ -22,3 +22,12 @@ pub(crate) const DISCOVER_PROJECT_INPUTS_OPTIONS: (&[&str], &[&str]) = (
         "secret_policy",
     ],
 );
+
+/// The resource type of a sink's plan key.
+pub(crate) const SINK_RESOURCE: &str = "sink";
+/// The plan reason of a model rebuilt from scratch on purpose, as `--full-refresh` or a job asks.
+pub(crate) const FULL_REFRESH_REASON: &str = "full_refresh";
+/// The plan action of a model the build does not run.
+pub(crate) const SKIP_ACTION: &str = "skip";
+/// The action of a sink its model's full refresh reloads.
+pub(crate) const RELOAD_ACTION: &str = "reload";

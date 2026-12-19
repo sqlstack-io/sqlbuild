@@ -616,3 +616,29 @@ def live_plan(project: Path, catalog: list[dict[str, Any]]) -> LivePlan:
         cursor_statements=len(warehouse.queries_of_kind("cursor_bounds")),
         warehouse_statements=len(warehouse.queries),
     )
+
+
+MODEL_SINKS_FILES: dict[str, str] = {
+    "sqlbuild_project.toml": (
+        'name = "model_sinks"\nadapter = "duckdb"\ndefault_target = "prod"\n\n'
+        '[connections.clickhouse_prod]\nkind = "clickhouse"\nhost = "serving.example.com"\n'
+        'user = "loader"\n\n'
+        '[connections.local]\nkind = "duckdb"\ndatabase = "shop.duckdb"\n\n'
+        '[targets.prod]\nconnection = "local"\nschema = "prod"\n\n'
+        '[targets.ci]\nconnection = "local"\nschema = "ci"\n\n'
+        '[targets.prod.sinks.serving]\nconnection = "clickhouse_prod"\n'
+        'loader_schema = "default"\n\n'
+        "[targets.ci.sinks.serving]\nenabled = false\n\n"
+        '[targets.prod.sinks.crm]\nconnection = "clickhouse_prod"\nloader_schema = "crm"\n'
+    ),
+    "sql/models/orders.sql": (
+        'MODEL (\n  description "One row per order",\n  materialized table,\n  sinks (\n'
+        "    (to serving, table orders, write_strategy replace),\n"
+        "    (to crm, table orders, write_strategy append, full_refresh false, targets (prod)),\n"
+        "  ),\n);\n\nSELECT 1 AS order_id\n"
+    ),
+    "sql/models/customers.sql": (
+        'MODEL (description "One row per customer", materialized table);\n\n'
+        "SELECT 1 AS customer_id\n"
+    ),
+}
