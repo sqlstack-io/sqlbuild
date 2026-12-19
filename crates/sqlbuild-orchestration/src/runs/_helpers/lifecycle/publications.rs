@@ -9,7 +9,8 @@ use tokio::sync::OnceCell;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_person::authorize_person;
-use crate::authorization::models::{Action, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::types::PermissionScope;
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::runs::constants::PUBLICATIONS_PER_TARGET;
 use crate::runs::models::{PlannerResource, PublishedJobs};

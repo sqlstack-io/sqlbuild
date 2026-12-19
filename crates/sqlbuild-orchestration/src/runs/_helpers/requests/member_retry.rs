@@ -7,7 +7,8 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::authorization::main::decisions::decide_person_scopes::decide_person_scopes;
-use crate::authorization::models::{Action, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::types::PermissionScope;
 use crate::runs::_helpers::groups::context::load_group;
 use crate::runs::_helpers::groups::lifecycle::{group_change, latest_member_nodes};
 use crate::runs::_helpers::groups::selection::{group_upstream_outcomes, member_dependencies};

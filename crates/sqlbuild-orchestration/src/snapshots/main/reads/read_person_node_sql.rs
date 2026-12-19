@@ -6,7 +6,8 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::begin_authorized::begin_authorized;
-use crate::authorization::models::{Action, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::types::PermissionScope;
 use crate::snapshots::_helpers::reading::attach_sources;
 use crate::snapshots::constants::COLUMNS_DOCUMENT;
 use crate::snapshots::main::reads::read_current_record::read_current_record;

@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use crate::authorization::main::service_accounts::create_service_account::create_service_account;
-use crate::authorization::models::{BuiltinRole, NewServiceAccount, ServiceAccountAuthority};
+use crate::authorization::models::{NewServiceAccount, ServiceAccountAuthority};
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::main::open_store::open_store;
 use crate::control_store::tests::replica_helpers::second_store;
@@ -19,6 +19,7 @@ use crate::store_migrations::constants::{
     BASELINE_VERSION, POSTGRES_BASELINE_CHECKSUMS, SQLITE_BASELINE_CHECKSUMS,
 };
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::migrations::models::{Component, Migration};
 use dagnet_store::migrations::testing::migration_sql;

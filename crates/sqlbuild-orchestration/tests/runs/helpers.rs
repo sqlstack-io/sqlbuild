@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
-use crate::authorization::models::{BuiltinRole, RoleAssignmentRequest, RoleKey};
+use crate::authorization::models::{RoleAssignmentRequest, RoleKey};
 use crate::authorization::tests::location_helpers::create_location;
 use crate::declarations::models::PoolSlots;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
@@ -20,6 +20,7 @@ use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::{ConnectionDetails, SnapshotInput, SnapshotNode};
 use chrono::TimeDelta;
 use dagnet_api::api::errors::ApiError;
+use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_core::digest::main::sha256_hex::sha256_hex;

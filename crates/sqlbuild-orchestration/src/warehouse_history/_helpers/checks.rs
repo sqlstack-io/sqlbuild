@@ -8,7 +8,8 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_person::authorize_person;
-use crate::authorization::models::{Action, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::types::PermissionScope;
 use crate::warehouse_history::models::CheckEvidence;
 use crate::warehouse_metadata::models::WarehouseAuditRecord;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;

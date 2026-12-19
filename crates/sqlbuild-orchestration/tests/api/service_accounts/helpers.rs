@@ -6,9 +6,8 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::authorization::main::service_accounts::create_service_account::create_service_account;
-use crate::authorization::models::{
-    BuiltinRole, IssuedServiceKey, NewServiceAccount, ServiceAccountAuthority,
-};
+use crate::authorization::models::{IssuedServiceKey, NewServiceAccount, ServiceAccountAuthority};
+use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

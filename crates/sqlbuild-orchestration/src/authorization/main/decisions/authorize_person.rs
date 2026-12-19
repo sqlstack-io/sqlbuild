@@ -3,12 +3,13 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::authorization::_helpers::custom_roles::denial_reason;
-use crate::authorization::_helpers::person_grants::{
-    GrantDecision, decide_grant, person_role_rows,
-};
 use crate::authorization::main::decisions::deny_authorization::deny;
-use crate::authorization::models::{DefaultRole, PermissionScope};
+use crate::authorization::models::DefaultRole;
+use crate::authorization::types::PermissionScope;
+use dagnet_auth::access::main::decide_grant::decide_grant;
+use dagnet_auth::access::main::denial_reason::denial_reason;
+use dagnet_auth::access::main::person_role_rows::person_role_rows;
+use dagnet_auth::access::models::GrantDecision;
 use dagnet_auth::credentials::constants::ANONYMOUS_PRINCIPAL;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;

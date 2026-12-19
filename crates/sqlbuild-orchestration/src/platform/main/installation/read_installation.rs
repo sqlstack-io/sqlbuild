@@ -3,7 +3,8 @@
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::begin_authorized::begin_authorized;
-use crate::authorization::models::{Action, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::types::PermissionScope;
 use crate::platform::_helpers::maintenance::watchdog::store_bytes;
 use crate::platform::models::{
     InstallationRecord, StorageKind, StoredInstallation, StoredSchemaComponent,

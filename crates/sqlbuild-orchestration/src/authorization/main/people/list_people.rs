@@ -7,7 +7,8 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::begin_authorized::begin_authorized;
-use crate::authorization::models::{Action, DefaultRole, PermissionScope, PersonSummary};
+use crate::authorization::models::{Action, DefaultRole, PersonSummary};
+use crate::authorization::types::PermissionScope;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;

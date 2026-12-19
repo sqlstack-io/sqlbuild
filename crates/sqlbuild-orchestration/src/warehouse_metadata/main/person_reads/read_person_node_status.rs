@@ -3,7 +3,8 @@
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::begin_authorized::begin_authorized;
-use crate::authorization::models::{Action, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::types::PermissionScope;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::warehouse_metadata::_helpers::fingerprint_reads::latest_fingerprint;

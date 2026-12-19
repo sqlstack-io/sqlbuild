@@ -1,7 +1,7 @@
 use crate::authorization::main::{
     people::bootstrap_user::bootstrap_user, roles::assign_builtin_role::assign_builtin_role,
 };
-use crate::authorization::models::{BuiltinRole, DefaultRole, RoleAssignmentRequest};
+use crate::authorization::models::{DefaultRole, RoleAssignmentRequest};
 use crate::platform::_helpers::health::observations::observe;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::person_reads::list_person_platform_events::list_person_platform_events;
@@ -14,6 +14,7 @@ use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
 use chrono::TimeDelta;
+use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::main::begin::begin;

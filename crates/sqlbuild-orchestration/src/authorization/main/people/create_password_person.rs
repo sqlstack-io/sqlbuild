@@ -4,7 +4,9 @@ use uuid::Uuid;
 
 use crate::authorization::_helpers::adder_scopes::{authorized, holds_all, required_scopes};
 use crate::authorization::_helpers::administrator_roles::assign_role_in;
-use crate::authorization::models::{BuiltinRole, PermissionScope, RoleAssignmentRequest, RoleKey};
+use crate::authorization::models::{RoleAssignmentRequest, RoleKey};
+use crate::authorization::types::PermissionScope;
+use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::main::identities::insert_principal::insert_principal;
 use dagnet_auth::credentials::main::sessions::hash_new_password::hash_new_password;
 use dagnet_auth::credentials::main::sessions::store_password::store_password;

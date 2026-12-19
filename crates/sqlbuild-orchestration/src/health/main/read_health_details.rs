@@ -3,7 +3,8 @@
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::begin_authorized::begin_authorized;
-use crate::authorization::models::{Action, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::types::PermissionScope;
 use crate::health::_helpers::details::health_details;
 use crate::health::models::{HealthDetails, ServerHealth};
 use dagnet_auth::credentials::models::AuditContext;

@@ -719,7 +719,7 @@ pub(crate) struct PasswordPersonRequest {
     pub(crate) name: String,
     pub(crate) password: String,
     #[serde(default)]
-    pub(crate) role: Option<crate::authorization::models::BuiltinRole>,
+    pub(crate) role: Option<dagnet_auth::access::models::BuiltinRole>,
 }
 
 impl std::fmt::Debug for PasswordPersonRequest {

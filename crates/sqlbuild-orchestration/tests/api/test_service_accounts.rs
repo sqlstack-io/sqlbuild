@@ -26,11 +26,12 @@ use crate::authorization::_helpers::administrator_roles::assign_role_in;
 use crate::authorization::main::roles::grant_admin::grant_admin;
 use crate::authorization::main::service_accounts::create_service_account::create_service_account;
 use crate::authorization::models::{
-    BuiltinRole, NewServiceAccount, RoleAssignmentRequest, RoleKey, ServiceAccountAuthority,
+    NewServiceAccount, RoleAssignmentRequest, RoleKey, ServiceAccountAuthority,
 };
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use dagnet_store::store::main::begin::begin;

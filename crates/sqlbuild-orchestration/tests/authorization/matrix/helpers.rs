@@ -7,12 +7,12 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
-use crate::authorization::models::{
-    Action, BuiltinRole, DefaultRole, PermissionScope, RoleAssignmentRequest, RoleKey,
-};
+use crate::authorization::models::{Action, DefaultRole, RoleAssignmentRequest, RoleKey};
 use crate::authorization::tests::location_helpers::create_location;
 use crate::authorization::tests::role_helpers::{credentials, denial, role_fixture};
 use crate::authorization::tests::test_types::MatrixSubject;
+use crate::authorization::types::PermissionScope;
+use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::constants::ANONYMOUS_PRINCIPAL;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_store::store::main::begin::begin;

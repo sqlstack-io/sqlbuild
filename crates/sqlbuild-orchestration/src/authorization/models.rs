@@ -4,6 +4,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::authorization::types::RoleGrant;
+use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::models::{ServiceKey, ServiceKeyOrigin};
 
 /// One location target the person can view, with the actions allowed on at least one of its nodes.
@@ -174,15 +176,6 @@ pub enum Action {
     AuditView,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum BuiltinRole {
-    Viewer,
-    Operator,
-    Developer,
-    Admin,
-}
-
 /// A built-in role by name, or a custom role a location publishes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(untagged)]
@@ -195,17 +188,6 @@ impl From<BuiltinRole> for RoleKey {
     fn from(role: BuiltinRole) -> Self {
         Self::Builtin(role)
     }
-}
-
-/// One grant of a project role: node selectors, their permissions, and each selector's nodes.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[serde(bound(deserialize = "A: Deserialize<'de> + Ord"))]
-pub struct RoleGrant<A = Action> {
-    pub nodes: std::collections::BTreeSet<String>,
-    pub permissions: std::collections::BTreeSet<A>,
-    #[serde(default)]
-    pub resolved_nodes: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
 }
 
 /// One project role of a `roles.toml` file or a published `roles` document.
@@ -236,27 +218,6 @@ pub enum DefaultRole {
     AnonymousRunReader {
         evidence: bool,
     },
-}
-
-/// Scope is computed by the server from the operation, never accepted as a claimed write set.
-#[derive(Clone, Debug, Serialize)]
-pub(crate) struct PermissionScope<A = Action> {
-    pub(crate) action: A,
-    pub(crate) location_id: Option<Uuid>,
-    pub(crate) target: Option<String>,
-    pub(crate) nodes: std::collections::BTreeSet<String>,
-}
-
-impl PermissionScope {
-    /// An action on every node, installation-wide or within one location target.
-    pub(crate) fn action(action: Action, target: Option<(Uuid, &str)>) -> Self {
-        Self {
-            action,
-            location_id: target.map(|(location_id, _)| location_id),
-            target: target.map(|(_, target)| target.into()),
-            nodes: Default::default(),
-        }
-    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]

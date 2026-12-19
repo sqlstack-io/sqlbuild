@@ -18,7 +18,7 @@ use dagnet_store::store::models::{Parameter, TransactionMode};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use crate::authorization::models::{BuiltinRole, DefaultRole, RoleAssignmentRequest};
+use crate::authorization::models::{DefaultRole, RoleAssignmentRequest};
 use crate::declarations::main::triggers::change_trigger::change_trigger;
 use crate::declarations::main::triggers::list_triggers::list_triggers;
 use crate::declarations::models::{TriggerChange, TriggerChangeRequest};
@@ -32,6 +32,7 @@ use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::store_recall::tests::helpers::publish_recall;
 use crate::worker::main::connect_worker::connect_worker;
 use chrono::Utc;
+use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::main::tokens::revoke_token::revoke_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};

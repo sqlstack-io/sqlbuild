@@ -4,8 +4,9 @@ use std::collections::BTreeSet;
 
 use uuid::Uuid;
 
-use crate::authorization::_helpers::person_grants::{allowed, person_role_rows};
 use crate::authorization::models::{Action, DefaultRole};
+use dagnet_auth::access::main::allowed::allowed;
+use dagnet_auth::access::main::person_role_rows::person_role_rows;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

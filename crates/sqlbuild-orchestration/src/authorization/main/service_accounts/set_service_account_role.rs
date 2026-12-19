@@ -8,9 +8,10 @@ use crate::authorization::_helpers::service_accounts::{
     begin_change, finish_change, require_service_account, revoke_other_roles,
 };
 use crate::authorization::models::{
-    Action, BuiltinRole, PermissionScope, RoleAssignmentRequest, RoleKey, ServiceAccountAuthority,
-    ServiceAccountSummary,
+    Action, RoleAssignmentRequest, RoleKey, ServiceAccountAuthority, ServiceAccountSummary,
 };
+use crate::authorization::types::PermissionScope;
+use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;

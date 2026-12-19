@@ -742,7 +742,7 @@ fn given_browser_session_roles_when_work_is_requested_then_scope_revocation_and_
                 (&context, admin_session.identity.principal_id),
                 &RoleAssignmentRequest {
                     principal_id: person,
-                    role: crate::authorization::models::BuiltinRole::Developer.into(),
+                    role: dagnet_auth::access::models::BuiltinRole::Developer.into(),
                     location_id: Some(location),
                     target: Some("development".into()),
                     revoke: false,

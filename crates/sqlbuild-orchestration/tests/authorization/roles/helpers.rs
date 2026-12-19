@@ -7,11 +7,10 @@ use crate::authorization::main::{
     decisions::authorize_person::authorize_person, people::bootstrap_user::bootstrap_user,
     roles::assign_builtin_role::assign_builtin_role,
 };
-use crate::authorization::models::{
-    Action, DefaultRole, PermissionScope, RoleAssignmentRequest, RoleKey,
-};
+use crate::authorization::models::{Action, DefaultRole, RoleAssignmentRequest, RoleKey};
 use crate::authorization::tests::location_helpers::create_location;
 use crate::authorization::tests::test_types::RoleFixture;
+use crate::authorization::types::PermissionScope;
 use crate::declarations::main::triggers::change_person_trigger::change_person_trigger;
 use crate::declarations::main::triggers::list_person_trigger_changes::list_person_trigger_changes;
 use crate::declarations::main::triggers::list_triggers::list_triggers;

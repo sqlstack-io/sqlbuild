@@ -1,7 +1,8 @@
 //! The one line each admin command prints for what it did; never a secret.
 
 use chrono::{DateTime, SecondsFormat, Utc};
-use sqlbuild_orchestration::authorization::models::{BuiltinRole, ServiceAccountSummary};
+use dagnet_auth::access::models::BuiltinRole;
+use sqlbuild_orchestration::authorization::models::ServiceAccountSummary;
 use sqlbuild_orchestration::declarations::models::TriggerChange;
 use sqlbuild_orchestration::sensors::models::SensorResume;
 

@@ -4,7 +4,8 @@ use chrono::Duration;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_person::authorize_person;
-use crate::authorization::models::{Action, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::types::PermissionScope;
 use crate::platform::_helpers::location::liveness::require_checking_in;
 use crate::platform::_helpers::location::republish_joins::{
     join_republish, joined_republish, waiting_republish,

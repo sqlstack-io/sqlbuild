@@ -5,10 +5,9 @@ use uuid::Uuid;
 
 use crate::authorization::_helpers::administrator_changes::apply_change;
 use crate::authorization::main::decisions::deny_authorization::deny;
-use crate::authorization::models::{
-    AdministratorChange, BuiltinRole, RoleAssignmentRequest, RoleKey,
-};
+use crate::authorization::models::{AdministratorChange, RoleAssignmentRequest, RoleKey};
 use crate::changes::models::Change;
+use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;

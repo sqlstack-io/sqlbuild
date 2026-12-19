@@ -7,7 +7,7 @@ use crate::api::tests::test_types::WarehouseMetadataTestCase;
 use crate::authorization::main::{
     people::bootstrap_user::bootstrap_user, roles::assign_builtin_role::assign_builtin_role,
 };
-use crate::authorization::models::{BuiltinRole, DefaultRole, RoleAssignmentRequest};
+use crate::authorization::models::{DefaultRole, RoleAssignmentRequest};
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
@@ -20,6 +20,7 @@ use crate::warehouse_metadata::main::{
     ingest::ingest_catalog::ingest_catalog, person_reads::read_person_catalog::read_person_catalog,
 };
 use crate::warehouse_metadata::models::{CatalogQuery, MetadataBatch};
+use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::main::sessions::login_password::login_password;
 use dagnet_auth::credentials::main::sessions::set_password::set_password;

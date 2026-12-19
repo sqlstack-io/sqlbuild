@@ -2,12 +2,14 @@
 
 use uuid::Uuid;
 
-use crate::authorization::_helpers::person_grants::{
-    GrantDecision, decide_grant, person_role_rows,
-};
 use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::authorization::main::decisions::begin_authorized::begin_authorized;
-use crate::authorization::models::{Action, BuiltinRole, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::types::PermissionScope;
+use dagnet_auth::access::main::decide_grant::decide_grant;
+use dagnet_auth::access::main::person_role_rows::person_role_rows;
+use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::GrantDecision;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;

@@ -1,28 +1,20 @@
 //! Published project roles take effect at once; their node coverage follows each snapshot.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::authorization::models::{Action, PermissionScope, RoleDefinition, RoleGrant};
-use crate::authorization::types::AccessAction;
+use crate::authorization::models::{Action, RoleDefinition};
+use crate::authorization::types::RoleGrant;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
-use dagnet_store::store::types::Row;
 
 const ADMINISTRATIVE: [Action; 3] = [Action::UserManage, Action::RoleAssign, Action::AuditView];
 
 const BUILTIN: [&str; 4] = ["viewer", "operator", "developer", "admin"];
-
-fn action_name(action: impl serde::Serialize) -> Result<String, ControlError> {
-    match serde_json::to_value(action) {
-        Ok(Value::String(name)) => Ok(name),
-        _ => Err(ControlError::Invalid("unnamed permission action".into())),
-    }
-}
 
 fn valid_grant(grant: &RoleGrant) -> bool {
     let blank_selector = grant
@@ -81,92 +73,6 @@ pub(crate) fn decode_roles(
         published.insert(key, grants);
     }
     Ok(published)
-}
-
-pub(crate) fn decode_grants<A: AccessAction>(
-    value: &Value,
-) -> Result<Vec<RoleGrant<A>>, ControlError> {
-    serde_json::from_str(value.as_str().unwrap_or("[]"))
-        .map_err(|error| ControlError::Schema(format!("effective role grants: {error}")))
-}
-
-/// Nodes on which these effective grants allow the action; a grant that resolved to none gives nothing.
-pub(crate) fn granted_nodes<A: AccessAction>(value: &Value, action: A) -> BTreeSet<String> {
-    let mut nodes: BTreeSet<String> = BTreeSet::new();
-    for grant in decode_grants::<A>(value).unwrap_or_default() {
-        if !grant.permissions.contains(&action) {
-            continue;
-        }
-        for selector in &grant.nodes {
-            nodes.extend(
-                grant
-                    .resolved_nodes
-                    .get(selector)
-                    .cloned()
-                    .unwrap_or_default(),
-            );
-        }
-    }
-    nodes
-}
-
-/// Custom roles whose effective grants add coverage, and requested nodes none covers; built-ins have no grants.
-pub(crate) fn custom_coverage<A: AccessAction>(
-    rows: &[&Row],
-    scope: &PermissionScope<A>,
-) -> (Vec<String>, Vec<String>) {
-    let mut covered: BTreeSet<String> = BTreeSet::new();
-    let mut granting: Vec<String> = Vec::new();
-    for row in rows {
-        let role_key = row["role_key"].as_str().unwrap_or_default();
-        let nodes = granted_nodes(&row["resolved_grants_json"], scope.action);
-        let adds = if scope.nodes.is_empty() {
-            !nodes.is_empty() && granting.is_empty()
-        } else {
-            scope
-                .nodes
-                .iter()
-                .any(|node| nodes.contains(node) && !covered.contains(node))
-        };
-        if !adds {
-            continue;
-        }
-        if !granting.iter().any(|key| key == role_key) {
-            granting.push(role_key.into());
-        }
-        covered.extend(nodes.into_iter().filter(|node| scope.nodes.contains(node)));
-    }
-    let missing: Vec<String> = scope.nodes.difference(&covered).cloned().collect();
-    (granting, missing)
-}
-
-/// The audited reason naming up to twenty missing nodes, and node-free text for the caller.
-pub(crate) fn denial_reason<A: AccessAction>(
-    action: A,
-    missing: &[String],
-) -> Result<(String, String), ControlError> {
-    let action = action_name(action)?;
-    let shown = format!("missing {action} permission for this target");
-    if missing.is_empty() {
-        return Ok((
-            "missing permission in this scope; all requested nodes denied".into(),
-            shown,
-        ));
-    }
-    let listed: Vec<&str> = missing.iter().take(20).map(String::as_str).collect();
-    let more = missing.len() - listed.len();
-    let suffix = if more > 0 {
-        format!(" and {more} more")
-    } else {
-        String::new()
-    };
-    Ok((
-        format!(
-            "missing {action} on nodes {}{suffix}; all requested nodes denied",
-            listed.join(", ")
-        ),
-        shown,
-    ))
 }
 
 fn grants_digest(grants: Option<&[RoleGrant]>) -> Result<Option<String>, ControlError> {

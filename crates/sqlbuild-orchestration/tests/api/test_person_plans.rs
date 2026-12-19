@@ -16,7 +16,6 @@ use crate::api::tests::test_types::{
 };
 use crate::api::tests::work_helpers::execute;
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
-use crate::authorization::models::BuiltinRole;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::main::open_store::open_store;
 use crate::control_store::tests::store_helpers::{
@@ -48,6 +47,7 @@ use crate::runs::tests::helpers::{group_snapshot, snapshot};
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
