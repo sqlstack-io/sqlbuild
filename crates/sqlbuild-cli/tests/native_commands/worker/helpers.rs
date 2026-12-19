@@ -471,6 +471,7 @@ pub(crate) fn launched_run(
     let harness = LaunchHarness {
         runtime,
         control,
+        scheduler_log: scheduler.stderr.clone(),
         url,
         connection,
         docker,
@@ -733,7 +734,8 @@ pub(crate) fn give_up_while_stop_fails(harness: &LaunchHarness) {
     }
     assert!(
         wait_until(harness, |harness| run_status(harness) == "failed"),
-        "the launch never gave up"
+        "the launch never gave up; the scheduler logged:\n{}",
+        std::fs::read_to_string(&harness.scheduler_log).unwrap_or_default()
     );
     std::thread::sleep(Duration::from_secs(3));
     let inspected: usize = {

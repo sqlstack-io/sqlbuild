@@ -17,7 +17,7 @@ const FIXED = [
 	// Request flags and result shapes.
 	'cancelled', 'full', 'ignore_audit_failures', 'keepalive', 'tail',
 	// Kept until the server reports them.
-	'builds', 'compiledOnly', 'declaration', 'errorDetail', 'exitCode', 'failedDeploy', 'formerKey', 'rootFailures', 'sigkillAt', 'sigtermAt', 'sourceFreshness', 'terminatedAt'
+	'builds', 'errorDetail', 'formerKey', 'rootFailures'
 ];
 
 const isFixed = (e: ts.Expression) =>
