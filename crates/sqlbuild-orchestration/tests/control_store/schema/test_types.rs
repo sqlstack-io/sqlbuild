@@ -5,6 +5,13 @@ use std::collections::BTreeSet;
 use crate::control_store::tests::store_test_types::Backend;
 use dagnet_store::migrations::models::{MigrationPlan, StorePlan};
 
+#[derive(Debug)]
+pub(crate) struct SourceAccessTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) setup: &'static str,
+    pub(crate) expected_command: Option<&'static str>,
+}
+
 pub(crate) struct CrashRecoveryTestCase {
     pub(crate) description: &'static str,
     pub(crate) expected_acknowledged: usize,

@@ -6,6 +6,7 @@ use crate::control_store::constants::SQLBUILD_STORE_HOST;
 use crate::store_migrations::_helpers::failed_run_sensors::watch_failed_runs;
 use crate::store_migrations::_helpers::old_form_sensors::drop_old_form_sensors;
 use crate::store_migrations::_helpers::recall_schema::{recall_schema, recreate_recall_views};
+use crate::store_migrations::_helpers::source_links::{allow_legacy_writes, legacy_write_statements, restore_legacy_writes};
 use crate::store_migrations::constants::{
     BASELINE_VERSION, CORE_INDEXES, CORE_SCHEMA, POSTGRES_BASELINE_CHECKSUMS, SQLBUILD_INDEXES,
     SQLBUILD_SCHEMA, SQLITE_BASELINE_CHECKSUMS,
@@ -224,6 +225,13 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         rebuilds_views: false,
     },
     Migration {
+        name: "shared_sources",
+        sqlite: include_str!("../sql/0032_shared_sources.sqlite.sql"),
+        postgres: include_str!("../sql/0032_shared_sources.postgres.sql"),
+        step: Some(|transaction| Box::pin(allow_legacy_writes(transaction))),
+        rebuilds_views: false,
+    },
+    Migration {
         name: "schema_components",
         sqlite: include_str!("../sql/0034_schema_components.sqlite.sql"),
         postgres: include_str!("../sql/0034_schema_components.postgres.sql"),
@@ -245,7 +253,7 @@ pub(crate) const CORE_MIGRATIONS: &[Migration] = &[
         name: "registered_kinds",
         sqlite: include_str!("../sql/0036_registered_kinds.sqlite.sql"),
         postgres: include_str!("../sql/0036_registered_kinds.postgres.sql"),
-        step: None,
+        step: Some(|transaction| Box::pin(restore_legacy_writes(transaction))),
         rebuilds_views: false,
     },
 ];
@@ -267,7 +275,7 @@ pub(crate) const COMPONENTS: [Component<'static>; 2] = [
         schema: SQLBUILD_SCHEMA,
         indexes: SQLBUILD_INDEXES,
         migrations: SQLBUILD_MIGRATIONS,
-        leading_statements: recall_schema,
+        leading_statements: sqlbuild_leading_statements,
     },
 ];
 
@@ -288,6 +296,13 @@ pub(crate) const fn sqlbuild_schema<'a>(
             "CREATE INDEX IF NOT EXISTS {prefix}recall_storage ON recall_events(storage_id)",
         ],
     }
+}
+
+/// What the SQLBuild component creates before its tables: the rules or triggers that take older servers' source writes, then Recall's tables and views.
+fn sqlbuild_leading_statements(postgres: bool) -> Vec<String> {
+    let mut statements = legacy_write_statements(postgres);
+    statements.extend(recall_schema(postgres));
+    statements
 }
 
 fn no_statements(_postgres: bool) -> Vec<String> {
