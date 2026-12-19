@@ -280,6 +280,14 @@ def test_given_model_sinks_when_planning_without_their_tables_then_the_plan_fail
             expected_exit_code=0,
             expected_fragments=("1 selected", "2 sinks to deliver"),
         ),
+        ModelSinkCommandE2ETestCase(
+            description="a build on a target that switches both sinks off publishes no sinks",
+            setup_commands=(),
+            command=("build", "--target", "ci", "--select", "orders"),
+            expected_exit_code=0,
+            expected_fragments=("1 selected",),
+            unexpected_fragments=("sink",),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -307,3 +315,6 @@ def test_given_model_sinks_when_building_then_the_published_plan_counts_them(
     assert {
         fragment: fragment in summary for fragment in test_case.expected_fragments
     } == dict.fromkeys(test_case.expected_fragments, True), summary
+    assert [fragment for fragment in test_case.unexpected_fragments if fragment in summary] == [], (
+        summary
+    )
