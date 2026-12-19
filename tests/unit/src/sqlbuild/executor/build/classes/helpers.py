@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import threading
 import time
-from collections import deque
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from queue import Queue
 from types import SimpleNamespace
 from typing import Any, cast
 
+from dagnet.engine.classes.dag_engine import DagEngine
+from dagnet.engine.models import EngineGraph, EngineLimits, NodeCompletion
+from dagnet.runtime.execution_limits.classes.connection_recovery import ConnectionRecovery
 from sqlbuild._native import (
     BuildVerdicts,
     CompiledObjectKey,
@@ -20,8 +23,8 @@ from sqlbuild._native import (
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.executor.build.classes.build_scheduler import BuildScheduler
-from sqlbuild.executor.build.models import BuildRuntimeParams, NodeCompletion
-from sqlbuild.executor.run.models import ModelExecutionResult
+from sqlbuild.executor.build.exceptions import BuildSchedulerError
+from sqlbuild.executor.run.models import BatchWindow, MicrobatchPhaseOutcome, ModelExecutionResult
 from sqlbuild.executor.scheduling.classes.session_warehouses import SessionWarehouses
 from sqlbuild.executor.scheduling.types import ExecutionStatus
 from sqlbuild.executor.testing.types import SqlTestOutcome
@@ -70,32 +73,53 @@ def verdicts_for(
     return BuildVerdicts.for_plan(cast(Any, plan))
 
 
-def _bare_scheduler(
-    *, job_limits: dict[str, int], node_jobs: dict[str, tuple[str, ...]], max_concurrency: int
+def bare_engine(
+    *,
+    host: Any,
+    job_limits: dict[str, int],
+    node_jobs: dict[str, tuple[str, ...]],
+    max_concurrency: int,
+) -> DagEngine[CompiledObjectKey, Any]:
+    """An engine over `host` with no runners, for driving its dispatch with stub workers."""
+
+    return DagEngine[CompiledObjectKey, Any](
+        host=host,
+        runners=({}, str),
+        slots=Queue(),
+        recovery=cast(Any, ConnectionRecovery(adapter=cast(Any, None), connect=object)),
+        graph=EngineGraph(
+            selected=frozenset(),
+            successors=lambda key: host._end_audits.after(key=key, deps=host._plan.downstream_deps),
+        ),
+        limits=EngineLimits(
+            max_concurrency=max_concurrency,
+            job_limits=job_limits,
+            node_jobs={model_key(name): jobs for name, jobs in node_jobs.items()},
+        ),
+        claims=(None, lambda key: f"{key.resource_type}:{key.name}"),
+        failure=BuildSchedulerError,
+    )
+
+
+def bare_scheduler(
+    *,
+    job_limits: dict[str, int] | None = None,
+    node_jobs: dict[str, tuple[str, ...]] | None = None,
+    max_concurrency: int = 1,
 ) -> Any:
+    """A scheduler with only its engine and the host state dispatch reads."""
+
     scheduler: Any = object.__new__(BuildScheduler)
-    scheduler._ready = deque()
-    scheduler._in_flight = set()
-    scheduler._completed_keys = set()
     scheduler._verdicts = verdicts_for({})
-    scheduler._max_concurrency = max_concurrency
-    scheduler._stop = False
-    scheduler._microbatch_coordinator_lock = threading.Lock()
-    scheduler._microbatch_coordinators = set()
-    scheduler._microbatch_coordinator_demand = 0
-    scheduler._microbatch_subworkers = 0
-    scheduler._completion_queue = Queue()
     scheduler._session_warehouses = None
     scheduler._node_warehouses = {}
     scheduler._python_nodes = None
-    scheduler._init_job_limits(
-        BuildRuntimeParams(
-            run_id="run",
-            job_limits=job_limits,
-            node_jobs={model_key(name): jobs for name, jobs in node_jobs.items()},
-        )
+    scheduler._engine = bare_engine(
+        host=scheduler,
+        job_limits=job_limits or {},
+        node_jobs=node_jobs or {},
+        max_concurrency=max_concurrency,
     )
-    scheduler._write_claims = None
     return scheduler
 
 
@@ -104,7 +128,7 @@ def run_job_limited_build(
 ) -> tuple[dict[str, int], tuple[str, ...]]:
     """Each job's, and the whole build's, peak running nodes, and the nodes skipped."""
 
-    scheduler: Any = _bare_scheduler(
+    scheduler: Any = bare_scheduler(
         job_limits=test_case.job_limits,
         node_jobs=test_case.node_jobs,
         max_concurrency=test_case.max_concurrency,
@@ -120,7 +144,7 @@ def run_job_limited_build(
             for name, reads in test_case.upstream.items()
         }
     )
-    scheduler._ready.extend(
+    scheduler._engine.ready.extend(
         model_key(name)
         for name in filter(lambda node: not test_case.upstream[node], test_case.upstream)
     )
@@ -135,7 +159,7 @@ def run_job_limited_build(
         ready: tuple[str, ...] = tuple(
             filter(lambda node: set(test_case.upstream[node]) <= finished, dependents[name])
         )
-        scheduler._ready.extend(model_key(node) for node in ready)
+        scheduler._engine.ready.extend(model_key(node) for node in ready)
 
     def count(name: str, change: int) -> None:
         with lock:
@@ -148,7 +172,7 @@ def run_job_limited_build(
         time.sleep(_NODE_SECONDS)
         count(key.name, -1)
         status: ExecutionStatus = _STATUS_WHEN_FAILING[key.name in test_case.failing]
-        scheduler._completion_queue.put(
+        scheduler._engine.completion_queue.put(
             NodeCompletion(key=key, result=ModelExecutionResult(model_name=key.name, status=status))
         )
 
@@ -160,14 +184,14 @@ def run_job_limited_build(
         scheduler._verdicts.record(key, NodeOutcome.NOT_RUN)
         release(key.name)
 
-    scheduler._worker = worker
-    scheduler._handle_completion = handle_completion
-    scheduler._mark_complete = mark_complete
-    scheduler._record_skipped = lambda key: skipped.append(key.name)
-    scheduler._pre_dispatch = lambda _key: True
-    scheduler._is_concurrent_microbatch = lambda _key: False
-    scheduler._report_scheduler_state = lambda: None
-    scheduler._run_concurrent()
+    scheduler._engine.worker = worker
+    scheduler.complete = handle_completion
+    scheduler._engine.mark_complete = mark_complete
+    scheduler.record_skipped = lambda key: skipped.append(key.name)
+    scheduler.pre_dispatch = lambda _key: True
+    scheduler._engine.coordinating = lambda _key: False
+    scheduler._engine.report_state = lambda: None
+    scheduler._engine.run_concurrent()
     return (
         {group: peaks.get(group, 0) for group in test_case.expected_peaks},
         tuple(sorted(skipped)),
@@ -216,7 +240,7 @@ def run_claim_release_build(test_case: ClaimReleaseBuildTestCase) -> dict[str, b
     downstream: dict[CompiledObjectKey, tuple[CompiledObjectKey, ...]] = {
         key: tuple(filter(lambda node: key in upstream[node], upstream)) for key in upstream
     }
-    scheduler: Any = _bare_scheduler(job_limits={}, node_jobs={}, max_concurrency=4)
+    scheduler: Any = bare_scheduler(job_limits={}, node_jobs={}, max_concurrency=4)
     slow_done: threading.Event = threading.Event()
     claims: _RecordingClaims = _RecordingClaims(slow_done)
     scheduler._plan = SimpleNamespace(
@@ -228,8 +252,8 @@ def run_claim_release_build(test_case: ClaimReleaseBuildTestCase) -> dict[str, b
     selected: frozenset[CompiledObjectKey] = frozenset(upstream) - {
         *map(model_key, test_case.left_out)
     }
-    scheduler._selected_execution_keys = selected
-    scheduler._completed_keys = set(map(model_key, settled))
+    scheduler._selected_execution_keys = scheduler._engine.selected = selected
+    scheduler._engine.completed = set(map(model_key, settled))
     scheduler._verdicts = verdicts_for(upstream)
     for name in test_case.ingress_skipped:
         scheduler._verdicts.record(model_key(name), NodeOutcome.NOT_RUN)
@@ -237,14 +261,14 @@ def run_claim_release_build(test_case: ClaimReleaseBuildTestCase) -> dict[str, b
     scheduler._model_results = []
     scheduler._on_node_complete = None
     scheduler._fail_fast = False
-    scheduler._write_claims = claims
+    scheduler._engine.write_claims = claims
     scheduler._end_audit_reads = frozenset(map(model_key, test_case.end_audit_reads))
-    scheduler._in_degree = {}
+    scheduler._engine.in_degree = {}
     scheduler._compute_in_degrees()
-    scheduler._ready.extend(
+    scheduler._engine.ready.extend(
         filter(
             lambda key: (
-                key in selected and key.name not in settled and not scheduler._in_degree[key]
+                key in selected and key.name not in settled and not scheduler._engine.in_degree[key]
             ),
             upstream,
         )
@@ -259,17 +283,17 @@ def run_claim_release_build(test_case: ClaimReleaseBuildTestCase) -> dict[str, b
     def worker(key: CompiledObjectKey) -> None:
         pauses.get(key.name, _no_pause)()
         status: ExecutionStatus = _STATUS_WHEN_FAILING[key.name == test_case.failing]
-        scheduler._completion_queue.put(
+        scheduler._engine.completion_queue.put(
             NodeCompletion(key=key, result=ModelExecutionResult(model_name=key.name, status=status))
         )
 
-    scheduler._worker = worker
-    scheduler._record_skipped = lambda _key: None
-    scheduler._pre_dispatch = lambda _key: True
-    scheduler._is_concurrent_microbatch = lambda _key: False
-    scheduler._report_scheduler_state = lambda: None
+    scheduler._engine.worker = worker
+    scheduler.record_skipped = lambda _key: None
+    scheduler.pre_dispatch = lambda _key: True
+    scheduler._engine.coordinating = lambda _key: False
+    scheduler._engine.report_state = lambda: None
     scheduler._release_settled_claims()
-    scheduler._run_concurrent()
+    scheduler._engine.run_concurrent()
     return {node.removeprefix("model:"): running for node, running in claims.released.items()}
 
 
@@ -283,30 +307,32 @@ def claims_while_held_reader_runs(
     }
     reader: CompiledObjectKey = model_key(test_case.reader)
     released: list[str] = []
-    scheduler: Any = _bare_scheduler(job_limits={}, node_jobs={}, max_concurrency=4)
-    scheduler._write_claims = SimpleNamespace(release=released.extend, waiting=set)
+    scheduler: Any = bare_scheduler(job_limits={}, node_jobs={}, max_concurrency=4)
+    scheduler._engine.write_claims = SimpleNamespace(release=released.extend, waiting=set)
     scheduler._plan = SimpleNamespace(
         upstream_deps=upstream,
         downstream_deps=build_downstream_deps(upstream),
         existing_model_names=frozenset(),
     )
-    scheduler._selected_execution_keys = frozenset(map(model_key, test_case.selected))
+    scheduler._selected_execution_keys = scheduler._engine.selected = frozenset(
+        map(model_key, test_case.selected)
+    )
     scheduler._verdicts = verdicts_for(upstream)
     scheduler._unbuilt_keys = set()
     scheduler._end_audit_reads = frozenset()
-    scheduler._in_degree = {}
+    scheduler._engine.in_degree = {}
     scheduler._compute_in_degrees()
     for key in sorted(scheduler._selected_execution_keys - {reader}):
-        scheduler._completed_keys.add(key)
-        scheduler._release_claims((key,))
-    scheduler._in_flight = {reader}
-    scheduler._release_claims(
+        scheduler._engine.completed.add(key)
+        scheduler.release_claims((key,))
+    scheduler._engine.in_flight = {reader}
+    scheduler.release_claims(
         scheduler._verdicts.record(model_key(test_case.failing), NodeOutcome.FAILED)
     )
     while_running: tuple[str, ...] = tuple(sorted(released))
-    scheduler._in_flight = set()
-    scheduler._completed_keys.add(reader)
-    scheduler._release_claims((reader,))
+    scheduler._engine.in_flight = set()
+    scheduler._engine.completed.add(reader)
+    scheduler.release_claims((reader,))
     return while_running, tuple(sorted(released))
 
 
@@ -318,28 +344,28 @@ def run_build_whose_node_raises(
 ) -> tuple[type[BaseException], list[tuple[str, ExecutionStatus, str | None, int | None]]]:
     """What escapes a build whose one node raises `error`, and each node result it then records."""
 
-    scheduler: Any = _bare_scheduler(job_limits={}, node_jobs={}, max_concurrency=2)
+    scheduler: Any = bare_scheduler(job_limits={}, node_jobs={}, max_concurrency=2)
     recorded: list[tuple[str, ExecutionStatus, str | None, int | None]] = []
     scheduler._plan = source_plan("orders")
-    scheduler._ready.append(node_key(resource_type=resource_type, name="orders"))
+    scheduler._engine.ready.append(node_key(resource_type=resource_type, name="orders"))
 
     def worker(key: CompiledObjectKey) -> None:
         try:
             raise error
         except BaseException as raised:  # noqa: BLE001 - the worker hands every error back
-            scheduler._completion_queue.put(NodeCompletion(key=key, error=raised))
+            scheduler._engine.completion_queue.put(NodeCompletion(key=key, error=raised))
 
     def handle_completion(*, key: CompiledObjectKey, result: Any) -> None:
         recorded.append((key.name, result.status, result.error_message, result.rows_affected))
         {None: _no_pause}.get(recording_error, partial(_raise, recording_error))()
 
-    scheduler._worker = worker
-    scheduler._handle_completion = handle_completion
-    scheduler._pre_dispatch = lambda _key: True
-    scheduler._is_concurrent_microbatch = lambda _key: False
-    scheduler._report_scheduler_state = lambda: None
+    scheduler._engine.worker = worker
+    scheduler.complete = handle_completion
+    scheduler.pre_dispatch = lambda _key: True
+    scheduler._engine.coordinating = lambda _key: False
+    scheduler._engine.report_state = lambda: None
     try:
-        scheduler._run_concurrent()
+        scheduler._engine.run_concurrent()
     except BaseException as escaped:  # noqa: BLE001 - the test reports what escaped
         return type(escaped), recorded
     raise AssertionError("the build swallowed the node's error")
@@ -351,14 +377,14 @@ def run_build_whose_recording_fails_mid_flight() -> tuple[
     """Run `orders` and `customers` together, with recording `orders`' result raising while
     `customers` still runs: what escapes, each result recorded, and the nodes left in flight."""
 
-    scheduler: Any = _bare_scheduler(job_limits={}, node_jobs={}, max_concurrency=2)
+    scheduler: Any = bare_scheduler(job_limits={}, node_jobs={}, max_concurrency=2)
     recorded: list[tuple[str, ExecutionStatus]] = []
     orders_handled: threading.Event = threading.Event()
-    scheduler._ready.extend((model_key("orders"), model_key("customers")))
+    scheduler._engine.ready.extend((model_key("orders"), model_key("customers")))
 
     def worker(key: CompiledObjectKey) -> None:
         _ = {"customers": orders_handled.wait}.get(key.name, orders_handled.is_set)()
-        scheduler._completion_queue.put(
+        scheduler._engine.completion_queue.put(
             NodeCompletion(
                 key=key,
                 result=ModelExecutionResult(model_name=key.name, status=ExecutionStatus.SUCCESS),
@@ -375,15 +401,15 @@ def run_build_whose_recording_fails_mid_flight() -> tuple[
 
         {"orders": fail_recording}.get(key.name, record)()
 
-    scheduler._worker = worker
-    scheduler._handle_completion = handle_completion
-    scheduler._pre_dispatch = lambda _key: True
-    scheduler._is_concurrent_microbatch = lambda _key: False
-    scheduler._report_scheduler_state = lambda: None
+    scheduler._engine.worker = worker
+    scheduler.complete = handle_completion
+    scheduler.pre_dispatch = lambda _key: True
+    scheduler._engine.coordinating = lambda _key: False
+    scheduler._engine.report_state = lambda: None
     try:
-        scheduler._run_concurrent()
+        scheduler._engine.run_concurrent()
     except BaseException as escaped:  # noqa: BLE001 - the test reports what escaped
-        return escaped, recorded, set(scheduler._in_flight)
+        return escaped, recorded, set(scheduler._engine.in_flight)
     raise AssertionError("the build went on after its own bookkeeping failed")
 
 
@@ -393,21 +419,21 @@ def reserve_subworkers(test_case: SubworkerReservationTestCase) -> tuple[int, tu
     queued: dict[str, tuple[str, ...]] = {
         f"queued_{index}": jobs for index, jobs in enumerate(test_case.queued_coordinator_jobs)
     }
-    scheduler: Any = _bare_scheduler(
+    scheduler: Any = bare_scheduler(
         job_limits=test_case.job_limits,
         node_jobs={"coordinator": test_case.coordinator_jobs, **queued},
         max_concurrency=test_case.max_concurrency,
     )
-    scheduler._job_running = dict(test_case.job_running)
-    scheduler._microbatch_coordinators = {model_key("coordinator")}
-    scheduler._ready.extend(model_key(name) for name in queued)
-    scheduler._is_concurrent_microbatch = lambda _key: True
-    scheduler._update_microbatch_coordinator_demand()
+    scheduler._engine.job_running = dict(test_case.job_running)
+    scheduler._engine.coordinators = {model_key("coordinator")}
+    scheduler._engine.ready.extend(model_key(name) for name in queued)
+    scheduler._engine.coordinating = lambda _key: True
+    scheduler._engine.update_coordinator_demand()
     reservations: tuple[bool, ...] = tuple(
-        scheduler._reserve_microbatch_subworker(test_case.coordinator_jobs)
+        scheduler._engine.reserve_subslot(test_case.coordinator_jobs)
         for _ in test_case.expected_reservations
     )
-    return scheduler._microbatch_coordinator_demand, reservations
+    return scheduler._engine.coordinator_demand, reservations
 
 
 def node_key(*, resource_type: CompiledResourceType, name: str) -> CompiledObjectKey:
@@ -437,17 +463,11 @@ def source_plan(name: str) -> SimpleNamespace:
 def warehouse_scheduler(adapter: RecordingWarehouseAdapter) -> Any:
     """A scheduler with only the state warehouse switching and sub-worker slots read."""
 
-    scheduler: Any = object.__new__(BuildScheduler)
+    scheduler: Any = bare_scheduler(job_limits={}, node_jobs={}, max_concurrency=2)
     scheduler._session_warehouses = SessionWarehouses(
         adapter=cast(BaseAdapter, adapter), home="BUILD_WH"
     )
-    scheduler._node_warehouses = {}
-    scheduler._microbatch_coordinator_lock = threading.Lock()
-    scheduler._job_lock = threading.Lock()
-    scheduler._job_limits = {}
-    scheduler._job_running = {}
-    scheduler._microbatch_subworkers = 1
-    scheduler._connection_pool = Queue()
+    scheduler._engine.subworkers = 1
     return scheduler
 
 
@@ -497,23 +517,43 @@ def drain_selected_build(
     upstream: dict[CompiledObjectKey, tuple[CompiledObjectKey, ...]] = {
         model_key(name): tuple(map(model_key, reads)) for name, reads in names.items()
     }
-    scheduler: Any = object.__new__(BuildScheduler)
+    scheduler: Any = bare_scheduler(job_limits={}, node_jobs={}, max_concurrency=1)
     scheduler._plan = SimpleNamespace(
         upstream_deps=upstream,
         downstream_deps=build_downstream_deps(upstream),
         execution_order=tuple(map(model_key, filter(selected.__contains__, names))),
     )
-    scheduler._selected_execution_keys = frozenset(scheduler._plan.execution_order)
-    scheduler._completed_keys = set(map(model_key, ended))
-    scheduler._in_degree = {}
-    scheduler._ready = deque()
-    scheduler._release_claims = lambda _keys: None
+    scheduler._selected_execution_keys = scheduler._engine.selected = frozenset(
+        scheduler._plan.execution_order
+    )
+    scheduler._engine.completed = set(map(model_key, ended))
+    scheduler.release_claims = lambda _keys: None
     scheduler._compute_in_degrees()
     scheduler._seed_ready_queue()
-    ready_at_start: int = len(scheduler._ready)
+    ready_at_start: int = len(scheduler._engine.ready)
     dispatched: list[str] = []
-    while scheduler._ready:
-        key: CompiledObjectKey = scheduler._ready.popleft()
+    while scheduler._engine.ready:
+        key: CompiledObjectKey = scheduler._engine.ready.popleft()
         dispatched.append(key.name)
-        scheduler._mark_complete(key)
+        scheduler._engine.mark_complete(key)
     return ready_at_start, tuple(dispatched)
+
+
+def run_subwork(
+    engine: Any,
+    *,
+    pool: ThreadPoolExecutor,
+    batches: tuple[BatchWindow, ...],
+    concurrency: int,
+    execute: Any,
+) -> tuple[MicrobatchPhaseOutcome, ...]:
+    """Run coordinator `orders`' batches on `pool`, as the engine does mid-build."""
+
+    engine._pool = pool
+    return engine.run_subwork(
+        key=model_key("orders"),
+        slot="coordinator",
+        items=batches,
+        concurrency=concurrency,
+        execute=execute,
+    )

@@ -5,17 +5,18 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+from scripts.python_boundary._helpers.lines import source_location
 from scripts.python_boundary.constants import (
     MODULE_SCOPE,
     NATIVE_MARKER,
-    NATIVE_PACKAGE,
+    NATIVE_PACKAGES,
     SUPPRESS_NAME,
 )
 from scripts.python_boundary.models import NativeErrorHandler
 
 
 def find_native_error_handlers(
-    *, source: Path, paths: tuple[Path, ...]
+    *, root: Path, paths: tuple[Path, ...]
 ) -> tuple[NativeErrorHandler, ...]:
     """Each handler or `suppress` around a native call that does not unconditionally raise."""
     handlers: list[NativeErrorHandler] = []
@@ -24,7 +25,7 @@ def find_native_error_handlers(
         native: frozenset[str] = _native_names(tree)
         if not native:
             continue
-        relative: str = path.relative_to(source).as_posix()
+        relative: str = source_location(root=root, path=path)
         for scope, node in _guarded_blocks(tree):
             for line in _swallowing_lines(node=node, native=native):
                 handlers.append(NativeErrorHandler(location=f"{relative}::{scope}", line=line))
@@ -53,7 +54,7 @@ def _native_names(tree: ast.Module) -> frozenset[str]:
 
 def _is_native_module(module: str) -> bool:
     parts: list[str] = module.split(".")
-    return parts[0] == NATIVE_PACKAGE and any(_names_native(part) for part in parts[1:])
+    return parts[0] in NATIVE_PACKAGES and any(_names_native(part) for part in parts[1:])
 
 
 def _names_native(name: str) -> bool:

@@ -11,6 +11,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import IO, Any
 
+from dagnet.runtime.observability.exceptions import ObservabilityValidationError
 from sqlbuild._native import (
     IntegrationAssetResult,
     IntegrationResultEnvelope,
@@ -29,7 +30,6 @@ from sqlbuild.integrations.dagster._helpers.invocation import (
     _start_stream_future,
 )
 from sqlbuild.integrations.dagster.constants import FAILED_EXECUTION_STATUS
-from sqlbuild.runtime.observability.exceptions import ObservabilityValidationError
 
 
 class SqlBuildCliInvocation:

@@ -6,6 +6,14 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+from dagnet.engine.main.stops_build import stops_build
+from dagnet.runtime.observability.classes.operation_lifecycle import (
+    OperationAttributes,
+    OperationLifecycle,
+)
+from dagnet.runtime.observability.main.canonicalize_operation_adapter import (
+    canonicalize_operation_adapter,
+)
 from sqlbuild._native import (
     IncrementalMode,
     ModelPlanEntry,
@@ -30,15 +38,7 @@ from sqlbuild.adapter.relations.main.resolve_qualified_name_parts import (
     resolve_qualified_name_parts,
 )
 from sqlbuild.errors.contracts.exceptions import ExecutorInputError
-from sqlbuild.executor.build._helpers.node_errors import stops_build
 from sqlbuild.executor.build.constants import BUILD_RETENTION_UNRECONCILED_CODE
-from sqlbuild.runtime.observability.classes.operation_lifecycle import (
-    OperationAttributes,
-    OperationLifecycle,
-)
-from sqlbuild.runtime.observability.main.canonicalize_operation_adapter import (
-    canonicalize_operation_adapter,
-)
 
 
 def materialization_recreates_relation(entry: ModelPlanEntry) -> bool:

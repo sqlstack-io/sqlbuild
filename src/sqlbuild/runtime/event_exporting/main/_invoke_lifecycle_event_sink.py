@@ -3,7 +3,7 @@
 from collections.abc import Callable, Mapping
 from queue import SimpleQueue
 
-from sqlbuild.runtime.observability.models import LifecycleEvent
+from dagnet.runtime.observability.models import LifecycleEvent
 
 
 def invoke_lifecycle_event_sink(
