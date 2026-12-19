@@ -1,0 +1,20 @@
+sources:
+  - name: edge_orders
+    description: Orders whose columns the contract fixes.
+    schema: raw
+    table: edge_orders
+    contract: enforced
+    columns:
+      - name: order_id
+        type: BIGINT
+      - name: label
+        type: VARCHAR
+  - name: edge_order_notes
+    description: Order notes whose columns are declared without a contract.
+    schema: raw
+    table: edge_order_notes
+    columns:
+      - name: order_id
+        type: BIGINT
+      - name: note
+        type: VARCHAR

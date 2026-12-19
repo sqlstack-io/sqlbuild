@@ -25,6 +25,7 @@ use crate::planner_resolution::main::cursor::empty_cursor_inputs::empty_cursor_i
 use crate::planner_resolution::main::cursor::microbatch_range::microbatch_range;
 use crate::planner_resolution::main::cursor::plan_cursor_bounds::plan_cursor_bounds;
 use crate::planner_resolution::main::cursor::with_cursor_safety_warnings::with_cursor_safety_warnings;
+use crate::planner_resolution::main::references::check_source_contracts::check_source_contracts;
 use crate::planner_resolution::main::references::model_hook_entries::model_hook_entries;
 use crate::planner_resolution::main::references::resolve_model_sql::resolve_model_sql;
 use crate::planner_resolution::models::CursorWindowInputs;
@@ -266,13 +267,14 @@ fn check_binding_diagnostics<'py>(
             errors.push(diagnostic);
         }
     }
+    let warehouse_columns = class_field(relations, |context: &PlannerRelationsContext| {
+        &context.source_warehouse_columns
+    })?;
     let bound = object(
         py,
         source_binding_diagnostics(
             project,
-            &class_field(relations, |context: &PlannerRelationsContext| {
-                &context.source_warehouse_columns
-            })?,
+            &warehouse_columns,
             &dialect.syntax("expression_inference_profile")?.call0()?,
             selected_keys,
         )?,
@@ -286,6 +288,15 @@ fn check_binding_diagnostics<'py>(
     let Some(first) = errors.first() else {
         return Ok(());
     };
+    let source_map = class_field(relations, |context: &PlannerRelationsContext| {
+        &context.source_read_map
+    })?;
+    check_source_contracts(
+        project,
+        (&source_map, &warehouse_columns),
+        dialect,
+        selected_keys,
+    )?;
     let mut lines: Vec<String> = Vec::new();
     for diagnostic in &errors {
         let position = |field: &str| -> PyResult<String> {
