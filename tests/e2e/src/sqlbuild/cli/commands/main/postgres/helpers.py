@@ -782,10 +782,12 @@ def old_name_model_sql(
     materialized: str,
     migrate_from: str = "",
     columns: str = "order_id, order_date, amount_cents",
+    migrate_force: bool = False,
 ) -> str:
     """Return a table or incremental orders model with an optional migrate_from header."""
 
     migration: str = {"": ""}.get(migrate_from, f"  migrate_from {migrate_from},\n")
+    migration += {False: "", True: "  migrate_force true,\n"}[migrate_force]
     return (
         f"MODEL (description 'Test model.',\n{_OLD_NAME_HEADERS[materialized]}{migration});\n\n"
         f'SELECT {columns} FROM __source("raw_orders")\n'

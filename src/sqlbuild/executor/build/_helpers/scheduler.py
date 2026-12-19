@@ -6,8 +6,10 @@ import dataclasses
 import logging
 import queue
 import sys
+import threading
 import time
 from collections.abc import Callable, Iterable, Mapping, Set
+from concurrent.futures import ThreadPoolExecutor
 from itertools import chain, repeat
 from typing import Any
 
@@ -28,6 +30,7 @@ from sqlbuild._native import (
     assert_no_unresolved_sql_markers,
     replaces_incremental_relation,
     resolve_cursor_intrinsics,
+    termination_requested,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
@@ -58,6 +61,7 @@ from sqlbuild.executor.custom.models import MaterializationResult
 from sqlbuild.executor.functions.constants import FUNCTION_ENTRY_MISSING_CODE
 from sqlbuild.executor.functions.main._execute import execute_function
 from sqlbuild.executor.python_nodes.constants import (
+    ABANDONABLE_THREAD_PREFIX,
     ABANDONED_STEPS_NOTICE,
     CANCEL_GRACE_SECONDS,
     CANCEL_REPEAT_SECONDS,
@@ -418,6 +422,35 @@ def with_python_jobs(
     return {**job_limits, **dict(items.values())}, jobs
 
 
+def build_workers(
+    *, concurrency: int, python_nodes: ScheduledPythonNodes | None, owner: int
+) -> tuple[ThreadPoolExecutor, str]:
+    """Name each pool so shutdown can join just this scheduler's workers."""
+
+    kind: str = "sqlbuild-build" if python_nodes is None else ABANDONABLE_THREAD_PREFIX
+    prefix: str = f"{kind}-{owner}"
+    return ThreadPoolExecutor(max_workers=concurrency, thread_name_prefix=prefix), prefix
+
+
+def shutdown_workers(*, pool: ThreadPoolExecutor, prefix: str, abandoned: bool) -> None:
+    """Bound the SIGTERM join and keep live workers' connections open until exit."""
+
+    terminating: bool = termination_requested()
+    pool.shutdown(wait=not (abandoned or terminating), cancel_futures=abandoned or terminating)
+    if not terminating or abandoned:
+        return
+    deadline: float = time.monotonic() + CANCEL_GRACE_SECONDS
+    for worker in threading.enumerate():
+        if not worker.name.startswith(f"{prefix}_"):
+            continue
+        worker.join(timeout=max(0.0, deadline - time.monotonic()))
+        if worker.is_alive():
+            worker.name = f"{ABANDONABLE_THREAD_PREFIX}-{worker.name}"
+            _ = sys.stderr.write(
+                "Stopped waiting for a cancelled build worker; its work may still be running.\n"
+            )
+
+
 def settle_python_steps(
     *,
     python_nodes: ScheduledPythonNodes,
@@ -498,12 +531,13 @@ def pass_through_nodes(
     selected: Set[CompiledObjectKey],
     ended: Set[CompiledObjectKey],
     upstream: Mapping[CompiledObjectKey, tuple[CompiledObjectKey, ...]],
+    also_read: Iterable[CompiledObjectKey] = (),
 ) -> frozenset[CompiledObjectKey]:
-    """Left-out nodes between a selected node still to run and a selected reader, each seen once."""
+    """Left-out nodes between a selected node still to run and a selected reader or `also_read`."""
 
     waits: dict[CompiledObjectKey, bool] = {}
-    reads: Iterable[CompiledObjectKey] = chain.from_iterable(
-        map(upstream.get, selected, repeat(()))
+    reads: Iterable[CompiledObjectKey] = chain(
+        chain.from_iterable(map(upstream.get, selected, repeat(()))), also_read
     )
     stack: list[CompiledObjectKey] = [dep for dep in reads if dep not in selected]
     while stack:

@@ -383,6 +383,16 @@ def commit_on(harness: FreezeHarness, parent: str, message: str, *, branch: str)
     return sha
 
 
+def commit_change(harness: FreezeHarness, message: str, path: str) -> str:
+    """Commit `message` on the history's HEAD changing the file `path`, and return its SHA."""
+    target: Path = harness.repo / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    _ = target.write_text(message + "\n", encoding="utf-8")
+    _ = _git(harness.repo, ("add", "-A"))
+    _ = _git(harness.repo, ("commit", "-q", "-m", message))
+    return history_sha(harness, "HEAD")
+
+
 def history_sha(harness: FreezeHarness, revision: str) -> str:
     """The full SHA of `revision` in the harness's history."""
     return _git(harness.repo, ("rev-parse", revision)).strip()

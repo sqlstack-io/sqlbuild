@@ -26,7 +26,8 @@ def export_orders(ctx):
     return ctx.result(metadata={"rows": len(rows)})
 ```
 
-Declaring a reference schedules the Python node after the SQL resource, includes the edge in
+Declaring a reference schedules the Python node after the SQL resource, and after any selected
+model that resource reads when the build leaves the resource itself out. It also includes the edge in
 `sqb dag` and selector expansion (`+asset:export_orders`, `fact_orders+`), and authorizes
 `ctx.relation(...)` (unregistered references raise at runtime). `source(...)` respects
 `defer_sources_to` just like `__source(...)` in SQL.

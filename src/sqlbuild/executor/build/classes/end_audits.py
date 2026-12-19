@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from itertools import chain
 from typing import Any
 
 from sqlbuild._native import (
@@ -41,7 +42,6 @@ class EndAudits:
         self._at_end: tuple[AuditPlanEntry, ...] = audits
         if plan is None:
             return
-        planned: frozenset[CompiledObjectKey] = frozenset(plan.execution_order)
         audit: AuditPlanEntry
         for audit in audits:
             gated: tuple[CompiledObjectKey, ...] = plan.audit_gates.get(audit.name, ())
@@ -49,13 +49,18 @@ class EndAudits:
                 continue
             key: CompiledObjectKey = CompiledObjectKey(CompiledResourceType.AUDIT, audit.name)
             self.gates[key] = audit
-            for node in (read for read in audit.scope_deps if read in planned):
+            for node in audit.scope_deps:
                 self._upstream.setdefault(key, []).append(node)
                 self._downstream.setdefault(node, []).append(key)
             for node in gated:
                 self._downstream.setdefault(key, []).append(node)
                 self._upstream.setdefault(node, []).append(key)
         self._at_end = tuple(audit for audit in audits if audit not in self.gates.values())
+
+    def reads(self) -> tuple[CompiledObjectKey, ...]:
+        """What the gating audits read, in the build or left out of it."""
+
+        return tuple(chain.from_iterable(self._upstream.get(key, ()) for key in self.gates))
 
     def before(self, *, key: CompiledObjectKey, deps: NodeDeps) -> tuple[CompiledObjectKey, ...]:
         """What `key` waits for: its upstream nodes in `deps`, and the audits that gate it."""

@@ -31,6 +31,8 @@ mod project_facts;
 mod provider_secrets;
 #[path = "tests/test_rules.rs"]
 mod rules;
+#[path = "tests/test_scheduler_runtime.rs"]
+mod scheduler_runtime;
 #[cfg(unix)]
 #[path = "tests/test_sink_checks.rs"]
 mod sink_checks;

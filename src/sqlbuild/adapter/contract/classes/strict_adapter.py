@@ -228,6 +228,14 @@ class StrictAdapter(
         del connection, grants, destination
         return ()
 
+    def render_kept_table_owner(
+        self, *, connection: Any, grants: tuple[RelationGrant, ...], destination: str
+    ) -> tuple[str, ...]:
+        """Optional: the owner hand-over, once ``destination`` is live, when grants leave it out."""
+
+        del connection, grants, destination
+        return ()
+
     def alters_column_types_in_place(
         self,
         *,

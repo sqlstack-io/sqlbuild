@@ -168,6 +168,22 @@ SQLBuild sets these per-query settings for standard SQL semantics; overriding th
 Wrap `lag`/`lead` arguments in `toNullable(...)` in custom models when you expect `NULL` at window
 edges.
 
+Loads also run with the settings SQLLoad sets, over any the server's settings profile gives the
+connection the loads write through (the target's `loader_connection`, else its `connection`):
+
+| Setting | Value | Purpose |
+| --- | --- | --- |
+| `async_insert` | `0` | Rows are written when the insert returns |
+| `session_timezone` | `UTC` | Timestamps without a time zone read as UTC |
+| `wait_end_of_query` | `1` | Errors come back with the response |
+| `input_format_null_as_default` | `0` | `NULL` never becomes a column default |
+| `max_partitions_per_insert_block` | `0` | One insert may fill any number of partitions |
+
+If that connection's `settings` sets one of them to another value, `sqb build` and `sqb plan` stop
+with `A723` before anything builds or loads. Remove it from the connection's `settings`, or give
+loads a separate connection with `loader_connection`. A connection only models use keeps its
+settings. A server that locks one of these settings fails the load with an error naming it.
+
 ## SQL differences and limits
 
 - **3+ table joins:** Alias ambiguous selected columns (`c.customer_id AS customer_id`) so
