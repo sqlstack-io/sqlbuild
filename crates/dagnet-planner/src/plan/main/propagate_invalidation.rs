@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use crate::plan::models::Graph;
+use dagnet_discovery::graph::models::Graph;
 
 /// The `changed` nodes and every node downstream of one, ascending; indexes outside the graph are ignored, and the walk visits only the nodes it reaches.
 #[must_use]

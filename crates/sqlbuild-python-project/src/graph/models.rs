@@ -12,6 +12,7 @@ use crate::graph::_helpers::python_nodes::python_selection::{project_load_deps, 
 use crate::graph::constants::LOADER_KIND;
 use crate::graph::main::project::project_graph::project_graph;
 use crate::graph::main::python_nodes::python_node_graph::python_node_graph;
+use dagnet_discovery::graph::models::DependencyNode;
 use dagnet_discovery::graph::types::NodeSet;
 use dagnet_selector_syntax::selector::errors::SelectorError;
 use pyo3::prelude::Bound;
@@ -497,14 +498,14 @@ impl ProjectSelection {
     }
 
     /// Each Python node's published key and the keys it reads: its upstream Python nodes and its SQL deps.
-    pub fn node_deps(&self) -> Vec<(String, BTreeSet<String>)> {
+    pub fn node_deps(&self) -> Vec<DependencyNode<'_>> {
         let upstream: BTreeMap<&str, &[String]> = self
             .nodes
             .upstream
             .iter()
             .map(|(name, names)| (name.as_str(), names.as_slice()))
             .collect();
-        let mut nodes: Vec<(String, BTreeSet<String>)> = Vec::new();
+        let mut nodes: Vec<DependencyNode<'_>> = Vec::new();
         for node in &self.nodes.nodes {
             let mut deps: BTreeSet<String> = BTreeSet::new();
             for name in upstream
@@ -517,7 +518,11 @@ impl ProjectSelection {
             for (kind, name) in &node.sql_deps {
                 deps.insert(format!("{kind}:{name}"));
             }
-            nodes.push((format!("{}:{}", node.kind, node.name), deps));
+            nodes.push(DependencyNode {
+                kind: &node.kind,
+                name: &node.name,
+                deps,
+            });
         }
         nodes
     }

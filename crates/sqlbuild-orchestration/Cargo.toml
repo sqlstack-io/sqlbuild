@@ -29,6 +29,7 @@ serde_ignored.workspace = true
 serde_path_to_error.workspace = true
 serde_json.workspace = true
 sqlbuild-core.workspace = true
+dagnet-core.workspace = true
 dagnet-cursor.workspace = true
 sqlbuild-model-config.workspace = true
 sqlbuild-recall.workspace = true
