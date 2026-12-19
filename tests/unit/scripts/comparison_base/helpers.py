@@ -156,9 +156,8 @@ def dispatch_dupes_history(repo: Path) -> dict[str, str]:
 
 def new_duplicates(repo: Path, base: str) -> int:
     """The exit status of the new-duplicate check against `base`."""
-    fensu: str = str(_FENSU_BESIDE_INTERPRETER) if _FENSU_BESIDE_INTERPRETER.exists() else "fensu"
     return subprocess.run(
-        [fensu, "dupes", "--since", base, "--fail-on-new"],
+        [str(_FENSU_BESIDE_INTERPRETER), "dupes", "--since", base, "--fail-on-new"],
         cwd=repo,
         capture_output=True,
         text=True,
