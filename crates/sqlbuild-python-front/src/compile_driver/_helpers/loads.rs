@@ -4,17 +4,20 @@ use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
 use pyo3::types::{PyDict, PyDictMethods};
 use sqlbuild_discovery::constants::LOAD_DEPENDS_ON_KEY;
 use sqlbuild_load::loads::models::{FilledSource, LoadCheck, LoadDeclaration};
+use sqlbuild_load::source_connections::models::TemplatedSetting;
 use sqlbuild_load::warehouses::main::load_warehouse::load_warehouse;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
 
-use crate::compile_driver::_helpers::source_connections::{connection_roles, toml_value};
+use crate::compile_driver::_helpers::source_connections::{
+    connection_roles, known_settings, toml_value,
+};
 use crate::compile_driver::models::{ConnectionRoles, ProjectConfiguration};
 use crate::contracts::main::resolve_effective_adapter_name::resolve_effective_adapter_name;
 
 /// The key of a load's own name, which SQLBuild reads and SQLLoad does not.
 const LOAD_NAME_KEY: &str = "name";
 
-/// The project's source connections and warehouse, or the error naming a warehouse SQLLoad can't load into.
+/// The project's source connections, their templates expanded where compile can resolve them, and warehouse, or the error naming a warehouse SQLLoad can't load into.
 pub(crate) fn load_check(
     config: &ProjectConfiguration<'_, '_>,
 ) -> PyResult<Result<LoadCheck, String>> {
@@ -28,11 +31,19 @@ pub(crate) fn load_check(
     };
     let roles: ConnectionRoles = connection_roles(config)?;
     let mut connections = toml::Table::new();
+    let mut templated: Vec<TemplatedSetting> = Vec::new();
     for connection in roles.sources {
-        connections.insert(connection.name, toml::Value::Table(connection.settings));
+        let (settings, connection_templated) = known_settings(
+            config.project_dir.py(),
+            &connection.name,
+            connection.settings,
+        )?;
+        connections.insert(connection.name, toml::Value::Table(settings));
+        templated.extend(connection_templated);
     }
     Ok(Ok(LoadCheck {
         connections,
+        templated,
         warehouse_connections: roles.warehouses,
         warehouse,
         motherduck,

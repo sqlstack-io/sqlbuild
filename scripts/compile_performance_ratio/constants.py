@@ -3,6 +3,7 @@
 import re
 
 DEFAULT_RUNS: int = 3
+WARM_MIN_RUNS: int = 10
 DEFAULT_MAX_RATIO: float = 1.10
 NOISE_FLOOR_SECONDS: float = 0.2
 DENSE_KIND: str = "dense"

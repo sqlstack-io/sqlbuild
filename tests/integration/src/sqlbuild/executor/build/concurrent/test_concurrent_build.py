@@ -19,7 +19,7 @@ from tests.integration.src.sqlbuild.executor.build.concurrent.helpers import (
     run_concurrent_build,
     verify_concurrent_warehouse_state,
 )
-from tests.unit.src.sqlbuild.python_nodes.helpers import node_module_files
+from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
 
 _PROJECT_YML: str = (
     'name = "demo"\n'

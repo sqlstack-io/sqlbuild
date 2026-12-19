@@ -48,7 +48,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.person
                 "python/providers/fulfillment.py": (
                     "import json, os, time\nfrom pathlib import Path\n"
                     "from sqlbuild.orchestration import RunRequest, SkipReason\n"
-                    "from sqlbuild.provider.classes.provider import Provider\n"
+                    "from sqlbuild.providers import Provider\n"
                     "class Fulfillment(Provider):\n"
                     '    """Synthetic fulfillment readiness."""\n'
                     "    def record(self, value):\n"
@@ -81,7 +81,7 @@ def test_given_a_custom_polling_sensor_when_a_callback_fails_or_times_out_then_a
     test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     context_module: ast.Module = ast.parse(
-        Path("src/sqlbuild/orchestration_declarations/models/sensor_context.py").read_text()
+        Path("src/dagnet/orchestration_declarations/models/sensor_context.py").read_text()
     )
     assert [type(node).__name__ for node in context_module.body] == [
         "Expr",

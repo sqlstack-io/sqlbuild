@@ -1,9 +1,9 @@
 from collections.abc import Callable, Sequence
 from typing import overload
 
-from sqlbuild.python_nodes.models import DiscoverDefinition
-from sqlbuild.python_nodes.models import Discovered as Discovered
-from sqlbuild.python_nodes.models import Item as Item
+from dagnet.python_nodes.models import DiscoverDefinition
+from dagnet.python_nodes.models import Discovered as Discovered
+from dagnet.python_nodes.models import Item as Item
 
 __all__ = ("Discovered", "Item", "discover", "get_discover_definition")
 

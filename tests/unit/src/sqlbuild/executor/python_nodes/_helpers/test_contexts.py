@@ -7,6 +7,7 @@ from datetime import datetime
 
 import pytest
 
+from dagnet.python_nodes.models import SqlResourceRef
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
 from sqlbuild.adapter.contract.models import LifeCycleEvent
 from sqlbuild.assets import AssetContext
@@ -19,7 +20,6 @@ from sqlbuild.executor.python_nodes.models import (
     PythonNodeResult,
     PythonNodeSkipResult,
 )
-from sqlbuild.python_nodes.models import SqlResourceRef
 from sqlbuild.refs import model, source
 from tests.unit.src.sqlbuild.executor.python_nodes._helpers._test_types import (
     PublicSkipModeExportTestCase,
