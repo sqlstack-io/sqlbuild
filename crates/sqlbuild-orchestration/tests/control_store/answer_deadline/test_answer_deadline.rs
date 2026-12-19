@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use crate::control_store::tests::answer_deadline::test_types::{
-    SilentProbeTestCase, SilentStatementTestCase,
+    SilentProbeTestCase, SilentStatementTestCase, SlowSetupTestCase,
 };
 use crate::control_store::tests::answer_deadline_helpers::silenceable_store;
 use crate::control_store::tests::store_helpers::{close_test_store, run};
@@ -89,6 +89,45 @@ fn given_a_control_database_that_stops_answering_when_the_health_probe_reads_it_
             assert_eq!(
                 health.control_cause().map(|cause| cause.case),
                 test_case.expected_cause,
+                "{}",
+                test_case.description
+            );
+            proxy.task.abort();
+            close_test_store(fixture).await;
+        }));
+    }
+}
+
+#[test]
+fn given_a_test_wait_shorter_than_the_store_setup_when_a_silenceable_store_opens_then_its_migration_still_completes()
+ {
+    let test_cases = [SlowSetupTestCase {
+        description: "a 1 ms wait, shorter than any migration statement",
+        deadline: Duration::from_millis(1),
+        expected_schema_versions: 1,
+    }];
+    for test_case in test_cases {
+        run(with_answer_deadline(test_case.deadline, async {
+            let Some((fixture, _store, proxy)) = silenceable_store().await else {
+                return;
+            };
+            let versions = with_answer_deadline(Duration::from_secs(10), async {
+                let transaction = begin(&fixture.store, TransactionMode::Read)
+                    .await
+                    .expect("begin");
+                let (_transaction, rows) = query(
+                    transaction,
+                    "SELECT version FROM sqb_schema_version",
+                    Vec::new(),
+                )
+                .await
+                .expect("read the schema version");
+                rows.len()
+            })
+            .await;
+
+            assert_eq!(
+                versions, test_case.expected_schema_versions,
                 "{}",
                 test_case.description
             );

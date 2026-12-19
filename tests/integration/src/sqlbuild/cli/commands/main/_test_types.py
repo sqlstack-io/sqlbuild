@@ -2040,3 +2040,14 @@ class RejectedDeclaredVariableCliTestCase:
     local_toml: str
     argv: tuple[str, ...]
     expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SharedProjectBuildsTestCase:
+    """Builds with disjoint selections started together after one build left compiled files."""
+
+    description: str
+    stale_models: int
+    together: tuple[str, ...]
+    rounds: int
+    expected_exit_codes: tuple[int, ...]

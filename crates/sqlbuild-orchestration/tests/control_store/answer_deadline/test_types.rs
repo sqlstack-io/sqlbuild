@@ -1,5 +1,7 @@
 //! Cases for a control database that stops answering.
 
+use std::time::Duration;
+
 use crate::health::models::ControlCauseCase;
 use dagnet_store::store::models::TransactionMode;
 
@@ -15,4 +17,12 @@ pub(super) struct SilentStatementTestCase {
 pub(super) struct SilentProbeTestCase {
     pub(super) description: &'static str,
     pub(super) expected_cause: Option<ControlCauseCase>,
+}
+
+#[derive(Debug)]
+pub(super) struct SlowSetupTestCase {
+    pub(super) description: &'static str,
+    /// A wait shorter than any migration statement takes.
+    pub(super) deadline: Duration,
+    pub(super) expected_schema_versions: usize,
 }
