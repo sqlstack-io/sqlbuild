@@ -11,6 +11,7 @@ rust-version.workspace = true
 dagnet-discovery.workspace = true
 dagnet-history.workspace = true
 dagnet-core.workspace = true
+dagnet-python.workspace = true
 dagnet-selector-syntax.workspace = true
 chrono.workspace = true
 chrono-tz.workspace = true

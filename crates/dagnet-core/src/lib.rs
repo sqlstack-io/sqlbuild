@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod command_output;
 pub mod digest;
 pub mod json;
 pub mod posix_path;

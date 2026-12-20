@@ -1,6 +1,6 @@
 //! The invocation context a worker hands its `sqb location execute` names the group run and retry its run belongs to.
 
-use sqlbuild_core::command_output::constants::INVOCATION_CONTEXT_ENV;
+use sqlbuild_core::process_environment::constants::INVOCATION_CONTEXT_ENV;
 
 use crate::workers::_helpers::invocation::environment;
 use crate::workers::tests::helpers::run_claim;

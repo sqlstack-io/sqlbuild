@@ -1,6 +1,5 @@
 //! Register the catalog functions and classes.
 
-use crate::lifecycle_events::_helpers::catalog::lifecycle_event_catalogued;
 use crate::lifecycle_events::_helpers::catalog::lifecycle_event_terminal;
 use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult};
 use pyo3::types::PyFrozenSet;
@@ -47,10 +46,7 @@ pub fn register_catalog(module: &Bound<'_, PyModule>) -> PyResult<()> {
     }
     add_functions(
         module,
-        [
-            wrap_pyfunction!(lifecycle_event_catalogued, module)?,
-            wrap_pyfunction!(lifecycle_event_terminal, module)?,
-        ],
+        [wrap_pyfunction!(lifecycle_event_terminal, module)?],
     )?;
     Ok(())
 }

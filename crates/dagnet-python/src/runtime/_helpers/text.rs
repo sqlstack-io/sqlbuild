@@ -1,12 +1,12 @@
 //! `chunk_text` for command-output records.
 
+use dagnet_core::command_output::main::chunk_output_text::chunk_output_text;
 use pyo3::prelude::{Bound, PyAny, PyResult, Python, pyfunction};
 use pyo3::types::{PyString, PyTuple};
-use sqlbuild_core::command_output::main::chunk_output_text::chunk_output_text;
 
-use crate::output_capture::_helpers::values::pass_text;
-use crate::output_capture::_helpers::values::python_text;
-use crate::output_capture::_helpers::values::unencodable;
+use crate::runtime::main::pass_text::pass_text;
+use crate::runtime::main::python_text::python_text;
+use crate::runtime::main::unencodable::unencodable;
 
 /// Split text deterministically without splitting Unicode code points.
 #[pyfunction]

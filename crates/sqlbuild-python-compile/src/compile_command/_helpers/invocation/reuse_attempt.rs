@@ -21,7 +21,7 @@ use pyo3::{IntoPyObject, IntoPyObjectExt, pyfunction};
 use sqlbuild_cache::project_reuse::constants::FAILED_COMPILED_DIRECTORY_NAME;
 use sqlbuild_cli::replay::main::output_file_identities::output_file_identities;
 use sqlbuild_cli::replay::main::write_launch_record::write_launch_record as write_record_file;
-use sqlbuild_core::command_output::constants::INVOCATION_CONTEXT_ENV;
+use sqlbuild_core::process_environment::constants::INVOCATION_CONTEXT_ENV;
 
 use sqlbuild_cli::replay::constants::{LAUNCH_RECORD_DIRECTORY, LAUNCH_RECORD_FORMAT};
 use sqlbuild_host::entries::models::{ExecutorHost, FacadeHost};
