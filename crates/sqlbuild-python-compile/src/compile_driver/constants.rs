@@ -33,6 +33,3 @@ pub(crate) const SKIP_ACTION: &str = "skip";
 pub(crate) const RELOAD_ACTION: &str = "reload";
 /// The action of a sink whose selected model the plan skips, so it has no fresh table to deliver.
 pub(crate) const SKIPPED_ACTION: &str = "skipped";
-/// The connection kind whose tables SQLLoad can't reload in place yet, and the code refusing a sink reload into one.
-pub(crate) const POSTGRES_KIND: &str = "postgres";
-pub(crate) const POSTGRES_SINK_RELOAD_CODE: &str = "S204";

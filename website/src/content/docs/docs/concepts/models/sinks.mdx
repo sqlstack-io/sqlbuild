@@ -110,16 +110,9 @@ The sink reads the model's table through the build's warehouse connection and SQ
 to the destination with the entry's `write_strategy`. When the model has a full refresh, the sink
 reloads the destination from every row, unless its entry sets `full_refresh false`.
 
-A full refresh can't reload a Postgres sink yet: SQLLoad never drops and recreates a Postgres
-table, and its in-place reload is still to come. `sqb plan` and `sqb build` refuse such a full
-refresh with `S204` before anything runs:
-
-```text
-error[S204]: a full refresh of orders can't reload its Postgres sink orders.serving yet; SQLLoad's
-in-place reload for Postgres is still to come
-```
-
-Set `full_refresh false` on the sink to keep its normal write, or reload the destination yourself.
+A full refresh reloads a Postgres sink in place: SQLLoad empties and refills the table, so its
+grants, indexes and dependent views stay, and the sink's connection needs `DELETE` on it. Set
+`full_refresh false` on the sink to keep its normal write instead.
 
 A sink runs only when its model builds in the same run, or when you select the sink itself. When
 the model isn't built, the sink is skipped and says why, such as

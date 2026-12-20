@@ -17,15 +17,12 @@ from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import run_sqb, sink_del
 
 _ORDERS: str = (
     "MODEL (\n  description 'One row per order',\n  materialized table,\n"
-    "  sinks ((to serving, table orders, write_strategy replace{entry})),\n);\n\n"
+    "  sinks ((to serving, table orders, write_strategy append{entry})),\n);\n\n"
     "SELECT 1 AS order_id\n"
 )
 _DELIVERED: str = "orders.serving OK"
 _BUILD: tuple[str, ...] = ("build",)
 _FULL_REFRESH: tuple[str, ...] = ("build", "--full-refresh")
-_REFUSED: str = (
-    "error[S204]: a full refresh of orders can't reload its Postgres sink orders.serving yet"
-)
 
 
 @pytest.mark.parametrize(
@@ -40,33 +37,41 @@ _REFUSED: str = (
             expected_rows=((1,),),
         ),
         PostgresSinkE2ETestCase(
-            description="a full refresh that would reload a Postgres sink is refused before it runs",
+            description="a second build appends the model's rows again",
             sink_entry="",
-            builds=(_BUILD, _FULL_REFRESH),
-            expected_exit_codes=(0, 1),
-            expected_fragment=_REFUSED,
-            expected_rows=((1,),),
+            builds=(_BUILD, _BUILD),
+            expected_exit_codes=(0, 0),
+            expected_fragment=_DELIVERED,
+            expected_rows=((1,), (1,)),
         ),
         PostgresSinkE2ETestCase(
-            description="a plan of a full refresh that would reload a Postgres sink is refused",
+            description="a full refresh reloads the Postgres sink in place",
             sink_entry="",
-            builds=(_BUILD, ("plan", "--full-refresh")),
-            expected_exit_codes=(0, 1),
-            expected_fragment=_REFUSED,
-            expected_rows=((1,),),
-        ),
-        PostgresSinkE2ETestCase(
-            description="full_refresh false keeps the sink's replace on a full refresh",
-            sink_entry=", full_refresh false",
             builds=(_BUILD, _FULL_REFRESH),
             expected_exit_codes=(0, 0),
             expected_fragment=_DELIVERED,
             expected_rows=((1,),),
         ),
+        PostgresSinkE2ETestCase(
+            description="a plan of a full refresh that reloads a Postgres sink succeeds",
+            sink_entry="",
+            builds=(_BUILD, ("plan", "--full-refresh")),
+            expected_exit_codes=(0, 0),
+            expected_fragment="orders sink serving · reload (full refresh)",
+            expected_rows=((1,),),
+        ),
+        PostgresSinkE2ETestCase(
+            description="full_refresh false keeps the sink's append on a full refresh",
+            sink_entry=", full_refresh false",
+            builds=(_BUILD, _FULL_REFRESH),
+            expected_exit_codes=(0, 0),
+            expected_fragment=_DELIVERED,
+            expected_rows=((1,), (1,)),
+        ),
     ],
     ids=lambda case: case.description,
 )
-def test_given_a_postgres_sink_when_building_then_sqlload_delivers_or_refuses_the_reload(
+def test_given_a_postgres_sink_when_building_then_sqlload_delivers_or_reloads_it(
     tmp_path: Path,
     postgres_e2e_config: dict[str, object],
     sink_schema: str,

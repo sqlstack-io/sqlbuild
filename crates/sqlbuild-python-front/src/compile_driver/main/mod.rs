@@ -12,4 +12,3 @@ pub mod reject_invalid_sinks;
 pub mod reject_unknown_job_warehouses;
 pub mod reject_unknown_targets;
 pub mod session_warehouse_support;
-pub mod sink_connection_kinds;
