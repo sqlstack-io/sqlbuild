@@ -1,0 +1,11 @@
+name = "semantic_layer"
+adapter = "duckdb"
+extra_paths = ["storage"]
+default_target = "dev"
+
+[connections.local]
+database = "storage/semantic_layer.db"
+
+[targets.dev]
+connection = "local"
+schema = "main"
