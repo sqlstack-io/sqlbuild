@@ -2624,3 +2624,4 @@ class SourceColumnDriftE2ETestCase:
     expected_error_count: int
     expected_fragments: tuple[str, ...]
     expected_plan_warnings: tuple[dict[str, str], ...] = ()
+    select: tuple[str, ...] = ()

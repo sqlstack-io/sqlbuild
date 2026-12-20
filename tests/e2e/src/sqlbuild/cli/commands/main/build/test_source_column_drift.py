@@ -120,6 +120,14 @@ def _undeclared_warning(columns: str) -> dict[str, str]:
             expected_error_count=0,
             expected_fragments=("✓ Completed successfully",),
         ),
+        SourceColumnDriftE2ETestCase(
+            description="an enforced source read only by an unselected upstream model does not warn",
+            alter_sql="ALTER TABLE raw.edge_orders ADD COLUMN channel VARCHAR",
+            expected_exit_code=0,
+            expected_error_count=0,
+            expected_fragments=("✓ Completed successfully",),
+            select=("--select", "order_row_labels"),
+        ),
     ),
     ids=lambda case: case.description,
 )
@@ -148,10 +156,10 @@ def test_given_built_source_when_warehouse_columns_change_then_next_build_report
 
     execute_duckdb(db_path=project_dir / _DATABASE, sql=test_case.alter_sql)
     plan: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "plan", "--json"), project_dir=project_dir
+        command=("--no-color", "plan", "--json", *test_case.select), project_dir=project_dir
     )
     result: subprocess.CompletedProcess[str] = run_sqb(
-        command=("--no-color", "build"), project_dir=project_dir
+        command=("--no-color", "build", *test_case.select), project_dir=project_dir
     )
 
     output: str = " ".join((result.stdout + result.stderr).split())
@@ -159,8 +167,9 @@ def test_given_built_source_when_warehouse_columns_change_then_next_build_report
     assert output.count("error[") == test_case.expected_error_count, output
     for fragment in test_case.expected_fragments:
         assert fragment in output, output
-    assert ("undeclared column" in output) == bool(test_case.expected_plan_warnings), output
+    assert output.count("undeclared column") == len(test_case.expected_plan_warnings), output
     if test_case.expected_exit_code == 0:
+        assert plan.returncode == 0, plan.stdout + plan.stderr
         warnings: list[dict[str, str]] = json.loads(plan.stdout)["warnings"]
         assert [
             warning for warning in warnings if warning.get("code") == "S406"
