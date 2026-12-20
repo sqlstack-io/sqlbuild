@@ -7,7 +7,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::PyDict;
 use sqlbuild_config::effective::constants::CONNECTION_KIND_KEY;
-use sqlbuild_load::model_sinks::constants::MODEL_SESSION;
+use sqlbuild_load::model_sinks::constants::{DESTINATION_KEYS, MODEL_SESSION};
 use sqlbuild_load::model_sinks::main::check_model_sink::check_model_sink;
 use sqlbuild_load::model_sinks::main::duckdb_destination::duckdb_destination;
 use sqlbuild_load::model_sinks::main::sink_project::sink_project;
@@ -127,6 +127,7 @@ pub(crate) fn sink_delivery(
                 .remove(CONNECTION_KIND_KEY)
                 .and_then(|kind| kind.as_str().map(str::to_owned))
                 .unwrap_or_default();
+            settings.retain(|key, _| DESTINATION_KEYS.contains(&key));
             (name, kind, settings)
         });
     Ok(SinkDelivery {

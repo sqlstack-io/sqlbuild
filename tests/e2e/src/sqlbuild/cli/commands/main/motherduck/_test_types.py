@@ -23,10 +23,9 @@ class MotherDuckWarehouseCommentsE2ETestCase:
 
 @dataclass(frozen=True)
 class MotherDuckSinkE2ETestCase:
-    """Builds of a DuckDB model whose sink delivers into MotherDuck, and what the last leaves."""
+    """A DuckDB model's sink into MotherDuck, which compile refuses until delivery is verified."""
 
     description: str
     sink_entry: str
-    builds: tuple[tuple[str, ...], ...]
-    expected_exit_codes: tuple[int, ...]
-    expected_rows: tuple[tuple[object, ...], ...]
+    expected_exit_code: int
+    expected_fragment: str

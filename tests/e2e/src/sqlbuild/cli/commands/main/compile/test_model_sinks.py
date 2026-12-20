@@ -147,7 +147,23 @@ _SINCE_FILES: dict[str, str] = model_sink_files(
             expected_stderr_fragment=(
                 "model orders_summary sink 'serving' on target prod (sqlbuild_project.toml): "
                 "[targets.prod.sinks.serving] loads into connection 'archive', an in-memory "
-                "DuckDB database that a sink's table would not outlive"
+                "DuckDB database, so its table would vanish when the build ends: point database "
+                'in [connections.archive] at a file, such as "archive.duckdb"'
+            ),
+        ),
+        ModelSinkCompileTestCase(
+            description="a sink into a MotherDuck database is refused until it is supported",
+            repo_files=model_sink_files(
+                _PROJECT
+                + '\n[connections.archive]\nkind = "motherduck"\ndatabase = "md:archive"\n'
+                + _SERVING_PROD.replace("clickhouse_prod", "archive").replace("default", "main")
+                + _SERVING_OFF_ON_CI,
+                {_SUMMARY_FILE: _SUMMARY},
+            ),
+            expected_exit_code=1,
+            expected_stderr_fragment=(
+                "[targets.prod.sinks.serving] loads into connection 'archive', but sinks into "
+                "MotherDuck connections aren't supported yet"
             ),
         ),
         ModelSinkCompileTestCase(

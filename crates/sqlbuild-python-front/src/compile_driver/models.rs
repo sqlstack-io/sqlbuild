@@ -56,6 +56,6 @@ pub struct SinkDelivery {
     pub project: String,
     pub session: &'static str,
     pub destination: String,
-    /// The connection's name, which SQLLoad writes it through as a session, its kind, and its settings without `kind`, its templates expanded; `None` for a destination of another kind.
+    /// The connection's name, which SQLLoad writes it through as a session, its kind, and its settings SQLBuild's adapter opens it with (`database` and `token`), its templates expanded; `None` for a destination of another kind.
     pub opened: Option<(String, String, toml::Table)>,
 }

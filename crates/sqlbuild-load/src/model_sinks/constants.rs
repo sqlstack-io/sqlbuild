@@ -34,3 +34,7 @@ pub(crate) const DUCKDB_MEMORY_DATABASE: &str = ":memory:";
 pub(crate) const LOAD_METHOD: &str = "load_method";
 pub(crate) const LOAD_METHOD_TYPE: &str = "type";
 pub(crate) const EXTERNAL_STAGE: &str = "external_stage";
+/// The one MotherDuck database prefix SQLBuild's MotherDuck adapter opens.
+pub(crate) const MOTHERDUCK_PREFIX: &str = "md:";
+/// The keys of a sink's DuckDB or MotherDuck connection that SQLBuild's adapter opens it with; SQLLoad's others it reads itself.
+pub const DESTINATION_KEYS: &[&str] = &["database", "token"];
