@@ -1,10 +1,9 @@
 //! Transitive closure and directed path nodes over project graph edges.
 
 use std::collections::{BTreeSet, HashSet};
-use std::convert::Infallible;
 
-use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
 use dagnet_discovery::graph::main::directed_path_nodes::directed_path_nodes;
+use dagnet_planner::plan::main::selector_closure::selector_closure;
 
 use crate::assembly::project::types::ObjectKey;
 use crate::graph::models::{EdgeDirection as Direction, ProjectGraph};
@@ -20,13 +19,18 @@ impl ProjectGraph {
             .map_or(&[], |&position| entries[position].1.as_slice())
     }
 
-    /// Every key reachable from `start`; `start` itself only through a cycle.
-    pub(crate) fn closure(&self, start: &ObjectKey, direction: Direction) -> BTreeSet<ObjectKey> {
-        let mut visited: HashSet<&ObjectKey> = HashSet::new();
-        let Ok(()) = breadth_first_reach([start], None, &mut visited, |current| {
-            Ok::<_, Infallible>(self.edges(current, direction))
-        });
-        visited.into_iter().cloned().collect()
+    pub(crate) fn closure<'a>(
+        &'a self,
+        roots: impl IntoIterator<Item = &'a ObjectKey>,
+        direction: Direction,
+    ) -> impl Iterator<Item = &'a ObjectKey> {
+        match direction {
+            Direction::Upstream => selector_closure(roots, &self.upstream, &self.upstream_index),
+            Direction::Downstream => {
+                selector_closure(roots, &self.downstream, &self.downstream_index)
+            }
+        }
+        .into_iter()
     }
 
     /// Keys on directed paths from `start` to `end`, or `None` when `end` is not downstream.

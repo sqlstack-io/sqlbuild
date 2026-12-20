@@ -1,6 +1,7 @@
 //! Warnings for selected models stale through changed upstreams outside the run set.
 
 use crate::planner_changes::main::native_enum::native_enum;
+use dagnet_planner::plan::main::changed_fingerprints::changed_fingerprints;
 use sqlbuild_python_base::records::main::construct::new_record_with::new_record_with;
 use std::collections::{HashMap, HashSet};
 
@@ -113,21 +114,22 @@ pub(crate) fn changed_model_names(inputs: &StalenessInputs<'_>) -> PyResult<Hash
 pub(crate) fn changed_seed_names(inputs: &StalenessInputs<'_>) -> PyResult<HashSet<String>> {
     let recorded: Bound<'_, PyAny> =
         native_field(&native_field(&inputs.snapshot, "fingerprints")?, "seeds")?;
-    let mut changed: HashSet<String> = HashSet::new();
+    let mut versions: Vec<(String, String, Option<String>)> = Vec::new();
     for item in native_field(&inputs.identities, "seed_version_hashes")?
         .call_method0("items")?
         .try_iter()?
     {
-        let (name, expected): (String, Bound<'_, PyAny>) = item?.extract()?;
-        if expected.is_none() {
-            continue;
-        }
-        let fingerprint: Bound<'_, PyAny> = mapping_get(&recorded, &name)?;
-        if fingerprint.is_none() || !native_field(&fingerprint, "version_hash")?.eq(&expected)? {
-            changed.insert(name.clone());
-        }
+        let (name, expected): (String, Option<String>) = item?.extract()?;
+        let Some(expected) = expected else { continue };
+        let fingerprint = mapping_get(&recorded, &name)?;
+        let prior = if fingerprint.is_none() {
+            None
+        } else {
+            native_field(&fingerprint, "version_hash")?.extract()?
+        };
+        versions.push((name, expected, prior));
     }
-    Ok(changed)
+    Ok(changed_fingerprints(versions))
 }
 
 pub(crate) fn plan_warnings<'py>(
