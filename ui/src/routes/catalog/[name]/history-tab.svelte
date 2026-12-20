@@ -3,7 +3,7 @@
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { to } from '$lib/paths';
 	import type { CatalogNodeDetail, NodeHistory } from '$lib/api';
-	import Panel from '$lib/components/platform/panel.svelte';
+	import Panel from '@sqlstack/ui-kit/panel.svelte';
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import { app } from '$lib/state/app.svelte';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';

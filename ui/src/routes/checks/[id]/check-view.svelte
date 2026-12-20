@@ -12,7 +12,7 @@
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import GatedButton from '$lib/components/operate/gated-button.svelte';
 	import KeyValues from '@sqlstack/ui-kit/key-values.svelte';
-	import Panel from '$lib/components/platform/panel.svelte';
+	import Panel from '@sqlstack/ui-kit/panel.svelte';
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import OutcomeStrip from '$lib/components/build-area/outcome-strip.svelte';
 	import { planHref, selectorOf } from '$lib/run/command';

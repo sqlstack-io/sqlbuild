@@ -15,7 +15,7 @@
 	import WarehouseList from '$lib/components/platform/warehouse-list.svelte';
 	import { environmentBuild, originWords, warehouseWords } from '$lib/platform/warehouses';
 	import KeyValues from '@sqlstack/ui-kit/key-values.svelte';
-	import Panel from '$lib/components/platform/panel.svelte';
+	import Panel from '@sqlstack/ui-kit/panel.svelte';
 	import ProblemList from '$lib/components/platform/problem-list.svelte';
 	import RepublishNow from '$lib/components/platform/republish-now.svelte';
 	import type { LocationInstance } from '$lib/api';

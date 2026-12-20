@@ -16,3 +16,15 @@ export function plural(n: number, one: string, many = `${one}s`): string {
 
 /** Just the noun, for a count drawn apart from it, e.g. a bold number: `node` or `nodes`. */
 export const noun = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
+
+export function formatBytes(bytes: number | null | undefined): string {
+	if (bytes == null) return '—';
+	const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+	let v = bytes;
+	let i = 0;
+	while (v >= 1024 && i < units.length - 1) {
+		v /= 1024;
+		i += 1;
+	}
+	return `${v < 10 && i ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
+}

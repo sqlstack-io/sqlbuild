@@ -5,6 +5,7 @@
 // are opaque strings.
 
 import type { Principal } from '@sqlstack/dagnet-ui/principal';
+import type { AuthMode } from '@sqlstack/dagnet-ui/settings';
 
 export type Iso = string;
 
@@ -51,7 +52,7 @@ export type CurrentUser = Principal & {
 	role?: BuiltInRole;
 };
 
-export type AuthMode = 'oidc' | 'trusted_proxy' | 'password' | 'disabled' | 'keys';
+export type { AuthMode } from '@sqlstack/dagnet-ui/settings';
 
 // ---- locations, targets and snapshots ----
 

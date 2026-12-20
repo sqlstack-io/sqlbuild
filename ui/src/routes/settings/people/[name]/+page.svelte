@@ -10,7 +10,7 @@
 	import RefreshButton from '$lib/components/refresh-button.svelte';
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import NoAccess from '$lib/components/platform/no-access.svelte';
-	import Panel from '$lib/components/platform/panel.svelte';
+	import Panel from '@sqlstack/ui-kit/panel.svelte';
 	import KeyValues from '@sqlstack/ui-kit/key-values.svelte';
 	import AssignmentList from '$lib/components/admin/assignment-list.svelte';
 	import AuditMini from '$lib/components/admin/audit-mini.svelte';

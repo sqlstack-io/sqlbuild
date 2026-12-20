@@ -11,7 +11,7 @@
 	import RefreshButton from '$lib/components/refresh-button.svelte';
 	import CodePreview from '$lib/components/code/code-preview.svelte';
 	import NoAccess from '$lib/components/platform/no-access.svelte';
-	import Panel from '$lib/components/platform/panel.svelte';
+	import Panel from '@sqlstack/ui-kit/panel.svelte';
 	import PermissionName from '$lib/components/admin/permission-name.svelte';
 	import RoleSourceBadge from '$lib/components/admin/role-source-badge.svelte';
 	import SourceChip from '$lib/components/admin/source-chip.svelte';

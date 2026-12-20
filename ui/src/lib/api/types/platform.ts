@@ -4,7 +4,6 @@
 
 import type { ProviderDeclaration } from '@sqlstack/dagnet-ui/providers';
 import type {
-	AuthMode,
 	BuiltInRole,
 	Capability,
 	Iso,
@@ -492,21 +491,6 @@ export type AccessGrantPath = {
 
 // ---- settings ----
 
-export type RetentionSetting = { name: string; value: string; description: string };
-
-export type ServerSettings = {
-	serverVersion: string;
-	storage: 'postgresql' | 'sqlite';
-	installedAt: Iso;
-	/** A server starts only on the exact schema it creates, so a running server's schema is always current. */
-	schemaChecksum: string;
-	schemaAppliedAt: Iso;
-	/** The control store's database size on disk. */
-	storeBytes: number;
-	authMode: AuthMode;
-	/** Whether this server runs the scheduler; another server may hold the lease. */
-	schedulerEnabled: boolean;
-	retention: RetentionSetting[];
-};
+export type { RetentionSetting, ServerSettings } from '@sqlstack/dagnet-ui/settings';
 
 export type { HealthStatus, ControlCauseCase, HealthComponentKind, HealthComponent, ServerHealth, HealthComponentDetails } from '@sqlstack/dagnet-ui/health';

@@ -7,6 +7,7 @@
 		"./health": "./src/health.ts",
 		"./health.svelte": "./src/health.svelte.ts",
 		"./scheduler": "./src/scheduler.ts",
+		"./settings": "./src/settings.ts",
 		"./ticks": "./src/ticks.ts",
 		"./triggers": "./src/triggers.ts",
 		"./trigger-changes.svelte": "./src/trigger-changes.svelte.ts",

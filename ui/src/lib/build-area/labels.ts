@@ -161,17 +161,7 @@ export function formatNumber(value: number | null | undefined): string {
 	return value == null ? '—' : groupedCount(value);
 }
 
-export function formatBytes(bytes: number | null | undefined): string {
-	if (bytes == null) return '—';
-	const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-	let v = bytes;
-	let i = 0;
-	while (v >= 1024 && i < units.length - 1) {
-		v /= 1024;
-		i += 1;
-	}
-	return `${v < 10 && i ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
-}
+export { formatBytes } from '@sqlstack/ui-kit/counts';
 
 export { formatMs } from '@sqlstack/ui-kit/time';
 
