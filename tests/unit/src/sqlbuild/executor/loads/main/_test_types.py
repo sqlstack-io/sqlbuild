@@ -9,6 +9,8 @@ class SinkDestinationSessionsTestCase:
     description: str
     # The sink connection's file, relative to the project: the build's own, another, or attached.
     sink_file: str
+    # The adapter the build runs on, which reads the same attach list for DuckDB and MotherDuck.
+    build_adapter: str
     # The files the build's connection attaches, relative to the project.
     build_attaches: tuple[str, ...]
     # The error the sink connection's adapter raises on connect, or None when it opens.

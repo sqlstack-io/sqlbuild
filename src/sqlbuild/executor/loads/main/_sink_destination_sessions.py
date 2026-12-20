@@ -43,7 +43,7 @@ def sink_destination_sessions(
             ),
         )
         return
-    if kind == adapter.adapter_name == BuiltinAdapter.DUCKDB.value and any(
+    if kind == BuiltinAdapter.DUCKDB.value and any(
         one_file(left=config.get(DUCKDB_DATABASE_KEY), right=attached)
         for attached in attached_files(connection_config=connection_config)
     ):

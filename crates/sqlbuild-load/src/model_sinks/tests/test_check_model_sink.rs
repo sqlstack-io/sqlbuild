@@ -15,6 +15,8 @@ const DUCKDB: &str = "[archive]\nkind = 'duckdb'\ndatabase = 'archive.duckdb'\n\
                       load_method = { type = 'external_stage', url = 's3://bucket/stage/' }\n\n\
                       [md_long]\nkind = 'motherduck'\ndatabase = 'motherduck:serving'\n\n\
                       [md_upper]\nkind = 'motherduck'\ndatabase = 'MD:serving?attach_mode=single'\n\n\
+                      [md_token]\nkind = 'motherduck'\n\
+                      database = 'MD:serving?motherduck_token=s3cr3t&attach_mode=single'\n\n\
                       [md_bare]\nkind = 'motherduck'\ndatabase = 'serving'\n";
 const READ_ONLY: &str =
     "[read_only]\nkind = 'duckdb'\ndatabase = 'archive.duckdb'\nread_only = true\n";
@@ -182,6 +184,17 @@ fn given_model_sink_keys_when_checking_them_then_sqlload_decides() {
             warehouse: (Warehouse::DuckDb, false),
             expected_success: false,
             expected_fragment: "write it as \"md:serving?attach_mode=single\"",
+        },
+        CheckModelSinkTestCase {
+            description: "a refused MotherDuck prefix hides the token its options carry",
+            connections: DUCKDB,
+            target: "connection = 'md_token'\nloader_schema = 'default'\n",
+            settings: "",
+            warehouse: (Warehouse::DuckDb, false),
+            expected_success: false,
+            expected_fragment: "database \"MD:serving?motherduck_token=***&attach_mode=single\" \
+                 has a prefix SQLBuild's MotherDuck connection doesn't open: write it as \
+                 \"md:serving?motherduck_token=***&attach_mode=single\"",
         },
         CheckModelSinkTestCase {
             description: "a DuckDB sink connection key SQLLoad doesn't know gets SQLLoad's message",

@@ -54,6 +54,7 @@ class _RecordingAdapter:
         SinkDestinationSessionsTestCase(
             description="the build's own file is written through cursors of the build connection",
             sink_file=_BUILD_FILE,
+            build_adapter="duckdb",
             build_attaches=(),
             connect_error=None,
             body=deliver,
@@ -67,6 +68,7 @@ class _RecordingAdapter:
         SinkDestinationSessionsTestCase(
             description="another file gets its own connection, closed after delivery",
             sink_file="archive.duckdb",
+            build_adapter="duckdb",
             build_attaches=(),
             connect_error=None,
             body=deliver,
@@ -80,6 +82,7 @@ class _RecordingAdapter:
         SinkDestinationSessionsTestCase(
             description="another file's connection is closed when the delivery raises",
             sink_file="archive.duckdb",
+            build_adapter="duckdb",
             build_attaches=(),
             connect_error=None,
             body=fail_delivery,
@@ -93,6 +96,7 @@ class _RecordingAdapter:
         SinkDestinationSessionsTestCase(
             description="a connection that can't open fails as the sink's error, its token hidden",
             sink_file="archive.duckdb",
+            build_adapter="duckdb",
             build_attaches=(),
             connect_error=f"IO Error: md:serving?motherduck_token={_TOKEN} refused ({_TOKEN})",
             body=deliver,
@@ -106,6 +110,23 @@ class _RecordingAdapter:
         SinkDestinationSessionsTestCase(
             description="a file the build attaches is refused, naming the connection",
             sink_file="archive.duckdb",
+            build_adapter="duckdb",
+            build_attaches=("archive.duckdb",),
+            connect_error=None,
+            body=deliver,
+            expected_sink_connects=0,
+            expected_sink_closes=0,
+            expected_build_cursors=0,
+            expected_sink_cursors=0,
+            expected_description=None,
+            expected_error_fragment=(
+                "connection 'serving' names a DuckDB file the build's connection already attaches"
+            ),
+        ),
+        SinkDestinationSessionsTestCase(
+            description="a file a MotherDuck build attaches is refused too",
+            sink_file="archive.duckdb",
+            build_adapter="motherduck",
             build_attaches=("archive.duckdb",),
             connect_error=None,
             body=deliver,
@@ -127,6 +148,7 @@ def test_given_a_duckdb_sink_destination_when_opening_its_session_then_the_right
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     build_adapter: _RecordingAdapter = _RecordingAdapter()
+    build_adapter.adapter_name = test_case.build_adapter
     build_connection: _RecordingConnection = _RecordingConnection()
     sink_adapter: _RecordingAdapter = _RecordingAdapter(connect_error=test_case.connect_error)
     resolved: list[str] = []

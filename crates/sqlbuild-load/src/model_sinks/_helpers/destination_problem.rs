@@ -3,6 +3,7 @@
 use sqlload::project::main::motherduck_path::motherduck_path;
 use sqlload::project::models::ConnectionConfig;
 
+use crate::model_sinks::_helpers::hidden_token::hidden_token;
 use crate::model_sinks::constants::{
     DATABASE, DUCKDB_MEMORY_DATABASE, EXTERNAL_STAGE, LOAD_METHOD, LOAD_METHOD_TYPE,
     MOTHERDUCK_PREFIX,
@@ -56,11 +57,13 @@ pub(crate) fn destination_problem(
     if path.prefixed && !database.starts_with(MOTHERDUCK_PREFIX) {
         let options: String = match path.options {
             "" => String::new(),
-            options => format!("?{options}"),
+            options => format!("?{}", hidden_token(options)),
         };
+        let written: &str = database.split_once('?').map_or(database, |(head, _)| head);
         return Some(format!(
-            "[connections.{name}] database {database:?} has a prefix SQLBuild's MotherDuck \
+            "[connections.{name}] database {:?} has a prefix SQLBuild's MotherDuck \
              connection doesn't open: write it as \"{MOTHERDUCK_PREFIX}{}{options}\"",
+            format!("{written}{options}"),
             path.name.unwrap_or_default()
         ));
     }
