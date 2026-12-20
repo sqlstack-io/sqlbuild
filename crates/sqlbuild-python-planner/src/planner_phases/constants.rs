@@ -34,6 +34,8 @@ pub(crate) const UNBOUNDED_CURSOR_MARK: &str = "/* (unbounded) */";
 pub(crate) const MISSING_UPSTREAM_CODE: &str = "S301";
 /// The graph kind of an audit, as a missing read's dependent.
 pub(crate) const AUDIT_KIND: &str = "audit";
+/// The graph kind of a model sink.
+pub(crate) const SINK_KIND: &str = "sink";
 
 pub(crate) const RETENTION_DECREASE: &str = "decrease";
 

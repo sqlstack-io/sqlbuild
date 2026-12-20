@@ -7,9 +7,9 @@ use crate::platform::models::{PlatformEventKind, StoredPlatformEvent};
 use crate::sensors::_helpers::events::conditions::page_clause;
 use crate::sensors::constants::EVENT_PAGE_SIZE;
 use crate::sensors::models::{Direction, Scanned, SensorEvent};
-use crate::store::errors::ControlError;
-use crate::store::main::query_records::query_records;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query_records::query_records;
+use dagnet_store::store::models::ControlTransaction;
 
 pub(crate) async fn scan_platform_events(
     transaction: ControlTransaction,

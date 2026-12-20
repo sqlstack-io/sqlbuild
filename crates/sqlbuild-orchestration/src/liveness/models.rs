@@ -1,14 +1,15 @@
 //! Fixed liveness operations. Callers cannot open a transaction or submit arbitrary SQL.
 
-use crate::liveness::main::{_lease as lease, _probe as probe};
+use crate::liveness::main::_probe as probe;
 use crate::runs::main::execution::refresh_claim::refresh_claim;
 
 use crate::health::models::{ServerHealth, StoredLocationReport};
 use crate::lost_runs::models::StaleClaimTimeout;
-use crate::scheduler::models::SchedulerLease;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
 use crate::worker::models::HeartbeatResponse;
+use dagnet_control::scheduler::main::renew_lease::renew_lease;
+use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 use uuid::Uuid;
 
 #[derive(Clone, Debug)]
@@ -52,7 +53,10 @@ impl Liveness {
             .connect_lazy_with((*pool.connect_options()).clone());
         Self {
             store: store.clone(),
-            reads: ControlStore::Postgres(reads),
+            reads: ControlStore::Postgres(dagnet_store::store::models::PostgresStore {
+                pool: reads,
+                host: pool.host,
+            }),
         }
     }
 
@@ -70,8 +74,8 @@ impl Liveness {
     pub(crate) async fn authenticate(
         &self,
         token: &str,
-    ) -> Result<Option<crate::credentials::models::TokenIdentity>, ControlError> {
-        crate::credentials::main::tokens::authenticate_token::authenticate_token(
+    ) -> Result<Option<dagnet_auth::credentials::models::TokenIdentity>, ControlError> {
+        dagnet_auth::credentials::main::tokens::authenticate_token::authenticate_token(
             self.reads(),
             token,
         )
@@ -82,15 +86,12 @@ impl Liveness {
         health.attach_store(&self.store);
     }
 
+    /// Renew on the store's dedicated lease session, never behind the control writer.
     pub(crate) async fn renew(
         &self,
         lease: &SchedulerLease,
     ) -> Result<SchedulerLease, ControlError> {
-        lease::renewed(&self.store, lease).await
-    }
-
-    pub(crate) fn log_slow_renewal(&self, lease: &SchedulerLease, waited: std::time::Duration) {
-        lease.log_slow_renewal(&self.store, waited);
+        renew_lease(&self.store, lease).await
     }
 
     pub(crate) async fn started(

@@ -94,6 +94,7 @@ const E_COMPILED_RESOURCE_TYPE: EnumSpec = EnumSpec {
         ("SQL_SCENARIO", "sql_scenario"),
         ("LOAD", "load"),
         ("PYTHON", "python"),
+        ("SINK", "sink"),
     ],
 };
 const E_INFERRED_NULLABILITY: EnumSpec = EnumSpec {

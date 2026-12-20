@@ -25,6 +25,10 @@ pub fn plan_summary_parts(counts: &PlanSummaryCounts) -> Vec<String> {
             format!("{} to {action}", noun(counts.loads, "load", "loads")),
         ),
         (
+            counts.sinks > 0,
+            format!("{} to deliver", noun(counts.sinks, "sink", "sinks")),
+        ),
+        (
             counts.python > 0,
             noun(counts.python, "Python node", "Python nodes"),
         ),

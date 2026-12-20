@@ -75,3 +75,10 @@ pub struct SnapshotNodes<N> {
     pub valid_from_column: N,
     pub valid_to_column: N,
 }
+
+/// A header's semantic block and the columns the header declares, each with its type when declared.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HeaderSemantics {
+    pub model: SemanticModel,
+    pub columns: Vec<(String, Option<String>)>,
+}

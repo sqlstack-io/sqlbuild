@@ -4,13 +4,16 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 
 use crate::scheduler::_helpers::cycle_outcome::{next_cycle, report_launcher};
-use crate::scheduler::_helpers::leadership::{Progress, entering, supervise};
-use crate::scheduler::constants::{LEASE_TTL_SECONDS, MAX_RESTARTS, RESTART_WINDOW};
+use crate::scheduler::_helpers::leadership::supervise;
+use crate::scheduler::constants::{MAX_RESTARTS, RESTART_WINDOW};
 use crate::scheduler::main::_scheduler_cycle::scheduler_cycle;
 use crate::scheduler::models::{SchedulerCycle, SchedulerRetries, SchedulerState};
 use crate::scheduler::types::RunLauncher;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_control::scheduler::constants::LEASE_TTL_SECONDS;
+use dagnet_control::scheduler::main::entering::entering;
+use dagnet_control::scheduler::models::SchedulerProgress as Progress;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// Durable database state drives work; a transient failure or a lost lease retries the next cycle, and a failing worker launcher, or a step fenced again and again, retries with back-off while the scheduler keeps running.
 pub async fn run_scheduler(
@@ -88,7 +91,7 @@ fn restart_after_stall(
     mut restarts: Vec<Instant>,
 ) -> Option<Vec<Instant>> {
     restarts.retain(|at| at.elapsed() < RESTART_WINDOW);
-    crate::scheduler::models::SchedulerLease::log(&format!(
+    crate::health::main::log_server_line::log_server_line(&format!(
         "scheduler_stalled step=\"{}\" elapsed_ms={} restarts={}",
         stalled.step,
         stalled.since.elapsed().as_millis(),

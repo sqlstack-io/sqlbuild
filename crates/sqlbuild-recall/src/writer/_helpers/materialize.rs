@@ -14,13 +14,13 @@ use crate::records::main::artifact_rows::artifact_rows;
 use crate::records::main::event_object_row::event_object_row;
 use crate::records::main::format_timestamp::format_timestamp;
 use crate::records::main::output_row::output_row;
-use crate::records::main::sha256_hex::sha256_hex;
 use crate::records::models::{ArtifactInput, OutputChunk, OutputStream, RecallRow, RowEnvelope};
 use crate::settings::models::AuditEvidence;
 use crate::writer::_helpers::output_chunk::output_chunk;
 use crate::writer::_helpers::queue::{Payload, Queued, SqlInput};
 use crate::writer::models::{DeliveryStream, ReplacedEvents, ReplacedOutput};
 use crate::writer::types::{OutputReplacement, PendingLifecycleEvent};
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 
 /// A batch ready to write: its rows, the streams of the records they came from, and records already settled.
 #[derive(Debug, Default)]

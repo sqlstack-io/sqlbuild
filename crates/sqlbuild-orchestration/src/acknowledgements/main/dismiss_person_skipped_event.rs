@@ -6,12 +6,16 @@ use uuid::Uuid;
 use crate::acknowledgements::constants::SKIP_DISMISSED;
 use crate::acknowledgements::models::SkippedEventDismissalRequest;
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
-use crate::credentials::main::audit::append_audit::append_audit;
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::changes::models::Change;
 use crate::platform::main::health::recorded_skip::recorded_skip;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{Change, ControlStore, Parameter, TransactionMode};
+use dagnet_auth::credentials::main::audit::append_audit::append_audit;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 /// Whether the dismissal changed anything: a skip of this target, or a server-wide one, is dismissed once; a retry or a second dismissal applies nothing.
 pub async fn dismiss_person_skipped_event(

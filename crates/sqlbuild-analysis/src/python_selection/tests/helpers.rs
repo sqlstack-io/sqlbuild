@@ -498,9 +498,34 @@ pub(super) fn function_chain_run(
         resource(("model", "m"), &[("udf", "f")], &[], Some("")),
         resource(("model", "n"), &[("udf", "g")], &[], Some("")),
     ]);
+    run_on(&graph, select, exclude)
+}
+
+/// The run selection over model orders with sinks serving and crm, and model customers.
+pub(super) fn model_sink_run(select: &[&str], exclude: &[&str]) -> Result<OwnedRun, OwnedFailure> {
+    let graph: ProjectGraph = build_project_graph(&[
+        resource(("model", "orders"), &[], &[], Some("")),
+        resource(
+            ("sink", "orders.serving"),
+            &[("model", "orders")],
+            &[],
+            None,
+        ),
+        resource(("sink", "orders.crm"), &[("model", "orders")], &[], None),
+        resource(("model", "customers"), &[], &[], Some("")),
+    ]);
+    run_on(&graph, select, exclude)
+}
+
+/// The run selection over `graph` with no Python nodes, loads or sources.
+fn run_on(
+    graph: &ProjectGraph,
+    select: &[&str],
+    exclude: &[&str],
+) -> Result<OwnedRun, OwnedFailure> {
     resolve_python_sql_run_selection(
         SqlSelectionGraph {
-            graph: &graph,
+            graph,
             loads: &[],
             sources: &[],
             allow_warehouse_round_trips: false,

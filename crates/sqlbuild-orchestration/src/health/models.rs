@@ -7,7 +7,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::store::models::ControlStore;
+use dagnet_store::store::models::ControlStore;
+use dagnet_store::store_notes::models::StoreRequest;
 
 /// Which kind of control database failure an error is; the sentence people read follows from it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -567,50 +568,19 @@ impl ServerHealth {
     }
 }
 
-/// A server session PostgreSQL cut off: a statement that ran past its limit, or a transaction left idle past its own.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SessionCutOff {
-    pub(crate) at: DateTime<Utc>,
-    /// The transaction sat idle past its limit, rather than a statement running past its own.
-    pub(crate) idle: bool,
-    pub(crate) error: String,
-}
-
-/// The cut-off sessions not yet reported, oldest first, each with the database it belongs to.
-#[derive(Debug)]
-pub(crate) struct SessionCutOffs {
-    pub(crate) pending: Mutex<Vec<(String, SessionCutOff)>>,
-}
-
-impl SessionCutOffs {
-    pub(crate) const fn new() -> Self {
-        Self {
-            pending: Mutex::new(Vec::new()),
-        }
-    }
-}
-
 /// Where one API request's time went, gathered by the code it runs while it runs.
 #[derive(Debug, Default)]
 pub(crate) struct RequestTimings {
-    /// The route template the request matched, such as `/api/runs/{run_id}`.
-    pub(crate) route: Mutex<Option<String>>,
     /// The person the request was authenticated as.
     pub(crate) person_id: Mutex<Option<Uuid>>,
-    /// Control store statements, and the microseconds they took.
-    pub(crate) store: (std::sync::atomic::AtomicU64, std::sync::atomic::AtomicU64),
+    /// What the control store noted while serving the request: its route, statements and writer turns.
+    pub(crate) store: Arc<StoreRequest>,
     /// Microseconds spent waiting for the snapshot decode budget.
     pub(crate) decode_wait_micros: std::sync::atomic::AtomicU64,
     /// Snapshot nodes decoded, and their compressed bytes.
     pub(crate) decoded: (std::sync::atomic::AtomicU64, std::sync::atomic::AtomicU64),
     /// The first whole snapshot the request read, decoded or already cached.
     pub(crate) snapshot: Mutex<Option<Uuid>>,
-    /// Control store writer turns the request took, the microseconds it waited for them in all, and its longest single wait; a wait counts until the writer could start, or until it failed to.
-    pub(crate) writer: (
-        std::sync::atomic::AtomicU64,
-        std::sync::atomic::AtomicU64,
-        std::sync::atomic::AtomicU64,
-    ),
 }
 
 /// How long an API request takes before the server logs where its time went; one second unless the server config sets `slow_request_ms`.
@@ -640,9 +610,9 @@ pub struct ServerRequestRetention {
 }
 
 impl ServerRequestRetention {
-    pub fn days(days: u16) -> Result<Self, crate::store::errors::ControlError> {
+    pub fn days(days: u16) -> Result<Self, dagnet_store::store::errors::ControlError> {
         if days == 0 {
-            return Err(crate::store::errors::ControlError::Invalid(
+            return Err(dagnet_store::store::errors::ControlError::Invalid(
                 "[retention] server_request_days must be between 1 and 65535".into(),
             ));
         }

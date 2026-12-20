@@ -6,8 +6,9 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::main::people::bootstrap_user::bootstrap_user;
-use crate::credentials::models::AuditContext;
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::change_run::change_run,
@@ -32,12 +33,12 @@ use crate::runs::types::RunsListing;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::SnapshotNode;
-use crate::store::main::{
-    begin::begin, commit::commit, migrate_store::migrate_store, query::query,
-};
-use crate::store::models::{Parameter, TransactionMode};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{Parameter, TransactionMode};
 
 #[test]
 fn given_a_job_with_on_failure_when_its_runs_fail_then_retries_rerun_failed_work_until_spent_or_cancelled()

@@ -1,7 +1,7 @@
+use crate::control_store::tests::store_test_types::Backend;
 use crate::run_output::models::{
     OutputMark, OutputMatches, OutputRow, OutputSearch, SearchDirection,
 };
-use crate::store::tests::store_test_types::Backend;
 
 /// Where a page starts: forwards from a line, backwards from before one, or from the end.
 #[derive(Clone, Copy, Default)]
@@ -177,7 +177,7 @@ pub(crate) struct OutputReadTimeTestCase {
 /// A store whose batch holds lines read at different times.
 pub(crate) struct OutputStoredReadTimeTestCase {
     pub(crate) description: &'static str,
-    pub(crate) backend: crate::store::tests::store_test_types::Backend,
+    pub(crate) backend: crate::control_store::tests::store_test_types::Backend,
     /// Each line read back: its text and the milliseconds it was read at.
     pub(crate) expected_lines: [(&'static str, i64); 3],
 }

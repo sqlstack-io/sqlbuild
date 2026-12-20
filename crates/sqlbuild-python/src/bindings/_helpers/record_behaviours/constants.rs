@@ -36,7 +36,7 @@ use crate::bindings::_helpers::record_behaviours::lexical::{
     finish_lexical_syntax, lexical_cache_key, lexical_native_mapping, lexical_reads_differently,
 };
 use crate::bindings::_helpers::record_behaviours::macros::{
-    context_render_constant, context_render_enum_member, macro_injects_context,
+    context_columns, context_render_constant, context_render_enum_member, macro_injects_context,
 };
 use crate::bindings::_helpers::record_behaviours::migrations::{
     column_decision_blocks_build, column_decision_label, column_decision_records_event,
@@ -324,6 +324,7 @@ pub(crate) const BEHAVIOUR_METHODS: &[(&str, &str, ClassMethod)] = &[
     ("RulesConfigError", "__init__", rules_config_error_init),
     ("Duration", "subtract_from", duration_subtract_from),
     ("MacroContext", "render_constant", context_render_constant),
+    ("MacroContext", "columns", context_columns),
     (
         "MacroContext",
         "render_enum_member",

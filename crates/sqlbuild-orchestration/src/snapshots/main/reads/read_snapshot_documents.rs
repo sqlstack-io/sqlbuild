@@ -6,8 +6,8 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::snapshots::main::reads::read_snapshots_documents::read_snapshots_documents;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 pub(crate) async fn read_snapshot_documents(
     transaction: ControlTransaction,

@@ -23,10 +23,6 @@ pub const METRIC_KEYS: [&str; 6] = [
 ];
 pub const ENTITY_KEYS: [&str; 2] = ["column", "columns"];
 pub const GRANULARITY_KEY: &str = "granularity";
-/// The time granularities, finest first.
-pub const GRANULARITIES: [&str; 8] = [
-    "second", "minute", "hour", "day", "week", "month", "quarter", "year",
-];
 /// The aggregations a metric's `agg` may name.
 pub const AGGREGATIONS: [&str; 6] = ["sum", "count", "count_distinct", "avg", "min", "max"];
 /// The materialization whose unique key becomes a point-in-time entity.
@@ -36,3 +32,15 @@ pub const VALID_FROM_DEFAULT: &str = "valid_from";
 pub const VALID_TO_DEFAULT: &str = "valid_to";
 /// The label errors name the block by.
 pub const SEMANTIC_LABEL: &str = "model semantic";
+/// The header entries a model's semantics are read from.
+pub const SEMANTIC_HEADER_KEY: &str = "semantic";
+pub const COLUMNS_HEADER_KEY: &str = "columns";
+pub const AUDITS_HEADER_KEY: &str = "audits";
+pub const KEYS_HEADER_KEY: &str = "keys";
+/// The snapshot settings a point-in-time entity is read from, in `SnapshotNodes` order.
+pub const SNAPSHOT_HEADER_KEYS: [&str; 4] = [
+    "materialized",
+    "unique_key",
+    "valid_from_column",
+    "valid_to_column",
+];

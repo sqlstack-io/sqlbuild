@@ -7,8 +7,6 @@ use uuid::Uuid;
 use crate::api::_helpers::authentication::bearer::require_location;
 use crate::api::errors::ApiError;
 use crate::api::models::ServerFacts;
-use crate::credentials::models::TokenIdentity;
-use crate::store::models::ControlStore;
 use crate::warehouse_metadata::main::ingest::ingest_audit_results::ingest_audit_results;
 use crate::warehouse_metadata::main::ingest::ingest_catalog::ingest_catalog;
 use crate::warehouse_metadata::main::ingest::ingest_column_migrations::ingest_column_migrations;
@@ -37,6 +35,8 @@ use crate::warehouse_metadata::models::{
     WarehouseScanTokenRead, WarehouseScanTokenSave, WarehouseScanTokens, WarehouseSyncDue,
     WarehouseSyncDueRead, WarehouseSyncResponse, WarehouseWatermarkRead,
 };
+use dagnet_auth::credentials::models::TokenIdentity;
+use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/targets/{target}/metadata", operation_id = "report_metadata",
     params(("location_id" = Uuid, Path), ("target" = String, Path)), request_body = MetadataBatch,

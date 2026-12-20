@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::declarations::_helpers::group_waits::excluded_waits;
 use crate::declarations::main::groups::group_wait_graph::group_wait_graph;
 use crate::declarations::models::GroupWaits;
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// The members of `group` each member of `selections` waits for through `deps`, less those `exclusions` names, which it reads without waiting for.
 pub fn group_waits(

@@ -107,6 +107,9 @@ hooks use declarations visible from the hook's own owner folder
 | `@@CTX:model.name`, `model.database`, `model.schema`, `model.alias` | Model identity fields |
 | `@@CTX:run.target`, `@@CTX:run.id` | Active target name and run ID |
 
+In semantic files, `@@CTX:key` means the querying caller's value instead; see
+[Semantic files](../../semantic-layer.md#semantic-files).
+
 ## Read models, sources, and seeds
 
 SQL hooks can reference project resources with `__ref("...")`, `__source("...")`, and

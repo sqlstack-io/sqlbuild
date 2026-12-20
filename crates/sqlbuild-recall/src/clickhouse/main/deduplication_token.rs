@@ -1,9 +1,9 @@
 //! `deduplication_token`: the `insert_deduplication_token` of one table's insert block.
 
 use crate::clickhouse::_helpers::record_key::record_key;
-use crate::records::main::sha256_hex::sha256_hex;
 use crate::records::models::RecallRow;
 use crate::schema::main::table_spec::table_spec;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 
 /// A digest of the table and each row's key and content, so a retried block is recognised.
 #[must_use]

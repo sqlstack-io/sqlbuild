@@ -1,11 +1,11 @@
+use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::models::RunStatus;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
-use crate::store::tests::store_test_types::Backend;
 use crate::warehouse_metadata::models::{
     MetadataBatch, WarehouseHistoryKind, WarehouseSyncResponse,
 };
 use chrono::{DateTime, Utc};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 use futures_util::future::BoxFuture;
 use sqlbuild_recall::records::models::RecallValue;
 use uuid::Uuid;
@@ -126,7 +126,7 @@ pub(crate) struct SseConnection {
 }
 
 pub(crate) struct ResetProxy {
-    pub(crate) store: crate::store::models::ControlStore,
+    pub(crate) store: dagnet_store::store::models::ControlStore,
     pub(crate) reset: tokio::sync::watch::Sender<u64>,
     pub(crate) shutdown: tokio::sync::oneshot::Sender<()>,
     pub(crate) task: tokio::task::JoinHandle<()>,
@@ -182,10 +182,10 @@ pub(crate) struct AnonymousRepublishTestCase {
 pub(crate) struct AnonymousRunReadsTestCase {
     pub(crate) description: &'static str,
     /// `[server.anonymous_run_reads]`.
-    pub(crate) settings: crate::credentials::models::AnonymousRunReads,
+    pub(crate) settings: crate::api::models::AnonymousRunReads,
     /// The headers the reader sends, given an administrator's session.
     pub(crate) credentials:
-        fn(&crate::credentials::models::IssuedSession) -> Vec<(&'static str, String)>,
+        fn(&dagnet_auth::credentials::models::IssuedSession) -> Vec<(&'static str, String)>,
     /// The statuses of the run list, the run's family, its output lines and a node's error, whether the list holds the run, and the output lines read.
     pub(crate) expected_reads: ((u16, u16, u16, u16), bool, &'static [&'static str]),
 }
@@ -796,7 +796,7 @@ pub(crate) struct ServiceAccountLifecycleTestCase {
 pub(crate) struct ServiceAccountPermissionTestCase {
     pub(crate) description: &'static str,
     /// The built-in role of the person who asks.
-    pub(crate) role: crate::credentials::models::BuiltinRole,
+    pub(crate) role: crate::authorization::models::BuiltinRole,
     pub(crate) expected_list: reqwest::StatusCode,
     pub(crate) expected_create: reqwest::StatusCode,
 }
@@ -848,7 +848,7 @@ pub(crate) struct KeyOnlyTestCase {
 pub(crate) struct KeyedRoleTestCase {
     pub(crate) description: &'static str,
     /// The role of the service account whose key makes the change.
-    pub(crate) role: crate::credentials::models::BuiltinRole,
+    pub(crate) role: crate::authorization::models::BuiltinRole,
     /// The route, with `{target}`, `{key}`, `{person}` and `{sole_admin}` filled in.
     pub(crate) path: &'static str,
     pub(crate) body: &'static str,
@@ -859,7 +859,7 @@ pub(crate) struct KeyedRoleTestCase {
 pub(crate) struct ServiceAccountRoleTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    pub(crate) from: crate::credentials::models::BuiltinRole,
+    pub(crate) from: crate::authorization::models::BuiltinRole,
     pub(crate) to: &'static str,
     pub(crate) expected_roles: &'static [&'static str],
 }
@@ -1003,11 +1003,11 @@ pub(crate) struct RecordedTransactionsTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     /// A page or a search of a run's output: one read, then its audit record.
-    pub(crate) expected_audited_read: [crate::store::models::TransactionMode; 2],
+    pub(crate) expected_audited_read: [dagnet_store::store::models::TransactionMode; 2],
     /// A download: the first batch in the audited read, the next authorized in its own read.
-    pub(crate) expected_download: [crate::store::models::TransactionMode; 3],
+    pub(crate) expected_download: [dagnet_store::store::models::TransactionMode; 3],
     /// A sensor, plan, republish or acknowledgement read: one read transaction.
-    pub(crate) expected_plain_read: [crate::store::models::TransactionMode; 1],
+    pub(crate) expected_plain_read: [dagnet_store::store::models::TransactionMode; 1],
 }
 
 pub(crate) struct DriftedWorkerTestCase {
@@ -1164,7 +1164,7 @@ pub(crate) struct PlanCancelTestCase {
     /// The requester's plan once they read it after leaving.
     pub(crate) expected_read_again: ExpectedPlanState,
     /// The transactions a read right after that one takes: a recorded read is not written again within seconds.
-    pub(crate) expected_reread: [crate::store::models::TransactionMode; 1],
+    pub(crate) expected_reread: [dagnet_store::store::models::TransactionMode; 1],
     pub(crate) expected_cancelled: ExpectedPlanState,
     /// Whether planning the same command again takes the freed place with a new plan.
     pub(crate) expected_planned_anew: bool,

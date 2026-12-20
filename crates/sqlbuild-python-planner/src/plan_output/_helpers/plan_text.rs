@@ -13,7 +13,7 @@ use sqlbuild_analysis::node_set_dependencies::main::wait_changes::wait_changes;
 use sqlbuild_core::cli_text::models::{
     CliStyle, CursorPlanText, DisplayLimit, FunctionPlanText, LoadPlanText, ModelPlanText,
     PlanTextReport, PlanWarningText, ProviderUsageText, PythonPlanText, RenameHintText,
-    SchemaFindingText, SeedPlanText, SourceFreshnessText, SourceLoadPlanText,
+    SchemaFindingText, SeedPlanText, SinkPlanText, SourceFreshnessText, SourceLoadPlanText,
 };
 use sqlbuild_core::plan_display::main::format_query_diff::format_query_diff;
 
@@ -378,6 +378,15 @@ fn load_text(entry: &Bound<'_, PyAny>) -> PyResult<LoadPlanText> {
     })
 }
 
+fn sink_text(entry: &Bound<'_, PyAny>) -> PyResult<SinkPlanText> {
+    Ok(SinkPlanText {
+        model: text(&native_field(entry, "model")?)?,
+        sink: text(&native_field(entry, "sink")?)?,
+        action: text(&native_field(entry, "action")?)?,
+        reason: optional_text(&native_field(entry, "reason")?)?,
+    })
+}
+
 /// What a Python entry now also waits on, or no longer, since the build its identity was recorded by.
 pub(crate) fn entry_wait_changes(entry: &Bound<'_, PyAny>, name: &str) -> PyResult<Vec<String>> {
     let previous: Option<String> = native_field(entry, "previous_metadata_json")?.extract()?;
@@ -618,6 +627,10 @@ pub(crate) fn report(
         loads: items(&native_field(plan, "load_entries")?)?
             .iter()
             .map(load_text)
+            .collect::<PyResult<_>>()?,
+        sinks: items(&native_field(plan, "sink_entries")?)?
+            .iter()
+            .map(sink_text)
             .collect::<PyResult<_>>()?,
         provider_usages: provider_usages(plan, &python_entries)?,
         python_entries: python_entries

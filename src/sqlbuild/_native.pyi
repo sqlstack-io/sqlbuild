@@ -2207,6 +2207,9 @@ def rebind_declaration_scope(
     loaded_macros: dict[str, LoadedMacro],
 ) -> DeclarationScopeBuild | None: ...
 
+class DeclaredColumnCatalog:
+    """The source and model column declarations `ctx.columns` reads."""
+
 class NativeMacroExpansion:
     def __init__(
         self,
@@ -9212,6 +9215,7 @@ class CompiledResourceType(StrEnum):
     SQL_SCENARIO = "sql_scenario"
     LOAD = "load"
     PYTHON = "python"
+    SINK = "sink"
 
 class InferredNullability(StrEnum):
     """Conservative nullability state inferred for an output column."""
@@ -12150,6 +12154,7 @@ class TargetConfig(NativeRecord):
     connection_name: str | None
     vars: dict[str, object]
     connections: dict[str, dict[str, object]]
+    sinks: dict[str, dict[str, object]]
     database: str | None
     schema: str | None
     loader_schema: str | None
@@ -12190,6 +12195,7 @@ class TargetConfig(NativeRecord):
         connection_name: str | None = ...,
         vars: dict[str, object] = ...,
         connections: dict[str, dict[str, object]] = ...,
+        sinks: dict[str, dict[str, object]] = ...,
         database: str | None = ...,
         schema: str | None = ...,
         loader_schema: str | None = ...,
@@ -12233,6 +12239,7 @@ class LocalTargetConfig(NativeRecord):
     connection_name: str | None
     vars: dict[str, object]
     connections: dict[str, dict[str, object]]
+    sinks: dict[str, dict[str, object]]
     database: str | None
     schema: str | None
     loader_schema: str | None
@@ -12273,6 +12280,7 @@ class LocalTargetConfig(NativeRecord):
         connection_name: str | None = ...,
         vars: dict[str, object] = ...,
         connections: dict[str, dict[str, object]] = ...,
+        sinks: dict[str, dict[str, object]] = ...,
         database: str | None = ...,
         schema: str | None = ...,
         loader_schema: str | None = ...,
@@ -14554,6 +14562,29 @@ class LoadPlanEntry(NativeRecord):
         privilege_refusal: PlanWarning | None = ...,
     ) -> None: ...
 
+class SinkPlanEntry(NativeRecord):
+    """A model sink the plan selects: what it will do on the build's target."""
+
+    key: CompiledObjectKey
+    name: str
+    model: str
+    sink: str
+    action: str
+    reason: str | None
+    full_refresh: bool
+    reload: bool
+    def __init__(
+        self,
+        key: CompiledObjectKey,
+        name: str,
+        model: str,
+        sink: str,
+        action: str,
+        reason: str | None = ...,
+        full_refresh: bool = ...,
+        reload: bool = ...,
+    ) -> None: ...
+
 class SourceLoadPlanEntry(NativeRecord):
     """Per-managed-source loader execution plan entry."""
 
@@ -14881,6 +14912,7 @@ class PlanOutput(NativeRecord):
     seed_entries: tuple[SeedPlanEntry, ...]
     source_load_entries: tuple[SourceLoadPlanEntry, ...]
     load_entries: tuple[LoadPlanEntry, ...]
+    sink_entries: tuple[SinkPlanEntry, ...]
     function_entries: tuple[FunctionPlanEntry, ...]
     audit_entries: tuple[AuditPlanEntry, ...]
     test_entries: tuple[SqlTestPlanEntry, ...]
@@ -14923,6 +14955,7 @@ class PlanOutput(NativeRecord):
         seed_entries: tuple[SeedPlanEntry, ...] = ...,
         source_load_entries: tuple[SourceLoadPlanEntry, ...] = ...,
         load_entries: tuple[LoadPlanEntry, ...] = ...,
+        sink_entries: tuple[SinkPlanEntry, ...] = ...,
         function_entries: tuple[FunctionPlanEntry, ...] = ...,
         audit_entries: tuple[AuditPlanEntry, ...] = ...,
         test_entries: tuple[SqlTestPlanEntry, ...] = ...,
@@ -15825,6 +15858,8 @@ class MacroContext(NativeRecord):
     _constant_declarations: Mapping[str, ConstantDeclaration]
     _enforce_explicit_references: bool
     _lexical_syntax: SqlLexicalSyntax | None
+    _column_catalog: DeclaredColumnCatalog | None
+    _expansion: NativeMacroExpansion | None
     def __init__(
         self,
         adapter_name: str,
@@ -15838,9 +15873,15 @@ class MacroContext(NativeRecord):
         _constant_declarations: Mapping[str, ConstantDeclaration] = ...,
         _enforce_explicit_references: bool = ...,
         _lexical_syntax: SqlLexicalSyntax | None = ...,
+        _column_catalog: DeclaredColumnCatalog | None = ...,
+        _expansion: NativeMacroExpansion | None = ...,
     ) -> None: ...
     def render_constant(self, name: str) -> str: ...
     def render_enum_member(self, *, enum_name: str, member_name: str) -> str: ...
+    @overload
+    def columns(self, *, source: str) -> tuple[tuple[str, str | None], ...]: ...
+    @overload
+    def columns(self, *, ref: str) -> tuple[tuple[str, str | None], ...]: ...
 
 class DeclarationResolutionContext(NativeRecord):
     """Declarations visible during one authored SQL expansion."""

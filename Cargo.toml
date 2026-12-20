@@ -7,6 +7,9 @@ members = [
     "crates/dagnet-planner",
     "crates/dagnet-engine",
     "crates/dagnet-history",
+    "crates/dagnet-store",
+    "crates/dagnet-auth",
+    "crates/dagnet-control",
     "crates/sqlbuild-core",
     "crates/dagnet-selector-syntax",
     "crates/dagnet-cursor",
@@ -53,6 +56,9 @@ order = [
     "dagnet-process",
     "dagnet-cursor",
     "dagnet-history",
+    "dagnet-store",
+    "dagnet-auth",
+    "dagnet-control",
     "dagnet-discovery",
     "dagnet-engine",
     "dagnet-planner",
@@ -135,7 +141,7 @@ proc-macro2 = { version = "1", features = ["span-locations"] }
 pyo3 = { version = "0.29", features = ["abi3-py312"] }
 rpassword = "7.5.4"
 rcgen = "0.14"
-polyglot-sql = { git = "https://github.com/sqlstack-io/polyglot.git", rev = "8767d688c5b504ad609645e27ab77a260d91c5a1", default-features = false, features = [
+polyglot-sql = { git = "https://github.com/sqlstack-io/polyglot.git", rev = "b69c6c41f64018d938c79cce14859571c853fcaf", default-features = false, features = [
     "ast-tools",
     "builder",
     "all-dialects",
@@ -225,6 +231,9 @@ dagnet-discovery = { path = "crates/dagnet-discovery" }
 dagnet-planner = { path = "crates/dagnet-planner" }
 dagnet-engine = { path = "crates/dagnet-engine" }
 dagnet-history = { path = "crates/dagnet-history" }
+dagnet-store = { path = "crates/dagnet-store" }
+dagnet-auth = { path = "crates/dagnet-auth" }
+dagnet-control = { path = "crates/dagnet-control" }
 sqlbuild-core = { path = "crates/sqlbuild-core" }
 dagnet-selector-syntax = { path = "crates/dagnet-selector-syntax" }
 dagnet-cursor = { path = "crates/dagnet-cursor" }

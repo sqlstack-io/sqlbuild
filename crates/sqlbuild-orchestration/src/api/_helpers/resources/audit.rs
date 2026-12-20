@@ -6,9 +6,9 @@ use axum::{Extension, Json};
 use crate::api::errors::ApiError;
 use crate::api::models::ReadAuditQuery;
 use crate::authorization::main::decisions::read_security_audit::read_security_audit;
-use crate::credentials::models::AuthenticatedPerson;
-use crate::credentials::models::{AuditContext, SecurityAuditEvent};
-use crate::store::models::ControlStore;
+use dagnet_auth::credentials::models::AuthenticatedPerson;
+use dagnet_auth::credentials::models::{AuditContext, SecurityAuditEvent};
+use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/control/audit", operation_id = "readSecurityAudit",
     params(("after" = Option<i64>, Query, description = "Exclusive storage-order cursor"),

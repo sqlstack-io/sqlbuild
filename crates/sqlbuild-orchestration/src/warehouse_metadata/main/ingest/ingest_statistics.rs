@@ -5,8 +5,6 @@ use std::collections::BTreeSet;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::models::{ControlStore, Parameter};
 use crate::warehouse_metadata::_helpers::ingestion::{
     batch_records, begin_ingestion, commit_ingestion, json_row, validate_fields, write_rows,
 };
@@ -14,6 +12,8 @@ use crate::warehouse_metadata::_helpers::statistics::statistics_event_id;
 use crate::warehouse_metadata::models::{
     MetadataBatch, WarehouseStatisticsRecord, WarehouseSyncResponse,
 };
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::{ControlStore, Parameter};
 
 pub async fn ingest_statistics(
     store: &ControlStore,

@@ -8,9 +8,9 @@ use crate::graph::_helpers::run_selectors::{audit, run_results};
 use crate::graph::constants::{
     FUNCTION_KIND_ALIAS, JOBS_ROOT, MODEL_RESOURCE, MODEL_ROOT, MODEL_ROOT_PREFIX, PATH_ROOT_CODE,
     PATH_ROOT_ERROR, PATTERN_CHARACTERS, PLANNER_DEFAULT_CODE, SELECTABLE_NODE_KINDS,
-    SQL_FILE_SUFFIX, SUGGESTION_CUTOFF, SUGGESTION_LIMIT, TABLE_FUNCTION_RESOURCE, UDF_RESOURCE,
-    UNIT_TEST_CODE, UNIT_TEST_ONLY_TEST_AND_BUILD, UNKNOWN_NAME_CODE, UNKNOWN_PATH_CODE,
-    UNKNOWN_TAG_CODE, UNMAPPED_KIND_CODE,
+    SINK_NAME_SEPARATOR, SQL_FILE_SUFFIX, SUGGESTION_CUTOFF, SUGGESTION_LIMIT,
+    TABLE_FUNCTION_RESOURCE, UDF_RESOURCE, UNIT_TEST_CODE, UNIT_TEST_ONLY_TEST_AND_BUILD,
+    UNKNOWN_NAME_CODE, UNKNOWN_PATH_CODE, UNKNOWN_TAG_CODE, UNMAPPED_KIND_CODE,
 };
 use crate::graph::models::{BuildResources, EdgeDirection as Direction, ProjectGraph};
 use dagnet_core::text::main::close_matches::close_matches;
@@ -19,7 +19,7 @@ use dagnet_discovery::graph::main::breadth_first_reach::breadth_first_reach;
 use dagnet_selector_syntax::selector::constants::{
     AUDIT_KIND, INTERSECTION_SEPARATOR, JOB_GROUP_KIND, JOB_KIND, JOBPATH_KIND, KIND_SEPARATOR,
     LOAD_RESOURCE, NAME_KIND, NODE_KIND_KIND, PATH_KIND, PATH_SELECTOR_CODE, RUN_SELECTOR_KINDS,
-    SEED_RESOURCE, SOURCE_RESOURCE, TAG_KIND, TEST_KIND, UNMAPPED_KINDS,
+    SEED_RESOURCE, SINK_RESOURCE, SOURCE_RESOURCE, TAG_KIND, TEST_KIND, UNMAPPED_KINDS,
 };
 use dagnet_selector_syntax::selector::errors::SelectorError;
 use dagnet_selector_syntax::selector::main::parse_selector::parse_selector as parse;
@@ -56,7 +56,9 @@ pub(crate) fn resolve(
     } else {
         tokens(graph, &others)?
     };
-    let excluded: Keys = tokens(graph, exclude)?;
+    let mut excluded: Keys = tokens(graph, exclude)?;
+    let excluded_sinks: Keys = model_sinks(graph, &excluded);
+    excluded.extend(excluded_sinks);
     let scoped: Keys = selected.difference(&excluded).cloned().collect();
     let mut built: Keys = build_resources(graph, &scoped, BuildResources::SELECTION)
         .difference(&excluded)
@@ -115,6 +117,9 @@ pub(crate) fn build_resources(
                 .cloned(),
         );
     }
+    if include.model_sinks {
+        expanded.extend(model_sinks(graph, selected));
+    }
     if include.downstream_functions {
         for key in selected.iter().filter(|key| key.0 == MODEL_RESOURCE) {
             expanded.extend(
@@ -127,6 +132,16 @@ pub(crate) fn build_resources(
         }
     }
     expanded
+}
+
+/// The sinks of the models in `keys`, which deliver when their model builds and go when it is excluded.
+fn model_sinks(graph: &ProjectGraph, keys: &Keys) -> Keys {
+    keys.iter()
+        .filter(|key| key.0 == MODEL_RESOURCE)
+        .flat_map(|key| graph.edges(key, Direction::Downstream))
+        .filter(|key| key.0 == SINK_RESOURCE)
+        .cloned()
+        .collect()
 }
 
 pub(crate) fn is_function(key: &ObjectKey) -> bool {
@@ -281,9 +296,23 @@ pub(crate) fn matched(graph: &ProjectGraph, kind: &str, value: &str) -> Resolved
                 return Ok(keys);
             }
             let pattern: bool = is_pattern(value);
+            if kind == NAME_KIND
+                && graph
+                    .key_named(value)
+                    .is_some_and(|key| key.0 == SINK_RESOURCE)
+            {
+                return Err(SelectorError {
+                    code: UNKNOWN_NAME_CODE,
+                    message: format!("unknown selector name '{value}'"),
+                    help: Some(format!(
+                        "did you mean '{SINK_RESOURCE}{KIND_SEPARATOR}{value}'?"
+                    )),
+                });
+            }
             let names: Vec<&str> = graph
                 .names
                 .iter()
+                .filter(|(_, key)| key.0 != SINK_RESOURCE)
                 .map(|(name, _)| name.as_str())
                 .chain(
                     graph
@@ -317,7 +346,17 @@ pub(crate) fn suggestion(value: &str, mut names: Vec<&str>) -> Option<String> {
 fn lookup(graph: &ProjectGraph, kind: &str, value: &str) -> Resolved {
     let resource: Option<&str> = match kind {
         NAME_KIND => None,
-        SEED_RESOURCE | SOURCE_RESOURCE | LOAD_RESOURCE => Some(kind),
+        SINK_RESOURCE if !is_pattern(value) && !value.contains(SINK_NAME_SEPARATOR) => {
+            return Err(error(
+                UNKNOWN_NAME_CODE,
+                format!(
+                    "selector '{SINK_RESOURCE}{KIND_SEPARATOR}{value}' names no sink; a sink \
+                     selector names its model and sink, such as \
+                     '{SINK_RESOURCE}{KIND_SEPARATOR}{value}{SINK_NAME_SEPARATOR}<sink>'"
+                ),
+            ));
+        }
+        SEED_RESOURCE | SOURCE_RESOURCE | LOAD_RESOURCE | SINK_RESOURCE => Some(kind),
         _ => {
             return Err(error(
                 UNMAPPED_KIND_CODE,
@@ -325,7 +364,10 @@ fn lookup(graph: &ProjectGraph, kind: &str, value: &str) -> Resolved {
             ));
         }
     };
-    let kind_matches = |key: &ObjectKey| resource.is_none_or(|resource| key.0 == resource);
+    let kind_matches = |key: &ObjectKey| match resource {
+        Some(resource) => key.0 == resource,
+        None => key.0 != SINK_RESOURCE,
+    };
     if !is_pattern(value) {
         if resource.is_none()
             && graph.key_named(value).is_none()

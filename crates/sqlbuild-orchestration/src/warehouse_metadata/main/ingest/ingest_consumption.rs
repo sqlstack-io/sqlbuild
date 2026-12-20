@@ -1,17 +1,17 @@
 //! Mirror consumed input versions; rows carry no event identity, so their identity columns derive one.
 
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use serde_json::json;
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
 use crate::warehouse_metadata::_helpers::events::ingest_events;
 use crate::warehouse_metadata::_helpers::ingestion::batch_records;
 use crate::warehouse_metadata::models::{
     MetadataBatch, StateEventImport, WarehouseConsumptionRecord, WarehouseStateLocation,
     WarehouseSyncResponse,
 };
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 pub async fn ingest_consumption(
     store: &ControlStore,

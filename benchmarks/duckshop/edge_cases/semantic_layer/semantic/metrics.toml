@@ -1,0 +1,14 @@
+[metric.revenue_per_user]
+expr = "total_revenue / user_count"
+label = "Revenue per user"
+description = "Paid revenue for each marketplace user."
+
+[metric.revenue_all_countries]
+metric = "total_revenue"
+grain = { exclude = ["dim_users__country"] }
+filter = { drop = ["dim_users__country"] }
+hidden = true
+
+[metric.country_revenue_share]
+expr = "total_revenue / revenue_all_countries"
+description = "Each country's share of paid revenue."

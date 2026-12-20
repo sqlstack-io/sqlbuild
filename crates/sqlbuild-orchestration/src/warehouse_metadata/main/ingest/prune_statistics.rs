@@ -1,10 +1,11 @@
 //! Expire statistics samples past their retention horizon in bounded pages.
 
-use crate::store::errors::ControlError;
-use crate::store::main::{query::query, write::write};
-use crate::store::models::{ControlStore, Parameter};
 use crate::warehouse_metadata::constants::MAX_HISTORY_RECORDS;
 use crate::warehouse_metadata::models::StatisticsRetention;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::main::write::write;
+use dagnet_store::store::models::{ControlStore, Parameter};
 
 /// Expiration is bounded global cleanup, never a lifecycle status or warehouse write.
 pub(crate) async fn prune_statistics(

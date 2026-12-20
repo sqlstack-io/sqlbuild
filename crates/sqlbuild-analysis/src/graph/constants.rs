@@ -11,14 +11,17 @@ pub(crate) const SQL_FILE_SUFFIX: &str = ".sql";
 /// The folder every job is declared in, relative to the project.
 pub(crate) const JOBS_ROOT: &str = "orchestration/jobs";
 /// The node kinds `kind:` selects, as the catalog names them: SQL resources, then Python nodes.
-pub(crate) const SELECTABLE_NODE_KINDS: [&str; 10] = [
-    "model", "source", "load", "seed", "udf", "table_fn", "function", "asset", "loader", "check",
+pub(crate) const SELECTABLE_NODE_KINDS: [&str; 11] = [
+    "model", "source", "load", "sink", "seed", "udf", "table_fn", "function", "asset", "loader",
+    "check",
 ];
 /// `kind:function` selects both function kinds.
 pub(crate) const FUNCTION_KIND_ALIAS: &str = "function";
 pub(crate) const SUGGESTION_CUTOFF: f64 = 0.8;
 pub(crate) const SUGGESTION_LIMIT: usize = 3;
 pub(crate) const UNKNOWN_NAME_CODE: &str = "S007";
+/// What separates a sink's model from its name in `sink:<model>.<sink>`.
+pub(crate) const SINK_NAME_SEPARATOR: char = '.';
 pub(crate) const UNKNOWN_TAG_CODE: &str = "S008";
 pub(crate) const UNKNOWN_PATH_CODE: &str = "S009";
 pub(crate) const UNMAPPED_KIND_CODE: &str = "S010";

@@ -4,9 +4,9 @@ use crate::runs::main::execution::change_run::change_run;
 use crate::runs::models::{
     RunAuthority, RunChange, RunChangeRequest, RunClaim, RunOutcome, RunReasonCode,
 };
-use crate::scheduler::models::SchedulerLease;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 use uuid::Uuid;
 
 pub(crate) async fn finish(store: &ControlStore, lease: &SchedulerLease, claim: &RunClaim) {

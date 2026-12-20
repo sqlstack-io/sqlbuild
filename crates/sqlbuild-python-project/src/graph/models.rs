@@ -415,6 +415,7 @@ impl NativeProjectGraph {
                     upstream_functions,
                     upstream_seeds,
                     downstream_functions,
+                    model_sinks: false,
                 },
             ))
         })

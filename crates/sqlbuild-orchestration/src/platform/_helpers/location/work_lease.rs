@@ -7,9 +7,9 @@ use crate::platform::_helpers::location::work_stall::stalled_result;
 use crate::platform::_helpers::plans::plan_errors::finish_work_with_errors;
 use crate::platform::constants::{PLAN_LEASE_SECONDS, REPUBLISH_LEASE_SECONDS, WORK_LEASE_SECONDS};
 use crate::platform::models::{LocationWork, StoredLocationWork};
-use crate::store::errors::ControlError;
-use crate::store::main::commit::commit;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::ControlTransaction;
 
 /// The claim id and lease expiry `session_id` holds on `stored` once it claims it at `now`.
 pub(crate) fn claim_lease(

@@ -6,9 +6,9 @@ use serde_json::json;
 
 use crate::runs::constants::{NODE_PENDING, NODE_RUNNING};
 use crate::runs::models::{NodeAction, RunChange, RunChangeRequest, RunCommand, RunRequest};
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 pub(crate) async fn project_node(
     transaction: ControlTransaction,
@@ -185,7 +185,7 @@ pub(crate) async fn project_planned(
 /// `value` as an integer parameter, or an integer-typed NULL.
 fn optional_integer(value: Option<i64>) -> Parameter {
     value.map_or(
-        Parameter::Null(sqlbuild_recall::schema::models::ColumnType::Integer),
+        Parameter::Null(dagnet_store::store::models::NullKind::Integer),
         Parameter::Integer,
     )
 }

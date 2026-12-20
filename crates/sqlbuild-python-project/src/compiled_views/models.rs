@@ -2,6 +2,7 @@
 
 use crate::compiled_views::_helpers::project::loads::load_records;
 use crate::graph::main::project::load_rows::load_rows;
+use crate::graph::main::project::sink_rows::sink_rows;
 use sqlbuild_rules::engine::main::model_query_place::model_query_place;
 use sqlbuild_rules::models::ModelQueryPlace;
 
@@ -1670,6 +1671,7 @@ impl NativeProjectView {
                     });
                 }
                 rows.extend(load_rows(load_records(py, &self.fields.loads)?.as_any())?);
+                rows.extend(sink_rows(self.fields.models.bind(py).as_any())?);
                 self.owner.bind(py).borrow().record_graph_build();
                 count_stage(py, LINEAGE_GRAPH_BUILDS, 1)?;
                 Py::new(py, project_graph(rows)?)

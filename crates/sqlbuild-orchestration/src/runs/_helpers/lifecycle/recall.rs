@@ -2,16 +2,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use sqlbuild_recall::records::models::{RecallRow, RecallValue, RowEnvelope};
 use sqlbuild_recall::schema::models::Table;
 use sqlbuild_recall::store::models::InsertOutcome;
 
 use crate::run_output::models::RecallRecord;
 use crate::runs::constants::NAMESPACED_ID_HEX;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use crate::store_recall::main::append_worker_records::append_worker_records;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Recall statement projections join correlations globally, not only by invocation, so each ID is namespaced by its invocation. A 128-bit digest of the pair keeps it unique without storing the invocation in every ID column.
 pub(crate) fn claim_record(
@@ -102,7 +103,7 @@ pub(crate) async fn append_records(
             ));
         }
     }
-    let (transaction, outcomes) = transaction.append_worker_records(envelope, rows).await?;
+    let (transaction, outcomes) = append_worker_records(transaction, envelope, rows).await?;
     for (row, outcome) in rows.iter().zip(outcomes) {
         if let Some(conflict) = outcome.conflict {
             result.conflicts.push(conflict);

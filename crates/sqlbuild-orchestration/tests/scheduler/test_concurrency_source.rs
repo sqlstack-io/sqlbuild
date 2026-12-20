@@ -6,9 +6,11 @@ use chrono::Utc;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
-use crate::credentials::tests::location_helpers::create_location;
-use crate::credentials::tests::role_helpers::{credentials, role_fixture};
+use crate::authorization::models::DefaultRole;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::authorization::tests::role_helpers::{credentials, role_fixture};
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::declarations::main::jobs::read_person_job::read_person_job;
 use crate::declarations::models::ServerPoolCaps;
 use crate::runs::main::{
@@ -31,14 +33,13 @@ use crate::scheduler::tests::contracts::test_types::{
 };
 use crate::scheduler::tests::contracts::ticks::helpers::calendar_text;
 use crate::sensors::tests::helpers::append_events;
+use crate::snapshots::constants::UNREADABLE_PUBLICATION;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::constants::UNREADABLE_PUBLICATION;
-use crate::store::errors::ControlError;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 use crate::store_migrations::_helpers::migration::MIGRATIONS;
 use crate::store_migrations::_helpers::migration_run::migrate_with;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
 
 /// The schedule of a group whose snapshot can't be read, as the live problems list it.
 const SKIPPED: &str = "nightly_orders: this trigger's job was published by an earlier SQLBuild release and can't be read; it runs again after its location publishes again";

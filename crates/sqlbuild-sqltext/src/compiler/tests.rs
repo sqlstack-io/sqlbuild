@@ -12,6 +12,8 @@ mod model_header_entry_span;
 mod model_header_matching;
 #[path = "tests/test_model_header_nesting.rs"]
 mod model_header_nesting;
+#[path = "tests/test_model_header_sinks.rs"]
+mod model_header_sinks;
 #[path = "tests/test_model_header_tokenization.rs"]
 mod model_header_tokenization;
 #[path = "tests/test_sql_interpolation.rs"]

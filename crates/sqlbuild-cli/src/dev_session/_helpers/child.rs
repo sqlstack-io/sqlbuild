@@ -1,8 +1,8 @@
 //! The location child's pipes: its log lines and the control lines sent to it.
 
+use dagnet_store::store::errors::ControlError;
 use sqlbuild_orchestration::dev_events::main::dev_control_line::dev_control_line;
 use sqlbuild_orchestration::dev_events::models::DevControl;
-use sqlbuild_orchestration::store::errors::ControlError;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::ChildStdin;
 use tokio::sync::mpsc::UnboundedSender;

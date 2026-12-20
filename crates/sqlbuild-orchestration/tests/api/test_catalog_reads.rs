@@ -7,26 +7,24 @@ use crate::api::tests::test_types::WarehouseMetadataTestCase;
 use crate::authorization::main::{
     people::bootstrap_user::bootstrap_user, roles::assign_builtin_role::assign_builtin_role,
 };
-use crate::credentials::main::{
-    identities::create_principal::create_principal, sessions::login_password::login_password,
-    sessions::set_password::set_password,
-};
-use crate::credentials::models::{
-    AuditContext, BuiltinRole, DefaultRole, PasswordAuthority, PasswordLogin, RoleAssignmentRequest,
-};
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::models::{BuiltinRole, DefaultRole, RoleAssignmentRequest};
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::models::{LocationHealth, LocationHealthReport};
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::errors::ControlError;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::warehouse_metadata::main::{
     ingest::ingest_catalog::ingest_catalog, person_reads::read_person_catalog::read_person_catalog,
 };
 use crate::warehouse_metadata::models::{CatalogQuery, MetadataBatch};
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_auth::credentials::main::sessions::login_password::login_password;
+use dagnet_auth::credentials::main::sessions::set_password::set_password;
+use dagnet_auth::credentials::models::{AuditContext, PasswordAuthority, PasswordLogin};
+use dagnet_store::store::errors::ControlError;
 
 #[test]
 fn given_catalog_observations_when_people_page_then_live_grants_and_exact_namespaces_bound_every_result()

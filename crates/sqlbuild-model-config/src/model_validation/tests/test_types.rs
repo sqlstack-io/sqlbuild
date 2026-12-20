@@ -1,3 +1,4 @@
+use crate::model_sinks::models::ModelSinkEntry;
 use crate::model_validation::models::{RetentionOverride, TableTypeOverride, ValidationStop};
 use crate::tests::test_types::Value;
 
@@ -34,4 +35,28 @@ pub(super) struct ColumnMigrationTestCase {
     /// `(column, migrate_from)` per column.
     pub(super) columns: &'static [(&'static str, Option<&'static str>)],
     pub(super) expected_message: Option<&'static str>,
+}
+
+/// One configured target: its name, the file defining it, and `(sink, enabled, file deciding it)` per sink.
+pub(super) type ConfiguredSinkTarget = (
+    &'static str,
+    &'static str,
+    &'static [(&'static str, bool, &'static str)],
+);
+
+/// One model's effective config, the sinks each target configures, and the outcome.
+pub(super) struct SinkValidateTestCase {
+    pub(super) description: &'static str,
+    pub(super) config: Vec<(&'static str, Value)>,
+    /// `(target, file defining it, [(sink, enabled, file deciding it)])` per configured target.
+    pub(super) targets: &'static [ConfiguredSinkTarget],
+    /// `accepted`, or the exact error message.
+    pub(super) expected_outcome: &'static str,
+}
+
+/// A model's `sinks` value and the entries read from it.
+pub(super) struct SinkEntriesTestCase {
+    pub(super) description: &'static str,
+    pub(super) sinks: Value,
+    pub(super) expected_entries: Vec<ModelSinkEntry>,
 }

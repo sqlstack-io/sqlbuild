@@ -4,12 +4,14 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::changes::models::Change;
 use crate::sensors::models::{AbandonReason, SensorEvaluationFact, SensorEvaluationOutcome};
 use crate::snapshots::models::SnapshotRecord;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{Change, ControlTransaction, Parameter};
-use crate::store::types::Row;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::ControlTransaction;
+use dagnet_store::store::models::Parameter;
+use dagnet_store::store::types::Row;
 
 pub(crate) async fn previous_sensors(
     mut transaction: ControlTransaction,

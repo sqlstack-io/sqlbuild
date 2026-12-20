@@ -14,7 +14,7 @@ use crate::plan_output::_helpers::plan_json::seed_json;
 use crate::plan_output::_helpers::plan_json::table_type_json;
 use crate::plan_output::_helpers::plan_json::warning_json;
 use crate::plan_output::_helpers::plan_json::{audit_gates_json, audits_not_run_json};
-use crate::plan_output::_helpers::plan_json::{load_json, source_load_json};
+use crate::plan_output::_helpers::plan_json::{load_json, sink_json, source_load_json};
 use crate::plan_output::_helpers::plan_text::connection_function_names;
 use crate::plan_output::_helpers::values::mapped;
 use crate::plan_output::constants::{
@@ -60,6 +60,10 @@ pub fn format_plan_json<'py>(
     let loads: Bound<'_, PyAny> = native_field(&plan, "load_entries")?;
     if loads.is_truthy()? {
         result.set_item("loads", mapped(&loads, load_json)?)?;
+    }
+    let sinks: Bound<'_, PyAny> = native_field(&plan, "sink_entries")?;
+    if sinks.is_truthy()? {
+        result.set_item("sinks", mapped(&sinks, sink_json)?)?;
     }
     let metadata: Bound<'_, PyAny> = native_field(&plan, "metadata")?;
     if metadata.is_truthy()? {

@@ -2,8 +2,6 @@
 
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
 use crate::warehouse_metadata::_helpers::fingerprints::{insert_fingerprints, validate_batch};
 use crate::warehouse_metadata::_helpers::ingestion::{
     batch_records, begin_ingestion, commit_ingestion,
@@ -11,6 +9,8 @@ use crate::warehouse_metadata::_helpers::ingestion::{
 use crate::warehouse_metadata::models::{
     MetadataBatch, WarehouseFingerprintRecord, WarehouseSyncResponse,
 };
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 pub async fn ingest_fingerprints(
     store: &ControlStore,

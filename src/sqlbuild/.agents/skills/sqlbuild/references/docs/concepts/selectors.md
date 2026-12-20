@@ -92,6 +92,22 @@ select:
 loader selector 'raw__orders' matches managed source loader 'raw__orders'; select it as source:raw__orders
 ```
 
+### Sink
+
+A [model sink](models/sinks.md) is selected as `sink:<model>.<sink>`, and a glob
+matches either part:
+
+```bash
+sqb plan --select sink:orders.serving
+sqb plan --select "sink:orders.*"
+sqb plan --select "sink:*.serving"
+```
+
+Selecting a model selects its sinks, so `orders` and `orders+` both plan `orders` and its sinks,
+and `--exclude orders` leaves them out. A sink selected alone delivers from the model's existing
+table; `+sink:orders.serving` also rebuilds `orders` and what it reads, and so plans `orders`'s
+other sinks and the sinks of the models it reads too. A bare name never names a sink.
+
 ### Kind
 
 Select every node of one kind:
@@ -102,8 +118,8 @@ sqb build --select "kind:model,path:sql/models/marts"
 sqb build --select +kind:asset
 ```
 
-The kinds are `model`, `source`, `load`, `seed`, `udf`, `table_fn`, `asset`, `loader` and
-`check`, as the server's catalog names them, and `function`, which selects both `udf` and
+The kinds are `model`, `source`, `load`, `sink`, `seed`, `udf`, `table_fn`, `asset`, `loader`
+and `check`, as the server's catalog names them, and `function`, which selects both `udf` and
 `table_fn`. Kind selectors compose with `+`, `,` and `--exclude`
 like tag selectors. An unknown kind is an error that names the closest kinds, and a kind your
 project has no nodes of is an error, as an unused tag is.

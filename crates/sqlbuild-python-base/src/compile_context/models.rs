@@ -10,6 +10,7 @@ use crate::compile_context::_helpers::input_reads::registry;
 use crate::compile_context::_helpers::yaml_cache::document_key;
 use crate::compile_context::_helpers::yaml_cache::encoded_document;
 use crate::compile_context::_helpers::yaml_cache::stored_outcome;
+use crate::compile_context::types::ColumnReads;
 use crate::compile_context::types::ModelShape;
 use pyo3::PyErr;
 use pyo3::prelude::Bound;
@@ -145,6 +146,8 @@ pub struct ImageCapture {
     pub header_keys: BTreeMap<String, HeaderKeys>,
     /// The audit factories each model file's header attaches, for files attaching any.
     pub audit_references: BTreeMap<String, Vec<String>>,
+    /// What each `ctx.columns` read in a project macro returned.
+    pub column_reads: ColumnReads,
     /// Each model file's SQL lint cache key, in project model order.
     pub lint_model_keys: Option<Vec<(String, String)>>,
     /// Each other SQL file's lint cache key, in walk order.
@@ -236,6 +239,8 @@ pub struct DeltaInjection {
     pub audit_references: BTreeMap<String, Vec<String>>,
     /// Whether a rerun model's header changed the audits it attaches, which job and sensor selectors can name.
     pub audits_changed: bool,
+    /// What the stored compile's `ctx.columns` reads returned, for targets the delta does not discover.
+    pub column_reads: ColumnReads,
 }
 
 /// What a delta compile's reuse record keeps of the stored compile it patched.

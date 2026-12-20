@@ -8,8 +8,8 @@ use uuid::Uuid;
 
 use crate::platform::_helpers::health::location_refusal::record_location_refusal;
 use crate::platform::constants::{WORK_REFUSAL_REPEAT_SECONDS, WORK_REFUSED};
-use crate::store::errors::ControlError;
-use crate::store::models::{ControlStore, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::{ControlStore, Parameter};
 
 /// Records that `location_id` was refused work for `target` in request `refused` (its ID and the caller's address), unless a refusal since the target's newest check-in was recorded within the repeat window, so a location retrying every few seconds writes one record per window, or the target is one the location never published or checked in for, so a made-up target name writes nothing.
 pub(crate) async fn record_work_refusal(

@@ -1,7 +1,7 @@
 //! The generation a location's health report names, after its target and kind are checked.
 
 use crate::platform::models::{LocationHealth, LocationHealthReport};
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// `None` for a heartbeat; an error for a blank target, a generation below 1, or a kind only the server derives.
 pub(crate) fn reported_generation(

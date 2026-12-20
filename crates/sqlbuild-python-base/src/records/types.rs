@@ -519,6 +519,7 @@ pub enum RecordId {
     SourceFreshnessUnknownReason,
     SourceFreshnessValueKind,
     LoadPlanEntry,
+    SinkPlanEntry,
     SourceLoadPlanEntry,
     SourceLocation,
     SourceWriteStrategy,
