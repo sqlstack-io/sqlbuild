@@ -9,8 +9,7 @@ use crate::argv::models::{Namespace, Stream};
 use crate::dev_screen::main::start_dev_screen::start_dev_screen;
 use crate::dev_screen::models::{DevScreenHandle, DevStep, ScreenMessage};
 use crate::dev_stop::constants::{RUNTIME_SHUTDOWN, START_FAILURE_STATUS};
-use crate::dev_stop::main::watch_signals::watch_signals;
-use crate::dev_stop::models::{DevEnd, StopReason};
+use crate::dev_stop::main::stop_switch::stop_switch;
 use crate::native_commands::_helpers::command::decision::{flag, text};
 use crate::native_commands::_helpers::command::runtime::scheduler_runtime;
 use crate::native_commands::_helpers::command::terminal::write_output;
@@ -18,6 +17,8 @@ use crate::native_commands::_helpers::location::dev_start::{
     finish_session, load_config, start_roles,
 };
 use crate::native_commands::_helpers::location::execution::screen_setup;
+use dagnet_cli::dev_stop::main::watch_signals::watch_signals;
+use dagnet_cli::dev_stop::models::{DevEnd, StopReason};
 
 /// Run `sqb dev` until it is stopped or fails, leave its result line, and return its exit status.
 async fn run_dev(namespace: &Namespace) -> i32 {
@@ -33,7 +34,7 @@ async fn run_dev(namespace: &Namespace) -> i32 {
                 return START_FAILURE_STATUS;
             }
         };
-    if let Err(error) = watch_signals() {
+    if let Err(error) = watch_signals(stop_switch()) {
         drop(write_output(&[(
             Stream::Stderr,
             &format!("\u{2717} sqb dev did not start  signals: {error}\n"),

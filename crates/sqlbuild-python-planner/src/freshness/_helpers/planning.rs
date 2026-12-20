@@ -24,6 +24,8 @@ use crate::planner_warehouse::main::reads::is_refused_access::is_refused_access;
 use crate::planner_warehouse::models::PlannerReads;
 use crate::planner_warehouse::models::Read;
 use crate::planner_warehouse::models::StateHistoryRead;
+use dagnet_discovery::graph::models::KeyedGraph;
+use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::models::Dialect;
@@ -36,8 +38,6 @@ use sqlbuild_python_base::records::types::RecordId;
 use sqlbuild_python_front::state_rows::main::event_rows::age_policy::age_policy;
 use sqlbuild_python_front::state_rows::main::event_rows::equivalent::equivalent;
 use sqlbuild_python_project::planner_scope::main::scope_data::scope_data;
-use sqlbuild_python_project::planner_scope::main::scope_graph::scope_graph;
-use sqlbuild_python_project::planner_scope::models::ScopeGraph;
 
 const ADAPTER_STRATEGY: &str = "adapter";
 const NO_CONFIG_MESSAGE: &str = "no freshness config and adapter metadata unavailable";
@@ -63,21 +63,23 @@ fn freshness_strategy_is_adapter(source: &Bound<'_, PyAny>) -> PyResult<bool> {
 
 /// Latest previous records by identity across the state schemas, newest observation winning.
 fn previous_records<'py>(
-    arguments: &KeywordArguments<'py>,
     reads: &Bound<'py, PlannerReads>,
+    (database, schemas, exists_by_schema): (
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+        &Bound<'py, PyAny>,
+    ),
     source_names: Option<&[String]>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let py: Python<'py> = reads.py();
-    let database: Bound<'py, PyAny> = arguments.value("state_database")?;
-    let exists_by_schema: Bound<'py, PyAny> = arguments.value("state_table_exists_by_schema")?;
     let merged: Bound<'py, PyDict> = PyDict::new(py);
-    for schema in arguments.value("state_schemas")?.try_iter()? {
+    for schema in schemas.try_iter()? {
         let schema: Bound<'py, PyAny> = schema?;
-        let exists: bool = mapping_get_or(&exists_by_schema, &schema, false)?.is_truthy()?;
+        let exists: bool = mapping_get_or(exists_by_schema, &schema, false)?.is_truthy()?;
         let Read::Known(previous) = reads.get().reads().state_history(
             py,
             StateHistoryRead::SourceFreshness {
-                location: (&database, &schema),
+                location: (database, &schema),
                 table_exists: exists,
                 source_names,
             },
@@ -184,19 +186,36 @@ pub(crate) fn build_direct_source_freshness_planning_result<'py>(
         .value("sources")?
         .try_iter()?
         .collect::<PyResult<_>>()?;
-    let source_names: Option<Vec<String>> =
-        if arguments.value("filter_previous_to_sources")?.is_truthy()? {
-            let mut names: Vec<String> = sources
-                .iter()
-                .map(|source| native_field(source, "name")?.extract())
-                .collect::<PyResult<_>>()?;
-            names.sort();
-            Some(names)
-        } else {
-            None
-        };
-    let previous: Bound<'py, PyDict> =
-        previous_records(&arguments, &observer.reads, source_names.as_deref())?;
+    observe_plan(
+        (observer, sources),
+        run_id,
+        arguments.value("filter_previous_to_sources")?.is_truthy()?,
+        (
+            &arguments.value("state_database")?,
+            &arguments.value("state_schemas")?,
+            &arguments.value("state_table_exists_by_schema")?,
+        ),
+    )
+}
+
+pub(crate) fn observe_plan<'py>(
+    (observer, sources): (Observer<'py>, Vec<Bound<'py, PyAny>>),
+    run_id: Bound<'py, PyAny>,
+    filter_previous: bool,
+    state: (&Bound<'py, PyAny>, &Bound<'py, PyAny>, &Bound<'py, PyAny>),
+) -> PyResult<Bound<'py, PyAny>> {
+    let py = observer.reads.py();
+    let source_names: Option<Vec<String>> = if filter_previous {
+        let mut names: Vec<String> = sources
+            .iter()
+            .map(|source| native_field(source, "name")?.extract())
+            .collect::<PyResult<_>>()?;
+        names.sort();
+        Some(names)
+    } else {
+        None
+    };
+    let previous = previous_records(&observer.reads, state, source_names.as_deref())?;
     let unknown_sources: Bound<'py, PyDict> = PyDict::new(py);
     let observed_sources: Bound<'py, PyDict> = PyDict::new(py);
     let mut adapter_sources: Vec<Bound<'py, PyAny>> = Vec::new();
@@ -310,7 +329,7 @@ fn frozen<'py>(items: &Bound<'py, PySet>) -> PyResult<Bound<'py, PyAny>> {
 }
 
 /// The models downstream of source `source_name`; none when the scope has no such source.
-fn downstream_models(source_name: String, graph: &ScopeGraph) -> HashSet<String> {
+fn downstream_models(source_name: String, graph: &KeyedGraph<ObjectKey>) -> HashSet<String> {
     let key = (SOURCE_RESOURCE.to_owned(), source_name);
     let Some(&start) = graph.index.get(&key) else {
         return HashSet::new();
@@ -324,15 +343,13 @@ fn downstream_models(source_name: String, graph: &ScopeGraph) -> HashSet<String>
 }
 
 /// Map changed and unknown source freshness roots to downstream model names.
-#[pyfunction]
-#[pyo3(signature = (*, source_freshness, scope))]
-pub(crate) fn build_direct_source_freshness_propagation_result<'py>(
+pub(crate) fn propagation<'py>(
     source_freshness: &Bound<'py, PyAny>,
     scope: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = scope.py();
     let scope = scope_data(scope)?;
-    let graph: ScopeGraph = scope_graph(&scope);
+    let graph = KeyedGraph::from_downstream(&scope.downstream);
     let changed: Bound<'py, PyDict> = PyDict::new(py);
     let unknown_sources: Bound<'py, PyDict> = PyDict::new(py);
     let errors: Bound<'py, PyDict> = PyDict::new(py);

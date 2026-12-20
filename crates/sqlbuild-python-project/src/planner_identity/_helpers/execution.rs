@@ -1,6 +1,6 @@
 //! Execution order over native keys, or the cycle that prevents one.
 
-use dagnet_planner::plan::main::dependency_order::dependency_order;
+use dagnet_discovery::graph::main::dependency_order::dependency_order;
 use sqlbuild_analysis::assembly::project::types::ObjectKey;
 use sqlbuild_analysis::planner_identity::main::cycle_message::cycle_message;
 use sqlbuild_analysis::planner_identity::models::GraphKey;

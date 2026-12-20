@@ -20,9 +20,10 @@ pub(crate) fn readers_by_key(
         let read_by: BTreeSet<String> = downstream.iter().map(key_text).collect();
         readers.entry(key_text(key)).or_default().extend(read_by);
     }
-    for (node, deps) in selection.node_deps() {
-        for dep in deps {
-            readers.entry(dep).or_default().insert(node.clone());
+    for node in selection.node_deps() {
+        let key = node.key();
+        for dep in node.deps {
+            readers.entry(dep).or_default().insert(key.clone());
         }
     }
     readers

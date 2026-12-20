@@ -4,13 +4,13 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime};
 
-use crate::compute_logs::main::finish_capture::finish_capture;
-use crate::compute_logs::main::start_capture::start_capture;
-use crate::compute_logs::models::{CaptureEnd, CaptureStart, OpenCapture};
 use crate::replay::_helpers::console::{redirected_output_files, write_streams};
 use crate::replay::_helpers::records::{read_record, reuse_rules};
 use crate::replay::_helpers::serving::{served, stored_output};
 use crate::replay::constants::OUTPUT_FAILURE_EXIT_CODE;
+use dagnet_cli::compute_logs::main::finish_capture::finish_capture;
+use dagnet_cli::compute_logs::main::start_capture::start_capture;
+use dagnet_cli::compute_logs::models::{CaptureEnd, CaptureStart, OpenCapture};
 
 /// The exit code of a natively served reuse hit, or `None` to hand the invocation to Python.
 pub fn serve_reused_compile(

@@ -3,8 +3,9 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use dagnet_discovery::graph::models::Graph;
 use dagnet_planner::plan::main::finalize_waves::finalize_waves;
-use dagnet_planner::plan::models::{Cycle, Graph};
+use dagnet_planner::plan::models::Cycle;
 use rayon::ThreadPool;
 use rayon::iter::{IndexedParallelIterator, IntoParallelRefIterator, ParallelIterator};
 use sqlbuild_cache::digest::types::ContentDigest;

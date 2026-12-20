@@ -5,28 +5,11 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::snapshots::models::{PreparedNode, PreparedSnapshot, SnapshotRecord};
+use crate::snapshots::models::SnapshotRecord;
+use dagnet_core::snapshot::models::{PreparedNode, PreparedSnapshot};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
-
-/// The compressed bodies `nodes` and `documents` reference, by hash, for each of `BODY_TABLES`: node definitions, source texts and documents.
-pub(crate) fn snapshot_bodies<'a>(
-    nodes: &'a BTreeMap<String, PreparedNode>,
-    documents: &'a BTreeMap<String, (String, Vec<u8>)>,
-) -> [BTreeMap<&'a str, &'a [u8]>; 3] {
-    let mut bodies: [BTreeMap<&str, &[u8]>; 3] = Default::default();
-    for node in nodes.values() {
-        bodies[0].insert(&node.hash, &node.definition);
-        for (hash, body) in node.sources.values() {
-            bodies[1].insert(hash, body);
-        }
-    }
-    for (hash, body) in documents.values() {
-        bodies[2].insert(hash, body);
-    }
-    bodies
-}
 
 /// Node and source membership depends only on the input, so encode it before taking the writer.
 pub(crate) struct Membership {

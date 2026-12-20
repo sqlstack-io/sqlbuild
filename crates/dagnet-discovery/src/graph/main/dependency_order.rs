@@ -4,9 +4,9 @@ use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashSet};
 use std::hash::Hash;
 
-use dagnet_discovery::graph::main::kahn_order::kahn_order;
+use crate::graph::main::kahn_order::kahn_order;
 
-use crate::plan::_helpers::dependency_counts::{DependencyCounts, dependency_counts};
+use crate::graph::_helpers::dependency_counts::{DependencyCounts, dependency_counts};
 
 /// Every key `upstream` names in dependency order, counting each upstream entry once per entry, or the keys a cycle leaves unordered, ascending.
 pub fn dependency_order<K: Clone + Eq + Hash + Ord>(

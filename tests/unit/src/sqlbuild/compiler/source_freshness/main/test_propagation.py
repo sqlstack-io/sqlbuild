@@ -1,19 +1,19 @@
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from sqlbuild._native import (
     DirectSourceFreshnessPlanningResult,
     DirectSourceFreshnessPropagationResult,
-    PlannerScope,
-    SourceFreshnessAgeStatus,
-    build_direct_source_freshness_propagation_result,
 )
+from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
 from tests.unit.src.sqlbuild.compiler.source_freshness.main._test_types import (
     DirectSourceFreshnessPropagationTestCase,
 )
 from tests.unit.src.sqlbuild.compiler.source_freshness.main.helpers import (
-    downstream_deps_from_edges,
+    plan_freshness,
     source_freshness_identity,
 )
 
@@ -107,29 +107,14 @@ from tests.unit.src.sqlbuild.compiler.source_freshness.main.helpers import (
 def test_given_source_freshness_roots_when_propagating_then_returns_downstream_models(
     test_case: DirectSourceFreshnessPropagationTestCase,
 ) -> None:
-    propagation: DirectSourceFreshnessPropagationResult = (
-        build_direct_source_freshness_propagation_result(
-            source_freshness=DirectSourceFreshnessPlanningResult(
-                changed_identities=frozenset(
-                    source_freshness_identity(source_name)
-                    for source_name in test_case.changed_source_names
-                ),
-                unknown_source_names=test_case.unknown_source_names,
-                age_statuses={
-                    source_freshness_identity(source_name): SourceFreshnessAgeStatus.ERROR
-                    for source_name in test_case.error_source_names
-                },
-            ),
-            scope=PlannerScope(
-                upstream_deps={},
-                downstream_deps=downstream_deps_from_edges(test_case.downstream_edges),
-                all_keys={},
-                models_by_name={},
-                selected_keys=frozenset(),
-                execution_order=(),
-            ),
-        )
-    )
+    adapter: DuckDbAdapter = DuckDbAdapter()
+    connection: Any = adapter.connect({"database": ":memory:"})
+    try:
+        result: DirectSourceFreshnessPlanningResult = plan_freshness(test_case, adapter, connection)
+    finally:
+        adapter.close(connection)
+    propagation: DirectSourceFreshnessPropagationResult | None = result.propagation
+    assert propagation is not None
 
     assert propagation.stale_model_names == test_case.expected_stale_model_names
     assert propagation.blocked_model_names == test_case.expected_blocked_model_names

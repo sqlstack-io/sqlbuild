@@ -4,7 +4,6 @@
 
 pub mod adhoc;
 pub mod argv;
-pub mod compute_logs;
 pub mod cost_store;
 pub(crate) mod dev_screen;
 pub(crate) mod dev_session;
