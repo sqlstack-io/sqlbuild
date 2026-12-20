@@ -3,8 +3,8 @@ use std::process::{Command, ExitStatus, Stdio};
 use std::time::Duration;
 
 use crate::test_types::{ServiceTestCase, TestControl};
-use sqlbuild_orchestration::releases::main::set_release_version::set_release_version;
-use sqlbuild_orchestration::tls::main::client_builder::client_builder;
+use dagnet_api::releases::main::set_release_version::set_release_version;
+use dagnet_api::tls::main::client_builder::client_builder;
 
 pub(crate) fn isolated_binary(directory: &Path) -> std::path::PathBuf {
     let binary = directory.join(format!("sqb{}", std::env::consts::EXE_SUFFIX));
@@ -162,21 +162,18 @@ pub(crate) async fn wait_for_exit(control: &mut TestControl) -> ExitStatus {
     .expect("control process exits promptly")
 }
 
-/// The schema version this build's control store reaches: the number of its newest migration file, which names the version it brings a store to.
+/// The schema version this build's control store records: the number of the history migration that hands the store over to its components, which version themselves after it.
 pub(crate) fn latest_store_version() -> u32 {
     let migrations = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../sqlbuild-orchestration/src/store_migrations/sql");
     std::fs::read_dir(&migrations)
         .expect("the store migrations")
-        .filter_map(|entry| {
+        .find_map(|entry| {
             let name = entry.expect("a store migration").file_name();
             let name = name.to_string_lossy();
-            name.strip_suffix(".sqlite.sql")?
-                .split_once('_')?
-                .0
+            name.strip_suffix("_schema_components.sqlite.sql")?
                 .parse::<u32>()
                 .ok()
         })
-        .max()
-        .expect("at least one store migration")
+        .expect("the history migration that hands the store over to its components")
 }

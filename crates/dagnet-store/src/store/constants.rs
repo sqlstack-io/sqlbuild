@@ -55,3 +55,5 @@ pub const WRITER_ACTIVITY_SAMPLES: usize = 20_000;
 pub const WRITER_HOLD_BUDGET: std::time::Duration = std::time::Duration::from_secs(2);
 /// A writer running more statements than this under the writer lock is over budget.
 pub const WRITER_STATEMENT_BUDGET: u64 = 50;
+/// The longest the change relay waits before listening again after its session failed.
+pub const CHANGE_RELISTEN_LONGEST: std::time::Duration = std::time::Duration::from_secs(30);

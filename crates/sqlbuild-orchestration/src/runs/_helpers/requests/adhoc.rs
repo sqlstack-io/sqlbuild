@@ -10,7 +10,8 @@ use crate::adhoc_groups::main::named_jobs_run::named_jobs_run;
 use crate::adhoc_groups::models::FrozenGroup;
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::decisions::decide_person_scopes::decide_person_scopes;
-use crate::authorization::models::{Action, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole};
+use crate::authorization::types::PermissionScope;
 use crate::runs::_helpers::lifecycle::pinned_jobs::build_settings;
 use crate::runs::_helpers::lifecycle::publications::{cached_publication, current_publication};
 use crate::runs::_helpers::lifecycle::retries::replace_queued_retries;
@@ -213,6 +214,7 @@ pub(crate) async fn frozen_publication_request(
         member_audits: Default::default(),
         load: plan.verb == LOAD_VERB,
         inherited_window: plan.inherited_window,
+        named_sinks: plan.named_sinks,
     };
     let fit = rerun_fit(&request.command, (&frozen, &past), &beyond);
     if fit == RerunFit::Within {

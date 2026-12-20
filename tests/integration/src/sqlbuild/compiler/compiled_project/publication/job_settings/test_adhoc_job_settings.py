@@ -29,6 +29,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication.job_se
     OperatorRerunTestCase,
     PublishedJobRunTestCase,
     RefusedWordTestCase,
+    SinkGroupPreviewTestCase,
     TypedWarehouseTestCase,
     WarehouseFailureTestCase,
 )
@@ -651,6 +652,63 @@ def test_given_a_group_preview_when_its_members_share_work_then_each_plans_as_it
     for document in [*in_group, *alone]:
         _ = document.pop("timings", None)
     assert in_group == alone
+
+
+SINK_GROUP_FILES: dict[str, str] = {
+    **GROUP_PROJECT_FILES,
+    "sqlbuild_project.toml": (
+        'name = "orders"\nadapter = "duckdb"\n'
+        '[connections.local]\ndatabase = "warehouse.duckdb"\n'
+        '[connections.delivered]\nkind = "filesystem"\nroot = "${ENV:SQB_TEST_SINK_ROOT}"\n'
+        '[targets.development]\nschema = "main"\n'
+        '[targets.development.sinks.serving]\nconnection = "delivered"\n'
+        '[targets.development.sinks.archive]\nconnection = "delivered"\n'
+    ),
+    "sql/models/orders.sql": (
+        "MODEL (description 'Orders.', materialized table,\n"
+        "  sinks ((to serving, table orders, write_strategy replace),\n"
+        "    (to archive, table orders_archive, write_strategy replace)));\n"
+        'SELECT __udf("udf__id_band")(id) AS id FROM __seed("raw_orders")\n'
+    ),
+    "orchestration/jobs/orders_job.toml": (
+        'name = "orders_job"\ndescription = "Orders, served but not archived."\n'
+        'select = "kind:function orders"\nexclude = "sink:orders.archive"\n'
+    ),
+}
+"""The group project whose orders model has two sinks, one of which its member job leaves out."""
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SinkGroupPreviewTestCase(
+            description="a member job excluding one of its model's two sinks plans only the other",
+            command=("build", "--select", "job_group:nightly_job_group"),
+            expected_sinks={
+                "reports_job": [],
+                "seeds_job": [],
+                "orders_job": ["orders.serving"],
+                "refunds_job": [],
+            },
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_group_member_leaving_out_one_of_its_models_sinks_when_previewed_then_it_plans_only_the_other(
+    test_case: SinkGroupPreviewTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SQB_TEST_SINK_ROOT", str(tmp_path / "delivered"))
+    location: JobSettingsLocation
+    with job_settings_location(tmp_path, monkeypatch, SINK_GROUP_FILES, unbuilt={}) as location:
+        group: dict[str, Any] = preview(location, list(test_case.command))
+    sinks: dict[str, list[str]] = {}
+    errors: list[str | None] = []
+    for member in group["members"]:
+        planned: list[dict[str, Any]] = member["document"].get("sinks", [])
+        sinks[member["job"]] = [sink["name"] for sink in planned]
+        errors.append(error_code(member["document"]))
+    assert sinks == test_case.expected_sinks, group
+    assert errors == [None] * len(test_case.expected_sinks), group
 
 
 TWO_GROUP_FILES: dict[str, str] = {

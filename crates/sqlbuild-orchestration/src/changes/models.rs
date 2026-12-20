@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use dagnet_store::store::models::ChangeKey;
-use dagnet_store::store::types::AfterCommit;
 
 /// Transaction-local invalidations, not another durable lifecycle or event log.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -63,20 +62,5 @@ pub(crate) struct ChangedScope {
 impl From<Change> for ChangeKey {
     fn from(change: Change) -> Self {
         Self(serde_json::to_string(&change).unwrap_or_default())
-    }
-}
-
-/// The messages a committed SQLite transaction sends to this process's subscribers of its file.
-#[derive(Debug)]
-pub(crate) struct SqliteDelivery {
-    pub(crate) sender: tokio::sync::broadcast::Sender<ChangeMessage>,
-    pub(crate) messages: std::collections::BTreeSet<ChangeMessage>,
-}
-
-impl AfterCommit for SqliteDelivery {
-    fn deliver(self: Box<Self>) {
-        for message in self.messages {
-            let _ = self.sender.send(message);
-        }
     }
 }

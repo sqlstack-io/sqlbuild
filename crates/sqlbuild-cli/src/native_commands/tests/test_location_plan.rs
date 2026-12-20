@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 use sqlbuild_orchestration::platform::constants::PLAN_DOCUMENT_BYTES;
@@ -47,6 +47,7 @@ use crate::native_commands::tests::test_types::{
 };
 use crate::native_commands::tests::test_types::{
     GroupStepsTestCase, PinnedReuseTestCase, PlanChangesTestCase, PlanStepsTestCase,
+    SelectionReuseTestCase,
 };
 use crate::native_commands::tests::test_types::{
     PlanArgumentsTestCase, PlanDocumentTestCase, PlanReuseBoundTestCase, PlanReuseTestCase,
@@ -220,6 +221,53 @@ fn given_a_kept_plan_when_the_same_request_comes_again_then_only_the_same_genera
             test_case.expected_timings,
             "{description}",
             description = test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_kept_plan_when_a_request_freezes_other_sinks_behind_the_same_names_then_it_plans_again()
+{
+    let keys =
+        |keys: &[&str]| -> BTreeSet<String> { keys.iter().map(|key| (*key).to_owned()).collect() };
+    let test_cases = [
+        SelectionReuseTestCase {
+            description: "the same frozen nodes reuse the plan",
+            kept: &["model:orders", "sink:orders.a"],
+            asked: &["model:orders", "sink:orders.a"],
+            expected_reused: true,
+        },
+        SelectionReuseTestCase {
+            description: "a model frozen without the sink the kept plan held plans again",
+            kept: &["model:orders", "sink:orders.a"],
+            asked: &["model:orders"],
+            expected_reused: false,
+        },
+        SelectionReuseTestCase {
+            description: "a model frozen with another of its sinks plans again",
+            kept: &["model:orders", "sink:orders.a"],
+            asked: &["model:orders", "sink:orders.b"],
+            expected_reused: false,
+        },
+    ];
+    for test_case in test_cases {
+        let reuse: Mutex<Option<PlanReuse>> = Mutex::new(None);
+        let (document, diffs) = finished_plan(false);
+        let mut keep: PlanToKeep = plan_to_keep(3, "copy-1", &["orders"]);
+        keep.key.selection = keys(test_case.kept);
+        remember_plan(
+            (&reuse, (REUSED_PLANS, REUSED_PLAN_BYTES)),
+            keep,
+            (&document, &diffs),
+        );
+        let mut asked: PlanKey = reuse_key(&["orders"]);
+        asked.selection = keys(test_case.asked);
+        let reused = reused_plan(&reuse, (3, "copy-1"), &asked, reuse_clock());
+        assert_eq!(
+            reused.is_some(),
+            test_case.expected_reused,
+            "{}",
+            test_case.description
         );
     }
 }

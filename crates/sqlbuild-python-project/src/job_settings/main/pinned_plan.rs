@@ -35,5 +35,10 @@ pub fn pinned_plan(py: Python<'_>, request: &Value) -> PyResult<PinnedBuild> {
             Some((key.clone(), vec![format!("{MODEL_RESOURCE}:{model}")]))
         })
         .collect();
-    pinned_build(py, (PLAN_COMMAND, directory), (&jobs, given), &upstream)
+    pinned_build(
+        py,
+        (PLAN_COMMAND, directory),
+        (&jobs, given),
+        (&upstream, &BTreeSet::new()),
+    )
 }

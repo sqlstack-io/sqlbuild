@@ -37,9 +37,10 @@ pub(crate) fn frozen_key_selectors(keys: &BTreeSet<String>) -> PyResult<Vec<Stri
     keys.iter().map(|key| frozen_selector(key)).collect()
 }
 
-/// `selection` less each sink whose model it also holds, which the model's selector selects back as a build of the model would, and an exclude selector per sink of such a model that `selection` leaves out, given each snapshot node's direct upstream keys; a sink without its model stays, selected by its key.
+/// `selection` less each sink whose model it also holds, which the model's selector selects back as a build of the model would, and an exclude selector per sink of such a model that `selection` leaves out, given each snapshot node's direct upstream keys; a sink without its model, or one the run `named`, stays, selected by its key, so the replay names it too.
 pub(crate) fn frozen_sinks(
     selection: &BTreeSet<String>,
+    named: &BTreeSet<String>,
     upstream: &BTreeMap<String, Vec<String>>,
 ) -> (BTreeSet<String>, Vec<String>) {
     let mut kept: BTreeSet<String> = selection.clone();
@@ -48,7 +49,10 @@ pub(crate) fn frozen_sinks(
         key.split_once(':')
             .is_some_and(|(kind, _)| kind == SINK_RESOURCE)
     }) {
-        if models.iter().any(|model| selection.contains(model)) && !kept.remove(sink) {
+        if models.iter().any(|model| selection.contains(model))
+            && !(named.contains(sink) && selection.contains(sink))
+            && !kept.remove(sink)
+        {
             excludes.push(sink.clone());
         }
     }

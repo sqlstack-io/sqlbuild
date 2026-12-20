@@ -1,9 +1,9 @@
 //! An admin command's stdout without `--json`: a bare secret, or a read's plain rows.
 
 use chrono::{DateTime, SecondsFormat, Utc};
+use dagnet_auth::access::models::ServiceAccountSummary;
 use dagnet_core::text::main::cell_len::cell_len;
 use serde_json::json;
-use sqlbuild_orchestration::authorization::models::ServiceAccountSummary;
 use sqlbuild_orchestration::platform::models::{LocationWorkOutcome, LocationWorkRecord};
 
 use crate::native_commands::_helpers::admin::summaries::{printable, role_text};

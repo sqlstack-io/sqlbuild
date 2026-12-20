@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::run_output::_helpers::store::chunks::decompress;
 use crate::run_output::models::OutputStore;
-use crate::tls::main::install_crypto_provider::install_crypto_provider;
+use dagnet_api::tls::main::install_crypto_provider::install_crypto_provider;
 use dagnet_store::store::errors::ControlError;
 
 /// The key of one batch's chunk; a retried batch writes the same object again.

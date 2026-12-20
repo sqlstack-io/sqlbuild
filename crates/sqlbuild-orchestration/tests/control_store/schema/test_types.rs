@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use crate::control_store::tests::store_test_types::Backend;
-use crate::store_migrations::models::StoreMigrationPlan;
+use dagnet_store::migrations::models::{MigrationPlan, StorePlan};
 
 #[derive(Debug)]
 pub(crate) struct SourceAccessTestCase {
@@ -78,6 +78,12 @@ pub(crate) struct LiveWorkUpgradeTestCase {
     pub(crate) expected_version: i64,
 }
 
+pub(crate) struct RewriteHistoryUpgradeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) dialect: &'static StoreDialect,
+    pub(crate) expected_request: serde_json::Value,
+}
+
 pub(crate) struct TableRebuildTestCase {
     pub(crate) description: &'static str,
     pub(crate) dialect: &'static StoreDialect,
@@ -95,8 +101,8 @@ pub(crate) struct MigrationRefusalTestCase {
 pub(crate) struct StoreMigrationPlanTestCase {
     pub(crate) description: &'static str,
     pub(crate) dialect: &'static StoreDialect,
-    pub(crate) expected_plans: (StoreMigrationPlan, StoreMigrationPlan, Option<i64>),
-    pub(crate) expected_after: (StoreMigrationPlan, StoreMigrationPlan),
+    pub(crate) expected_plans: (StorePlan, StorePlan, Option<i64>),
+    pub(crate) expected_after: (StorePlan, MigrationPlan),
 }
 
 pub(crate) struct PinnedChecksumTestCase {
@@ -104,8 +110,8 @@ pub(crate) struct PinnedChecksumTestCase {
     pub(crate) dialect: &'static StoreDialect,
     /// The line endings Git checked the SQL files out with.
     pub(crate) line_ending: &'static str,
-    /// One `(version, checksum)` per schema version: append one with each migration and never edit one.
-    pub(crate) expected_checksums: &'static [(i64, &'static str)],
+    /// One `(component, version, checksum)` per component version: append one with each migration and never edit one.
+    pub(crate) expected_checksums: &'static [(&'static str, i64, &'static str)],
 }
 
 pub(crate) struct BrokenMigrationTestCase {
@@ -148,5 +154,13 @@ pub(crate) struct SchemaComponentsTestCase {
     pub(crate) description: &'static str,
     pub(crate) dialect: &'static StoreDialect,
     pub(crate) expected_components: [&'static str; 2],
-    pub(crate) expected_version: i64,
+    /// How many versions past the history each component ends at, in `expected_components` order.
+    pub(crate) expected_versions_past_history: [i64; 2],
+}
+
+pub(crate) struct ComponentMigrationTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) dialect: &'static StoreDialect,
+    /// How many versions past the history each component ends at: core, then sqlbuild.
+    pub(crate) expected_versions_past_history: [i64; 2],
 }

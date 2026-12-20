@@ -5,17 +5,17 @@ use axum::{Extension, Json};
 use uuid::Uuid;
 
 use crate::api::_helpers::authentication::bearer::require_location;
-use crate::api::errors::ApiError;
-use crate::api::models::MutationResponse;
 use crate::node_states::main::report_changed_build::report_changed_build;
 use crate::node_states::models::ChangedBuildReport;
+use dagnet_api::api::errors::ApiError;
+use dagnet_api::api::models::MutationResponse;
 use dagnet_auth::credentials::models::TokenIdentity;
 use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(post, path = "/api/locations/{location_id}/targets/{target}/changed-build", operation_id = "report_changed_build",
     params(("location_id" = Uuid, Path), ("target" = String, Path)), request_body = ChangedBuildReport,
     responses((status = 200, body = MutationResponse, description = "Stored; it replaces the target's previous report"),
-        (status = 400, body = crate::api::models::ApiErrorBody),
+        (status = 400, body = dagnet_api::api::models::ApiErrorBody),
         (status = 401, description = "Invalid credential"), (status = 403, description = "Location not authorized"),
         (status = 409, description = "Reader generation fenced")),
     security(("bearer" = [])))]

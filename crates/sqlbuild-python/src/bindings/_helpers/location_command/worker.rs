@@ -330,7 +330,7 @@ pub(super) fn execute_worker<'py>(
         )
         .map_err(|error| PyValueError::new_err(error.to_string()))?,
     )?;
-    let upstream: BTreeMap<String, Vec<String>> = published_upstream(snapshot);
+    let upstream: BTreeMap<String, Vec<String>> = published_upstream(&snapshot.input.nodes);
     let worker = WorkerBuild::new(&owner, (attached_nodes(&snapshot.input.nodes), blocked))?;
     if let Some(recall) = recall {
         *recall

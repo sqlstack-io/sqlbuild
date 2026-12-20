@@ -1,11 +1,8 @@
 //! Run fixtures exercise native queues and Recall against isolated real databases.
 
+use crate::authorization::models::Action;
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::api::errors::ApiError;
-use crate::authorization::main::people::bootstrap_user::bootstrap_user;
-use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
-use crate::authorization::models::{BuiltinRole, RoleAssignmentRequest, RoleKey};
 use crate::authorization::tests::location_helpers::create_location;
 use crate::declarations::models::PoolSlots;
 use crate::runs::_helpers::lifecycle::reads::list_runs_in;
@@ -20,6 +17,11 @@ use crate::runs::types::RunsListing;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::{ConnectionDetails, SnapshotInput, SnapshotNode};
 use chrono::TimeDelta;
+use dagnet_api::api::errors::ApiError;
+use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
+use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
@@ -153,6 +155,7 @@ pub(crate) fn request(
         member_audits: Default::default(),
         load: false,
         inherited_window: false,
+        named_sinks: Default::default(),
     }
 }
 
@@ -261,7 +264,7 @@ pub(crate) async fn adhoc_fixture(
     .await;
     let stranger = person_with(store, (context, admin), "orders-stranger", &[]).await;
     let builder = person_with(store, (context, admin), "orders-builder", &[]).await;
-    assign_builtin_role(
+    assign_builtin_role::<Action>(
         store,
         (context, admin),
         &RoleAssignmentRequest {
@@ -311,7 +314,7 @@ async fn person_with(
         .await
         .expect("person");
     for role in roles.iter().copied() {
-        assign_builtin_role(
+        assign_builtin_role::<Action>(
             store,
             (context, admin),
             &RoleAssignmentRequest {

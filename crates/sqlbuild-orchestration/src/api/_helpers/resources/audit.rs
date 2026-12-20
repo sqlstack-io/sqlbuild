@@ -3,9 +3,9 @@
 use axum::extract::{Query, State};
 use axum::{Extension, Json};
 
-use crate::api::errors::ApiError;
 use crate::api::models::ReadAuditQuery;
 use crate::authorization::main::decisions::read_security_audit::read_security_audit;
+use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::AuthenticatedPerson;
 use dagnet_auth::credentials::models::{AuditContext, SecurityAuditEvent};
 use dagnet_store::store::models::ControlStore;
@@ -13,8 +13,8 @@ use dagnet_store::store::models::ControlStore;
 #[utoipa::path(get, path = "/api/control/audit", operation_id = "readSecurityAudit",
     params(("after" = Option<i64>, Query, description = "Exclusive storage-order cursor"),
         ("before" = Option<i64>, Query, description = "Exclusive upper cursor; when set, the page is newest first"), ("limit" = Option<u32>, Query)),
-    responses((status = 200, body = Vec<SecurityAuditEvent>), (status = 400, body = crate::api::models::ApiErrorBody),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody)),
+    responses((status = 200, body = Vec<SecurityAuditEvent>), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn read(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),

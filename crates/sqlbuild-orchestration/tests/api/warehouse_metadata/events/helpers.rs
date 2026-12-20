@@ -73,7 +73,7 @@ pub(crate) async fn event_history(
                 .post(url)
                 .bearer_auth(bearer)
                 .header(
-                    crate::api::constants::VERSION_HEADER,
+                    crate::releases::constants::VERSION_HEADER,
                     crate::releases::constants::TEST_RELEASE
                 )
                 .json(&invalid)
@@ -92,7 +92,7 @@ pub(crate) async fn event_history(
             ))
             .bearer_auth(bearer)
             .header(
-                crate::api::constants::VERSION_HEADER,
+                crate::releases::constants::VERSION_HEADER,
                 crate::releases::constants::TEST_RELEASE
             )
             .json(&batch)
@@ -165,7 +165,7 @@ pub(crate) async fn event_history(
             .post(url)
             .bearer_auth(bearer)
             .header(
-                crate::api::constants::VERSION_HEADER,
+                crate::releases::constants::VERSION_HEADER,
                 crate::releases::constants::TEST_RELEASE
             )
             .json(&additional)
@@ -211,7 +211,7 @@ pub(crate) async fn event_history(
             .post(url)
             .bearer_auth(bearer)
             .header(
-                crate::api::constants::VERSION_HEADER,
+                crate::releases::constants::VERSION_HEADER,
                 crate::releases::constants::TEST_RELEASE
             )
             .json(&additional)
@@ -248,7 +248,7 @@ async fn sync_events(
         .post(url)
         .bearer_auth(bearer)
         .header(
-            crate::api::constants::VERSION_HEADER,
+            crate::releases::constants::VERSION_HEADER,
             crate::releases::constants::TEST_RELEASE,
         )
         .json(batch)

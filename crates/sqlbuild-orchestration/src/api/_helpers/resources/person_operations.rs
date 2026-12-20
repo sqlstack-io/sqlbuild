@@ -16,10 +16,7 @@ use crate::acknowledgements::models::{
     RunAcknowledgement, SkippedEventDismissalRequest,
 };
 use crate::api::_helpers::resources::unreadable_runs::logged_unreadable_runs;
-use crate::api::errors::ApiError;
-use crate::api::models::{
-    MutationResponse, RunsQuery, ServerFacts, TriggerBatchResponse, TriggerChoiceNeededBody,
-};
+use crate::api::models::{RunsQuery, ServerFacts, TriggerBatchResponse, TriggerChoiceNeededBody};
 use crate::authorization::models::DefaultRole;
 use crate::declarations::main::triggers::change_person_trigger::change_person_trigger;
 use crate::declarations::main::triggers::change_person_triggers::change_person_triggers;
@@ -46,6 +43,8 @@ use crate::warehouse_metadata::models::{
     CatalogPage, CatalogQuery, ColumnLineageRead, FingerprintObservation, FingerprintQuery,
     NodeStatus, NodeStatusQuery, StatisticsPage, StatisticsQuery, StatisticsRetention,
 };
+use dagnet_api::api::errors::ApiError;
+use dagnet_api::api::models::MutationResponse;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_auth::credentials::models::AuthenticatedPerson;
 use dagnet_store::store::errors::ControlError;
@@ -59,7 +58,7 @@ use dagnet_store::store::models::ControlStore;
         ("after_event_id" = Option<Uuid>, Query), ("limit" = Option<u32>, Query)),
     responses((status = 200, body = StatisticsPage), (status = 400, description = "Invalid relation or cursor"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn statistics(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     (Extension(default_role), Extension(retention)): (
@@ -83,8 +82,8 @@ pub(crate) async fn statistics(
 #[utoipa::path(post, path = "/api/control/runs", operation_id = "requestJobRun",
     params(("x-sqb-csrf" = String, Header)), request_body = JobRunRequest,
     responses((status = 200, body = MutationResponse),
-        (status = 400, body = crate::api::models::ApiErrorBody), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 400, body = dagnet_api::api::models::ApiErrorBody), (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn request_job(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     (Extension(AuthenticatedPerson(principal, _)), Extension(planner)): (
@@ -105,8 +104,8 @@ pub(crate) async fn request_job(
 
 #[utoipa::path(post, path = "/api/control/runs/adhoc", operation_id = "requestAdhocRun",
     params(("x-sqb-csrf" = String, Header)), request_body = AdhocRunRequest,
-    responses((status = 200, body = MutationResponse), (status = 400, body = crate::api::models::ApiErrorBody),
-        (status = 401, description = "Session rejected"), (status = 403, body = crate::api::models::ApiErrorBody)),
+    responses((status = 200, body = MutationResponse), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn request_adhoc(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
@@ -146,7 +145,7 @@ pub(crate) async fn check_adhoc(
 #[utoipa::path(post, path = "/api/control/runs/cancel", operation_id = "cancelPersonRun",
     params(("x-sqb-csrf" = String, Header)), request_body = CancelRunRequest,
     responses((status = 200, body = MutationResponse), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn cancel_run(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
@@ -165,8 +164,8 @@ pub(crate) async fn cancel_run(
 #[utoipa::path(post, path = "/api/control/runs/rerun", operation_id = "rerunPersonRun",
     params(("x-sqb-csrf" = String, Header)), request_body = RerunRequest,
     responses((status = 200, body = MutationResponse),
-        (status = 400, body = crate::api::models::ApiErrorBody), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 400, body = dagnet_api::api::models::ApiErrorBody), (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn rerun(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
@@ -180,9 +179,9 @@ pub(crate) async fn rerun(
 #[utoipa::path(post, path = "/api/control/runs/retry-member", operation_id = "retryGroupMember",
     params(("x-sqb-csrf" = String, Header)), request_body = RetryMemberRequest,
     responses((status = 200, body = MutationResponse, description = "Whether the member's next attempt was new; replaying the same request returns false"),
-        (status = 400, body = crate::api::models::ApiErrorBody, description = "The group run has ended, the job hasn't started, is being cancelled or isn't a member, or it has no unfinished nodes"),
+        (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "The group run has ended, the job hasn't started, is being cancelled or isn't a member, or it has no unfinished nodes"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn retry_member(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
@@ -196,9 +195,9 @@ pub(crate) async fn retry_member(
 #[utoipa::path(post, path = "/api/control/runs/cancel-member", operation_id = "cancelGroupMember",
     params(("x-sqb-csrf" = String, Header)), request_body = CancelMemberRequest,
     responses((status = 200, body = MutationResponse, description = "Whether the cancel was new; replaying the same request returns false"),
-        (status = 400, body = crate::api::models::ApiErrorBody, description = "The group run wasn't found, the job isn't a member, the member already ended, or the reason is empty"),
+        (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "The group run wasn't found, the job isn't a member, the member already ended, or the reason is empty"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn cancel_member(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
@@ -212,9 +211,9 @@ pub(crate) async fn cancel_member(
 #[utoipa::path(post, path = "/api/control/runs/{run_id}/confirm-stopped", operation_id = "confirmStatementsStopped",
     params(("run_id" = Uuid, Path), ("x-sqb-csrf" = String, Header)), request_body = ConfirmStoppedRequest,
     responses((status = 200, body = ConfirmedStopped, description = "The nodes the confirmation cleared; replaying it returns them again with applied false"),
-        (status = 400, body = crate::api::models::ApiErrorBody, description = "The run wasn't found, wasn't lost, no longer blocks a node, or the reason is empty"),
+        (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "The run wasn't found, wasn't lost, no longer blocks a node, or the reason is empty"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn confirm_stopped(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
@@ -232,7 +231,7 @@ pub(crate) async fn confirm_stopped(
     responses((status = 200, body = MutationResponse, description = "Whether the run's acknowledgement changed"),
         (status = 400, description = "The run is not in this location and target, or the event ID was reused"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn acknowledge(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     (Path((location_id, target)), Extension(default_role)): (
@@ -257,7 +256,7 @@ pub(crate) async fn acknowledge(
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = Vec<RunAcknowledgement>, description = "Runs marked handled in the last week"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn acknowledgements(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,
@@ -281,7 +280,7 @@ pub(crate) async fn acknowledgements(
     responses((status = 200, body = MutationResponse, description = "Whether the condition's acknowledgement changed"),
         (status = 400, description = "The key, shape or reason is invalid, or the event ID was reused"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn acknowledge_attention(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     (Path((location_id, target)), Extension(default_role), Extension(facts)): (
@@ -309,7 +308,7 @@ pub(crate) async fn acknowledge_attention(
     responses((status = 200, body = MutationResponse, description = "Whether the skipped stored event's problem was dismissed now; it stays in the history"),
         (status = 400, description = "No such skipped event, one of another target, or the event ID was reused"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn dismiss_skipped_event(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     (Path((location_id, target)), Extension(default_role)): (
@@ -334,7 +333,7 @@ pub(crate) async fn dismiss_skipped_event(
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = AttentionAcknowledgements, description = "Conditions marked handled within two snoozes, lapsed ones included, and the snooze"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn attention_acknowledgements(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     (Extension(default_role), Extension(facts)): (Extension<DefaultRole>, Extension<ServerFacts>),
@@ -355,7 +354,7 @@ pub(crate) async fn attention_acknowledgements(
 #[utoipa::path(post, path = "/api/control/triggers", operation_id = "changeTrigger",
     params(("x-sqb-csrf" = String, Header)), request_body = TriggerChangeRequest,
     responses((status = 200, body = MutationResponse), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn change_trigger(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
@@ -369,7 +368,7 @@ pub(crate) async fn change_trigger(
 #[utoipa::path(post, path = "/api/control/triggers/batch", operation_id = "changeTriggers",
     params(("x-sqb-csrf" = String, Header)), request_body = TriggerChangeBatch,
     responses((status = 200, body = TriggerBatchResponse), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 409, body = TriggerChoiceNeededBody, description = "Some sensors need a choice of catching up or skipping; nothing changed")),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn change_triggers(
@@ -409,7 +408,7 @@ pub(crate) async fn change_triggers(
     responses((status = 200, body = RunListing, description = "Runs newest first, or the queue in claim order, and a marker for each row of the same window that can't be read"),
         (status = 400, description = "Only one of the before_* pair was given, or a cursor or node with queued"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn recent_runs(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,
@@ -463,7 +462,7 @@ pub(crate) async fn recent_runs(
         ("limit" = Option<u32>, Query, description = "Page size; defaults to 100, clamped to 1..100")),
     responses((status = 200, body = CatalogPage), (status = 400, description = "Invalid namespace or cursor"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn catalog(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,
@@ -489,7 +488,7 @@ pub(crate) async fn catalog(
         ("name" = Option<String>, Query, description = "Exact destination name; omitted matches SQL NULL")),
     responses((status = 200, body = Option<FingerprintObservation>), (status = 400, description = "Invalid node"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn fingerprint(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,
@@ -511,7 +510,7 @@ pub(crate) async fn fingerprint(
     params(("location_id" = Uuid, Path), ("target" = String, Path),
         ("node_key" = String, Query, description = "The node whose upstream and downstream column lineage to return")),
     responses((status = 200, body = ColumnLineageRead), (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn column_lineage(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,
@@ -534,7 +533,7 @@ pub(crate) async fn column_lineage(
         ("node_key" = String, Query, description = "One exact published node key")),
     responses((status = 200, body = Option<NodeStatus>), (status = 400, description = "Invalid node key"),
         (status = 401, description = "Session rejected"),
-        (status = 403, body = crate::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn node_status(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,

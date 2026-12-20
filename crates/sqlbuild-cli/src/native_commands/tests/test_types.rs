@@ -118,6 +118,14 @@ pub(super) struct PinnedReuseTestCase {
     pub(super) expected_reused: bool,
 }
 
+/// The frozen node keys a kept plan and a new request select behind the same node names, and whether the plan is reused.
+pub(super) struct SelectionReuseTestCase {
+    pub(super) description: &'static str,
+    pub(super) kept: &'static [&'static str],
+    pub(super) asked: &'static [&'static str],
+    pub(super) expected_reused: bool,
+}
+
 /// A plan request's settings and pinned jobs' settings, and whether it reads the copy's consumption.
 pub(super) struct PlanChangesTestCase {
     pub(super) description: &'static str,
@@ -606,7 +614,7 @@ pub(super) struct SlowServerTestCase {
 /// A delivery's failure: no answer before the request timed out, no connection, or this HTTP status.
 pub(super) struct SlowAnswerTestCase {
     pub(super) description: &'static str,
-    pub(super) failure: fn() -> sqlbuild_orchestration::api::errors::ClientError,
+    pub(super) failure: fn() -> dagnet_api::api::errors::ClientError,
     /// Whether it is a slow server, and how the reason the location logs begins.
     pub(super) expected_outcome: (bool, &'static str),
 }

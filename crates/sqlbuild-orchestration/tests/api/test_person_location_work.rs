@@ -1,15 +1,12 @@
 //! Person connection tests, warehouse syncs and previews use live built-ins and the same atomic work queue on both stores.
 
 use crate::api::tests::helpers::check_in;
+use crate::authorization::models::Action;
 use uuid::Uuid;
 
 use crate::api::models::PersonPreviewRequest;
 use crate::api::tests::plans_helpers::{person as person_with, register_instance};
 use crate::api::tests::test_types::LocationWorkTestCase;
-use crate::authorization::main::{
-    people::bootstrap_user::bootstrap_user, roles::assign_builtin_role::assign_builtin_role,
-};
-use crate::authorization::models::{Action, BuiltinRole, RoleAssignmentRequest};
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
@@ -26,6 +23,10 @@ use crate::platform::models::{
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
+use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::main::sessions::login_password::login_password;
 use dagnet_auth::credentials::main::sessions::set_password::set_password;
@@ -101,7 +102,7 @@ fn given_person_connection_tests_when_retried_and_revoked_then_live_scope_preced
                 target: Some("development".into()),
                 revoke: false,
             };
-            assign_builtin_role(
+            assign_builtin_role::<Action>(
                 store,
                 (&context, sessions[0].identity.principal_id),
                 &assignment,
@@ -228,7 +229,7 @@ fn given_person_connection_tests_when_retried_and_revoked_then_live_scope_preced
                     .is_none()
                 );
             }
-            assign_builtin_role(
+            assign_builtin_role::<Action>(
                 store,
                 (&context, sessions[0].identity.principal_id),
                 &RoleAssignmentRequest {
@@ -269,7 +270,7 @@ fn given_person_connection_tests_when_retried_and_revoked_then_live_scope_preced
                     role: role.into(),
                     ..assignment.clone()
                 };
-                assign_builtin_role(
+                assign_builtin_role::<Action>(
                     store,
                     (&context, sessions[0].identity.principal_id),
                     &lesser,
@@ -291,7 +292,7 @@ fn given_person_connection_tests_when_retried_and_revoked_then_live_scope_preced
                     ),
                     "{role:?} cannot request a sync"
                 );
-                assign_builtin_role(
+                assign_builtin_role::<Action>(
                     store,
                     (&context, sessions[0].identity.principal_id),
                     &RoleAssignmentRequest {

@@ -1,12 +1,11 @@
 //! People, requests and counts the plan contract builds on.
 
+use crate::authorization::models::Action;
 use crate::platform::models::LocationWorkScope;
 use futures_util::future::OptionFuture;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
-use crate::authorization::models::{BuiltinRole, RoleAssignmentRequest};
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::complete_location_work::complete_location_work;
@@ -20,6 +19,9 @@ use crate::runs::models::PlanRequest;
 use crate::runs::tests::helpers::{json_column, rows};
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::scheduler::tests::contracts::helpers::execute_with;
+use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
+use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::RoleAssignmentRequest;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::main::sessions::set_password::set_password;
 use dagnet_auth::credentials::models::{AuditContext, PasswordAuthority};
@@ -67,7 +69,7 @@ pub(crate) async fn queue_plans(
         let viewer = create_principal(store, context, &format!("orders-queued-{index}"))
             .await
             .expect("person");
-        assign_builtin_role(
+        assign_builtin_role::<Action>(
             store,
             (context, admin),
             &RoleAssignmentRequest {
@@ -108,7 +110,7 @@ pub(crate) async fn person(
     .await
     .expect("password");
     for role in roles {
-        assign_builtin_role(
+        assign_builtin_role::<Action>(
             store,
             (context, admin),
             &RoleAssignmentRequest {

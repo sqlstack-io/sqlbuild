@@ -26,9 +26,9 @@ use crate::platform::models::{LocationHealth, LocationHealthReport};
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
-use crate::tls::main::client_builder::client_builder;
 use crate::warehouse_metadata::constants::MAX_HISTORY_PAGE_RECORDS;
 use crate::warehouse_metadata::models::{MetadataBatch, WarehouseHistoryKind};
+use dagnet_api::tls::main::client_builder::client_builder;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
 use dagnet_store::store::main::begin::begin;
@@ -192,7 +192,7 @@ fn given_warehouse_observations_when_pages_retry_then_scope_history_and_atomicit
                     .post(&url)
                     .bearer_auth(&token.bearer)
                     .header(
-                        crate::api::constants::VERSION_HEADER,
+                        crate::releases::constants::VERSION_HEADER,
                         crate::releases::constants::TEST_RELEASE
                     )
                     .json(&equivalent)
@@ -230,7 +230,7 @@ fn given_warehouse_observations_when_pages_retry_then_scope_history_and_atomicit
                         .post(endpoint)
                         .bearer_auth(&token.bearer)
                         .header(
-                            crate::api::constants::VERSION_HEADER,
+                            crate::releases::constants::VERSION_HEADER,
                             crate::releases::constants::TEST_RELEASE
                         )
                         .json(&body)
@@ -272,7 +272,7 @@ fn given_warehouse_observations_when_pages_retry_then_scope_history_and_atomicit
                     .post(&url)
                     .bearer_auth(&token.bearer)
                     .header(
-                        crate::api::constants::VERSION_HEADER,
+                        crate::releases::constants::VERSION_HEADER,
                         crate::releases::constants::TEST_RELEASE
                     )
                     .json(&additional)
@@ -306,7 +306,7 @@ fn given_warehouse_observations_when_pages_retry_then_scope_history_and_atomicit
                     .post(&url)
                     .bearer_auth(&token.bearer)
                     .header(
-                        crate::api::constants::VERSION_HEADER,
+                        crate::releases::constants::VERSION_HEADER,
                         crate::releases::constants::TEST_RELEASE
                     )
                     .json(&additional)
@@ -367,7 +367,7 @@ fn given_warehouse_observations_when_pages_retry_then_scope_history_and_atomicit
                     .post(&preview_url)
                     .bearer_auth(&token.bearer)
                     .header(
-                        crate::api::constants::VERSION_HEADER,
+                        crate::releases::constants::VERSION_HEADER,
                         crate::releases::constants::TEST_RELEASE
                     )
                     .json(&preview_batch)
