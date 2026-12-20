@@ -1,8 +1,8 @@
 //! Older servers insert links per node and delete by snapshot. Refusing their inserts would strand staged bodies.
 
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::ControlTransaction;
 
 /// Submit triggers intact: the SQL migration files split statements at every semicolon.
 pub(crate) async fn allow_legacy_writes(

@@ -2,8 +2,6 @@ use std::collections::BTreeMap;
 
 use crate::api::errors::ClientError;
 use crate::api::models::ApiErrorCode;
-use crate::credentials::main::tokens::issue_token::issue_token;
-use crate::credentials::models::{AuditContext, CredentialScope};
 use crate::runs::main::execution::change_run::change_run;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
@@ -12,8 +10,7 @@ use crate::runs::models::{
 };
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, hold_lease};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::errors::ControlError;
-use crate::store::main::migrate_store::migrate_store;
+use crate::store_migrations::main::migrate_store::migrate_store;
 use crate::worker::errors::WorkerError;
 use crate::worker::main::connect_worker::connect_worker;
 use crate::worker::main::open_outbox::open_outbox;
@@ -22,6 +19,9 @@ use axum::Router;
 use axum::response::Redirect;
 use axum::routing::get;
 use chrono::Utc;
+use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
+use dagnet_store::store::errors::ControlError;
 use uuid::Uuid;
 
 use crate::api::tests::helpers::{
@@ -37,10 +37,10 @@ use crate::api::tests::test_types::{
 use crate::api::tests::worker_outcomes_helpers::{
     finish_member_pairs_on, finish_standalone_pairs_on,
 };
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::tests::helpers::{queue, request, snapshot};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 
 #[test]
 fn given_a_claimed_run_when_a_worker_connects_then_it_verifies_before_start_and_reports_are_retryable()
@@ -1109,10 +1109,10 @@ fn given_every_pair_of_node_facts_when_a_worker_finishes_a_retry_of_a_whole_memb
 
 #[test]
 fn given_a_deadlock_during_start_when_postgres_aborts_the_write_then_the_worker_starts_once() {
+    use crate::control_store::tests::fault_helpers::install_fault;
+    use crate::control_store::tests::fault_types::TransactionFault;
     use crate::runs::main::execution::record_start::record_start;
-    use crate::store::models::ControlStore;
-    use crate::store::tests::fault_helpers::install_fault;
-    use crate::store::tests::fault_types::TransactionFault;
+    use dagnet_store::store::models::ControlStore;
 
     let test_cases = [ApiContractTestCase {
         description: "PostgreSQL aborts the first start after locking the claim",
@@ -1130,7 +1130,7 @@ fn given_a_deadlock_during_start_when_postgres_aborts_the_write_then_the_worker_
                 unreachable!()
             };
             sqlx_core::query::query("CREATE SEQUENCE start_attempt")
-                .execute(pool)
+                .execute(&pool.pool)
                 .await
                 .expect("counter");
             install_fault(store, &TransactionFault {
@@ -1163,8 +1163,9 @@ fn given_a_deadlock_during_start_when_postgres_aborts_the_write_then_the_worker_
 
 #[test]
 fn given_a_writer_held_past_startup_when_a_worker_starts_then_it_reports_and_keeps_beating() {
+    use crate::control_store::tests::store_helpers::hold_writer;
+    use crate::control_store::tests::store_helpers::release_writer;
     use crate::runs::main::execution::observe_run::observe_run;
-    use crate::store::tests::store_helpers::{hold_writer, release_writer};
     use std::time::Duration;
 
     let test_cases = [ApiContractTestCase {

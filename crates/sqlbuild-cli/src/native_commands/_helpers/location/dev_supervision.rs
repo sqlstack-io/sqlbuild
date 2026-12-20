@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::future::Future;
 
-use sqlbuild_orchestration::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::watch;
 use tokio::task::{Id, JoinError, JoinSet};

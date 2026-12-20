@@ -6,11 +6,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
-use crate::credentials::main::identities::create_principal::create_principal;
-use crate::credentials::main::sessions::set_password::set_password;
-use crate::credentials::models::{
-    AuditContext, BuiltinRole, PasswordAuthority, RoleAssignmentRequest,
-};
+use crate::authorization::models::{BuiltinRole, RoleAssignmentRequest};
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::main::work::claim_location_work::claim_location_work;
 use crate::platform::main::work::complete_location_work::complete_location_work;
@@ -24,10 +20,15 @@ use crate::runs::models::PlanRequest;
 use crate::runs::tests::helpers::{json_column, rows};
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::scheduler::tests::contracts::helpers::execute_with;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
-use crate::store::tests::clock_helpers::set_database_clock;
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_auth::credentials::main::sessions::set_password::set_password;
+use dagnet_auth::credentials::models::{AuditContext, PasswordAuthority};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::testing::set_database_clock;
 
 pub(crate) fn plan_request(tokens: &[&str]) -> PlanRequest {
     PlanRequest {

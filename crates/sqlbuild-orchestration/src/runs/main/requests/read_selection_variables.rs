@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listed_nodes::authorize_listed_nodes;
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
 use crate::declarations::main::definitions::frozen_definitions::frozen_definitions;
 use crate::runs::_helpers::requests::selection_variables::selection_variables;
 use crate::runs::main::listings::reads_variable_values::reads_variable_values;
@@ -11,9 +11,11 @@ use crate::snapshots::constants::VARIABLES_DOCUMENT;
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
 use crate::snapshots::models::SelectionVariables;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 /// Every variable the project declares, the target or a job sets, or SQL reads, by name; empty before the first publication.
 pub async fn read_selection_variables(

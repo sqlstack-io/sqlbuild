@@ -7,10 +7,12 @@ use crate::authorization::_helpers::person_grants::{
 };
 use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::authorization::main::decisions::begin_authorized::begin_authorized;
-use crate::credentials::models::{Action, AuditContext, BuiltinRole, DefaultRole, PermissionScope};
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, ControlTransaction, TransactionMode};
+use crate::authorization::models::{Action, BuiltinRole, DefaultRole, PermissionScope};
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, ControlTransaction, TransactionMode};
 
 /// `user.manage` everywhere, and `role.assign` everywhere when a role is given.
 pub(crate) fn required_scopes(role: Option<BuiltinRole>) -> Vec<PermissionScope> {

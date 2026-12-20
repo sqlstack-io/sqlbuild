@@ -1,0 +1,25 @@
+[package]
+name = "dagnet-auth"
+version.workspace = true
+description = "Who a caller is: people, sessions, sign-in flows, tokens, service account keys and the security audit log, in a host's control store."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+argon2.workspace = true
+chrono.workspace = true
+dagnet-core.workspace = true
+dagnet-store.workspace = true
+getrandom.workspace = true
+openidconnect.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+subtle.workspace = true
+tokio.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

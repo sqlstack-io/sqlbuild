@@ -4,8 +4,8 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use crate::credentials::models::AuditContext;
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::lease_helpers::extend_lease_through_test;
 use crate::run_output::models::{RecallBatch, RecallRecord};
 use crate::runs::main::execution::advance_groups::advance_groups;
 use crate::runs::main::execution::change_run::change_run;
@@ -19,12 +19,12 @@ use crate::runs::models::{
 use crate::runs::models::{RunOrigin, RunRequest};
 use crate::runs::tests::helpers::group_snapshot;
 use crate::runs::tests::helpers::snapshot;
-use crate::scheduler::models::SchedulerLease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::_helpers::statement_count::STATEMENTS;
-use crate::store::models::{ControlStore, Parameter};
-use crate::store::tests::lease_helpers::extend_lease_through_test;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_store::store::models::{ControlStore, Parameter};
+use dagnet_store::store::testing::STATEMENTS;
 use serde_json::json;
 use sqlbuild_recall::records::models::RecallValue;
 use sqlbuild_recall::schema::models::Table;
@@ -69,7 +69,8 @@ async fn claim_rows(store: &ControlStore, sql: &str) -> Vec<(String, u128)> {
 
 pub(crate) async fn slot_counts(store: &ControlStore) -> BTreeMap<String, i64> {
     let sql = "SELECT group_key, count(*) FROM sqb_concurrency_slots GROUP BY group_key";
-    let ControlStore::Postgres(pool) = store else {
+    let ControlStore::Postgres(dagnet_store::store::models::PostgresStore { pool, .. }) = store
+    else {
         let ControlStore::Sqlite(path) = store else {
             unreachable!()
         };
@@ -310,7 +311,7 @@ pub(crate) async fn publish_group_setting(
     store: &ControlStore,
     location: uuid::Uuid,
     (setting, member, value): (&str, &str, &serde_json::Value),
-) -> Result<(), crate::store::errors::ControlError> {
+) -> Result<(), dagnet_store::store::errors::ControlError> {
     let mut input = dependency_group_input(
         location,
         (
@@ -334,7 +335,7 @@ pub(crate) async fn queue_start_by_group(
     location: Uuid,
     (origin, due_minutes_ago, rerun): (RunOrigin, i64, Option<bool>),
 ) -> Uuid {
-    let context = crate::credentials::models::AuditContext {
+    let context = dagnet_auth::credentials::models::AuditContext {
         actor: "test-operator".into(),
         granting_role: "control-store-owner".into(),
         request_id: Uuid::now_v7(),
@@ -367,9 +368,9 @@ pub(crate) async fn queue_start_by_group(
     .await
     .expect("triggers")[0]
         .trigger_id;
-    crate::store::main::write::write(store, |transaction| async move {
+    dagnet_store::store::main::write::write(store, |transaction| async move {
         let due = transaction.now - chrono::TimeDelta::minutes(due_minutes_ago);
-        let (mut transaction, rows) = crate::store::main::query::query(
+        let (mut transaction, rows) = dagnet_store::store::main::query::query(
             transaction,
             "SELECT request_json FROM sqb_runs WHERE run_id=$1",
             vec![Parameter::Id(first)],
@@ -381,7 +382,7 @@ pub(crate) async fn queue_start_by_group(
         request.trigger_id = (origin != RunOrigin::Manual).then_some(trigger);
         request.tick_id = (origin == RunOrigin::Schedule).then_some(Uuid::now_v7());
         for tick in request.tick_id.into_iter() {
-            (transaction, _) = crate::store::main::query::query(
+            (transaction, _) = dagnet_store::store::main::query::query(
                 transaction,
                 "INSERT INTO sqb_ticks (tick_id, trigger_id, scheduled_for, evaluated_at, epoch, outcome, run_id) \
                  VALUES ($1,$2,$3,$3,1,'requested',$4)",
@@ -389,7 +390,7 @@ pub(crate) async fn queue_start_by_group(
             )
             .await?;
         }
-        (transaction, _) = crate::store::main::query::query(
+        (transaction, _) = dagnet_store::store::main::query::query(
             transaction,
             "UPDATE sqb_runs SET origin=$1, trigger_id=$2, tick_id=$3, queued_at=$4, request_json=$5 WHERE run_id=$6",
             vec![
@@ -405,7 +406,7 @@ pub(crate) async fn queue_start_by_group(
         let mut claimed = first;
         for automatic in rerun.into_iter() {
             let now = transaction.now;
-            (transaction, _) = crate::store::main::query::query(
+            (transaction, _) = dagnet_store::store::main::query::query(
                 transaction,
                 "UPDATE sqb_runs SET status='failed', ended_at=$1 WHERE run_id=$2 OR parent_run_id=$2",
                 vec![Parameter::Time(now), Parameter::Id(first)],
@@ -441,8 +442,8 @@ pub(crate) async fn rerun_start_by_member(
     group: Uuid,
     member_rerun: &'static [bool],
 ) {
-    crate::store::main::write::write(store, |transaction| async move {
-        let (mut transaction, rows) = crate::store::main::query::query(
+    dagnet_store::store::main::write::write(store, |transaction| async move {
+        let (mut transaction, rows) = dagnet_store::store::main::query::query(
             transaction,
             "SELECT request_json FROM sqb_runs WHERE parent_run_id=$1 AND job_key='marts_job'",
             vec![Parameter::Id(group)],
@@ -452,7 +453,7 @@ pub(crate) async fn rerun_start_by_member(
             serde_json::from_value(rows[0]["request_json"].clone()).expect("member");
         for (attempt, automatic) in (2u8..).zip(member_rerun.iter().copied()) {
             let now = transaction.now;
-            (transaction, _) = crate::store::main::query::query(
+            (transaction, _) = dagnet_store::store::main::query::query(
                 transaction,
                 "UPDATE sqb_runs SET status='failed', ended_at=$1 WHERE run_id=$2",
                 vec![Parameter::Time(now), Parameter::Id(latest.run_id)],
@@ -483,7 +484,7 @@ pub(crate) async fn rerun_start_by_member(
 /// Run each dependent the failed staging job left runnable, then read the ones the group ended.
 pub(crate) async fn member_reactions(
     store: &ControlStore,
-    lease: &crate::scheduler::models::SchedulerLease,
+    lease: &dagnet_control::scheduler::models::SchedulerLease,
     (limits, scope): (
         &std::collections::BTreeMap<String, std::num::NonZeroU32>,
         (uuid::Uuid, &str),
@@ -558,7 +559,7 @@ pub(crate) async fn member_reactions(
         let nodes = crate::runs::tests::helpers::rows(
             store,
             "SELECT status, skipped_because_of FROM sqb_run_nodes WHERE run_id=$1 AND kind='node'",
-            vec![crate::store::models::Parameter::Id(record.run_id)],
+            vec![dagnet_store::store::models::Parameter::Id(record.run_id)],
         )
         .await;
         assert!(
@@ -598,7 +599,7 @@ pub(crate) async fn wait_out_retry_delay(
     let stored = crate::runs::tests::helpers::rows(
         store,
         "SELECT request_json FROM sqb_runs WHERE run_id=$1",
-        vec![crate::store::models::Parameter::Id(run_id)],
+        vec![dagnet_store::store::models::Parameter::Id(run_id)],
     )
     .await
     .remove(0)["request_json"]
@@ -607,21 +608,23 @@ pub(crate) async fn wait_out_retry_delay(
         serde_json::from_str(text).expect("request")
     });
     request["retry"]["not_before"] = serde_json::json!("2000-01-01T00:00:00Z");
-    let transaction =
-        crate::store::main::begin::begin(store, crate::store::models::TransactionMode::Write)
-            .await
-            .expect("begin");
-    let (transaction, _) = crate::store::main::query::query(
+    let transaction = dagnet_store::store::main::begin::begin(
+        store,
+        dagnet_store::store::models::TransactionMode::Write,
+    )
+    .await
+    .expect("begin");
+    let (transaction, _) = dagnet_store::store::main::query::query(
         transaction,
         "UPDATE sqb_runs SET request_json=$1 WHERE run_id=$2",
         vec![
-            crate::store::models::Parameter::Json(request),
-            crate::store::models::Parameter::Id(run_id),
+            dagnet_store::store::models::Parameter::Json(request),
+            dagnet_store::store::models::Parameter::Id(run_id),
         ],
     )
     .await
     .expect("end the delay");
-    crate::store::main::commit::commit(transaction)
+    dagnet_store::store::main::commit::commit(transaction)
         .await
         .expect("commit");
 }
@@ -861,9 +864,9 @@ pub(crate) async fn claim_after_failing_upstream(store: &ControlStore) -> Option
     advance_groups(store, &lease, (&limits, scope))
         .await
         .expect("start group");
-    crate::store::main::write::write(store, |transaction| async move {
+    dagnet_store::store::main::write::write(store, |transaction| async move {
         let later = transaction.now + chrono::TimeDelta::minutes(1);
-        let (transaction, _) = crate::store::main::query::query(
+        let (transaction, _) = dagnet_store::store::main::query::query(
             transaction,
             "UPDATE sqb_runs SET queued_at=$1 WHERE parent_run_id IS NOT NULL AND job_key IN ('upstream_job', 'downstream_job')",
             vec![Parameter::Time(later)],
@@ -894,7 +897,7 @@ pub(crate) fn clock(minutes: i64) -> String {
 /// The members of `group` the scheduler claims now, at most three, sorted.
 pub(crate) async fn claim_members(
     store: &ControlStore,
-    lease: &crate::scheduler::models::SchedulerLease,
+    lease: &dagnet_control::scheduler::models::SchedulerLease,
     (location, group): (Uuid, Uuid),
 ) -> Vec<String> {
     let limits = BTreeMap::new();
@@ -923,10 +926,12 @@ pub(crate) async fn queued_not_before(
     location: Uuid,
     job: &str,
 ) -> Vec<(String, String, i64)> {
-    let transaction =
-        crate::store::main::begin::begin(store, crate::store::models::TransactionMode::Read)
-            .await
-            .expect("begin");
+    let transaction = dagnet_store::store::main::begin::begin(
+        store,
+        dagnet_store::store::models::TransactionMode::Read,
+    )
+    .await
+    .expect("begin");
     let (transaction, queue) = crate::runs::_helpers::lifecycle::reads::list_runs_in(
         transaction,
         (location, "development"),
@@ -934,7 +939,7 @@ pub(crate) async fn queued_not_before(
     )
     .await
     .expect("queue");
-    crate::store::main::commit::commit(transaction)
+    dagnet_store::store::main::commit::commit(transaction)
         .await
         .expect("commit");
     let waits = queue

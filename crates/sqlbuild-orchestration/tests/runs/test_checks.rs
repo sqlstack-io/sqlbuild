@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::main::{
     execution::change_run::change_run, execution::claim_next_run::claim_next_run,
     listings::list_run_nodes::list_run_nodes, listings::list_runs::list_runs,
@@ -19,10 +21,8 @@ use crate::runs::tests::test_types::RunLifecycleTestCase;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::SnapshotNode;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::tests::helpers::read_recall_events;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use crate::store_recall::tests::helpers::read_recall_events;
 
 #[test]
 fn given_attached_checks_when_a_claim_reports_observations_then_frozen_membership_and_execution_history_are_preserved()

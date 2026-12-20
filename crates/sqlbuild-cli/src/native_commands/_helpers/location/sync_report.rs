@@ -22,7 +22,7 @@ use crate::native_commands::constants::{
     METADATA_ERROR_CHARS, METADATA_POLL_SECONDS, STATISTICS_RELATION_SECONDS,
 };
 use crate::native_commands::models::{LocationMetadataSync, ReadFailure};
-use sqlbuild_orchestration::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// One table's line as its scan completes, e.g. `Warehouse history 3/14: audit results, 1,204 rows in 0.8 s`.
 pub(crate) fn scan_line(state: &LocationMetadataSync, scans: usize) -> String {

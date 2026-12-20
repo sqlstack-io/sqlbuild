@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::declarations::constants::SEED_KEY_PREFIX;
 use crate::declarations::models::{GroupWaits, JobGroupCycle};
 use crate::snapshots::models::SnapshotInput;
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// The members building the first nodes `name` reaches upstream, each with the edge that makes it wait.
 pub(crate) fn member_waits(

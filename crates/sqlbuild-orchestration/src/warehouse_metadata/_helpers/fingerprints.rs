@@ -2,19 +2,20 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use serde_json::{Value, json};
 use sqlbuild_core::constants::FINGERPRINT_TABLE_NAME;
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::main::{compress::compress, insert_bodies::insert_bodies};
-use crate::store::models::{ControlTransaction, Parameter};
 use crate::warehouse_metadata::_helpers::ingestion::{
     fill_record_hashes, json_row, outside_scan, scoped_event_id, validate_fields, write_rows,
 };
 use crate::warehouse_metadata::_helpers::mirror_pages::record_hash;
 use crate::warehouse_metadata::models::{MetadataBatch, WarehouseFingerprintRecord};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::compress::compress;
+use dagnet_store::store::main::insert_bodies::insert_bodies;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 pub(crate) fn validate_batch(
     batch: &MetadataBatch,

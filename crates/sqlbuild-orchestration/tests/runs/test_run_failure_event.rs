@@ -3,7 +3,9 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::models::PlatformEvent;
 use crate::runs::main::execution::claim_next_run::claim_next_run;
 use crate::runs::main::listings::list_runs::list_runs;
@@ -15,15 +17,13 @@ use crate::runs::tests::test_types::{
 };
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::_helpers::statement_count::STATEMENTS;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::main::query::query;
-use crate::store::models::TransactionMode;
-use crate::store::tests::helpers::read_recall_events;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use crate::store_recall::tests::helpers::read_recall_events;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::TransactionMode;
+use dagnet_store::store::testing::STATEMENTS;
 
 #[test]
 fn given_a_failed_run_when_it_finishes_then_its_run_failed_event_says_why_where_and_links_to_it() {

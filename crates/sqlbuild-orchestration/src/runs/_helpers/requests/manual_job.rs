@@ -6,8 +6,7 @@ use uuid::Uuid;
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::decisions::authorize_person::authorize_person;
 use crate::authorization::main::decisions::refuse_unknown::refuse_unknown;
-use crate::credentials::main::audit::append_audit::append_audit;
-use crate::credentials::models::{Action, AuditContext, DefaultRole, PermissionScope};
+use crate::authorization::models::{Action, DefaultRole, PermissionScope};
 use crate::runs::_helpers::requests::permissions::authorize_execution;
 use crate::runs::_helpers::requests::publication::{
     publish_request, record_authored, request_retry,
@@ -19,9 +18,11 @@ use crate::runs::models::{JobRunRequest, RunKind, RunRequest, RunWindow};
 use crate::runs::types::CommandPlanner;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
 use crate::snapshots::models::SnapshotNode;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_auth::credentials::main::audit::append_audit::append_audit;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Narrowing resolves selectors over the whole publication, so a person needs view on every node to narrow.
 pub(crate) async fn request_job_run_in(

@@ -14,8 +14,10 @@ use crate::api::models::{
 };
 use crate::api::tests::helpers::start_api_with_authentication;
 use crate::api::tests::test_types::TestApi;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 pub(crate) const ORIGIN: &str = "http://control.example.com";
 pub(crate) const PUBLIC_HOST: &str = "control.example.com";

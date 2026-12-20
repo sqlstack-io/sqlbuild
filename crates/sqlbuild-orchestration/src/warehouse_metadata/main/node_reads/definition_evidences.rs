@@ -1,10 +1,10 @@
 //! Whether each node's definition changed since its recorded build, and why.
 
 use crate::snapshots::models::SnapshotNode;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
 use crate::warehouse_metadata::_helpers::node_status::{self, RecordedBuild};
 use crate::warehouse_metadata::models::DefinitionEvidence;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// Whether each node's definition changed since its recorded build, and why.
 #[inline]

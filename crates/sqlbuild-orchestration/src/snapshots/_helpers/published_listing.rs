@@ -13,9 +13,10 @@ use crate::snapshots::main::reads::named_warehouse::named_warehouse;
 use crate::snapshots::models::{
     ConnectionDetails, EffectiveWarehouse, PublishedChange, PublishedSnapshot, WarehouseOrigin,
 };
-use crate::store::errors::ControlError;
-use crate::store::main::{decode_row::decode_row, decompress::decompress};
-use crate::store::types::Row;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::decompress::decompress;
+use dagnet_store::store::types::Row;
 
 /// Each publication's changes, a changed node's with what changed when both its stored definitions remain; role names stay hidden from people who cannot assign roles.
 pub(crate) fn published_changes(

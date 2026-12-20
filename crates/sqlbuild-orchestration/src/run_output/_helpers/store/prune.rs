@@ -5,14 +5,15 @@ use futures_util::StreamExt;
 use object_store::ObjectStoreExt;
 use uuid::Uuid;
 
+use crate::run_output::_helpers::store::objects::output_failed;
 use crate::run_output::_helpers::store::objects::run_prefix;
 use crate::run_output::constants::PRUNE_RUNS;
 use crate::run_output::models::{ExpiredRun, OutputStore};
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::main::query_records::query_records;
-use crate::store::main::write::write;
-use crate::store::models::{ControlStore, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::main::query_records::query_records;
+use dagnet_store::store::main::write::write;
+use dagnet_store::store::models::{ControlStore, Parameter};
 
 /// Index first (all but the `sqb_run_output` row), then objects, then that row, so a failure is retried and nothing points at a deleted object.
 pub(crate) async fn prune_run(
@@ -34,7 +35,11 @@ pub(crate) async fn prune_run(
     let prefix = run_prefix(output, run_id);
     let mut listed = output.objects.list(Some(&prefix));
     while let Some(object) = listed.next().await {
-        output.objects.delete(&object?.location).await?;
+        output
+            .objects
+            .delete(&object.map_err(output_failed)?.location)
+            .await
+            .map_err(output_failed)?;
     }
     delete_index(
         store,

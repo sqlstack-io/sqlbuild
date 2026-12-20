@@ -8,8 +8,8 @@ use crate::declarations::models::JobDefinition;
 use crate::runs::models::{FrozenJobInputs, RunCommand, RunKind};
 use crate::snapshots::main::write_sets::job_write_set::job_write_set;
 use crate::snapshots::main::write_sets::target_write_set::target_write_set;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// A group owns no writers: its members resolve them together. Other jobs freeze their own writers, or every writer of the target for a janitor job.
 pub(crate) async fn frozen_job_inputs(

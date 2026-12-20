@@ -3,11 +3,11 @@
 use std::future::Future;
 use std::time::Duration;
 
+use dagnet_store::store::errors::ControlError;
 use sqlbuild_orchestration::api::errors::ClientError;
 use sqlbuild_orchestration::platform::models::{
     LocationWorkClient, LocationWorkPoll, WarehouseSyncFailure,
 };
-use sqlbuild_orchestration::store::errors::ControlError;
 use sqlbuild_orchestration::warehouse_metadata::models::{
     WarehouseHistoryPage, WarehouseSyncResponse,
 };

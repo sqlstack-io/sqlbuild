@@ -4,15 +4,15 @@ use uuid::Uuid;
 
 use crate::authorization::_helpers::adder_scopes::{authorized, holds_all, required_scopes};
 use crate::authorization::_helpers::administrator_roles::assign_role_in;
-use crate::credentials::main::identities::insert_principal::insert_principal;
-use crate::credentials::main::sessions::hash_new_password::hash_new_password;
-use crate::credentials::main::sessions::store_password::store_password;
-use crate::credentials::models::{
-    AuditContext, BuiltinRole, PermissionScope, RoleAssignmentRequest, RoleKey,
-};
-use crate::store::errors::ControlError;
-use crate::store::main::{commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter};
+use crate::authorization::models::{BuiltinRole, PermissionScope, RoleAssignmentRequest, RoleKey};
+use dagnet_auth::credentials::main::identities::insert_principal::insert_principal;
+use dagnet_auth::credentials::main::sessions::hash_new_password::hash_new_password;
+use dagnet_auth::credentials::main::sessions::store_password::store_password;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter};
 
 /// Creates `name` with `password` and `role` everywhere in one change; needs `user.manage`, and `role.assign` for a role.
 pub async fn create_password_person(

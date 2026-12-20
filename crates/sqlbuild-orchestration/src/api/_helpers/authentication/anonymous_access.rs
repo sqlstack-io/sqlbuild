@@ -20,11 +20,11 @@ use crate::api::_helpers::authentication::proxy_settings::ProxySettings;
 use crate::api::_helpers::authentication::service_keys::context_of;
 use crate::api::_helpers::resources::{person_operations, person_reads, person_republish};
 use crate::api::models::ServerFacts;
-use crate::credentials::constants::ANONYMOUS_PRINCIPAL;
-use crate::credentials::models::{
-    AnonymousRepublish, AnonymousRepublisher, AnonymousRunReads, AuthenticatedPerson, DefaultRole,
-};
-use crate::store::models::ControlStore;
+use crate::api::models::{AnonymousRepublish, AnonymousRepublisher, AnonymousRunReads};
+use crate::authorization::models::DefaultRole;
+use dagnet_auth::credentials::constants::ANONYMOUS_PRINCIPAL;
+use dagnet_auth::credentials::models::AuthenticatedPerson;
+use dagnet_store::store::models::ControlStore;
 
 /// What the server opens to requests without credentials.
 pub(crate) type AnonymousSettings = (AnonymousRepublish, AnonymousRunReads);

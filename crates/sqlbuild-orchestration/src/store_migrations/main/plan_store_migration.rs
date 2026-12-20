@@ -1,11 +1,11 @@
 //! What opening a control store would do to its schema, without changing it.
 
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::models::{ControlStore, TransactionMode};
 use crate::store_migrations::_helpers::migration::{MIGRATIONS, migration_plan, recorded_schema};
 use crate::store_migrations::models::StoreMigrationPlan;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 /// The schema change `migrate_store` would make to `store`, or why it would refuse the store.
 pub async fn plan_store_migration(

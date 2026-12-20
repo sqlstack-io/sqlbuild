@@ -1,10 +1,10 @@
 //! A download's later batches, each authorized again in the read transaction that fetches it.
 
-use crate::credentials::models::Action;
+use crate::authorization::models::Action;
 use crate::run_output::_helpers::reads::pages::text_after;
 use crate::run_output::models::OutputDownload;
-use crate::store::errors::ControlError;
 use crate::warehouse_history::main::runs::read_more_run_evidence::read_more_run_evidence;
+use dagnet_store::store::errors::ControlError;
 
 impl OutputDownload {
     /// The batch from `bound` on, authorized again where it is read; a run gone since ends it with an error.

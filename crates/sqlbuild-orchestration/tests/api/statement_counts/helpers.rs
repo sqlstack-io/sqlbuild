@@ -17,8 +17,7 @@ use crate::acknowledgements::models::{
     AcknowledgementRequest, AttentionAcknowledgementRequest, AttentionSnooze,
 };
 use crate::api::tests::warehouse_history_helpers::{batch, cost_observations, fixture};
-use crate::credentials::main::audit::append_audit::append_audit;
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
 use crate::declarations::main::jobs::list_person_jobs::list_person_jobs;
 use crate::declarations::main::triggers::list_person_triggers::list_person_triggers;
 use crate::declarations::models::ServerPoolCaps;
@@ -33,16 +32,20 @@ use crate::runs::tests::helpers::{request, request_runs, rows, snapshot};
 use crate::runs::tests::test_types::ExactKeyPlanner;
 use crate::runs::types::RunsListing;
 use crate::scheduler::main::list_person_target_ticks::list_person_target_ticks;
-use crate::scheduler::main::renew_lease::renew_lease;
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
-use crate::store::_helpers::statement_count::STATEMENTS;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
-use crate::store::tests::clock_helpers::with_database_clock;
 use crate::warehouse_history::main::costs::read_person_cost_summary::read_person_cost_summary;
 use crate::warehouse_metadata::main::ingest::ingest_resource_costs::ingest_resource_costs;
+use dagnet_auth::credentials::main::audit::append_audit::append_audit;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_control::scheduler::main::renew_lease::renew_lease;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::testing::STATEMENTS;
+use dagnet_store::store::testing::with_database_clock;
 
 /// Nodes in the target, like the production-scale project.
 pub(crate) const NODES: usize = 3_000;

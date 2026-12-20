@@ -11,10 +11,10 @@ use crate::api::_helpers::authentication::proxy_warnings::warn_plain_http_keys;
 use crate::api::_helpers::authentication::{
     development, oidc, password_sessions, service_keys, trusted_proxy,
 };
+use crate::api::models::AnonymousRunReads;
 use crate::api::models::{ApiAuthentication, DevelopmentScope, GroupRole, HumanLogin, LoginMode};
-use crate::credentials::models::AnonymousRunReads;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// The sign-in routes for `login`, behind the routes `anonymous` opens to requests without credentials; development signs every request in as its person, so it never reads runs anonymously.
 pub(crate) async fn configure(

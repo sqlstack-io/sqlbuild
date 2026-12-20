@@ -3,7 +3,7 @@
 use chrono::{DateTime, SecondsFormat, Utc};
 use dagnet_core::text::main::cell_len::cell_len;
 use serde_json::json;
-use sqlbuild_orchestration::credentials::models::ServiceAccountSummary;
+use sqlbuild_orchestration::authorization::models::ServiceAccountSummary;
 use sqlbuild_orchestration::platform::models::{LocationWorkOutcome, LocationWorkRecord};
 
 use crate::native_commands::_helpers::admin::summaries::{printable, role_text};

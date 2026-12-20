@@ -4,9 +4,10 @@ use uuid::Uuid;
 
 use crate::snapshots::main::reads::read_current_record::read_current_record;
 use crate::snapshots::models::SnapshotRecord;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::{ControlStore, TransactionMode};
 
 pub async fn current_snapshot_record(
     store: &ControlStore,

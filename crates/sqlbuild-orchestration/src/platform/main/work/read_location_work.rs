@@ -6,9 +6,9 @@ use crate::platform::_helpers::location::work_stall::{
     STORED_WORK_SELECT, stall_parameters, stall_window, stalled_work_sql,
 };
 use crate::platform::models::StoredLocationWork;
-use crate::store::errors::ControlError;
-use crate::store::main::query_records::query_records;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query_records::query_records;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 pub(crate) async fn read_location_work(
     transaction: ControlTransaction,

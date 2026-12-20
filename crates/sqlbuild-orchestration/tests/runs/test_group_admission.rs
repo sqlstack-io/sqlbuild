@@ -3,7 +3,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use crate::credentials::models::AuditContext;
 use crate::runs::main::{
     execution::advance_groups::advance_groups, execution::claim_next_run::claim_next_run,
     listings::list_runs::list_runs, requests::request_job_run::request_job_run,
@@ -11,11 +10,19 @@ use crate::runs::main::{
 use crate::runs::models::{JobRunRequest, RunDispatch, RunStatus};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::migrate_store::migrate_store;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::models::AuditContext;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::lease_helpers::extend_lease_through_test;
+use crate::control_store::tests::replica_helpers::second_store;
+use crate::control_store::tests::store_helpers::costliest_writer_turn;
+use crate::control_store::tests::store_helpers::{
+    close_store, close_test_store, open_test_store, run,
+};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::tests::claim_helpers::{slot_counts, succeed};
 use crate::runs::tests::group_finish_helpers::cancel_run;
 use crate::runs::tests::helpers::{one_slot_each, pool_slots, queue, request, snapshot};
@@ -23,12 +30,6 @@ use crate::runs::tests::test_types::{
     AdmissionParent, GroupAdmissionTestCase, GroupChildLimitTestCase, GroupDatabaseFileTestCase,
     GroupQueueTestCase, MixedAdmissionTestCase, RunLifecycleTestCase,
 };
-use crate::store::tests::lease_helpers::extend_lease_through_test;
-use crate::store::tests::replica_helpers::second_store;
-use crate::store::tests::store_helpers::{
-    close_store, close_test_store, costliest_writer_turn, open_test_store, run,
-};
-use crate::store::tests::store_test_types::Backend;
 
 #[test]
 fn given_mixed_physical_and_parent_waiters_when_admitting_then_priority_and_queue_order_win() {

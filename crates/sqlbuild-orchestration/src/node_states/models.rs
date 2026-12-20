@@ -10,10 +10,10 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::snapshots::models::SnapshotNode;
-use crate::store::models::ControlStore;
 use crate::warehouse_metadata::models::{
     CatalogNodeBuild, CatalogNodeChecks, CatalogNodeOutcome, CatalogNodeRecord,
 };
+use dagnet_store::store::models::ControlStore;
 
 /// The state fields of a `CatalogNodeRecord`, with the same meaning, and the status every page shows.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]

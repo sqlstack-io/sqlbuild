@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::models::{NodeOutcome, RunChange, RunOutcome, RunStatus};
 use crate::runs::tests::group_finish_helpers::{
     end_cancelling, end_reporting, end_wide_group, end_with_a_finished_group_node, member_finished,
@@ -11,9 +13,7 @@ use crate::runs::tests::test_types::{
     FinishedGroupNodeTestCase, GroupCancelTestCase, GroupFinishCostTestCase,
     GroupFinishRowsTestCase,
 };
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
 
 #[test]
 fn given_a_group_of_50_or_5000_nodes_when_it_ends_then_the_scheduler_issues_the_same_statements_in_writer_turns_that_grow_linearly()
