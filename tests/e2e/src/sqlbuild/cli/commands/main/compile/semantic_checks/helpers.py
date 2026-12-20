@@ -46,3 +46,28 @@ def diagnostic_notes(report: dict[str, object]) -> frozenset[str]:
 
     diagnostics: list[dict[str, Any]] = cast(list[dict[str, Any]], report["diagnostics"])
     return frozenset(chain.from_iterable(item.get("notes", ()) for item in diagnostics))
+
+
+_OPEN_SOURCES: str = (
+    "sources:\n  - name: raw_carriers\n    description: Carriers.\n    schema: main\n"
+    "    table: raw_carriers\n  - name: raw_shipments\n    description: Shipments.\n"
+    "    schema: main\n    table: raw_shipments\n"
+)
+_OPEN_GROUP_SQL: str = (
+    'FROM __source("raw_carriers") AS c\n'
+    'JOIN __source("raw_shipments") AS s ON s.carrier_id = c.carrier_id\n'
+    "GROUP BY carrier_code\n"
+)
+
+
+def open_group_files(*, config: str, select_list: str) -> dict[str, str]:
+    """A project grouping two sources that declare no columns by an unqualified key."""
+
+    return {
+        "sqlbuild_project.toml": config,
+        "sql/sources/raw.yml": _OPEN_SOURCES,
+        "sql/models/carrier_shipments.sql": (
+            f'MODEL (description "Shipments per carrier code");\n\nSELECT {select_list}\n'
+            + _OPEN_GROUP_SQL
+        ),
+    }

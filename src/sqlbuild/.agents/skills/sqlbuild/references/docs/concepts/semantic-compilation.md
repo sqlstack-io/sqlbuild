@@ -55,7 +55,10 @@ sqb contract generate --from <target> --select source:raw_orders --write
 `sqb plan` and `sqb build` also recheck source readers against the warehouse's real columns before
 running models. When a column that a table source declares is missing from the warehouse, planning
 stops with `S401`, which names the source and each missing column, and still reports binding errors
-in models that don't read that source. A warehouse column the source doesn't declare is ignored.
+in models that don't read that source. A warehouse column the source doesn't declare is ignored,
+unless the source has `contract: enforced`: then planning warns with `S406`, once per source and
+naming each undeclared column, for example `source raw.orders has 1 undeclared column: phone`. The
+warning doesn't stop the build.
 
 ## What gets checked
 

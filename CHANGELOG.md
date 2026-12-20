@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.392.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.391.0...v0.392.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* BigQuery, Databricks, DuckDB and MotherDuck connections used to ignore unknown keys, and Snowflake warned about them. A target connection with an unknown key now fails when the project is read.
+
+### Features
+
+* check semantic join reach and write target/semantic.json ([#2620](https://github.com/sqlstack-io/sqlbuild/issues/2620)) ([cf2f379](https://github.com/sqlstack-io/sqlbuild/commit/cf2f379e985d89ef0bcfff8eda119834b8a20b2d))
+* let macros read declared columns with ctx.columns ([#2611](https://github.com/sqlstack-io/sqlbuild/issues/2611)) ([9bdfff3](https://github.com/sqlstack-io/sqlbuild/commit/9bdfff3b0edcf6f27da5c5c37ab1f2b539da7950))
+* run loads on SQLLoad 0.111.0 ([#2609](https://github.com/sqlstack-io/sqlbuild/issues/2609)) ([f4a7ab7](https://github.com/sqlstack-io/sqlbuild/commit/f4a7ab79d763223a491d09b6b9b6ca1010a56540))
+* run model sinks after their models and refuse a named sink whose model fails ([#2623](https://github.com/sqlstack-io/sqlbuild/issues/2623)) ([ea4b9d5](https://github.com/sqlstack-io/sqlbuild/commit/ea4b9d50822e0d6e474c404630066b7a4eb8a9f5))
+
+
+### Bug Fixes
+
+* keep same-named deferred relations from different schemas ([#2626](https://github.com/sqlstack-io/sqlbuild/issues/2626)) ([0ea601a](https://github.com/sqlstack-io/sqlbuild/commit/0ea601a87fe4616b51d5dc816f6117a8727bac69))
+* retry a named job's failed nodes in a command-line build ([#2618](https://github.com/sqlstack-io/sqlbuild/issues/2618)) ([29a81d3](https://github.com/sqlstack-io/sqlbuild/commit/29a81d353cbc385aaf4353b9d9484fe66aa7e971))
+
 ## [0.391.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.390.0...v0.391.0) (2026-12-20)
 
 

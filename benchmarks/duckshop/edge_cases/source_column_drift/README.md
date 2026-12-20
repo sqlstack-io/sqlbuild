@@ -12,4 +12,6 @@ Tests build the project once, then change tables in the warehouse and build agai
   source, directly or through another model, are left out;
 - a binding error in a model that doesn't read the drifted source, such as `order_events` after
   `channel` is dropped from its open source, is still reported beside the `S401`;
-- adding a column the source does not declare changes nothing, and the build passes.
+- adding columns to `edge_orders`, which enforces its contract, warns once with `S406`, naming
+  every undeclared column, in plan text, plan JSON and the build, and the build still passes;
+- adding a column to `edge_order_notes`, which has no contract, changes nothing.

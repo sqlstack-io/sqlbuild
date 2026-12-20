@@ -525,7 +525,7 @@ fn given_snowflake_expression_when_evaluating_rules_then_uses_project_dialect() 
             dialect: "snowflake",
             query_sql: concat!(
                 "SELECT * EXCLUDE (ignored), ",
-                "TRANSFORM(values, leg INT -> leg + 1) AS adjusted, ",
+                "TRANSFORM(legs, leg INT -> leg + 1) AS adjusted, ",
                 "payload:product_id::STRING AS product_id, ",
                 "CAST(amounts AS ARRAY(NUMBER(38, 10))) AS amounts, ",
                 "OBJECT_CONSTRUCT_KEEP_NULL('group_id', group_id) AS details, ",
