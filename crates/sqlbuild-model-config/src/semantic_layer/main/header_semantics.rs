@@ -5,8 +5,8 @@ use crate::header_metadata::main::declared_model_keys::declared_model_keys;
 use crate::header_metadata::main::parse_header_metadata::parse_header_metadata;
 use crate::header_metadata::models::{DeclaredKeys, ParsedColumn};
 use crate::semantic_layer::constants::{
-    AUDITS_HEADER_KEY, COLUMNS_HEADER_KEY, KEYS_HEADER_KEY, SEMANTIC_HEADER_KEY,
-    SNAPSHOT_HEADER_KEYS,
+    AUDITS_HEADER_KEY, COLUMNS_HEADER_KEY, DESCRIPTION_HEADER_KEY, KEYS_HEADER_KEY,
+    SEMANTIC_HEADER_KEY, SNAPSHOT_HEADER_KEYS,
 };
 use crate::semantic_layer::main::semantic_model::semantic_model;
 use crate::semantic_layer::models::{HeaderSemantics, SnapshotNodes};
@@ -39,6 +39,7 @@ pub fn header_semantics<N: AuthoredNode>(
     };
     Ok(Some(HeaderSemantics {
         model: model_semantics,
+        description: read(DESCRIPTION_HEADER_KEY).text(),
         columns: columns
             .iter()
             .map(|column| {

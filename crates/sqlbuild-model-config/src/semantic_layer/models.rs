@@ -80,5 +80,7 @@ pub struct SnapshotNodes<N> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HeaderSemantics {
     pub model: SemanticModel,
+    /// The header's `description`, when it is text.
+    pub description: Option<String>,
     pub columns: Vec<(String, Option<String>)>,
 }

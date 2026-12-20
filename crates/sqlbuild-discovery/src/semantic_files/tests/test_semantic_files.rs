@@ -98,6 +98,10 @@ fn given_semantic_files_when_reading_then_returns_each_metric_and_view_with_its_
                         ..ViewEntry::default()
                     },
                 )],
+                texts: vec![
+                    ("semantic/finance.toml".to_owned(), FINANCE.to_owned()),
+                    ("semantic/views/sales.toml".to_owned(), SALES.to_owned()),
+                ],
             },
         },
         SemanticFilesTestCase {

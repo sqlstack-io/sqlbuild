@@ -8,9 +8,9 @@ use sqlbuild_core::integration_results::errors::IntegrationRecordError;
 use sqlbuild_core::integration_results::main::encode_integration_value::encode_integration_value;
 use sqlbuild_core::integration_results::main::normalize_integration_record::normalize_integration_record;
 use sqlbuild_host::models::{
-    AuditEvaluationMode, AuditExecutionResult, AuditOutcome, FunctionExecutionResult,
-    LoadExecutionResult, ModelExecutionResult, SeedExecutionResult, SqlTestExecutionResult,
-    SqlTestOutcome,
+    AuditEvaluationMode, AuditExecutionResult, AuditOutcome, ExecutionResourceKind,
+    FunctionExecutionResult, LoadExecutionResult, ModelExecutionResult, SeedExecutionResult,
+    SqlTestExecutionResult, SqlTestOutcome,
 };
 use sqlbuild_host::types::ResultEnum;
 
@@ -102,7 +102,7 @@ fn model_microbatch<'py>(
     bounded_metadata(values.as_any())
 }
 
-/// `_asset_result`: the asset enrichment of an asset-producing result.
+/// `_asset_result`: the asset enrichment of an asset-producing result; a sink has none until it delivers, when it joins integration output.
 fn asset<'py>(result: &Bound<'py, PyAny>, plan: &Bound<'py, PyAny>) -> Checked<Option<Entries>> {
     let py: Python<'py> = result.py();
     let none = || py.None().into_bound(py);
@@ -180,6 +180,9 @@ fn asset<'py>(result: &Bound<'py, PyAny>, plan: &Bound<'py, PyAny>) -> Checked<O
         }
         ResultKind::Load => {
             let native: LoadExecutionResult<Bound<'py, PyAny>> = LoadExecutionResult::read(result)?;
+            if native.resource_kind == ExecutionResourceKind::Sink {
+                return Ok(Ok(None));
+            }
             vec![
                 ("kind", any(py, native.resource_kind.value())?),
                 ("name", any(py, &native.source_name)?),

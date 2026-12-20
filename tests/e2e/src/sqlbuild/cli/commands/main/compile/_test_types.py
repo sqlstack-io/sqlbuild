@@ -1741,6 +1741,19 @@ class SemanticLayerTestCase:
 
 
 @dataclass(frozen=True)
+class SemanticJsonTestCase:
+    """One edit of the semantic-layer fixture, and what `target/semantic.json` then holds."""
+
+    description: str
+    model_file: str
+    replacement: tuple[str, str]
+    expected_paths: list[str]
+    expected_time_spine: dict[str, str] | None
+    expected_trade_entities: dict[str, dict[str, str]]
+    expected_user_model: dict[str, object]
+
+
+@dataclass(frozen=True)
 class SemanticLayerPlanTestCase:
     """One edit of a built semantic-layer fixture, and the plan reason of each changed model."""
 

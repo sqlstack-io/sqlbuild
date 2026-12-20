@@ -152,6 +152,27 @@ time_spine = { model = "dim_dates", column = "date_day", granularity = "day" }
 
 `granularity` is `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter` or `year`.
 
+## Compiled output
+
+`sqb compile --manifest` writes `target/semantic.json` beside `target/manifest.json` when the
+project declares a semantic block, a semantic file or a time spine. A semantic layer tool reads it
+without parsing SQL:
+
+```json
+{
+  "semantic_version": 1,
+  "time_spine": { "relation": "main.dim_dates", "column": "date_day", "granularity": "day" },
+  "documents": [
+    { "path": "sql/models/fct_orders.sql", "semantic_model": { "fct_orders": { "relation": "main.fct_orders", "...": "..." } } },
+    { "path": "semantic/metrics.toml", "metric": { "revenue_per_user": { "expr": "total_revenue / user_count" } } }
+  ]
+}
+```
+
+Each document is one file: a model header as a `semantic_model` with its built relation, declared
+column types, entities, dimensions and metrics, or a semantic file's tables as written. Models come
+first in path order, then semantic files. Readers check `semantic_version` first.
+
 ## Errors
 
 `sqb compile` stops with the model file and the problem:
@@ -173,6 +194,10 @@ time_spine = { model = "dim_dates", column = "date_day", granularity = "day" }
 | A metric that names a metric no model or semantic file declares (`D013`) | Fix the name, or write another model's metric as `<model>.<metric>` |
 | A dimension, or a metric's column, that the model's `columns` don't declare (`D013`) | Declare the column, or give the dimension or metric an `expr` |
 | A dimension path whose entities reach no model that declares it (`D013`) | Write it as `<entity>__<dimension>`, through entities joined in order |
+| A view or semantic file metric dimension or filter that a model of its metrics can't reach through its foreign keys, in order (`D013`) | Add the foreign key, or read the dimension only with metrics whose models reach it |
+| One entity name that keys two models which both declare the dimension (`D013`) | Name the foreign keys to each model differently in `entities` |
+| A header metric filter naming a column the header's `columns` don't declare (`D013`) | Declare the column, or fix the name |
+| `sum` or `avg` of a column declared as text, a date or a time (`D013`) | Aggregate a numeric column, or use `count` |
 | A time spine model or column the project doesn't declare (`D013`) | Name the model of one row per period and its column |
 
 ## Details

@@ -13,6 +13,8 @@ use crate::orchestration_files::models::FilePosition;
 pub struct SemanticFiles {
     pub metrics: Vec<Declared<MetricEntry>>,
     pub views: Vec<Declared<ViewEntry>>,
+    /// Each file read, with its text as discovery decoded it, in path order.
+    pub texts: Vec<(String, String)>,
 }
 
 /// Why the semantic files cannot be read.

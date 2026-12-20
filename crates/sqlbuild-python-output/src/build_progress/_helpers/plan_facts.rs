@@ -109,7 +109,7 @@ pub(crate) fn build_plan_facts(plan: &Bound<'_, PyAny>) -> PyResult<BuildPlanFac
     let seeds: Vec<String> = names(plan, "seed_entries")?;
     let functions: Vec<String> = names(plan, "function_entries")?;
     let test_names: Vec<String> = names(plan, "test_entries")?;
-    let loads: usize = names(plan, "load_entries")?.len();
+    let loads: usize = names(plan, "load_entries")?.len() + names(plan, "sink_entries")?.len();
     let mut numbered: Vec<String> = Vec::new();
     let mut loaded_sources: usize = 0;
     for key in native_field(plan, "execution_order")?.try_iter()? {
