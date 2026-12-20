@@ -17,6 +17,8 @@ use sqlbuild_analysis::manifest::errors::ManifestEncodeError;
 #[derive(Debug)]
 pub struct NativeManifest {
     pub(crate) contents: Result<Vec<u8>, ManifestEncodeError>,
+    /// The `semantic.json` text, when the project declares semantics.
+    pub semantic: Option<String>,
 }
 
 #[pymethods]

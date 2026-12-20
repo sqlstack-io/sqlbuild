@@ -5,6 +5,7 @@ use sqlbuild_core::full_compile::constants::STORED_SQL_UNREADABLE;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use crate::manifest::models::NativeManifest;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyDict, PyDictMethods, PyTuple};
@@ -68,6 +69,8 @@ const GENERIC_DIR: &str = "generic";
 const SINGULAR_DIR: &str = "singular";
 const TESTS_DIR: &str = "tests";
 const MANIFEST_FILE: &str = "manifest.json";
+/// The semantic layer file written beside the manifest when the project declares semantics.
+const SEMANTIC_FILE: &str = "semantic.json";
 /// The compile cache file stamping the compiled tree the last stale-file walk left.
 const COMPILED_TREE_STAMP_FILE: &str = "compiled-tree.bin";
 
@@ -227,6 +230,15 @@ fn write_manifest(
         &joined(target_dir, &[MANIFEST_FILE])?,
         manifest.call_method0("contents")?.extract()?,
     )?;
+    let semantic_path: PathBuf = joined(target_dir, &[SEMANTIC_FILE])?.extract()?;
+    match &manifest.cast::<NativeManifest>()?.get().semantic {
+        Some(text) => batch.queue(
+            &joined(target_dir, &[SEMANTIC_FILE])?,
+            text.as_bytes().to_vec(),
+        )?,
+        None if semantic_path.exists() => std::fs::remove_file(&semantic_path)?,
+        None => {}
+    }
     batch.flush(target_dir.py())
 }
 

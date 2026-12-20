@@ -36,7 +36,7 @@ pub(crate) fn semantic_declarations(
 }
 
 /// Each model file Rust discovered, as the semantic layer reads it.
-fn model_sources(model_files: &[pyo3::Py<NativeModelFile>]) -> Vec<ModelSource> {
+pub(crate) fn model_sources(model_files: &[pyo3::Py<NativeModelFile>]) -> Vec<ModelSource> {
     model_files
         .iter()
         .filter_map(|file| {

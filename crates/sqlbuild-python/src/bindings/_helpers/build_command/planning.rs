@@ -282,7 +282,11 @@ pub(crate) fn write_compile_target(
     let plan: Bound<'_, PyAny> = native_field(pipeline, "plan_output")?;
     let manifest: Bound<'_, PyAny> = if context.request_flag("manifest")? {
         build_manifest(
-            (&native_field(pipeline, "project")?, &plan),
+            (
+                &native_field(pipeline, "project")?,
+                &plan,
+                &context.get("discovered_inputs")?,
+            ),
             (
                 context
                     .get("discovered_inputs")?

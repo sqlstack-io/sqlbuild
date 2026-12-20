@@ -40,7 +40,11 @@ fn build_manifest_keywords(request: Request<'_, '_>) -> PyResult<Py<NativeManife
         )?,
     };
     build_manifest(
-        (&project, &plan_output),
+        (
+            &project,
+            &plan_output,
+            &project.py().None().into_bound(project.py()),
+        ),
         (project_name, adapter_type),
         &graph,
     )
