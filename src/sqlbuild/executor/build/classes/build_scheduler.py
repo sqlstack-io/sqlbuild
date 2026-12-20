@@ -48,6 +48,7 @@ from sqlbuild._native import (
     SqlTestPlanEntry,
     TableTypePlanEntry,
     output_node_scope,
+    termination_requested,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.adapter.contract.classes.statement_recorder import StatementRecorder
