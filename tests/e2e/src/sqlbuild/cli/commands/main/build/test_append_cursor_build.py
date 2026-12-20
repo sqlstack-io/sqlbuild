@@ -13,11 +13,19 @@ from tests.e2e.src.sqlbuild.cli.commands.main.build._test_types import (
     UntypedCursorOverrideSelectionE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    REPO_ROOT,
     prepare_inline_project,
     query_duckdb,
     run_sqb,
 )
 
+_SUB_SECOND_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/sub_second_append_cursor"
+_SUB_SECOND_FIXTURE_FILES: tuple[str, ...] = (
+    "sql/sources/raw.yml",
+    "sql/models/order_copies.sql",
+    "sql/models/orders.sql",
+    "sql/models/orders_from_source.sql",
+)
 _MIXED_CURSOR_PROJECT_FILES: dict[str, str] = {
     "sqlbuild_project.toml": dedent(
         """
@@ -526,6 +534,37 @@ _MIXED_CURSOR_PROJECT_FILES: dict[str, str] = {
                     "SELECT id, status FROM main.orders ORDER BY id",
                     ((1, "placed"), (2, "paid"), (5, "shipped")),
                 ),
+            ),
+        ),
+        AppendCursorBuildE2ETestCase(
+            description=(
+                "exclusive append cursor keeps a sub-second boundary row once "
+                "and loads a later row in the same second"
+            ),
+            repo_files={
+                "sqlbuild_project.toml": (
+                    'name = "append_cursor_project"\nadapter = "duckdb"\n\n'
+                    '[connection]\ndatabase = "append_cursor.duckdb"\n'
+                ),
+                **{
+                    path: (_SUB_SECOND_FIXTURE / path).read_text(encoding="utf-8")
+                    for path in _SUB_SECOND_FIXTURE_FILES
+                },
+            },
+            initial_seed_sql=(
+                "CREATE TABLE main.raw_orders (id INTEGER, ordered_at TIMESTAMP); "
+                "INSERT INTO main.raw_orders VALUES (1, '2026-01-01 00:00:00.5')"
+            ),
+            mutation_sql=("INSERT INTO main.raw_orders VALUES (2, '2026-01-01 00:00:00.7')",),
+            command=("--no-color", "build"),
+            expected_exit_code=0,
+            expected_runtime_sql_fragment="ordered_at > TIMESTAMP '2026-01-01T00:00:00.500000'",
+            expected_query_results=tuple(
+                (
+                    f"SELECT id, CAST(ordered_at AS VARCHAR) FROM main.{table} ORDER BY id",
+                    ((1, "2026-01-01 00:00:00.5"), (2, "2026-01-01 00:00:00.7")),
+                )
+                for table in ("orders", "orders_from_source")
             ),
         ),
     ],

@@ -3426,3 +3426,50 @@ def output_line(output: str, pattern: str) -> int:
     """The index of the first line of `output` matching `pattern`."""
 
     return [bool(re.search(pattern, line)) for line in output.splitlines()].index(True)
+
+
+_DRIFT_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/source_column_drift"
+_DRIFT_FILES: tuple[str, ...] = (
+    "sql/sources/raw.yml",
+    "sql/models/order_labels.sql",
+    "sql/models/order_notes.sql",
+    "sql/models/order_events.sql",
+    "sql/models/order_rows.sql",
+    "sql/models/order_row_labels.sql",
+)
+_DRIFT_DATABASE: str = "warehouse.duckdb"
+_DRIFT_RAW_TABLES: str = (
+    "CREATE SCHEMA raw; "
+    "CREATE TABLE raw.edge_orders (order_id BIGINT, label VARCHAR); "
+    "INSERT INTO raw.edge_orders VALUES (1, 'gift'); "
+    "CREATE TABLE raw.edge_order_notes (order_id BIGINT, note VARCHAR); "
+    "INSERT INTO raw.edge_order_notes VALUES (1, 'leave at door'); "
+    "CREATE TABLE raw.edge_order_events (order_id BIGINT, channel VARCHAR); "
+    "INSERT INTO raw.edge_order_events VALUES (1, 'web')"
+)
+
+
+def built_source_column_drift_project(*, tmp_path: Path, alter_sql: str) -> Path:
+    """The source column drift edge case, built once, with `alter_sql` then run on its warehouse."""
+
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="source_column_drift",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "source_column_drift"\nadapter = "duckdb"\n\n'
+                f'[connection]\ndatabase = "{_DRIFT_DATABASE}"\n'
+            ),
+            **{
+                relative: (_DRIFT_FIXTURE / relative).read_text(encoding="utf-8")
+                for relative in _DRIFT_FILES
+            },
+        },
+    )
+    execute_duckdb(db_path=project_dir / _DRIFT_DATABASE, sql=_DRIFT_RAW_TABLES)
+    first: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "build"), project_dir=project_dir
+    )
+    assert first.returncode == 0, first.stdout + first.stderr
+    execute_duckdb(db_path=project_dir / _DRIFT_DATABASE, sql=alter_sql)
+    return project_dir

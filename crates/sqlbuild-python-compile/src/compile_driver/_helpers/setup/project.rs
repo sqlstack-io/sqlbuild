@@ -313,6 +313,7 @@ fn frontier_compile_inputs<'py>(
         external_sql_reference_resolver: request.external_sql_reference_resolver.clone_ref(py),
         resolved_connection: request.resolved_connection.clone_ref(py),
         no_cache,
+        rich_column_lineage: request.rich_column_lineage,
     };
     let stage: Bound<'py, PyCFunction> = PyCFunction::new_closure(
         py,

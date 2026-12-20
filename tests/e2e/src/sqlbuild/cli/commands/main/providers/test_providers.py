@@ -25,12 +25,20 @@ from tests.e2e.src.sqlbuild.cli.commands.main.providers._test_types import (
     ProviderPlanOutputE2ETestCase,
 )
 from tests.e2e.src.sqlbuild.cli.commands.shared.helpers import (
+    REPO_ROOT,
     prepare_inline_project,
     query_duckdb,
     run_sqb,
 )
 from tests.unit.src.dagnet.python_nodes.helpers import node_module_files
 
+PROVIDER_FIRST_USE_FIXTURE: Path = REPO_ROOT / "benchmarks/duckshop/edge_cases/provider_first_use"
+PROVIDER_FIRST_USE_FILES: tuple[str, ...] = (
+    "python/providers/slow_client/provider.py",
+    "python/nodes/tasks/export_orders/asset.py",
+    "python/nodes/tasks/export_customers/asset.py",
+    "python/nodes/tasks/export_products/asset.py",
+)
 PROVIDER_FAILURE_PROJECT_TOML: str = (
     dedent(
         """
@@ -899,6 +907,52 @@ def test_given_concurrent_provider_backed_nodes_when_running_command_then_share_
     assert marker_labels[3] == test_case.expected_marker_entries[3]
     assert len(marker_entries) == len(test_case.expected_marker_entries)
     assert len(marker_tokens) == 1
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ProviderCommandConcurrencyE2ETestCase(
+            description="parallel assets that first use a slow-to-build provider all receive it",
+            command=("--no-color", "build", "--concurrency", "4"),
+            expected_marker_entries=("setup", "use", "use", "use", "teardown"),
+            expected_exit_code=0,
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_parallel_assets_sharing_a_slow_provider_when_building_then_each_gets_one_instance(
+    test_case: ProviderCommandConcurrencyE2ETestCase,
+    tmp_path: Path,
+) -> None:
+    marker_path: Path = tmp_path / "provider-first-use-marker.log"
+    project_dir: Path = prepare_inline_project(
+        tmp_path=tmp_path,
+        project_name="provider_first_use_project",
+        repo_files={
+            "sqlbuild_project.toml": (
+                'name = "provider_first_use_project"\nadapter = "duckdb"\n\n'
+                '[connection]\ndatabase = "provider_first_use_project.duckdb"\n'
+            ),
+            **{
+                relative: (PROVIDER_FIRST_USE_FIXTURE / relative).read_text(encoding="utf-8")
+                for relative in PROVIDER_FIRST_USE_FILES
+            },
+        },
+    )
+
+    result: subprocess.CompletedProcess[str] = run_sqb(
+        command=test_case.command,
+        project_dir=project_dir,
+        env={"PROVIDER_FIRST_USE_MARKER": str(marker_path)},
+    )
+
+    assert result.returncode == test_case.expected_exit_code, result.stdout + result.stderr
+    marker_entries: tuple[str, ...] = tuple(marker_path.read_text(encoding="utf-8").splitlines())
+    assert tuple(entry.split(":", maxsplit=1)[0] for entry in marker_entries) == (
+        test_case.expected_marker_entries
+    )
+    assert len({entry.split(":", maxsplit=1)[1] for entry in marker_entries}) == 1
 
 
 @pytest.mark.parametrize(
