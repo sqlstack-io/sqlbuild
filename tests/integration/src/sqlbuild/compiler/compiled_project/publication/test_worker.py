@@ -53,6 +53,7 @@ from tests.integration.src.sqlbuild.compiler.compiled_project.publication._test_
     NodeResultsTestCase,
     NodeWarningsTestCase,
     ProviderSecretsHealthTestCase,
+    PublishedSinkTestCase,
     RetainedBaselineTestCase,
     SelfSkippingRetryTestCase,
     SiblingAssetLoadTestCase,
@@ -1716,21 +1717,50 @@ SINK_PROJECT_FILES: dict[str, str] = {
 @pytest.mark.parametrize(
     "test_case",
     [
-        WorkerExecutionTestCase(
+        PublishedSinkTestCase(
             "a job selecting a model with a sink publishes and runs on a worker",
-            "SELECT 23 AS amount",
-            "SELECT amount FROM orders",
-            "success",
-            [(23,)],
-            files=SINK_PROJECT_FILES,
-        )
+            WorkerExecutionTestCase(
+                "a scheduled build of a model with a sink",
+                "SELECT 23 AS amount",
+                "SELECT amount FROM orders",
+                "success",
+                [(23,)],
+                files=SINK_PROJECT_FILES,
+            ),
+            [("model:orders", "success"), ("sink:orders.serving", "skipped")],
+        ),
+        PublishedSinkTestCase(
+            "a job selecting only a sink runs the sink without building its model",
+            WorkerExecutionTestCase(
+                "a scheduled delivery of a sink",
+                "SELECT 23 AS amount",
+                "SELECT amount FROM orders",
+                "success",
+                [(7,)],
+                files={
+                    **SINK_PROJECT_FILES,
+                    "orchestration/jobs/annual_orders_job.toml": (
+                        'name = "annual_orders_job"\ndescription = "Deliver orders."\n'
+                        'select = "sink:orders.serving"\n'
+                    ),
+                },
+                warehouse_setup=lambda path: (
+                    duckdb.connect(str(path))
+                    .execute("CREATE TABLE orders AS SELECT CAST(7 AS INTEGER) AS amount")
+                    .close()
+                ),
+            ),
+            [("sink:orders.serving", "skipped")],
+        ),
     ],
     ids=lambda case: case.description,
 )
 def test_given_a_model_sink_when_a_location_publishes_then_its_job_runs_on_a_worker(
-    test_case: WorkerExecutionTestCase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    test_case: PublishedSinkTestCase,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    with scheduled_worker(tmp_path, monkeypatch, test_case) as worker:
+    with scheduled_worker(tmp_path, monkeypatch, test_case.execution) as worker:
         run: dict[str, Any] = wait_for_run(
             worker.api, worker.process, worker.log, job_key="annual_orders_job"
         )
@@ -1744,10 +1774,13 @@ def test_given_a_model_sink_when_a_location_publishes_then_its_job_runs_on_a_wor
                 (run["run_id"],),
             ).fetchall()
         assert published == [("sink:orders.serving", "sink")]
-        assert run["status"] == test_case.expected_status, worker.log.read_text()
-        assert nodes == [("model:orders", "success"), ("sink:orders.serving", "skipped")], nodes
+        assert run["status"] == test_case.execution.expected_status, worker.log.read_text()
+        assert nodes == test_case.expected_nodes, worker.log.read_text()
         with duckdb.connect(str(worker.project / "warehouse.duckdb"), read_only=True) as warehouse:
-            assert warehouse.sql(test_case.warehouse_query).fetchall() == test_case.expected_rows
+            assert (
+                warehouse.sql(test_case.execution.warehouse_query).fetchall()
+                == test_case.execution.expected_rows
+            )
 
 
 @pytest.mark.parametrize(
@@ -3977,6 +4010,30 @@ FRESHNESS_SOURCES: str = (
             [("model:orders", "success")],
             "PASS=1",
             frozenset({"invocation_started", "invocation_completed"}),
+        ),
+        WorkerReportTestCase(
+            "a person's build of a job whose model fails skips the sink the job didn't name",
+            WorkerExecutionTestCase(
+                "a scheduled build of a failing model with a sink",
+                "SELECT 23 AS amount",
+                "SELECT count(*) FROM information_schema.tables WHERE table_name = 'orders'",
+                "failed",
+                [(0,)],
+                files={
+                    **SINK_PROJECT_FILES,
+                    "sql/models/orders.sql": (
+                        "MODEL (description 'Orders.', materialized table,\n"
+                        "  sinks ((to serving, table orders, write_strategy replace)));\n"
+                        "SELECT CAST(error('boom') AS INTEGER) AS amount\n"
+                    ),
+                },
+                expected_node_counts={"failed": 1, "skipped": 1},
+            ),
+            ["build", "--select", "job:annual_orders_job"],
+            "failed",
+            [("model:orders", "failed"), ("sink:orders.serving", "skipped")],
+            "FAIL=1",
+            frozenset({"invocation_started", "invocation_failed"}),
         ),
         WorkerReportTestCase(
             "a freshness run prints its results and no JSON report",

@@ -6,8 +6,9 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::PyResult;
 use sqlbuild_analysis::definition_changes::constants::PYTHON_NODE_KINDS;
 
+use crate::graph::constants::SINK_RESOURCE;
 use crate::job_settings::constants::{
-    AUDIT_NODE_KIND, FUNCTION_NODE_KINDS, LOAD_NODE_KIND, SINK_KEY_PREFIX, SQL_TEST_NODE_KIND,
+    AUDIT_NODE_KIND, FUNCTION_NODE_KINDS, LOAD_NODE_KIND, SQL_TEST_NODE_KIND,
 };
 
 /// A Python node, load or sink by its key, a SQL unit test by `test:`, an audit by `audit:` and its name, any other node by name, so a source also selects its loader.
@@ -16,10 +17,7 @@ pub(crate) fn frozen_selector(key: &str) -> PyResult<String> {
         .split_once(':')
         .ok_or_else(|| PyValueError::new_err("frozen run contains an invalid node key"))?;
     Ok(
-        if PYTHON_NODE_KINDS.contains(&kind)
-            || kind == LOAD_NODE_KIND
-            || key.starts_with(SINK_KEY_PREFIX)
-        {
+        if PYTHON_NODE_KINDS.contains(&kind) || kind == LOAD_NODE_KIND || kind == SINK_RESOURCE {
             key.to_owned()
         } else if kind == SQL_TEST_NODE_KIND {
             format!("test:{name}")
@@ -46,10 +44,10 @@ pub(crate) fn frozen_sinks(
 ) -> (BTreeSet<String>, Vec<String>) {
     let mut kept: BTreeSet<String> = selection.clone();
     let mut excludes: Vec<String> = Vec::new();
-    for (sink, models) in upstream
-        .iter()
-        .filter(|(key, _)| key.starts_with(SINK_KEY_PREFIX))
-    {
+    for (sink, models) in upstream.iter().filter(|(key, _)| {
+        key.split_once(':')
+            .is_some_and(|(kind, _)| kind == SINK_RESOURCE)
+    }) {
         if models.iter().any(|model| selection.contains(model)) && !kept.remove(sink) {
             excludes.push(sink.clone());
         }
