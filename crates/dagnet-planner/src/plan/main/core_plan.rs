@@ -4,8 +4,8 @@ use std::hash::Hash;
 
 use dagnet_discovery::graph::main::downstream_edges::downstream_edges;
 
-use crate::plan::main::dependency_order::dependency_order;
 use crate::plan::models::CorePlan;
+use dagnet_discovery::graph::main::dependency_order::dependency_order;
 
 /// The core plan of `upstream`, or the keys a cycle leaves unordered, ascending.
 pub fn core_plan<K: Clone + Eq + Hash + Ord>(

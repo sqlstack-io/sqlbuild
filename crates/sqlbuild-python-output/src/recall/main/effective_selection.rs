@@ -3,8 +3,8 @@
 use crate::recall::_helpers::session::file_text;
 use crate::recall::_helpers::session::list_attribute;
 use crate::recall::main::escaped_text::escaped_text;
+use dagnet_cli::dispatch::main::selector_file_selectors::selector_file_selectors;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult};
-use sqlbuild_cli::dispatch::main::selector_file_selectors::selector_file_selectors;
 use std::path::Path;
 
 /// The effective selection: positional selectors and `--select`, then what every `--select-file` lists, with the files as passed. A file that cannot be read adds no selectors here; the command reports it.

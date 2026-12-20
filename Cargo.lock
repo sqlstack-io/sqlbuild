@@ -1451,6 +1451,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-cli"
+version = "0.0.0"
+dependencies = [
+ "dagnet-core",
+ "getrandom 0.4.3",
+ "rustix",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "dagnet-control"
 version = "0.0.0"
 dependencies = [
@@ -6787,6 +6799,7 @@ dependencies = [
  "chrono",
  "ctrlc",
  "dagnet-auth",
+ "dagnet-cli",
  "dagnet-control",
  "dagnet-core",
  "dagnet-cursor",
@@ -6970,6 +6983,7 @@ name = "sqlbuild-python"
 version = "0.391.0"
 dependencies = [
  "chrono",
+ "dagnet-cli",
  "dagnet-control",
  "dagnet-core",
  "dagnet-discovery",
@@ -7098,6 +7112,7 @@ dependencies = [
  "dagnet-history",
  "dagnet-selector-syntax",
  "dagnet-store",
+ "once_cell",
  "pyo3",
  "serde",
  "serde_json",
@@ -7145,6 +7160,7 @@ name = "sqlbuild-python-output"
 version = "0.0.0"
 dependencies = [
  "chrono",
+ "dagnet-cli",
  "dagnet-core",
  "dagnet-discovery",
  "pyo3",
@@ -7197,6 +7213,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "chrono-tz",
+ "dagnet-cli",
  "dagnet-control",
  "dagnet-core",
  "dagnet-cursor",
@@ -7397,9 +7414,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload"
-version = "0.109.0"
+version = "0.111.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d3236ff072e25bc1f3ca30e5053392b165dffd54d922c8ef5fe03933dd969ceb"
+checksum = "a8008c545966a34cbc606d2f1d6fb96a70090bff5e7f7509e88ec7cd595e29df"
 dependencies = [
  "aes 0.8.4",
  "arrow-array",
@@ -7471,9 +7488,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-auth"
-version = "0.109.0"
+version = "0.111.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb828ef38e824e1f5692086bd5256ff978039d526e4f9d7f541e737778fbad0c"
+checksum = "e7719ed1d07c3491c99f27fa2391361b3b7136054be9d6f4105d355edba26e3c"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -7501,9 +7518,9 @@ dependencies = [
 
 [[package]]
 name = "sqlload-python-host"
-version = "0.109.0"
+version = "0.111.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "300e4a99cae4d1fea79d281521de032b7d7942e768ab0bbbd95b63c069270e21"
+checksum = "21c3b95e56393b6b056ed6842d63b774507dd36fabaf7a64a3029e87ee7844ba"
 dependencies = [
  "arrow-array",
  "arrow-data",

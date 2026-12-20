@@ -20,6 +20,7 @@ pub(crate) struct ExpansionFacts {
     rendering_approved: Vec<HashSet<ResourceRef>>,
     event_log: Option<Vec<MacroCallEvent>>,
     memo_blocked: bool,
+    store_blocked: bool,
 }
 
 impl ExpansionFacts {
@@ -27,13 +28,15 @@ impl ExpansionFacts {
     pub(crate) fn begin_event_log(&mut self) {
         self.event_log = Some(Vec::new());
         self.memo_blocked = false;
+        self.store_blocked = false;
     }
 
-    /// Stop recording; the call's events and whether it may be replayed.
-    pub(crate) fn end_event_log(&mut self) -> (Vec<MacroCallEvent>, bool) {
+    /// Stop recording; the call's events, whether it may be replayed, and whether it may be stored.
+    pub(crate) fn end_event_log(&mut self) -> (Vec<MacroCallEvent>, bool, bool) {
         (
             self.event_log.take().unwrap_or_default(),
             !self.memo_blocked,
+            !self.store_blocked,
         )
     }
 
@@ -47,6 +50,11 @@ impl ExpansionFacts {
     /// Mark the executing call as dependent on its consumer, so it is never replayed.
     pub(crate) fn block_memo(&mut self) {
         self.memo_blocked = true;
+    }
+
+    /// Mark the executing call as reading column declarations, so later compiles never reuse it.
+    pub(crate) fn block_store(&mut self) {
+        self.store_blocked = true;
     }
 
     /// Record references written as arguments of every macro call being expanded.

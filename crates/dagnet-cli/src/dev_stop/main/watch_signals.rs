@@ -1,0 +1,43 @@
+//! Turn SIGINT, SIGTERM and SIGHUP into stop requests.
+
+use crate::dev_stop::models::{StopReason, StopSwitch};
+
+/// Every SIGINT, SIGTERM or SIGHUP asks the switch to stop; the second forces it.
+pub fn watch_signals(switch: &'static StopSwitch) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let mut interrupt = signal(SignalKind::interrupt())?;
+        let mut terminate = signal(SignalKind::terminate())?;
+        let mut hangup = signal(SignalKind::hangup())?;
+        tokio::spawn(async move {
+            loop {
+                let reason: StopReason = tokio::select! {
+                    received = interrupt.recv() => match received {
+                        Some(()) => StopReason::Interrupt,
+                        None => return,
+                    },
+                    received = terminate.recv() => match received {
+                        Some(()) => StopReason::Terminate,
+                        None => return,
+                    },
+                    received = hangup.recv() => match received {
+                        Some(()) => StopReason::Hangup,
+                        None => return,
+                    },
+                };
+                switch.request(reason);
+            }
+        });
+    }
+    #[cfg(not(unix))]
+    tokio::spawn(async move {
+        loop {
+            match tokio::signal::ctrl_c().await {
+                Ok(()) => switch.request(StopReason::Interrupt),
+                Err(_) => return,
+            }
+        }
+    });
+    Ok(())
+}

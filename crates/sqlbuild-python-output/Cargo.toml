@@ -10,6 +10,7 @@ rust-version.workspace = true
 [dependencies]
 dagnet-discovery.workspace = true
 dagnet-core.workspace = true
+dagnet-cli.workspace = true
 chrono.workspace = true
 pyo3.workspace = true
 serde_json.workspace = true

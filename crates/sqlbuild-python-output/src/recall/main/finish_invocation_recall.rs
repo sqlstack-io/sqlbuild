@@ -6,8 +6,8 @@ use crate::recall::_helpers::session::prefixed;
 use crate::recall::constants::CLOSE_POLL_MS;
 use crate::recall::constants::RECALL_HISTORY;
 use crate::recall::models::InvocationRecall;
+use dagnet_cli::dispatch::main::closing_status::closing_status;
 use pyo3::prelude::{PyResult, Python};
-use sqlbuild_cli::dispatch::main::closing_status::closing_status;
 use std::time::Duration;
 
 /// Close the session within its shutdown budget; a further interrupt stops waiting at once. Notices end with the command's own outcome.
@@ -40,7 +40,7 @@ pub fn finish_invocation_recall(
             Some(
                 information.concat()
                     + &notices.concat()
-                    + &closing_status(&recall.command, exit_code, affected),
+                    + &closing_status("sqb", &recall.command, exit_code, affected),
             ),
         );
     }

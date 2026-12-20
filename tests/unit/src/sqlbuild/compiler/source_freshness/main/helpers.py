@@ -8,15 +8,23 @@ from typing import Any
 from sqlbuild._native import (
     SOURCE_FRESHNESS_TABLE_NAME,
     CompiledObjectKey,
+    CompiledProject,
     CompiledResourceType,
+    Dialect,
+    DirectSourceFreshnessPlanningResult,
+    PlannerRelationsContext,
+    PlannerScope,
     SourceEntry,
+    SourceFreshnessAgePolicy,
     SourceFreshnessConfig,
     SourceFreshnessIdentity,
     SourceFreshnessRecord,
     SourceFreshnessRenderers,
     SourceFreshnessStrategy,
     SourceFreshnessValueKind,
+    build_planner_source_freshness_result,
     build_source_freshness_read_latest_sql,
+    live_reads,
     source_freshness_data_version_hash,
     write_source_freshness_records,
 )
@@ -28,6 +36,13 @@ from sqlbuild.adapter.contract.models import (
 from sqlbuild.adapter.contract.types import FrameworkType
 from sqlbuild.adapter.relations.main.relation_lookup import build_relation_lookup
 from sqlbuild.adapters.duckdb.classes.duckdb_adapter import DuckDbAdapter
+from tests.unit.src.sqlbuild.compiler.planner._helpers.helpers import (
+    build_selection_model,
+    model_key,
+)
+from tests.unit.src.sqlbuild.compiler.source_freshness.main._test_types import (
+    DirectSourceFreshnessPropagationTestCase,
+)
 
 
 def state_table_exists_map(
@@ -329,3 +344,88 @@ def physical_table_sources(*, freshness: SourceFreshnessConfig | None) -> tuple[
         SourceEntry(name=name, schema="raw", table=name, freshness=freshness)
         for name in ("orders", "customers", "payments")
     )
+
+
+def plan_freshness(
+    case: DirectSourceFreshnessPropagationTestCase, adapter: DuckDbAdapter, connection: Any
+) -> DirectSourceFreshnessPlanningResult:
+    sources: dict[str, SourceEntry] = {
+        name: SourceEntry(name=name) for name in case.unknown_source_names
+    }
+    for name in case.changed_source_names:
+        sources[name] = SourceEntry(
+            name=name,
+            freshness=SourceFreshnessConfig(
+                strategy=SourceFreshnessStrategy.SQL,
+                value_kind=SourceFreshnessValueKind.INTEGER,
+                query="SELECT 1 AS data_version",
+            ),
+        )
+    for name in case.error_source_names:
+        sources[name] = SourceEntry(
+            name=name,
+            freshness=SourceFreshnessConfig(
+                strategy=SourceFreshnessStrategy.SQL,
+                value_kind=SourceFreshnessValueKind.TIMESTAMP,
+                query="SELECT TIMESTAMP '2000-01-01' AS data_version",
+                age_policy=SourceFreshnessAgePolicy(warn_after="1h", error_after="2h"),
+            ),
+        )
+    project: CompiledProject = CompiledProject(
+        run_id="test_run",
+        effective_target_name=None,
+        effective_connection={},
+        effective_vars={},
+        models=(
+            build_selection_model(key=model_key("orders"), name="orders", materialized="table"),
+        ),
+    )
+    scope: PlannerScope = PlannerScope(
+        upstream_deps={},
+        downstream_deps=downstream_deps_from_edges(case.downstream_edges),
+        all_keys={},
+        models_by_name={},
+        selected_keys=frozenset(),
+        execution_order=(),
+    )
+    relations: PlannerRelationsContext = PlannerRelationsContext(
+        model_locations={},
+        seed_locations={},
+        function_locations={},
+        source_map=sources,
+        source_read_map=sources,
+        python_source_read_map={},
+        source_warehouse_columns={},
+        star_exclude_keyword="EXCLUDE",
+    )
+
+    def plan(schemas: frozenset[str]) -> DirectSourceFreshnessPlanningResult:
+        return build_planner_source_freshness_result(
+            project=project,
+            dialect=Dialect(adapter),
+            reads=live_reads(adapter=adapter, connection=connection),
+            scope=scope,
+            relations=relations,
+            freshness_state_schemas=schemas,
+        )
+
+    # Record the old timestamp first so the age error blocks readers without a version change.
+    schemas: set[str] = set()
+    for name in case.error_source_names:
+        records: dict[str, SourceFreshnessRecord] = {
+            record.source_name: record for record in plan(frozenset()).observed_records
+        }
+        write_source_freshness_records(
+            connection=connection,
+            execute=adapter.execute,
+            database=None,
+            schema="main",
+            records=(records[name],),
+            renderers=SourceFreshnessRenderers(
+                render_qualified_name=adapter.render_qualified_name,
+                render_framework_type=adapter.render_framework_type,
+                render_insert_records_sql=adapter.render_insert_source_freshness_records_sql,
+            ),
+        )
+        schemas.add("main")
+    return plan(frozenset(schemas))

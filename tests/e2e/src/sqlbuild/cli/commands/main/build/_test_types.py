@@ -2633,3 +2633,19 @@ class UndeclaredSourceColumnsE2ETestCase:
     alter_sql: str
     select: tuple[str, ...]
     expected_plan_warnings: tuple[dict[str, str], ...]
+
+
+@dataclass(frozen=True)
+class JobRetryBuildE2ETestCase:
+    """A build whose model's pre-hook fails `failures` times before it succeeds."""
+
+    description: str
+    command: tuple[str, ...]
+    failures: int
+    expected_exit_code: int
+    expected_attempts: int
+    expected_retry_lines: tuple[str, ...]
+    expected_built: tuple[bool, bool]
+    """Whether `flaky_orders` and `order_totals` exist after the build."""
+    hooks: str = "pre_hooks"
+    """The model's hook list the failing hook is in."""

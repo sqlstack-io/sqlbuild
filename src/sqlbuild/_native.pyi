@@ -2207,6 +2207,9 @@ def rebind_declaration_scope(
     loaded_macros: dict[str, LoadedMacro],
 ) -> DeclarationScopeBuild | None: ...
 
+class DeclaredColumnCatalog:
+    """The source and model column declarations `ctx.columns` reads."""
+
 class NativeMacroExpansion:
     def __init__(
         self,
@@ -5815,9 +5818,6 @@ def build_direct_source_freshness_planning_result(
     state_table_exists_by_schema: Mapping[str, bool],
     filter_previous_to_sources: bool = False,
 ) -> DirectSourceFreshnessPlanningResult: ...
-def build_direct_source_freshness_propagation_result(
-    *, source_freshness: DirectSourceFreshnessPlanningResult, scope: PlannerScope
-) -> DirectSourceFreshnessPropagationResult: ...
 def redact_diagnostic_text(value: str) -> str: ...
 def redact_diagnostic_value(*, name: str, value: object) -> object: ...
 def sql_log_record(
@@ -15704,6 +15704,7 @@ class CompilePipelineResult(NativeRecord):
     python_plan_entries: tuple[PythonPlanEntry, ...]
     job_limits: dict[str, int]
     node_jobs: dict[CompiledObjectKey, tuple[str, ...]]
+    node_retries: dict[CompiledObjectKey, tuple[int, int]]
     node_warehouses: dict[CompiledObjectKey, str]
     node_query_tags: dict[CompiledObjectKey, str]
     python_node_warehouses: dict[str, str]
@@ -15718,6 +15719,7 @@ class CompilePipelineResult(NativeRecord):
         python_plan_entries: tuple[PythonPlanEntry, ...] = ...,
         job_limits: dict[str, int] = ...,
         node_jobs: dict[CompiledObjectKey, tuple[str, ...]] = ...,
+        node_retries: dict[CompiledObjectKey, tuple[int, int]] = ...,
         node_warehouses: dict[CompiledObjectKey, str] = ...,
         node_query_tags: dict[CompiledObjectKey, str] = ...,
         python_node_warehouses: dict[str, str] = ...,
@@ -15855,6 +15857,8 @@ class MacroContext(NativeRecord):
     _constant_declarations: Mapping[str, ConstantDeclaration]
     _enforce_explicit_references: bool
     _lexical_syntax: SqlLexicalSyntax | None
+    _column_catalog: DeclaredColumnCatalog | None
+    _expansion: NativeMacroExpansion | None
     def __init__(
         self,
         adapter_name: str,
@@ -15868,9 +15872,15 @@ class MacroContext(NativeRecord):
         _constant_declarations: Mapping[str, ConstantDeclaration] = ...,
         _enforce_explicit_references: bool = ...,
         _lexical_syntax: SqlLexicalSyntax | None = ...,
+        _column_catalog: DeclaredColumnCatalog | None = ...,
+        _expansion: NativeMacroExpansion | None = ...,
     ) -> None: ...
     def render_constant(self, name: str) -> str: ...
     def render_enum_member(self, *, enum_name: str, member_name: str) -> str: ...
+    @overload
+    def columns(self, *, source: str) -> tuple[tuple[str, str | None], ...]: ...
+    @overload
+    def columns(self, *, ref: str) -> tuple[tuple[str, str | None], ...]: ...
 
 class DeclarationResolutionContext(NativeRecord):
     """Declarations visible during one authored SQL expansion."""

@@ -1,7 +1,7 @@
 //! Direct planner source freshness observation and the warnings for unknown freshness.
 
-use crate::freshness::main::build_direct_source_freshness_planning_result_function::build_direct_source_freshness_planning_result_function;
-use crate::freshness::main::build_direct_source_freshness_propagation_result_function::build_direct_source_freshness_propagation_result_function;
+use crate::freshness::main::plan_freshness::plan_freshness;
+use crate::freshness::models::Observer;
 use crate::planner_warehouse::_helpers::inspection::snapshot::destination_nodes;
 use crate::planner_warehouse::_helpers::inspection::snapshot::lower;
 use crate::planner_warehouse::constants::RUN_SCOPE;
@@ -11,15 +11,12 @@ use pyo3::pyfunction;
 use pyo3::types::PyDict as KeywordDict;
 use pyo3::types::{PyBool, PyDict, PyDictMethods};
 use sqlbuild_analysis::planner_scope::constants::MODEL;
-use sqlbuild_python_base::boundary::main::call_with::call_with;
 use sqlbuild_python_base::boundary::main::imported::imported;
-use sqlbuild_python_base::boundary::main::within::within;
 use sqlbuild_python_base::boundary::models::KeywordArguments;
 use sqlbuild_python_base::native_host::main::host_entry::host_entry;
 use sqlbuild_python_base::native_host::models::Dialect;
 use sqlbuild_python_base::native_host::types::Syntax;
 use sqlbuild_python_base::records::main::fields::field::field as native_field;
-use sqlbuild_python_project::planner_phases::main::replace::replace;
 use sqlbuild_python_project::planner_phases::main::text::text;
 use sqlbuild_python_project::planner_phases::main::tuple::tuple;
 use sqlbuild_python_project::planner_scope::main::scope_data::scope_data;
@@ -113,50 +110,28 @@ pub(crate) fn build_planner_source_freshness_result<'py>(
             PyBool::new(py, lowered_state.contains(&lower(&text(py, schema))?)),
         )?;
     }
-    let sources = tuple(
-        py,
-        native_field(relations, "source_read_map")?
-            .call_method0("values")?
-            .try_iter()?
-            .collect::<PyResult<_>>()?,
-    )?;
+    let sources: Vec<Bound<'py, PyAny>> = native_field(relations, "source_read_map")?
+        .call_method0("values")?
+        .try_iter()?
+        .collect::<PyResult<_>>()?;
     let observed_at = imported(py, "datetime", "datetime")?
         .call_method1("now", (imported(py, "datetime", "UTC")?,))?;
-    let result = within(
+    plan_freshness(
+        scope,
         &host_entry(py, RUN_SCOPE)?.call1((native_field(project, "run_id")?,))?,
-        |_| {
-            call_with(
-                build_direct_source_freshness_planning_result_function(py)?.as_any(),
-                &[
-                    ("dialect", dialect.clone().into_any()),
-                    ("reads", reads.clone().into_any()),
-                    ("sources", sources),
-                    ("state_database", state_database(project)?),
-                    (
-                        "state_schemas",
-                        tuple(py, schemas.iter().map(|schema| text(py, schema)).collect())?,
-                    ),
-                    ("observed_at", observed_at),
-                    ("run_id", text(py, "planning")),
-                    (
-                        "render_qualified_name",
-                        dialect.syntax("render_qualified_name")?,
-                    ),
-                    ("state_table_exists_by_schema", exists.into_any()),
-                    (
-                        "filter_previous_to_sources",
-                        PyBool::new(py, true).to_owned().into_any(),
-                    ),
-                ],
-            )
+        (
+            Observer {
+                dialect: dialect.clone(),
+                reads: reads.clone(),
+                observed_at,
+            },
+            sources,
+        ),
+        || {
+            let database = state_database(project)?;
+            let schemas = tuple(py, schemas.iter().map(|schema| text(py, schema)).collect())?;
+            let _ = dialect.syntax("render_qualified_name")?;
+            Ok((database, schemas, exists.into_any()))
         },
-    )?;
-    let propagation = call_with(
-        build_direct_source_freshness_propagation_result_function(py)?.as_any(),
-        &[
-            ("source_freshness", result.clone()),
-            ("scope", scope.clone()),
-        ],
-    )?;
-    replace(&result, &[("propagation", propagation)])
+    )
 }

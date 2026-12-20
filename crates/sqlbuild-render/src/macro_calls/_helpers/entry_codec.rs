@@ -9,6 +9,7 @@ const MACRO_USE: u64 = 0;
 const DECLARATION_READ: u64 = 1;
 const GENERATED_SQL: u64 = 2;
 const ARGUMENT_REFERENCE: u64 = 3;
+const COLUMNS_READ: u64 = 4;
 
 pub(crate) fn encode_entry(entry: &MacroCallEntry) -> Vec<u8> {
     let mut writer: RecordWriter = RecordWriter::default();
@@ -30,6 +31,9 @@ pub(crate) fn encode_entry(entry: &MacroCallEntry) -> Vec<u8> {
             }
             MacroCallEvent::ArgumentReference { kind, name } => {
                 (ARGUMENT_REFERENCE, kind.as_str(), name.as_str())
+            }
+            MacroCallEvent::ColumnsRead { kind, name } => {
+                (COLUMNS_READ, kind.as_str(), name.as_str())
             }
         };
         writer.put_u64(tag);
@@ -65,6 +69,10 @@ pub(crate) fn decode_entry(bytes: &[u8]) -> Result<MacroCallEntry, StoreDecodeEr
                 sql: second,
             },
             ARGUMENT_REFERENCE => MacroCallEvent::ArgumentReference {
+                kind: first,
+                name: second,
+            },
+            COLUMNS_READ => MacroCallEvent::ColumnsRead {
                 kind: first,
                 name: second,
             },

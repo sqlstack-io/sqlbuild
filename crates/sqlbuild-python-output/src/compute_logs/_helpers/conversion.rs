@@ -1,13 +1,13 @@
 //! Compute log metadata models and errors across the Python boundary.
 
+use dagnet_cli::compute_logs::errors::{ComputeLogError, ComputeLogErrorKind};
+use dagnet_cli::compute_logs::models::{
+    CaptureCompletion, CaptureDocument, CaptureInstant, InventoryEntry,
+};
 use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyErr, PyResult, Python};
 use pyo3::types::{PyInt, PyString, PyStringMethods};
-use sqlbuild_cli::compute_logs::errors::{ComputeLogError, ComputeLogErrorKind};
-use sqlbuild_cli::compute_logs::models::{
-    CaptureCompletion, CaptureDocument, CaptureInstant, InventoryEntry,
-};
 use sqlbuild_host::entries::models::ExecutorHost;
 use sqlbuild_python_base::native_host::main::host_error::host_error;
 

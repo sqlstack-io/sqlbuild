@@ -10,6 +10,9 @@ use crate::records::models::GetterEntry;
 /// Whether edits that report or raise errors compile as deltas; until then they fall back.
 pub const ERRORS_ON_DELTA_PATH: bool = true;
 
+/// The `ctx.columns(ref=...)` target kind in `ColumnReads`; every other kind names a source.
+pub const MODEL_READ_KIND: &str = "model";
+
 /// The getter readers of this module's native pyclasses.
 pub const GETTERS: &[GetterEntry] = &[
     GetterEntry {
