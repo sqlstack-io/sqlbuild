@@ -34,6 +34,7 @@ pub(crate) async fn record_long_hold(
     #[cfg(test)]
     if let Some(held) = held {
         crate::store::_helpers::statement_count::note_hold(held);
+        crate::store::_helpers::statement_count::note_hold_cpu();
     }
     let long = held.is_some_and(|held| held > WORK_PROGRESS_INTERVAL);
     if !long {
