@@ -1707,11 +1707,24 @@ class MacroColumnsInferredEditTestCase:
     """An edit after a stored compile whose macro read a model's inferred columns."""
 
     description: str
-    relative_path: str
-    replacement: tuple[str, str]
+    edits: tuple[tuple[str, str, str], ...]
+    """Each edited file's project-relative path, the text it replaces, and the replacement."""
     expected_stderr_line: str
     expected_sql: str
     """Text the reader's compiled SQL contains after the edit."""
+
+
+@dataclass(frozen=True)
+class MacroColumnsReaderTestCase:
+    """Macros that read models' columns from function bodies, guarded calls or held models."""
+
+    description: str
+    files: tuple[tuple[str, str], ...]
+    expected_compiled: tuple[tuple[str, str], ...] = ()
+    """Each compiled file, relative to `target/compiled`, and text it contains."""
+    expected_exit_code: int = 0
+    expected_output: str = ""
+    """Text the compile's output contains, such as the error it raises."""
 
 
 @dataclass(frozen=True)

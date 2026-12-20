@@ -991,7 +991,7 @@ pub struct DeclaredColumnCatalog {
 /// Whether `ctx.columns(ref=...)` falls back to a model's inferred columns.
 #[derive(Debug, Default)]
 pub enum ColumnInference {
-    /// Only declarations answer: SQL analysis is off, or no compile infers columns.
+    /// Only declarations answer: the render runs outside a compile's model waves.
     #[default]
     Off,
     /// A read of a model not yet inferred stops its render until a later wave infers it.

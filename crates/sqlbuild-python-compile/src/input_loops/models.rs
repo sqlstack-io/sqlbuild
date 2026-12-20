@@ -352,9 +352,11 @@ impl NativeModelLoop {
                 };
                 gaps.expect_record(project.borrow().inputs().len());
                 take_pending_columns(classes.macros.macro_context())?;
+                let queued: usize = gaps.queued_count();
                 let finished: PyResult<FinishedModel<'py>> =
                     self.finish(py, &context, model, &mut gaps);
                 if let Some(target) = take_pending_columns(classes.macros.macro_context())? {
+                    gaps.discard_from(queued);
                     self.hold(py, (&row, target), cache_dir.as_ref());
                     continue;
                 }
@@ -534,7 +536,7 @@ impl NativeModelLoop {
             syntax: &self.syntax,
         };
         let attached: Vec<AttachedFunction> = attached_functions(self, &context, rows, settings)?;
-        checked_table_function_arities(&context, models, &attached)?;
+        checked_table_function_arities(&context, models, &attached.iter().collect::<Vec<_>>())?;
         Ok(attached)
     }
 

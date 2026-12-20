@@ -190,7 +190,7 @@ pub(crate) fn build_compile_inputs<'py>(
     attached_inputs(py, &InputsRequest::read(&arguments)?)
 }
 
-/// The undecorated `build_compile_inputs`.
+/// The undecorated `build_compile_inputs`; source and function macros read declarations only.
 pub(crate) fn compile_inputs<'py>(
     py: Python<'py>,
     request: &InputsRequest,
@@ -247,6 +247,10 @@ pub(crate) fn compile_inputs<'py>(
         request,
         &discovered,
         (&model_context, &target.compile_cache_dir),
+    )?;
+    set_column_inference(
+        &target.macro_context,
+        ColumnInference::Settled(HashMap::new()),
     )?;
     let connection: Bound<'py, PyAny> = effective_connection(request, &discovered, &target)?;
     let fields = |models: &ModelBuild<'py>,

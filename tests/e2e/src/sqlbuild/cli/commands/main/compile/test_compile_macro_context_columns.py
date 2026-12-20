@@ -12,6 +12,7 @@ from tests.e2e.src.sqlbuild.cli.commands.main.compile._test_types import (
     MacroColumnsEditTestCase,
     MacroColumnsInferenceTestCase,
     MacroColumnsInferredEditTestCase,
+    MacroColumnsReaderTestCase,
     MacroColumnsReadTestCase,
     MacroColumnsRefusalTestCase,
 )
@@ -74,6 +75,11 @@ _INFERRED_READER_FILES: tuple[tuple[str, str], ...] = (
 )
 _INFERRED_CAST_SQL: str = (
     "SELECT CAST(order_id AS INTEGER) AS order_id, CAST(amount AS DECIMAL(18, 2)) AS amount"
+)
+_ORDERS_COPY: tuple[str, str] = _INFERRED_READER_FILES[0]
+_GUARDED_READ: str = (
+    'MODEL (description "The copied orders, guarded");\n\n'
+    "SELECT @py.guarded_columns('orders_copy')\nFROM __ref(\"orders_copy\")\n"
 )
 
 
@@ -470,8 +476,7 @@ def test_given_models_without_full_declarations_when_macros_read_them_then_infer
     [
         MacroColumnsInferredEditTestCase(
             description="read_model_edit",
-            relative_path="sql/models/orders_copy.sql",
-            replacement=("SELECT *\n", "SELECT *, 1 AS extra\n"),
+            edits=(("sql/models/orders_copy.sql", "SELECT *\n", "SELECT *, 1 AS extra\n"),),
             expected_stderr_line=(
                 "Full compile: model orders_copy decides the inferred columns a macro reads"
             ),
@@ -479,8 +484,9 @@ def test_given_models_without_full_declarations_when_macros_read_them_then_infer
         ),
         MacroColumnsInferredEditTestCase(
             description="edit_upstream_of_the_read_model",
-            relative_path="sql/models/stg_orders.sql",
-            replacement=("SELECT order_id", "SELECT -- staged\n  order_id"),
+            edits=(
+                ("sql/models/stg_orders.sql", "SELECT order_id", "SELECT -- staged\n  order_id"),
+            ),
             expected_stderr_line=(
                 "Full compile: model stg_orders decides the inferred columns a macro reads"
             ),
@@ -488,10 +494,26 @@ def test_given_models_without_full_declarations_when_macros_read_them_then_infer
         ),
         MacroColumnsInferredEditTestCase(
             description="reader_edit",
-            relative_path="sql/models/inferred_cast.sql",
-            replacement=("SELECT @py", "-- Cast every column.\nSELECT @py"),
+            edits=(
+                ("sql/models/inferred_cast.sql", "SELECT @py", "-- Cast every column.\nSELECT @py"),
+            ),
             expected_stderr_line="Compiled 1 changed file(s) against the previous compile",
             expected_sql="-- Cast every column.\n" + _INFERRED_CAST_SQL,
+        ),
+        MacroColumnsInferredEditTestCase(
+            description="reader_newly_reads_an_edited_undeclared_model",
+            edits=(
+                (
+                    "sql/models/order_columns.sql",
+                    "SELECT @py",
+                    "-- Every raw column.\nSELECT @py",
+                ),
+                ("sql/models/inferred_cast.sql", "('orders_copy')", "('order_columns')"),
+            ),
+            expected_stderr_line=(
+                "Full compile: model order_columns decides the inferred columns a macro reads"
+            ),
+            expected_sql=_INFERRED_CAST_SQL,
         ),
     ],
     ids=lambda case: case.description,
@@ -514,7 +536,8 @@ def test_given_a_stored_compile_when_models_deciding_inferred_reads_change_then_
     )
     assert stored.incremental.returncode == 0, stored.incremental.stderr
 
-    replace_project_text(project_dir, test_case.relative_path, *test_case.replacement)
+    for relative_path, old, new in test_case.edits:
+        replace_project_text(project_dir, relative_path, old, new)
     run: MacroCallStoreRun = macro_call_store_compile(
         project_dir=project_dir,
         extlib=tmp_path / "extlib",
@@ -527,3 +550,109 @@ def test_given_a_stored_compile_when_models_deciding_inferred_reads_change_then_
     assert run.matches
     assert test_case.expected_sql in compiled_text(run=run.incremental, suffix="inferred_cast.sql")
     assert test_case.expected_stderr_line in run.incremental.stderr, run.incremental.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        MacroColumnsReaderTestCase(
+            description="function_body_reads_declared_untyped_columns",
+            files=(
+                (
+                    "sql/models/partly_typed.sql",
+                    "MODEL (\n"
+                    '  description "Orders that describe their columns",\n'
+                    '  columns (amount (description "The amount"), order_id (type INT)),\n'
+                    ");\n\n"
+                    'SELECT order_id, amount\nFROM __ref("stg_orders")\n',
+                ),
+                (
+                    "sql/macros/python/count.py",
+                    'def column_count(ctx, name: str) -> str:\n    """How many columns."""\n'
+                    "    return str(len(ctx.columns(ref=name)))\n",
+                ),
+                (
+                    "sql/functions/sql/plus_count.sql",
+                    "FUNCTION (\n"
+                    '  description "x plus the column count",\n'
+                    "  arguments (x INTEGER),\n"
+                    "  returns INTEGER,\n"
+                    ");\n\n"
+                    "x + @py.column_count('partly_typed')\n",
+                ),
+            ),
+            expected_compiled=(("sql/functions/sql/plus_count.sql", "x + 2\n"),),
+        ),
+        MacroColumnsReaderTestCase(
+            description="models_sharing_a_guarded_call_get_the_inferred_columns",
+            files=(
+                _ORDERS_COPY,
+                (
+                    "sql/macros/python/guard.py",
+                    'def guarded_columns(ctx, name: str) -> str:\n    """Names, or a fallback."""\n'
+                    "    try:\n"
+                    "        return ', '.join(column for column, _ in ctx.columns(ref=name))\n"
+                    "    except Exception:\n"
+                    "        return '0 AS fallback'\n",
+                ),
+                ("sql/models/guarded_a.sql", _GUARDED_READ),
+                ("sql/models/guarded_b.sql", _GUARDED_READ),
+            ),
+            expected_compiled=tuple(
+                (
+                    f"sql/models/guarded_{name}.sql",
+                    "SELECT order_id, amount, currency_code, amount_usd\n",
+                )
+                for name in ("a", "b")
+            ),
+        ),
+        MacroColumnsReaderTestCase(
+            description="held_model_calls_a_table_function_with_too_many_arguments",
+            files=(
+                _ORDERS_COPY,
+                (
+                    "sql/functions/sql/orders_for.sql",
+                    "FUNCTION (\n"
+                    '  description "Orders of one id",\n'
+                    "  arguments (p_id INTEGER),\n"
+                    "  returns table (order_id INTEGER),\n"
+                    ");\n\n"
+                    'SELECT order_id FROM __ref("stg_orders") WHERE order_id = p_id\n',
+                ),
+                (
+                    "sql/models/held_tf.sql",
+                    'MODEL (description "Waits for inferred columns, then calls a function");\n\n'
+                    "SELECT @py.model_column_list('orders_copy')\nFROM __ref(\"orders_copy\")\n"
+                    'WHERE EXISTS (SELECT 1 FROM __table_fn("orders_for")(1, 2))\n',
+                ),
+            ),
+            expected_exit_code=1,
+            expected_output=(
+                "error[P001]: Model file sql/models/held_tf.sql table function 'orders_for'"
+                " expects 1 argument but received 2"
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_column_readers_outside_one_model_render_when_compiled_then_they_see_the_columns(
+    test_case: MacroColumnsReaderTestCase, tmp_path: Path
+) -> None:
+    """Function bodies read declarations, held renders are not replayed, and held calls are checked."""
+    project_dir: Path = tmp_path / "project"
+    prepare_macro_columns_project(project_dir=project_dir)
+    for relative_path, content in test_case.files:
+        write_project_file(project_dir, relative_path, content)
+
+    result: subprocess.CompletedProcess[str] = run_reuse_text_compile(
+        project_dir=project_dir, args=()
+    )
+
+    output: str = result.stdout + result.stderr
+    assert result.returncode == test_case.expected_exit_code, output
+    assert test_case.expected_output in output, output
+    for relative_path, expected in test_case.expected_compiled:
+        compiled: Path = project_dir / "target" / "compiled" / relative_path
+        assert expected in compiled.read_text(encoding="utf-8"), compiled.read_text(
+            encoding="utf-8"
+        )

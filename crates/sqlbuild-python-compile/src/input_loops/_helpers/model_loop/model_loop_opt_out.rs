@@ -206,6 +206,8 @@ struct QueuedGap {
     name: String,
     relative_path: String,
     keys: Vec<ContentDigest>,
+    /// Queued by a render that was held and is redone, so its outcome is dropped.
+    discarded: bool,
 }
 
 /// Each queued gap parse, settled in loop order before the model loop returns.
@@ -236,6 +238,18 @@ impl GapQueue {
         self.next_record = index;
     }
 
+    /// How many parses are queued, so a held render can discard the ones it queues after.
+    pub(crate) fn queued_count(&self) -> usize {
+        self.queued.len()
+    }
+
+    /// Drop the outcome of every parse queued from `start` on; their slots stay in place.
+    pub(crate) fn discard_from(&mut self, start: usize) {
+        for gap in self.queued.iter_mut().skip(start) {
+            gap.discarded = true;
+        }
+    }
+
     /// Parse the model's statements on the compile pool, unless each was read whole before.
     pub(crate) fn queue(&mut self, job: GapJob) {
         let keys: Vec<ContentDigest> = job
@@ -254,6 +268,7 @@ impl GapQueue {
             name: job.name.clone(),
             relative_path: job.relative_path.clone(),
             keys,
+            discarded: false,
         });
         let sender: Sender<(usize, GapOutcome)> = self.sender.clone();
         spawned(move || {
@@ -287,6 +302,9 @@ impl GapQueue {
             outcomes
         });
         for (model, outcome) in queued.into_iter().zip(outcomes) {
+            if model.discarded {
+                continue;
+            }
             let outcome: GapOutcome = outcome.unwrap_or_else(|| Err(PANIC_MESSAGE.to_owned()));
             if let (Ok(None), Some(parsed)) = (&outcome, parsed.as_mut()) {
                 model.keys.into_iter().for_each(|key| parsed.record(key));

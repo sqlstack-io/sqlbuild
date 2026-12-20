@@ -6,7 +6,7 @@ use once_cell::sync::OnceCell;
 use pyo3::prelude::{Bound, Py, PyAny, PyAnyMethods, PyResult, Python};
 use pyo3::types::{PyDictMethods, PyTuple};
 use sqlbuild_analysis::sql_macros::constants::MACRO_COLUMNS_CODE;
-use sqlbuild_core::full_compile::constants::COLUMNS_OUTSIDE_DELTA;
+use sqlbuild_core::full_compile::constants::{COLUMNS_INFERRED_CHANGED, COLUMNS_OUTSIDE_DELTA};
 use sqlbuild_core::full_compile::models::FullCompile;
 use sqlbuild_discovery::model_files::main::header_column_types::header_column_types;
 use sqlbuild_discovery::model_files::models::HeaderColumnTypes;
@@ -31,7 +31,7 @@ use crate::render::types::{DeclaredColumn, InferredColumns};
 /// The macro context field holding the project's `DeclaredColumnCatalog`, or `None`.
 pub(crate) const COLUMN_CATALOG_FIELD: &str = "_column_catalog";
 
-/// `ctx.columns`: the target's declared `(name, type)` pairs, or its coded refusal.
+/// `ctx.columns`: the target's columns or coded refusal; a waiting render's calls never replay.
 pub(crate) fn read_declared_columns<'py>(
     expansion: &NativeMacroExpansion,
     py: Python<'py>,
@@ -47,13 +47,23 @@ pub(crate) fn read_declared_columns<'py>(
         ))
     } else {
         let catalog: Bound<'py, DeclaredColumnCatalog> = catalog.cast_into()?;
-        match declared_columns(catalog.get(), py, (kind, name))? {
+        let found = match declared_columns(catalog.get(), py, (kind, name))? {
             Err(refused) if refused.unknown => match injection() {
                 Some(delta) => Ok(stored_columns(&delta, kind, name)?),
                 None => Err(refused),
             },
             found => found,
+        };
+        if catalog
+            .get()
+            .pending
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some()
+        {
+            expansion.block_memo();
         }
+        found
     };
     let read: Option<Vec<DeclaredColumn>> = match &found {
         Ok(columns) => Some(columns.clone()),
@@ -129,7 +139,7 @@ fn source_columns(
     })
 }
 
-/// The model's declared columns, with inferred types filling untyped ones, else its inferred columns.
+/// The model's declared columns, typed or replaced by inferred ones, which a delta cannot infer.
 fn model_columns(
     catalog: &DeclaredColumnCatalog,
     py: Python<'_>,
@@ -143,6 +153,12 @@ fn model_columns(
     };
     if !wants_inference {
         return Ok(declared);
+    }
+    if injection().is_some() {
+        return Err(delta_unsupported(FullCompile {
+            reason: COLUMNS_INFERRED_CHANGED,
+            detail: Some(name.to_owned()),
+        }));
     }
     let inference = catalog
         .inference
