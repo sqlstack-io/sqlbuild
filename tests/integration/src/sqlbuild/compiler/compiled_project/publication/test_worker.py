@@ -4122,7 +4122,12 @@ def test_given_a_build_naming_two_jobs_when_the_second_names_a_sink_whose_model_
         },
         expected_node_counts={"failed": 1, "skipped": 1},
     )
-    with scheduled_worker(tmp_path, monkeypatch, execution) as worker:
+    with scheduled_worker(
+        tmp_path,
+        monkeypatch,
+        execution,
+        server_arguments=("--password-origin", "https://control.example.com"),
+    ) as worker:
         _ = worker_result(worker, execution)
         run: dict[str, Any] = launch_adhoc(
             worker, ["build", "--select", "job:customers_job", "job:serving_job"]
