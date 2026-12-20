@@ -148,6 +148,64 @@ fn contract_violation(
     column_violation(entry, columns, dialect, &label)
 }
 
+/// Each enforced source whose live warehouse columns include columns it does not declare, with
+/// its `S406` warning.
+pub(crate) fn enforced_undeclared_columns(
+    (source_map, warehouse_columns): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),
+    dialect: &Bound<'_, Dialect>,
+) -> PyResult<Vec<(String, ContractViolation)>> {
+    let mut warnings: Vec<(String, ContractViolation)> = Vec::new();
+    for name in source_map.try_iter()? {
+        let name: String = name?.extract()?;
+        let entry = mapping_get(source_map, name.as_str())?;
+        let columns = mapping_get(warehouse_columns, name.as_str())?;
+        if entry.is_none()
+            || !columns.is_truthy()?
+            || native_field(&entry, "contract")?
+                .extract::<Option<String>>()?
+                .as_deref()
+                != Some("enforced")
+        {
+            continue;
+        }
+        let declared: std::collections::HashSet<String> = rows(&native_field(&entry, "columns")?)?
+            .iter()
+            .map(|(column, _)| column_name_key(column))
+            .collect();
+        let undeclared: Vec<String> = rows(&columns)?
+            .into_iter()
+            .map(|(column, _)| column)
+            .filter(|column| !declared.contains(&column_name_key(column)))
+            .collect();
+        if undeclared.is_empty() {
+            continue;
+        }
+        let label = if native_field(&entry, "expression")?.is_none() {
+            render_source_read_relation(dialect, &entry)?
+        } else {
+            format!("source expression '{name}'")
+        };
+        let plural = if undeclared.len() == 1 { "" } else { "s" };
+        let message = format!(
+            "source {label} has {} undeclared column{plural}: {}",
+            undeclared.len(),
+            undeclared.join(", ")
+        );
+        warnings.push((
+            name,
+            ContractViolation {
+                message,
+                code: "S406",
+                help: Some(
+                    "declare the columns in the source, for example with \
+                     `sqb contract generate --from <target> --write`",
+                ),
+            },
+        ));
+    }
+    Ok(warnings)
+}
+
 /// Each named source whose live warehouse columns break its declared columns, with the violation.
 pub(crate) fn source_contract_violations(
     (source_map, warehouse_columns): (&Bound<'_, PyAny>, &Bound<'_, PyAny>),

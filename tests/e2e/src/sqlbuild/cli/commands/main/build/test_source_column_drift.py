@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -37,6 +38,16 @@ _RAW_TABLES: str = (
     "INSERT INTO raw.edge_order_events VALUES (1, 'web')"
 )
 _HELP: str = "= help: restore the columns in the warehouse, or remove them from the source's declared columns"
+
+
+def _undeclared_warning(columns: str) -> dict[str, str]:
+    return {
+        "severity": "warning",
+        "code": "S406",
+        "message": f"source raw.edge_orders has {columns}",
+        "help": "declare the columns in the source, for example with "
+        "`sqb contract generate --from <target> --write`",
+    }
 
 
 @pytest.mark.parametrize(
@@ -78,8 +89,33 @@ _HELP: str = "= help: restore the columns in the warehouse, or remove them from 
             ),
         ),
         SourceColumnDriftE2ETestCase(
-            description="a column the source does not declare is ignored",
+            description="an enforced source that gained a column warns with S406 and still builds",
             alter_sql="ALTER TABLE raw.edge_orders ADD COLUMN channel VARCHAR",
+            expected_exit_code=0,
+            expected_error_count=0,
+            expected_fragments=(
+                "source raw.edge_orders has 1 undeclared column: channel",
+                "✓ Completed successfully",
+            ),
+            expected_plan_warnings=(_undeclared_warning("1 undeclared column: channel"),),
+        ),
+        SourceColumnDriftE2ETestCase(
+            description="an enforced source that gained two columns warns once, naming both",
+            alter_sql=(
+                "ALTER TABLE raw.edge_orders ADD COLUMN channel VARCHAR; "
+                "ALTER TABLE raw.edge_orders ADD COLUMN phone VARCHAR"
+            ),
+            expected_exit_code=0,
+            expected_error_count=0,
+            expected_fragments=(
+                "source raw.edge_orders has 2 undeclared columns: channel, phone",
+                "✓ Completed successfully",
+            ),
+            expected_plan_warnings=(_undeclared_warning("2 undeclared columns: channel, phone"),),
+        ),
+        SourceColumnDriftE2ETestCase(
+            description="a source without a contract that gained a column builds without a warning",
+            alter_sql="ALTER TABLE raw.edge_order_notes ADD COLUMN channel VARCHAR",
             expected_exit_code=0,
             expected_error_count=0,
             expected_fragments=("✓ Completed successfully",),
@@ -111,6 +147,9 @@ def test_given_built_source_when_warehouse_columns_change_then_next_build_report
     assert first.returncode == 0, first.stdout + first.stderr
 
     execute_duckdb(db_path=project_dir / _DATABASE, sql=test_case.alter_sql)
+    plan: subprocess.CompletedProcess[str] = run_sqb(
+        command=("--no-color", "plan", "--json"), project_dir=project_dir
+    )
     result: subprocess.CompletedProcess[str] = run_sqb(
         command=("--no-color", "build"), project_dir=project_dir
     )
@@ -120,3 +159,9 @@ def test_given_built_source_when_warehouse_columns_change_then_next_build_report
     assert output.count("error[") == test_case.expected_error_count, output
     for fragment in test_case.expected_fragments:
         assert fragment in output, output
+    assert ("undeclared column" in output) == bool(test_case.expected_plan_warnings), output
+    if test_case.expected_exit_code == 0:
+        warnings: list[dict[str, str]] = json.loads(plan.stdout)["warnings"]
+        assert [
+            warning for warning in warnings if warning.get("code") == "S406"
+        ] == list(test_case.expected_plan_warnings), plan.stdout
