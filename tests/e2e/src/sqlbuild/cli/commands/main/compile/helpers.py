@@ -6008,6 +6008,14 @@ def model_sink_files(project: str, models: dict[str, str], local: str = "") -> d
     return {"sqlbuild_project.toml": project, "sqlbuild_local.toml": local, **models}
 
 
+def snowflake_sink(sink: str, database: str, loader_schema: str) -> str:
+    """Target prod's `sink` into `database`.`loader_schema` over Snowflake connection snow_prod."""
+    return (
+        f'\n[targets.prod.sinks.{sink}]\nconnection = "snow_prod"\ndatabase = "{database}"\n'
+        f'loader_schema = "{loader_schema}"\n'
+    )
+
+
 def semantic_layer_project(tmp_path: Path, model_file: str, replacement: tuple[str, str]) -> Path:
     """The semantic-layer fixture under `tmp_path`, with `replacement` applied to `model_file`."""
 

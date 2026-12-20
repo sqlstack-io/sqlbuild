@@ -10,6 +10,7 @@ from sqlbuild._native import LoadPlanEntry, SourceEntry, run_sqlload_project
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.executor.load_sessions.constants import SOURCE_LOADS
 from sqlbuild.executor.loads._helpers.tables import (
+    loaded_tables,
     missing_message,
     required_tables,
     selected_tables,
@@ -56,14 +57,4 @@ def run_load(
         raise LoadRunError(
             missing_message(load=entry.name, missing=report["missing"], planned=report["planned"])
         )
-    return tuple(
-        LoadedTable(
-            table=table["table"],
-            rows=table["rows"],
-            error=table["error"],
-            changes=tuple(table["changes"]),
-            retryable=table["retryable"],
-            warnings=tuple(table["warnings"]),
-        )
-        for table in report["tables"]
-    )
+    return loaded_tables(report=report)

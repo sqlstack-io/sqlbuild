@@ -1,9 +1,9 @@
-"""Build-scheduler adapter for load nodes: one SQLLoad run of a load's tables, or its skip."""
+"""Build-scheduler adapter for load and sink nodes: one SQLLoad run each, or its skip."""
 
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from itertools import chain
 from typing import Any
@@ -15,21 +15,26 @@ from sqlbuild._native import (
     CostContext,
     LoadPlanEntry,
     PlanOutput,
+    SinkPlanEntry,
     SourceEntry,
 )
 from sqlbuild.adapter.contract.classes.base_adapter import BaseAdapter
 from sqlbuild.compiler.python_nodes.types import SkipMode
 from sqlbuild.executor.build.constants import BUILD_WORKER_FAILED_CODE
-from sqlbuild.executor.build.models import BuildCallbacks, BuildRuntimeParams
+from sqlbuild.executor.build.models import BuildCallbacks, BuildIndexes, BuildRuntimeParams
 from sqlbuild.executor.load.main._loader_bookkeeping import loader_bookkeeping
 from sqlbuild.executor.load.main._skipped_result import skipped_load_result
 from sqlbuild.executor.load.models import LoadExecutionResult
 from sqlbuild.executor.load_privileges.main._refused_load import refused_load
+from sqlbuild.executor.load_sessions.constants import SOURCE_LOADS
 from sqlbuild.executor.load_sessions.main._load_config import load_config
+from sqlbuild.executor.loads.main._load_sessions import load_sessions
 from sqlbuild.executor.loads.main._persist_load_result import persist_load_result
 from sqlbuild.executor.loads.main._run_load import run_load
+from sqlbuild.executor.loads.main._run_sink import run_sink
 from sqlbuild.executor.loads.models import LoadedTable, LoadProject
 from sqlbuild.executor.loads.types import TableHeard
+from sqlbuild.executor.run.models import ModelExecutionResult
 from sqlbuild.executor.scheduling.main._failed_result import failed_result
 from sqlbuild.executor.scheduling.main._rows_reporter import rows_reporter
 from sqlbuild.executor.scheduling.types import ExecutionStatus
@@ -101,6 +106,88 @@ def execute_build_load_node(
     return LoadExecutionResult(status=ExecutionStatus.SUCCESS, **fields)
 
 
+def sink_delivers(
+    *, key: CompiledObjectKey, indexes: BuildIndexes, models: Sequence[ModelExecutionResult]
+) -> bool:
+    """Whether sink `key` delivers: its model built or wasn't run, or kept for a selected sink."""
+
+    entry: SinkPlanEntry = indexes.sink_entries_by_key[key]
+    if entry.reason is not None:
+        return False
+    model: ModelExecutionResult | None = next(
+        (result for result in models if result.model_name == entry.model), None
+    )
+    return (
+        model is None
+        or model.status == ExecutionStatus.SUCCESS
+        or (entry.explicit and model.status == ExecutionStatus.SKIPPED)
+    )
+
+
+def execute_build_sink_node(
+    *,
+    entry: SinkPlanEntry,
+    warehouse: tuple[BaseAdapter, dict[str, object], Any],
+    build: tuple[BuildRuntimeParams, BuildCallbacks],
+) -> LoadExecutionResult:
+    """Deliver `entry`'s model table through SQLLoad; a refused sink or a failed run fails."""
+
+    adapter, connection_config, connection = warehouse
+    runtime, callbacks = build
+    if callbacks.on_node_start is not None:
+        callbacks.on_node_start(name=entry.name, resource_kind=ExecutionResourceKind.SINK)
+    project: str
+    session: str
+    destination: str
+    project, session, destination = runtime.sink_projects[entry.name]
+    if entry.privilege_refusal is not None:
+        return refused_load(
+            refusal=entry.privilege_refusal,
+            source_name=entry.name,
+            loader_name="",
+            target=destination,
+            resource_kind=ExecutionResourceKind.SINK,
+            result_metadata={"destination": destination, "reload": entry.reload},
+        )
+    start: float = time.monotonic()
+    tables: tuple[LoadedTable, ...]
+    try:
+        tables = run_sink(
+            project=project,
+            sessions=load_sessions(
+                session=session,
+                adapter=adapter,
+                connection_config=connection_config,
+                base_connection=connection,
+                database=runtime.default_database,
+                loads=SOURCE_LOADS,
+                stages=False,
+            ),
+            reload=entry.reload,
+            on_rows=rows_reporter(
+                on_rows_written=callbacks.on_rows_written, label=f"sink:{entry.name}"
+            ),
+        )
+    except RuntimeError as error:
+        tables = (LoadedTable(entry.model, None, str(error), (), retryable=False),)
+    errors: list[str] = [table.error for table in tables if table.error]
+    fields: dict[str, Any] = {
+        "source_name": entry.name,
+        "loader_name": "",
+        "target": destination,
+        "resource_kind": ExecutionResourceKind.SINK,
+        "rows_affected": None if errors else sum(table.rows or 0 for table in tables),
+        "duration_ms": int((time.monotonic() - start) * 1000),
+        "result_metadata": {"destination": destination, "reload": entry.reload},
+        "warning_messages": tuple(chain.from_iterable(table.warnings for table in tables)),
+    }
+    if errors:
+        return failed_result(
+            LoadExecutionResult, reason="\n".join(errors), code=BUILD_WORKER_FAILED_CODE, **fields
+        )
+    return LoadExecutionResult(status=ExecutionStatus.SUCCESS, **fields)
+
+
 def table_sources(
     *, load: str, source_map: Mapping[str, SourceEntry]
 ) -> dict[str, tuple[CompiledObjectKey, ...]]:
@@ -145,11 +232,13 @@ def record_build_load_result(
     connection: Any,
     runtime: BuildRuntimeParams,
 ) -> LoadExecutionResult:
-    """Record the load's node result row in `loader_schema`, whether the load finished or failed."""
+    """Record a load's or sink's node result row in `loader_schema`, finished or failed."""
 
     with (
         CostContext.resource_scope(
-            resource_type="load", resource_name=result.source_name, phase="finalize"
+            resource_type=result.resource_kind.value,
+            resource_name=result.source_name,
+            phase="finalize",
         ),
         loader_bookkeeping(
             adapter=adapter,

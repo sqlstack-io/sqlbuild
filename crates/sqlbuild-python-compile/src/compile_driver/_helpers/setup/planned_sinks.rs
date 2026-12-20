@@ -35,7 +35,12 @@ pub(crate) fn sink_entries<'py>(
 ) -> PyResult<Vec<Bound<'py, PyAny>>> {
     let py: Python<'py> = project.py();
     let target: Option<String> = native_field(project, "effective_target_name")?.extract()?;
-    let targets: BTreeMap<String, TargetSinks> = target_sinks(discovered)?;
+    let (project_config, local_config) = (
+        native_field(discovered, "project_config")?,
+        native_field(discovered, "local_config")?,
+    );
+    let targets: BTreeMap<String, TargetSinks> =
+        configured_target_sinks((&project_config, &local_config))?;
     let built: HashMap<String, Result<bool, String>> = built_models(plan)?;
     let mut entries: Vec<Bound<'py, PyAny>> = Vec::new();
     for model in compiled_models(project)?.try_iter()? {
@@ -123,14 +128,6 @@ pub(crate) fn selected_sinks(
         }
     }
     Ok(selected)
-}
-
-/// Each declared target's sink settings from the project's and local config files.
-fn target_sinks(discovered: &Bound<'_, PyAny>) -> PyResult<BTreeMap<String, TargetSinks>> {
-    configured_target_sinks((
-        &native_field(discovered, "project_config")?,
-        &native_field(discovered, "local_config")?,
-    ))
 }
 
 /// The `SinkPlanEntry` of `model`'s sink `entry`, which will do `action`, for `reason` when it delivers nothing.

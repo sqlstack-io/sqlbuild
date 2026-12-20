@@ -2530,14 +2530,18 @@ def write_memory_shop_project(
     )
 
 
+# A DuckDB project whose `serving` sink writes Parquet files under `{root}`, a project folder;
+# `blocked` is a file, so a sink delivering into it fails.
 SINK_BUILD_PROJECT_TOML: str = (
-    'name = "model_sinks"\nadapter = "duckdb"\ndefault_target = "prod"\n\n'
-    '[connections.clickhouse_prod]\nkind = "clickhouse"\nhost = "serving.example.com"\n'
-    'user = "loader"\n\n'
+    'name = "model_sinks"\nadapter = "duckdb"\ndefault_target = "prod"\n'
+    'extra_paths = ["delivered", "blocked"]\n\n'
+    '[connections.files]\nkind = "filesystem"\nroot = "{root}"\n\n'
     '[connections.local]\nkind = "duckdb"\ndatabase = "shop.duckdb"\n\n'
     '[targets.prod]\nconnection = "local"\nschema = "prod"\n\n'
     '[targets.ci]\nconnection = "local"\nschema = "ci"\n\n'
-    '[targets.prod.sinks.serving]\nconnection = "clickhouse_prod"\nloader_schema = "default"\n\n'
+    '[targets.dev]\nconnection = "local"\nschema = "dev"\n\n'
+    '[targets.prod.sinks.serving]\nconnection = "files"\n\n'
+    '[targets.dev.sinks.serving]\nconnection = "files"\n\n'
     "[targets.ci.sinks.serving]\nenabled = false\n"
 )
 SINK_ORDERS_HEADER: str = (
@@ -2565,6 +2569,40 @@ SINK_DISABLED_ORDERS_SQL: str = SINK_ORDERS_SQL.replace(
 SINK_BROKEN_OTHER_SQL: str = (
     'MODEL (description "Broken", materialized table);\nSELECT missing_column FROM prod.nowhere\n'
 )
+SINK_KEPT_ORDERS_SQL: str = SINK_ORDERS_SQL.replace(
+    "write_strategy replace", "write_strategy replace, full_refresh false"
+)
+# An end-of-build error audit reconciling orders with a model orders does not read: it finds a row.
+SINK_RECONCILED_FILES: dict[str, str] = {
+    "sql/models/codes.sql": 'MODEL (description "Codes", materialized table);\nSELECT 1 AS code\n',
+    "sql/audits/singular/orders_match.sql": (
+        'AUDIT ();\nSELECT o.order_id FROM __ref("orders") o\n'
+        'JOIN __ref("codes") c ON o.order_id = c.code\n'
+    ),
+}
+_SINK_RAW_CODES_JOIN: str = (
+    'SELECT r.order_id FROM __ref("raw_orders") r JOIN __ref("codes") c ON r.order_id = c.code\n'
+)
+SINK_UPSTREAM_AUDITED_FILES: dict[str, str] = {
+    "sql/models/codes.sql": SINK_RECONCILED_FILES["sql/models/codes.sql"],
+    "sql/models/raw_orders.sql": (
+        'MODEL (description "Raw orders", materialized table);\nSELECT 1 AS order_id\n'
+    ),
+    "sql/models/orders.sql": SINK_ORDERS_HEADER + _SINK_RAW_CODES_JOIN,
+    "sql/audits/singular/raw_orders_coded.sql": "AUDIT ();\n" + _SINK_RAW_CODES_JOIN,
+}
+
+
+def write_sink_project(*, project_dir: Path, models: dict[str, str], root: str) -> None:
+    """The sink build project at `project_dir` with `models`, its sink delivering under `root`."""
+    write_files(
+        project_dir=project_dir,
+        files={
+            "sqlbuild_project.toml": SINK_BUILD_PROJECT_TOML.format(root=project_dir / root),
+            "blocked": "a file, not a folder\n",
+            **models,
+        },
+    )
 
 
 _SHARED_PROJECT_MODEL: str = (
