@@ -138,7 +138,7 @@ project and does not change it:
   and allowed values that the edge snapshot job's `vars` and the runbook's `--vars` stay inside.
 
 It has 195 models (19 staging, 152 intermediate, 24 marts), 6 Python functions, a SQL table
-function, a hook-created JavaScript function, 225 unit tests and 9 scenarios, in nine groups:
+function, a hook-created JavaScript function, 226 unit tests and 9 scenarios, in nine groups:
 
 | Group | Covers |
 |-------|--------|

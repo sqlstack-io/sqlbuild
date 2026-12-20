@@ -7,18 +7,30 @@ MODEL (
   tags [edge_case],
   columns (
     supplier_code (type VARCHAR),
-    note_count (type NUMBER(18, 0)),
+    note_count (type NUMBER(18, 0), nullable false, audits [not_null]),
   ),
 );
 
 WITH declared AS (
   SELECT d.note_id AS declared_note_id
   FROM __source("edge__supplier_notes") AS d
+),
+
+grouped AS (
+  SELECT
+    n.supplier_code,
+    COUNT(k.declared_note_id) AS note_count
+  FROM __source("edge__supplier_notes_undeclared") AS n
+  INNER JOIN declared AS k ON k.declared_note_id = n.note_id
+  GROUP BY supplier_code
+),
+
+final AS (
+  SELECT
+    g.supplier_code::VARCHAR AS supplier_code,
+    g.note_count::NUMBER(18, 0) AS note_count
+  FROM grouped AS g
 )
 
-SELECT
-  n.supplier_code,
-  COUNT(k.declared_note_id) AS note_count
-FROM __source("edge__supplier_notes_undeclared") AS n
-JOIN declared AS k ON k.declared_note_id = n.note_id
-GROUP BY supplier_code
+SELECT *
+FROM final
