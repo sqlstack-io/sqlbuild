@@ -5,11 +5,10 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use sqlbuild_orchestration::scheduler::models::SchedulerLease;
-use sqlbuild_orchestration::scheduler::types::RunLauncher;
+use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 use sqlbuild_orchestration::snapshots::main::reads::snapshot_files_kept::snapshot_files_kept;
-use sqlbuild_orchestration::store::errors::ControlError;
-use sqlbuild_orchestration::store::models::ControlStore;
 use uuid::Uuid;
 
 use crate::snapshot_files::constants::PRUNE_INTERVAL_SECONDS;
@@ -34,7 +33,11 @@ impl Workers {
             .map(|location| (location.project_dir.clone(), location.location_id))
             .collect();
         for (project_dir, location_id) in locations {
-            self.entering("pruning worker snapshots for a location", Some(lease));
+            sqlbuild_orchestration::scheduler::types::RunLauncher::entering(
+                self,
+                "pruning worker snapshots for a location",
+                Some(lease),
+            );
             let kept: BTreeSet<Uuid> = snapshot_files_kept(store, location_id, days).await?;
             let pruned = tokio::task::spawn_blocking(move || {
                 prune_snapshot_files(&project_dir, location_id, &kept)

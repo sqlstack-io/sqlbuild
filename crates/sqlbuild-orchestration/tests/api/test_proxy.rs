@@ -12,15 +12,18 @@ use crate::api::models::{
 };
 use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
 use crate::api::tests::test_types::ProxyApiTestCase;
-use crate::credentials::main::identities::create_principal::create_principal;
-use crate::credentials::models::AuditContext;
-use crate::store::main::{
-    begin::begin, commit::commit, migrate_store::migrate_store, query::query,
+use crate::control_store::tests::replica_helpers::second_store;
+use crate::control_store::tests::store_helpers::{
+    close_store, close_test_store, open_test_store, run,
 };
-use crate::store::models::{Parameter, TransactionMode};
-use crate::store::tests::replica_helpers::second_store;
-use crate::store::tests::store_helpers::{close_store, close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::control_store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{Parameter, TransactionMode};
 
 #[test]
 fn given_explicit_proxy_bindings_when_real_peers_and_live_people_are_checked_then_spoofing_and_implicit_grants_are_rejected()

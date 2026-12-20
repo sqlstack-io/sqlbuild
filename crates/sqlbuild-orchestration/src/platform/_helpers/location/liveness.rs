@@ -7,12 +7,12 @@ use crate::platform::_helpers::health::failing_locations::failing_locations;
 use crate::platform::_helpers::health::observations::observe_batch;
 use crate::platform::constants::{FAILING_LOCATION_PAGE, LOCATION_SILENCE_SECONDS};
 use crate::platform::models::{LastCheckIn, PlatformEvent, WatchdogLocation};
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::decode_row::decode_row;
-use crate::store::main::query::query;
-use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
 /// Locations report every 30 seconds; tolerate two missed reports.
 pub(crate) async fn scan_location_page(

@@ -8,8 +8,6 @@ use sqlbuild_state::freshness::main::event_id::event_id as legacy_event_id;
 use sqlbuild_state::freshness::models::FreshnessEventIdentity;
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::models::{ControlStore, Parameter};
 use crate::warehouse_metadata::_helpers::freshness::validate_batch;
 use crate::warehouse_metadata::_helpers::ingestion::{
     batch_records, begin_ingestion, commit_ingestion, fill_record_hashes, json_row,
@@ -19,6 +17,8 @@ use crate::warehouse_metadata::_helpers::mirror_pages::record_hash;
 use crate::warehouse_metadata::models::{
     MetadataBatch, WarehouseFreshnessRecord, WarehouseSyncResponse,
 };
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::{ControlStore, Parameter};
 
 pub async fn ingest_source_freshness(
     store: &ControlStore,

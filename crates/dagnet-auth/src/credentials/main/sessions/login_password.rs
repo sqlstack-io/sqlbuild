@@ -1,0 +1,51 @@
+//! Password login reserves shared throttle capacity before memory-hard verification.
+
+use uuid::Uuid;
+
+use crate::credentials::_helpers::password_sessions::issue_session;
+use crate::credentials::constants::{LOGIN_USERNAME_BYTES, MAX_PASSWORD_BYTES};
+use crate::credentials::main::audit::reserve_authentication_attempt::reserve_authentication_attempt;
+use crate::credentials::main::sessions::verify_password::verify_password;
+use crate::credentials::models::{AuditContext, AuthenticationAttempt, PasswordLogin};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
+
+pub async fn login_password(
+    store: &ControlStore,
+    context: &AuditContext,
+    (username, password): (&str, &str),
+) -> Result<PasswordLogin, ControlError> {
+    let bounded = username.len() <= LOGIN_USERNAME_BYTES && password.len() <= MAX_PASSWORD_BYTES;
+    let username = if bounded { username } else { "" };
+    let (_, allowed) =
+        reserve_authentication_attempt(store, context, AuthenticationAttempt::Login(username))
+            .await?;
+    if !allowed {
+        return Ok(PasswordLogin::Denied { throttled: true });
+    }
+    if bounded {
+        let transaction = begin(store, TransactionMode::Read).await?;
+        let (transaction, rows) = query(
+            transaction,
+            "SELECT principal_id FROM {prefix}principals WHERE name=$1",
+            vec![Parameter::Text(username.into())],
+        )
+        .await?;
+        commit(transaction).await?;
+        let principal_id = rows
+            .first()
+            .map(|row| serde_json::from_value(row["principal_id"].clone()))
+            .transpose()
+            .map_err(|_| ControlError::Invalid("stored person identity is invalid".into()))?
+            .unwrap_or(Uuid::nil());
+        if let Some(proof) = verify_password(store, principal_id, password).await?
+            && let Some(session) = issue_session(store, context, proof).await?
+        {
+            return Ok(PasswordLogin::Authenticated(session));
+        }
+    }
+    Ok(PasswordLogin::Denied { throttled: false })
+}

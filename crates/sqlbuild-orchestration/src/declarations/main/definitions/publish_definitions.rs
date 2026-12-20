@@ -7,8 +7,8 @@ use crate::declarations::_helpers::development::{pause_triggers, trigger_ids};
 use crate::declarations::_helpers::publication::publish_projections;
 use crate::declarations::models::Definitions;
 use crate::snapshots::models::SnapshotRecord;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 pub(crate) async fn publish_definitions(
     transaction: ControlTransaction,

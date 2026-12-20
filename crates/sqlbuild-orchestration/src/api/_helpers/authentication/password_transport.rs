@@ -18,13 +18,13 @@ use crate::api::constants::{
 };
 use crate::api::errors::ApiError;
 use crate::api::models::{AuthenticationDenial, BrowserOrigin, ExternalIdentityResponse};
-use crate::credentials::constants::PASSWORD_SESSION_SECONDS;
-use crate::credentials::main::sessions::authenticate_session::authenticate_session;
-use crate::credentials::models::{
+use dagnet_auth::credentials::constants::PASSWORD_SESSION_SECONDS;
+use dagnet_auth::credentials::main::sessions::authenticate_session::authenticate_session;
+use dagnet_auth::credentials::models::{
     AuditContext, AuthenticatedPerson, IssuedSession, ServiceKeyIdentity, SessionAccess,
 };
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// The sign-in and session routes, which never accept a service key.
 const SIGN_IN_ROUTES: &str = "/api/auth/";

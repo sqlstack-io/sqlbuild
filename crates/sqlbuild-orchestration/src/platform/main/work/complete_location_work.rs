@@ -15,11 +15,11 @@ use crate::platform::main::work::read_location_work::read_location_work;
 use crate::platform::models::{LocationWork, LocationWorkOutcome, LocationWorkResult};
 use crate::sensors::constants::MAX_SENSOR_RUN_REQUESTS;
 use crate::sensors::models::SensorFunctionOutcome;
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 pub async fn complete_location_work(
     store: &ControlStore,

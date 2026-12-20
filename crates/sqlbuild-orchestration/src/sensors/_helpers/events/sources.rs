@@ -4,9 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use chrono::{DateTime, NaiveDateTime, TimeDelta, Utc};
-use serde_json::{Value, json};
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
-use uuid::Uuid;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 
 use crate::sensors::constants::{
     RECENT_EVENT_PAGES, SOURCE_BASELINE_BATCH_SIZE, TIMESTAMP_VALUE_KIND,
@@ -14,11 +12,14 @@ use crate::sensors::constants::{
 use crate::sensors::models::{EventScope, NextEvent, SensorCondition, SensorCursor, SensorEvent};
 use crate::sensors::types::SourcePage;
 use crate::snapshots::main::reads::read_snapshot_nodes::read_snapshot_nodes;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
-use crate::store::types::Row;
 use crate::warehouse_metadata::models::WarehouseFreshnessRecord;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::types::Row;
+use serde_json::Value;
+use serde_json::json;
+use uuid::Uuid;
 
 /// The oldest source event on the cursor's page the sensor has not handled, or the next page to read.
 pub(crate) async fn next_source_event(

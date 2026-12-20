@@ -19,7 +19,11 @@ pub(crate) async fn time_request(
     next: Next,
 ) -> Response {
     let timings: Arc<RequestTimings> = Arc::new(RequestTimings::default());
-    *timings.route.lock().unwrap_or_else(PoisonError::into_inner) = request
+    *timings
+        .store
+        .route
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = request
         .extensions()
         .get::<MatchedPath>()
         .map(|path| path.as_str().to_owned());

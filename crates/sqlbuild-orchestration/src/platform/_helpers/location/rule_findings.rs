@@ -5,7 +5,7 @@ use crate::platform::constants::{
     MAX_RULE_FINDING_CHARS,
 };
 use crate::platform::models::{LocationHealth, LocationHealthReport};
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// Refuse a compile failure whose error, commit, image or rule findings exceed the reported bounds.
 pub(crate) fn check_rule_findings(report: &LocationHealthReport) -> Result<(), ControlError> {

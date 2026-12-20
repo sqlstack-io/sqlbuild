@@ -1,6 +1,6 @@
 //! Signal only a child whose process handle is still owned by the caller, with the process group it leads.
 
-use sqlbuild_orchestration::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 use tokio::process::Child;
 
 /// SIGTERM the local worker's process group, or SIGKILL it when `kill`; a worker that already exited is fine.

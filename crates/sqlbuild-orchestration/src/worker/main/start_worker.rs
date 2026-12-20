@@ -7,7 +7,6 @@ use uuid::Uuid;
 use crate::runs::models::{RunChange, RunOutcome, RunReasonCode};
 use crate::snapshots::main::publication::verify_execution::verify_execution;
 use crate::snapshots::models::SnapshotInput;
-use crate::store::errors::ControlError;
 use crate::worker::_helpers::control_grace::control_grace;
 use crate::worker::_helpers::heartbeat::start_session;
 use crate::worker::_helpers::outage::spoken;
@@ -17,6 +16,7 @@ use crate::worker::constants::{
 };
 use crate::worker::errors::WorkerError;
 use crate::worker::models::{WorkerClient, WorkerSession};
+use dagnet_store::store::errors::ControlError;
 
 /// Verify the worker's grace period and the baseline compile before planning, cloning, applying run settings or executing.
 pub async fn start_worker(

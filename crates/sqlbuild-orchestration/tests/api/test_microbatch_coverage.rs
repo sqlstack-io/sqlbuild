@@ -8,8 +8,8 @@ use crate::api::tests::test_types::{MicrobatchRebuildCoverageTestCase, Warehouse
 use crate::api::tests::warehouse_history_helpers::{
     batch, coverage_batch, fixture, get, login, records, seed_target, start_password_api,
 };
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::warehouse_metadata::main::ingest::ingest_microbatches::ingest_microbatches;
 
 const HOUR_0: &str = "2026-01-01 00:00:00+00";

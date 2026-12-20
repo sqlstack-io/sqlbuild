@@ -17,7 +17,7 @@ use crate::api::constants::{
     PROXY_USERNAME_CHARS,
 };
 use crate::api::models::{ProxyProfile, TrustedProxyAuthentication, UnknownProxyUsers};
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 pub(crate) struct ProxySettings {
     pub(crate) trusted_peers: BTreeSet<IpAddr>,

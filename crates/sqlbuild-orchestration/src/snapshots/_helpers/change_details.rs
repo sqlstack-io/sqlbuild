@@ -5,9 +5,11 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use crate::snapshots::models::{ColumnChange, PublishedChange};
-use crate::store::errors::ControlError;
-use crate::store::main::{decompress::decompress, query::query};
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::decompress::decompress;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::ControlTransaction;
+use dagnet_store::store::models::Parameter;
 
 /// The parts of a definition whose change `detail` names, by the source hash or definition key that holds each.
 const NAMED_PARTS: [(&str, &str); 3] = [

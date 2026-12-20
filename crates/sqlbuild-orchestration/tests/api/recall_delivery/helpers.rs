@@ -17,9 +17,10 @@ use crate::run_output::models::{
     RecallBatch, RecallDeliveryCursor, RecallDeliveryInvocation, RecallDeliveryPage, RecallRecord,
 };
 use crate::runs::models::{NodeOutcome, RunChange, RunOutcome};
-use crate::store::main::query::query;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
 pub(crate) const STARTED_AT: &str = "2026-01-02T03:04:05Z";
 
@@ -249,7 +250,7 @@ pub(crate) async fn server_rows(
     store: &ControlStore,
     sql: &str,
     parameters: Vec<Parameter>,
-) -> Vec<crate::store::types::Row> {
+) -> Vec<dagnet_store::store::types::Row> {
     let transaction = begin(store, TransactionMode::Read)
         .await
         .expect("read transaction");

@@ -3,16 +3,17 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::models::{LocationHealth, LocationHealthReport};
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
 use crate::warehouse_metadata::main::{
     ingest::ingest_fingerprints::ingest_fingerprints,
     person_reads::read_person_fingerprint::read_person_fingerprint,
 };
 use crate::warehouse_metadata::models::{FingerprintQuery, MetadataBatch};
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 pub(crate) async fn fingerprint_reads(
     store: &ControlStore,

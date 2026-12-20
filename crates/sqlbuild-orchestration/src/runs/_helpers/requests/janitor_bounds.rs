@@ -7,8 +7,8 @@ use uuid::Uuid;
 
 use crate::snapshots::constants::JANITOR_DOCUMENT;
 use crate::snapshots::main::reads::read_snapshot_documents::read_snapshot_documents;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// Each ad-hoc janitor flag that can only keep more, its project setting and how it reads in a refusal.
 const BOUNDS: [(&str, &str, &str); 2] = [

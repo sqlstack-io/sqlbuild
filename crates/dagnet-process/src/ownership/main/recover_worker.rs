@@ -9,6 +9,7 @@ pub fn recover_worker(claim: &Claim<'_>) -> std::io::Result<RecoveredOwnership> 
         Ok(RecoveredOwnership {
             lock: crate::ownership::_helpers::lock::open_lock(claim)?,
             claim_id: claim.claim_id,
+            claim_env: claim.names.claim_env,
         })
     }
     #[cfg(windows)]

@@ -1,10 +1,7 @@
 //! One schema template, rendered only at the database type boundary, and the numbered migrations to it.
 
-use sqlbuild_recall::records::main::sha256_hex::sha256_hex;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
 
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlStore, ControlTransaction};
 use crate::store_migrations::_helpers::failed_run_sensors::watch_failed_runs;
 use crate::store_migrations::_helpers::old_form_sensors::drop_old_form_sensors;
 use crate::store_migrations::_helpers::recall_schema::recall_schema;
@@ -13,8 +10,12 @@ use crate::store_migrations::constants::{
     BASELINE_VERSION, POSTGRES_BASELINE_CHECKSUMS, SQLITE_BASELINE_CHECKSUMS,
 };
 use crate::store_migrations::models::{StoreMigration, StoreMigrationPlan};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, ControlTransaction};
 
-use crate::store::constants::{INDEXES, SCHEMA};
+use crate::changes::constants::SQLBUILD_STORE_HOST;
+use crate::store_migrations::constants::{INDEXES, SCHEMA};
 
 /// The migrations after the baseline, in order: entry `i` includes `store_migrations/sql/{NNNN}_{name}.{sqlite,postgres}.sql` and brings a store to version `NNNN = BASELINE_VERSION + i + 1`.
 pub(crate) const MIGRATIONS: &[StoreMigration] = &[
@@ -265,6 +266,7 @@ pub(crate) fn schema_text_digest(recall: &str, schema: &str, indexes: &str) -> S
     sha256_hex(
         format!("{recall}\n{schema}\n{indexes}")
             .replace("\r\n", "\n")
+            .replace("{prefix}", SQLBUILD_STORE_HOST.prefix)
             .as_bytes(),
     )
 }
@@ -286,10 +288,10 @@ pub(crate) async fn recorded_schema(
     transaction: ControlTransaction,
 ) -> Result<(ControlTransaction, Option<(String, Option<i64>)>), ControlError> {
     let columns = match store {
-        ControlStore::Sqlite(_) => "SELECT name FROM pragma_table_info('sqb_schema_version')",
+        ControlStore::Sqlite(_) => "SELECT name FROM pragma_table_info('{prefix}schema_version')",
         ControlStore::Postgres(_) => {
             "SELECT column_name AS name FROM information_schema.columns \
-             WHERE table_schema = current_schema() AND table_name = 'sqb_schema_version'"
+             WHERE table_schema = current_schema() AND table_name = '{prefix}schema_version'"
         }
     };
     let (transaction, columns) = query(transaction, columns, vec![]).await?;
@@ -298,9 +300,9 @@ pub(crate) async fn recorded_schema(
         return Ok((transaction, None));
     }
     let select = if has("version") {
-        "SELECT checksum, version FROM sqb_schema_version"
+        "SELECT checksum, version FROM {prefix}schema_version"
     } else {
-        "SELECT checksum, NULL AS version FROM sqb_schema_version"
+        "SELECT checksum, NULL AS version FROM {prefix}schema_version"
     };
     let (transaction, rows) = query(transaction, select, vec![]).await?;
     let recorded = rows.first().map(|row| {
@@ -423,7 +425,8 @@ fn recreate_command(store: &ControlStore) -> (&'static str, String) {
 
 pub(crate) fn render(store: &ControlStore, sql: &str) -> String {
     let postgres = matches!(store, ControlStore::Postgres(_));
-    sql.replace("{uuid}", if postgres { "UUID" } else { "TEXT" })
+    sql.replace("{prefix}", SQLBUILD_STORE_HOST.prefix)
+        .replace("{uuid}", if postgres { "UUID" } else { "TEXT" })
         .replace("{time}", if postgres { "TIMESTAMPTZ" } else { "TEXT" })
         .replace("{binary}", if postgres { "BYTEA" } else { "BLOB" })
         .replace("{json}", if postgres { "JSONB" } else { "JSON" })

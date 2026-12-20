@@ -2,8 +2,8 @@
 
 use crate::person_login::_helpers::{credentials, flow, transport};
 use crate::person_login::models::{LoginAction, LoginOptions};
+use dagnet_auth::credentials::models::SessionIdentity;
 use sqlbuild_orchestration::api::main::parse_origin::parse_origin;
-use sqlbuild_orchestration::credentials::models::SessionIdentity;
 
 pub(crate) fn run_login(
     options: LoginOptions,

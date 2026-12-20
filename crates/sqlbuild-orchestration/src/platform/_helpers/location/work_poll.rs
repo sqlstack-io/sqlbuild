@@ -8,10 +8,11 @@ use crate::platform::constants::{
     HELD_PLAN_LIMIT, PLAN_LEFT_SECONDS, PLAN_UNREAD_SECONDS, STALLED_WORK_PAGE,
 };
 use crate::platform::models::{LocationWorkPoll, LocationWorkScope};
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
-use crate::store::types::Row;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::ControlTransaction;
+use dagnet_store::store::models::Parameter;
+use dagnet_store::store::types::Row;
 
 /// The claim query's filter on held plans and its parameters, in placeholder order; a poll holding more plans than a location runs is refused.
 pub(crate) fn poll_parameters(

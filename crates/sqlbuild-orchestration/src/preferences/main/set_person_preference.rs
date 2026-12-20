@@ -4,10 +4,10 @@ use uuid::Uuid;
 
 use crate::preferences::constants::PREFERENCE_KEYS;
 use crate::preferences::models::PreferenceUpdate;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::main::write::write;
-use crate::store::models::{ControlStore, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::main::write::write;
+use dagnet_store::store::models::{ControlStore, Parameter};
 
 /// Set `principal`'s preference `key`; a key not in the allow-list is refused.
 pub async fn set_person_preference(

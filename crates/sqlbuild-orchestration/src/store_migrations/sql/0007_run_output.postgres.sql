@@ -3,8 +3,8 @@
 -- across the node's two streams and across the whole run, each stream's totals, the node's error
 -- and warning lines, and what a size cap left out. Lines a node logs with `ctx.log` are kept as
 -- the run's node logs.
-CREATE TABLE sqb_run_output (
-    run_id {uuid} PRIMARY KEY REFERENCES sqb_runs(run_id),
+CREATE TABLE {prefix}run_output (
+    run_id {uuid} PRIMARY KEY REFERENCES {prefix}runs(run_id),
     next_chunk BIGINT NOT NULL,
     line_count BIGINT NOT NULL,
     head_bytes BIGINT NOT NULL,
@@ -15,8 +15,8 @@ CREATE TABLE sqb_run_output (
     dropped_bytes BIGINT NOT NULL
 );
 
-CREATE TABLE sqb_run_output_chunks (
-    run_id {uuid} NOT NULL REFERENCES sqb_run_output(run_id),
+CREATE TABLE {prefix}run_output_chunks (
+    run_id {uuid} NOT NULL REFERENCES {prefix}run_output(run_id),
     chunk BIGINT NOT NULL,
     claim_id {uuid} NOT NULL,
     batch BIGINT NOT NULL,
@@ -28,7 +28,7 @@ CREATE TABLE sqb_run_output_chunks (
     UNIQUE (run_id, claim_id, batch)
 );
 
-CREATE TABLE sqb_run_output_segments (
+CREATE TABLE {prefix}run_output_segments (
     run_id {uuid} NOT NULL,
     chunk BIGINT NOT NULL,
     node_key TEXT NOT NULL,
@@ -39,15 +39,15 @@ CREATE TABLE sqb_run_output_segments (
     text_offset BIGINT NOT NULL,
     text_bytes BIGINT NOT NULL,
     PRIMARY KEY (run_id, run_line),
-    FOREIGN KEY (run_id, chunk) REFERENCES sqb_run_output_chunks(run_id, chunk)
+    FOREIGN KEY (run_id, chunk) REFERENCES {prefix}run_output_chunks(run_id, chunk)
 );
 
-CREATE INDEX sqb_run_output_segments_node ON sqb_run_output_segments(run_id, node_key, node_line);
+CREATE INDEX {prefix}run_output_segments_node ON {prefix}run_output_segments(run_id, node_key, node_line);
 
-CREATE INDEX sqb_run_output_segments_chunk ON sqb_run_output_segments(run_id, chunk);
+CREATE INDEX {prefix}run_output_segments_chunk ON {prefix}run_output_segments(run_id, chunk);
 
-CREATE TABLE sqb_run_output_streams (
-    run_id {uuid} NOT NULL REFERENCES sqb_run_output(run_id),
+CREATE TABLE {prefix}run_output_streams (
+    run_id {uuid} NOT NULL REFERENCES {prefix}run_output(run_id),
     node_key TEXT NOT NULL,
     stream TEXT NOT NULL CHECK (stream IN ('stdout', 'stderr')),
     line_count BIGINT NOT NULL,
@@ -56,8 +56,8 @@ CREATE TABLE sqb_run_output_streams (
     PRIMARY KEY (run_id, node_key, stream)
 );
 
-CREATE TABLE sqb_run_output_marks (
-    run_id {uuid} NOT NULL REFERENCES sqb_run_output(run_id),
+CREATE TABLE {prefix}run_output_marks (
+    run_id {uuid} NOT NULL REFERENCES {prefix}run_output(run_id),
     node_key TEXT NOT NULL,
     node_line BIGINT NOT NULL,
     stream TEXT NOT NULL CHECK (stream IN ('stdout', 'stderr')),
@@ -66,8 +66,8 @@ CREATE TABLE sqb_run_output_marks (
     PRIMARY KEY (run_id, node_key, node_line)
 );
 
-CREATE TABLE sqb_run_node_logs (
-    run_id {uuid} NOT NULL REFERENCES sqb_runs(run_id),
+CREATE TABLE {prefix}run_node_logs (
+    run_id {uuid} NOT NULL REFERENCES {prefix}runs(run_id),
     event_id {uuid} NOT NULL,
     node_key TEXT NOT NULL,
     level TEXT NOT NULL CHECK (level IN ('info', 'warning', 'error')),

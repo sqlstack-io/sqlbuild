@@ -11,12 +11,12 @@ use sqlbuild_core::constants::{
     RESOURCE_COSTS_TABLE_NAME, SOURCE_FRESHNESS_TABLE_NAME,
 };
 
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
 use crate::warehouse_metadata::constants::{
     DEFAULT_POSTGRES_STATE_HISTORY_VERSIONS, DEFAULT_SQLITE_STATE_HISTORY_VERSIONS,
     DEFAULT_STATISTICS_RETENTION_DAYS,
 };
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// Preserve observations, not an inferred latest version, age status or run outcome.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -878,7 +878,7 @@ pub(crate) struct StateEventImport {
     pub source_id: String,
     pub location: WarehouseStateLocation,
     pub observed_at: DateTime<Utc>,
-    pub columns: Vec<(&'static str, crate::store::models::Parameter)>,
+    pub columns: Vec<(&'static str, dagnet_store::store::models::Parameter)>,
     pub record_json: serde_json::Value,
 }
 

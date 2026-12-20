@@ -7,13 +7,14 @@ use crate::authorization::_helpers::administrators::grant_installation_admin;
 use crate::authorization::_helpers::service_accounts::{
     begin_change, finish_change, require_service_account, revoke_other_roles,
 };
-use crate::credentials::models::{
-    Action, AuditContext, BuiltinRole, PermissionScope, RoleAssignmentRequest, RoleKey,
-    ServiceAccountAuthority, ServiceAccountSummary,
+use crate::authorization::models::{
+    Action, BuiltinRole, PermissionScope, RoleAssignmentRequest, RoleKey, ServiceAccountAuthority,
+    ServiceAccountSummary,
 };
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlStore, Parameter};
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter};
 
 /// Gives `principal_id` `role` everywhere in place of its other built-in roles; a person needs `role.assign`.
 pub async fn set_service_account_role(

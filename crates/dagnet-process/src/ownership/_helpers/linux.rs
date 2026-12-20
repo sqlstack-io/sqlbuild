@@ -42,7 +42,9 @@ pub(crate) fn signal_owners(owner: &RecoveredOwnership, force: bool) -> std::io:
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
             Err(error) => return Err(error),
         };
-        if !same_file(&descriptor, &expected) || !carries_claim(&environment, owner.claim_id) {
+        if !same_file(&descriptor, &expected)
+            || !carries_claim(&environment, owner.claim_env, owner.claim_id)
+        {
             continue;
         }
         match pidfd_send_signal(handle, signal) {

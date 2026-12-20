@@ -7,15 +7,16 @@ use uuid::Uuid;
 use crate::api::errors::ApiError;
 use crate::api::models::MutationResponse;
 use crate::api::models::PersonPreviewRequest;
-use crate::credentials::models::AuthenticatedPerson;
-use crate::credentials::models::{Action, AuditContext};
+use crate::authorization::models::Action;
 use crate::platform::main::work::read_person_action_work::read_person_action_work;
 use crate::platform::main::work::request_location_work::request_location_work;
 use crate::platform::main::work::request_preview::request_preview;
 use crate::platform::models::{
     LocationWork, LocationWorkRecord, LocationWorkRequest, PersonWorkRequest,
 };
-use crate::store::models::ControlStore;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_auth::credentials::models::AuthenticatedPerson;
+use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(post, path = "/api/control/locations/{location_id}/targets/{target}/connection-tests",
     operation_id = "requestConnectionTest",

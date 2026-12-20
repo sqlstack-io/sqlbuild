@@ -13,9 +13,9 @@ use crate::platform::_helpers::maintenance::retention::{
 use crate::platform::_helpers::maintenance::watchdog::scan_health;
 use crate::platform::constants::MAINTENANCE_INTERVAL;
 use crate::platform::models::RetentionPolicies;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlStore;
 use crate::webhooks::models::{Webhook, WebhookSource};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
 
 /// Only this server's security-audit sinks acknowledge; `report` hears each new retained count.
 pub async fn run_maintenance(
@@ -70,7 +70,7 @@ pub async fn run_maintenance(
 /// Whether maintenance waits out `error` from `step` until its next pass, as `control_outage` decides; a step stopped at the control database's statement limit says so in the log.
 fn waited_out(step: &str, error: &ControlError) -> bool {
     if let ControlError::WriterBudgetExceeded(_) = error {
-        crate::scheduler::models::SchedulerLease::log(&format!(
+        crate::health::main::log_server_line::log_server_line(&format!(
             "writer_budget_retry work=maintenance/{step}"
         ));
     }

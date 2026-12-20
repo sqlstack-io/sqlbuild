@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use sqlbuild_orchestration::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 use uuid::Uuid;
 
 use crate::snapshot_files::constants::DEFAULT_SNAPSHOT_FILES_DAYS;

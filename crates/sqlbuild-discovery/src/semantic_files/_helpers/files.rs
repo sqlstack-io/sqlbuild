@@ -6,14 +6,16 @@ use dagnet_discovery::tree::main::read_authored_text::read_authored_text;
 use dagnet_discovery::tree::main::rglob::rglob;
 use dagnet_discovery::tree::models::ProjectTree;
 
-use crate::_helpers::file_positions::positioned_failure;
+use crate::_helpers::file_positions::{position, positioned_failure};
 use crate::models::FailureKind;
 use crate::orchestration_files::errors::FileError;
 use crate::orchestration_files::models::FilePosition;
 use crate::semantic_files::_helpers::read_semantic_file::{
     DeclaredNames, error_at, read_semantic_file,
 };
-use crate::semantic_files::constants::{NOT_TOML_HELP, SEMANTIC_DIRECTORY, SEMANTIC_FILE_SUFFIX};
+use crate::semantic_files::constants::{
+    METRIC_TABLE, NOT_TOML_HELP, SEMANTIC_DIRECTORY, SEMANTIC_FILE_SUFFIX, VIEW_TABLE,
+};
 use crate::semantic_files::models::{Declared, SemanticFailure, SemanticFile, SemanticFiles};
 
 /// Where each name was first declared, by table and name.
@@ -75,6 +77,7 @@ pub(crate) fn collect(
     (path, text): (&str, &str),
     (file, names): (SemanticFile, DeclaredNames),
 ) -> Result<(), SemanticFailure> {
+    let mut positions: BTreeMap<(&'static str, String), FilePosition> = BTreeMap::new();
     for (kind, name, span) in names {
         if let Some(earlier) = first_seen.insert((kind, name.clone()), path.to_owned()) {
             let message = format!("{kind} '{name}' is declared twice");
@@ -84,19 +87,36 @@ pub(crate) fn collect(
             };
             return Err(failure(path, error));
         }
+        positions.insert((kind, name), position(text, span.start));
     }
-    let declared = |name: String| (path.to_owned(), name);
+    let declared = |kind: &'static str, name: String| {
+        let at: FilePosition = positions
+            .get(&(kind, name.clone()))
+            .copied()
+            .unwrap_or(FilePosition { line: 1, column: 1 });
+        (path.to_owned(), name, at)
+    };
     files
         .metrics
         .extend(file.metric.into_iter().map(|(name, entry)| {
-            let (path, name) = declared(name);
-            Declared { path, name, entry }
+            let (path, name, position) = declared(METRIC_TABLE, name);
+            Declared {
+                path,
+                name,
+                position,
+                entry,
+            }
         }));
     files
         .views
         .extend(file.semantic_view.into_iter().map(|(name, entry)| {
-            let (path, name) = declared(name);
-            Declared { path, name, entry }
+            let (path, name, position) = declared(VIEW_TABLE, name);
+            Declared {
+                path,
+                name,
+                position,
+                entry,
+            }
         }));
     Ok(())
 }

@@ -1,7 +1,7 @@
 //! Browser session fixtures and independent role-matrix expectations.
 
 use crate::api::tests::test_types::TestApi;
-use crate::credentials::models::BuiltinRole;
+use crate::authorization::models::BuiltinRole;
 
 pub(crate) struct BrowserSession {
     pub(crate) api: TestApi,

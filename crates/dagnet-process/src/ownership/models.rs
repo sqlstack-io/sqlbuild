@@ -4,12 +4,21 @@ use std::path::Path;
 
 use uuid::Uuid;
 
+/// A host's worker names: the claim variable, the Windows job name prefix and the lock directory.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorkerNames {
+    pub claim_env: &'static str,
+    pub job_prefix: &'static str,
+    pub lock_directory: &'static str,
+}
+
 /// The project directory holds Unix claim locks; the location makes Windows job names installation-specific.
 #[derive(Clone, Copy, Debug)]
 pub struct Claim<'a> {
     pub project_dir: &'a Path,
     pub location_id: Uuid,
     pub claim_id: Uuid,
+    pub names: WorkerNames,
 }
 
 /// Ownership prepared for a worker command that has not started yet.
@@ -25,6 +34,7 @@ pub struct PendingOwnership {
 pub struct RecoveredOwnership {
     pub(crate) lock: std::fs::File,
     pub(crate) claim_id: Uuid,
+    pub(crate) claim_env: &'static str,
 }
 
 /// A restarted scheduler's proof of a worker that may still be running.

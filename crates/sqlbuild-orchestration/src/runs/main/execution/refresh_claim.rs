@@ -9,12 +9,14 @@ use crate::runs::_helpers::lifecycle::claims::waiting_nodes;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::takeovers::granted_takeovers;
 use crate::runs::models::{RunChange, RunChangeRequest};
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::commit::commit;
-use crate::store::main::query::query;
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
 use crate::worker::models::HeartbeatResponse;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::ControlStore;
+use dagnet_store::store::models::Parameter;
+use dagnet_store::store::models::TransactionMode;
 
 /// Refresh the authenticated worker's claim at the first attempt's database time and return pending cancellation and node waits.
 pub(crate) async fn refresh_claim(
@@ -23,7 +25,7 @@ pub(crate) async fn refresh_claim(
     stale_claim_timeout: StaleClaimTimeout,
 ) -> Result<HeartbeatResponse, ControlError> {
     #[cfg(test)]
-    let mut received = crate::store::tests::clock_helpers::database_clock();
+    let mut received = dagnet_store::store::testing::database_clock();
     #[cfg(not(test))]
     let mut received = None;
     while let ControlStore::Postgres(pool) = reads {
@@ -37,7 +39,7 @@ pub(crate) async fn refresh_claim(
         .bind(run_id)
         .bind(claim_id)
         .bind(received)
-        .fetch_one(pool)
+        .fetch_one(&pool.pool)
         .await?;
         received = Some(at);
         let transaction = begin(reads, TransactionMode::Read).await?;
@@ -133,7 +135,7 @@ async fn recover(
 }
 
 async fn response(
-    mut transaction: crate::store::models::ControlTransaction,
+    mut transaction: dagnet_store::store::models::ControlTransaction,
     (run_id, claim_id): (Uuid, Uuid),
     (stale_claim_timeout, cancelled): (StaleClaimTimeout, bool),
 ) -> Result<HeartbeatResponse, ControlError> {

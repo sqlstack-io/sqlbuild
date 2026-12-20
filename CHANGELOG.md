@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.390.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.389.0...v0.390.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sinks:** BigQuery, Databricks, DuckDB and MotherDuck connections used to ignore unknown keys, and Snowflake warned about them. A target connection with an unknown key now fails when the project is read.
+
+### Features
+
+* read semantic files and the project's time spine at compile ([#2610](https://github.com/sqlstack-io/sqlbuild/issues/2610)) ([d65b86b](https://github.com/sqlstack-io/sqlbuild/commit/d65b86ba2ef6c6c98c0cb8571ceb69f4a2028c60))
+* **sinks:** declare model sinks per target, checked at compile ([#2605](https://github.com/sqlstack-io/sqlbuild/issues/2605)) ([6f18856](https://github.com/sqlstack-io/sqlbuild/commit/6f18856ea678e80ac465fe84d5feb8f7ea3607ac))
+
+
+### Bug Fixes
+
+* bind columns inside typed date functions when planning binds source columns ([#2589](https://github.com/sqlstack-io/sqlbuild/issues/2589)) ([2517b3e](https://github.com/sqlstack-io/sqlbuild/commit/2517b3e8c17bb03f2206c07494dbefb6a684919e))
+* pin polyglot to the release that groups keys only unknown-column sources hold ([#2594](https://github.com/sqlstack-io/sqlbuild/issues/2594)) ([bdb30f9](https://github.com/sqlstack-io/sqlbuild/commit/bdb30f9d9963e62db47f5d1f0f6c2c382c3a54ba))
+
 ## [0.389.0](https://github.com/sqlstack-io/sqlbuild/compare/v0.388.1...v0.389.0) (2026-12-20)
 
 

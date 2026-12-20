@@ -6,16 +6,18 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::authorization::main::decisions::person_holds_target::person_holds_target;
-use crate::credentials::models::{Action, DefaultRole};
+use crate::authorization::models::{Action, DefaultRole};
 use crate::platform::models::{
     EventScope, PayloadScope, PersonPlatformEvent, PersonPlatformEventPage, PlatformEvent,
     PlatformEventEnvelope, PlatformEventPayload, StoredPlatformEvent, UnreadablePlatformEvent,
     UnreadableRow,
 };
-use crate::store::errors::ControlError;
-use crate::store::main::{decode_row::decode_row, query::query, query_records::query_records};
-use crate::store::models::ControlStore;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::main::query_records::query_records;
+use dagnet_store::store::models::ControlStore;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Up to `limit` events before `before` without heartbeats, run failures or orphans, targets resolved, and where a further scan continues.
 pub(crate) async fn event_history(

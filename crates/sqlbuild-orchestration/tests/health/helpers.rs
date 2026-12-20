@@ -1,6 +1,6 @@
 use crate::health::models::ControlTarget;
 use crate::health::tests::test_types::CodedError;
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 /// The control database the tests' sentences name.
 pub(crate) fn target() -> ControlTarget {
