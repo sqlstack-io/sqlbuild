@@ -69,6 +69,18 @@ class CompilePerformanceGuardTestCase:
 
 
 @dataclass(frozen=True)
+class InferredColumnsChainGuardTestCase:
+    """A chain of models whose macros read the previous model's inferred columns, with budgets."""
+
+    description: str
+    filler_count: int
+    depth: int
+    expected_max_ratio: float
+    """The longest the readers' compile may take, as a multiple of the same chain without them."""
+    expected_max_seconds: float
+
+
+@dataclass(frozen=True)
 class CompileScalingGuardTestCase:
     description: str
     model_count: int
@@ -1672,6 +1684,49 @@ class MacroColumnsRefusalTestCase:
     description: str
     call: str
     expected_lines: tuple[str, ...]
+    files: tuple[tuple[str, str], ...] = ()
+    """Project files written before the compile, as `(relative path, content)`."""
+    args: tuple[str, ...] = ()
+    """Extra `sqb compile` arguments."""
+
+
+@dataclass(frozen=True)
+class MacroColumnsInferenceTestCase:
+    """A ctx.columns read of a model without full declarations, and the columns it returns."""
+
+    description: str
+    files: tuple[tuple[str, str], ...]
+    """Project files written before the compile, as `(relative path, content)`."""
+    call: str
+    expected_probe: str
+    """The compiled select of the model whose macro returns the call's result."""
+
+
+@dataclass(frozen=True)
+class MacroColumnsInferredEditTestCase:
+    """An edit after a stored compile whose macro read a model's inferred columns."""
+
+    description: str
+    edits: tuple[tuple[str, str, str], ...]
+    """Each edited file's project-relative path, the text it replaces, and the replacement."""
+    expected_stderr_line: str
+    expected_sql: str
+    """Text the reader's compiled SQL contains after the edit."""
+    files: tuple[tuple[str, str], ...] = ()
+    """Files the project adds before its stored compile."""
+
+
+@dataclass(frozen=True)
+class MacroColumnsReaderTestCase:
+    """Macros that read models' columns from function bodies, guarded calls or held models."""
+
+    description: str
+    files: tuple[tuple[str, str], ...]
+    expected_compiled: tuple[tuple[str, str], ...] = ()
+    """Each compiled file, relative to `target/compiled`, and text it contains."""
+    expected_exit_code: int = 0
+    expected_output: str = ""
+    """Text the compile's output contains, such as the error it raises."""
 
 
 @dataclass(frozen=True)

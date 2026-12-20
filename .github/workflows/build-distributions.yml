@@ -218,12 +218,10 @@ jobs:
           save-if: >-
             ${{ inputs.dependency-cache-writer && github.ref == 'refs/heads/main'
             && (github.event_name == 'push' || github.event_name == 'schedule') }}
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-node
         if: inputs.prebuilt-run-id == ''
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
+          lockfiles: ui/package-lock.json
       - name: Build the web UI that sqb server embeds
         if: inputs.prebuilt-run-id == ''
         working-directory: ui

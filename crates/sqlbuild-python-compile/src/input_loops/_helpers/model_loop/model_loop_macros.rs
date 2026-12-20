@@ -50,6 +50,13 @@ pub(crate) struct MacroClasses<'py> {
     pub(crate) generic_syntax: LexicalSyntaxInput,
 }
 
+impl<'py> MacroClasses<'py> {
+    /// The `MacroContext` every expansion reads.
+    pub(crate) fn macro_context(&self) -> &Bound<'py, PyAny> {
+        &self.macro_context
+    }
+}
+
 /// The model whose query is expanded: its paths, authored text and declaration passes.
 pub(crate) struct MacroModel<'a> {
     pub(crate) file_path: &'a str,

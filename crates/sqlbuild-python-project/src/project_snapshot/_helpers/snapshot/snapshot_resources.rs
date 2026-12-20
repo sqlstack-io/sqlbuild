@@ -19,6 +19,7 @@ use crate::project_snapshot::_helpers::snapshot::snapshot_loads::load_nodes;
 use crate::project_snapshot::_helpers::snapshot::snapshot_project::dependency_keys;
 use crate::project_snapshot::_helpers::snapshot::snapshot_project::destination;
 use crate::project_snapshot::_helpers::snapshot::snapshot_project::insert_node;
+use crate::project_snapshot::_helpers::snapshot::snapshot_sinks::sink_nodes;
 use crate::resource_views::models::NativeCompiledFunction;
 
 pub(crate) fn resource_nodes(
@@ -28,6 +29,7 @@ pub(crate) fn resource_nodes(
     mut nodes: BTreeMap<String, SnapshotNode>,
 ) -> PyResult<BTreeMap<String, SnapshotNode>> {
     nodes = load_nodes(py, project, nodes)?;
+    nodes = sink_nodes(py, project, nodes)?;
     for source in owner.sources() {
         let attached = &source.attached;
         let entry = attached.host.entry.bind(py);

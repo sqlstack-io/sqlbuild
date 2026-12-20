@@ -615,11 +615,9 @@ jobs:
           path: dist
       - name: Install the prebuilt extension and CLI
         run: uv pip install --no-deps dist/*.whl
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: clients/typescript/package-lock.json
+          lockfiles: clients/typescript/package-lock.json
       - name: Fetch the base for the new-duplicate check
         run: git fetch --no-tags --depth=1 origin "$BASE_REF"
         env:
@@ -908,13 +906,19 @@ jobs:
           toolchain: stable
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: verify-windows
+          shared-key: verify-windows-dev
           save-if: false
       - name: Test the native discovery crates (walk, junctions, ordering, read errors)
         run: cargo test --locked -p dagnet-discovery -p sqlbuild-discovery
       - name: Install Python
         run: uv python install 3.12
+      # The dev profile the tests above use, so they share its dependency builds: these checks cover
+      # Windows behaviour, and a release build ran close to the timeout whenever the cache missed.
+      # The workspace crates build at opt-level 1 so the YAML reader's time limits still hold.
       - name: Install SQLBuild and pytest
+        env:
+          MATURIN_PEP517_ARGS: --profile dev
+          CARGO_PROFILE_DEV_OPT_LEVEL: "1"
         run: |
           uv sync --locked --no-dev --python 3.12
           uv pip install "pytest>=8.4.2" "pytest-xdist>=3.8.0"
@@ -1632,11 +1636,9 @@ jobs:
           path: dist
       - name: Install the wheel built from this commit
         run: uv pip install --no-deps dist/*.whl
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
+          lockfiles: ui/package-lock.json
       - name: Build the UI
         working-directory: ui
         run: |
@@ -1694,11 +1696,9 @@ jobs:
           path: dist
       - name: Install the wheel built from this commit
         run: uv pip install --no-deps dist/*.whl
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
+          lockfiles: ui/package-lock.json
       - name: Build the UI
         working-directory: ui
         run: |
@@ -1795,11 +1795,9 @@ jobs:
         working-directory: ui
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
+          lockfiles: ui/package-lock.json
       - name: Install dependencies
         run: npm ci
       - uses: dtolnay/rust-toolchain@master
@@ -1838,11 +1836,9 @@ jobs:
         working-directory: ui
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
+          lockfiles: ui/package-lock.json
       - name: Install dependencies
         run: npm ci
       - name: Build the demo
@@ -1877,11 +1873,9 @@ jobs:
         working-directory: ui
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
+          lockfiles: ui/package-lock.json
       - name: Install dependencies
         run: npm ci
       - name: Build the static bundle sqb server embeds

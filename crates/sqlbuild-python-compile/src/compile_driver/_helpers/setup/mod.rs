@@ -1,3 +1,4 @@
+pub(crate) mod column_waves;
 pub(crate) mod compiled;
 pub(crate) mod duplicate_relations;
 pub(crate) mod dynamic;

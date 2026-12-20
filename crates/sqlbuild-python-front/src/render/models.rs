@@ -39,6 +39,7 @@ use crate::render::main::calls::span_row::span_row;
 use crate::render::main::calls::span_tuple::span_tuple;
 use crate::render::main::declarations::constant_declaration_sql::constant_declaration_sql;
 use crate::render::types::DeclaredColumn;
+use crate::render::types::InferredColumns;
 use crate::render::types::MacroScopes;
 use crate::render::types::SpanRow;
 use crate::render::types::StateTuple;
@@ -981,6 +982,22 @@ pub struct DeclaredColumnCatalog {
     pub(crate) sources: OnceCell<HashMap<String, Vec<DeclaredColumn>>>,
     pub(crate) models: OnceCell<HashMap<String, Option<HeaderColumnTypes>>>,
     pub(crate) schemas: OnceCell<HashMap<String, Vec<DeclaredColumn>>>,
+    /// Which models' inferred columns reads may wait for, and those already inferred.
+    pub(crate) inference: std::sync::Mutex<ColumnInference>,
+    /// The model whose inferred columns the current render waits for; the first read wins.
+    pub(crate) pending: std::sync::Mutex<Option<String>>,
+}
+
+/// Whether `ctx.columns(ref=...)` falls back to a model's inferred columns.
+#[derive(Debug, Default)]
+pub enum ColumnInference {
+    /// Only declarations answer: the render runs outside a compile's model waves.
+    #[default]
+    Off,
+    /// A read of a model not yet inferred stops its render until a later wave infers it.
+    Holding(HashMap<String, InferredColumns>),
+    /// The last wave: a model not inferred by now refuses.
+    Settled(HashMap<String, InferredColumns>),
 }
 
 /// Why `ctx.columns` returns no columns: its message and fix, and whether the name is unknown.
@@ -989,4 +1006,6 @@ pub(crate) struct ColumnsRefusal {
     pub(crate) message: String,
     pub(crate) help: String,
     pub(crate) unknown: bool,
+    /// The model declares no columns, so its inferred columns can answer instead.
+    pub(crate) inferable: bool,
 }

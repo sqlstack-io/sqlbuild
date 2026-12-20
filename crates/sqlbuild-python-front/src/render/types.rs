@@ -21,3 +21,6 @@ pub trait MacroScopes<'py> {
 
 /// A declared column's name and authored type, as `ctx.columns` returns it.
 pub type DeclaredColumn = (String, Option<String>);
+
+/// A model's inferred `(name, type)` columns, or why the compile could not infer them.
+pub type InferredColumns = Result<Vec<DeclaredColumn>, String>;
