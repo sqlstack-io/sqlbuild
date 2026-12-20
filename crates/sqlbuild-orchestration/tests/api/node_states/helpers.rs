@@ -4,13 +4,13 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::api::tests::changes_helpers::next_notice;
-use crate::credentials::tests::role_helpers::{SUPPORT_ROLE, orders_grant};
+use crate::authorization::tests::role_helpers::{SUPPORT_ROLE, orders_grant};
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::models::{LocationHealth, LocationHealthReport};
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::models::{SnapshotInput, SnapshotNode};
-use crate::store::models::ControlStore;
 use crate::warehouse_metadata::models::MetadataBatch;
+use dagnet_store::store::models::ControlStore;
 
 /// The orders location's snapshot with the support role and one built model per name.
 pub(crate) fn orders_snapshot(location: Uuid, names: &[&str]) -> SnapshotInput {

@@ -4,12 +4,13 @@ use uuid::Uuid;
 
 use crate::api::tests::test_types::IngestionTurnTestCase;
 use crate::api::tests::warehouse_history_helpers::seed_target;
-use crate::store::main::{begin::begin, commit::commit};
-use crate::store::models::TransactionMode;
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::warehouse_metadata::main::ingest::ingest_catalog::ingest_catalog;
 use crate::warehouse_metadata::models::MetadataBatch;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::TransactionMode;
 
 #[test]
 fn given_a_sync_ingesting_pages_when_another_writer_waits_then_it_writes_before_the_sync_ends() {

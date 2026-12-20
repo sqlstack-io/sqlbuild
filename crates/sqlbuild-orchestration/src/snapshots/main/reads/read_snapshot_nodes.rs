@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use crate::snapshots::_helpers::reading::{query_bodies, read_nodes};
 use crate::snapshots::models::SnapshotNode;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// The listed nodes of the snapshot, decoded off the async workers; an empty list reads none.
 pub(crate) async fn read_snapshot_nodes(
@@ -29,6 +29,6 @@ pub(crate) async fn read_snapshot_nodes(
     .await?;
     let nodes = tokio::task::spawn_blocking(move || read_nodes(rows)).await??;
     #[cfg(test)]
-    crate::store::_helpers::statement_count::count_decoded(nodes.len());
+    crate::snapshots::_helpers::whole_snapshot::count_decoded(nodes.len());
     Ok((transaction, nodes))
 }

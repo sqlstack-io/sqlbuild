@@ -6,17 +6,13 @@ use uuid::Uuid;
 
 use sqlbuild_core::fingerprint_identity::main::recorded_model_local_hash::recorded_model_local_hash;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
+use crate::authorization::models::DefaultRole;
+use crate::control_store::tests::store_helpers::analyze_fixture;
 use crate::node_states::models::{NodeState, NodeStatesRecord};
 use crate::runs::tests::helpers::{request, request_run, snapshot};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::snapshots::models::SnapshotInput;
 use crate::snapshots::models::SnapshotNode;
-use crate::store::_helpers::statement_count::STATEMENTS;
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
-use crate::store::tests::store_helpers::analyze_fixture;
 use crate::warehouse_metadata::_helpers::fingerprint_reads::latest_statement;
 use crate::warehouse_metadata::main::{
     ingest::ingest_catalog::ingest_catalog, ingest::ingest_fingerprints::ingest_fingerprints,
@@ -26,6 +22,13 @@ use crate::warehouse_metadata::main::{
 use crate::warehouse_metadata::models::{
     CatalogNodeRecord, FingerprintQuery, MetadataBatch, NodeStatusQuery,
 };
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
+use dagnet_store::store::testing::STATEMENTS;
 
 /// An audit on a column whose quoted name holds the `:` its key joins parts with.
 const AUDIT_ON_COLON_COLUMN: &str = "audit:not_null:model:orders:a:b";
@@ -581,7 +584,7 @@ async fn seed_older_builds(
     target: &'static str,
     templates: Vec<(Uuid, Option<String>)>,
 ) {
-    use crate::store::_helpers::database::{postgres_query, sqlite_query};
+    use dagnet_store::store::testing::{postgres_query, sqlite_query};
 
     let copies = 200_000 / templates.len();
     let batches = templates
@@ -595,11 +598,11 @@ async fn seed_older_builds(
                 )
             })
         });
-    let ControlStore::Postgres(pool) = store else {
-        let ControlStore::Sqlite(path) = store else {
+    let ControlStore::Postgres(postgres) = store else {
+        let ControlStore::Sqlite(sqlite) = store else {
             unreachable!()
         };
-        let path = path.clone();
+        let path = sqlite.path.clone();
         tokio::task::spawn_blocking(move || {
             let mut db = rusqlite::Connection::open(path).expect("fixture database");
             db.execute_batch("PRAGMA foreign_keys=ON")
@@ -614,7 +617,7 @@ async fn seed_older_builds(
         .expect("join history setup");
         return;
     };
-    let mut transaction = pool.begin().await.expect("begin history");
+    let mut transaction = postgres.pool.begin().await.expect("begin history");
     for (sql, parameters) in batches {
         postgres_query(&mut transaction, &sql, parameters)
             .await

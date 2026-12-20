@@ -4,8 +4,10 @@ use std::time::Duration;
 
 use uuid::Uuid;
 
-use crate::credentials::models::{AuditContext, DefaultRole};
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::models::DefaultRole;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::store_helpers::{open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::main::requests::evaluate_selection::evaluate_selection;
 use crate::runs::main::requests::read_selection_vocabulary::read_selection_vocabulary;
 use crate::runs::models::{SelectionQuery, VocabularyEntry};
@@ -13,10 +15,11 @@ use crate::runs::tests::helpers::{
     adhoc_fixture, launch_outcome, owned_selection, selection_outcome,
 };
 use crate::runs::tests::test_types::{AdhocPerson, ExactKeyPlanner, SelectionRequestTestCase};
-use crate::store::main::{begin::begin, commit::commit, migrate_store::migrate_store};
-use crate::store::models::TransactionMode;
-use crate::store::tests::store_helpers::{open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::TransactionMode;
 
 #[test]
 fn given_selection_requests_when_people_evaluate_them_then_viewers_get_pages_and_refusals_without_waiting_for_a_writer()

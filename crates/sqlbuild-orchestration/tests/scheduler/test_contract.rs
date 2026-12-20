@@ -1,11 +1,11 @@
+use crate::control_store::tests::store_helpers::run;
+use crate::control_store::tests::store_test_types::Backend;
 use crate::scheduler::tests::contracts::helpers::{
     leadership_contract, renewal_while_lease_row_held, renewals_while_writer_held,
 };
 use crate::scheduler::tests::contracts::test_types::{
     BusyWriterLeaseTestCase, HeldLeaseRowTestCase, LeadershipTestCase,
 };
-use crate::store::tests::store_helpers::run;
-use crate::store::tests::store_test_types::Backend;
 
 #[test]
 fn given_two_schedulers_when_leadership_expires_then_only_the_new_epoch_can_renew() {

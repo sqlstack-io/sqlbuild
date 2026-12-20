@@ -2,9 +2,9 @@
 
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::models::{ControlStore, ControlTransaction};
 use crate::warehouse_metadata::_helpers::ingestion;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::{ControlStore, ControlTransaction};
 
 /// Open a transaction that ingests one page from a location session of a target.
 #[inline]

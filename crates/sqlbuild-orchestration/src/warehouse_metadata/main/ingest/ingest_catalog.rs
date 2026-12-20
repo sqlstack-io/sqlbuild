@@ -3,8 +3,6 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::store::errors::ControlError;
-use crate::store::models::{ControlStore, Parameter};
 use crate::warehouse_metadata::_helpers::catalog::{project_catalog_records, validate_catalog};
 use crate::warehouse_metadata::_helpers::ingestion::{
     batch_records, begin_ingestion, commit_ingestion, json_row, scoped_event_id,
@@ -13,6 +11,8 @@ use crate::warehouse_metadata::constants::{CATALOG_EVENT_TABLE, CATALOG_MIRROR};
 use crate::warehouse_metadata::models::{
     MetadataBatch, WarehouseCatalogRecord, WarehouseSyncResponse,
 };
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::{ControlStore, Parameter};
 
 pub async fn ingest_catalog(
     store: &ControlStore,

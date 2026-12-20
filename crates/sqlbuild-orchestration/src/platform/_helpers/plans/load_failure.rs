@@ -5,9 +5,9 @@ use uuid::Uuid;
 
 use crate::platform::_helpers::plans::plan_errors::plan_error_result;
 use crate::platform::models::{LocationHealth, LocationHealthObservation, LocationHealthReport};
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// The plan error's code when the location's newest load failed.
 pub(crate) const LOAD_FAILED_CODE: &str = "location_load_failed";

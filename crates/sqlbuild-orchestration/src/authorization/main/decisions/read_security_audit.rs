@@ -4,14 +4,13 @@ use uuid::Uuid;
 
 use crate::authorization::_helpers::principal_names::principal_names;
 use crate::authorization::main::decisions::begin_authorized::begin_authorized;
-use crate::credentials::main::audit::read_audit_events::read_audit_events;
-use crate::credentials::models::{
-    Action, AuditContext, DefaultRole, PermissionScope, SecurityAuditEvent,
-};
-use crate::store::errors::ControlError;
-use crate::store::main::commit::commit;
-use crate::store::models::ControlStore;
-use crate::store::models::TransactionMode;
+use crate::authorization::models::{Action, DefaultRole, PermissionScope};
+use dagnet_auth::credentials::main::audit::read_audit_events::read_audit_events;
+use dagnet_auth::credentials::models::{AuditContext, SecurityAuditEvent};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::models::ControlStore;
+use dagnet_store::store::models::TransactionMode;
 
 pub async fn read_security_audit(
     store: &ControlStore,

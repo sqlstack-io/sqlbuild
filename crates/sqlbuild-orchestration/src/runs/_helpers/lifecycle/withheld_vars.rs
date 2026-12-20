@@ -10,8 +10,8 @@ use crate::declarations::models::ShownVariable;
 use crate::runs::main::listings::reads_variable_values::reads_variable_values;
 use crate::runs::main::listings::shown_variables::shown_variables;
 use crate::runs::models::RunRecord;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 const VARS_OPTION: &str = "--vars";
 const OPTIONS_TERMINATOR: &str = "--";

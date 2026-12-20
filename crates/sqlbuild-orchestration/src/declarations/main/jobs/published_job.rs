@@ -4,9 +4,9 @@ use uuid::Uuid;
 
 use crate::declarations::models::StoredJob;
 use crate::snapshots::main::reads::decode_published_row::decode_published_row;
-use crate::store::errors::ControlError;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// `None` when the target publishes no job or group by that name; a stored job that no longer decodes is `ControlError::UnreadableSnapshot` for its snapshot.
 pub(crate) async fn published_job(

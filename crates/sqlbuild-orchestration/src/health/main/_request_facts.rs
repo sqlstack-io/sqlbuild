@@ -15,6 +15,7 @@ pub(crate) fn request_facts(timed: &TimedRequest, took: Duration) -> ServerReque
     let (method, path, request_id) = &timed.asked;
     let timings = &timed.timings;
     let route: String = timings
+        .store
         .route
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -47,8 +48,8 @@ pub(crate) fn request_facts(timed: &TimedRequest, took: Duration) -> ServerReque
         decode_wait_ms: millis(timings.decode_wait_micros.load(Ordering::Relaxed)),
         decoded_nodes: timings.decoded.0.load(Ordering::Relaxed),
         decoded_mib: timings.decoded.1.load(Ordering::Relaxed) as f64 / (1024.0 * 1024.0),
-        store_statements: timings.store.0.load(Ordering::Relaxed),
-        store_ms: millis(timings.store.1.load(Ordering::Relaxed)),
+        store_statements: timings.store.statements.0.load(Ordering::Relaxed),
+        store_ms: millis(timings.store.statements.1.load(Ordering::Relaxed)),
         snapshot_id,
         target: None,
     }

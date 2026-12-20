@@ -6,15 +6,16 @@ use uuid::Uuid;
 
 use crate::api::errors::ApiError;
 use crate::api::models::ServerFacts;
-use crate::credentials::models::{AuditContext, AuthenticatedPerson, DefaultRole};
+use crate::authorization::models::DefaultRole;
 use crate::lost_runs::models::LostRunBlock;
 use crate::runs::main::listings::read_person_target_lost_run_blocks::read_person_target_lost_run_blocks;
-use crate::store::models::ControlStore;
 use crate::warehouse_history::main::maintenance::read_person_maintenance::read_person_maintenance;
 use crate::warehouse_history::main::maintenance::read_person_microbatch_coverage::read_person_microbatch_coverage;
 use crate::warehouse_history::models::{
     CoverageQuery, MaintenanceHistory, MaintenanceQuery, MicrobatchCoverage,
 };
+use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
+use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/maintenance", operation_id = "readPersonMaintenance",
     params(("location_id" = Uuid, Path), ("target" = String, Path),

@@ -1,24 +1,7 @@
-//! Leadership timing is shared by embedded and standalone schedulers.
+//! How the scheduler cycle retries, backs off, prunes ticks and words a skipped trigger.
 
-/// Renew well before another process may take over a stopped scheduler.
-pub const RENEW_INTERVAL_SECONDS: u64 = 5;
-/// A stopped holder cannot delay failover for more than this database-clock interval.
-pub const LEASE_TTL_SECONDS: i64 = 30;
-/// Stop renewing after two lease periods without a scheduler step completing.
-pub(crate) const STEP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
-pub(crate) const RESTART_WINDOW: std::time::Duration = std::time::Duration::from_secs(600);
-pub(crate) const MAX_RESTARTS: usize = 3;
-/// A lease renewal that has waited this long logs what it waits on: half the renewal interval, before the next renewal is due and long before the lease can lapse.
-pub(crate) const SLOW_RENEWAL: std::time::Duration =
-    std::time::Duration::from_millis(RENEW_INTERVAL_SECONDS * 500);
-/// A lease check with less than this left logs its step: the step runs long enough to risk a fence.
-pub(crate) const NEAR_LEASE_END_SECONDS: i64 = 10;
 /// The same step fenced this many times in a row fails the Scheduler row of server health and backs off.
 pub(crate) const REPEATED_FENCES: u32 = 3;
-/// Bound a calendar declaration, including due times carried over a republish.
-pub const MAX_TICKS_PER_BATCH: usize = 10_000;
-/// The most due times a cron catch-up tick counts one by one; a tick that covers more records one past this.
-pub const MISSED_COUNT_LIMIT: usize = 100_000;
 /// Covered and skipped ticks older than this are deleted.
 pub(crate) const TICK_RETENTION_DAYS: i64 = 30;
 pub(crate) const TICK_RETENTION_BATCH: usize = 100;
@@ -38,6 +21,12 @@ pub(crate) const UNREADABLE_TRIGGER: &str = "this trigger's job was published by
 pub(crate) const TIMED_OUT_FAILING_AFTER: std::time::Duration = std::time::Duration::from_secs(600);
 /// The longest wait between retries while the worker launcher keeps failing: one lease renewal interval, so the scheduler keeps its lease through a long outage.
 pub(crate) const LAUNCHER_RETRY_CEILING: std::time::Duration =
-    std::time::Duration::from_secs(RENEW_INTERVAL_SECONDS);
+    std::time::Duration::from_secs(dagnet_control::scheduler::constants::RENEW_INTERVAL_SECONDS);
 /// How many times the launcher retry wait doubles from one second before the ceiling caps it.
 pub(crate) const LAUNCHER_BACKOFF_DOUBLINGS: u32 = 3;
+/// Stop renewing after two lease periods without a scheduler step completing.
+pub(crate) const STEP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+/// Stalls inside this window count toward `MAX_RESTARTS`.
+pub(crate) const RESTART_WINDOW: std::time::Duration = std::time::Duration::from_secs(600);
+/// Stalls within `RESTART_WINDOW` after which the scheduler fails health instead of restarting again.
+pub(crate) const MAX_RESTARTS: usize = 3;

@@ -1,6 +1,6 @@
 //! Read `--config` once before any store opens; the replaced flags fail with where their settings went.
 
-use sqlbuild_orchestration::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 use crate::argv::models::{Namespace, Value};
 use crate::server_config::constants::REPLACED_SERVER_FLAGS;

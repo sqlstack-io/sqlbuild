@@ -5,6 +5,8 @@ use uuid::Uuid;
 
 use crate::api::tests::helpers::stop_api;
 use crate::api::tests::warehouse_history_helpers::{get, login, seed_target, start_password_api};
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::platform::_helpers::health::observations::observe;
 use crate::platform::main::health::report_location_health::report_location_health;
 use crate::platform::models::{
@@ -14,11 +16,12 @@ use crate::platform::models::{
 use crate::platform::tests::helpers::{snapshot, sync};
 use crate::platform::tests::test_types::PlatformEventReadTestCase;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::main::append_control_event::append_control_event;
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlEvent, Parameter, TransactionMode};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
+use crate::store_recall::main::append_control_event::append_control_event;
+use crate::store_recall::models::ControlEvent;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{Parameter, TransactionMode};
 
 /// Every kind a person reads from stored events, in the order `PlatformEventKind` sorts.
 const EVERY_READABLE_KIND: [PlatformEventKind; 9] = [

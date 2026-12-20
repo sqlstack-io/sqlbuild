@@ -3,11 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 
+use dagnet_store::store::errors::ControlError;
 use sqlbuild_orchestration::node_states::constants::MAX_FAILING_REASON_CHARS;
 use sqlbuild_orchestration::node_states::models::ChangedBuildReport;
 use sqlbuild_orchestration::platform::models::LocationWorkClient;
 use sqlbuild_orchestration::runs::models::RunCommand;
-use sqlbuild_orchestration::store::errors::ControlError;
 use tokio::sync::mpsc;
 use uuid::Uuid;
 

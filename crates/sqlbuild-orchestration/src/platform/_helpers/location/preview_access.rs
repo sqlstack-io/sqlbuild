@@ -3,13 +3,14 @@
 use uuid::Uuid;
 
 use crate::api::models::PersonPreviewRequest;
-use crate::credentials::models::{Action, AuditContext};
+use crate::authorization::models::Action;
 use crate::platform::_helpers::location::location_actions::authorize_location_action;
 use crate::platform::constants::{MAX_PREVIEW_ROWS, PLAN_QUEUE_LIMIT};
-use crate::store::errors::ControlError;
-use crate::store::main::begin::begin;
-use crate::store::main::query::query;
-use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
 /// The target to defer unbuilt upstreams to, once the request names a target and model and a limit in range.
 pub(crate) fn checked_defer_to<'a>(

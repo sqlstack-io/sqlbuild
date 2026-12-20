@@ -1433,10 +1433,45 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-auth"
+version = "0.0.0"
+dependencies = [
+ "argon2 0.5.3",
+ "chrono",
+ "dagnet-core",
+ "dagnet-store",
+ "getrandom 0.4.3",
+ "openidconnect",
+ "serde",
+ "serde_json",
+ "subtle",
+ "tokio",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "dagnet-control"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "croner",
+ "dagnet-store",
+ "serde",
+ "serde_json",
+ "sqlx-core",
+ "tokio",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
 name = "dagnet-core"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -1498,6 +1533,25 @@ dependencies = [
 [[package]]
 name = "dagnet-selector-syntax"
 version = "0.0.0"
+
+[[package]]
+name = "dagnet-store"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "dagnet-process",
+ "flate2",
+ "futures-util",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sqlx-core",
+ "sqlx-postgres",
+ "thiserror 2.0.21",
+ "tokio",
+ "uuid",
+]
 
 [[package]]
 name = "darling"
@@ -6732,11 +6786,14 @@ dependencies = [
  "blake3",
  "chrono",
  "ctrlc",
+ "dagnet-auth",
+ "dagnet-control",
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-discovery",
  "dagnet-process",
  "dagnet-selector-syntax",
+ "dagnet-store",
  "futures-util",
  "getrandom 0.4.3",
  "keyring",
@@ -6845,10 +6902,12 @@ dependencies = [
  "axum-server",
  "chrono",
  "chrono-tz",
- "croner",
+ "dagnet-auth",
+ "dagnet-control",
+ "dagnet-core",
  "dagnet-cursor",
  "dagnet-engine",
- "dagnet-process",
+ "dagnet-store",
  "flate2",
  "futures-util",
  "getrandom 0.4.3",
@@ -6858,7 +6917,6 @@ dependencies = [
  "rcgen",
  "reqwest 0.13.5",
  "rusqlite",
- "rustix",
  "rustls",
  "serde",
  "serde_ignored",
@@ -6912,6 +6970,7 @@ name = "sqlbuild-python"
 version = "0.390.0"
 dependencies = [
  "chrono",
+ "dagnet-control",
  "dagnet-core",
  "dagnet-discovery",
  "dagnet-engine",
@@ -7031,11 +7090,14 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "chrono-tz",
+ "dagnet-auth",
+ "dagnet-control",
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-discovery",
  "dagnet-history",
  "dagnet-selector-syntax",
+ "dagnet-store",
  "pyo3",
  "serde",
  "serde_json",
@@ -7135,12 +7197,14 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "chrono-tz",
+ "dagnet-control",
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-discovery",
  "dagnet-engine",
  "dagnet-planner",
  "dagnet-selector-syntax",
+ "dagnet-store",
  "getrandom 0.4.3",
  "pyo3",
  "serde",
@@ -7174,6 +7238,7 @@ version = "0.0.0"
 dependencies = [
  "blake3",
  "chrono",
+ "dagnet-core",
  "dagnet-discovery",
  "rusqlite",
  "rustix",

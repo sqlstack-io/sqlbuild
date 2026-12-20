@@ -5,17 +5,17 @@ use std::collections::BTreeSet;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::credentials::main::audit::append_audit::append_audit;
-use crate::credentials::models::AuditContext;
 use crate::declarations::_helpers::operator_state::{apply_operator_change, sensor_turned_on};
 use crate::declarations::models::{EditableTriggerState, TriggerChange, TriggerChangeRequest};
 use crate::sensors::main::read_sensor_cursor::read_sensor_cursor;
 use crate::sensors::main::sensor_choice_needed::sensor_choice_needed;
 use crate::sensors::models::{EventScope, SensorChoiceNeeded};
-use crate::store::errors::ControlError;
-use crate::store::main::decode_row::decode_row;
-use crate::store::main::query::query;
-use crate::store::models::{ControlTransaction, Parameter};
+use dagnet_auth::credentials::main::audit::append_audit::append_audit;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 pub(crate) async fn change_trigger_in(
     transaction: ControlTransaction,

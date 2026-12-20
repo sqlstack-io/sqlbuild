@@ -8,22 +8,22 @@ use crate::api::errors::ApiError;
 use crate::api::models::{
     LoginMode, MutationResponse, ServerFacts, ServerRetention, ServerSettings,
 };
+use crate::authorization::main::people::list_people::list_people;
 use crate::authorization::main::roles::assign_builtin_role::assign_builtin_role;
 use crate::authorization::main::roles::change_administrator::change_administrator;
 use crate::authorization::main::roles::list_role_definitions::list_role_definitions;
 use crate::authorization::main::roles::list_role_holdings::list_role_holdings;
-use crate::credentials::main::identities::list_people::list_people;
-use crate::credentials::models::AuthenticatedPerson;
-use crate::credentials::models::{
-    AdministratorChange, AuditContext, PersonSummary, RoleAssignmentRequest, RoleHoldings,
-    RoleOverview,
+use crate::authorization::models::{
+    AdministratorChange, PersonSummary, RoleAssignmentRequest, RoleHoldings, RoleOverview,
 };
 use crate::platform::constants::{
     HEARTBEAT_RETENTION_DAYS, LOCATION_RETENTION_DAYS, PLATFORM_ALERT_RETENTION_DAYS,
     SENSOR_EVALUATION_RETENTION_DAYS,
 };
 use crate::platform::main::installation::read_installation::read_installation;
-use crate::store::models::ControlStore;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_auth::credentials::models::AuthenticatedPerson;
+use dagnet_store::store::models::ControlStore;
 
 #[utoipa::path(post, path = "/api/admin/people/{principal_id}", operation_id = "changeAdministrator",
     params(("principal_id" = Uuid, Path), ("x-sqb-csrf" = String, Header, description = "Session CSRF token")),

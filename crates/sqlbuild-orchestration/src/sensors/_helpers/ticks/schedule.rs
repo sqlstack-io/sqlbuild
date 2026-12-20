@@ -2,7 +2,6 @@
 
 use chrono::{DateTime, TimeDelta, Utc};
 
-use crate::scheduler::models::SchedulerLease;
 use crate::sensors::_helpers::events::conditions::next_event;
 use crate::sensors::_helpers::ticks::attempts::defer_sensor;
 use crate::sensors::_helpers::ticks::facts::{append_evaluation, commit_cursor};
@@ -11,8 +10,9 @@ use crate::sensors::models::{
     SensorEvaluationOutcome, SensorEvent,
 };
 use crate::sensors::types::LastAttempt;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// What the newest tick leaves for this one; an in-flight tick that no longer fits is recorded as abandoned.
 pub(crate) async fn previous_tick(

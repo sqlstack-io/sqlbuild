@@ -8,9 +8,9 @@ use uuid::Uuid;
 use crate::api::_helpers::resources::server_errors::generic_server_errors;
 use crate::api::errors::ApiError;
 use crate::api::tests::test_types::ServerErrorTestCase;
-use crate::store::errors::ControlError;
-use crate::store::tests::store_helpers::run;
+use crate::control_store::tests::store_helpers::run;
 use crate::tls::main::client_builder::client_builder;
+use dagnet_store::store::errors::ControlError;
 
 #[test]
 fn given_framework_rejections_when_served_then_server_errors_hide_their_text_and_request_errors_keep_it()

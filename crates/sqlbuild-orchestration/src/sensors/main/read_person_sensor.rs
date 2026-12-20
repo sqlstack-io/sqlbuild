@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::authorization::main::decisions::authorize_listing::authorize_listing;
 use crate::authorization::main::decisions::holds_target_in::holds_target_in;
-use crate::credentials::models::{Action, AuditContext, DefaultRole};
+use crate::authorization::models::{Action, DefaultRole};
 use crate::sensors::_helpers::ticks::facts::definition_fingerprint;
 use crate::sensors::_helpers::ticks::person_ticks::{projected, shown_cursor};
 use crate::sensors::_helpers::ticks::resume::sensor_condition;
@@ -14,10 +14,13 @@ use crate::sensors::models::{
     PersonSensorEvaluation, PersonSensorRunRequest, PersonSensorState, StoredEvaluationEvent,
     StoredRunRequest, StoredSensor,
 };
+use dagnet_auth::credentials::models::AuditContext;
 
-use crate::store::errors::ControlError;
-use crate::store::main::{begin::begin, commit::commit, query_records::query_records};
-use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query_records::query_records;
+use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
 /// `None` when no sensor by that ID is in this location and target; authorization runs first either way.
 pub async fn read_person_sensor(

@@ -18,36 +18,37 @@ use crate::runs::models::{
 use crate::scheduler::models::SchedulerState;
 use crate::scheduler::tests::contracts::helpers::{acquire_lease, scheduler_cycle};
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
-use crate::store::errors::ControlError;
-use crate::store::main::migrate_store::migrate_store;
-use crate::store::tests::helpers::read_recall_events;
+use crate::store_migrations::main::migrate_store::migrate_store;
+use crate::store_recall::tests::helpers::read_recall_events;
+use dagnet_store::store::errors::ControlError;
 use uuid::Uuid;
 
-use crate::credentials::tests::location_helpers::create_location;
+use crate::authorization::tests::location_helpers::create_location;
+use crate::control_store::tests::fault_helpers::{install_fault, remove_fault};
+use crate::control_store::tests::lease_helpers::{expire_lease, extend_lease_through_test};
+use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
+use crate::control_store::tests::store_test_types::Backend;
 use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::runs::tests::monitor_helpers::{age_heartbeat, monitor_turn_cost, start_run};
 use crate::runs::tests::test_types::{
     LiveWorkerTestCase, MonitorBacklogTestCase, MonitorTurnTestCase, RunMonitorTestCase,
     TransactionFault,
 };
-use crate::store::tests::fault_helpers::{install_fault, remove_fault};
-use crate::store::tests::lease_helpers::{expire_lease, extend_lease_through_test};
-use crate::store::tests::store_helpers::{close_test_store, open_test_store, run};
-use crate::store::tests::store_test_types::Backend;
 
 #[test]
 fn given_a_postgres_writer_held_past_ttl_when_the_scheduler_blocks_then_workers_and_leadership_stay_live()
  {
     use crate::api::tests::helpers::{start_api_with_facts, stop_api};
+    use crate::control_store::main::open_server_store::open_server_store;
+    use crate::control_store::models::ControlPool;
+    use crate::control_store::tests::store_helpers::hold_writer;
+    use crate::control_store::tests::store_helpers::release_writer;
     use crate::health::main::health_report::health_report;
     use crate::health::models::ServerHealth;
     use crate::runs::tests::monitor_helpers::worker_heartbeat;
-    use crate::scheduler::main::renew_lease::renew_lease;
     use crate::scheduler::main::run_scheduler::run_scheduler;
     use crate::scheduler::tests::contracts::ticks::test_types::IdleLauncher;
-    use crate::store::main::open_server_store::open_server_store;
-    use crate::store::models::ControlPool;
-    use crate::store::tests::store_helpers::{hold_writer, release_writer};
+    use dagnet_control::scheduler::main::renew_lease::renew_lease;
 
     let test_cases = [LiveWorkerTestCase {
         description: "a blocked monitor keeps its epoch and sees fresh worker heartbeats",
@@ -165,7 +166,7 @@ fn given_a_postgres_writer_held_past_ttl_when_the_scheduler_blocks_then_workers_
                 test_case.description
             );
             stop_api(api).await;
-            crate::store::tests::store_helpers::close_store(server).await;
+            crate::control_store::tests::store_helpers::close_store(server).await;
             let runs = list_runs(store, (location, "development"), 100)
                 .await
                 .expect("runs")

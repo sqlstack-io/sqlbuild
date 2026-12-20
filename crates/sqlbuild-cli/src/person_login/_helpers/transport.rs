@@ -3,10 +3,10 @@
 use std::path::Path;
 use std::time::Duration;
 
+use dagnet_auth::credentials::models::SessionIdentity;
 use reqwest::header::{AUTHORIZATION, HeaderValue};
 use sqlbuild_orchestration::api::main::parse_origin::parse_origin;
 use sqlbuild_orchestration::api::models::{ApiErrorBody, MutationResponse};
-use sqlbuild_orchestration::credentials::models::SessionIdentity;
 use sqlbuild_orchestration::platform::models::{PersonWorkRequest, RepublishCall, RepublishStatus};
 use sqlbuild_orchestration::runs::models::PastRunsRead;
 use sqlbuild_orchestration::sensors::models::{SensorEventChoice, SensorTrialEvents};

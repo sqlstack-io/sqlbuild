@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::node_states::_helpers::views::{current_view, watch_target};
 use crate::node_states::models::{NodeStateCache, NodeStatesWatch, NodeStatusUpdate};
-use crate::store::errors::ControlError;
+use dagnet_store::store::errors::ControlError;
 
 pub(crate) async fn watch_node_states(
     cache: &NodeStateCache,

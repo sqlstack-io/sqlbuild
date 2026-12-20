@@ -2,10 +2,10 @@
 
 use std::path::Path;
 
+use dagnet_store::store::errors::ControlError;
 use serde_json::json;
 use sqlbuild_orchestration::sensors::constants::TRY_SENSOR_REQUEST;
 use sqlbuild_orchestration::sensors::models::{SensorEventChoice, SensorTrial, SensorTrialEvents};
-use sqlbuild_orchestration::store::errors::ControlError;
 use uuid::Uuid;
 
 use crate::argv::models::{Namespace, Stream};

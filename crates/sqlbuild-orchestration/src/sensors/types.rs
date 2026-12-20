@@ -1,6 +1,6 @@
 //! Compound sensor return values.
 
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::models::ControlTransaction;
 
 /// Selected source definitions by node key, and the key the next page starts after.
 pub(crate) type SourcePage = (

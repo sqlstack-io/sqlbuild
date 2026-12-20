@@ -6,12 +6,15 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::authorization::main::service_accounts::create_service_account::create_service_account;
-use crate::credentials::models::{
-    AuditContext, BuiltinRole, IssuedServiceKey, NewServiceAccount, ServiceAccountAuthority,
+use crate::authorization::models::{
+    BuiltinRole, IssuedServiceKey, NewServiceAccount, ServiceAccountAuthority,
 };
-use crate::store::main::{begin::begin, commit::commit, query::query};
-use crate::store::models::{ControlStore, Parameter, TransactionMode};
-use crate::store::types::Row;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::types::Row;
 
 /// A Host that names neither the browser origin nor a loopback name, as a caller on the network sends.
 pub(crate) const NETWORK_HOST: &str = "10.20.30.40:8000";

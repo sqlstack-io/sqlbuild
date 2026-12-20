@@ -4,8 +4,8 @@ use chrono::{DateTime, Utc};
 
 use crate::platform::main::health::record_trigger_problems::record_trigger_problems;
 use crate::platform::models::PlatformEvent;
-use crate::store::errors::ControlError;
-use crate::store::models::ControlTransaction;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlTransaction;
 
 /// Record `event`, a problem; the same `episode`, or payload when none, and `incident` again add nothing, so the first payload stays.
 pub(crate) async fn record_trigger_problem(
