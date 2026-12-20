@@ -213,13 +213,19 @@ A job's own `select` and `exclude` don't make its runs partial.
 
 With `[retry]`, a failed node of one of the job's runs on a server, and the nodes it skipped, are
 retried after `delay_seconds` until they succeed or reach `attempts` total runs (counted per node).
-Every failure is retried, whatever its error. A retry can start while unrelated nodes of the same
-run are still building once its own upstreams are done; nodes failing while a retry is queued join
-it. Cancelling a run cancels its queued retries, and manually rerunning a node removes it from a
-queued retry.
+A retry can start while unrelated nodes of the same run are still building once its own upstreams
+are done; nodes failing while a retry is queued join it. Cancelling a run cancels its queued
+retries, and manually rerunning a node removes it from a queued retry. A job group's member retries
+as a whole when it ends; see
+[Member outcomes, retries, and cancellation](job-groups.md#member-outcomes-retries-and-cancellation).
 
-`sqb build` on the command line doesn't retry. It builds each node once, even when it selects the
-job by name (`--select job:nightly_orders_job`) or a job group holding it.
+Every failure is retried, whatever its error.
+
+`sqb build` on the command line doesn't apply a job's `[retry]`, even when it selects the job by
+name (`--select job:nightly_orders_job`) or a job group holding it: a failed node isn't rerun.
+
+Two jobs named in one build that give a node different `[retry]` tables still fail it with `S027`.
+Set `[retry]` in only one of them, or pass `--no-job-settings`.
 
 ## Rename models in jobs
 
