@@ -6,7 +6,6 @@ use std::path::Path;
 use futures_util::StreamExt;
 use uuid::Uuid;
 
-use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::run_output::_helpers::store::chunks::level_of;
 use crate::run_output::main::open_output_store::open_output_store;
@@ -21,6 +20,7 @@ use crate::runs::tests::helpers::{queue, request, snapshot};
 use crate::scheduler::tests::contracts::helpers::acquire_lease;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::models::ControlStore;
 

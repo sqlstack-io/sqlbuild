@@ -650,7 +650,7 @@ pub(crate) async fn renewals_while_writer_held(
 
 /// A scheduler on `backend` renewing its lease while another session holds the lease row, as a standby's takeover attempt does until its transaction ends: whether that renewal fails as an outage the scheduler waits out rather than one that stops the server, and whether the next renewal succeeds once the row is free; `None` without the backend.
 pub(crate) async fn renewal_while_lease_row_held(backend: Backend) -> Option<(bool, bool)> {
-    use crate::health::main::control_outage::control_outage;
+    use dagnet_store::causes::main::control_outage::control_outage;
 
     let test_store = open_test_store(backend).await?;
     let store = &test_store.store;

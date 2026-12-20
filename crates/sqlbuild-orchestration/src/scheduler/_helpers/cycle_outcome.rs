@@ -5,15 +5,16 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use crate::health::constants::WAITING_FOR_DATABASE;
-use crate::health::main::control_cause::control_cause;
-use crate::health::main::control_outage::control_outage;
-use crate::health::main::log_statement_timeout::log_statement_timeout;
-use crate::health::models::{ControlTarget, ServerHealth};
+use crate::health::models::ServerHealth;
 use crate::scheduler::constants::{
     LAUNCHER_BACKOFF_DOUBLINGS, LAUNCHER_RETRY_CEILING, REPEATED_FENCES,
 };
 use crate::scheduler::models::SchedulerRetries;
 use crate::scheduler::types::RunLauncher;
+use dagnet_store::causes::main::control_cause::control_cause;
+use dagnet_store::causes::main::control_outage::control_outage;
+use dagnet_store::causes::main::log_statement_timeout::log_statement_timeout;
+use dagnet_store::causes::models::ControlTarget;
 use dagnet_store::store::errors::ControlError;
 
 /// Record `polled`, the due time and whether this server led the cycle, in the server's health and say when the next cycle runs: when it is due, at most a second away; after a failing worker launcher, or a cycle stopped at the control database's statement limit, a wait that doubles; after the control database being unavailable otherwise, which includes a refused login, a second away; after a lost lease, a second away until the same step is fenced `REPEATED_FENCES` times in a row, then a wait that doubles while the Scheduler row fails naming the step; the cycle after a fence, which finds the lease gone and leads nothing, neither ends nor reports the run of fences. Cycles stopped at the statement limit leave health as it was until they have gone on for `failing_after`; only a cycle that completes ends that streak, and a launcher failure or lost lease within it leaves the cycle's health as it was. A timed-out cycle neither ends nor joins a run of fences, and the cycle after a fence neither ends nor joins a streak of timeouts, so alternating fences and timeouts still turn the row failing. A failure retrying can't fix ends the scheduler.

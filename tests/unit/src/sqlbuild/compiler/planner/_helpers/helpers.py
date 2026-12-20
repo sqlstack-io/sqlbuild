@@ -1128,29 +1128,6 @@ def build_audit_source_map(
     }
 
 
-def build_cursor_override_model(cursor_type: str | None) -> CompiledModelView:
-    """Build a minimal model with optional cursor_type for override resolution tests."""
-
-    config_values: dict[str, object] = {"materialized": "incremental"} | (
-        {},
-        {"cursor_type": cursor_type},
-    )[cursor_type is not None]
-    return CompiledModel(
-        key=CompiledObjectKey(resource_type=CompiledResourceType.MODEL, name="test_model"),
-        deps=(),
-        name="test_model",
-        relative_path=Path("sql/models/test_model.sql"),
-        query_sql="SELECT 1",
-        config=CompileModelConfig(values=config_values),
-        destination=CompiledRelationLocation(
-            database=None,
-            schema="staging",
-            name="test_model",
-            qualified_name="staging.test_model",
-        ),
-    )
-
-
 def build_microbatch_lookback_model(
     *,
     incremental_strategy: str,

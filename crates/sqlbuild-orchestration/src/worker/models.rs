@@ -1,17 +1,17 @@
 //! A worker owns only an API credential, never a control-store connection.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::api::models::ControlClient;
 use crate::lost_runs::models::Takeover;
 use crate::runs::models::{RunExecution, RunStatus};
 use crate::worker::types::{KnownTakeovers, WaitingNodes};
+use dagnet_api::api::models::ControlClient;
 
 #[derive(Clone, Debug)]
 pub struct WorkerClient {
@@ -38,68 +38,6 @@ pub struct WorkerSession {
     pub grace: std::time::Duration,
     pub(crate) stop: tokio::sync::watch::Sender<bool>,
     pub(crate) thread: Option<std::thread::JoinHandle<()>>,
-}
-
-/// A run's lifecycle changes, in the order the build made them, and the thread that sends them in batches; build threads never wait for the server unless it is full.
-#[derive(Debug)]
-pub struct RunOutbox {
-    pub(crate) shared: Arc<OutboxShared>,
-    pub(crate) sender: Option<std::thread::JoinHandle<()>>,
-}
-
-#[derive(Debug, Default)]
-pub(crate) struct OutboxShared {
-    pub(crate) state: Mutex<OutboxState>,
-    pub(crate) wake: std::sync::Condvar,
-}
-
-#[derive(Debug, Default)]
-pub(crate) struct OutboxState {
-    /// Unacknowledged changes, oldest first; the sender's batch is a prefix of them.
-    pub(crate) queued: std::collections::VecDeque<crate::runs::models::RunChangeRequest>,
-    /// When the oldest queued change arrived.
-    pub(crate) oldest: Option<std::time::Instant>,
-    /// Someone waits for the queue to drain, so the sender doesn't wait for a fuller batch.
-    pub(crate) flushing: bool,
-    pub(crate) closing: bool,
-    /// Why sending stopped; every later change and drain fails with it.
-    pub(crate) failure: Option<String>,
-    /// The server refused a batch for a reason other than this worker's claim, so it still takes the run's single reports, such as its last one.
-    pub(crate) answering: bool,
-    /// How many changes were ever queued, and how many of those the server has acknowledged.
-    pub(crate) pushed: u64,
-    pub(crate) acknowledged: u64,
-    /// Build threads waiting for their change to be acknowledged, so the sender doesn't wait for a fuller batch.
-    pub(crate) confirming: usize,
-    /// The latest batch failed and is being retried through an outage, so nobody waits for an acknowledgement.
-    pub(crate) waiting_out: bool,
-    /// What was queued under each event ID, so one ID is never sent with two contents.
-    pub(crate) emitted: std::collections::HashMap<Uuid, EmittedChange>,
-}
-
-/// A change queued under one event ID: its position among every change ever queued, and a digest of its content.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct EmittedChange {
-    pub(crate) position: u64,
-    pub(crate) digest: u64,
-}
-
-/// How a change enters the queue: a new event ID, the same content again, or other content under an ID already queued.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Admission {
-    New,
-    Duplicate { position: u64 },
-    Conflict { position: u64, content: String },
-}
-
-/// Why a worker gave up a request: the server refused it, or stayed unreachable past the grace period.
-#[derive(Debug)]
-pub(crate) enum Unsent {
-    Refused(crate::api::errors::ClientError),
-    Outage {
-        grace: std::time::Duration,
-        error: crate::api::errors::ClientError,
-    },
 }
 
 /// The signal the server sent a run's worker to stop it.

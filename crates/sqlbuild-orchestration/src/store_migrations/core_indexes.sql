@@ -1,0 +1,11 @@
+CREATE INDEX IF NOT EXISTS {prefix}jobs_snapshot ON {prefix}jobs(snapshot_id);
+CREATE INDEX IF NOT EXISTS {prefix}triggers_snapshot ON {prefix}triggers(snapshot_id);
+CREATE INDEX IF NOT EXISTS {prefix}triggers_removed ON {prefix}triggers(removed_in_snapshot_id) WHERE removed_in_snapshot_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS {prefix}runs_trigger ON {prefix}runs(trigger_id) WHERE trigger_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS {prefix}runs_rerun_of ON {prefix}runs(rerun_of_run_id) WHERE rerun_of_run_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS {prefix}location_work_session ON {prefix}location_work(session_id) WHERE session_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS {prefix}location_work_snapshot ON {prefix}location_work(snapshot_id);
+CREATE INDEX IF NOT EXISTS {prefix}location_work_open ON {prefix}location_work(expires_at) WHERE completed_at IS NULL;
+CREATE INDEX IF NOT EXISTS {prefix}run_requests_run ON {prefix}run_requests(run_id);
+CREATE INDEX IF NOT EXISTS {prefix}role_assignments_location ON {prefix}role_assignments(location_id);
+CREATE INDEX IF NOT EXISTS {prefix}security_audit_attention ON {prefix}security_audit((scope_json ->> 'location_id'), (scope_json ->> 'target'), (scope_json ->> 'key'), storage_id) WHERE action IN ('attention.acknowledged', 'attention.acknowledgement_withdrawn');

@@ -9,7 +9,7 @@ use crate::api::models::GroupRole;
 use crate::authorization::main::roles::compile_roles::compile_roles;
 use crate::authorization::main::roles::list_role_definitions::list_role_definitions;
 use crate::authorization::main::roles::publish_group_roles::publish_group_roles;
-use crate::authorization::models::{Action, RoleAssignmentRequest, RoleKey};
+use crate::authorization::models::Action;
 use crate::authorization::tests::role_helpers::{
     SUPPORT_ROLE, administrator_trigger_change, assign, authorize_member, developer_grants,
     member_listings, member_trigger_change, member_trigger_changes, orders_grant,
@@ -26,6 +26,7 @@ use crate::scheduler::tests::contracts::helpers::store_old_job_definitions;
 use crate::snapshots::constants::UNREADABLE_PUBLICATION;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;

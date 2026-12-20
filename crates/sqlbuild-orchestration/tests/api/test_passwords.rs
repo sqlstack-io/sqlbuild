@@ -5,9 +5,7 @@ use reqwest::{Client, StatusCode};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::api::models::{
-    ApiAuthentication, AuthenticationDenial, HumanLogin, PasswordSessionResponse,
-};
+use crate::api::models::{ApiAuthentication, HumanLogin, PasswordSessionResponse};
 use crate::api::tests::helpers::{start_api_with_authentication, stop_api};
 use crate::api::tests::test_types::PasswordApiTestCase;
 use crate::authorization::models::DefaultRole;
@@ -17,6 +15,7 @@ use crate::control_store::tests::store_helpers::{
 };
 use crate::control_store::tests::store_test_types::Backend;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_api::api::models::AuthenticationDenial;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::main::sessions::set_password::set_password;
 use dagnet_auth::credentials::models::{AuditContext, PasswordAuthority};
@@ -228,6 +227,34 @@ fn given_password_http_sessions_when_changed_or_revoked_then_cookie_and_csrf_bou
                 .await
                 .expect("second replica read");
             assert_eq!(response.status(), StatusCode::OK);
+            let preference = format!("{}/api/control/preferences/job_graph_folders", api.url);
+            for (token, expected) in [
+                ("invalid", StatusCode::UNAUTHORIZED),
+                (issued.csrf_token.as_str(), StatusCode::OK),
+            ] {
+                let response = client
+                    .put(&preference)
+                    .header(COOKIE, &cookie)
+                    .header("x-sqb-csrf", token)
+                    .json(&json!({"value": true}))
+                    .send()
+                    .await
+                    .expect("set preference");
+                assert_eq!(response.status(), expected);
+                let bootstrap = client
+                    .get(format!("{}/api/control/bootstrap", other.url))
+                    .header(COOKIE, &cookie)
+                    .send()
+                    .await
+                    .expect("read preferences on replica")
+                    .json::<Value>()
+                    .await
+                    .expect("bootstrap");
+                assert_eq!(
+                    bootstrap["preferences"]["job_graph_folders"],
+                    expected == StatusCode::OK
+                );
+            }
             let location_id = Uuid::now_v7();
             for (server, expected_status) in
                 [(&api, StatusCode::FORBIDDEN), (&other, StatusCode::OK)]

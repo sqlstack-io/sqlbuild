@@ -9,7 +9,6 @@ use crate::api::tests::plans_helpers::{queue_plans, register_instance};
 use crate::api::tests::test_types::{
     HeldPlanTestCase, PlanQueuePositionTestCase, ScopedPollTestCase,
 };
-use crate::authorization::main::people::bootstrap_user::bootstrap_user;
 use crate::authorization::tests::location_helpers::create_location;
 use crate::control_store::tests::store_helpers::{close_test_store, open_test_store, run};
 use crate::control_store::tests::store_test_types::Backend;
@@ -23,6 +22,7 @@ use crate::platform::models::{
 use crate::runs::tests::helpers::snapshot;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
+use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::TransactionMode;

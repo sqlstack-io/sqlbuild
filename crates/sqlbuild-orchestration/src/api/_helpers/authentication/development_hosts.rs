@@ -2,8 +2,9 @@
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
-use crate::api::constants::{HTTP_PORT, HTTP_SCHEME, HTTPS_PORT, HTTPS_SCHEME, LOOPBACK_HOST};
+use crate::api::constants::{HTTP_PORT, HTTPS_PORT, HTTPS_SCHEME};
 use crate::api::models::DevelopmentAuthorities;
+use dagnet_api::api::constants::{HTTP_SCHEME, LOOPBACK_HOST};
 
 /// The listener's local names, then each allowed name on its own port, or on the listener's and the default ports.
 pub(crate) fn development_authorities(

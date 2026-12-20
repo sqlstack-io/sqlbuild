@@ -2,8 +2,8 @@
 
 use std::collections::HashSet;
 
+use dagnet_api::api::errors::ClientError;
 use dagnet_store::store::errors::ControlError;
-use sqlbuild_orchestration::api::errors::ClientError;
 use sqlbuild_orchestration::platform::models::{LocationWorkClient, LocationWorkPoll};
 use sqlbuild_orchestration::warehouse_metadata::constants::RECORD_REMOVAL_CHUNK;
 use sqlbuild_orchestration::warehouse_metadata::models::{

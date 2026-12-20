@@ -1,6 +1,6 @@
 //! Open a control database without Python or warehouse connections.
 
-use crate::changes::constants::SQLBUILD_STORE_HOST;
+use crate::control_store::constants::SQLBUILD_STORE_HOST;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::open_store_with::open_store_with;
 use dagnet_store::store::models::ControlStore;

@@ -18,7 +18,7 @@ use crate::runs::tests::helpers::snapshot;
 use crate::scheduler::tests::contracts::ticks::helpers::calendar_text;
 use crate::snapshots::main::publication::publish_snapshot::publish_snapshot;
 use crate::store_migrations::main::migrate_store::migrate_store;
-use crate::tls::main::client_builder::client_builder;
+use dagnet_api::tls::main::client_builder::client_builder;
 
 /// An action a refused request needs, and the built-in roles that grant it, as the refusal names them.
 type Refused = (&'static str, &'static str);

@@ -1,22 +1,26 @@
 //! Password endpoints return an HttpOnly cookie, never a browser-readable session bearer.
 
+use crate::authorization::constants::SERVICE_KEY_PREFIX;
+use crate::authorization::models::Action;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{get, post};
 use axum::{Extension, Json, Router, middleware};
+use dagnet_api::api::main::access_routes::access_routes;
 
 use crate::api::_helpers::authentication::password_transport::{
     authenticate, deny, guard, session_cookies, set_cookie,
 };
 use crate::api::constants::{PASSWORD_BODY_BYTES, PASSWORD_COOKIE, PASSWORD_CSRF_COOKIE};
-use crate::api::errors::ApiError;
 use crate::api::main::parse_origin::parse_origin;
 use crate::api::models::{
-    AuthenticationDenial, BrowserLoginMethod, BrowserOrigin, PasswordChangeRequest,
-    PasswordLoginRequest, PasswordPersonRequest, PasswordSessionResponse, PersonCreated,
+    BrowserLoginMethod, BrowserOrigin, PasswordChangeRequest, PasswordLoginRequest,
+    PasswordPersonRequest, PasswordSessionResponse, PersonCreated,
 };
-use crate::authorization::main::people::create_password_person::create_password_person;
+use dagnet_api::api::errors::ApiError;
+use dagnet_api::api::models::AuthenticationDenial;
+use dagnet_auth::access::main::people::create_password_person::create_password_person;
 use dagnet_auth::credentials::constants::LOGIN_WINDOW_SECONDS;
 use dagnet_auth::credentials::main::audit::reserve_authentication_attempt::reserve_authentication_attempt;
 use dagnet_auth::credentials::main::sessions::login_password::login_password;
@@ -51,7 +55,7 @@ pub(crate) fn session_routes(store: &ControlStore) -> Router<ControlStore> {
 
 /// Person operations; the caller layers the authentication that identifies the person.
 pub(crate) fn person_routes() -> Router<ControlStore> {
-    Router::new()
+    access_routes::<Action>(SERVICE_KEY_PREFIX)
         .route("/api/auth/cli/approve", post(super::cli_login::approve))
         .route(
             "/api/health/details",
@@ -62,10 +66,6 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::resources::person_bootstrap::read),
         )
         .route(
-            "/api/control/preferences/{key}",
-            put(crate::api::_helpers::resources::person_preferences::set),
-        )
-        .route(
             "/api/control/locations/{location_id}/targets/{target}/changes",
             get(crate::api::_helpers::resources::changes::subscribe_person),
         )
@@ -74,46 +74,12 @@ pub(crate) fn person_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::resources::audit::read),
         )
         .route(
-            "/api/admin/people/{principal_id}",
-            post(crate::api::_helpers::resources::administrators::change),
-        )
-        .route(
-            "/api/admin/people",
-            get(crate::api::_helpers::resources::administrators::people),
-        )
-        .route(
             "/api/admin/server",
             get(crate::api::_helpers::resources::administrators::server),
         )
         .route(
-            "/api/admin/service-accounts",
-            get(crate::api::_helpers::resources::service_accounts::list)
-                .post(crate::api::_helpers::resources::service_accounts::create),
-        )
-        .route(
-            "/api/admin/service-accounts/{principal_id}/keys",
-            post(crate::api::_helpers::resources::service_accounts::rotate),
-        )
-        .route(
-            "/api/admin/service-accounts/{principal_id}/keys/{key_id}/revoke",
-            post(crate::api::_helpers::resources::service_accounts::revoke),
-        )
-        .route(
-            "/api/admin/service-accounts/{principal_id}/disabled",
-            post(crate::api::_helpers::resources::service_accounts::disable),
-        )
-        .route(
-            "/api/admin/service-accounts/{principal_id}/role",
-            post(crate::api::_helpers::resources::service_accounts::role),
-        )
-        .route(
             "/api/admin/locations/{location_id}/targets/{target}/roles",
             get(crate::api::_helpers::resources::administrators::definitions),
-        )
-        .route(
-            "/api/admin/roles",
-            post(crate::api::_helpers::resources::administrators::assign)
-                .get(crate::api::_helpers::resources::administrators::holdings),
         )
         .route(
             "/api/control/runs",
@@ -604,8 +570,8 @@ pub(crate) async fn change_password(
 #[utoipa::path(post, path = "/api/auth/password/people", operation_id = "createPasswordPerson",
     params(("x-sqb-csrf" = String, Header, description = "Session CSRF token")),
     request_body = PasswordPersonRequest,
-    responses((status = 200, body = PersonCreated), (status = 400, body = crate::api::models::ApiErrorBody),
-        (status = 401, body = AuthenticationDenial), (status = 403, body = crate::api::models::ApiErrorBody)),
+    responses((status = 200, body = PersonCreated), (status = 400, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 401, body = AuthenticationDenial), (status = 403, body = dagnet_api::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn create_person(
     State(store): State<ControlStore>,
@@ -613,7 +579,7 @@ pub(crate) async fn create_person(
     Extension(identity): Extension<SessionIdentity>,
     Json(request): Json<PasswordPersonRequest>,
 ) -> Result<Json<PersonCreated>, ApiError> {
-    let principal_id = create_password_person(
+    let principal_id = create_password_person::<Action>(
         &store,
         (&context, identity.principal_id),
         (&request.name, &request.password, request.role),
